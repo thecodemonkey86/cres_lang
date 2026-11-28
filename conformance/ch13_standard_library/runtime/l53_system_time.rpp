@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-12.6
+// Erwartet: Ausgabe "1970-01-01T00:00:00Z\n-1\n-1\n-1000000\n1969-12-31T23:59:59.999Z\n2001-09-09T01:46:40Z\n2001-09-09T03:16:40+01:30\n2001-09-08T20:46:40-05:00\nPT1H\n1000000000\n2262-04-11T23:47:16.854775807Z\n1677-09-21T00:12:43.145224192Z\n2026-11-28T14:05:09.25Z\n1795874709250\ntrue\ntrue\ntrue\ntrue\nArgumentException\nArgumentException"; Exit-Code 0
+using rpp.time.Duration;
+using rpp.time.SystemTime;
+using rpp.time.DateTime;
+using rpp.core.ArgumentException;
+
+i32 main(string[] args) {
+    print(SystemTime::ofEpochSeconds(0).toString());
+    // epochMillis und epochSeconds runden zur negativen Unendlichkeit
+    SystemTime before = SystemTime::ofEpochNanos(-1);
+    print(before.epochMillis().toString());
+    print(before.epochSeconds().toString());
+    print((before.epochMillis() * 1000000).toString());
+    print(SystemTime::ofEpochMillis(-1).toString());
+    SystemTime t = SystemTime::ofEpochSeconds(1000000000);
+    print(t.toUtc().toString());
+    print(t.atOffset(90).toString());
+    print(t.atOffset(-300).toString());
+    print(t.plus(Duration::ofHours(1)).since(t).toString());
+    print(t.minus(Duration::ofSeconds(1)).since(t).negated().nanos().toString());
+    // die Grenzen von i64-Nanosekunden (V-13.44)
+    print(SystemTime::ofEpochNanos(i64::MAX).toString());
+    print(SystemTime::ofEpochNanos(i64::MIN).toString());
+    SystemTime parsed = SystemTime::parse("2026-11-28T15:05:09.25+01:00");
+    print(parsed.toString());
+    print(parsed.epochMillis().toString());
+    // die Uhr hängt von der Maschine ab: nur Beziehungen prüfen (R-12.6)
+    SystemTime now = SystemTime::now();
+    DateTime local = now.toLocal();
+    DateTime utc = now.toUtc();
+    print((local.toSystemTime() == now).toString());
+    print((utc.offsetMinutes() == 0 && utc.toSystemTime() == now).toString());
+    print((local.offsetMinutes() >= -1439 && local.offsetMinutes() <= 1439).toString());
+    print((now.atOffset(local.offsetMinutes()) == local).toString());
+    try {
+        print(now.atOffset(1440).toString());
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    try {
+        print(now.atOffset(-1440).toString());
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    return 0;
+}

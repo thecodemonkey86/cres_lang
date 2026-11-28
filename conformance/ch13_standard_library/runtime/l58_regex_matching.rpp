@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.55, R-13.54
+// Erwartet: Ausgabe "a+ [1,4) aaa\na+? [1,2) a\na{2,3} [0,3) aaa\na{2,3}? [0,2) aa\n(a|ab)(c|bcd)(d*) [0,4) abcd 1=a 2=bcd 3=\n(a)|b [0,1) b 1=null\n(a|b)+ [0,3) aba 1=a\n(a*)+ [0,0)  1=\n.+ [0,3) abc\n[^a-c]+ [3,6) def\n\\d+ [3,5) 42\n\\w+ [3,6) ber\n\\W+ [0,3) ü ü\n\\s+ [1,5)  \t\n \n\\bfoo\\b [5,8) foo\n\\Bo\\B [1,2) o\n^a [0,1) a\n^b none\nc$ [2,3) c\n[\\d\\s]+ [1,5) 1 2 \n[\\D]+ [0,1) x\n\\x{1F600}+ [1,3) 😀😀\n[😀-😂]+ [0,3) 😀😁😂\n(?<y>\\d{4})-(?P<m>\\d\\d) [3,10) 2026-11 1=2026 2=11\nx* [0,0) \ntrue\nfalse\ntrue\nfalse\ntrue\n[1,2) [3,4)\nnull\n2026 11 null\n4 0 7 null\n[0,0) [1,4)\n[0,0) [1,1) [2,2) [3,3)\n[0,1) [2,3)\n0"; Exit-Code 0
+using rpp.regex.Regex;
+using rpp.regex.Match;
+
+class Probe {
+public:
+    static void find(string pattern, string text) {
+        Regex r = Regex::compile(pattern);
+        Match? m = r.find(text, 0);
+        if (m == null) {
+            print(pattern + " none");
+            return;
+        }
+        string line = pattern + " [" + m.start().toString() + "," + m.end().toString() + ") " + m.text();
+        for (i64 g = 1; g <= m.groupCount(); g++) {
+            line = line + " " + g.toString() + "=" + (m.group(g) ?? "null");
+        }
+        print(line);
+    }
+
+    static string spans(Regex r, string text) {
+        string line = "";
+        for (Match m : r.findAll(text)) {
+            if (line.length > 0) { line = line + " "; }
+            line = line + "[" + m.start().toString() + "," + m.end().toString() + ")";
+        }
+        return line;
+    }
+}
+
+i32 main(string[] args) {
+    // gierig und genügsam
+    Probe::find("a+", "baaab");
+    Probe::find("a+?", "baaab");
+    Probe::find("a{2,3}", "aaaa");
+    Probe::find("a{2,3}?", "aaaa");
+    // Leftmost-first wie ein zurücksetzender Automat (V-13.47)
+    Probe::find("(a|ab)(c|bcd)(d*)", "abcd");
+    Probe::find("(a)|b", "b");
+    // eine Gruppe in einer Wiederholung hält ihren letzten Durchlauf
+    Probe::find("(a|b)+", "aba");
+    Probe::find("(a*)+", "b");
+    // Klassen und Kürzel; \d, \w, \s, \b nur ASCII (V-13.49)
+    Probe::find(".+", "abc\ndef");
+    Probe::find("[^a-c]+", "abcdefa");
+    Probe::find("\\d+", "no 42");
+    Probe::find("\\w+", "ü über");
+    Probe::find("\\W+", "ü über");
+    Probe::find("\\s+", "a \t\n b");
+    Probe::find("\\bfoo\\b", "afoo foo");
+    Probe::find("\\Bo\\B", "foo");
+    Probe::find("^a", "aa");
+    Probe::find("^b", "ab");
+    Probe::find("c$", "abc");
+    Probe::find("[\\d\\s]+", "x1 2 y");
+    Probe::find("[\\D]+", "x1");
+    // Positionen zählen Skalarwerte (V-13.48)
+    Probe::find("\\x{1F600}+", "a😀😀b");
+    Probe::find("[😀-😂]+", "😀😁😂😃");
+    Probe::find("(?<y>\\d{4})-(?P<m>\\d\\d)", "on 2026-11-28");
+    Probe::find("x*", "abc");
+    // matches verlangt den ganzen Text
+    Regex digits = Regex::compile("\\d+");
+    print(digits.matches("123").toString());
+    print(digits.matches("12a").toString());
+    print(Regex::compile("a|ab").matches("ab").toString());
+    print(Regex::compile("").matches("a").toString());
+    print(Regex::compile("").matches("").toString());
+    // find ab einem Index
+    Regex x = Regex::compile("x");
+    Match? second = x.find("axbxc", 2);
+    Match? first = x.find("axbxc", 0);
+    if (first != null && second != null) {
+        print("[" + first.start().toString() + "," + first.end().toString() + ") [" + second.start().toString() + "," + second.end().toString() + ")");
+    }
+    Match? none = x.find("axbxc", 5);
+    print(none == null ? "null" : "found");
+    // Gruppen mit Namen; eine Gruppe ohne Beteiligung ist null
+    Regex date = Regex::compile("(?<y>\\d{4})-(?<m>\\d\\d)(-(?<d>\\d\\d))?");
+    Match? dm = date.find("2026-11", 0);
+    if (dm != null) {
+        print((dm.named("y") ?? "null") + " " + (dm.named("m") ?? "null") + " " + (dm.named("d") ?? "null"));
+        i64? end = dm.groupEnd(2);
+        i64? missing = dm.groupStart(4);
+        print(dm.groupCount().toString() + " " + (dm.groupStart(1) ?? -1).toString() + " " + (end ?? -1).toString() + " " + (missing == null ? "null" : "set"));
+    }
+    // findAll: keine Überlappung; nach einer leeren Übereinstimmung ein Zeichen weiter,
+    // eine leere direkt am Ende der vorigen entfällt
+    print(Probe::spans(Regex::compile("a*"), "baaa"));
+    print(Probe::spans(Regex::compile(""), "abc"));
+    print(Probe::spans(Regex::compile("a|"), "aba"));
+    print(Regex::compile("x").findAll("abc").length.toString());
+    return 0;
+}

@@ -157,6 +157,13 @@ Programme führen ihre Threads parallel auf Threads des Betriebssystems aus (Win
 
 C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest sein (R-15.16).
 
+## Standardbibliothek Phase B (M13)
+
+`rpp.time`, `rpp.regex`, `rpp.encoding` und die Sichten in `rpp.iter` (Standardbibliothek, Abschnitte 20 bis 23) sind R++-Quelltext in `rppc/std/rpp/` und werden geprüft und übersetzt wie jeder andere Code. Eingebaut sind nur die Uhren und der Versatz der lokalen Zeitzone (`rpp.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `rpp_rt.c`; der Versatz wird aus den Feldern von `localtime` gerechnet, ohne `tm_gmtoff`) und die Änderungszeit einer Datei (`File.modifiedNanos`, unter Windows aus `GetFileAttributesExW`). `rppc` tut dasselbe in `stdlib.rs` (`mod clock`).
+
+`rpp.regex` übersetzt ein Muster in ein Programm aus höchstens 100.000 Anweisungen (`Program.emit`); eine Pike-VM (`Program.run`) führt es über die Skalarwerte des Textes aus und hält ihre Fäden in Vorrangsreihenfolge, das ergibt Leftmost-first-Ergebnisse ohne Zurücksetzen.
+Die Laufzeit wächst linear mit dem Text: `(a*)*b` auf 80.000 `a` braucht im Releasemodus 89 ms, auf 40.000 halb so lange.
+
 ## Bootstrap ohne Rust
 
 `bootstrap/rppcc.c` ist der C-Code des Compilers selbst, erzeugt mit `rppcc c --release rppc/std rpp-compiler bootstrap/rppcc.c` (Startpunkt, ohne Zeilenumwandlung eingecheckt). Die Skripte bauen daraus den Compiler:

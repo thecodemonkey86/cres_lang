@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.48
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Instant lässt sich nicht in Kalenderzeit umrechnen).
+package conformance.ch13;
+
+using rpp.time.Instant;
+using rpp.time.DateTime;
+
+class Use {
+public:
+    static string when(Instant i) {
+        DateTime d = i.toUtc(); // FEHLER
+        return d.toString();
+    }
+}

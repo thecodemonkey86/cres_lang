@@ -1,4 +1,4 @@
-// Standardbibliothek: rpp.iter, Iterator-Hilfen (Kapitel 13, R-13.42)
+// Standardbibliothek: rpp.iter, Iterator-Hilfen (Kapitel 13, R-13.42, R-13.61)
 // Reiner R++-Quelltext (V-13.9, V-13.10) nach dem Muster von Vectors. Die Elemente
 // sind shared T: Ein Ergebnis teilt sie mit der Quelle (Zähler + 1, V-9), statt sie
 // aus der Quelle zu verschieben (R-5.3). Jede Methode liefert einen neuen Vektor.
@@ -47,6 +47,42 @@ public:
         shared T[] result = [];
         for (i64 i = 0; i < source.length; i++) { result.push(source[i]); }
         for (i64 i = 0; i < second.length; i++) { result.push(second[i]); }
+        return result;
+    }
+
+    // chunked: aufeinanderfolgende Stücke zu size Elementen, das letzte darf kürzer sein (R-13.61).
+    static shared T[][] chunked<T>(Slice<shared T> source, i64 size) {
+        if (size < 1) { fail("chunked: size must be at least 1"); }
+        shared T[][] result = [];
+        for (i64 start = 0; start < source.length; start = start + size) {
+            shared T[] piece = [];
+            i64 end = start + size;
+            if (end > source.length) { end = source.length; }
+            for (i64 i = start; i < end; i++) { piece.push(source[i]); }
+            result.push(piece);
+        }
+        return result;
+    }
+
+    // windowed: Fenster aus genau size Elementen ab 0, step, 2·step, … (R-13.61).
+    static shared T[][] windowed<T>(Slice<shared T> source, i64 size, i64 step) {
+        if (size < 1) { fail("windowed: size must be at least 1"); }
+        if (step < 1) { fail("windowed: step must be at least 1"); }
+        shared T[][] result = [];
+        for (i64 start = 0; start + size <= source.length; start = start + step) {
+            shared T[] window = [];
+            for (i64 i = start; i < start + size; i++) { window.push(source[i]); }
+            result.push(window);
+        }
+        return result;
+    }
+
+    // zip: Paare der Elemente mit gleichem Index, so viele, wie die kürzere Quelle hat (R-13.61).
+    static (shared A, shared B)[] zip<A, B>(Slice<shared A> first, Slice<shared B> second) {
+        (shared A, shared B)[] result = [];
+        i64 n = first.length;
+        if (second.length < n) { n = second.length; }
+        for (i64 i = 0; i < n; i++) { result.push((first[i], second[i])); }
         return result;
     }
 }

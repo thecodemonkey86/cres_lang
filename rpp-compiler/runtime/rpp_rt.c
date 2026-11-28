@@ -12,6 +12,7 @@
 #include <math.h>
 #include <float.h>
 #include <errno.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -3404,6 +3405,66 @@ static int64_t mono_nanos(void) {
 #endif
 }
 
+/* rpp.time (R-13.48 bis R-13.50): Systemuhr in Nanosekunden seit 1970 und der Versatz
+ * der lokalen Zeitzone; der Versatz wird aus den lokalen Feldern gerechnet (ohne tm_gmtoff
+ * und timegm), wie in rppc. */
+static int64_t sys_nanos(void) {
+#ifdef _WIN32
+    FILETIME ft;
+    GetSystemTimePreciseAsFileTime(&ft);
+    int64_t t = (int64_t)(((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime);
+    return (t - 116444736000000000LL) * 100;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+#endif
+}
+
+static int64_t civil_days(int64_t y, int64_t m, int64_t d) {
+    y -= m <= 2;
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    int64_t yoe = y - era * 400;
+    int64_t doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+static int64_t local_offset(int64_t secs) {
+    struct tm lt;
+#ifdef _WIN32
+    __time64_t t = (__time64_t)secs;
+    if (_localtime64_s(&lt, &t) != 0) return 0;
+#else
+    time_t t = (time_t)secs;
+    if (!localtime_r(&t, &lt)) return 0;
+#endif
+    int64_t local = civil_days((int64_t)lt.tm_year + 1900, (int64_t)lt.tm_mon + 1, lt.tm_mday) * 86400
+        + (int64_t)lt.tm_hour * 3600 + (int64_t)lt.tm_min * 60 + lt.tm_sec;
+    return local - secs;
+}
+
+/* letzte Änderung einer Datei oder eines Verzeichnisses in Nanosekunden seit 1970 (R-13.52) */
+static int file_mtime(const char* path, int64_t* out) {
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    wchar_t* wp = u8w(path);
+    BOOL ok = GetFileAttributesExW(wp, GetFileExInfoStandard, &a);
+    xfree(wp);
+    if (!ok) {
+        errno = ENOENT;
+        return -1;
+    }
+    int64_t t = (int64_t)(((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime);
+    *out = (t - 116444736000000000LL) * 100;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) return -1;
+    *out = (int64_t)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
+#endif
+    return 0;
+}
+
 /* Zustand eines SaveFile: temporäre Datei neben dem Ziel, beim commit umbenannt */
 typedef struct {
     FILE* f;
@@ -4075,6 +4136,13 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (u_remove(p->data) != 0) return path_io_error(p->data);
         return ST_OK;
     }
+    if (IS("rpp.io.File.modifiedNanos")) {
+        RStr* p = rt_s(args[0]);
+        int64_t t = 0;
+        if (file_mtime(p->data, &t) != 0) return path_io_error(p->data);
+        *out = rv_i64(t);
+        return ST_OK;
+    }
     if (IS("rpp.io.File.size")) {
         RStr* p = rt_s(args[0]);
 #ifdef _WIN32
@@ -4229,6 +4297,9 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     }
     /* ---------------------------------------------------------------- Zeit, Mathematik, StringView */
     if (IS("rpp.env.ElapsedTimer.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
+    if (IS("rpp.time.Clock.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
+    if (IS("rpp.time.Clock.systemNanos")) { *out = rv_i64(sys_nanos()); return ST_OK; }
+    if (IS("rpp.time.Clock.localOffsetSeconds")) { *out = rv_i64(local_offset(args[0].v.i)); return ST_OK; }
     if (IS("rpp.math.Math.sqrt")) { *out = rv_f64(sqrt(as_f64(args[0]))); return ST_OK; }
     /* transzendente Funktionen (rpp.math, plattformabhängig): die der C-Bibliothek, wie rppc */
     if (!strncmp(name, "rpp.math.Math.", 14)) {

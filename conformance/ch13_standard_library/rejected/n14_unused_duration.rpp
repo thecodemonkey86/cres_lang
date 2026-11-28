@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.47
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Duration ist unveränderlich, plus liefert einen neuen Wert).
+package conformance.ch13;
+
+using rpp.time.Duration;
+
+class Use {
+public:
+    static void add(Duration total, Duration step) {
+        discard total.plus(step); // FEHLER
+    }
+}

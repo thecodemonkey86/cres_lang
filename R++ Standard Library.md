@@ -320,16 +320,16 @@ The first cut remains unchanged until the compiler translates itself, and the li
 
 | Phase phase | Package | Content | Models |
 |---|---|---|---|
-| A | `rpp.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; views (`chunked`, `windowed`, `zip`) in `rpp.iter` (section 23, **specified**, M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
+| A | `rpp.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; views (`chunked`, `windowed`, `zip`) in `rpp.iter` (section 23, **specified**, implemented in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
 | A | `rpp.math` | `sqrt` `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` and the transcendental functions (Section 12, **defined**; transcendental functions platform dependent) | Rust `f64`, Java `Math` |
 | A | `rpp.random` | Seedable random, `shuffle` (Section 10, **set**) | Rust `rand`, Go `math/rand` |
 | A | `rpp.text` (upgrading) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Section 13, **defined**) | Kotlin, Python, Java, C# |
-| A | `rpp.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, M13) | Java `BufferedReader`, Go `os` |
-| B | `rpp.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
-| B | `rpp.regex` | linear time, no catastrophic backtracking (section 21, **specified**, M13) | RE2 (Go) |
+| A | `rpp.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, implemented in M13) | Java `BufferedReader`, Go `os` |
+| B | `rpp.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, implemented in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
+| B | `rpp.regex` | linear time, no catastrophic backtracking (section 21, **specified**, implemented in M13) | RE2 (Go) |
 | B | `rpp.json` | Typical tree, `parse` and `stringify`, parse error with row and column (section 16, **set**). | Go `encoding/json`, Rust `serde_json` |
-| B | `rpp.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, M13) | Rust `std::time`, Java `java.time` |
-| B | `rpp.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, M13) | Go, Rust |
+| B | `rpp.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, implemented in M13) | Rust `std::time`, Java `java.time` |
+| B | `rpp.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, implemented in M13) | Go, Rust |
 | B | `rpp.hash` | SHA-256 for the checksums in `rpp.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
 | A | `rpp.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `rppcc build` and `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |

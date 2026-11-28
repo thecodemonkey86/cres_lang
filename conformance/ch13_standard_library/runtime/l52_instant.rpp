@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\ntrue\ntrue"; Exit-Code 0
+using rpp.time.Duration;
+using rpp.time.Instant;
+using rpp.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    Instant first = Instant::now();
+    ElapsedTimer timer = new ElapsedTimer();
+    i64 sum = 0;
+    for (i64 i = 0; i < 20000; i++) { sum = sum + i; }
+    Instant second = Instant::now();
+    // die monotone Uhr geht nie zurück
+    print((second >= first).toString());
+    print((!second.since(first).isNegative()).toString());
+    print((first.since(second) == second.since(first).negated()).toString());
+    print((first.plus(second.since(first)) == second).toString());
+    // elapsed ist now() − this und wächst
+    Duration a = first.elapsed();
+    Duration b = first.elapsed();
+    print((a <= b && a >= second.since(first)).toString());
+    // ElapsedTimer misst mit derselben Uhr
+    i64 millis = timer.elapsed();
+    print((Instant::now().since(first).millis() >= millis && sum > 0).toString());
+    return 0;
+}

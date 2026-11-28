@@ -1,6 +1,8 @@
 // Standardbibliothek: rpp.io (Kapitel 13, R-13.19 bis R-13.21)
 package rpp.io;
 
+using rpp.time.SystemTime;
+
 export class File {
 public:
     static own File open(string path) { fail("eingebaut"); }
@@ -17,7 +19,11 @@ public:
     static void moveFile(string from, string to) { fail("eingebaut"); }
     static void delete(string path) { fail("eingebaut"); }
     static i64 size(string path) { fail("eingebaut"); }
+    // R-13.52: letzte Änderung als SystemTime
+    static own SystemTime modified(string path) { return SystemTime::ofEpochNanos(modifiedNanos(path)); }
     destructor() { }
+private:
+    static i64 modifiedNanos(string path) { fail("eingebaut"); }
 }
 
 export enum FileType { File, Directory, Symlink, Other }

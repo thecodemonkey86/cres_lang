@@ -1,0 +1,258 @@
+// Standardbibliothek: rpp.encoding (Kapitel 13, R-13.58 bis R-13.60)
+// Base64 nach RFC 4648, Hex und UTF-16, reiner R++-Quelltext (V-13.10). Die Decoder
+// sind streng: nur was der passende Encoder erzeugt, wird angenommen (V-13.51, V-13.52).
+package rpp.encoding;
+
+using rpp.core.FormatException;
+using rpp.text.StringBuilder;
+
+export class EncodingException : FormatException {
+public:
+    i64 position;
+    constructor(string message, i64 position) : base(message) {
+        this.position = position;
+    }
+}
+
+class Bytes {
+public:
+    static byte of(i64 value) { return cast<byte>(cast<ui8>(value)); }
+    static i64 value(byte b) { return cast<i64>(cast<ui8>(b)); }
+
+    static char[] chars(string text) {
+        char[] result = [];
+        for (char c : text) { result.push(c); }
+        return result;
+    }
+}
+
+export class Base64 {
+private:
+    static const string STANDARD = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static const string URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+    static string encodeWith(Slice<byte> data, string alphabet, bool padding) {
+        char[] digits = Bytes::chars(alphabet);
+        StringBuilder sb = new StringBuilder();
+        i64 i = 0;
+        while (i + 2 < data.length) {
+            i64 v = (Bytes::value(data[i]) << 16) | (Bytes::value(data[i + 1]) << 8) | Bytes::value(data[i + 2]);
+            sb.appendChar(digits[(v >> 18) & 63]);
+            sb.appendChar(digits[(v >> 12) & 63]);
+            sb.appendChar(digits[(v >> 6) & 63]);
+            sb.appendChar(digits[v & 63]);
+            i = i + 3;
+        }
+        i64 rest = data.length - i;
+        if (rest == 1) {
+            i64 v = Bytes::value(data[i]) << 16;
+            sb.appendChar(digits[(v >> 18) & 63]);
+            sb.appendChar(digits[(v >> 12) & 63]);
+            if (padding) { sb.append("=="); }
+        } else if (rest == 2) {
+            i64 v = (Bytes::value(data[i]) << 16) | (Bytes::value(data[i + 1]) << 8);
+            sb.appendChar(digits[(v >> 18) & 63]);
+            sb.appendChar(digits[(v >> 12) & 63]);
+            sb.appendChar(digits[(v >> 6) & 63]);
+            if (padding) { sb.append("="); }
+        }
+        return sb.toString();
+    }
+
+    // Wert eines Zeichens im Alphabet oder -1
+    static i64 digit(char c, bool url) {
+        i64 code = cast<i64>(c);
+        if (code >= 65 && code <= 90) { return code - 65; }
+        if (code >= 97 && code <= 122) { return code - 97 + 26; }
+        if (code >= 48 && code <= 57) { return code - 48 + 52; }
+        if (url) {
+            if (c == '-') { return 62; }
+            if (c == '_') { return 63; }
+        } else {
+            if (c == '+') { return 62; }
+            if (c == '/') { return 63; }
+        }
+        return -1;
+    }
+
+    static byte[] decodeWith(string text, bool url, bool paddingRequired) {
+        char[] t = Bytes::chars(text);
+        // Länge ohne die Auffüllung am Ende
+        i64 n = t.length;
+        i64 firstPad = -1;
+        for (i64 i = 0; i < t.length; i++) {
+            if (t[i] == '=') {
+                firstPad = i;
+                break;
+            }
+            if (digit(t[i], url) < 0) { throw new EncodingException("Invalid Base64 character", i); }
+        }
+        if (firstPad >= 0) {
+            n = firstPad;
+            // Auffüllung nur am Ende einer Vierergruppe mit zwei oder drei Zeichen
+            i64 group = firstPad % 4;
+            if (group < 2) { throw new EncodingException("Misplaced Base64 padding", firstPad); }
+            for (i64 i = firstPad; i < t.length; i++) {
+                if (t[i] != '=' || i - firstPad >= 4 - group) {
+                    throw new EncodingException("Invalid Base64 character after padding", i);
+                }
+            }
+            if (t.length % 4 != 0) { throw new EncodingException("Incomplete Base64 padding", t.length); }
+        } else if (paddingRequired && t.length % 4 != 0) {
+            throw new EncodingException("Missing Base64 padding", t.length);
+        }
+        if (n % 4 == 1) { throw new EncodingException("Incomplete Base64 input", t.length); }
+        byte[] result = [];
+        i64 i = 0;
+        while (i + 3 < n) {
+            i64 v = (digit(t[i], url) << 18) | (digit(t[i + 1], url) << 12) | (digit(t[i + 2], url) << 6) | digit(t[i + 3], url);
+            result.push(Bytes::of((v >> 16) & 255));
+            result.push(Bytes::of((v >> 8) & 255));
+            result.push(Bytes::of(v & 255));
+            i = i + 4;
+        }
+        i64 rest = n - i;
+        if (rest == 2) {
+            i64 last = digit(t[i + 1], url);
+            if ((last & 15) != 0) { throw new EncodingException("Non-zero Base64 padding bits", i + 1); }
+            i64 v = (digit(t[i], url) << 18) | (last << 12);
+            result.push(Bytes::of((v >> 16) & 255));
+        } else if (rest == 3) {
+            i64 last = digit(t[i + 2], url);
+            if ((last & 3) != 0) { throw new EncodingException("Non-zero Base64 padding bits", i + 2); }
+            i64 v = (digit(t[i], url) << 18) | (digit(t[i + 1], url) << 12) | (last << 6);
+            result.push(Bytes::of((v >> 16) & 255));
+            result.push(Bytes::of((v >> 8) & 255));
+        }
+        return result;
+    }
+
+public:
+    static string encode(Slice<byte> data) { return encodeWith(data, STANDARD, true); }
+    static string encodeUrl(Slice<byte> data) { return encodeWith(data, URL, false); }
+    static byte[] decode(string text) { return decodeWith(text, false, true); }
+    static byte[] decodeUrl(string text) { return decodeWith(text, true, false); }
+}
+
+export class Hex {
+private:
+    static i64 digit(char c) {
+        i64 code = cast<i64>(c);
+        if (code >= 48 && code <= 57) { return code - 48; }
+        if (code >= 97 && code <= 102) { return code - 97 + 10; }
+        if (code >= 65 && code <= 70) { return code - 65 + 10; }
+        return -1;
+    }
+
+public:
+    static string encode(Slice<byte> data) {
+        char[] digits = Bytes::chars("0123456789abcdef");
+        StringBuilder sb = new StringBuilder();
+        for (i64 i = 0; i < data.length; i++) {
+            i64 v = Bytes::value(data[i]);
+            sb.appendChar(digits[v >> 4]);
+            sb.appendChar(digits[v & 15]);
+        }
+        return sb.toString();
+    }
+
+    static byte[] decode(string text) {
+        char[] t = Bytes::chars(text);
+        for (i64 i = 0; i < t.length; i++) {
+            if (digit(t[i]) < 0) { throw new EncodingException("Invalid hex digit", i); }
+        }
+        if (t.length % 2 != 0) { throw new EncodingException("Odd number of hex digits", t.length); }
+        byte[] result = [];
+        for (i64 i = 0; i < t.length; i = i + 2) {
+            result.push(Bytes::of(digit(t[i]) * 16 + digit(t[i + 1])));
+        }
+        return result;
+    }
+}
+
+export class Utf16 {
+private:
+    static void pushUnit(mut byte[] out, i64 unit, bool bigEndian) {
+        if (bigEndian) {
+            out.push(Bytes::of(unit >> 8));
+            out.push(Bytes::of(unit & 255));
+        } else {
+            out.push(Bytes::of(unit & 255));
+            out.push(Bytes::of(unit >> 8));
+        }
+    }
+
+public:
+    static byte[] encode(string text, bool bigEndian) {
+        byte[] result = [];
+        for (char c : text) {
+            i64 code = cast<i64>(c);
+            if (code >= 0x10000) {
+                i64 v = code - 0x10000;
+                pushUnit(mut result, 0xD800 + (v >> 10), bigEndian);
+                pushUnit(mut result, 0xDC00 + (v & 1023), bigEndian);
+            } else {
+                pushUnit(mut result, code, bigEndian);
+            }
+        }
+        return result;
+    }
+
+    static string decode(Slice<byte> data, bool bigEndian) {
+        StringBuilder sb = new StringBuilder();
+        i64 i = 0;
+        while (i < data.length) {
+            if (i + 1 >= data.length) { throw new EncodingException("Odd number of UTF-16 bytes", i); }
+            i64 unit = bigEndian ? (Bytes::value(data[i]) << 8) | Bytes::value(data[i + 1])
+                : (Bytes::value(data[i + 1]) << 8) | Bytes::value(data[i]);
+            if (unit >= 0xDC00 && unit <= 0xDFFF) { throw new EncodingException("Unpaired low surrogate", i); }
+            if (unit >= 0xD800 && unit <= 0xDBFF) {
+                if (i + 3 >= data.length) { throw new EncodingException("High surrogate without low surrogate", i); }
+                i64 low = bigEndian ? (Bytes::value(data[i + 2]) << 8) | Bytes::value(data[i + 3])
+                    : (Bytes::value(data[i + 3]) << 8) | Bytes::value(data[i + 2]);
+                if (low < 0xDC00 || low > 0xDFFF) { throw new EncodingException("High surrogate without low surrogate", i); }
+                sb.appendChar(cast<char>(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)));
+                i = i + 4;
+            } else {
+                sb.appendChar(cast<char>(unit));
+                i = i + 2;
+            }
+        }
+        return sb.toString();
+    }
+
+    static ui16[] units(string text) {
+        ui16[] result = [];
+        for (char c : text) {
+            i64 code = cast<i64>(c);
+            if (code >= 0x10000) {
+                i64 v = code - 0x10000;
+                result.push(cast<ui16>(0xD800 + (v >> 10)));
+                result.push(cast<ui16>(0xDC00 + (v & 1023)));
+            } else {
+                result.push(cast<ui16>(code));
+            }
+        }
+        return result;
+    }
+
+    static string fromUnits(Slice<ui16> units) {
+        StringBuilder sb = new StringBuilder();
+        i64 i = 0;
+        while (i < units.length) {
+            i64 unit = cast<i64>(units[i]);
+            if (unit >= 0xDC00 && unit <= 0xDFFF) { throw new EncodingException("Unpaired low surrogate", i); }
+            if (unit >= 0xD800 && unit <= 0xDBFF) {
+                if (i + 1 >= units.length) { throw new EncodingException("High surrogate without low surrogate", i); }
+                i64 low = cast<i64>(units[i + 1]);
+                if (low < 0xDC00 || low > 0xDFFF) { throw new EncodingException("High surrogate without low surrogate", i); }
+                sb.appendChar(cast<char>(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)));
+                i = i + 2;
+            } else {
+                sb.appendChar(cast<char>(unit));
+                i = i + 1;
+            }
+        }
+        return sb.toString();
+    }
+}

@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.59, R-13.60
+// Erwartet: Ausgabe "4772c3bcc39f\n0\nGrüß\n[] \n[00ff7F] 00ff7f\n[abc] EncodingException 3\n[0g] EncodingException 1\n[0x00] EncodingException 1\n[ 00] EncodingException 0\n006120acd83dde00\n6100ac203dd800de\na€😀\na€😀\n2\n004100 EncodingException 2\n0041d83d0041 EncodingException 2\n0041d83d EncodingException 2\n0041de00 EncodingException 2\n3dd800de 😀\n3dd8 EncodingException 0\n4: 97 8364 55357 56832\na€😀\nEncodingException 1\nEncodingException 0\nEncodingException 0"; Exit-Code 0
+using rpp.encoding.Hex;
+using rpp.encoding.Utf16;
+using rpp.encoding.EncodingException;
+
+class Probe {
+public:
+    static void hex(string text) {
+        try {
+            print("[" + text + "] " + Hex::encode(Hex::decode(text)));
+        } catch (EncodingException e) {
+            print("[" + text + "] EncodingException " + e.position.toString());
+        }
+    }
+
+    static void utf16(string hexBytes, bool bigEndian) {
+        try {
+            print(hexBytes + " " + Utf16::decode(Hex::decode(hexBytes), bigEndian));
+        } catch (EncodingException e) {
+            print(hexBytes + " EncodingException " + e.position.toString());
+        }
+    }
+
+    static void units(Slice<ui16> u) {
+        try {
+            print(Utf16::fromUnits(u));
+        } catch (EncodingException e) {
+            print("EncodingException " + e.position.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Hex::encode("Grüß".bytes()));
+    print(Hex::encode([]).length.toString());
+    print(string::fromUtf8(Hex::decode("4772C3BCc39f")));
+    Probe::hex("");
+    Probe::hex("00ff7F");
+    Probe::hex("abc");
+    Probe::hex("0g");
+    Probe::hex("0x00");
+    Probe::hex(" 00");
+    // UTF-16 in beiden Byte-Reihenfolgen, ohne Byte-Order-Mark (V-13.52)
+    string text = "a€😀";
+    print(Hex::encode(Utf16::encode(text, true)));
+    print(Hex::encode(Utf16::encode(text, false)));
+    print(Utf16::decode(Utf16::encode(text, true), true));
+    print(Utf16::decode(Utf16::encode(text, false), false));
+    print(Utf16::decode(Hex::decode("feff0041"), true).length.toString());
+    // Fehler: ungerade Byteanzahl, hohes Surrogat ohne tiefes, einzelnes tiefes Surrogat
+    Probe::utf16("004100", true);
+    Probe::utf16("0041d83d0041", true);
+    Probe::utf16("0041d83d", true);
+    Probe::utf16("0041de00", true);
+    Probe::utf16("3dd800de", false);
+    Probe::utf16("3dd8", false);
+    ui16[] u = Utf16::units(text);
+    string line = u.length.toString() + ":";
+    for (ui16 x : u) { line = line + " " + x.toString(); }
+    print(line);
+    Probe::units(u);
+    ui16[] lone = [cast<ui16>(0x61), cast<ui16>(0xDC00)];
+    Probe::units(lone);
+    ui16[] high = [cast<ui16>(0xD800), cast<ui16>(0x61)];
+    Probe::units(high);
+    ui16[] last = [cast<ui16>(0xD800)];
+    Probe::units(last);
+    return 0;
+}

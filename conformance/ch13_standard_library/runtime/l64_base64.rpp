@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Erwartet: Ausgabe "[] []\n[Zg==] [Zg]\n[Zm8=] [Zm8]\n[Zm9v] [Zm9v]\n[Zm9vYg==] [Zm9vYg]\n[Zm9vYmE=] [Zm9vYmE]\n[Zm9vYmFy] [Zm9vYmFy]\n+/+/ -_-_\ntrue\n[Zm9vYmFy] foobar\n[Zm9vYg==] foob\n[Zm9vYmE=] fooba\n[Zm9vYg] foob\n[Zm9vYg==] foob\n[Zm9vYg] EncodingException 6\n[Zm9vYh==] EncodingException 5\n[Zm9vYmF=] EncodingException 6\n[Zm9v Yg==] EncodingException 4\n[Zm9v\nYg==] EncodingException 4\n[Zm9vY===] EncodingException 5\n[Zm9vYg=a] EncodingException 7\n[Zm9vYg=] EncodingException 7\n[Zm9vYg=] EncodingException 7\n[Z] EncodingException 1\n[-_8] EncodingException 0\n[+/8] EncodingException 0\n[=] EncodingException 0\nFormatException"; Exit-Code 0
+using rpp.encoding.Base64;
+using rpp.encoding.EncodingException;
+using rpp.core.FormatException;
+
+class Probe {
+public:
+    static void decode(string text, bool url) {
+        try {
+            byte[] b = url ? Base64::decodeUrl(text) : Base64::decode(text);
+            print("[" + text + "] " + string::fromUtf8(b));
+        } catch (EncodingException e) {
+            print("[" + text + "] EncodingException " + e.position.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    // RFC 4648, Abschnitt 10
+    string[] inputs = ["", "f", "fo", "foo", "foob", "fooba", "foobar"];
+    for (string s : inputs) {
+        print("[" + Base64::encode(s.bytes()) + "] [" + Base64::encodeUrl(s.bytes()) + "]");
+    }
+    // die beiden Alphabete unterscheiden sich in 62 und 63
+    byte[] high = [cast<byte>(cast<ui8>(0xFB)), cast<byte>(cast<ui8>(0xFF)), cast<byte>(cast<ui8>(0xBF))];
+    print(Base64::encode(high) + " " + Base64::encodeUrl(high));
+    print((Base64::decodeUrl("-_-_").length == 3 && Base64::decode("+/+/").length == 3).toString());
+    Probe::decode("Zm9vYmFy", false);
+    Probe::decode("Zm9vYg==", false);
+    Probe::decode("Zm9vYmE=", false);
+    // decodeUrl nimmt die Auffüllung an, verlangt sie aber nicht
+    Probe::decode("Zm9vYg", true);
+    Probe::decode("Zm9vYg==", true);
+    // streng: Auffüllung verlangt, keine Leerzeichen, Füllbits null, kein fremdes Alphabet
+    Probe::decode("Zm9vYg", false);
+    Probe::decode("Zm9vYh==", false);
+    Probe::decode("Zm9vYmF=", false);
+    Probe::decode("Zm9v Yg==", false);
+    Probe::decode("Zm9v\nYg==", false);
+    Probe::decode("Zm9vY===", false);
+    Probe::decode("Zm9vYg=a", false);
+    Probe::decode("Zm9vYg=", false);
+    Probe::decode("Zm9vYg=", true);
+    Probe::decode("Z", true);
+    Probe::decode("-_8", false);
+    Probe::decode("+/8", true);
+    Probe::decode("=", false);
+    // EncodingException ist eine FormatException (V-13.51)
+    try {
+        byte[] b = Base64::decode("!");
+        print(b.length.toString());
+    } catch (FormatException e) {
+        print("FormatException");
+    }
+    return 0;
+}

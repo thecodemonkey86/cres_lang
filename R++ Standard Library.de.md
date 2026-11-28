@@ -320,16 +320,16 @@ Der erste Schnitt bleibt unverändert, bis der Compiler sich selbst übersetzt. 
 
 | Phase | Paket | Inhalt | Vorbilder |
 |---|---|---|---|
-| A | `rpp.collections` (Ausbau) | `Vectors` (Abschnitt 11), `Deque` und `Map.getOrPut` (Abschnitt 15), **festgelegt**; Sichten (`chunked`, `windowed`, `zip`) in `rpp.iter` (Abschnitt 23, **festgelegt**, M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
+| A | `rpp.collections` (Ausbau) | `Vectors` (Abschnitt 11), `Deque` und `Map.getOrPut` (Abschnitt 15), **festgelegt**; Sichten (`chunked`, `windowed`, `zip`) in `rpp.iter` (Abschnitt 23, **festgelegt**, umgesetzt in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
 | A | `rpp.math` | `sqrt`, `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` und die transzendenten Funktionen (Abschnitt 12, **festgelegt**; transzendente Funktionen plattformabhängig) | Rust `f64`, Java `Math` |
 | A | `rpp.random` | seedbarer Zufall, `shuffle` (Abschnitt 10, **festgelegt**) | Rust `rand`, Go `math/rand` |
 | A | `rpp.text` (Ausbau) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Abschnitt 13, **festgelegt**) | Kotlin, Python, Java, C# |
-| A | `rpp.io` (Ausbau) | Datei-Operationen und gepuffertes Lesen mit `TextReader` (Abschnitt 14, **festgelegt**); Änderungszeit `File::modified` (Abschnitt 20, **festgelegt**, M13) | Java `BufferedReader`, Go `os` |
-| B | `rpp.iter` | `map`, `filter`, `take`, `flatMap`, `chain` über `Slice<shared T>` (Abschnitt 13, **festgelegt**); Sichten (Abschnitt 23, **festgelegt**, M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
-| B | `rpp.regex` | lineare Zeit, kein katastrophales Backtracking (Abschnitt 21, **festgelegt**, M13) | RE2 (Go) |
+| A | `rpp.io` (Ausbau) | Datei-Operationen und gepuffertes Lesen mit `TextReader` (Abschnitt 14, **festgelegt**); Änderungszeit `File::modified` (Abschnitt 20, **festgelegt**, umgesetzt in M13) | Java `BufferedReader`, Go `os` |
+| B | `rpp.iter` | `map`, `filter`, `take`, `flatMap`, `chain` über `Slice<shared T>` (Abschnitt 13, **festgelegt**); Sichten (Abschnitt 23, **festgelegt**, umgesetzt in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
+| B | `rpp.regex` | lineare Zeit, kein katastrophales Backtracking (Abschnitt 21, **festgelegt**, umgesetzt in M13) | RE2 (Go) |
 | B | `rpp.json` | Typisierter Baum, `parse` und `stringify`, Parsefehler mit Zeile und Spalte (Abschnitt 16, **festgelegt**). Offen bleibt der Pull-Parser. | Go `encoding/json`, Rust `serde_json` |
-| B | `rpp.time` | `Duration`, monotone `Instant`, `SystemTime`, `DateTime` in UTC und lokaler Zeit (Abschnitt 20, **festgelegt**, M13) | Rust `std::time`, Java `java.time` |
-| B | `rpp.encoding` | Base64, Hex, UTF-16 (Abschnitt 22, **festgelegt**, M13) | Go, Rust |
+| B | `rpp.time` | `Duration`, monotone `Instant`, `SystemTime`, `DateTime` in UTC und lokaler Zeit (Abschnitt 20, **festgelegt**, umgesetzt in M13) | Rust `std::time`, Java `java.time` |
+| B | `rpp.encoding` | Base64, Hex, UTF-16 (Abschnitt 22, **festgelegt**, umgesetzt in M13) | Go, Rust |
 | B | `rpp.hash` | SHA-256 für die Prüfsummen in `rpp.lock` (Abschnitt 18, **festgelegt**, M9); offen: weitere Verfahren | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal (Abschnitt 19, **festgelegt**, M11 und M12) | Go, Rust |
 | A | `rpp.process` | synchrones `Process::run` mit Ein- und Ausgabe als Text (Abschnitt 17, **festgelegt**, gebraucht für `rppcc build` und `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |

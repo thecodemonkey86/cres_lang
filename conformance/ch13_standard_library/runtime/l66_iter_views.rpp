@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.61
+// Erwartet: Ausgabe "3: [1,2,3] [4,5,6] [7]\n1: [1,2,3,4,5,6,7]\n1: [1,2,3,4,5,6,7]\n0:\n5: [1,2,3] [2,3,4] [3,4,5] [4,5,6] [5,6,7]\n3: [1,2,3] [3,4,5] [5,6,7]\n2: [1,2] [4,5]\n0:\n1: [1,2,3,4,5,6,7]\n1 eins\n2 zwei\n3 drei\n0\n3 eins"; Exit-Code 0
+using rpp.iter.Iter;
+
+class Show {
+public:
+    static string pieces(Slice<shared i32[]> parts) {
+        string line = parts.length.toString() + ":";
+        for (shared i32[] p : parts) {
+            line = line + " [";
+            for (i64 i = 0; i < p.length; i++) {
+                if (i > 0) { line = line + ","; }
+                line = line + p[i].toString();
+            }
+            line = line + "]";
+        }
+        return line;
+    }
+}
+
+i32 main(string[] args) {
+    i32[] numbers = [1, 2, 3, 4, 5, 6, 7];
+    print(Show::pieces(Iter::chunked(numbers, 3)));
+    print(Show::pieces(Iter::chunked(numbers, 7)));
+    print(Show::pieces(Iter::chunked(numbers, 10)));
+    i32[] empty = [];
+    print(Show::pieces(Iter::chunked(empty, 2)));
+    print(Show::pieces(Iter::windowed(numbers, 3, 1)));
+    print(Show::pieces(Iter::windowed(numbers, 3, 2)));
+    print(Show::pieces(Iter::windowed(numbers, 2, 3)));
+    print(Show::pieces(Iter::windowed(numbers, 8, 1)));
+    print(Show::pieces(Iter::windowed(numbers, 7, 5)));
+    // zip: so viele Paare, wie die kürzere Quelle hat; die Elemente werden geteilt
+    string[] names = ["eins", "zwei", "drei"];
+    (shared i32, shared string)[] pairs = Iter::zip(numbers, names);
+    for (i64 i = 0; i < pairs.length; i++) {
+        (i32 n, string s) = pairs[i];
+        print(n.toString() + " " + s);
+    }
+    print(Iter::zip(names, empty).length.toString());
+    print(names.length.toString() + " " + names[0]);
+    return 0;
+}

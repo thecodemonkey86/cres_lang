@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52, R-13.31
+// Erwartet: Ausgabe "true\ntrue\ntrue\nIOException fehlt.txt"; Exit-Code 0
+using rpp.io.File;
+using rpp.io.Dir;
+using rpp.time.Duration;
+using rpp.time.SystemTime;
+using rpp.core.IOException;
+
+i32 main(string[] args) {
+    // Dateisysteme speichern die Zeit unterschiedlich genau: eine Sekunde Spielraum
+    Duration slack = Duration::ofSeconds(2);
+    SystemTime before = SystemTime::now().minus(slack);
+    File::writeText("a.txt", "Hallo");
+    Dir::create("sub");
+    SystemTime after = SystemTime::now().plus(slack);
+    SystemTime file = File::modified("a.txt");
+    print((file >= before && file <= after).toString());
+    SystemTime dir = File::modified("sub");
+    print((dir >= before && dir <= after).toString());
+    // dieselbe Datei, dieselbe Zeit
+    print((File::modified("a.txt") == file).toString());
+    try {
+        SystemTime missing = File::modified("fehlt.txt");
+        print(missing.toString());
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    return 0;
+}

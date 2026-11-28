@@ -1,0 +1,442 @@
+// Standardbibliothek: rpp.time (Kapitel 13, R-13.47 bis R-13.51)
+// Dauern, die monotone Uhr, die Systemuhr und Datum mit Uhrzeit. Eingebaut sind nur
+// das Lesen der beiden Uhren und der Versatz der lokalen Zeitzone (Clock); alles
+// andere ist R++-Quelltext (V-13.10). Auflösung eine Nanosekunde in i64 (V-13.44),
+// Kalender proleptisch gregorianisch mit festem Versatz in Minuten (V-13.45).
+package rpp.time;
+
+using rpp.core.ArgumentException;
+using rpp.core.FormatException;
+using rpp.text.StringBuilder;
+
+// Eingebaut: die Uhren und der lokale Versatz.
+class Clock {
+public:
+    // dieselbe monotone Uhr wie ElapsedTimer
+    static i64 monotonicNanos() { fail("eingebaut"); }
+    // Nanosekunden seit 1970-01-01T00:00:00Z
+    static i64 systemNanos() { fail("eingebaut"); }
+    // Versatz der lokalen Zeitzone in Sekunden zum Zeitpunkt epochSeconds; 0, wenn unbekannt
+    static i64 localOffsetSeconds(i64 epochSeconds) { fail("eingebaut"); }
+}
+
+// Rechenhilfen: Abrunden der Division, Kalender nach H. Hinnant (days_from_civil).
+class Calendar {
+public:
+    static const i64 NANOS_PER_SECOND = 1000000000;
+
+    static i64 floorDiv(i64 a, i64 b) {
+        i64 q = a / b;
+        if (a % b != 0 && ((a < 0) != (b < 0))) { q = q - 1; }
+        return q;
+    }
+
+    static i64 floorMod(i64 a, i64 b) {
+        i64 r = a % b;
+        if (r != 0 && ((r < 0) != (b < 0))) { r = r + b; }
+        return r;
+    }
+
+    static bool isLeap(i64 year) {
+        return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    }
+
+    static i64 daysInMonth(i64 year, i64 month) {
+        if (month == 2) { return isLeap(year) ? 29 : 28; }
+        if (month == 4 || month == 6 || month == 9 || month == 11) { return 30; }
+        return 31;
+    }
+
+    // Tage seit 1970-01-01 für ein gregorianisches Datum
+    static i64 daysFromCivil(i64 year, i64 month, i64 day) {
+        i64 y = month <= 2 ? year - 1 : year;
+        i64 era = floorDiv(y, 400);
+        i64 yoe = y - era * 400;
+        i64 mp = month > 2 ? month - 3 : month + 9;
+        i64 doy = (153 * mp + 2) / 5 + day - 1;
+        i64 doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
+    }
+
+    // Jahr, Monat und Tag zu Tagen seit 1970-01-01
+    static i64[] civilFromDays(i64 days) {
+        i64 z = days + 719468;
+        i64 era = floorDiv(z, 146097);
+        i64 doe = z - era * 146097;
+        i64 yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        i64 doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        i64 mp = (5 * doy + 2) / 153;
+        i64 day = doy - (153 * mp + 2) / 5 + 1;
+        i64 month = mp < 10 ? mp + 3 : mp - 9;
+        i64 year = yoe + era * 400;
+        if (month <= 2) { year = year + 1; }
+        return [year, month, day];
+    }
+
+    // Sekunden und Nanosekunden als Nanosekunden; null außerhalb von i64 (V-13.44)
+    static i64? toNanos(i64 seconds, i64 nano) {
+        if (seconds < 0 && nano > 0) {
+            i64? whole = (seconds + 1).tryMul(NANOS_PER_SECOND);
+            if (whole == null) { return null; }
+            return whole.tryAdd(nano - NANOS_PER_SECOND);
+        }
+        i64? whole = seconds.tryMul(NANOS_PER_SECOND);
+        if (whole == null) { return null; }
+        return whole.tryAdd(nano);
+    }
+
+    // Ziffern mit führenden Nullen
+    static void pad(mut StringBuilder sb, i64 value, i32 width) {
+        string digits = value.toString();
+        for (i64 i = digits.length; i < width; i++) { sb.append("0"); }
+        sb.append(digits);
+    }
+
+    // Bruchteil von Sekunden: höchstens neun Ziffern ohne Nullen am Ende
+    static string fraction(i64 nano) {
+        StringBuilder sb = new StringBuilder();
+        pad(mut sb, nano, 9);
+        string digits = sb.toString();
+        i64 end = 9;
+        while (end > 0 && digits[end - 1] == '0') { end--; }
+        return digits.substring(0, end);
+    }
+
+    // Zeitpunkt in Nanosekunden seit 1970 bei einem Versatz in Minuten
+    static own DateTime dateTime(i64 epochNanos, i32 offsetMinutes) {
+        i64 secs = floorDiv(epochNanos, 1000000000) + cast<i64>(offsetMinutes) * 60;
+        i64 nano = floorMod(epochNanos, 1000000000);
+        i64 days = floorDiv(secs, 86400);
+        i64 rest = floorMod(secs, 86400);
+        i64[] ymd = civilFromDays(days);
+        return DateTime::of(cast<i32>(ymd[0]), cast<i32>(ymd[1]), cast<i32>(ymd[2]), cast<i32>(rest / 3600),
+            cast<i32>(rest / 60 % 60), cast<i32>(rest % 60), cast<i32>(nano), offsetMinutes);
+    }
+
+    static string offsetText(i64 offsetMinutes) {
+        if (offsetMinutes == 0) { return "Z"; }
+        StringBuilder sb = new StringBuilder();
+        i64 m = offsetMinutes;
+        if (m < 0) {
+            sb.append("-");
+            m = -m;
+        } else {
+            sb.append("+");
+        }
+        pad(mut sb, m / 60, 2);
+        sb.append(":");
+        pad(mut sb, m % 60, 2);
+        return sb.toString();
+    }
+}
+
+export class Duration {
+    import Comparable<Duration>;
+    import Hashable;
+private:
+    i64 n;
+    constructor(i64 nanos) { n = nanos; }
+public:
+
+    static own Duration ofNanos(i64 n) { return new Duration(n); }
+    static own Duration ofMillis(i64 n) { return new Duration(n * 1000000); }
+    static own Duration ofSeconds(i64 n) { return new Duration(n * 1000000000); }
+    static own Duration ofMinutes(i64 n) { return new Duration(n * 60000000000); }
+    static own Duration ofHours(i64 n) { return new Duration(n * 3600000000000); }
+
+    nodiscard i64 nanos() { return n; }
+    nodiscard i64 millis() { return n / 1000000; }
+    nodiscard i64 seconds() { return n / 1000000000; }
+
+    nodiscard own Duration plus(Duration other) { return new Duration(n + other.n); }
+    nodiscard own Duration minus(Duration other) { return new Duration(n - other.n); }
+    nodiscard own Duration times(i64 factor) { return new Duration(n * factor); }
+    nodiscard own Duration negated() { return new Duration(-n); }
+    nodiscard bool isNegative() { return n < 0; }
+
+    bool equals(Duration other) { return n == other.n; }
+    i32 compareTo(Duration other) {
+        if (n < other.n) { return -1; }
+        if (n > other.n) { return 1; }
+        return 0;
+    }
+    i64 hash() { return n; }
+
+    // ISO 8601: PT1H30M, -PT0.5S, PT0S (R-13.47)
+    nodiscard string toString() {
+        if (n == 0) { return "PT0S"; }
+        // Teile vom Betrag, ohne -n zu bilden (i64::MIN)
+        i64 hours = n / 3600000000000;
+        i64 rest = n % 3600000000000;
+        if (n < 0) {
+            hours = -hours;
+            rest = -rest;
+        }
+        i64 minutes = rest / 60000000000;
+        rest = rest % 60000000000;
+        i64 secs = rest / 1000000000;
+        i64 nano = rest % 1000000000;
+        StringBuilder sb = new StringBuilder();
+        if (n < 0) { sb.append("-"); }
+        sb.append("PT");
+        if (hours != 0) {
+            sb.append(hours.toString());
+            sb.append("H");
+        }
+        if (minutes != 0) {
+            sb.append(minutes.toString());
+            sb.append("M");
+        }
+        if (secs != 0 || nano != 0) {
+            sb.append(secs.toString());
+            if (nano != 0) {
+                sb.append(".");
+                sb.append(Calendar::fraction(nano));
+            }
+            sb.append("S");
+        }
+        return sb.toString();
+    }
+}
+
+export class Instant {
+    import Comparable<Instant>;
+    import Hashable;
+private:
+    i64 n;
+    constructor(i64 nanos) { n = nanos; }
+public:
+
+    static own Instant now() { return new Instant(Clock::monotonicNanos()); }
+
+    nodiscard own Duration since(Instant earlier) { return Duration::ofNanos(n - earlier.n); }
+    nodiscard own Duration elapsed() { return Duration::ofNanos(Clock::monotonicNanos() - n); }
+    nodiscard own Instant plus(Duration d) { return new Instant(n + d.nanos()); }
+
+    bool equals(Instant other) { return n == other.n; }
+    i32 compareTo(Instant other) {
+        if (n < other.n) { return -1; }
+        if (n > other.n) { return 1; }
+        return 0;
+    }
+    i64 hash() { return n; }
+}
+
+export class SystemTime {
+    import Comparable<SystemTime>;
+    import Hashable;
+private:
+    i64 n;
+    constructor(i64 epochNanos) { n = epochNanos; }
+public:
+
+    static own SystemTime now() { return new SystemTime(Clock::systemNanos()); }
+    static own SystemTime ofEpochNanos(i64 n) { return new SystemTime(n); }
+    static own SystemTime ofEpochMillis(i64 n) { return new SystemTime(n * 1000000); }
+    static own SystemTime ofEpochSeconds(i64 n) { return new SystemTime(n * 1000000000); }
+    static own SystemTime parse(string text) { return DateTime::parse(text).toSystemTime(); }
+
+    nodiscard i64 epochNanos() { return n; }
+    nodiscard i64 epochMillis() { return Calendar::floorDiv(n, 1000000); }
+    nodiscard i64 epochSeconds() { return Calendar::floorDiv(n, 1000000000); }
+
+    nodiscard own SystemTime plus(Duration d) { return new SystemTime(n + d.nanos()); }
+    nodiscard own SystemTime minus(Duration d) { return new SystemTime(n - d.nanos()); }
+    nodiscard own Duration since(SystemTime earlier) { return Duration::ofNanos(n - earlier.n); }
+
+    nodiscard own DateTime toUtc() { return Calendar::dateTime(n, 0); }
+
+    nodiscard own DateTime toLocal() {
+        i64 offset = Clock::localOffsetSeconds(Calendar::floorDiv(n, 1000000000)) / 60;
+        if (offset < -1439 || offset > 1439) { offset = 0; }
+        return Calendar::dateTime(n, cast<i32>(offset));
+    }
+
+    nodiscard own DateTime atOffset(i32 offsetMinutes) {
+        if (offsetMinutes < -1439 || offsetMinutes > 1439) {
+            throw new ArgumentException("Offset must be between -1439 and 1439 minutes");
+        }
+        return Calendar::dateTime(n, offsetMinutes);
+    }
+
+    nodiscard string toString() { return toUtc().toString(); }
+
+    bool equals(SystemTime other) { return n == other.n; }
+    i32 compareTo(SystemTime other) {
+        if (n < other.n) { return -1; }
+        if (n > other.n) { return 1; }
+        return 0;
+    }
+    i64 hash() { return n; }
+}
+
+export class DateTime {
+    import Equatable<DateTime>;
+private:
+    i32 y;
+    i32 mo;
+    i32 d;
+    i32 h;
+    i32 mi;
+    i32 s;
+    i32 ns;
+    i32 off;
+    // Nanosekunden seit 1970 in UTC
+    i64 epoch;
+
+    // Fehlertext, wenn ein Teil außerhalb seines Bereichs liegt (R-13.50), sonst null
+    static string? check(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano, i32 offsetMinutes) {
+        if (month < 1 || month > 12) { return "Month must be between 1 and 12"; }
+        if (day < 1 || day > Calendar::daysInMonth(year, month)) { return "Day does not exist in this month"; }
+        if (hour < 0 || hour > 23) { return "Hour must be between 0 and 23"; }
+        if (minute < 0 || minute > 59) { return "Minute must be between 0 and 59"; }
+        if (second < 0 || second > 59) { return "Second must be between 0 and 59"; }
+        if (nano < 0 || nano > 999999999) { return "Nano must be between 0 and 999999999"; }
+        if (offsetMinutes < -1439 || offsetMinutes > 1439) { return "Offset must be between -1439 and 1439 minutes"; }
+        if (year < 1600 || year > 2300) { return "Point in time is outside the range of SystemTime"; }
+        if (epochOf(year, month, day, hour, minute, second, nano, offsetMinutes) == null) {
+            return "Point in time is outside the range of SystemTime";
+        }
+        return null;
+    }
+
+    static i64? epochOf(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano, i32 offsetMinutes) {
+        i64 days = Calendar::daysFromCivil(year, month, day);
+        i64 secs = days * 86400 + cast<i64>(hour) * 3600 + cast<i64>(minute) * 60 + second - cast<i64>(offsetMinutes) * 60;
+        return Calendar::toNanos(secs, nano);
+    }
+
+    static i32 digits(char[] t, i64 at, i64 count) {
+        i32 value = 0;
+        for (i64 i = at; i < at + count; i++) {
+            char c = t[i];
+            if (c < '0' || c > '9') { throw new FormatException("Invalid ISO 8601 date and time"); }
+            value = value * 10 + cast<i32>(cast<i64>(c) - 48);
+        }
+        return value;
+    }
+
+    static void expect(char[] t, i64 at, char c) {
+        if (t[at] != c) { throw new FormatException("Invalid ISO 8601 date and time"); }
+    }
+
+    constructor(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano, i32 offsetMinutes, i64 epochNanos) {
+        y = year;
+        mo = month;
+        d = day;
+        h = hour;
+        mi = minute;
+        s = second;
+        ns = nano;
+        off = offsetMinutes;
+        epoch = epochNanos;
+    }
+
+public:
+    static own DateTime of(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano, i32 offsetMinutes) {
+        string? error = check(year, month, day, hour, minute, second, nano, offsetMinutes);
+        if (error != null) { throw new ArgumentException(error); }
+        i64 e = epochOf(year, month, day, hour, minute, second, nano, offsetMinutes) ?? 0;
+        return new DateTime(year, month, day, hour, minute, second, nano, offsetMinutes, e);
+    }
+
+    // YYYY-MM-DDThh:mm:ss[.f](Z|±hh:mm) (R-13.51)
+    static own DateTime parse(string text) {
+        char[] t = [];
+        for (char c : text) { t.push(c); }
+        if (t.length < 20) { throw new FormatException("Invalid ISO 8601 date and time"); }
+        i32 year = digits(t, 0, 4);
+        expect(t, 4, '-');
+        i32 month = digits(t, 5, 2);
+        expect(t, 7, '-');
+        i32 day = digits(t, 8, 2);
+        expect(t, 10, 'T');
+        i32 hour = digits(t, 11, 2);
+        expect(t, 13, ':');
+        i32 minute = digits(t, 14, 2);
+        expect(t, 16, ':');
+        i32 second = digits(t, 17, 2);
+        i64 at = 19;
+        i32 nano = 0;
+        if (t[at] == '.') {
+            at++;
+            i64 count = 0;
+            while (at < t.length && t[at] >= '0' && t[at] <= '9') {
+                if (count == 9) { throw new FormatException("Invalid ISO 8601 date and time"); }
+                nano = nano * 10 + cast<i32>(cast<i64>(t[at]) - 48);
+                count++;
+                at++;
+            }
+            if (count == 0) { throw new FormatException("Invalid ISO 8601 date and time"); }
+            for (i64 i = count; i < 9; i++) { nano = nano * 10; }
+        }
+        if (at >= t.length) { throw new FormatException("Invalid ISO 8601 date and time"); }
+        i32 offset = 0;
+        if (t[at] == 'Z') {
+            at++;
+        } else if (t[at] == '+' || t[at] == '-') {
+            if (at + 6 != t.length) { throw new FormatException("Invalid ISO 8601 date and time"); }
+            i32 oh = digits(t, at + 1, 2);
+            expect(t, at + 3, ':');
+            i32 om = digits(t, at + 4, 2);
+            if (oh > 23 || om > 59) { throw new FormatException("Invalid ISO 8601 date and time"); }
+            offset = oh * 60 + om;
+            if (t[at] == '-') { offset = -offset; }
+            at = at + 6;
+        } else {
+            throw new FormatException("Invalid ISO 8601 date and time");
+        }
+        if (at != t.length) { throw new FormatException("Invalid ISO 8601 date and time"); }
+        string? error = check(year, month, day, hour, minute, second, nano, offset);
+        if (error != null) { throw new FormatException(error); }
+        i64 e = epochOf(year, month, day, hour, minute, second, nano, offset) ?? 0;
+        return new DateTime(year, month, day, hour, minute, second, nano, offset, e);
+    }
+
+    nodiscard i32 year() { return y; }
+    nodiscard i32 month() { return mo; }
+    nodiscard i32 day() { return d; }
+    nodiscard i32 hour() { return h; }
+    nodiscard i32 minute() { return mi; }
+    nodiscard i32 second() { return s; }
+    nodiscard i32 nano() { return ns; }
+    nodiscard i32 offsetMinutes() { return off; }
+
+    // 1 (Montag) bis 7 (Sonntag); 1970-01-01 war ein Donnerstag
+    nodiscard i32 dayOfWeek() {
+        i64 days = Calendar::daysFromCivil(y, mo, d);
+        return cast<i32>(Calendar::floorMod(days + 3, 7) + 1);
+    }
+
+    nodiscard i32 dayOfYear() {
+        return cast<i32>(Calendar::daysFromCivil(y, mo, d) - Calendar::daysFromCivil(y, 1, 1) + 1);
+    }
+
+    nodiscard own SystemTime toSystemTime() { return SystemTime::ofEpochNanos(epoch); }
+
+    nodiscard string toString() {
+        StringBuilder sb = new StringBuilder();
+        Calendar::pad(mut sb, y, 4);
+        sb.append("-");
+        Calendar::pad(mut sb, mo, 2);
+        sb.append("-");
+        Calendar::pad(mut sb, d, 2);
+        sb.append("T");
+        Calendar::pad(mut sb, h, 2);
+        sb.append(":");
+        Calendar::pad(mut sb, mi, 2);
+        sb.append(":");
+        Calendar::pad(mut sb, s, 2);
+        if (ns != 0) {
+            sb.append(".");
+            sb.append(Calendar::fraction(ns));
+        }
+        sb.append(Calendar::offsetText(off));
+        return sb.toString();
+    }
+
+    bool equals(DateTime other) {
+        return y == other.y && mo == other.mo && d == other.d && h == other.h && mi == other.mi
+            && s == other.s && ns == other.ns && off == other.off;
+    }
+}

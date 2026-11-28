@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.17, R-13.50, R-13.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (DateTime ist nur Equatable; Zeitpunkte über toSystemTime vergleichen).
+package conformance.ch13;
+
+using rpp.time.DateTime;
+
+class Use {
+public:
+    static bool earlier(DateTime a, DateTime b) {
+        bool same = a == b;
+        return a < b; // FEHLER
+    }
+}

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.61
+package conformance.ch13;
+
+using rpp.iter.Iter;
+
+class Item {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+}
+
+class Use {
+public:
+    // die Sichten teilen die Elemente mit der Quelle und gehen für jeden Elementtyp
+    static void demo() {
+        shared Item[] items = [new Item("a"), new Item("b"), new Item("c")];
+        shared Item[][] pieces = Iter::chunked(items, 2);
+        shared Item[][] windows = Iter::windowed(items, 2, 1);
+        i64[] numbers = [1, 2, 3];
+        (shared Item, shared i64)[] pairs = Iter::zip(items, numbers);
+        print(items[0].name + pieces[0][0].name + windows[1][1].name);
+    }
+}

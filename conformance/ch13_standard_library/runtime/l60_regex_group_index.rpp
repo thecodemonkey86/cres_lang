@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.55
+// Erwartet: Exit-Code 2; Fehlerausgabe enthält "IndexError"
+using rpp.regex.Regex;
+using rpp.regex.Match;
+
+i32 main(string[] args) {
+    Match? m = Regex::compile("(a)b").find("ab", 0);
+    if (m != null) {
+        print(m.group(1) ?? "null");
+        // groupCount() ist 1: Gruppe 2 liegt außerhalb
+        print(m.group(2) ?? "null");
+    }
+    return 0;
+}

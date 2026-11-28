@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.55
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (find liefert Match? und muss geprüft werden).
+package conformance.ch13;
+
+using rpp.regex.Regex;
+
+class Use {
+public:
+    static i64 position(Regex r, string text) {
+        return r.find(text, 0).start(); // FEHLER
+    }
+}

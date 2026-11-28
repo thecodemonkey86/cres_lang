@@ -1,0 +1,1007 @@
+// Standardbibliothek: rpp.regex (Kapitel 13, R-13.53 bis R-13.57)
+// Reguläre Ausdrücke in linearer Zeit: das Muster wird in ein Programm übersetzt, das
+// eine Pike-VM ausführt; sie führt alle Alternativen nebeneinander statt zurückzusetzen.
+// Die Fäden stehen in Vorrangsreihenfolge, das ergibt Leftmost-first wie RE2 (V-13.47).
+// Positionen sind Indizes von Unicode-Skalarwerten (V-13.48). Reiner R++-Quelltext.
+package rpp.regex;
+
+using rpp.core.ArgumentException;
+using rpp.core.FormatException;
+using rpp.text.StringBuilder;
+
+export class RegexException : FormatException {
+public:
+    i64 position;
+    constructor(string message, i64 position) : base(message) {
+        this.position = position;
+    }
+}
+
+// Knoten des Syntaxbaums
+class Node {
+public:
+    static const i32 LIT = 0;
+    static const i32 ANY = 1;
+    static const i32 CLS = 2;
+    static const i32 BOL = 3;
+    static const i32 EOL = 4;
+    static const i32 WORDB = 5;
+    static const i32 NWORDB = 6;
+    static const i32 EMPTY = 7;
+    static const i32 CAT = 8;
+    static const i32 ALT = 9;
+    static const i32 GROUP = 10;
+    static const i32 REPEAT = 11;
+
+    i32 kind;
+    // LIT: Skalarwert; CLS: Klasse; GROUP: Nummer (-1 ohne Nummer); REPEAT: Mindestzahl
+    i64 a = 0;
+    // REPEAT: Höchstzahl, -1 unbegrenzt
+    i64 b = 0;
+    bool lazy = false;
+    i64 pos;
+    Node[] kids = [];
+
+    constructor(i32 kind, i64 pos) {
+        this.kind = kind;
+        this.pos = pos;
+    }
+}
+
+// Das übersetzte Programm und die Pike-VM
+class Program {
+public:
+    static const i32 CHAR = 0;
+    static const i32 ANYNL = 1;
+    static const i32 CLASS = 2;
+    static const i32 BOL = 3;
+    static const i32 EOL = 4;
+    static const i32 WORDB = 5;
+    static const i32 NWORDB = 6;
+    static const i32 SPLIT = 7;
+    static const i32 JMP = 8;
+    static const i32 SAVE = 9;
+    static const i32 MATCH = 10;
+    // V-13.50
+    static const i64 MAX_PROGRAM = 100000;
+
+    i32[] op = [];
+    i64[] x = [];
+    i64[] y = [];
+    // Klassen: sortierte, verschmolzene Bereiche lo, hi; Klasse k von classFrom[k] bis classTo[k]
+    i64[] ranges = [];
+    i64[] classFrom = [];
+    i64[] classTo = [];
+    i64 groups = 0;
+    // Name je Gruppe ("" ohne Namen), Index 0 ist die ganze Übereinstimmung
+    string[] names = [""];
+
+    constructor() { }
+
+    void put(i32 o, i64 a, i64 b, i64 at) mut {
+        if (op.length >= MAX_PROGRAM) { throw new RegexException("Pattern is too large", at); }
+        op.push(o);
+        x.push(a);
+        y.push(b);
+    }
+
+    void emit(Node n) mut {
+        i32 k = n.kind;
+        if (k == Node::LIT) {
+            put(CHAR, n.a, 0, n.pos);
+        } else if (k == Node::ANY) {
+            put(ANYNL, 0, 0, n.pos);
+        } else if (k == Node::CLS) {
+            put(CLASS, n.a, 0, n.pos);
+        } else if (k == Node::BOL) {
+            put(BOL, 0, 0, n.pos);
+        } else if (k == Node::EOL) {
+            put(EOL, 0, 0, n.pos);
+        } else if (k == Node::WORDB) {
+            put(WORDB, 0, 0, n.pos);
+        } else if (k == Node::NWORDB) {
+            put(NWORDB, 0, 0, n.pos);
+        } else if (k == Node::CAT) {
+            for (Node kid : n.kids) { emit(kid); }
+        } else if (k == Node::ALT) {
+            i64[] jumps = [];
+            for (i64 i = 0; i < n.kids.length; i++) {
+                if (i + 1 < n.kids.length) {
+                    i64 s = op.length;
+                    put(SPLIT, s + 1, 0, n.pos);
+                    emit(n.kids[i]);
+                    jumps.push(op.length);
+                    put(JMP, 0, 0, n.pos);
+                    y[s] = op.length;
+                } else {
+                    emit(n.kids[i]);
+                }
+            }
+            for (i64 j : jumps) { x[j] = op.length; }
+        } else if (k == Node::GROUP) {
+            if (n.a >= 0) {
+                put(SAVE, 2 * n.a, 0, n.pos);
+                emit(n.kids[0]);
+                put(SAVE, 2 * n.a + 1, 0, n.pos);
+            } else {
+                emit(n.kids[0]);
+            }
+        } else if (k == Node::REPEAT) {
+            emitRepeat(n);
+        }
+    }
+
+    void link(i64 s, i64 body, i64 next, bool lazy) mut {
+        if (lazy) {
+            x[s] = next;
+            y[s] = body;
+        } else {
+            x[s] = body;
+            y[s] = next;
+        }
+    }
+
+    void emitRepeat(Node n) mut {
+        i64 min = n.a;
+        i64 max = n.b;
+        if (max < 0) {
+            if (min == 0) {
+                // L: SPLIT body, ende; body; JMP L
+                i64 s = op.length;
+                put(SPLIT, 0, 0, n.pos);
+                emit(n.kids[0]);
+                put(JMP, s, 0, n.pos);
+                i64 next = op.length;
+                link(s, s + 1, next, n.lazy);
+                return;
+            }
+            for (i64 i = 0; i + 1 < min; i++) { emit(n.kids[0]); }
+            i64 start = op.length;
+            emit(n.kids[0]);
+            i64 s = op.length;
+            put(SPLIT, 0, 0, n.pos);
+            link(s, start, s + 1, n.lazy);
+            return;
+        }
+        for (i64 i = 0; i < min; i++) { emit(n.kids[0]); }
+        i64[] splits = [];
+        for (i64 i = min; i < max; i++) {
+            splits.push(op.length);
+            put(SPLIT, 0, 0, n.pos);
+            emit(n.kids[0]);
+        }
+        i64 end = op.length;
+        for (i64 s : splits) { link(s, s + 1, end, n.lazy); }
+    }
+
+    static bool isWord(i64 c) {
+        return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+    }
+
+    bool inClass(i64 k, i64 c) {
+        i64 lo = classFrom[k];
+        i64 hi = classTo[k];
+        // Binärsuche über die Bereichspaare
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (c < ranges[2 * mid]) {
+                hi = mid;
+            } else if (c > ranges[2 * mid + 1]) {
+                lo = mid + 1;
+            } else {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool consumes(i64 pc, i64 c) {
+        i32 o = op[pc];
+        if (o == CHAR) { return c == x[pc]; }
+        if (o == ANYNL) { return c != 10; }
+        if (o == CLASS) { return inClass(x[pc], c); }
+        return false;
+    }
+
+    // Pike-VM: erste Übereinstimmung ab from (Leftmost-first). anchored: nur bei from
+    // beginnen; full: nur eine Übereinstimmung bis zum Ende zählt. Liefert die Gruppengrenzen.
+    nodiscard i64[]? run(Slice<i64> t, i64 from, bool anchored, bool full) {
+        i64 n = t.length;
+        i64 np = op.length;
+        i64 ncap = 2 * (groups + 1);
+        i64[] mark = [];
+        for (i64 i = 0; i < np; i++) { mark.push(-1); }
+        // zwei Fadenlisten: Programmzähler und je ncap Gruppengrenzen
+        i64[] pcs0 = [];
+        i64[] pcs1 = [];
+        i64[] caps0 = [];
+        i64[] caps1 = [];
+        i64 count0 = 0;
+        i64 count1 = 0;
+        i64[] cur = [];
+        for (i64 i = 0; i < ncap; i++) { cur.push(-1); }
+        i64[] stack = [];
+        i64[]? best = null;
+        bool even = true;
+        for (i64 pos = from; pos <= n; pos++) {
+            if (best == null && (!anchored || pos == from)) {
+                for (i64 i = 0; i < ncap; i++) { cur[i] = -1; }
+                if (even) {
+                    count0 = follow(t, pos, 0, mut mark, mut cur, mut stack, mut pcs0, mut caps0, count0);
+                } else {
+                    count1 = follow(t, pos, 0, mut mark, mut cur, mut stack, mut pcs1, mut caps1, count1);
+                }
+            }
+            i64 live = even ? count0 : count1;
+            if (live == 0) {
+                if (best != null || anchored) { break; }
+                continue;
+            }
+            if (even) {
+                count1 = 0;
+            } else {
+                count0 = 0;
+            }
+            i64 c = pos < n ? t[pos] : -1;
+            for (i64 i = 0; i < live; i++) {
+                i64 pc = even ? pcs0[i] : pcs1[i];
+                i32 o = op[pc];
+                if (o == MATCH) {
+                    if (full && pos != n) { continue; }
+                    i64[] found = [];
+                    for (i64 j = 0; j < ncap; j++) { found.push(even ? caps0[i * ncap + j] : caps1[i * ncap + j]); }
+                    best = found;
+                    // Fäden mit geringerem Vorrang entfallen
+                    break;
+                }
+                if (pos < n && consumes(pc, c)) {
+                    for (i64 j = 0; j < ncap; j++) { cur[j] = even ? caps0[i * ncap + j] : caps1[i * ncap + j]; }
+                    if (even) {
+                        count1 = follow(t, pos + 1, pc + 1, mut mark, mut cur, mut stack, mut pcs1, mut caps1, count1);
+                    } else {
+                        count0 = follow(t, pos + 1, pc + 1, mut mark, mut cur, mut stack, mut pcs0, mut caps0, count0);
+                    }
+                }
+            }
+            if (even) {
+                count0 = 0;
+            } else {
+                count1 = 0;
+            }
+            even = !even;
+        }
+        return best;
+    }
+
+    // Folgt Sprüngen, Verzweigungen, Gruppengrenzen und Prüfungen ab start an Position pos
+    // und hängt die Fäden in Vorrangsreihenfolge an (pcs, caps); liefert die neue Anzahl.
+    i64 follow(Slice<i64> t, i64 pos, i64 start, mut i64[] mark, mut i64[] cur, mut i64[] stack,
+            mut i64[] pcs, mut i64[] caps, i64 count) {
+        i64 n = t.length;
+        i64 ncap = cur.length;
+        i64 added = count;
+        // Einträge zu je drei: Art (0 Zähler, 1 Wiederherstellen), Wert, alter Wert
+        stack.clear();
+        stack.push(0);
+        stack.push(start);
+        stack.push(0);
+        while (stack.length > 0) {
+            i64 old = stack.pop();
+            i64 value = stack.pop();
+            i64 kind = stack.pop();
+            if (kind == 1) {
+                cur[value] = old;
+                continue;
+            }
+            i64 pc = value;
+            if (mark[pc] == pos) { continue; }
+            mark[pc] = pos;
+            i32 o = op[pc];
+            if (o == JMP) {
+                stack.push(0);
+                stack.push(x[pc]);
+                stack.push(0);
+            } else if (o == SPLIT) {
+                stack.push(0);
+                stack.push(y[pc]);
+                stack.push(0);
+                stack.push(0);
+                stack.push(x[pc]);
+                stack.push(0);
+            } else if (o == SAVE) {
+                i64 slot = x[pc];
+                stack.push(1);
+                stack.push(slot);
+                stack.push(cur[slot]);
+                cur[slot] = pos;
+                stack.push(0);
+                stack.push(pc + 1);
+                stack.push(0);
+            } else if (o == BOL || o == EOL || o == WORDB || o == NWORDB) {
+                bool ok = false;
+                if (o == BOL) {
+                    ok = pos == 0;
+                } else if (o == EOL) {
+                    ok = pos == n;
+                } else {
+                    bool before = pos > 0 && isWord(t[pos - 1]);
+                    bool after = pos < n && isWord(t[pos]);
+                    ok = (before != after) == (o == WORDB);
+                }
+                if (ok) {
+                    stack.push(0);
+                    stack.push(pc + 1);
+                    stack.push(0);
+                }
+            } else {
+                if (added < pcs.length) {
+                    pcs[added] = pc;
+                } else {
+                    pcs.push(pc);
+                }
+                for (i64 j = 0; j < ncap; j++) {
+                    i64 at = added * ncap + j;
+                    if (at < caps.length) {
+                        caps[at] = cur[j];
+                    } else {
+                        caps.push(cur[j]);
+                    }
+                }
+                added++;
+            }
+        }
+        return added;
+    }
+}
+
+// Liest ein Muster nach R-13.54 und baut dabei die Klassen ins Programm
+class Parser {
+public:
+    char[] p = [];
+    i64 at = 0;
+    Program prog = new Program();
+
+    constructor(string pattern) {
+        for (char c : pattern) { p.push(c); }
+    }
+
+    RegexException error(string message, i64 position) {
+        return new RegexException(message, position);
+    }
+
+    bool more() { return at < p.length; }
+
+    own Program take() mut { return replace(mut prog, new Program()); }
+
+    own Node parse() mut {
+        Node root = parseAlt();
+        if (more()) {
+            // nur eine schließende Klammer beendet parseAlt vorzeitig
+            throw error("Unmatched closing parenthesis", at);
+        }
+        return root;
+    }
+
+    own Node parseAlt() mut {
+        i64 start = at;
+        Node first = parseCat();
+        if (!more() || p[at] != '|') { return first; }
+        Node alt = new Node(Node::ALT, start);
+        alt.kids.push(first);
+        while (more() && p[at] == '|') {
+            at++;
+            alt.kids.push(parseCat());
+        }
+        return alt;
+    }
+
+    own Node parseCat() mut {
+        Node cat = new Node(Node::CAT, at);
+        while (more() && p[at] != '|' && p[at] != ')') {
+            cat.kids.push(parseRepeat());
+        }
+        if (cat.kids.length == 0) { return new Node(Node::EMPTY, cat.pos); }
+        return cat;
+    }
+
+    static bool isQuantifier(char c) { return c == '*' || c == '+' || c == '?' || c == '{'; }
+
+    own Node parseRepeat() mut {
+        Node atom = parseAtom();
+        if (!more() || !isQuantifier(p[at])) { return atom; }
+        i64 qpos = at;
+        i64 min = 0;
+        i64 max = -1;
+        char q = p[at];
+        if (q == '*') {
+            at++;
+        } else if (q == '+') {
+            min = 1;
+            at++;
+        } else if (q == '?') {
+            max = 1;
+            at++;
+        } else {
+            at++;
+            i64? lo = number();
+            if (lo == null) { throw error("Invalid repetition", qpos); }
+            min = lo;
+            max = lo;
+            if (more() && p[at] == ',') {
+                at++;
+                if (more() && p[at] == '}') {
+                    max = -1;
+                } else {
+                    i64? hi = number();
+                    if (hi == null) { throw error("Invalid repetition", qpos); }
+                    max = hi;
+                }
+            }
+            if (!more() || p[at] != '}') { throw error("Invalid repetition", qpos); }
+            at++;
+            if (min > 1000 || max > 1000) { throw error("Repetition count above 1000", qpos); }
+            if (max >= 0 && min > max) { throw error("Invalid repetition range", qpos); }
+        }
+        Node r = new Node(Node::REPEAT, qpos);
+        r.a = min;
+        r.b = max;
+        if (more() && p[at] == '?') {
+            r.lazy = true;
+            at++;
+        }
+        if (more() && isQuantifier(p[at])) { throw error("Quantifier without operand", at); }
+        r.kids.push(atom);
+        return r;
+    }
+
+    // Dezimalzahl ohne Vorzeichen; null, wenn keine Ziffer folgt
+    i64? number() mut {
+        if (!more() || p[at] < '0' || p[at] > '9') { return null; }
+        i64 value = 0;
+        while (more() && p[at] >= '0' && p[at] <= '9') {
+            if (value <= 100000) { value = value * 10 + (cast<i64>(p[at]) - 48); }
+            at++;
+        }
+        return value;
+    }
+
+    static own Node literal(i64 code, i64 pos) {
+        Node n = new Node(Node::LIT, pos);
+        n.a = code;
+        return n;
+    }
+
+    static own Node classNode(i64 index, i64 pos) {
+        Node n = new Node(Node::CLS, pos);
+        n.a = index;
+        return n;
+    }
+
+    own Node parseAtom() mut {
+        i64 start = at;
+        char c = p[at];
+        if (c == '(') { return parseGroup(); }
+        if (c == '[') { return parseClass(); }
+        if (c == '.') {
+            at++;
+            return new Node(Node::ANY, start);
+        }
+        if (c == '^') {
+            at++;
+            return new Node(Node::BOL, start);
+        }
+        if (c == '$') {
+            at++;
+            return new Node(Node::EOL, start);
+        }
+        if (isQuantifier(c)) { throw error("Quantifier without operand", start); }
+        if (c == ']' || c == '}') { throw error("Unescaped metacharacter", start); }
+        if (c == '\\') {
+            if (at + 1 >= p.length) { throw error("Trailing backslash", start); }
+            char e = p[at + 1];
+            if (e == 'b') {
+                at = at + 2;
+                return new Node(Node::WORDB, start);
+            }
+            if (e == 'B') {
+                at = at + 2;
+                return new Node(Node::NWORDB, start);
+            }
+            i64[] set = [];
+            i64 code = escape(mut set);
+            if (code >= 0) { return literal(code, start); }
+            i64 index = addClass(mut set, false);
+            return classNode(index, start);
+        }
+        at++;
+        return literal(cast<i64>(c), start);
+    }
+
+    own Node parseGroup() mut {
+        i64 start = at;
+        at++;
+        i64 index = -1;
+        string name = "";
+        if (more() && p[at] == '?') {
+            at++;
+            if (more() && p[at] == ':') {
+                at++;
+            } else if (more() && (p[at] == '<' || p[at] == 'P')) {
+                if (p[at] == 'P') {
+                    at++;
+                    if (!more() || p[at] != '<') { throw error("Invalid group syntax", start); }
+                }
+                at++;
+                i64 nameStart = at;
+                StringBuilder sb = new StringBuilder();
+                while (more() && p[at] != '>') {
+                    char c = p[at];
+                    bool ok = c == '_' || c.isLetter() || (at > nameStart && c.isDigit());
+                    if (!ok) { throw error("Invalid group name", at); }
+                    sb.appendChar(c);
+                    at++;
+                }
+                if (!more()) { throw error("Unclosed group name", start); }
+                name = sb.toString();
+                if (name.length == 0) { throw error("Empty group name", nameStart); }
+                for (string other : prog.names) {
+                    if (other == name) { throw error("Duplicate group name", nameStart); }
+                }
+                at++;
+                prog.groups++;
+                index = prog.groups;
+                prog.names.push(name);
+            } else {
+                throw error("Invalid group syntax", start);
+            }
+        } else {
+            prog.groups++;
+            index = prog.groups;
+            prog.names.push("");
+        }
+        Node inner = parseAlt();
+        if (!more() || p[at] != ')') { throw error("Unclosed group", start); }
+        at++;
+        Node g = new Node(Node::GROUP, start);
+        g.a = index;
+        g.kids.push(inner);
+        return g;
+    }
+
+    static i64 hexDigit(char c) {
+        i64 code = cast<i64>(c);
+        if (code >= 48 && code <= 57) { return code - 48; }
+        if (code >= 97 && code <= 102) { return code - 97 + 10; }
+        if (code >= 65 && code <= 70) { return code - 65 + 10; }
+        return -1;
+    }
+
+    // Liest die Escape-Sequenz bei at ('\\'). Ein einzelnes Zeichen wird geliefert, ein
+    // Kürzel wie \d füllt set mit Bereichen und liefert -1.
+    i64 escape(mut i64[] set) mut {
+        i64 start = at;
+        if (at + 1 >= p.length) { throw error("Trailing backslash", start); }
+        char e = p[at + 1];
+        at = at + 2;
+        if (e == 't') { return 9; }
+        if (e == 'n') { return 10; }
+        if (e == 'r') { return 13; }
+        if (e == 'f') { return 12; }
+        if (e == 'v') { return 11; }
+        if (e == 'd' || e == 'D') {
+            set.push(48);
+            set.push(57);
+        } else if (e == 'w' || e == 'W') {
+            set.push(48);
+            set.push(57);
+            set.push(65);
+            set.push(90);
+            set.push(95);
+            set.push(95);
+            set.push(97);
+            set.push(122);
+        } else if (e == 's' || e == 'S') {
+            set.push(9);
+            set.push(10);
+            set.push(12);
+            set.push(13);
+            set.push(32);
+            set.push(32);
+        } else if (e == 'x') {
+            i64 value = 0;
+            if (more() && p[at] == '{') {
+                at++;
+                i64 digits = 0;
+                while (more() && p[at] != '}') {
+                    i64 h = hexDigit(p[at]);
+                    if (h < 0) { throw error("Invalid hex escape", start); }
+                    if (value <= 0x10FFFF) { value = value * 16 + h; }
+                    digits++;
+                    at++;
+                }
+                if (!more() || digits == 0) { throw error("Invalid hex escape", start); }
+                at++;
+            } else {
+                for (i32 i = 0; i < 2; i++) {
+                    if (!more() || hexDigit(p[at]) < 0) { throw error("Invalid hex escape", start); }
+                    value = value * 16 + hexDigit(p[at]);
+                    at++;
+                }
+            }
+            if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) { throw error("Invalid code point", start); }
+            return value;
+        } else if (e.isLetter() || e.isDigit()) {
+            throw error("Invalid escape sequence", start);
+        } else {
+            return cast<i64>(e);
+        }
+        if (e == 'D' || e == 'W' || e == 'S') {
+            i64[] inverse = complement(set);
+            set.clear();
+            for (i64 v : inverse) { set.push(v); }
+        }
+        return -1;
+    }
+
+    // Bereiche sortieren und verschmelzen
+    static i64[] normalize(Slice<i64> set) {
+        i64 m = set.length / 2;
+        i64[] order = [];
+        for (i64 i = 0; i < m; i++) { order.push(i); }
+        // Einfügesortierung nach unterer Grenze; Klassen sind kurz
+        for (i64 i = 1; i < m; i++) {
+            i64 v = order[i];
+            i64 j = i - 1;
+            while (j >= 0 && set[2 * order[j]] > set[2 * v]) {
+                order[j + 1] = order[j];
+                j--;
+            }
+            order[j + 1] = v;
+        }
+        i64[] result = [];
+        for (i64 i = 0; i < m; i++) {
+            i64 lo = set[2 * order[i]];
+            i64 hi = set[2 * order[i] + 1];
+            i64 last = result.length;
+            if (last > 0 && lo <= result[last - 1] + 1) {
+                if (hi > result[last - 1]) { result[last - 1] = hi; }
+            } else {
+                result.push(lo);
+                result.push(hi);
+            }
+        }
+        return result;
+    }
+
+    static i64[] complement(Slice<i64> set) {
+        i64[] sorted = normalize(set);
+        i64[] result = [];
+        i64 next = 0;
+        for (i64 i = 0; i < sorted.length; i = i + 2) {
+            if (sorted[i] > next) {
+                result.push(next);
+                result.push(sorted[i] - 1);
+            }
+            next = sorted[i + 1] + 1;
+        }
+        if (next <= 0x10FFFF) {
+            result.push(next);
+            result.push(0x10FFFF);
+        }
+        return result;
+    }
+
+    i64 addClass(mut i64[] set, bool negate) mut {
+        i64[] sorted = negate ? complement(set) : normalize(set);
+        i64 index = prog.classFrom.length;
+        prog.classFrom.push(prog.ranges.length / 2);
+        for (i64 v : sorted) { prog.ranges.push(v); }
+        prog.classTo.push(prog.ranges.length / 2);
+        return index;
+    }
+
+    own Node parseClass() mut {
+        i64 start = at;
+        at++;
+        bool negate = false;
+        if (more() && p[at] == '^') {
+            negate = true;
+            at++;
+        }
+        i64[] set = [];
+        bool first = true;
+        while (true) {
+            if (!more()) { throw error("Unclosed character class", start); }
+            char c = p[at];
+            if (c == ']' && !first) {
+                at++;
+                break;
+            }
+            first = false;
+            i64 itemPos = at;
+            i64 lo = classChar(mut set);
+            if (lo < 0) { continue; }
+            if (at + 1 < p.length && p[at] == '-' && p[at + 1] != ']') {
+                at++;
+                i64 hiPos = at;
+                i64 hi = classChar(mut set);
+                if (hi < 0) { throw error("Invalid range in character class", hiPos); }
+                if (hi < lo) { throw error("Reversed range in character class", itemPos); }
+                set.push(lo);
+                set.push(hi);
+            } else {
+                set.push(lo);
+                set.push(lo);
+            }
+        }
+        i64 index = addClass(mut set, negate);
+        return classNode(index, start);
+    }
+
+    // Ein Zeichen einer Klasse; ein Kürzel wie \d kommt in set und liefert -1
+    i64 classChar(mut i64[] set) mut {
+        char c = p[at];
+        if (c == '\\') {
+            i64 escPos = at;
+            if (at + 1 < p.length && (p[at + 1] == 'b' || p[at + 1] == 'B')) {
+                throw error("Invalid escape sequence", escPos);
+            }
+            i64[] part = [];
+            i64 code = escape(mut part);
+            if (code >= 0) { return code; }
+            for (i64 v : part) { set.push(v); }
+            return -1;
+        }
+        at++;
+        return cast<i64>(c);
+    }
+}
+
+export class Match {
+private:
+    string source;
+    i64[] caps;
+    string[] names;
+
+public:
+    constructor(string source, own i64[] caps, own string[] names) {
+        this.source = source;
+        this.caps = caps;
+        this.names = names;
+    }
+
+    nodiscard i64 start() { return caps[0]; }
+    nodiscard i64 end() { return caps[1]; }
+    nodiscard string text() { return source.substring(caps[0], caps[1]); }
+    nodiscard i64 groupCount() { return caps.length / 2 - 1; }
+
+    // Ein Index außerhalb von 0 bis groupCount() ist ein IndexError der Grenzen (R-13.55).
+    nodiscard string? group(i64 index) {
+        if (caps[2 * index] < 0) { return null; }
+        return source.substring(caps[2 * index], caps[2 * index + 1]);
+    }
+
+    nodiscard i64? groupStart(i64 index) {
+        if (caps[2 * index] < 0) { return null; }
+        return caps[2 * index];
+    }
+
+    nodiscard i64? groupEnd(i64 index) {
+        if (caps[2 * index] < 0) { return null; }
+        return caps[2 * index + 1];
+    }
+
+    nodiscard string? named(string name) {
+        for (i64 i = 1; i < names.length; i++) {
+            if (names[i] == name) { return group(i); }
+        }
+        fail("Unknown group name: " + name);
+    }
+}
+
+export class Regex {
+private:
+    string source;
+    Program prog;
+
+    constructor(string pattern) {
+        source = pattern;
+        Parser parser = new Parser(pattern);
+        Node root = parser.parse();
+        Program built = parser.take();
+        built.put(Program::SAVE, 0, 0, 0);
+        built.emit(root);
+        built.put(Program::SAVE, 1, 0, pattern.length);
+        built.put(Program::MATCH, 0, 0, pattern.length);
+        prog = built;
+    }
+
+    static i64[] codes(string text) {
+        i64[] t = [];
+        for (char c : text) { t.push(cast<i64>(c)); }
+        return t;
+    }
+
+    own Match toMatch(string text, own i64[] caps) {
+        string[] names = [];
+        for (string n : prog.names) { names.push(n); }
+        return new Match(text, caps, names);
+    }
+
+    // Übereinstimmungen nach R-13.55 als Gruppengrenzen
+    i64[][] all(Slice<i64> t) {
+        i64[][] result = [];
+        i64 pos = 0;
+        i64 lastEnd = -1;
+        while (pos <= t.length) {
+            i64[]? m = prog.run(t, pos, false, false);
+            if (m == null) { break; }
+            i64 s = m[0];
+            i64 e = m[1];
+            if (s == e && s == lastEnd) {
+                pos = s + 1;
+                continue;
+            }
+            lastEnd = e;
+            pos = s == e ? e + 1 : e;
+            result.push(m);
+        }
+        return result;
+    }
+
+    // Ersetzung in Stücke zerlegen: Text (Gruppe -1) oder Gruppe (R-13.56)
+    void parseReplacement(string replacement, mut string[] texts, mut i64[] refs) {
+        char[] r = [];
+        for (char c : replacement) { r.push(c); }
+        StringBuilder sb = new StringBuilder();
+        i64 i = 0;
+        while (i < r.length) {
+            char c = r[i];
+            if (c != '$') {
+                sb.appendChar(c);
+                i++;
+                continue;
+            }
+            if (i + 1 >= r.length) { throw new ArgumentException("Invalid $ in replacement"); }
+            char d = r[i + 1];
+            if (d == '$') {
+                sb.append("$");
+                i = i + 2;
+                continue;
+            }
+            i64 group = -1;
+            if (d >= '0' && d <= '9') {
+                i = i + 1;
+                group = 0;
+                while (i < r.length && r[i] >= '0' && r[i] <= '9') {
+                    if (group <= 100000) { group = group * 10 + (cast<i64>(r[i]) - 48); }
+                    i++;
+                }
+            } else if (d == '{') {
+                i = i + 2;
+                StringBuilder name = new StringBuilder();
+                while (i < r.length && r[i] != '}') {
+                    name.appendChar(r[i]);
+                    i++;
+                }
+                if (i >= r.length) { throw new ArgumentException("Unclosed ${ in replacement"); }
+                i++;
+                string key = name.toString();
+                i64? number = i64::tryParse(key);
+                bool digitsOnly = key.length > 0;
+                for (char k : key) {
+                    if (k < '0' || k > '9') { digitsOnly = false; }
+                }
+                if (digitsOnly && number != null) {
+                    group = number;
+                } else {
+                    for (i64 g = 1; g < prog.names.length; g++) {
+                        if (key.length > 0 && prog.names[g] == key) { group = g; }
+                    }
+                    if (group < 0) { throw new ArgumentException("Unknown group in replacement: " + key); }
+                }
+            } else {
+                throw new ArgumentException("Invalid $ in replacement");
+            }
+            if (group > prog.groups) { throw new ArgumentException("Unknown group in replacement: " + group.toString()); }
+            texts.push(sb.toString());
+            refs.push(-1);
+            sb.clear();
+            texts.push("");
+            refs.push(group);
+        }
+        texts.push(sb.toString());
+        refs.push(-1);
+    }
+
+    string substitute(string text, string replacement, bool first) {
+        string[] texts = [];
+        i64[] refs = [];
+        parseReplacement(replacement, mut texts, mut refs);
+        i64[] t = codes(text);
+        i64[][] found = all(t);
+        StringBuilder sb = new StringBuilder();
+        i64 prev = 0;
+        for (i64 k = 0; k < found.length; k++) {
+            if (first && k > 0) { break; }
+            i64 s = found[k][0];
+            sb.append(text.substring(prev, s));
+            for (i64 j = 0; j < texts.length; j++) {
+                i64 g = refs[j];
+                if (g < 0) {
+                    sb.append(texts[j]);
+                } else if (found[k][2 * g] >= 0) {
+                    sb.append(text.substring(found[k][2 * g], found[k][2 * g + 1]));
+                }
+            }
+            prev = found[k][1];
+        }
+        sb.append(text.substring(prev, t.length));
+        return sb.toString();
+    }
+
+public:
+    static own Regex compile(string pattern) { return new Regex(pattern); }
+
+    static string escape(string text) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : text) {
+            if (c == '\\' || c == '.' || c == '+' || c == '*' || c == '?' || c == '(' || c == ')' || c == '['
+                || c == ']' || c == '{' || c == '}' || c == '|' || c == '^' || c == '$') {
+                sb.append("\\");
+            }
+            sb.appendChar(c);
+        }
+        return sb.toString();
+    }
+
+    nodiscard string pattern() { return source; }
+    nodiscard i64 groupCount() { return prog.groups; }
+
+    nodiscard bool matches(string text) {
+        i64[] t = codes(text);
+        return prog.run(t, 0, true, true) != null;
+    }
+
+    nodiscard own Match? find(string text, i64 from) {
+        i64[] t = codes(text);
+        // außerhalb von 0 bis text.length: IndexError wie bei substring (R-13.55)
+        if (from < 0 || from > t.length) {
+            string outside = text.substring(from, from);
+            print(outside);
+        }
+        i64[]? m = prog.run(t, from, false, false);
+        if (m == null) { return null; }
+        return toMatch(text, m);
+    }
+
+    nodiscard own Match[] findAll(string text) {
+        i64[] t = codes(text);
+        i64[][] found = all(t);
+        Match[] result = [];
+        for (i64[] m : found) {
+            i64[] caps = [];
+            for (i64 v : m) { caps.push(v); }
+            result.push(toMatch(text, caps));
+        }
+        return result;
+    }
+
+    nodiscard string replace(string text, string replacement) { return substitute(text, replacement, false); }
+    nodiscard string replaceFirst(string text, string replacement) { return substitute(text, replacement, true); }
+
+    nodiscard string[] split(string text) {
+        i64[] t = codes(text);
+        i64[][] found = all(t);
+        string[] pieces = [];
+        i64 prev = 0;
+        i64 n = t.length;
+        for (i64[] m : found) {
+            if (m[0] == m[1] && (m[0] == 0 || m[0] == n)) { continue; }
+            pieces.push(text.substring(prev, m[0]));
+            prev = m[1];
+        }
+        pieces.push(text.substring(prev, n));
+        return pieces;
+    }
+}

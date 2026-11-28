@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51, R-13.49
+// Erwartet: Ausgabe "2026-11-28T14:05:09Z\n2026-11-28T15:05:09.25+01:00\n2026-11-28T15:05:09.123456789-09:30\n2026-11-28T14:05:09Z\n2026-11-28T14:05:09.1Z\n0\n-570\ntrue\n2026-11-28T14:05:09Z\nok 2026-11-28T14:05:09.000000001Z\nFormatException 2026-11-28T14:05Z\nFormatException 2026-11-28t14:05:09Z\nFormatException 2026-11-28T14:05:09z\nFormatException 2026-11-28 14:05:09Z\nFormatException 2026-11-28T14:05:09\nFormatException 2026-11-28T14:05:09.Z\nFormatException 2026-11-28T14:05:09.1234567890Z\nFormatException 2026-11-28T14:05:09+0100\nFormatException 2026-11-28T14:05:09+24:00\nFormatException 2026-13-28T14:05:09Z\nFormatException 2026-02-30T14:05:09Z\nFormatException 2026-11-28T24:00:00Z\nFormatException 2026-11-28T14:60:00Z\nFormatException 2026-11-28T14:05:60Z\nFormatException 26-11-28T14:05:09Z\nFormatException 2026-11-28T14:05:09Z \nFormatException 2300-01-01T00:00:00Z\nFormatException \nFormatException 2026-11-28T14:05:09+01:00:00"; Exit-Code 0
+using rpp.time.DateTime;
+using rpp.time.SystemTime;
+using rpp.core.FormatException;
+
+class Probe {
+public:
+    static void parse(string text) {
+        try {
+            DateTime d = DateTime::parse(text);
+            print("ok " + d.toString());
+        } catch (FormatException e) {
+            print("FormatException " + text);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(DateTime::of(2026, 11, 28, 14, 5, 9, 0, 0).toString());
+    print(DateTime::of(2026, 11, 28, 15, 5, 9, 250000000, 60).toString());
+    print(DateTime::of(2026, 11, 28, 15, 5, 9, 123456789, -570).toString());
+    // +00:00 und -00:00 bedeuten Versatz 0 und werden als Z geschrieben
+    print(DateTime::parse("2026-11-28T14:05:09+00:00").toString());
+    print(DateTime::parse("2026-11-28T14:05:09.100-00:00").toString());
+    print(DateTime::parse("2026-11-28T14:05:09-00:00").offsetMinutes().toString());
+    print(DateTime::parse("2026-11-28T04:35:09-09:30").offsetMinutes().toString());
+    // Hin und zurück
+    DateTime d = DateTime::parse("2026-11-28T15:05:09.25+01:00");
+    print((DateTime::parse(d.toString()) == d).toString());
+    print(SystemTime::parse("2026-11-28T15:05:09+01:00").toString());
+    Probe::parse("2026-11-28T14:05:09.000000001Z");
+    // alles andere ist eine FormatException
+    Probe::parse("2026-11-28T14:05Z");
+    Probe::parse("2026-11-28t14:05:09Z");
+    Probe::parse("2026-11-28T14:05:09z");
+    Probe::parse("2026-11-28 14:05:09Z");
+    Probe::parse("2026-11-28T14:05:09");
+    Probe::parse("2026-11-28T14:05:09.Z");
+    Probe::parse("2026-11-28T14:05:09.1234567890Z");
+    Probe::parse("2026-11-28T14:05:09+0100");
+    Probe::parse("2026-11-28T14:05:09+24:00");
+    Probe::parse("2026-13-28T14:05:09Z");
+    Probe::parse("2026-02-30T14:05:09Z");
+    Probe::parse("2026-11-28T24:00:00Z");
+    Probe::parse("2026-11-28T14:60:00Z");
+    Probe::parse("2026-11-28T14:05:60Z");
+    Probe::parse("26-11-28T14:05:09Z");
+    Probe::parse("2026-11-28T14:05:09Z ");
+    Probe::parse("2300-01-01T00:00:00Z");
+    Probe::parse("");
+    Probe::parse("2026-11-28T14:05:09+01:00:00");
+    return 0;
+}

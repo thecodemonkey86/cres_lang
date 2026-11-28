@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.58, R-13.59, R-13.60
+package conformance.ch13;
+
+using rpp.encoding.Base64;
+using rpp.encoding.Hex;
+using rpp.encoding.Utf16;
+using rpp.encoding.EncodingException;
+using rpp.core.FormatException;
+
+class Use {
+public:
+    static void demo(string text) {
+        byte[] data = text.bytes();
+        try {
+            string a = Base64::encode(data);
+            string b = Base64::encodeUrl(data);
+            byte[] c = Base64::decode(a);
+            byte[] d = Base64::decodeUrl(b);
+            string h = Hex::encode(c);
+            byte[] e = Hex::decode(h);
+            byte[] be = Utf16::encode(text, true);
+            string back = Utf16::decode(be, true);
+            ui16[] units = Utf16::units(text);
+            string again = Utf16::fromUnits(units);
+        } catch (EncodingException e) {
+            i64 position = e.position;
+        }
+        try {
+            byte[] f = Hex::decode("zz");
+        } catch (FormatException e) {
+            print(e.message);
+        }
+    }
+}

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47
+// Erwartet: Ausgabe "PT1H30M\n5400000\n5400\nPT0S\n-PT1M30S\nPT0.5S\n-PT0.000000001S\nPT2H0.25S\nPT48H\n1\n-1\ntrue\ntrue\nfalse\nPT20S\nPT1M\n-PT0.5S\n-PT1.5S\n2\nPT1S\nPT0.000000001S,PT1S,PT1M"; Exit-Code 0
+using rpp.time.Duration;
+using rpp.collections.Map;
+
+i32 main(string[] args) {
+    Duration d = Duration::ofMinutes(90);
+    print(d.toString());
+    print(d.millis().toString());
+    print(d.seconds().toString());
+    print(Duration::ofNanos(0).toString());
+    print(Duration::ofSeconds(-90).toString());
+    print(Duration::ofMillis(500).toString());
+    print(Duration::ofNanos(-1).toString());
+    print(Duration::ofHours(2).plus(Duration::ofMillis(250)).toString());
+    // Stunden werden nicht in Tage umgerechnet
+    print(Duration::ofHours(48).toString());
+    // millis und seconds schneiden zur Null hin ab
+    print(Duration::ofMillis(1999).seconds().toString());
+    print(Duration::ofMillis(-1999).seconds().toString());
+    print((Duration::ofSeconds(60) == Duration::ofMinutes(1)).toString());
+    print((Duration::ofMillis(999) < Duration::ofSeconds(1)).toString());
+    print(Duration::ofSeconds(1).isNegative().toString());
+    print(Duration::ofSeconds(5).times(4).toString());
+    print(Duration::ofSeconds(90).minus(Duration::ofSeconds(30)).toString());
+    print(Duration::ofMillis(500).negated().toString());
+    print(Duration::ofMillis(-1500).toString());
+    // Comparable und Hashable: Schlüssel einer Map und sortierbar
+    Map<Duration, string> names = new Map<Duration, string>();
+    names.put(Duration::ofSeconds(1), "eins");
+    names.put(Duration::ofMillis(1000), "auch eins");
+    names.put(Duration::ofSeconds(2), "zwei");
+    print(names.length().toString());
+    print(Duration::ofMillis(1000).toString());
+    Duration[] all = [Duration::ofMinutes(1), Duration::ofNanos(1), Duration::ofSeconds(1)];
+    all.sort();
+    print(all[0].toString() + "," + all[1].toString() + "," + all[2].toString());
+    return 0;
+}

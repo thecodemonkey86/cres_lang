@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.61
+// Erwartet: Exit-Code 2; Fehlerausgabe enthält "FailError"
+using rpp.iter.Iter;
+
+i32 main(string[] args) {
+    i32[] numbers = [1, 2, 3];
+    print(Iter::windowed(numbers, 2, 1).length.toString());
+    // ein step unter 1 ist ein Programmfehler
+    print(Iter::windowed(numbers, 2, 0).length.toString());
+    return 0;
+}

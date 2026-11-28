@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.47
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Dauern entstehen nur über ofNanos und die anderen Fabriken).
+package conformance.ch13;
+
+using rpp.time.Duration;
+
+class Use {
+public:
+    static own Duration second() {
+        return new Duration(1000000000); // FEHLER
+    }
+}

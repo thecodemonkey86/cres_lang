@@ -35,6 +35,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("rpp.math", "Math"),
     ("rpp.env", "Env"),
     ("rpp.env", "ElapsedTimer"),
+    ("rpp.time", "Clock"),
     ("rpp.process", "Process"),
 ];
 
@@ -438,6 +439,14 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
+            // R-13.52
+            "rpp.io.File.modifiedNanos" => {
+                let path = text(args, 0);
+                match std::fs::metadata(&path).and_then(|md| md.modified()) {
+                    Ok(t) => Ok(Value::I64(clock::epoch_nanos(t))),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
+            }
             "rpp.io.File.size" => {
                 let path = text(args, 0);
                 match std::fs::metadata(&path) {
@@ -590,11 +599,10 @@ impl Interp {
             // ---------------------------------------------------------------- rpp.process (R-13.43)
             "rpp.process.Process.run" => self.process_run(args),
             "rpp.process.Process.call" => self.process_call(args),
-            "rpp.env.ElapsedTimer.monotonicNanos" => {
-                static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-                let elapsed = ORIGIN.get_or_init(std::time::Instant::now).elapsed();
-                Ok(Value::I64(i64::try_from(elapsed.as_nanos()).unwrap_or(i64::MAX)))
-            }
+            "rpp.env.ElapsedTimer.monotonicNanos" | "rpp.time.Clock.monotonicNanos" => Ok(Value::I64(clock::monotonic_nanos())),
+            // ---------------------------------------------------------------- rpp.time (R-13.48 bis R-13.50)
+            "rpp.time.Clock.systemNanos" => Ok(Value::I64(clock::system_nanos())),
+            "rpp.time.Clock.localOffsetSeconds" => Ok(Value::I64(clock::local_offset(int(args, 0) as i64))),
             "rpp.env.Env.os" => {
                 let Some(d) = self.p.std_def("rpp.env.Os") else { return Err(self.internal("Os fehlt")) };
                 let name = if cfg!(windows) {
@@ -874,5 +882,83 @@ impl Interp {
             }),
             _ => return None,
         })
+    }
+}
+
+/// Uhren und lokaler Versatz für `rpp.time` (R-13.48 bis R-13.50), wie in `rpp_rt.c`.
+mod clock {
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+    /// Dieselbe monotone Uhr für `ElapsedTimer` und `Instant`.
+    pub fn monotonic_nanos() -> i64 {
+        static ORIGIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        let elapsed = ORIGIN.get_or_init(Instant::now).elapsed();
+        i64::try_from(elapsed.as_nanos()).unwrap_or(i64::MAX)
+    }
+
+    pub fn epoch_nanos(t: SystemTime) -> i64 {
+        match t.duration_since(UNIX_EPOCH) {
+            Ok(d) => i64::try_from(d.as_nanos()).unwrap_or(i64::MAX),
+            Err(e) => i64::try_from(e.duration().as_nanos()).map(|n| -n).unwrap_or(i64::MIN),
+        }
+    }
+
+    pub fn system_nanos() -> i64 {
+        epoch_nanos(SystemTime::now())
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Tm {
+        sec: i32,
+        min: i32,
+        hour: i32,
+        mday: i32,
+        mon: i32,
+        year: i32,
+        wday: i32,
+        yday: i32,
+        isdst: i32,
+        // glibc und macOS: tm_gmtoff und tm_zone; Platz genug für jede Bibliothek
+        extra: [u64; 4],
+    }
+
+    #[cfg(windows)]
+    extern "C" {
+        fn _localtime64_s(tm: *mut Tm, time: *const i64) -> i32;
+    }
+    #[cfg(not(windows))]
+    extern "C" {
+        fn localtime_r(time: *const std::ffi::c_long, tm: *mut Tm) -> *mut Tm;
+    }
+
+    fn civil_days(year: i64, month: i64, day: i64) -> i64 {
+        let y = if month <= 2 { year - 1 } else { year };
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let mp = if month > 2 { month - 3 } else { month + 9 };
+        let doy = (153 * mp + 2) / 5 + day - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    }
+
+    /// Versatz der lokalen Zeitzone in Sekunden zum Zeitpunkt `secs`; 0, wenn unbekannt.
+    pub fn local_offset(secs: i64) -> i64 {
+        let mut tm = Tm::default();
+        #[cfg(windows)]
+        let ok = unsafe { _localtime64_s(&mut tm, &secs) == 0 };
+        #[cfg(not(windows))]
+        let ok = {
+            let t = secs as std::ffi::c_long;
+            unsafe { !localtime_r(&t, &mut tm).is_null() }
+        };
+        if !ok {
+            return 0;
+        }
+        let local = civil_days(tm.year as i64 + 1900, tm.mon as i64 + 1, tm.mday as i64) * 86400
+            + tm.hour as i64 * 3600
+            + tm.min as i64 * 60
+            + tm.sec as i64;
+        local - secs
     }
 }

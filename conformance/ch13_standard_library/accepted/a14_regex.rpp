@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.53, R-13.55, R-13.56, R-16.7
+package conformance.ch13;
+
+using rpp.regex.Regex;
+using rpp.regex.Match;
+using rpp.regex.RegexException;
+using rpp.core.FormatException;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+
+class Use {
+public:
+    static void demo(string text) {
+        try {
+            Regex r = Regex::compile("(?<word>\\w+)\\s*=\\s*(\\d+)");
+            string p = r.pattern();
+            i64 groups = r.groupCount();
+            bool whole = r.matches(text);
+            Match? first = r.find(text, 0);
+            if (first != null) {
+                i64 span = first.end() - first.start() + first.groupCount();
+                string all = first.text();
+                string? word = first.named("word");
+                string? number = first.group(2);
+                i64? at = first.groupStart(1);
+                i64? until = first.groupEnd(1);
+            }
+            for (Match m : r.findAll(text)) {
+                print(m.text());
+            }
+            string swapped = r.replace(text, "$2=${word}");
+            string once = r.replaceFirst(text, "$$");
+            string[] pieces = r.split(text);
+            string safe = Regex::escape("1+1");
+        } catch (RegexException e) {
+            i64 position = e.position;
+        }
+        // RegexException ist eine FormatException
+        try {
+            Regex bad = Regex::compile("(");
+        } catch (FormatException e) {
+            print(e.message);
+        }
+    }
+
+    // ein Regex ist übertragbar (R-13.53, R-16.7)
+    static own Task<bool> background(own Regex r) {
+        return Thread::spawnWith(r, own (own Regex x) => x.matches("abc"));
+    }
+}

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.47, R-13.48, R-13.49, R-13.50, R-13.51, R-13.52
+package conformance.ch13;
+
+using rpp.time.Duration;
+using rpp.time.Instant;
+using rpp.time.SystemTime;
+using rpp.time.DateTime;
+using rpp.io.File;
+using rpp.collections.Map;
+using rpp.collections.Set;
+
+class Use {
+public:
+    static void demo() {
+        Duration d = Duration::ofHours(1).plus(Duration::ofMinutes(30)).minus(Duration::ofSeconds(1));
+        Duration e = d.times(2).negated();
+        i64 n = d.nanos() + d.millis() + d.seconds();
+        bool neg = e.isNegative() && d > e && d != e;
+        string iso = d.toString();
+        Instant start = Instant::now();
+        Duration spent = start.elapsed();
+        Instant later = start.plus(spent);
+        Duration between = later.since(start);
+        SystemTime now = SystemTime::now();
+        SystemTime epoch = SystemTime::ofEpochSeconds(0);
+        SystemTime other = SystemTime::ofEpochMillis(1).plus(between).minus(d);
+        i64 parts = now.epochNanos() + now.epochMillis() + now.epochSeconds() + other.since(epoch).nanos();
+        DateTime utc = now.toUtc();
+        DateTime local = now.toLocal();
+        DateTime shifted = now.atOffset(60);
+        DateTime made = DateTime::of(2026, 11, 28, 12, 0, 0, 0, 0);
+        DateTime read = DateTime::parse("2026-11-28T12:00:00Z");
+        bool same = made == read && local.toSystemTime() == now;
+        i32 fields = made.year() + made.month() + made.day() + made.hour() + made.minute() + made.second()
+            + made.nano() + made.offsetMinutes() + made.dayOfWeek() + made.dayOfYear();
+        string text = utc.toString() + shifted.toString() + SystemTime::parse(text0()).toString();
+        SystemTime changed = File::modified("a.txt");
+        // Comparable und Hashable
+        Map<SystemTime, string> byTime = new Map<SystemTime, string>();
+        byTime.put(SystemTime::now(), text);
+        Set<Instant> seen = new Set<Instant>();
+        seen.add(Instant::now());
+        Duration[] all = [d, e];
+        all.sort();
+        SystemTime[] times = [now, epoch];
+        times.sort();
+    }
+
+    static string text0() { return "1970-01-01T00:00:00Z"; }
+}
