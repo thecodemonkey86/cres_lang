@@ -505,3 +505,14 @@ Entschieden am 21.11.2026; Einzelheiten in „R++ Implementierungsplan“.
 - [E] M6: Die Prüfung der Rümpfe ist nach R++ übertragen; der Prüfer besitzt das Programm und leiht die Syntaxbäume. Die Angaben für die Ausführung folgen mit dem Codegenerator.
 - [E] Schlüsselwort `mut` (angenommen am 22.11.2026): Veränderbarkeit wird wie in Rust mit `mut` markiert statt mit `&`, das zugleich bitweises Und und Verbindung von Constraints war. `mut` steht vor dem Typ (`mut Foo f`, `Func<mut Foo, void>`, `ref mut Foo g`, `ref mut V at(K k)`), vor dem Ausdruck (`rename(mut foo)`, `= mut x`, `return mut …;`, `for (mut Foo f : mut list)`) und nach der Parameterliste verändernder Methoden (`void clear() mut`). `mut` ist ein reserviertes Wort. `&` bedeutet nur noch bitweises Und und verbindet Constraints (`T : A & B`).
 - [E] Meilenstein M7 (angenommen am 24.11.2026): Die Geschwindigkeit des übersetzten Codes entsteht durch Ausbau des C-Codegenerators aus M6; er wird der Releasemodus nach R-12.1, statt einer eigenen Zwischendarstellung oder LLVM. Jeder Schritt hält den Fixpunkt der Selbstübersetzung und alle Vergleiche mit `rppc`.
+
+## 28. Name der Sprache
+
+Entschieden am 28.11.2026; Ablauf in [Umbenennung von R++ in Cres](R%2B%2B%20Rename%20to%20Cres.de.md).
+
+- [E] Die Sprache heißt künftig **Cres** (ausgesprochen „Kress“), für *Corrosion-Resistant Steel*: eine Anspielung auf Rust, dessen Ownership und Borrowing die Sprache ohne Lifetime-Annotationen übernimmt. Das C verweist auf die Syntax der C-Familie. Gründe: „R++“ ist mehrfach vergeben, legt eine Erweiterung der Statistiksprache R nahe und ist schlecht zu suchen; die Endung `.rpp` gehört zu Projektdateien von REAPER.
+- [E] Schreibweise: „Cres“ für die Sprache, klein für Werkzeuge, Dateien und Pakete.
+- [E] Neue Namen: Endung `.cres`, Manifest `cres.yaml`, Sperrdatei `cres.lock`, Standardbibliothek `cres.*`, Werkzeuge `cresc` (Rust-Referenz) und `crescc` (selbst übersetzender Compiler), Ordner `cresc/`, `cres-compiler/` und `cres-grammar/`, Grammatik `Cres.g4`, Umgebungsvariablen und Makros `CRES_*`, C-Laufzeit `cres_rt.c` mit Symbolen `cres_*`. FR++ heißt FCres, das Repository `cres-lang`.
+- [E] Die Kennungen `R-…` und `V-…` bleiben; „R“ steht für Regel.
+- [E] Die alten Namen werden ohne Übergangsfrist entfernt. README und Designentscheidungen erwähnen „früher R++“.
+- [E] Umgesetzt als Meilenstein M16 vor weiteren Funktionen, in drei Stufen, nach denen der Bootstrap aus dem eingecheckten Startpunkt jeweils weiter funktioniert.

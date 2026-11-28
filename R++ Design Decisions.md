@@ -505,3 +505,14 @@ Decided on 21.11.2026; details in "R++ Implementation Plan".
 - [E] M6: The test of the hulls is carried over to R++; the inspector owns the program and borrows the syntax trees.
 - [E] Keyword `mut` (adopted on 22.11.2026): variability is marked `mut` as in Rust instead of `&`, which was at the same time bitwise and constraints. `mut` It precedes the type (`mut Foo f`, `Func<mut Foo, void>`, `ref mut Foo g`, `ref mut V at(K k)`), before the expression (`rename(mut foo)`, `= mut x`, `return mut …;`, `for (mut Foo f : mut list)`) and after the parameter list of modifying methods (`void clear() mut`). `mut` is a reserved word. `&` means only bitwise And and connects constraints (`T : A & B`).
 - [E] Milestone M7 (adopted on 24.11.2026): The speed of the translated code is created by removing the C code generator from M6; it becomes the release mode after R-12.1, instead of its own intermediate representation or LLVM. Each step keeps the fixed point of self-translation and all comparisons with `rppc`.
+
+## 28. Name of the language
+
+Decided on 28.11.2026; procedure in [Renaming R++ to Cres](R%2B%2B%20Rename%20to%20Cres.md).
+
+- [E] The language will be called **Cres** (pronounced "kress"), for *Corrosion-Resistant Steel*: a nod to Rust, whose ownership and borrowing the language adopts without lifetime annotations. The C points to the C-family syntax. Reasons: "R++" is taken several times over, suggests an extension of the statistics language R and is hard to search for; the extension `.rpp` belongs to REAPER project files.
+- [E] Spelling: "Cres" for the language, lowercase for tools, files and packages.
+- [E] New names: extension `.cres`, manifest `cres.yaml`, lock file `cres.lock`, standard library `cres.*`, tools `cresc` (Rust reference) and `crescc` (self-hosting compiler), directories `cresc/`, `cres-compiler/` and `cres-grammar/`, grammar `Cres.g4`, environment variables and macros `CRES_*`, C runtime `cres_rt.c` with symbols `cres_*`. FR++ becomes FCres, the repository `cres-lang`.
+- [E] The identifiers `R-…` and `V-…` stay; "R" stands for rule.
+- [E] The old names are removed without a transition period. The README and the design decisions mention "formerly R++".
+- [E] Carried out as milestone M16 before further features, in three stages, after each of which the bootstrap from the checked-in seed keeps working.
