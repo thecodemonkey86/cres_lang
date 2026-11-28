@@ -162,7 +162,7 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 `rpp.time`, `rpp.regex`, `rpp.encoding` and the views in `rpp.iter` (Standard Library, sections 20 to 23) are R++ source in `rppc/std/rpp/`, checked and translated like any other code. Built in are only the clocks and the offset of the local time zone (`rpp.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `rpp_rt.c`; the offset is computed from the fields of `localtime`, without `tm_gmtoff`) and the modification time of a file (`File.modifiedNanos`, under Windows from `GetFileAttributesExW`). `rppc` does the same in `stdlib.rs` (`mod clock`).
 
 `rpp.regex` compiles a pattern into a program of at most 100,000 instructions (`Program.emit`); a Pike VM (`Program.run`) runs it over the scalar values of the text and keeps its threads in priority order, which gives leftmost-first results without backtracking.
-The running time grows linearly with the text: `(a*)*b` on 80,000 `a` takes 89 ms in release mode, half as long on 40,000.
+`rppcc c` translates only the files of the standard library whose names occur in the program or in files already translated (`CGen.markLive`); `rpp.core` is always included. The running time of `rpp.regex` grows linearly with the text: `(a*)*b` on 80,000 `a` takes 89 ms in release mode, half as long on 40,000.
 
 ## Bootstrap without Rust
 

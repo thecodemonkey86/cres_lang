@@ -12,6 +12,7 @@
 package compiler.gen;
 
 using rpp.text.StringBuilder;
+using rpp.collections.Set;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Program;
@@ -127,6 +128,9 @@ private:
     // Laden der Bibliotheken (Debugmodus)
     string[] cSymbols = [];
     bool hasNatives = false;
+    // je Definition: wird C-Code erzeugt? (Klassen aus nicht benutzten Dateien der
+    // Standardbibliothek entfallen, siehe markLive)
+    bool[] live = [];
 
 public:
     constructor(own Checker c, bool release) {
@@ -137,8 +141,11 @@ public:
     // Erzeugt die ganze C-Datei
     string generate(Workspace ws) mut {
         prepare(ws);
+        markLive(ws);
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            genDef(ws, d);
+            if (live[d]) {
+                genDef(ws, d);
+            }
         }
         if (hasNatives && !release) {
             genNativeLoad(ws);
@@ -221,6 +228,83 @@ private:
             natives.push(nat);
         }
         protos.append("static int MAIN(rv* ret, rv args);\n");
+    }
+
+    // Eine Datei der Standardbibliothek wird übersetzt, wenn der Name einer ihrer
+    // Definitionen als Bezeichner in einer schon übersetzten Datei vorkommt; Dateien der
+    // Programme und rpp.core immer. Das ist konservativ (gleiche Namen ziehen mehr herein)
+    // und hält den C-Code kleiner Programme klein (M13).
+    void markLive(Workspace ws) mut {
+        i64 nf = ws.files.length;
+        bool[] fileLive = [];
+        bool[] scanned = [];
+        string[][] names = [];
+        for (i64 fi = 0; fi < nf; fi++) {
+            fileLive.push(!c.p.projStd[ws.files[fi].project]);
+            scanned.push(false);
+            string[] none = [];
+            names.push(none);
+        }
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            i64 fi = c.p.defs[d].file;
+            if (fi < 0 || fi >= nf) {
+                continue;
+            }
+            string full = c.p.defs[d].fullName();
+            if (full.startsWith("rpp.core.")) {
+                fileLive[fi] = true;
+            }
+            names[fi].push(c.p.defs[d].name);
+        }
+        Set<string> words = new Set<string>();
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (i64 fi = 0; fi < nf; fi++) {
+                if (fileLive[fi] && !scanned[fi]) {
+                    scanned[fi] = true;
+                    collectWords(ws.files[fi].unit, mut words);
+                    changed = true;
+                }
+            }
+            for (i64 fi = 0; fi < nf; fi++) {
+                if (fileLive[fi]) {
+                    continue;
+                }
+                for (string n : names[fi]) {
+                    if (words.contains(n)) {
+                        fileLive[fi] = true;
+                    }
+                }
+            }
+        }
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            i64 fi = c.p.defs[d].file;
+            live.push(fi < 0 || fi >= nf || fileLive[fi] || c.p.defs[d].kind == DefKind::Enum);
+        }
+    }
+
+    // alle Bezeichner im Text der Knoten (auch Teile qualifizierter Namen)
+    static void collectWords(Node n, mut Set<string> words) {
+        string t = n.text;
+        i64 start = -1;
+        i64 i = 0;
+        for (char ch : t) {
+            bool part = ch.isLetter() || ch.isDigit() || ch == '_';
+            if (part && start < 0) {
+                start = i;
+            } else if (!part && start >= 0) {
+                words.add(t.substring(start, i));
+                start = -1;
+            }
+            i++;
+        }
+        if (start >= 0) {
+            words.add(t.substring(start, i));
+        }
+        for (Node k : n.kids) {
+            collectWords(k, mut words);
+        }
     }
 
     Layout computeLayout(i64 d) {
@@ -1585,7 +1669,7 @@ private:
         }
         shared Ty[] none = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (c.p.defs[d].kind != DefKind::Class) {
+            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
                 continue;
             }
             shared Ty dt = Ty::named(d, none);
@@ -1624,7 +1708,7 @@ private:
         shared Ty[] none = [];
         shared Ty ownerTy = Ty::named(owner, none);
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (c.p.defs[d].kind != DefKind::Class) {
+            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
                 continue;
             }
             shared Ty dt = Ty::named(d, none);
@@ -1697,7 +1781,7 @@ private:
                 t.append("static const REnumDef EN_" + d.toString() + " = { " + cstr(dn) + ", " + nv.toString() + ", EV_" + d.toString() + ", EN_" + d.toString() + "_names, " + pl + " };\n");
                 continue;
             }
-            if (dk != DefKind::Class) {
+            if (dk != DefKind::Class || !live[d]) {
                 continue;
             }
             shared Ty[] none = [];
@@ -1744,7 +1828,7 @@ private:
         t.append("    NULL };\n");
         t.append("const RClass* const rt_classes[] = {\n");
         for (i64 d = 0; d < n; d++) {
-            if (c.p.defs[d].kind == DefKind::Class) {
+            if (c.p.defs[d].kind == DefKind::Class && live[d]) {
                 t.append("    &CL_" + d.toString() + ",\n");
             } else {
                 t.append("    NULL,\n");
@@ -1769,7 +1853,7 @@ private:
         // Exceptions der Standardbibliothek (std_throw)
         t.append("int rt_std_new(rv* out, const char* full, int nargs, rv* args) {\n    int st;\n");
         for (i64 d = 0; d < n; d++) {
-            if (c.p.defs[d].kind != DefKind::Class || !c.p.projStd[c.p.defs[d].project]) {
+            if (c.p.defs[d].kind != DefKind::Class || !c.p.projStd[c.p.defs[d].project] || !live[d]) {
                 continue;
             }
             string full = c.p.defs[d].fullName();
@@ -1840,8 +1924,8 @@ private:
         return "rt_ty(0, 0, 0, NULL)";
     }
 
-    static string clsRef(i64 d) {
-        if (d < 0) {
+    string clsRef(i64 d) {
+        if (d < 0 || !live[d]) {
             return "NULL";
         }
         return "&CL_" + d.toString();
