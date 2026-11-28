@@ -1,4 +1,4 @@
-rppc/target/
+cresc/target/
 __pycache__/
-rpp-compiler/build/
+cres-compiler/build/
 conformance/*/native/build/
