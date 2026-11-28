@@ -1,12 +1,12 @@
-//! rpp.sync (Kapitel 16): Threads, Bereiche und Kanäle im Interpreter.
+//! rpp.sync (Kapitel 16): Threads, Bereiche, Pools und Kanäle im Interpreter.
 //!
 //! Ein R++-Thread läuft in einem eigenen Thread des Betriebssystems mit einem eigenen `Interp`;
 //! R++-Code führt immer nur der Thread aus, der die Sperre der `World` hält (siehe `world.rs`).
-//! Die Objekte `Thread`, `Task`, `Scope`, `Sender` und `Receiver` tragen in ihrem Feld `id`
+//! Die Objekte `Thread`, `Task`, `Scope`, `ThreadPool`, `Sender` und `Receiver` tragen in ihrem Feld `id`
 //! die Nummer des Eintrags in der `World`.
 
 use super::*;
-use crate::world::{Chan, SendBox, State, ThreadRec};
+use crate::world::{Chan, Group, Pending, SendBox, State, ThreadRec};
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -63,62 +63,191 @@ impl Interp {
         st.threads.get(&id).is_none_or(|t| t.done) || (unwinding && st.external.contains(&id))
     }
 
-    /// Startet einen Thread, der `body` ausführt (R-16.2); liefert seine Nummer.
-    fn start_thread(&mut self, body: Rc<Closure>, input: Option<Value>) -> R<i64> {
+    /// Nimmt einen Thread an, der `body` ausführt (R-16.2), und liefert seine Nummer. Gehört er
+    /// zu einem vollen Pool oder Bereich, wartet er, bis dort ein Platz frei wird (R-16.25, R-16.28).
+    fn start_thread(&mut self, body: Rc<Closure>, input: Option<Value>, group: Option<i64>) -> R<i64> {
         let w = self.w;
         let st = w.st();
         let id = st.next_id;
         st.next_id += 1;
-        st.threads.insert(id, ThreadRec { done: false, result: None, joined: false });
-        st.alive += 1;
+        st.threads.insert(id, ThreadRec { done: false, result: None, joined: false, group });
         w.active.store(true, Ordering::Relaxed);
-        let (p, release) = (self.p, self.release);
-        let pack = SendBox((body, input));
-        let spawned = std::thread::Builder::new().stack_size(2 << 30).spawn(move || {
-            let pack = pack;
-            let (body, input) = pack.0;
-            w.acquire();
-            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut it = Interp::new(p, release, w, id);
-                let mut args: Vec<Value> = input.into_iter().collect();
-                let r = it.call_closure(&body, &mut args);
-                let d = it.drop_value(Value::Func(body));
-                match (r, d) {
-                    (Err(Flow::Fatal(f)), _) | (_, Err(Flow::Fatal(f))) => Err(Flow::Fatal(f)),
-                    (r, _) => r,
-                }
-            }));
-            let st = w.st();
-            let result = match run {
-                Ok(Ok(v)) => Some(Ok(v)),
-                Ok(Err(Flow::Throw(ex, trace))) => Some(Err((ex, trace))),
-                Ok(Err(Flow::Fatal(_))) => None,
-                Ok(Err(_)) => Some(Ok(Value::Void)),
-                Err(e) => {
-                    let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                    if st.first_fatal.is_none() {
-                        st.first_fatal = Some(world::FirstFatal { tid: id, name: "InternalError", msg, trace: Vec::new() });
-                    }
-                    w.cancel.store(true, Ordering::Relaxed);
-                    None
-                }
-            };
-            if let Some(t) = st.threads.get_mut(&id) {
-                t.result = result;
-                t.done = true;
+        if let Some(g) = group.and_then(|g| st.groups.get_mut(&g)) {
+            g.unfinished += 1;
+            if g.limit > 0 && g.running >= g.limit {
+                g.queue.push_back(Pending { id, body, input });
+                return Ok(id);
             }
-            st.alive -= 1;
-            st.waiting.remove(&id);
-            w.bump();
-            w.release();
-        });
-        if let Err(e) = spawned {
+            g.running += 1;
+        }
+        st.alive += 1;
+        if let Err(e) = self.launch(Pending { id, body, input }) {
             let st = self.w.st();
             st.threads.remove(&id);
             st.alive -= 1;
+            if let Some(g) = group.and_then(|g| st.groups.get_mut(&g)) {
+                g.unfinished -= 1;
+                g.running -= 1;
+            }
             return Err(self.thread_error(format!("The thread cannot be started: {e}")));
         }
         Ok(id)
+    }
+
+    /// Startet einen Thread des Betriebssystems für `job`. Endet sein Thread und wartet in
+    /// dessen Pool oder Bereich ein weiterer, läuft dieser im selben Thread des Betriebssystems.
+    fn launch(&mut self, job: Pending) -> std::io::Result<()> {
+        let w = self.w;
+        let (p, release) = (self.p, self.release);
+        let pack = SendBox(job);
+        let spawned = std::thread::Builder::new().stack_size(2 << 30).spawn(move || {
+            let pack = pack;
+            let mut job = Some(pack.0);
+            w.acquire();
+            while let Some(Pending { id, body, input }) = job.take() {
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut it = Interp::new(p, release, w, id);
+                    let mut args: Vec<Value> = input.into_iter().collect();
+                    let r = it.call_closure(&body, &mut args);
+                    let d = it.drop_value(Value::Func(body));
+                    match (r, d) {
+                        (Err(Flow::Fatal(f)), _) | (_, Err(Flow::Fatal(f))) => Err(Flow::Fatal(f)),
+                        (r, _) => r,
+                    }
+                }));
+                let st = w.st();
+                let result = match run {
+                    Ok(Ok(v)) => Some(Ok(v)),
+                    Ok(Err(Flow::Throw(ex, trace))) => Some(Err((ex, trace))),
+                    Ok(Err(Flow::Fatal(_))) => None,
+                    Ok(Err(_)) => Some(Ok(Value::Void)),
+                    Err(e) => {
+                        let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                        if st.first_fatal.is_none() {
+                            st.first_fatal = Some(world::FirstFatal { tid: id, name: "InternalError", msg, trace: Vec::new() });
+                        }
+                        w.cancel.store(true, Ordering::Relaxed);
+                        None
+                    }
+                };
+                let mut group = None;
+                if let Some(t) = st.threads.get_mut(&id) {
+                    t.result = result;
+                    t.done = true;
+                    group = t.group;
+                }
+                st.alive -= 1;
+                st.waiting.remove(&id);
+                if let Some(gid) = group {
+                    if let Some(g) = st.groups.get_mut(&gid) {
+                        g.unfinished -= 1;
+                        g.running -= 1;
+                        if let Some(next) = g.queue.pop_front() {
+                            g.running += 1;
+                            st.alive += 1;
+                            job = Some(next);
+                        } else if g.released && g.unfinished == 0 {
+                            st.groups.remove(&gid);
+                        }
+                    }
+                }
+                w.bump();
+            }
+            w.release();
+        });
+        spawned.map(|_| ())
+    }
+
+    fn new_group(&mut self, limit: usize) -> i64 {
+        let st = self.w.st();
+        let id = st.next_id;
+        st.next_id += 1;
+        st.groups.insert(id, Group { ids: Vec::new(), limit, running: 0, queue: VecDeque::new(), unfinished: 0, released: false });
+        id
+    }
+
+    /// Gehört der laufende Thread zum Pool `gid`?
+    fn in_group(&self, gid: i64) -> bool {
+        self.w.st().threads.get(&self.tid).is_some_and(|t| t.group == Some(gid))
+    }
+
+    /// `ThreadPool.wait` und die Freigabe eines Pools (R-16.26, R-16.27)
+    fn pool_wait(&mut self, gid: i64, releasing: bool) -> R<Value> {
+        if !self.w.st().groups.contains_key(&gid) {
+            return Ok(Value::Void);
+        }
+        if self.in_group(gid) {
+            if releasing {
+                if let Some(g) = self.w.st().groups.get_mut(&gid) {
+                    g.released = true;
+                }
+                return Err(self.thread_error("A task of a pool cannot release its own pool"));
+            }
+            return Err(self.thread_error("A task of a pool cannot wait for its own pool"));
+        }
+        let mut failed = None;
+        if let Err(e) = self.wait_until(|st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0)) {
+            if !releasing {
+                return Err(e);
+            }
+            failed = Some(e);
+            let _ = self.wait_until(|st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0));
+        }
+        // Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6).
+        if failed.is_none() && self.w.cancelled() && self.fatals.get() == 0 {
+            let e = self.cancelled();
+            if !releasing {
+                return Err(e);
+            }
+            failed = Some(e);
+        }
+        let ids = self.w.st().groups.get_mut(&gid).map(|g| std::mem::take(&mut g.ids)).unwrap_or_default();
+        let mut first: Option<(Value, Vec<String>)> = None;
+        let mut left = Vec::new();
+        for id in ids {
+            let st = self.w.st();
+            if !st.threads.get(&id).is_some_and(|t| t.done) {
+                left.push(id);
+                continue;
+            }
+            let result = st.threads.remove(&id).and_then(|t| t.result);
+            match result {
+                Some(Err(ex)) if first.is_none() => first = Some(ex),
+                Some(Err((ex, _))) | Some(Ok(ex)) => {
+                    let _ = self.drop_value(ex);
+                }
+                None => {}
+            }
+        }
+        if let Some(g) = self.w.st().groups.get_mut(&gid) {
+            g.ids = left;
+        }
+        if releasing {
+            let st = self.w.st();
+            if st.groups.get(&gid).is_some_and(|g| g.unfinished == 0) {
+                st.groups.remove(&gid);
+            } else if let Some(g) = st.groups.get_mut(&gid) {
+                g.released = true;
+            }
+        }
+        if let Some(e) = failed {
+            if let Some((ex, _)) = first {
+                let _ = self.drop_value(ex);
+            }
+            return Err(e);
+        }
+        let Some((ex, trace)) = first else { return Ok(Value::Void) };
+        if self.fatals.get() > 0 {
+            let _ = self.drop_value(ex);
+            return Ok(Value::Void);
+        }
+        if !releasing {
+            return Err(Flow::Throw(ex, trace));
+        }
+        let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+        let msg = self.describe(&ex);
+        let _ = self.drop_value(ex);
+        Err(self.thread_error(format!("A task of a pool ended with an exception that nobody retrieved with wait: {name}: {msg}")))
     }
 
     /// Ende von `main` mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben;
@@ -227,14 +356,11 @@ impl Interp {
     }
 
     /// `Thread::scope` (R-16.11, R-16.13)
-    fn scope(&mut self, body: Rc<Closure>) -> R<Value> {
-        let st = self.w.st();
-        let sid = st.next_id;
-        st.next_id += 1;
-        st.scopes.insert(sid, Vec::new());
+    fn scope(&mut self, body: Rc<Closure>, limit: usize) -> R<Value> {
+        let sid = self.new_group(limit);
         let scope = self.sync_object("rpp.sync.Scope", sid)?;
         let r = self.call_closure(&body, &mut [scope.view()]);
-        let ids = self.w.st().scopes.remove(&sid).unwrap_or_default();
+        let ids = self.w.st().groups.get(&sid).map(|g| g.ids.clone()).unwrap_or_default();
         // Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
         // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem.
         let mut failed = None;
@@ -263,6 +389,7 @@ impl Interp {
                 None => {}
             }
         }
+        self.w.st().groups.remove(&sid);
         let d = self.drop_value(scope);
         match (r, failed, first) {
             (Err(Flow::Fatal(f)), _, _) => Err(Flow::Fatal(f)),
@@ -343,22 +470,55 @@ impl Interp {
                 let with = name == "Thread.spawnWith";
                 let input = with.then(|| take_argument(&mut args[0]));
                 let Value::Func(body) = take_argument(&mut args[with as usize]) else { return Err(self.internal("Thread ohne Rumpf")) };
-                let id = self.start_thread(body, input)?;
+                let id = self.start_thread(body, input, None)?;
                 let class = if class_of(&m.ret.ty()).is_some_and(|d| self.p.defs[d].name == "Task") { "rpp.sync.Task" } else { "rpp.sync.Thread" };
                 self.sync_object(class, id)
             }
             "Thread.scope" => {
-                let Some(Value::Func(body)) = args.first().cloned() else { return Err(self.internal("Bereich ohne Rumpf")) };
-                self.scope(body)
+                let Some(Value::Func(body)) = args.last().cloned() else { return Err(self.internal("Bereich ohne Rumpf")) };
+                let mut limit = 0;
+                if args.len() == 2 {
+                    let n = args[0].as_i128().unwrap_or(0);
+                    if n < 1 {
+                        return Err(self.thread_error(format!("The limit of a scope must be at least 1, got {n}")));
+                    }
+                    limit = n as usize;
+                }
+                self.scope(body, limit)
             }
+            "Thread.cores" => Ok(Value::I64(std::thread::available_parallelism().map_or(1, |n| n.get()) as i64)),
+            "ThreadPool.open" => {
+                let n = args.first().and_then(Value::as_i128).unwrap_or(0);
+                if n < 1 {
+                    return Err(self.thread_error(format!("A pool needs at least 1 worker thread, got {n}")));
+                }
+                let gid = self.new_group(n as usize);
+                self.sync_object("rpp.sync.ThreadPool", gid)
+            }
+            "ThreadPool.start" | "ThreadPool.submit" => {
+                let Value::Func(body) = take_argument(&mut args[0]) else { return Err(self.internal("Aufgabe ohne Rumpf")) };
+                if !self.w.st().groups.contains_key(&id) {
+                    return Err(self.internal("Pool fehlt"));
+                }
+                let tid = self.start_thread(body, None, Some(id))?;
+                if name == "ThreadPool.submit" {
+                    return self.sync_object("rpp.sync.Task", tid);
+                }
+                if let Some(g) = self.w.st().groups.get_mut(&id) {
+                    g.ids.push(tid);
+                }
+                Ok(Value::Void)
+            }
+            "ThreadPool.wait" => self.pool_wait(id, false),
+            "ThreadPool.release" => self.pool_wait(id, true),
             "Thread.sleep" => self.sleep(args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
             "Thread.join" | "Task.join" => self.join(id),
             "Thread.release" | "Task.release" => self.release_handle(id),
             "Scope.spawn" => {
                 let Some(Value::Func(body)) = args.first().cloned() else { return Err(self.internal("Thread ohne Rumpf")) };
-                let tid = self.start_thread(body, None)?;
-                if let Some(list) = self.w.st().scopes.get_mut(&id) {
-                    list.push(tid);
+                let tid = self.start_thread(body, None, Some(id))?;
+                if let Some(g) = self.w.st().groups.get_mut(&id) {
+                    g.ids.push(tid);
                 }
                 Ok(Value::Void)
             }

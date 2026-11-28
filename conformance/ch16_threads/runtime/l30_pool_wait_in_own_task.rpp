@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.26, R-9.2
+// Erwartet: Ausgabe "sent"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+using rpp.sync.ThreadPool;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+
+class Inside {
+public:
+    static void waitOwn(Receiver<ThreadPool> rx) {
+        ThreadPool? p = rx.receive();
+        if (p != null) {
+            // diese Aufgabe gehört zum Pool, auf den sie wartet
+            p.wait();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<ThreadPool> tx, Receiver<ThreadPool> rx) = Channel<ThreadPool>::open(1);
+    ThreadPool pool = ThreadPool::open(1);
+    pool.start(own () => { Inside::waitOwn(rx); });
+    discard tx.send(pool);
+    print("sent");
+    return 0;
+}

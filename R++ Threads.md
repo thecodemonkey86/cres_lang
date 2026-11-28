@@ -2,11 +2,11 @@
 
 [Deutsch](R%2B%2B%20Threads.de.md)
 
-Status: 27.11.2026, draft 0.1. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, and what remains observable when several threads run.
+Status: 28.11.2026, draft 0.2. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, and what remains observable when several threads run.
 
-The fundamentals are decided (see "R++ Design Decisions", Section 12, milestone M11 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
+The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones M11 and M12 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
 
-## 0. Amendments from writing out the rules (adopted on 27.11.2026)
+## 0. Amendments from writing out the rules (adopted on 27.11.2026 and 28.11.2026)
 
 | No. | Proposal |
 |---|---|
@@ -21,6 +21,10 @@ The fundamentals are decided (see "R++ Design Decisions", Section 12, milestone 
 | V-16.9 | A program error in any thread ends the whole program with exit code 2, and every thread unwinds first: the failing thread as in R-9.14, the other threads after they have been cancelled at their next cancellation point (R-16.6). Only a thread that is stuck in reading input or in a C call stops without unwinding. |
 | V-16.10 | `Thread::sleep(i64 millis)` lets the current thread wait. Sleeping does not count as waiting in the sense of R-16.19. |
 | V-16.11 | `Scope.spawn` returns no handle, so a scope can start threads without `discard` (R-8.13). At the end of the scope, the exception of the first thread in start order that ended with one is thrown again; the others are released. |
+| V-16.12 | A pool is a handle `ThreadPool` that its owner creates; there is no global pool. `start`, `submit` and `wait` are not `mut` methods: the pool is synchronized internally like the ends of a channel (V-16.3), so a borrowed pool can accept tasks. `ThreadPool` is transferable. |
+| V-16.13 | `submit` returns an ordinary `own Task<T>` (R-16.3 to R-16.5); a task may outlive its pool. The pool keeps the exceptions of tasks accepted with `start`: `wait()` throws the first again, like the end of a scope (V-16.11). Accepted tasks are never discarded. |
+| V-16.14 | A task that has not started because its pool or bounded scope is full counts as a thread that cannot continue (R-16.19); a pool does not grow by itself. |
+| V-16.15 | `Thread::cores()` returns the number of processor cores. The value depends on the machine; programs whose output depends on it have several permitted behaviors (V-16.8). |
 
 ## 1. Threads
 
@@ -77,7 +81,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 
 **R-16.6 (Program errors).** A program error in any thread cancels all other threads and ends the program after every thread has unwound (V-16.9):
 - the failing thread unwinds as in R-9.14;
-- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle, at the end of `Thread::scope`, in `send`, `receive` or `Thread::sleep`. From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
+- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` or `Thread::sleep`. From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
 - a thread that waits for input or is inside a C call is cancelled when that call returns; if all other threads have unwound and it is still inside such a call, it stops without unwinding;
 - then the program ends with the message of the first program error on standard error and exit code 2. Further program errors during the unwinding are not reported.
 
@@ -88,13 +92,13 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 - `T?`, `T[]` and tuples are transferable if their element types are;
 - a class type is transferable if no field of the class, of its base classes and of any subclass in the program has a type with `shared` or `weak` or a non-transferable type; for generic classes, with the type arguments substituted;
 - a mixin type is transferable if every class in the program that imports the mixin is;
-- `Sender<T>`, `Receiver<T>`, `Task<T>` and `Thread` are transferable; `Scope` and `Func<…>` are not.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread` and `ThreadPool` are transferable; `Scope` and `Func<…>` are not.
 
 Strings are shared internally; implementations count their references atomically (R-12.12).
 
 **R-16.8 (Transferable constraint).** `Transferable` (V-16.5) is a constraint like a mixin type (R-7.23) that every transferable type satisfies. It cannot be imported and is not a type of values. A type parameter with this constraint is transferable; a type parameter without it is not.
 
-**R-16.9 (What crosses at the start).** For `Thread::spawn` and `spawnWith`, the `own` lambda must capture only values of transferable types (R-10.8), and `D` and `T` must be transferable. An ordinary lambda or an existing function value is not accepted: `body` must be an `own` lambda expression at the call, so that its captures can be checked. A type argument `D` or `T` that is not transferable is reported under R-7.26; `T` is derived from the return type of the lambda (R-7.28).
+**R-16.9 (What crosses at the start).** For `Thread::spawn`, `spawnWith`, `ThreadPool.start` and `submit`, the `own` lambda must capture only values of transferable types (R-10.8), and `D` and `T` must be transferable. An ordinary lambda or an existing function value is not accepted: `body` must be an `own` lambda expression at the call, so that its captures can be checked. A type argument `D` or `T` that is not transferable is reported under R-7.26; `T` is derived from the return type of the lambda (R-7.28).
 
 **R-16.10 (Exceptions cross).** Every class derived from `Exception` must be transferable (V-16.6). A field of type `shared`, `weak` or of a non-transferable type in such a class or in one of its subclasses is an error at the field.
 
@@ -126,17 +130,52 @@ Strings are shared internally; implementations count their references atomically
 
 Effects that are not ordered by these rules may happen in any order (V-16.8). A single call that writes to standard output or standard error, or reads from standard input, is not interleaved with another such call.
 
-**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle, at the end of `Thread::scope`, in `send` or in `receive`, and none of them can continue, this is a program error `ThreadError`. `Thread::sleep` and reading input do not count as waiting (V-16.10).
+**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send` or in `receive`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep` and reading input do not count as waiting (V-16.10).
 
-**R-16.20 (End of the program).** R-12.9 applies unchanged. Because every thread belongs to a handle or a scope, and releasing the handles of `main` waits for their threads (R-16.4), the program ends only after all threads have ended, except after a program error (R-16.6).
+**R-16.20 (End of the program).** R-12.9 applies unchanged. Because every thread belongs to a handle, a scope or a pool, and releasing the handles and pools of `main` waits for their threads (R-16.4, R-16.27), the program ends only after all threads have ended, except after a program error (R-16.6).
 
 **R-16.21 (Resources).** R-12.10 applies to every thread: each thread allows at least 10,000 nested method calls (V-12.2).
 
 **R-16.22 (Destructors).** A destructor runs in the thread that releases the object. An object therefore never runs code in two threads at the same time.
 
-**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep` and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `rppcc` run their threads in parallel; the `rppc` interpreter lets only one thread at a time run R++ code and hands over at waits and regularly at the cancellation points of R-16.6.
+**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep` and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `rppcc` run their threads in parallel and reuse an operating system thread whose thread has ended for later threads and tasks; the `rppc` interpreter lets only one thread at a time run R++ code and hands over at waits and regularly at the cancellation points of R-16.6.
 
-## 6. Example
+## 6. Thread pools and bounded scopes
+
+**R-16.24 (Thread pools).** `rpp.sync` also provides a pool, a bounded scope and the number of processor cores:
+
+```
+export class ThreadPool {
+public:
+    static own ThreadPool open(i64 workers);
+    void start(own Func<void> body);
+    own Task<T> submit<T : Transferable>(own Func<T> body);
+    void wait();
+}
+
+export class Thread {
+public:
+    static void scope(i64 limit, Func<mut Scope, void> body);
+    static i64 cores();
+    // and the members of R-16.1
+}
+```
+
+As for the classes of R-16.1, `ThreadPool` cannot be constructed with `new` or derived from, and `copy` is an error; it exists only as an `own` value (V-16.12).
+
+**R-16.25 (Accepting tasks).** `ThreadPool::open(workers)` creates a pool that runs at most `workers` tasks at the same time; a value below 1 is a program error `ThreadError`. `start(body)` and `submit(body)` accept a task and return at once. R-16.9 applies to `body`. A task runs like a thread started with `Thread::spawn` (R-16.2) as soon as fewer than `workers` tasks of the pool are running; waiting tasks start in the order in which they were accepted. `submit` returns a `Task<T>` for which R-16.3 to R-16.5 hold; it may outlive its pool (V-16.13). `start` returns no handle.
+
+**R-16.26 (Waiting for a pool).** `wait()` waits until every task accepted by the pool so far has ended. If a task accepted with `start` ended with an exception since the last `wait()`, `wait()` throws the exception of the first such task in acceptance order again; all others are released (V-16.13). Exceptions of tasks accepted with `submit` stay with their `Task`. A `wait()` by a task of the same pool is a program error `ThreadError`.
+
+**R-16.27 (Releasing a pool).** Releasing a pool waits like `wait()`. If a task accepted with `start` ended with an exception that no `wait()` has thrown, the release is a program error `ThreadError` whose message contains `describe()` of the exception, as in R-16.4. Releasing a pool in one of its own tasks is a program error `ThreadError`.
+
+**R-16.28 (Bounded scopes).** `Thread::scope(limit, body)` behaves like `Thread::scope(body)` (R-16.11 to R-16.13), but at most `limit` threads of the scope run at the same time; further threads started with `Scope.spawn` wait and start in the order of their `Scope.spawn` calls. A value below 1 is a program error `ThreadError`.
+
+**R-16.29 (Waiting tasks).** A task of a pool or a thread of a bounded scope that has not started yet counts for R-16.19 as a waiting thread as long as its pool or scope runs as many tasks as it allows (V-16.14). Everything before `start`, `submit` or `Scope.spawn` happens before everything in the task (R-16.18); everything in a task happens before the return of the `wait()` that waits for it and before the end of the release of its pool.
+
+**R-16.30 (Number of cores).** `Thread::cores()` returns the number of processor cores the program can use, at least 1 (V-16.15).
+
+## 7. Example
 
 ```
 using rpp.sync.Thread;
@@ -183,7 +222,7 @@ i32 main(string[] args) {
 
 `sumTo` moves the receiver into the thread with `spawnWith`, because the body changes its working data (V-16.2). `produce` owns the sender; when it returns, the sender is released, the last `receive()` returns `null` (R-16.16), and the result arrives through `join()`. In `main`, both threads of the scope borrow `data` read-only; the two lines may appear in either order (R-16.18), each as a whole.
 
-## 7. Changes to other chapters
+## 8. Changes to other chapters
 
 With this chapter, the following places have changed (entered on 27.11.2026):
 
@@ -195,12 +234,12 @@ With this chapter, the following places have changed (entered on 27.11.2026):
 | R-9.4 | classes derived from `Exception` must be transferable (V-16.6, R-16.10) |
 | R-12.4, R-12.6 | several permitted behaviors with threads; output calls are not interleaved (V-16.8) |
 | R-12.12 | refers to this chapter instead of "version 1 has no threads" |
-| Standard library | new section `rpp.sync` with the interface of R-16.1; roadmap phase C |
+| Standard library | new section `rpp.sync` with the interface of R-16.1 and R-16.24 (the latter on 28.11.2026); roadmap phase C |
 | Ownership core calculus, Section 7 | reference to R-16.7 and R-16.12 |
 
-No change to `RPP.g4`: threads, scopes and channels are classes of the standard library.
+No change to `RPP.g4`: threads, scopes, pools and channels are classes of the standard library.
 
-## 8. Conformance tests
+## 9. Conformance tests
 
 The runtime tests are written so that their output does not depend on the interleaving: either only one thread writes, or the order follows from R-16.18. The test run executes every runtime test of this chapter three times in each mode.
 
@@ -220,5 +259,12 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (runtime: `ThreadError`) | – |
 | R-16.20 to R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |
+| R-16.24, R-16.25 | `a02_pool_borrowed`, `l20_pool_submit`, `l22_pool_one_worker`, `l29_task_outlives_pool` | `n16_new_pool`, `n17_pool_ordinary_lambda`, `n18_pool_capture_shared` |
+| R-16.25 | `l26_pool_workers_zero` (runtime: `ThreadError`) | – |
+| R-16.26 | `l21_pool_start_wait`, `l23_pool_wait_rethrows`, `l30_pool_wait_in_own_task` (runtime: `ThreadError`) | – |
+| R-16.27 | `l24_pool_release_exception` (runtime: `ThreadError`) | – |
+| R-16.28 | `l27_bounded_scope`, `l31_scope_limit_zero` (runtime: `ThreadError`) | – |
+| R-16.29 | `l25_pool_deadlock` (runtime: `ThreadError`) | – |
+| R-16.30 | `l28_cores` | – |
 
 R-16.21 and R-16.23 cannot be checked by individual programs: R-16.21 repeats R-12.10 for every thread, and R-16.23 is covered by running all runtime tests of this chapter in both modes.

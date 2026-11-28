@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.30
+// Erwartet: Ausgabe "at least one core"; Exit-Code 0
+using rpp.sync.Thread;
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+i32 main(string[] args) {
+    i64 n = Thread::cores();
+    // die Zahl hängt vom Rechner ab (V-16.15); ausgegeben wird nur, ob sie mindestens 1 ist
+    if (n >= 1) {
+        print("at least one core");
+    }
+    ThreadPool pool = ThreadPool::open(n);
+    Task<i32> t = pool.submit(own () => 1);
+    assert(t.join() == 1, "result");
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.24, V-16.12 (ein geliehener Pool nimmt Aufgaben an), R-16.7
+package conformance.ch16;
+
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+using rpp.sync.Transferable;
+
+class Work {
+public:
+    static own Task<i64> square(ThreadPool pool, i64 n) {
+        return pool.submit(own () => n * n);
+    }
+
+    static own T keep<T : Transferable>(own T value) {
+        return value;
+    }
+
+    static i64 run() {
+        ThreadPool pool = ThreadPool::open(2);
+        Task<i64> a = Work::square(pool, 3);
+        Task<i64> b = Work::square(pool, 4);
+        pool.wait();
+        // ThreadPool ist übertragbar
+        ThreadPool moved = Work::keep(pool);
+        return a.join() + b.join();
+    }
+}

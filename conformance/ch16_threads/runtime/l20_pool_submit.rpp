@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.24, R-16.25, R-16.3
+// Erwartet: Ausgabe "1 4 9 16 25 36"; Exit-Code 0
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(2);
+    Task<i64>[] tasks = [];
+    for (i64 i = 1; i <= 6; i++) {
+        tasks.push(pool.submit(own () => i * i));
+    }
+    string line = "";
+    for (i64 i = 0; i < tasks.length; i++) {
+        if (i > 0) {
+            line += " ";
+        }
+        line += tasks[i].join().toString();
+    }
+    print(line);
+    return 0;
+}

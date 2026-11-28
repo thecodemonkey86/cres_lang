@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.25 (ein Task darf seinen Pool überdauern), R-16.27
+// Erwartet: Ausgabe "42"; Exit-Code 0
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+class Make {
+public:
+    static own Task<i32> answer() {
+        ThreadPool pool = ThreadPool::open(1);
+        return pool.submit(own () => 6 * 7);
+        // die Freigabe des Pools wartet auf die Aufgabe; das Ergebnis bleibt beim Task
+    }
+}
+
+i32 main(string[] args) {
+    Task<i32> t = Make::answer();
+    print(t.join().toString());
+    return 0;
+}

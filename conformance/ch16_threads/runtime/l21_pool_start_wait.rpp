@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.25, R-16.26, R-16.29
+// Erwartet: Ausgabe "8 values, sum 36\nsecond round 3"; Exit-Code 0
+using rpp.sync.ThreadPool;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);
+    ThreadPool pool = ThreadPool::open(3);
+    for (i64 i = 1; i <= 8; i++) {
+        Sender<i64> s = tx.clone();
+        pool.start(own () => { discard s.send(i); });
+    }
+    // nach wait haben alle Aufgaben geendet: alle Werte liegen im Kanal
+    pool.wait();
+    i64 sum = 0;
+    for (i64 i = 0; i < 8; i++) {
+        i64? v = rx.receive();
+        if (v != null) {
+            sum += v;
+        }
+    }
+    print("8 values, sum " + sum.toString());
+    // ein Pool nimmt nach wait weitere Aufgaben an
+    Sender<i64> s = tx.clone();
+    pool.start(own () => { discard s.send(3); });
+    pool.wait();
+    i64? v = rx.receive();
+    print("second round " + (v == null ? "none" : v.toString()));
+    return 0;
+}

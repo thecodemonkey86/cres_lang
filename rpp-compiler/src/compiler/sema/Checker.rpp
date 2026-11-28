@@ -4531,8 +4531,8 @@ private:
             shared Ty pty = m.params[k].ty;
             Mode pm = m.params[k].mode;
             string pn = m.params[k].name;
-            if (sync != 0 && k == (sync == 2 ? 1 : 0)) {
-                syncRole(sync, x, recvRoot);
+            if (sync != 0 && k == (sync == 2 || sync == 5 ? 1 : 0)) {
+                syncRole(sync == 5 ? 3 : sync, x, recvRoot);
             }
             asArgument = true;
             shared Ty at = expr(x, pty);
@@ -4639,8 +4639,9 @@ private:
 
     // ------------------------------------------------------------ Threads (Kapitel 16)
 
-    // Nimmt m aus rpp.sync einen Thread-Rumpf? 0: nein, 1: Thread::spawn, 2: Thread::spawnWith
-    // (zweites Argument), 3: Thread::scope, 4: Scope.spawn
+    // Nimmt m aus rpp.sync einen Thread-Rumpf? 0: nein, 1: Thread::spawn oder ThreadPool.start und
+    // submit, 2: Thread::spawnWith (zweites Argument), 3: Thread::scope,
+    // 4: Scope.spawn, 5: Thread::scope mit Grenze (zweites Argument)
     i32 syncBody(MethodInfo m) {
         if (m.owner < 0 || !p.inSync(m.owner)) {
             return 0;
@@ -4653,7 +4654,10 @@ private:
             return 2;
         }
         if (dn == "Thread" && m.name == "scope") {
-            return 3;
+            return m.params.length == 2 ? 5 : 3;
+        }
+        if (dn == "ThreadPool" && (m.name == "start" || m.name == "submit")) {
+            return 1;
         }
         if (dn == "Scope" && m.name == "spawn") {
             return 4;

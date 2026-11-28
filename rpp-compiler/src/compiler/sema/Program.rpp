@@ -1145,7 +1145,7 @@ public:
         i64 d = t.id;
         if (defs[d].pkg == "rpp.sync" && projStd[defs[d].project]) {
             string n = defs[d].name;
-            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver";
+            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool";
         }
         if (defs[d].isExtern) {
             return true;

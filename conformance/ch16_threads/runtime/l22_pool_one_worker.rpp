@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.25 (wartende Aufgaben laufen in Annahmereihenfolge an)
+// Erwartet: Ausgabe "0 1 2 3 4 5 6 7 8 9"; Exit-Code 0
+using rpp.sync.ThreadPool;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);
+    {
+        // ein Arbeitsthread: jede Aufgabe läuft erst, wenn die vorige geendet hat
+        ThreadPool pool = ThreadPool::open(1);
+        for (i64 i = 0; i < 10; i++) {
+            Sender<i64> s = tx.clone();
+            pool.start(own () => { discard s.send(i); });
+        }
+    }
+    string line = "";
+    for (i64 i = 0; i < 10; i++) {
+        i64? v = rx.receive();
+        if (i > 0) {
+            line += " ";
+        }
+        line += v == null ? "-" : v.toString();
+    }
+    print(line);
+    return 0;
+}

@@ -163,6 +163,12 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
   - Both compilers run real operating system threads; the `rppc` interpreter remains the reference (R-12.3) and becomes thread-safe for this. Conformance tests check only what the language fixes (order within a channel, results after `join`), not the interleaving.
   - An exception that leaves a thread ends it; `join()` throws it again in the waiting thread. A program error ends the whole program as before.
 - [E] V-16.1 to V-16.11 (Chapter 16, adopted on 27.11.2026): `Thread` without and `Task<T>` with a result, since `void` is no type argument; `spawnWith(input, body)` for mutable working data; channels as a tuple of `Sender<T>` and `Receiver<T>` with internal synchronization, closing by release, `send` returns `bool`, `receive` returns `T?`; built-in constraint `Transferable`; every exception class must be transferable; new kind of program error `ThreadError`, also for a detected deadlock; several permitted behaviors with threads, ordered only by start, `join`, end of a scope and channels; a program error cancels all other threads at their next cancellation point, and every thread unwinds before the program ends; `Thread::sleep`; `Scope.spawn` without a handle.
+- [E] Thread pools as milestone M12 (decided on 28.11.2026; the rules extend chapter 16):
+  - `ThreadPool::open(i64 n)` returns an `own ThreadPool` with at most `n` worker threads (`n < 1` is a `ThreadError`). `start(own lambda)` and `submit(own lambda)` accept tasks and check their lambda like `Thread::spawn` (R-16.9). `submit` returns an ordinary `own Task<T>`, for which `join`, rethrowing an exception and R-16.4 hold unchanged; a task may outlive its pool. `wait()` waits for all accepted tasks; releasing the pool waits likewise and then ends its worker threads. There is no global pool and no discarding of accepted tasks.
+  - Bounded scopes: `Thread::scope(n, lambda)` runs at most `n` threads of the scope at the same time; the read-only borrows of R-16.12 hold unchanged, and a scope still has no handle.
+  - Deadlock: a queued task counts for R-16.19 as a thread that cannot proceed while all worker threads of its pool or scope are busy. If they all wait, that is a `ThreadError`; the pool does not grow by itself.
+  - `Thread::cores()` returns the number of processor cores, at least 1.
+  - `rppcc` runs `Thread::spawn` and scopes internally on reused worker threads (lightweight threads according to R-16.23); this changes only the performance.
 
 ## 13. Source files and project structure
 

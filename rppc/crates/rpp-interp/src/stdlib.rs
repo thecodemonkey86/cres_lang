@@ -18,6 +18,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("rpp.sync", "Thread"),
     ("rpp.sync", "Task"),
     ("rpp.sync", "Scope"),
+    ("rpp.sync", "ThreadPool"),
     ("rpp.sync", "Channel"),
     ("rpp.sync", "Sender"),
     ("rpp.sync", "Receiver"),

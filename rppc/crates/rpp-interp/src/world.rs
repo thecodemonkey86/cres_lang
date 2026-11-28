@@ -32,6 +32,29 @@ pub(crate) struct ThreadRec {
     /// Ergebnis oder Exception mit Stacktrace; `None` nach einem Programmfehler oder Abbruch
     pub result: Option<Result<Value, (Value, Vec<String>)>>,
     pub joined: bool,
+    /// Pool oder Bereich, zu dem der Thread gehört
+    pub group: Option<i64>,
+}
+
+/// Ein Thread, der auf einen freien Platz in seinem Pool oder Bereich wartet (R-16.29)
+pub(crate) struct Pending {
+    pub id: i64,
+    pub body: Rc<crate::value::Closure>,
+    pub input: Option<Value>,
+}
+
+/// Bereich (R-16.11) oder Pool (R-16.24)
+pub(crate) struct Group {
+    /// Bereich: alle Threads in Startreihenfolge; Pool: die mit `start` angenommenen Aufgaben
+    pub ids: Vec<i64>,
+    /// höchstens so viele laufen gleichzeitig; 0 ohne Grenze
+    pub limit: usize,
+    pub running: usize,
+    pub queue: VecDeque<Pending>,
+    /// angenommen und noch nicht beendet
+    pub unfinished: usize,
+    /// der Pool wurde in einer seiner Aufgaben freigegeben: Eintrag entfernen, wenn alle enden
+    pub released: bool,
 }
 
 pub(crate) struct Chan {
@@ -56,8 +79,8 @@ pub(crate) struct State {
     pub natives: Option<Rc<crate::ffi::Natives>>,
     pub literals: Vec<FileLiterals>,
     pub threads: HashMap<i64, ThreadRec>,
-    /// Threads je Bereich in Startreihenfolge (R-16.11)
-    pub scopes: HashMap<i64, Vec<i64>>,
+    /// Bereiche und Pools
+    pub groups: HashMap<i64, Group>,
     pub channels: HashMap<i64, Chan>,
     pub next_id: i64,
     /// laufende Threads einschließlich main
@@ -99,7 +122,7 @@ impl World {
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
                 console, save_files: HashMap::new(), text_readers: HashMap::new(), natives: None, literals,
-                threads: HashMap::new(), scopes: HashMap::new(), channels: HashMap::new(), next_id: 1, alive: 1,
+                threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, sync_used: false,
             }),
         }))

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9, R-16.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Rumpf einer Aufgabe muss ein own-Lambda sein).
+package conformance.ch16;
+
+using rpp.sync.ThreadPool;
+
+class Use {
+public:
+    static void run() {
+        ThreadPool p = ThreadPool::open(2);
+        i64 n = 1;
+        p.start(() => { print(n.toString()); });   // FEHLER
+        p.wait();
+    }
+}

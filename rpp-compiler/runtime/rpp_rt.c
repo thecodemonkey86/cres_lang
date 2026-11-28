@@ -107,8 +107,9 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args);
  * gespeist werden; größere direkt von malloc. Vor jedem Block steht ein Kopf mit der Klasse
  * (16 Byte, damit die Ausrichtung erhalten bleibt). Der Speicher kleiner Blöcke geht nicht an
  * das Betriebssystem zurück. Freilisten und Stücke hat jeder Thread für sich (Kapitel 16); ein
- * Block darf in einem anderen Thread freigegeben werden und geht dann in dessen Listen. Endet
- * ein Thread, übernimmt der nächste neue Thread seine Listen (mem_donate, mem_adopt). */
+ * Block darf in einem anderen Thread freigegeben werden und geht dann in dessen Listen. Ein
+ * Thread des Betriebssystems, auf dem R++-Threads laufen, endet nicht (R-16.23) und behält
+ * seine Listen für den nächsten. */
 #define MEM_HDR 16
 #define MEM_SMALL 1024
 #define MEM_CLASSES 64              /* Klassen in Schritten von 16 Byte */
@@ -119,46 +120,6 @@ typedef struct MemFree { struct MemFree* next; } MemFree;
 static RT_TLS MemFree* mem_free_list[MEM_CLASSES + 1];
 static RT_TLS char* mem_chunk_cur = NULL;
 static RT_TLS size_t mem_chunk_left = 0;
-
-static RtMutex mem_mu = RT_MUTEX_INIT;
-static MemFree* mem_orphan_list[MEM_CLASSES + 1];
-static char* mem_orphan_cur = NULL;
-static size_t mem_orphan_left = 0;
-
-/* Ein endender Thread gibt seine Freilisten und sein angebrochenes Stück ab. */
-static void mem_donate(void) {
-    mu_lock(&mem_mu);
-    for (int k = 0; k <= MEM_CLASSES; k++) {
-        MemFree* f = mem_free_list[k];
-        if (!f) continue;
-        MemFree* last = f;
-        while (last->next) last = last->next;
-        last->next = mem_orphan_list[k];
-        mem_orphan_list[k] = f;
-        mem_free_list[k] = NULL;
-    }
-    if (mem_chunk_left > mem_orphan_left) {
-        mem_orphan_cur = mem_chunk_cur;
-        mem_orphan_left = mem_chunk_left;
-    }
-    mem_chunk_cur = NULL;
-    mem_chunk_left = 0;
-    mu_unlock(&mem_mu);
-}
-
-/* Ein neuer Thread übernimmt, was beendete Threads abgegeben haben. */
-static void mem_adopt(void) {
-    mu_lock(&mem_mu);
-    for (int k = 0; k <= MEM_CLASSES; k++) {
-        mem_free_list[k] = mem_orphan_list[k];
-        mem_orphan_list[k] = NULL;
-    }
-    mem_chunk_cur = mem_orphan_cur;
-    mem_chunk_left = mem_orphan_left;
-    mem_orphan_cur = NULL;
-    mem_orphan_left = 0;
-    mu_unlock(&mem_mu);
-}
 
 static void mem_oom(void) {
     fputs("Internal error: out of memory\n", stderr);
@@ -4543,15 +4504,18 @@ static void print_trace(RTrace t) {
 
 /* ================================================================ Threads (Kapitel 16)
  *
- * rpp.sync: Thread, Task, Scope und Kanäle. Jeder R++-Thread ist ein Thread des Betriebssystems;
- * die Threads laufen wirklich nebeneinander. Das Register der Threads, Bereiche und Kanäle
- * schützt eine Sperre (sync_mu); gewartet wird an einer Bedingung (sync_cv), die jede Änderung
- * weckt. Die Objekte Thread, Task, Scope, Sender und Receiver tragen in ihrem Feld id die
- * Nummer des Eintrags.
+ * rpp.sync: Thread, Task, Scope, ThreadPool und Kanäle. Jeder R++-Thread läuft auf einem Thread
+ * des Betriebssystems; die Threads laufen wirklich nebeneinander. Ein Thread des
+ * Betriebssystems, dessen R++-Thread geendet hat, wartet auf den nächsten (R-16.23): zuerst auf
+ * eine wartende Aufgabe seines Pools oder Bereichs, sonst in sync_ready. Das Register der
+ * Threads, Gruppen (Bereiche und Pools) und Kanäle schützt eine Sperre (sync_mu); gewartet wird
+ * an einer Bedingung (sync_cv), die jede Änderung weckt. Die Objekte Thread, Task, Scope,
+ * ThreadPool, Sender und Receiver tragen in ihrem Feld id die Nummer des Eintrags.
  *
  * Verklemmung (R-16.19): sync_gen zählt die Änderungen; sync_waiting zählt die Threads, die
  * beim jetzigen Stand ihre Bedingung geprüft haben und warten. Warten so alle laufenden
- * Threads, kann keiner mehr etwas ändern.
+ * Threads, kann keiner mehr etwas ändern. Wartende Aufgaben eines vollen Pools oder Bereichs
+ * zählen nicht als laufend (R-16.29): Sie laufen erst an, wenn eine laufende endet.
  */
 
 int rt_mt = 0;
@@ -4567,6 +4531,8 @@ typedef struct SyncThread {
     RFun* body;
     rv input;
     int has_input;
+    struct SyncGroup* group;    /* Pool oder Bereich, zu dem der Thread gehört */
+    struct SyncThread* qnext;   /* in der Warteschlange seiner Gruppe oder in sync_ready */
     struct SyncThread* next;
 } SyncThread;
 
@@ -4578,18 +4544,32 @@ typedef struct SyncChan {
     struct SyncChan* next;
 } SyncChan;
 
-typedef struct SyncScope {
+/* Bereich (R-16.11) oder Pool (R-16.24) */
+typedef struct SyncGroup {
     int64_t id;
-    int64_t* ids;       /* Threads in Startreihenfolge (R-16.13) */
+    int64_t* ids;       /* Bereich: Threads in Startreihenfolge (R-16.13); Pool: mit start angenommene Aufgaben */
     int n, cap;
-    struct SyncScope* next;
-} SyncScope;
+    int64_t limit;      /* höchstens so viele laufen gleichzeitig; 0 ohne Grenze */
+    int64_t running;
+    int64_t unfinished; /* angenommen und noch nicht beendet */
+    int released;       /* in einer eigenen Aufgabe freigegeben: entfernen, wenn alle enden */
+    SyncThread* qhead;  /* wartende Aufgaben (R-16.29) */
+    SyncThread* qtail;
+    struct SyncGroup* next;
+} SyncGroup;
 
 static RtMutex sync_mu = RT_MUTEX_INIT;
 static RtCond sync_cv = RT_COND_INIT;
-static SyncThread* sync_threads = NULL;
+/* Threads nach Nummer (Streuspeicher mit Ketten über next) */
+static SyncThread** sync_tab = NULL;
+static int64_t sync_tab_cap = 0;
+static int64_t sync_tab_n = 0;
 static SyncChan* sync_chans = NULL;
-static SyncScope* sync_scopes = NULL;
+static SyncGroup* sync_groups = NULL;
+static RtCond sync_work_cv = RT_COND_INIT;
+static SyncThread* sync_ready = NULL;   /* Threads für untätige Threads des Betriebssystems */
+static SyncThread* sync_ready_tail = NULL;
+static int64_t sync_idle = 0;           /* untätige Threads des Betriebssystems ohne Auftrag */
 static int64_t sync_next = 1;
 static int64_t sync_alive = 1;      /* laufende Threads einschließlich main */
 static int64_t sync_gen = 0;
@@ -4677,15 +4657,42 @@ static int sync_wait_change(void) {
 }
 
 static SyncThread* sync_find_thread(int64_t id) {
-    for (SyncThread* t = sync_threads; t; t = t->next)
+    if (!sync_tab) return NULL;
+    for (SyncThread* t = sync_tab[id & (sync_tab_cap - 1)]; t; t = t->next)
         if (t->id == id) return t;
     return NULL;
 }
 
+/* mit gehaltener Sperre */
+static void sync_insert_thread(SyncThread* t) {
+    if (sync_tab_n * 2 >= sync_tab_cap) {
+        int64_t cap = sync_tab_cap ? sync_tab_cap * 2 : 64;
+        SyncThread** tab = (SyncThread**)calloc((size_t)cap, sizeof(SyncThread*));
+        if (!tab) mem_oom();
+        for (int64_t i = 0; i < sync_tab_cap; i++) {
+            SyncThread* x = sync_tab[i];
+            while (x) {
+                SyncThread* nx = x->next;
+                x->next = tab[x->id & (cap - 1)];
+                tab[x->id & (cap - 1)] = x;
+                x = nx;
+            }
+        }
+        free(sync_tab);
+        sync_tab = tab;
+        sync_tab_cap = cap;
+    }
+    SyncThread** b = &sync_tab[t->id & (sync_tab_cap - 1)];
+    t->next = *b;
+    *b = t;
+    sync_tab_n++;
+}
+
 static void sync_remove_thread(SyncThread* t) {
-    for (SyncThread** p = &sync_threads; *p; p = &(*p)->next) {
+    for (SyncThread** p = &sync_tab[t->id & (sync_tab_cap - 1)]; *p; p = &(*p)->next) {
         if (*p == t) {
             *p = t->next;
+            sync_tab_n--;
             break;
         }
     }
@@ -4709,17 +4716,65 @@ static void sync_remove_chan(SyncChan* c) {
     free(c);
 }
 
-static SyncScope* sync_find_scope(int64_t id) {
-    for (SyncScope* s = sync_scopes; s; s = s->next)
+static SyncGroup* sync_find_group(int64_t id) {
+    for (SyncGroup* s = sync_groups; s; s = s->next)
         if (s->id == id) return s;
     return NULL;
 }
 
-static void sync_run(SyncThread* t) {
+/* mit gehaltener Sperre */
+static int64_t sync_new_group(int64_t limit) {
+    SyncGroup* g = (SyncGroup*)calloc(1, sizeof(SyncGroup));
+    if (!g) mem_oom();
+    g->id = sync_next++;
+    g->limit = limit;
+    g->next = sync_groups;
+    sync_groups = g;
+    return g->id;
+}
+
+/* mit gehaltener Sperre */
+static void sync_free_group(SyncGroup* g) {
+    for (SyncGroup** p = &sync_groups; *p; p = &(*p)->next) {
+        if (*p == g) {
+            *p = g->next;
+            break;
+        }
+    }
+    free(g->ids);
+    free(g);
+}
+
+/* mit gehaltener Sperre */
+static void sync_group_add(SyncGroup* g, int64_t tid) {
+    if (g->n == g->cap) {
+        g->cap = g->cap ? g->cap * 2 : 8;
+        g->ids = (int64_t*)realloc(g->ids, sizeof(int64_t) * (size_t)g->cap);
+        if (!g->ids) mem_oom();
+    }
+    g->ids[g->n++] = tid;
+}
+
+/* Der threadlokale Zustand vor jedem R++-Thread, auch auf einem wiederverwendeten Thread des
+ * Betriebssystems. */
+static void sync_reset_tls(SyncThread* t) {
     sync_tid = t->id;
     sync_self = t;
     rt_exc = rv_null();
-    mem_adopt();
+    rt_fatals = 0;
+    fatal_pending = 0;
+    fatal_name = NULL;
+    fatal_msg = NULL;
+    fatal_trace.n = 0;
+    fatal_trace.labels = NULL;
+    rt_fdepth = 0;
+    pending_mtargs = NULL;
+}
+
+/* Führt den R++-Thread t aus und liefert den nächsten für diesen Thread des Betriebssystems:
+ * eine wartende Aufgabe derselben Gruppe oder NULL. */
+static SyncThread* sync_run(SyncThread* t) {
+    sync_reset_tls(t);
     rv ret = rv_void();
     rv args[1];
     args[0] = t->input;
@@ -4740,31 +4795,69 @@ static void sync_run(SyncThread* t) {
         st = ST_FATAL;
     }
     fflush(stdout);
-    mem_donate();
     mu_lock(&sync_mu);
+    SyncGroup* g = t->group;
     t->st = st;
     t->result = st == ST_OK ? ret : (st == ST_THROW ? exc : rv_void());
     t->trace = trace;
     t->done = 1;
     sync_alive--;
+    SyncThread* next = NULL;
+    if (g) {
+        g->unfinished--;
+        g->running--;
+        if (g->qhead) {
+            next = g->qhead;
+            g->qhead = next->qnext;
+            if (!g->qhead) g->qtail = NULL;
+            next->qnext = NULL;
+            g->running++;
+            sync_alive++;
+        } else if (g->released && g->unfinished == 0) {
+            sync_free_group(g);
+        }
+    }
     sync_bump();
     mu_unlock(&sync_mu);
+    return next;
+}
+
+/* Ein Thread des Betriebssystems führt R++-Threads nacheinander aus (R-16.23); dazwischen
+ * wartet er untätig, bis sync_start ihm einen gibt. Er endet nie: Das Programmende beendet ihn. */
+static void sync_worker(SyncThread* t) {
+    for (;;) {
+        SyncThread* next = sync_run(t);
+        if (next) {
+            t = next;
+            continue;
+        }
+        mu_lock(&sync_mu);
+        sync_idle++;
+        while (!sync_ready) cv_wait(&sync_work_cv, &sync_mu, -1);
+        t = sync_ready;
+        sync_ready = t->qnext;
+        if (!sync_ready) sync_ready_tail = NULL;
+        t->qnext = NULL;
+        mu_unlock(&sync_mu);
+    }
 }
 
 #ifdef _WIN32
 static DWORD WINAPI sync_entry(LPVOID p) {
-    sync_run((SyncThread*)p);
+    sync_worker((SyncThread*)p);
     return 0;
 }
 #else
 static void* sync_entry(void* p) {
-    sync_run((SyncThread*)p);
+    sync_worker((SyncThread*)p);
     return NULL;
 }
 #endif
 
-/* Startet einen Thread, der body ausführt (R-16.2); er übernimmt body und input. */
-static int sync_start(int64_t* id, RFun* body, rv input, int has_input) {
+/* Nimmt einen Thread an, der body ausführt (R-16.2); er übernimmt body und input. Gehört er zu
+ * einer vollen Gruppe, wartet er dort (R-16.25, R-16.28); sonst läuft er auf einem untätigen
+ * oder einem neuen Thread des Betriebssystems. */
+static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t gid) {
     rt_mt = 1;
     SyncThread* t = (SyncThread*)calloc(1, sizeof(SyncThread));
     if (!t) mem_oom();
@@ -4774,11 +4867,32 @@ static int sync_start(int64_t* id, RFun* body, rv input, int has_input) {
     t->result = rv_void();
     mu_lock(&sync_mu);
     t->id = sync_next++;
-    t->next = sync_threads;
-    sync_threads = t;
-    sync_alive++;
-    mu_unlock(&sync_mu);
+    sync_insert_thread(t);
     *id = t->id;
+    SyncGroup* g = gid ? sync_find_group(gid) : NULL;
+    t->group = g;
+    if (g) {
+        g->unfinished++;
+        if (g->limit > 0 && g->running >= g->limit) {
+            if (g->qtail) g->qtail->qnext = t;
+            else g->qhead = t;
+            g->qtail = t;
+            mu_unlock(&sync_mu);
+            return ST_OK;
+        }
+        g->running++;
+    }
+    sync_alive++;
+    if (sync_idle > 0) {
+        sync_idle--;
+        if (sync_ready_tail) sync_ready_tail->qnext = t;
+        else sync_ready = t;
+        sync_ready_tail = t;
+        cv_all(&sync_work_cv);
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    mu_unlock(&sync_mu);
     int ok;
 #ifdef _WIN32
     HANDLE h = CreateThread(NULL, (SIZE_T)1 << 30, sync_entry, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
@@ -4795,6 +4909,10 @@ static int sync_start(int64_t* id, RFun* body, rv input, int has_input) {
 #endif
     if (!ok) {
         mu_lock(&sync_mu);
+        if (g) {
+            g->unfinished--;
+            g->running--;
+        }
         sync_remove_thread(t);
         sync_alive--;
         mu_unlock(&sync_mu);
@@ -4901,17 +5019,14 @@ static int sync_release(int64_t id) {
     return ST_OK;
 }
 
-/* Thread::scope (R-16.11, R-16.13) */
-static int sync_scope(rv* out, rv body) {
-    SyncScope* sc = (SyncScope*)calloc(1, sizeof(SyncScope));
-    if (!sc) mem_oom();
+/* Thread::scope (R-16.11, R-16.13) und mit Grenze (R-16.28) */
+static int sync_scope(rv* out, rv body, int64_t limit) {
     mu_lock(&sync_mu);
-    sc->id = sync_next++;
-    sc->next = sync_scopes;
-    sync_scopes = sc;
+    int64_t gid = sync_new_group(limit);
+    SyncGroup* sc = sync_find_group(gid);
     mu_unlock(&sync_mu);
     rv so;
-    int st = sync_object(&so, "rpp.sync.Scope", sc->id);
+    int st = sync_object(&so, "rpp.sync.Scope", gid);
     rv ret = rv_void();
     if (st == ST_OK) {
         rv args[1];
@@ -4949,15 +5064,10 @@ static int sync_scope(rv* out, rv body) {
         }
         sync_remove_thread(t);
     }
-    for (SyncScope** p = &sync_scopes; *p; p = &(*p)->next) {
-        if (*p == sc) {
-            *p = sc->next;
-            break;
-        }
-    }
+    /* nur nach einem Programmfehler kann ein Thread in Eingabe oder C-Code noch laufen (R-16.6) */
+    if (sc->unfinished == 0) sync_free_group(sc);
+    else sc->released = 1;
     mu_unlock(&sync_mu);
-    free(sc->ids);
-    free(sc);
     for (int i = 0; i < nrest; i++) rt_drop(rest[i]);
     free(rest);
     int d = (so.tag == RT_OBJ) ? rt_drop(so) : ST_OK;
@@ -4974,6 +5084,106 @@ static int sync_scope(rv* out, rv body) {
         return ST_THROW;
     }
     return d;
+}
+
+/* ThreadPool.wait und die Freigabe eines Pools (R-16.26, R-16.27) */
+static int sync_pool_wait(int64_t gid, int releasing) {
+    mu_lock(&sync_mu);
+    SyncGroup* g = sync_find_group(gid);
+    if (!g) {
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    if (sync_self && sync_self->group == g) {
+        if (releasing) g->released = 1;
+        mu_unlock(&sync_mu);
+        if (releasing) return rt_fatal("ThreadError", "A task of a pool cannot release its own pool");
+        return rt_fatal("ThreadError", "A task of a pool cannot wait for its own pool");
+    }
+    int failed = ST_OK;
+    while (g->unfinished > 0) {
+        int w = sync_wait_change();
+        if (w) {
+            if (!releasing) {
+                mu_unlock(&sync_mu);
+                return w;
+            }
+            if (!failed) failed = w;
+        }
+    }
+    /* Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6). */
+    if (!failed && rt_cancel && !fatal_pending) {
+        failed = rt_cancel_point();
+        if (!releasing) {
+            mu_unlock(&sync_mu);
+            return failed;
+        }
+    }
+    rv first = rv_null();
+    RTrace first_trace;
+    first_trace.n = 0;
+    first_trace.labels = NULL;
+    int have = 0;
+    rv* rest = (rv*)calloc((size_t)g->n + 1, sizeof(rv));
+    if (!rest) mem_oom();
+    int nrest = 0, kept = 0;
+    for (int i = 0; i < g->n; i++) {
+        SyncThread* t = sync_find_thread(g->ids[i]);
+        if (t && !t->done) {
+            g->ids[kept++] = g->ids[i];
+            continue;
+        }
+        if (!t) continue;
+        if (t->st == ST_THROW && !have) {
+            first = t->result;
+            first_trace = t->trace;
+            have = 1;
+        } else if (t->st != ST_FATAL) {
+            rest[nrest++] = t->result;
+        }
+        sync_remove_thread(t);
+    }
+    g->n = kept;
+    if (releasing) {
+        if (g->unfinished == 0) sync_free_group(g);
+        else g->released = 1;
+    }
+    mu_unlock(&sync_mu);
+    int st = ST_OK;
+    for (int i = 0; i < nrest; i++) st = rt_combine(st, rt_drop(rest[i]));
+    free(rest);
+    if (failed) {
+        if (have) rt_drop(first);
+        return failed;
+    }
+    if (!have) return st;
+    if (fatal_pending) {
+        rt_drop(first);
+        return st;
+    }
+    if (!releasing) {
+        rt_exc = first;
+        rt_exc_trace = first_trace;
+        return ST_THROW;
+    }
+    rv msg;
+    rt_describe(&msg, first);
+    const char* name = (first.tag == RT_OBJ && ((RObj*)first.v.p)->cls) ? ((RObj*)first.v.p)->cls->name : "";
+    st = rt_fatal("ThreadError", "A task of a pool ended with an exception that nobody retrieved with wait: %s: %s", name, rt_s(msg)->data);
+    rt_drop(msg);
+    rt_drop(first);
+    return st;
+}
+
+static int64_t sync_cores(void) {
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    int64_t n = (int64_t)si.dwNumberOfProcessors;
+#else
+    int64_t n = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    return n < 1 ? 1 : n;
 }
 
 static int sync_sleep(int64_t ms) {
@@ -5065,11 +5275,47 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         rv f = args[with];
         if (f.tag != RT_FUNC) return rt_internal("Thread ohne Rumpf");
         int64_t tid;
-        int st = sync_start(&tid, (RFun*)f.v.p, with ? args[0] : rv_void(), with);
+        int st = sync_start(&tid, (RFun*)f.v.p, with ? args[0] : rv_void(), with, 0);
         if (st) return st;
         return sync_object(out, task ? "rpp.sync.Task" : "rpp.sync.Thread", tid);
     }
-    if (SY("Thread.scope")) return sync_scope(out, args[0]);
+    if (SY("Thread.scope")) return sync_scope(out, args[0], 0);
+    if (SY("Thread.scopeLimit")) {
+        int64_t limit = args[0].v.i;
+        if (limit < 1) return rt_fatal("ThreadError", "The limit of a scope must be at least 1, got %lld", (long long)limit);
+        return sync_scope(out, args[1], limit);
+    }
+    if (SY("Thread.cores")) {
+        *out = rn_box(sync_cores(), RT_I64);
+        return ST_OK;
+    }
+    if (SY("ThreadPool.open")) {
+        int64_t n = args[0].v.i;
+        if (n < 1) return rt_fatal("ThreadError", "A pool needs at least 1 worker thread, got %lld", (long long)n);
+        mu_lock(&sync_mu);
+        int64_t gid = sync_new_group(n);
+        mu_unlock(&sync_mu);
+        return sync_object(out, "rpp.sync.ThreadPool", gid);
+    }
+    if (SY("ThreadPool.start") || SY("ThreadPool.submit")) {
+        rv f = args[0];
+        if (f.tag != RT_FUNC) return rt_internal("Aufgabe ohne Rumpf");
+        mu_lock(&sync_mu);
+        int known = sync_find_group(id) != NULL;
+        mu_unlock(&sync_mu);
+        if (!known) return rt_internal("Pool fehlt");
+        int64_t tid;
+        int st = sync_start(&tid, (RFun*)f.v.p, rv_void(), 0, id);
+        if (st) return st;
+        if (name[11] == 's' && name[12] == 'u') return sync_object(out, "rpp.sync.Task", tid);
+        mu_lock(&sync_mu);
+        SyncGroup* g = sync_find_group(id);
+        if (g) sync_group_add(g, tid);
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    if (SY("ThreadPool.wait")) return sync_pool_wait(id, 0);
+    if (SY("ThreadPool.release")) return sync_pool_wait(id, 1);
     if (SY("Thread.sleep")) return sync_sleep(args[0].v.i);
     if (SY("Thread.join") || SY("Task.join")) return sync_join(out, id);
     if (SY("Thread.release") || SY("Task.release")) return sync_release(id);
@@ -5080,18 +5326,11 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         rt_mt = 1;
         RT_RC_INC(&body->rc);      /* der Thread hält einen eigenen Verweis auf den Rumpf */
         int64_t tid;
-        int st = sync_start(&tid, body, rv_void(), 0);
+        int st = sync_start(&tid, body, rv_void(), 0, id);
         if (st) return st;
         mu_lock(&sync_mu);
-        SyncScope* sc = sync_find_scope(id);
-        if (sc) {
-            if (sc->n == sc->cap) {
-                sc->cap = sc->cap ? sc->cap * 2 : 8;
-                sc->ids = (int64_t*)realloc(sc->ids, sizeof(int64_t) * (size_t)sc->cap);
-                if (!sc->ids) mem_oom();
-            }
-            sc->ids[sc->n++] = tid;
-        }
+        SyncGroup* sc = sync_find_group(id);
+        if (sc) sync_group_add(sc, tid);
         mu_unlock(&sync_mu);
         return ST_OK;
     }

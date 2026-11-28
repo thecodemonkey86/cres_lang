@@ -18,6 +18,8 @@ public:
     static own Thread spawnWith<D : Transferable>(own D input, own Func<own D, void> body) { fail("eingebaut"); }
     static own Task<T> spawnWith<D : Transferable, T : Transferable>(own D input, own Func<own D, T> body) { fail("eingebaut"); }
     static void scope(Func<mut Scope, void> body) { fail("eingebaut"); }
+    static void scope(i64 limit, Func<mut Scope, void> body) { fail("eingebaut"); }
+    static i64 cores() { fail("eingebaut"); }
     static void sleep(i64 millis) { fail("eingebaut"); }
     void join() mut { fail("eingebaut"); }
     destructor() { release(); }
@@ -41,6 +43,20 @@ private:
     constructor() { this.id = 0; }
 public:
     void spawn(Func<void> body) mut { fail("eingebaut"); }
+}
+
+// Pool mit höchstens workers gleichzeitig laufenden Aufgaben (R-16.24, V-16.12)
+export class ThreadPool {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void release() mut { fail("eingebaut"); }
+public:
+    static own ThreadPool open(i64 workers) { fail("eingebaut"); }
+    void start(own Func<void> body) { fail("eingebaut"); }
+    own Task<T> submit<T : Transferable>(own Func<T> body) { fail("eingebaut"); }
+    void wait() { fail("eingebaut"); }
+    destructor() { release(); }
 }
 
 // Kanal mit fester Kapazität (R-16.14)

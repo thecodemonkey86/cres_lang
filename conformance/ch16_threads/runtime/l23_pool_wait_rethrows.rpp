@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.26
+// Erwartet: Ausgabe "caught first\nsubmitted kept\nafter 3"; Exit-Code 0
+using rpp.sync.Thread;
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+class Work {
+public:
+    static i32 check(i32 x) {
+        if (x > 0) {
+            throw new Exception("submitted kept");
+        }
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(2);
+    pool.start(own () => {
+        Thread::sleep(30);
+        throw new Exception("first");
+    });
+    pool.start(own () => { throw new Exception("second"); });
+    Task<i32> t = pool.submit(own () => Work::check(1));
+    try {
+        pool.wait();
+        print("not reached");
+    } catch (Exception e) {
+        // die Ausnahme der ersten Aufgabe in Annahmereihenfolge
+        print("caught " + e.message);
+    }
+    try {
+        discard t.join();
+    } catch (Exception e) {
+        // die Ausnahme einer mit submit angenommenen Aufgabe bleibt beim Task
+        print(e.message);
+    }
+    // die anderen Ausnahmen sind freigegeben: der nächste wait wirft nichts
+    pool.start(own () => { });
+    pool.wait();
+    print("after 3");
+    return 0;
+}

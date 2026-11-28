@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.29, R-16.19, R-9.2
+// Erwartet: Ausgabe "waiting"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+using rpp.sync.ThreadPool;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+
+class Steps {
+public:
+    static void receiveOne(Receiver<i64> rx) {
+        discard rx.receive();
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+    ThreadPool pool = ThreadPool::open(1);
+    // die erste Aufgabe wartet auf einen Wert, den erst die zweite sendet;
+    // die zweite läuft nie an, weil der einzige Arbeitsthread belegt ist
+    pool.start(own () => { Steps::receiveOne(rx); });
+    pool.start(own () => { discard tx.send(1); });
+    print("waiting");
+    pool.wait();
+    print("not reached");
+    return 0;
+}

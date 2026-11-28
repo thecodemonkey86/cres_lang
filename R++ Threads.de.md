@@ -2,11 +2,11 @@
 
 [English](R%2B%2B%20Threads.md)
 
-Stand: 27.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 16 der „R++ Spezifikationsübersicht“. Es legt fest, wie ein R++-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads und was beobachtbar bleibt, wenn mehrere Threads laufen.
+Stand: 28.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 16 der „R++ Spezifikationsübersicht“. Es legt fest, wie ein R++-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche und was beobachtbar bleibt, wenn mehrere Threads laufen.
 
-Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 12, Meilenstein M11 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
+Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 12, Meilensteine M11 und M12 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
 
-## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026)
+## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026 und 28.11.2026)
 
 | Nr. | Vorschlag |
 |---|---|
@@ -21,6 +21,10 @@ Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt
 | V-16.9 | Ein Programmfehler in einem beliebigen Thread beendet das ganze Programm mit Exit-Code 2, und vorher wird jeder Thread abgewickelt: der fehlerhafte wie in R-9.14, die anderen, nachdem sie an ihrer nächsten Abbruchstelle abgebrochen wurden (R-16.6). Nur ein Thread, der beim Lesen von Eingabe oder in einem C-Aufruf festhängt, hält ohne Abwicklung an. |
 | V-16.10 | `Thread::sleep(i64 millis)` lässt den aktuellen Thread warten. Schlafen zählt nicht als Warten im Sinne von R-16.19. |
 | V-16.11 | `Scope.spawn` liefert kein Handle, deshalb kann ein Bereich Threads ohne `discard` starten (R-8.13). Am Ende des Bereichs wird die Ausnahme des ersten Threads in Startreihenfolge, der mit einer endete, erneut geworfen; die anderen werden freigegeben. |
+| V-16.12 | Ein Pool ist ein Handle `ThreadPool`, das sein Besitzer erzeugt; einen globalen Pool gibt es nicht. `start`, `submit` und `wait` sind keine `mut`-Methoden: Der Pool ist innen synchronisiert wie die Enden eines Kanals (V-16.3), deshalb kann auch ein geliehener Pool Aufgaben annehmen. `ThreadPool` ist übertragbar. |
+| V-16.13 | `submit` liefert ein gewöhnliches `own Task<T>` (R-16.3 bis R-16.5); ein Task darf seinen Pool überdauern. Die Ausnahmen der mit `start` angenommenen Aufgaben behält der Pool: `wait()` wirft die erste erneut, wie das Ende eines Bereichs (V-16.11). Angenommene Aufgaben werden nie verworfen. |
+| V-16.14 | Eine Aufgabe, die nicht angelaufen ist, weil ihr Pool oder begrenzter Bereich voll ist, zählt als Thread, der nicht weitermachen kann (R-16.19); ein Pool wächst nicht von selbst. |
+| V-16.15 | `Thread::cores()` liefert die Zahl der Prozessorkerne. Der Wert hängt vom Rechner ab; Programme, deren Ausgabe von ihm abhängt, haben mehrere erlaubte Verhalten (V-16.8). |
 
 ## 1. Threads
 
@@ -77,7 +81,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 
 **R-16.6 (Programmfehler).** Ein Programmfehler in einem beliebigen Thread bricht alle anderen Threads ab und beendet das Programm, nachdem jeder Thread abgewickelt ist (V-16.9):
 - der fehlerhafte Thread wird wie in R-9.14 abgewickelt;
-- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles, am Ende von `Thread::scope`, in `send`, `receive` oder `Thread::sleep`. Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
+- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` oder `Thread::sleep`. Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
 - ein Thread, der auf Eingabe wartet oder in einem C-Aufruf steckt, wird abgebrochen, wenn dieser Aufruf zurückkehrt; haben alle anderen Threads ihre Abwicklung beendet und steckt er noch in einem solchen Aufruf, hält er ohne Abwicklung an;
 - dann endet das Programm mit der Meldung des ersten Programmfehlers auf der Fehlerausgabe und Exit-Code 2. Weitere Programmfehler während der Abwicklung werden nicht gemeldet.
 
@@ -88,13 +92,13 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 - `T?`, `T[]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
-- `Sender<T>`, `Receiver<T>`, `Task<T>` und `Thread` sind übertragbar; `Scope` und `Func<…>` nicht.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread` und `ThreadPool` sind übertragbar; `Scope` und `Func<…>` nicht.
 
 Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar (R-12.12).
 
 **R-16.8 (Einschränkung Transferable).** `Transferable` (V-16.5) ist eine Einschränkung wie ein Mixin-Typ (R-7.23), die jeder übertragbare Typ erfüllt. Sie lässt sich nicht importieren und ist kein Typ von Werten. Ein Typparameter mit dieser Einschränkung ist übertragbar, einer ohne sie nicht.
 
-**R-16.9 (Was beim Start hinüber geht).** Bei `Thread::spawn` und `spawnWith` darf das `own`-Lambda nur Werte übertragbarer Typen erfassen (R-10.8), und `D` und `T` müssen übertragbar sein. Ein gewöhnliches Lambda oder ein vorhandener Funktionswert wird nicht angenommen: `body` muss beim Aufruf ein `own`-Lambda-Ausdruck sein, damit sich seine Erfassungen prüfen lassen. Ein Typargument `D` oder `T`, das nicht übertragbar ist, wird nach R-7.26 gemeldet; `T` wird aus dem Rückgabetyp des Lambdas abgeleitet (R-7.28).
+**R-16.9 (Was beim Start hinüber geht).** Bei `Thread::spawn`, `spawnWith`, `ThreadPool.start` und `submit` darf das `own`-Lambda nur Werte übertragbarer Typen erfassen (R-10.8), und `D` und `T` müssen übertragbar sein. Ein gewöhnliches Lambda oder ein vorhandener Funktionswert wird nicht angenommen: `body` muss beim Aufruf ein `own`-Lambda-Ausdruck sein, damit sich seine Erfassungen prüfen lassen. Ein Typargument `D` oder `T`, das nicht übertragbar ist, wird nach R-7.26 gemeldet; `T` wird aus dem Rückgabetyp des Lambdas abgeleitet (R-7.28).
 
 **R-16.10 (Ausnahmen gehen hinüber).** Jede von `Exception` abgeleitete Klasse muss übertragbar sein (V-16.6). Ein Feld vom Typ `shared`, `weak` oder eines nicht übertragbaren Typs in einer solchen Klasse oder einer ihrer Unterklassen ist ein Fehler am Feld.
 
@@ -126,17 +130,52 @@ Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar 
 
 Wirkungen, die diese Regeln nicht ordnen, dürfen in jeder Reihenfolge geschehen (V-16.8). Ein einzelner Aufruf, der auf die Standard- oder Fehlerausgabe schreibt oder von der Standardeingabe liest, wird nicht mit einem anderen solchen Aufruf verzahnt.
 
-**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles, am Ende von `Thread::scope`, in `send` oder in `receive`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. `Thread::sleep` und das Lesen von Eingabe zählen nicht als Warten (V-16.10).
+**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send` oder in `receive`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. Aufgaben, die noch nicht angelaufen sind, zählen als wartend (R-16.29). `Thread::sleep` und das Lesen von Eingabe zählen nicht als Warten (V-16.10).
 
-**R-16.20 (Programmende).** R-12.9 gilt unverändert. Weil jeder Thread zu einem Handle oder einem Bereich gehört und die Freigabe der Handles von `main` auf ihre Threads wartet (R-16.4), endet das Programm erst, wenn alle Threads geendet haben, außer nach einem Programmfehler (R-16.6).
+**R-16.20 (Programmende).** R-12.9 gilt unverändert. Weil jeder Thread zu einem Handle, einem Bereich oder einem Pool gehört und die Freigabe der Handles und Pools von `main` auf ihre Threads wartet (R-16.4, R-16.27), endet das Programm erst, wenn alle Threads geendet haben, außer nach einem Programmfehler (R-16.6).
 
 **R-16.21 (Ressourcen).** R-12.10 gilt für jeden Thread: Jeder Thread erlaubt mindestens 10.000 verschachtelte Methodenaufrufe (V-12.2).
 
 **R-16.22 (Destruktoren).** Ein Destruktor läuft in dem Thread, der das Objekt freigibt. Ein Objekt führt deshalb nie in zwei Threads gleichzeitig Code aus.
 
-**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep` und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `rppcc` führen ihre Threads parallel aus; der Interpreter `rppc` lässt immer nur einen Thread R++-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
+**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep` und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `rppcc` führen ihre Threads parallel aus und verwenden einen Thread des Betriebssystems, dessen Thread geendet hat, für spätere Threads und Aufgaben weiter; der Interpreter `rppc` lässt immer nur einen Thread R++-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
 
-## 6. Beispiel
+## 6. Thread-Pools und begrenzte Bereiche
+
+**R-16.24 (Thread-Pools).** `rpp.sync` stellt außerdem einen Pool, einen begrenzten Bereich und die Zahl der Prozessorkerne bereit:
+
+```
+export class ThreadPool {
+public:
+    static own ThreadPool open(i64 workers);
+    void start(own Func<void> body);
+    own Task<T> submit<T : Transferable>(own Func<T> body);
+    void wait();
+}
+
+export class Thread {
+public:
+    static void scope(i64 limit, Func<mut Scope, void> body);
+    static i64 cores();
+    // und die Mitglieder aus R-16.1
+}
+```
+
+Wie die Klassen aus R-16.1 lässt sich `ThreadPool` nicht mit `new` erzeugen oder ableiten, und `copy` ist ein Fehler; es gibt ihn nur als `own`-Wert (V-16.12).
+
+**R-16.25 (Aufgaben annehmen).** `ThreadPool::open(workers)` erzeugt einen Pool, der höchstens `workers` Aufgaben gleichzeitig ausführt; ein Wert unter 1 ist ein Programmfehler `ThreadError`. `start(body)` und `submit(body)` nehmen eine Aufgabe an und kehren sofort zurück. Für `body` gilt R-16.9. Eine Aufgabe läuft wie ein mit `Thread::spawn` gestarteter Thread (R-16.2), sobald weniger als `workers` Aufgaben des Pools laufen; wartende Aufgaben laufen in der Reihenfolge an, in der sie angenommen wurden. `submit` liefert ein `Task<T>`, für das R-16.3 bis R-16.5 gelten; es darf seinen Pool überdauern (V-16.13). `start` liefert kein Handle.
+
+**R-16.26 (Warten auf einen Pool).** `wait()` wartet, bis jede bisher vom Pool angenommene Aufgabe geendet hat. Endete seit dem letzten `wait()` eine mit `start` angenommene Aufgabe mit einer Ausnahme, wirft `wait()` die Ausnahme der ersten solchen Aufgabe in Annahmereihenfolge erneut; alle anderen werden freigegeben (V-16.13). Ausnahmen der mit `submit` angenommenen Aufgaben bleiben bei ihrem `Task`. Ein `wait()` aus einer Aufgabe desselben Pools ist ein Programmfehler `ThreadError`.
+
+**R-16.27 (Freigabe eines Pools).** Die Freigabe eines Pools wartet wie `wait()`. Endete eine mit `start` angenommene Aufgabe mit einer Ausnahme, die kein `wait()` geworfen hat, ist die Freigabe ein Programmfehler `ThreadError`, dessen Meldung `describe()` der Ausnahme enthält, wie in R-16.4. Die Freigabe eines Pools in einer seiner eigenen Aufgaben ist ein Programmfehler `ThreadError`.
+
+**R-16.28 (Begrenzte Bereiche).** `Thread::scope(limit, body)` verhält sich wie `Thread::scope(body)` (R-16.11 bis R-16.13), aber höchstens `limit` Threads des Bereichs laufen gleichzeitig; weitere mit `Scope.spawn` gestartete Threads warten und laufen in der Reihenfolge ihrer `Scope.spawn`-Aufrufe an. Ein Wert unter 1 ist ein Programmfehler `ThreadError`.
+
+**R-16.29 (Wartende Aufgaben).** Eine Aufgabe eines Pools oder ein Thread eines begrenzten Bereichs, der noch nicht angelaufen ist, zählt bei R-16.19 als wartender Thread, solange sein Pool oder Bereich so viele Aufgaben ausführt, wie er erlaubt (V-16.14). Alles vor `start`, `submit` oder `Scope.spawn` geschieht vor allem in der Aufgabe (R-16.18); alles in einer Aufgabe geschieht vor der Rückkehr des `wait()`, das auf sie wartet, und vor dem Ende der Freigabe ihres Pools.
+
+**R-16.30 (Zahl der Kerne).** `Thread::cores()` liefert die Zahl der Prozessorkerne, die das Programm nutzen kann, mindestens 1 (V-16.15).
+
+## 7. Beispiel
 
 ```
 using rpp.sync.Thread;
@@ -183,7 +222,7 @@ i32 main(string[] args) {
 
 `sumTo` verschiebt den Empfänger mit `spawnWith` in den Thread, weil der Rumpf seine Arbeitsdaten ändert (V-16.2). `produce` besitzt den Sender; wenn es zurückkehrt, wird der Sender freigegeben, das letzte `receive()` liefert `null` (R-16.16), und das Ergebnis kommt über `join()`. In `main` leihen beide Threads des Bereichs `data` lesend; die beiden Zeilen dürfen in beliebiger Reihenfolge erscheinen (R-16.18), jede als Ganzes.
 
-## 7. Änderungen an anderen Kapiteln
+## 8. Änderungen an anderen Kapiteln
 
 Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27.11.2026):
 
@@ -195,12 +234,12 @@ Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27
 | R-9.4 | von `Exception` abgeleitete Klassen müssen übertragbar sein (V-16.6, R-16.10) |
 | R-12.4, R-12.6 | mehrere erlaubte Verhalten mit Threads; Ausgabeaufrufe werden nicht verzahnt (V-16.8) |
 | R-12.12 | verweist auf dieses Kapitel statt „Version 1 hat keine Threads“ |
-| Standardbibliothek | neuer Abschnitt `rpp.sync` mit der Schnittstelle aus R-16.1; Fahrplan Phase C |
+| Standardbibliothek | neuer Abschnitt `rpp.sync` mit der Schnittstelle aus R-16.1 und R-16.24 (diese am 28.11.2026); Fahrplan Phase C |
 | Ownership-Kernkalkül, Abschnitt 7 | Verweis auf R-16.7 und R-16.12 |
 
-Keine Änderung an `RPP.g4`: Threads, Bereiche und Kanäle sind Klassen der Standardbibliothek.
+Keine Änderung an `RPP.g4`: Threads, Bereiche, Pools und Kanäle sind Klassen der Standardbibliothek.
 
-## 8. Konformitätstests
+## 9. Konformitätstests
 
 Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnung abhängt: Entweder schreibt nur ein Thread, oder die Reihenfolge folgt aus R-16.18. Der Testlauf führt jeden Laufzeittest dieses Kapitels dreimal je Modus aus.
 
@@ -220,5 +259,12 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.20 bis R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |
+| R-16.24, R-16.25 | `a02_pool_borrowed`, `l20_pool_submit`, `l22_pool_one_worker`, `l29_task_outlives_pool` | `n16_new_pool`, `n17_pool_ordinary_lambda`, `n18_pool_capture_shared` |
+| R-16.25 | `l26_pool_workers_zero` (Laufzeit: `ThreadError`) | – |
+| R-16.26 | `l21_pool_start_wait`, `l23_pool_wait_rethrows`, `l30_pool_wait_in_own_task` (Laufzeit: `ThreadError`) | – |
+| R-16.27 | `l24_pool_release_exception` (Laufzeit: `ThreadError`) | – |
+| R-16.28 | `l27_bounded_scope`, `l31_scope_limit_zero` (Laufzeit: `ThreadError`) | – |
+| R-16.29 | `l25_pool_deadlock` (Laufzeit: `ThreadError`) | – |
+| R-16.30 | `l28_cores` | – |
 
 R-16.21 und R-16.23 lassen sich nicht mit einzelnen Programmen prüfen: R-16.21 wiederholt R-12.10 für jeden Thread, und R-16.23 ist dadurch abgedeckt, dass alle Laufzeittests dieses Kapitels in beiden Modi laufen.

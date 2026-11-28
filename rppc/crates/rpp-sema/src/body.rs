@@ -3436,7 +3436,8 @@ impl<'p> Checker<'p> {
         match (def.name.as_str(), m.name.as_str()) {
             ("Thread", "spawn") => Some((0, "spawn")),
             ("Thread", "spawnWith") => Some((1, "spawnWith")),
-            ("Thread", "scope") => Some((0, "scope")),
+            ("Thread", "scope") => Some((m.params.len() - 1, "scope")),
+            ("ThreadPool", "start" | "submit") => Some((0, "spawn")),
             ("Scope", "spawn") => Some((0, "Scope.spawn")),
             _ => None,
         }

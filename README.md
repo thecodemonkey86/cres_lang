@@ -136,6 +136,30 @@ i32 main(string[] args) {
 
 An exception that leaves a thread is thrown again by `join()`. A program error in any thread ends the program after all threads have unwound, and a deadlock is reported as `ThreadError`. Programs built with `rppcc` run their threads in parallel; the `rppc` interpreter runs one thread at a time. [Thread rules](R%2B%2B%20Threads.md), [example with a scope](conformance/ch16_threads/runtime/l09_scope_borrows.rpp)
 
+A `ThreadPool` runs at most a given number of tasks at the same time; `submit` returns a `Task` like `Thread::spawn`, `start` a task without result, and `wait()` waits for all of them. `Thread::scope(limit, …)` limits a scope in the same way:
+
+```cpp
+using rpp.sync.Thread;
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(Thread::cores());
+    Task<i64>[] parts = [];
+    for (i64 i = 0; i < 8; i++) {
+        parts.push(pool.submit(own () => i * i));
+    }
+    i64 sum = 0;
+    for (i64 i = 0; i < parts.length; i++) {
+        sum += parts[i].join();
+    }
+    print(sum.toString());     // 140
+    return 0;
+}
+```
+
+[Example with a pool](conformance/ch16_threads/runtime/l21_pool_start_wait.rpp)
+
 ## Build a native executable
 
 `rppcc` builds native executables through C. You do not need Rust for this: the repository contains the compiler's own generated C code as a seed in [`rpp-compiler/bootstrap/rppcc.c`](rpp-compiler/bootstrap/). The bootstrap script compiles the seed with a C17 toolchain, lets the result compile `rppcc` from source twice, and checks that both generations produce the same C code.

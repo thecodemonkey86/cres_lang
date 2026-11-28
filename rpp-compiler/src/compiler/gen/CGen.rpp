@@ -197,7 +197,7 @@ private:
             }
             string full = c.p.defs[d].fullName();
             bool nativeClass = full == "rpp.io.Console" || full == "rpp.io.File" || full == "rpp.io.Dir" || full == "rpp.io.Path" || full == "rpp.text.StringBuilder" || full == "rpp.collections.Map" || full == "rpp.collections.Set" || full == "rpp.fmt.Fmt" || full == "rpp.env.Env" || full == "rpp.io.SaveFile" || full == "rpp.io.TextReader" || full == "rpp.text.StringView" || full == "rpp.math.Math" || full == "rpp.env.ElapsedTimer" || full == "rpp.process.Process"
-                || full == "rpp.sync.Thread" || full == "rpp.sync.Task" || full == "rpp.sync.Scope" || full == "rpp.sync.Channel" || full == "rpp.sync.Sender" || full == "rpp.sync.Receiver";
+                || full == "rpp.sync.Thread" || full == "rpp.sync.Task" || full == "rpp.sync.Scope" || full == "rpp.sync.ThreadPool" || full == "rpp.sync.Channel" || full == "rpp.sync.Sender" || full == "rpp.sync.Receiver";
             if (dk != DefKind::Enum) {
                 i64 fileIdx = c.p.defs[d].file;
                 i64 declIdx = c.p.defs[d].decl;
@@ -1030,6 +1030,10 @@ private:
                 if (rt0.kind == TK::Named && c.p.defs[rt0.id].name == "Task") {
                     full = full + "Task";
                 }
+            }
+            // Thread::scope gibt es mit und ohne Grenze (R-16.28)
+            if (full == "rpp.sync.Thread.scope" && m.params.length == 2) {
+                full = full + "Limit";
             }
             string mt = "0";
             if (m.mutThis) {

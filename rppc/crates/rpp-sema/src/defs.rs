@@ -856,7 +856,7 @@ impl Program {
                 seen.push(t.clone());
                 let def = &self.defs[*d];
                 if def.package == "rpp.sync" && self.ws.projects[def.project].is_std {
-                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver");
+                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool");
                 }
                 if def.ext.is_some() {
                     return true;

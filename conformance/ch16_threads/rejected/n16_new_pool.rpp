@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.1, R-16.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ThreadPool lässt sich nicht mit new erzeugen).
+package conformance.ch16;
+
+using rpp.sync.ThreadPool;
+
+class Use {
+public:
+    static void run() {
+        ThreadPool p = new ThreadPool();   // FEHLER
+        p.wait();
+    }
+}

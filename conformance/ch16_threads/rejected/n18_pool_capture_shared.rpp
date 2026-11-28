@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9, R-16.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine shared-Referenz ist nicht übertragbar).
+package conformance.ch16;
+
+using rpp.sync.ThreadPool;
+using rpp.sync.Task;
+
+class Counter {
+public:
+    i64 n;
+    constructor() { this.n = 0; }
+}
+
+class Use {
+public:
+    static i64 run() {
+        ThreadPool p = ThreadPool::open(2);
+        shared Counter c = new Counter();
+        Task<i64> t = p.submit(own () => c.n);   // FEHLER
+        return t.join();
+    }
+}
