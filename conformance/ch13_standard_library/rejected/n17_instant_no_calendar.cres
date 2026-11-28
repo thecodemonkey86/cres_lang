@@ -3,8 +3,8 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Instant lässt sich nicht in Kalenderzeit umrechnen).
 package conformance.ch13;
 
-using rpp.time.Instant;
-using rpp.time.DateTime;
+using cres.time.Instant;
+using cres.time.DateTime;
 
 class Use {
 public:

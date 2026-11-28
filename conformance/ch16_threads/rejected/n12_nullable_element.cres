@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Elementtyp eines Kanals ist nicht nullbar).
 package conformance.ch16;
 
-using rpp.sync.Receiver;
+using cres.sync.Receiver;
 
 class Use {
 public:

@@ -1,4 +1,4 @@
-//! Debug-Interpreter von R++ (Meilenstein M4, Referenzimplementierung nach R-12.3).
+//! Debug-Interpreter von Cres (Meilenstein M4, Referenzimplementierung nach R-12.3).
 //!
 //! Der Interpreter führt das geprüfte Programm aus. Was die Prüfung entschieden hat
 //! (gewählte Überladung, Moves, Zieltypen, Erfassungen), liest er aus `Program::rt`
@@ -27,10 +27,10 @@ mod world;
 
 use console::Console;
 use literals::{FileLiterals, PreparedLiteral};
-use rpp_sema::defs::{AstRef, MethodInfo, PInfo, Program, Ret};
-use rpp_sema::rt::{ExpressionInfo, Key, Target};
-use rpp_sema::ty::{self, DefId, Form as TForm, Mode, Ty};
-use rpp_syntax::ast::{self, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
+use cres_sema::defs::{AstRef, MethodInfo, PInfo, Program, Ret};
+use cres_sema::rt::{ExpressionInfo, Key, Target};
+use cres_sema::ty::{self, DefId, Form as TForm, Mode, Ty};
+use cres_syntax::ast::{self, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -225,7 +225,7 @@ struct Interp {
     /// Typargumente für das nächste `new_object`
     pending_targs: Vec<Ty>,
     /// alle lebenden Objekte (Prüfmodus); fest gehalten, damit auch ein Objekt sichtbar
-    /// bleibt, das R++ nie freigibt, obwohl kein Verweis mehr besteht
+    /// bleibt, das Cres nie freigibt, obwohl kein Verweis mehr besteht
     heap: Vec<ORef>,
     shared_used: bool,
 }
@@ -800,7 +800,7 @@ impl Interp {
         // SAFETY: Die Signatur folgt aus der geprüften Deklaration (R-15.6); dass C sich daran
         // hält, ist die Bedingung aus R-15.16.
         // Mit mehreren Threads ist die Sperre während des Aufrufs abgegeben; der Thread gilt
-        // solange als außerhalb von R++ (R-16.6).
+        // solange als außerhalb von Cres (R-16.6).
         let threads = self.w.is_active();
         if threads {
             self.w.st().external.insert(self.tid);
@@ -822,7 +822,7 @@ impl Interp {
             }
         }
         for o in moved {
-            // own H: der Besitz ging an C; R++ gibt das Handle nicht mehr frei
+            // own H: der Besitz ging an C; Cres gibt das Handle nicht mehr frei
             o.slots.borrow_mut().clear();
             o.alive.set(false);
         }
@@ -1744,7 +1744,7 @@ impl Interp {
     }
 
     /// Ein Wert, der wie in der Prüfung kopiert statt verschoben wird (`movable` in
-    /// rpp-sema): Enums ohne Varianten mit Daten, Tupel nur aus solchen Werten und Grundwerten.
+    /// cres-sema): Enums ohne Varianten mit Daten, Tupel nur aus solchen Werten und Grundwerten.
     fn plain_value(&self, v: &Value) -> bool {
         match v {
             Value::Obj(..) | Value::Func(_) | Value::Moved | Value::Uninit => false,
@@ -2573,7 +2573,7 @@ impl Interp {
                 self.eval_store(&a.expr)?
             } else {
                 // Ein geliehener Ort mit shared-Wurzel ist für den Aufruf gesperrt; er wird
-                // gebunden, nicht gelesen (wie im FR++-Modell).
+                // gebunden, nicht gelesen (wie im FCres-Modell).
                 self.binding.set(locked.contains(&i));
                 let v = self.eval(&a.expr);
                 self.binding.set(false);
@@ -3074,7 +3074,7 @@ impl Interp {
                 match (parsed, name) {
                     (Some(v), _) => Ok(v),
                     (None, "tryParse") => Ok(Value::Null),
-                    (None, _) => self.throw_std("rpp.core.FormatException", &format!("keine Zahl: {text}")),
+                    (None, _) => self.throw_std("cres.core.FormatException", &format!("keine Zahl: {text}")),
                 }
             }
             "join" => {
@@ -3096,7 +3096,7 @@ impl Interp {
                 };
                 match String::from_utf8(bytes) {
                     Ok(s) => Ok(Value::Str(Rc::from(s.as_str()))),
-                    Err(_) => self.throw_std("rpp.core.FormatException", "kein gültiges UTF-8"),
+                    Err(_) => self.throw_std("cres.core.FormatException", "kein gültiges UTF-8"),
                 }
             }
             _ => Err(self.internal(format!("{}::{name}", ty::prim_name(p)))),

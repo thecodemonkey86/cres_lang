@@ -2,12 +2,12 @@
 // Regel: R-16.36, V-16.20 (add leiht den Empfänger nur für den Aufruf), R-16.7, R-16.31
 package conformance.ch16;
 
-using rpp.sync.Thread;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
-using rpp.sync.Select;
-using rpp.time.Duration;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.Select;
+using cres.time.Duration;
 
 class Watch {
 public:

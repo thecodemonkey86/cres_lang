@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rpp-syntax", "crates/rpp-sema", "crates/rpp-interp", "crates/rppc"]
+members = ["crates/cres-syntax", "crates/cres-sema", "crates/cres-interp", "crates/cresc"]
 
 [workspace.package]
 version = "0.1.0"

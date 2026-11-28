@@ -1,8 +1,8 @@
-# FR++ — executable ownership core calculus
+# FCres — executable ownership core calculus
 
 [Deutsch](README.de.md)
 
-The FR++ model checks types and interprets the core language defined in Chapter 5. It implements R-5.1 through R-5.22 and the evaluation rules from Section 5. The random tests exercise Theorems 5.1–5.3. [Ownership core calculus](../R%2B%2B%20Ownership%20Core%20Calculus.md)
+The FCres model checks types and interprets the core language defined in Chapter 5. It implements R-5.1 through R-5.22 and the evaluation rules from Section 5. The random tests exercise Theorems 5.1–5.3. [Ownership core calculus](../Cres%20Ownership%20Core%20Calculus.md)
 
 Run the following commands from this directory with Python 3.10 or later. The model uses only the Python standard library.
 
@@ -10,7 +10,7 @@ Run the following commands from this directory with Python 3.10 or later. The mo
 py -X utf8 run_tests.py                          # Handwritten test programs
 py -X utf8 fuzz.py 2000 --size 1.0                # Random tests with 2,000 programs
 py -X utf8 fuzz.py 600 --disable-rule loans       # Control run with one rule disabled
-py -X utf8 compare.py 5000                        # Compare against rppc after building it in ../rppc
+py -X utf8 compare.py 5000                        # Compare against cresc after building it in ../cresc
 py -X utf8 compare.py 300 --disable-rule loans     # Expect mismatches in this control run
 py -X utf8 compare.py 2000 --run                   # Also compare execution with invariant checks
 ```
@@ -19,19 +19,19 @@ py -X utf8 compare.py 2000 --run                   # Also compare execution with
 
 | Path | Purpose |
 |---|---|
-| `frpp/ast.py` | Abstract syntax (section 3.1) and back-translation into text |
-| `frpp/parser.py` | Parser for the text form |
-| `frpp/checker.py` | Type checker: Places, Loans, Rules R-5.1 to R-5.22 |
-| `frpp/interp.py` | Interpreter: heap, drop flags, lock, release; testing of invariants I-1, I-2, I-4, I-5 |
-| `frpp/gen.py` | Random generator for programs |
+| `fcres/ast.py` | Abstract syntax (section 3.1) and back-translation into text |
+| `fcres/parser.py` | Parser for the text form |
+| `fcres/checker.py` | Type checker: Places, Loans, Rules R-5.1 to R-5.22 |
+| `fcres/interp.py` | Interpreter: heap, drop flags, lock, release; testing of invariants I-1, I-2, I-4, I-5 |
+| `fcres/gen.py` | Random generator for programs |
 | `run_tests.py` | Test run for `tests/` |
 | `fuzz.py` | Random test for theorems 5.1 to 5.3 |
 | `tests/accepted/*.fr` | Programs that are adopted and must deliver a certain result |
 | `tests/rejected/*.fr` | Programs that have to be rejected with a certain rule in a certain line |
 | [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Historical output from `run_tests.py` and `fuzz.py` |
-| `frpp/to_rpp.py` | Translation of FR++ into R++ (Chapter 5, Section 7, backwards) |
-| `compare.py` | Comparison with the first implementation `rppc`: same judgment for translated programs |
-| [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Historical comparison against `rppc` |
+| `fcres/to_cres.py` | Translation of FCres into Cres (Chapter 5, Section 7, backwards) |
+| `compare.py` | Comparison with the first implementation `cresc`: same judgment for translated programs |
+| [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Historical comparison against `cresc` |
 
 ## Text form
 

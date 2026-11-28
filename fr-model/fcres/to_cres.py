@@ -1,13 +1,13 @@
-"""Übersetzung von FR++ in die Oberflächensprache R++ (Kapitel 5, Abschnitt 7, rückwärts).
+"""Übersetzung von FCres in die Oberflächensprache Cres (Kapitel 5, Abschnitt 7, rückwärts).
 
-Gebraucht für den Vergleich des Modells mit der ersten Implementierung `rppc`
-(Meilenstein M3): Ein FR++-Programm und seine Übersetzung sollen gleich beurteilt
+Gebraucht für den Vergleich des Modells mit der ersten Implementierung `cresc`
+(Meilenstein M3): Ein FCres-Programm und seine Übersetzung sollen gleich beurteilt
 werden – beide angenommen oder beide abgelehnt.
 
-Manche FR++-Konstrukte haben an der Oberfläche keine Entsprechung, weil die
+Manche FCres-Konstrukte haben an der Oberfläche keine Entsprechung, weil die
 Oberfläche Moves und Kopien nicht ausdrücklich schreibt. `move x` für eine int-,
 weak- oder shared-Variable ist an der Oberfläche eine Kopie (V-9); die Übersetzung
-ersetzt es deshalb auch im FR++-Programm durch `copy x` (Normalform), und der
+ersetzt es deshalb auch im FCres-Programm durch `copy x` (Normalform), und der
 Vergleich prüft das veränderte Programm. Ohne Entsprechung bleiben `share e` mit
 einem e, das nicht own ist, `demote e` mit einem e, das nicht shared ist, eine
 Zuweisung an einen Parameter ohne own (R-8.19) und Pfade durch shared-Felder (V-2,
@@ -140,7 +140,7 @@ class Translator:
                 if t is None or t.kind == "int":
                     break
                 if t.kind == "shared" and i > 0:
-                    # V-2: an der Oberfläche erlaubt (Hilfsvariable des Compilers), in FR++ nicht
+                    # V-2: an der Oberfläche erlaubt (Hilfsvariable des Compilers), in FCres nicht
                     raise Untranslatable("Pfad durch ein shared-Feld (V-2)")
                 t = self.field_type(t.cls, f)
         return ".".join(p)
@@ -162,7 +162,7 @@ class Translator:
             t = env.get(e.var)
             if t is not None and t.kind in ("int", "weak", "shared"):
                 # An der Oberfläche werden int-, weak- und shared-Werte immer kopiert (V-9).
-                # Normalform: Das FR++-Programm selbst bekommt copy statt move.
+                # Normalform: Das FCres-Programm selbst bekommt copy statt move.
                 e.__class__ = A.Copy
                 e.place = (e.var,)
                 self.normalized += 1
@@ -341,11 +341,11 @@ class Translator:
 
 
 def translate(prog):
-    """R++-Quelltext zu einem FR++-Programm; wirft Untranslatable.
+    """Cres-Quelltext zu einem FCres-Programm; wirft Untranslatable.
 
     Ersetzt im Programm `move x` für int-, weak- und shared-Variablen durch
     `copy x` (Normalform der Oberfläche) und liefert (Text, Anzahl der Ersetzungen).
-    Das veränderte Programm ist das, mit dem rppc zu vergleichen ist."""
+    Das veränderte Programm ist das, mit dem cresc zu vergleichen ist."""
     tr = Translator(prog)
     text = tr.program()
     return text, tr.normalized

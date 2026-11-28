@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.59, R-13.60
 // Erwartet: Ausgabe "4772c3bcc39f\n0\nGrüß\n[] \n[00ff7F] 00ff7f\n[abc] EncodingException 3\n[0g] EncodingException 1\n[0x00] EncodingException 1\n[ 00] EncodingException 0\n006120acd83dde00\n6100ac203dd800de\na€😀\na€😀\n2\n004100 EncodingException 2\n0041d83d0041 EncodingException 2\n0041d83d EncodingException 2\n0041de00 EncodingException 2\n3dd800de 😀\n3dd8 EncodingException 0\n4: 97 8364 55357 56832\na€😀\nEncodingException 1\nEncodingException 0\nEncodingException 0"; Exit-Code 0
-using rpp.encoding.Hex;
-using rpp.encoding.Utf16;
-using rpp.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.encoding.Utf16;
+using cres.encoding.EncodingException;
 
 class Probe {
 public:

@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.11, R-13.12, R-13.13, R-13.14
-// Erwartet: Ausgabe "Grüße, Welt\n11\n13\nWELT\n7\nGrüße, R++\nGrüße-Welt\nabc\nd\n5\ntruetrue\n2147483647\n5"; Exit-Code 0
-using rpp.text.StringBuilder;
+// Erwartet: Ausgabe "Grüße, Welt\n11\n13\nWELT\n7\nGrüße, Cres\nGrüße-Welt\nabc\nd\n5\ntruetrue\n2147483647\n5"; Exit-Code 0
+using cres.text.StringBuilder;
 
 i32 main(string[] args) {
     string s = "  Grüße, Welt  ";
@@ -11,7 +11,7 @@ i32 main(string[] args) {
     print(t.byteLength.toString());
     print(t.substring(7, 11).toUpper());
     print((t.indexOf("Welt") ?? -1).toString());
-    print(t.replace("Welt", "R++"));
+    print(t.replace("Welt", "Cres"));
     print(string::join("-", t.split(", ")));
     StringBuilder sb = new StringBuilder();
     sb.append("a");

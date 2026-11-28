@@ -1,10 +1,10 @@
-# R++ Threads (Kapitel 16)
+# Cres Threads (Kapitel 16)
 
-[English](R%2B%2B%20Threads.md)
+[English](Cres%20Threads.md)
 
-Stand: 28.11.2026, Entwurf 0.4. Dieses Dokument füllt Kapitel 16 der „R++ Spezifikationsübersicht“. Es legt fest, wie ein R++-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche, Zeitgrenzen und die Auswahl über mehrere Kanäle und was beobachtbar bleibt, wenn mehrere Threads laufen.
+Stand: 28.11.2026, Entwurf 0.4. Dieses Dokument füllt Kapitel 16 der „Cres Spezifikationsübersicht“. Es legt fest, wie ein Cres-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche, Zeitgrenzen und die Auswahl über mehrere Kanäle und was beobachtbar bleibt, wenn mehrere Threads laufen.
 
-Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 12, Meilensteine M11, M12 und M14 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen, V-16.16 bis V-16.22 für Zeitgrenzen und Auswahl (Abschnitt 7) mit Meilenstein M14 am 28.11.2026; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
+Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 12, Meilensteine M11, M12 und M14 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen, V-16.16 bis V-16.22 für Zeitgrenzen und Auswahl (Abschnitt 7) mit Meilenstein M14 am 28.11.2026; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
 
 ## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026 und 28.11.2026)
 
@@ -14,7 +14,7 @@ Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt
 | V-16.2 | Ein `own`-Lambda kann seine Erfassungen nicht ändern (R-10.11). Für veränderliche Arbeitsdaten übergibt `Thread::spawnWith(own D input, own Func<own D, …> body)` dem Rumpf `input` als Parameter, den er besitzt. |
 | V-16.3 | `Channel<T>::open(capacity)` liefert ein Tupel `(own Sender<T>, own Receiver<T>)`. Es gibt einen Empfänger; ein Sender lässt sich mit `clone()` verdoppeln. `send`, `receive` und `clone` sind keine `mut`-Methoden: Die Enden sind innen synchronisiert, deshalb lässt sich auch ein geliehenes Ende benutzen. |
 | V-16.4 | Der Elementtyp eines Kanals ist nicht nullbar. `receive()` liefert `T?`: `null` heißt, der Kanal ist leer und jeder Sender ist freigegeben. `send` liefert `false`, wenn der Empfänger freigegeben ist; der Wert wird dann freigegeben. |
-| V-16.5 | Ob ein Typ in einen anderen Thread gelangen darf, drückt die eingebaute Einschränkung `Transferable` in `rpp.sync` aus. Jeder Typ, der R-16.7 erfüllt, hat sie von selbst; eine Klasse kann sie nicht importieren. Generischer Code, der Threads mit Werten eines Typparameters startet, schreibt `T : Transferable`. |
+| V-16.5 | Ob ein Typ in einen anderen Thread gelangen darf, drückt die eingebaute Einschränkung `Transferable` in `cres.sync` aus. Jeder Typ, der R-16.7 erfüllt, hat sie von selbst; eine Klasse kann sie nicht importieren. Generischer Code, der Threads mit Werten eines Typparameters startet, schreibt `T : Transferable`. |
 | V-16.6 | Eine Ausnahme gelangt in den wartenden Thread (R-16.5). Deshalb muss jede von `Exception` abgeleitete Klasse übertragbar sein; ein `shared`- oder `weak`-Feld in ihrem Baum ist ein Fehler, in Programmen mit und ohne Threads. |
 | V-16.7 | Neue Art von Programmfehler `ThreadError` (R-9.2): ein zweites `join`, ein Thread, der auf sich selbst wartet, ein Handle, das freigegeben wird, während sein Thread mit einer Ausnahme endete, die niemand abgeholt hat, eine Verklemmung (R-16.19), eine Kanalkapazität unter 1, ein Thread, der sich nicht starten lässt. |
 | V-16.8 | Mit mehreren Threads hat ein Programm statt genau eines Verhaltens eine Menge erlaubter Verhalten (Ergänzung zu R-12.6): Jede Verzahnung, die die Reihenfolge aus R-16.18 einhält, ist erlaubt. Ein einzelner Ausgabeaufruf wird nie mit einem anderen verzahnt. |
@@ -25,7 +25,7 @@ Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt
 | V-16.13 | `submit` liefert ein gewöhnliches `own Task<T>` (R-16.3 bis R-16.5); ein Task darf seinen Pool überdauern. Die Ausnahmen der mit `start` angenommenen Aufgaben behält der Pool: `wait()` wirft die erste erneut, wie das Ende eines Bereichs (V-16.11). Angenommene Aufgaben werden nie verworfen. |
 | V-16.14 | Eine Aufgabe, die nicht angelaufen ist, weil ihr Pool oder begrenzter Bereich voll ist, zählt als Thread, der nicht weitermachen kann (R-16.19); ein Pool wächst nicht von selbst. |
 | V-16.15 | `Thread::cores()` liefert die Zahl der Prozessorkerne. Der Wert hängt vom Rechner ab; Programme, deren Ausgabe von ihm abhängt, haben mehrere erlaubte Verhalten (V-16.8). |
-| V-16.16 | Eine Zeitgrenze ist ein geliehenes `rpp.time.Duration` (R-13.47), gemessen auf der monotonen Uhr (R-13.48). Eine Dauer von null oder eine negative Dauer prüft nur, ohne zu warten. Ein Aufruf kehrt nach Ablauf nicht vor der Zeitgrenze zurück, darf aber später zurückkehren; wie genau das System sie einhält, ist nicht festgelegt. Ob eine Zeitgrenze abläuft, gehört zu den erlaubten Verhalten (V-16.8). |
+| V-16.16 | Eine Zeitgrenze ist ein geliehenes `cres.time.Duration` (R-13.47), gemessen auf der monotonen Uhr (R-13.48). Eine Dauer von null oder eine negative Dauer prüft nur, ohne zu warten. Ein Aufruf kehrt nach Ablauf nicht vor der Zeitgrenze zurück, darf aber später zurückkehren; wie genau das System sie einhält, ist nicht festgelegt. Ob eine Zeitgrenze abläuft, gehört zu den erlaubten Verhalten (V-16.8). |
 | V-16.17 | Ohne eigenen Ergebnistyp (`Result` wird nicht portiert, Standardbibliothek Abschnitt 9): `tryReceive()` und `receiveWithin(d)` liefern `T?` wie `receive()`. Ob `null` „geschlossen“ oder „noch nichts da“ heißt, sagt danach `isClosed()`. Das ist eindeutig, weil nur der eine Empfänger Werte nimmt und ein geschlossener Kanal nie wieder einen Wert bekommt. |
 | V-16.18 | `waitWithin(d)` an `Thread` und `Task` verbraucht das Handle nicht und wirft keine Ausnahme des Threads; die kommt mit `join()`, das danach sofort zurückkehrt. `ThreadPool.waitWithin(d)` wirkt bei `true` wie `wait()`, wirft also die Ausnahme einer mit `start` angenommenen Aufgabe erneut; bei `false` behält der Pool die Ausnahmen. |
 | V-16.19 | Warten mit Zeitgrenze zählt bei R-16.19 nicht als Warten, wie `Thread::sleep` (V-16.10): Es endet von selbst. Ebenso das Warten auf einen Prozess und das Lesen und Schreiben an seinen Enden, weil ein anderer Prozess sie beendet. |
@@ -35,7 +35,7 @@ Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt
 
 ## 1. Threads
 
-**R-16.1 (rpp.sync).** Das Paket `rpp.sync` der Standardbibliothek stellt Threads und Kanäle bereit:
+**R-16.1 (cres.sync).** Das Paket `cres.sync` der Standardbibliothek stellt Threads und Kanäle bereit:
 
 ```
 export class Thread {
@@ -99,7 +99,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 - `T?`, `T[]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` und `Select` sowie `Child`, `ProcessWriter` und `ProcessReader` aus `rpp.process` sind übertragbar; `Scope` und `Func<…>` nicht.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` und `Select` sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
 
 Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar (R-12.12).
 
@@ -147,11 +147,11 @@ Wirkungen, die diese Regeln nicht ordnen, dürfen in jeder Reihenfolge geschehen
 
 **R-16.22 (Destruktoren).** Ein Destruktor läuft in dem Thread, der das Objekt freigibt. Ein Objekt führt deshalb nie in zwei Threads gleichzeitig Code aus.
 
-**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep` und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `rppcc` führen ihre Threads parallel aus und verwenden einen Thread des Betriebssystems, dessen Thread geendet hat, für spätere Threads und Aufgaben weiter; der Interpreter `rppc` lässt immer nur einen Thread R++-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
+**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep` und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `crescc` führen ihre Threads parallel aus und verwenden einen Thread des Betriebssystems, dessen Thread geendet hat, für spätere Threads und Aufgaben weiter; der Interpreter `cresc` lässt immer nur einen Thread Cres-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
 
 ## 6. Thread-Pools und begrenzte Bereiche
 
-**R-16.24 (Thread-Pools).** `rpp.sync` stellt außerdem einen Pool, einen begrenzten Bereich und die Zahl der Prozessorkerne bereit:
+**R-16.24 (Thread-Pools).** `cres.sync` stellt außerdem einen Pool, einen begrenzten Bereich und die Zahl der Prozessorkerne bereit:
 
 ```
 export class ThreadPool {
@@ -186,7 +186,7 @@ Wie die Klassen aus R-16.1 lässt sich `ThreadPool` nicht mit `new` erzeugen ode
 
 ## 7. Zeitgrenzen und Auswahl
 
-**R-16.31 (Zeitgrenzen).** `rpp.sync` erhält Methoden mit Zeitgrenze; `Duration` ist `rpp.time.Duration` (R-13.47):
+**R-16.31 (Zeitgrenzen).** `cres.sync` erhält Methoden mit Zeitgrenze; `Duration` ist `cres.time.Duration` (R-13.47):
 
 ```
 export class Thread {
@@ -222,7 +222,7 @@ public:
 
 **R-16.35 (Warten auf einen Pool mit Zeitgrenze).** `ThreadPool.waitWithin(timeout)` wartet wie `wait()` (R-16.26), höchstens `timeout` lang. Liefert es `true`, hat es dieselbe Wirkung wie `wait()`, einschließlich des erneuten Werfens; liefert es `false`, wirft es nicht, und der Pool behält die Ausnahmen für ein späteres `wait()` oder `waitWithin` (V-16.18). Aus einer Aufgabe desselben Pools ist es ein Programmfehler `ThreadError`.
 
-**R-16.36 (Auswahl).** `rpp.sync` stellt außerdem `Select` bereit:
+**R-16.36 (Auswahl).** `cres.sync` stellt außerdem `Select` bereit:
 
 ```
 export class Select {
@@ -234,19 +234,19 @@ public:
 }
 ```
 
-Wie die übrigen Klassen von `rpp.sync` gibt es `Select` nur als `own`-Wert; `new`, Ableiten und `copy` sind Fehler. `add(receiver)` meldet den Kanal von `receiver` an und liefert seinen Index, beginnend bei 0 in der Reihenfolge der Aufrufe. Die Leihe von `receiver` endet mit dem Aufruf (V-16.20). Ein Kanal darf mehrmals angemeldet werden und hat dann mehrere Indizes.
+Wie die übrigen Klassen von `cres.sync` gibt es `Select` nur als `own`-Wert; `new`, Ableiten und `copy` sind Fehler. `add(receiver)` meldet den Kanal von `receiver` an und liefert seinen Index, beginnend bei 0 in der Reihenfolge der Aufrufe. Die Leihe von `receiver` endet mit dem Aufruf (V-16.20). Ein Kanal darf mehrmals angemeldet werden und hat dann mehrere Indizes.
 
 **R-16.37 (Warten auf Bereitschaft).** Ein angemeldeter Kanal ist bereit, wenn er einen Wert enthält oder geschlossen ist (R-16.33); ein Kanal, dessen Empfänger freigegeben ist, ist nie bereit (V-16.21, V-16.22). `wait()` wartet, bis ein angemeldeter Kanal bereit ist, und liefert seinen Index; `waitWithin(timeout)` ebenso, liefert aber nach Ablauf `null` (R-16.32). Sind mehrere bereit, ist nicht festgelegt, welcher Index gemeldet wird. `wait()` und `waitWithin` nehmen keinen Wert; den holt `tryReceive()` am Empfänger. `wait()` auf einem `Select` ohne angemeldeten Kanal ist ein Programmfehler `ThreadError`.
 
 ## 8. Beispiel
 
 ```
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.sync.Scope;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 class Squares {
 public:
@@ -297,11 +297,11 @@ Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27
 | R-9.4 | von `Exception` abgeleitete Klassen müssen übertragbar sein (V-16.6, R-16.10) |
 | R-12.4, R-12.6 | mehrere erlaubte Verhalten mit Threads; Ausgabeaufrufe werden nicht verzahnt (V-16.8) |
 | R-12.12 | verweist auf dieses Kapitel statt „Version 1 hat keine Threads“ |
-| Standardbibliothek | neuer Abschnitt `rpp.sync` mit der Schnittstelle aus R-16.1 und R-16.24 (diese am 28.11.2026); Fahrplan Phase C |
+| Standardbibliothek | neuer Abschnitt `cres.sync` mit der Schnittstelle aus R-16.1 und R-16.24 (diese am 28.11.2026); Fahrplan Phase C |
 | Standardbibliothek, Abschnitt 24 | nebenläufige Prozesse (R-13.62 bis R-13.69); R-16.6, R-16.7 und R-16.19 nennen ihr Warten und ihre Enden (eingetragen am 28.11.2026) |
 | Ownership-Kernkalkül, Abschnitt 7 | Verweis auf R-16.7 und R-16.12 |
 
-Keine Änderung an `RPP.g4`: Threads, Bereiche, Pools, Kanäle und die Auswahl sind Klassen der Standardbibliothek.
+Keine Änderung an `Cres.g4`: Threads, Bereiche, Pools, Kanäle und die Auswahl sind Klassen der Standardbibliothek.
 
 ## 10. Konformitätstests
 

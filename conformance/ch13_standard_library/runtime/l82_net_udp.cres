@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.77, R-13.79
 // Erwartet: Ausgabe "true\nping true\npong true\n0\n65507 6\ntoo long"; Exit-Code 0
-using rpp.net.UdpSocket;
-using rpp.net.Datagram;
-using rpp.net.SocketAddress;
-using rpp.core.ArgumentException;
-using rpp.time.Duration;
+using cres.net.UdpSocket;
+using cres.net.Datagram;
+using cres.net.SocketAddress;
+using cres.core.ArgumentException;
+using cres.time.Duration;
 
 i32 main(string[] args) {
     UdpSocket a = UdpSocket::bind("127.0.0.1", 0);

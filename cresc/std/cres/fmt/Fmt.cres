@@ -1,5 +1,5 @@
-// Standardbibliothek: rpp.fmt (Kapitel 13, R-13.15)
-package rpp.fmt;
+// Standardbibliothek: cres.fmt (Kapitel 13, R-13.15)
+package cres.fmt;
 
 export class Fmt {
 public:

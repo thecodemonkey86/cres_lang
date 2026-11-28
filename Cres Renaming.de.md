@@ -1,8 +1,10 @@
 # Umbenennung von R++ in Cres
 
-[English](R%2B%2B%20Rename%20to%20Cres.md)
+[English](Cres%20Renaming.md)
 
 Stand: 28.11.2026, Entwurf 0.3. Dieser Plan beschreibt, wie die Sprache R++ den Namen **Cres** bekommt. Die Umbenennung ist als Meilenstein M16 beschlossen (Implementierungsplan, Abschnitte 5 und 6); die Entscheidung steht in den Designentscheidungen, Abschnitt 28. Die offenen Fragen sind am 28.11.2026 entschieden (Abschnitt 7).
+
+**Umgesetzt am 28.11.2026, in einem Durchgang statt in drei Stufen.** Die Rust-Referenz `cresc` hängt nicht vom Startpunkt ab: Sie führt den umbenannten Compiler `crescc` aus dem Quelltext aus und erzeugt so den neuen Startpunkt `crescc.c`, wie der Workflow `bootstrap.yml`. Die Stufen 1 und 3 waren deshalb unnötig. Die Umbenennung besteht aus zwei Commits: Der erste benennt nur Dateien um (Inhalte Byte für Byte unverändert), der zweite ändert die Inhalte, die Laufzeit und den Startpunkt zusammen. Der zweite Commit baut und bootstrappt ohne Rust. Alte Namen weiter unten beschreiben den Stand vor der Umbenennung.
 
 ## 1. Warum
 

@@ -1,5 +1,5 @@
-// `rppcc test`: Konformitätstestlauf (Kapitel 14, R-14.3 bis R-14.8) wie `rppc test`
-// (rppc/crates/rppc/src/conftest.rs), Meilenstein M8. Übersetzen oder ablehnen prüft der
+// `crescc test`: Konformitätstestlauf (Kapitel 14, R-14.3 bis R-14.8) wie `cresc test`
+// (cresc/crates/cresc/src/conftest.rs), Meilenstein M8. Übersetzen oder ablehnen prüft der
 // Compiler im selben Prozess; Laufzeittests werden in beiden Modi zu C erzeugt, mit dem
 // C-Compiler übersetzt und in einem frischen, leeren Arbeitsverzeichnis ausgeführt (V-14.3).
 //
@@ -9,15 +9,15 @@
 // Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen.
 package compiler.driver;
 
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.DirEntry;
-using rpp.io.FileType;
-using rpp.io.Path;
-using rpp.fmt.Fmt;
-using rpp.text.Text;
-using rpp.process.Process;
-using rpp.process.ProcessResult;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.FileType;
+using cres.io.Path;
+using cres.fmt.Fmt;
+using cres.text.Text;
+using cres.process.Process;
+using cres.process.ProcessResult;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
@@ -228,7 +228,7 @@ private:
         walk(root, mut all);
         string[] projects = [];
         for (string p : all) {
-            if (Path::fileName(p) == "rpp.yaml") {
+            if (Path::fileName(p) == "cres.yaml") {
                 string d = Path::parent(p);
                 if (isTestKind(parentName(d))) {
                     projects.push(d);
@@ -237,7 +237,7 @@ private:
         }
         Unit[] out = [];
         for (string p : all) {
-            if (Path::extension(p) != "rpp") {
+            if (Path::extension(p) != "cres") {
                 continue;
             }
             bool inProject = false;
@@ -253,7 +253,7 @@ private:
             }
         }
         for (string d : projects) {
-            Unit u = new Unit(d, chapterOf(d, root), parentName(d), Path::join(d, "rpp.yaml"));
+            Unit u = new Unit(d, chapterOf(d, root), parentName(d), Path::join(d, "cres.yaml"));
             for (string p : all) {
                 if (inside(p, d)) {
                     u.files.push(p);
@@ -509,7 +509,7 @@ private:
         // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
         i64 rounds = 1;
         for (string f : u.files) {
-            if (f.endsWith(".rpp") && File::open(f).readAllText().contains("rpp.sync")) {
+            if (f.endsWith(".cres") && File::open(f).readAllText().contains("cres.sync")) {
                 rounds = 3;
             }
         }
@@ -583,7 +583,7 @@ private:
     // Erzeugt C für den Test und übersetzt es; null bei Fehlern der Prüfung (lastError)
     string? build(string path, bool release) mut {
         if (work.length == 0) {
-            work = tc.freshDir("rppcc-test");
+            work = tc.freshDir("crescc-test");
             runtimeObj = tc.compileRuntime(work, false);
         }
         Workspace ws = Workspace::load(path, tc.stdDir, release);

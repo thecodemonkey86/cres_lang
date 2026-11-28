@@ -1,4 +1,4 @@
-"""Typprüfer für FR++ nach Kapitel 5, Abschnitt 3.2 und 4 (Regeln R-5.1 bis R-5.22).
+"""Typprüfer für FCres nach Kapitel 5, Abschnitt 3.2 und 4 (Regeln R-5.1 bis R-5.22).
 
 Umgebung  Γ: dict Name -> (Typ, verfügbar)
 Loans     L: tuple von (Art, Ort), Art in {ro, mut}

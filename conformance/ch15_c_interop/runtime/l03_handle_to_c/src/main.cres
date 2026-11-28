@@ -1,7 +1,7 @@
-// own H übergibt den Besitz an C: R++ gibt das Handle danach nicht mehr frei.
-extern("rpptest") handle Counter(tl_counter_free);
+// own H übergibt den Besitz an C: Cres gibt das Handle danach nicht mehr frei.
+extern("crestest") handle Counter(tl_counter_free);
 
-extern("rpptest") class Lib {
+extern("crestest") class Lib {
 public:
     static own Counter tl_counter_new(i64 start);
     static i64 tl_counter_consume(own Counter c);

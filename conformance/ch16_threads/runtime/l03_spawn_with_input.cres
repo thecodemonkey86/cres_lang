@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.2, R-16.9
 // Erwartet: Ausgabe "1 2 3 9\ncounter 2\ndone"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.Task;
+using cres.sync.Thread;
+using cres.sync.Task;
 
 class Counter {
 public:

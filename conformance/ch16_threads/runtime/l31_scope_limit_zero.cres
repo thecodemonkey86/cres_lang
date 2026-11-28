@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.28, R-9.2
 // Erwartet: Ausgabe "scope"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
-using rpp.sync.Thread;
-using rpp.sync.Scope;
+using cres.sync.Thread;
+using cres.sync.Scope;
 
 i32 main(string[] args) {
     print("scope");

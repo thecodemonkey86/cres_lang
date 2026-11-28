@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.3, R-13.4, R-13.11, R-13.12, R-13.13, R-13.14
 package conformance.ch13;
-using rpp.collections.Map;
-using rpp.collections.Entry;
-using rpp.text.StringBuilder;
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.text.StringBuilder;
 
 class Symbol {
 public:

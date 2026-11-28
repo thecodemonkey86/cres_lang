@@ -1,4 +1,4 @@
-extern("rpptest") class Lib {
+extern("crestest") class Lib {
 public:
     static i32 tl_add_i32(i32 a, i32 b);
     static i32 tl_does_not_exist();

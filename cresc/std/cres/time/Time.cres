@@ -1,13 +1,13 @@
-// Standardbibliothek: rpp.time (Kapitel 13, R-13.47 bis R-13.51)
+// Standardbibliothek: cres.time (Kapitel 13, R-13.47 bis R-13.51)
 // Dauern, die monotone Uhr, die Systemuhr und Datum mit Uhrzeit. Eingebaut sind nur
 // das Lesen der beiden Uhren und der Versatz der lokalen Zeitzone (Clock); alles
-// andere ist R++-Quelltext (V-13.10). Auflösung eine Nanosekunde in i64 (V-13.44),
+// andere ist Cres-Quelltext (V-13.10). Auflösung eine Nanosekunde in i64 (V-13.44),
 // Kalender proleptisch gregorianisch mit festem Versatz in Minuten (V-13.45).
-package rpp.time;
+package cres.time;
 
-using rpp.core.ArgumentException;
-using rpp.core.FormatException;
-using rpp.text.StringBuilder;
+using cres.core.ArgumentException;
+using cres.core.FormatException;
+using cres.text.StringBuilder;
 
 // Eingebaut: die Uhren und der lokale Versatz.
 class Clock {

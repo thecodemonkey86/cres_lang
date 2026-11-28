@@ -1,10 +1,10 @@
-# R++ Execution Model (Chapter 12)
+# Cres Execution Model (Chapter 12)
 
-[Deutsch](R%2B%2B%20Execution%20Model.de.md)
+[Deutsch](Cres%20Execution%20Model.de.md)
 
-Status: 11/21/2026, Draft 0.2. This document fills chapter 12 of the R++ Specification Outlines, which regulates how debug and release modes are related, what behavior a program can observe, what modes may differ, how a program starts and ends, and what happens when resources are exhausted.
+Status: 11/21/2026, Draft 0.2. This document fills chapter 12 of the Cres Specification Outlines, which regulates how debug and release modes are related, what behavior a program can observe, what modes may differ, how a program starts and ends, and what happens when resources are exhausted.
 
-All determinations have been decided (see “R++ Design Decisions”, Sections 1 and 25). `R-12.n` Conformance tests shall be carried out in: `conformance/ch12_execution/`.
+All determinations have been decided (see “Cres Design Decisions”, Sections 1 and 25). `R-12.n` Conformance tests shall be carried out in: `conformance/ch12_execution/`.
 
 ## 0. Amendments to the formulation (adopted on 21.11.2026)
 
@@ -69,7 +69,7 @@ There is no premature quit function (V-13.3).
 
 **R-12.11 (Release).** Objects are released deterministically as soon as their owner abandons them (chapter 5); there is no garbage collection. Destructors run in the specified order (V-7); objects in cycles out `shared` references are never released.
 
-**R-12.12 (Threads).** A program starts in one thread and can start more with `rpp.sync` (Chapter 16). Each object belongs to exactly one thread; another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter.
+**R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread; another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter.
 
 ## 5. Conformance tests
 
@@ -77,8 +77,8 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and set the expec
 
 | Rules | Run-time test |
 |---|---|
-| R-12.5 Overflow | `l01_overflow.rpp` |
-| R-12.5 Cast | `l02_cast.rpp` |
-| R-12.7 floating point | `l03_floating_point.rpp` |
-| R-12.9 Exit codes | `l04_exit_code.rpp`, `l05_exception_from_main.rpp`, `l06_program_error.rpp` |
-| R-12.11 Release order | `l07_destructors.rpp` |
+| R-12.5 Overflow | `l01_overflow.cres` |
+| R-12.5 Cast | `l02_cast.cres` |
+| R-12.7 floating point | `l03_floating_point.cres` |
+| R-12.9 Exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
+| R-12.11 Release order | `l07_destructors.cres` |

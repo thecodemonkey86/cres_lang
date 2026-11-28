@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74, R-13.75, R-13.76
 // Erwartet: Ausgabe "false\ntrue true\ntrue\nstill there"; Exit-Code 0
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.TcpReader;
-using rpp.text.Text;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.text.Text;
 
 i32 main(string[] args) {
     TcpListener listener = TcpListener::bind("127.0.0.1", 0);

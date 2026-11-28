@@ -1,4 +1,4 @@
-package rpp.tools;
+package cres.tools;
 
 export class Tool {
 }

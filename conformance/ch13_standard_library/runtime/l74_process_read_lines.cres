@@ -1,12 +1,12 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.66
 // Erwartet: Ausgabe "[äö€]\n[zwei<CR>drei]\n[]\n[letzte]\nnull\n22 22\n[]"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.process.ProcessReader;
-using rpp.io.File;
-using rpp.env.Env;
-using rpp.env.Os;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessReader;
+using cres.io.File;
+using cres.env.Env;
+using cres.env.Os;
 
 class Shell {
 public:

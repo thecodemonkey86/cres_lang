@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.19, R-13.20, R-14.5
 // Erwartet: Ausgabe "false\ntrue\nHallo\n5\na.txt,b.txt\nb.txt\ntxt\nsub\nIOException"; Exit-Code 0
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.Path;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.Path;
 
 // Läuft in einem frischen, leeren Arbeitsverzeichnis (V-14.3).
 i32 main(string[] args) {

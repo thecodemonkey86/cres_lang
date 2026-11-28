@@ -1,4 +1,4 @@
-// Deklarationstabellen, gleichwertig zu den Datentypen in rppc/crates/rpp-sema/src/defs.rs.
+// Deklarationstabellen, gleichwertig zu den Datentypen in cresc/crates/cres-sema/src/defs.rs.
 // Positionen stehen als Zeile und Spalte da.
 package compiler.sema;
 

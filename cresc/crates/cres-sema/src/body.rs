@@ -11,8 +11,8 @@ use crate::defs::*;
 use crate::flow::*;
 use crate::rt::{CallInfo, Key, Target};
 use crate::ty::*;
-use rpp_syntax::ast::{self, Access, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
-use rpp_syntax::Span;
+use cres_syntax::ast::{self, Access, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
+use cres_syntax::Span;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl Frame {
     }
 }
 
-/// Rolle eines Lambdas als Argument von rpp.sync (Kapitel 16)
+/// Rolle eines Lambdas als Argument von cres.sync (Kapitel 16)
 #[derive(Clone, Copy, PartialEq)]
 enum SyncLambda {
     /// Rumpf eines Threads: own-Lambda, erfasst nur Übertragbares (R-16.9)
@@ -1264,7 +1264,7 @@ impl<'p> Checker<'p> {
         if t.is_error() {
             return;
         }
-        let ok = match (t.unformed().core(), self.p.std_def("rpp.core.Exception")) {
+        let ok = match (t.unformed().core(), self.p.std_def("cres.core.Exception")) {
             (c @ Ty::Named(..), Some(ex)) => self.p.upcasts(c, &Ty::Named(ex, Vec::new())),
             (_, None) => true,
             _ => false,
@@ -1643,7 +1643,7 @@ impl<'p> Checker<'p> {
             Ty::Prim(P::String) => Ty::Prim(P::Char),
             Ty::Nullable(x) => self.element_type(&x.clone(), mutable, span),
             other @ Ty::Named(..) => {
-                let name = if mutable { "rpp.core.MutIterable" } else { "rpp.core.Iterable" };
+                let name = if mutable { "cres.core.MutIterable" } else { "cres.core.Iterable" };
                 if let Some(it) = self.p.std_def(name) {
                     let found = std::iter::once(other.clone())
                         .chain(self.p.supertypes(other))
@@ -2500,7 +2500,7 @@ impl<'p> Checker<'p> {
                 return;
             }
         }
-        if let Some(cmp) = self.p.std_def("rpp.core.Comparable") {
+        if let Some(cmp) = self.p.std_def("cres.core.Comparable") {
             let m = Ty::Named(cmp, vec![b.unformed().clone()]);
             if self.p.satisfies(a.unformed(), &m) {
                 return;
@@ -2541,7 +2541,7 @@ impl<'p> Checker<'p> {
                 }
             }
             (Ty::Named(..) | Ty::Param(_), _) => {
-                let eq = self.p.std_def("rpp.core.Equatable");
+                let eq = self.p.std_def("cres.core.Equatable");
                 let ok = eq.is_some_and(|eq| {
                     let m = Ty::Named(eq, vec![y.clone()]);
                     self.p.satisfies(x, &m) || {
@@ -3426,13 +3426,13 @@ impl<'p> Checker<'p> {
 
     // ------------------------------------------------------------ Threads (Kapitel 16)
 
-    /// Ist `m` eine Methode aus rpp.sync, die einen Thread-Rumpf nimmt? (Index des Arguments, Methode)
+    /// Ist `m` eine Methode aus cres.sync, die einen Thread-Rumpf nimmt? (Index des Arguments, Methode)
     fn sync_body(&self, m: &MethodInfo) -> Option<(usize, &'static str)> {
         if m.owner == usize::MAX {
             return None;
         }
         let def = &self.p.defs[m.owner];
-        if def.package != "rpp.sync" || !self.p.ws.projects[def.project].is_std {
+        if def.package != "cres.sync" || !self.p.ws.projects[def.project].is_std {
             return None;
         }
         match (def.name.as_str(), m.name.as_str()) {
@@ -3753,14 +3753,14 @@ impl<'p> Checker<'p> {
     fn builtin_constraints(&mut self, t: &Ty, name: &str, span: Span) {
         let Ty::Vector(e) = t else { return };
         let (mixin, rule) = match name {
-            "sort" => ("rpp.core.Comparable", "R-13.16"),
-            "contains" | "indexOf" => ("rpp.core.Equatable", "R-13.16"),
+            "sort" => ("cres.core.Comparable", "R-13.16"),
+            "contains" | "indexOf" => ("cres.core.Equatable", "R-13.16"),
             _ => return,
         };
         if let Some(md) = self.p.std_def(mixin) {
             let m = Ty::Named(md, vec![e.unformed().clone()]);
             if !self.p.satisfies(e.unformed(), &m) {
-                let msg = format!("{name} requires that {} satisfy {}", self.show(e), mixin.trim_start_matches("rpp.core."));
+                let msg = format!("{name} requires that {} satisfy {}", self.show(e), mixin.trim_start_matches("cres.core."));
                 self.err(span, rule, msg);
             }
         }

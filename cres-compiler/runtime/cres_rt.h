@@ -1,6 +1,6 @@
-/* Laufzeit für den C-Codegenerator von rpp-compiler (Meilenstein M6).
+/* Laufzeit für den C-Codegenerator von cres-compiler (Meilenstein M6).
  *
- * Die Werte und Regeln folgen dem Debug-Interpreter von rppc (rpp-interp, Referenz nach
+ * Die Werte und Regeln folgen dem Debug-Interpreter von cresc (cres-interp, Referenz nach
  * R-12.3): Ein Wert (rv) trägt seine Art und bei Objekten die Besitzform am Verweis (own,
  * shared, weak, Borrow). Freigegeben wird ausdrücklich, wenn der Besitzer den Wert aufgibt
  * (V-7, R-12.11). Fehler laufen als Status durch die Aufrufe: 0 normal, 1 Exception
@@ -9,19 +9,19 @@
  *
  * Portables C17 (MSVC, gcc, clang), ohne Erweiterungen.
  */
-#ifndef RPP_RT_H
-#define RPP_RT_H
+#ifndef CRES_RT_H
+#define CRES_RT_H
 
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
 #if defined(_M_X64) || defined(__x86_64__)
 #include <emmintrin.h>
-#define RPP_SSE2 1
+#define CRES_SSE2 1
 #endif
 
 /* ---------------------------------------------------------------- Threads (Kapitel 16)
- * Jeder R++-Thread ist ein Thread des Betriebssystems. Was ein Thread allein benutzt (laufende
+ * Jeder Cres-Thread ist ein Thread des Betriebssystems. Was ein Thread allein benutzt (laufende
  * Exception, Programmfehler, Rahmen, Zwischenwerte, Speicherlisten), ist threadlokal. Geteilt
  * werden nur unveränderliche Werte mit Zähler (Strings, Tupel, Enum-Werte, Funktionswerte);
  * ihre Zähler sind atomar, sobald es mehr als einen Thread gibt (rt_mt). */
@@ -174,13 +174,13 @@ typedef struct REnumDef {
 extern const REnumDef* const rt_enums[];
 extern const RClass* const rt_classes[];
 extern const int32_t rt_def_count;
-extern const RClass* rt_cls_entry;           /* rpp.collections.Entry */
-extern const RClass* rt_cls_file;            /* rpp.io.File */
-extern int32_t rt_os_def;                    /* rpp.env.Os */
-extern const RClass* rt_cls_dir_entry;       /* rpp.io.DirEntry */
-extern const RClass* rt_cls_save_file;       /* rpp.io.SaveFile */
+extern const RClass* rt_cls_entry;           /* cres.collections.Entry */
+extern const RClass* rt_cls_file;            /* cres.io.File */
+extern int32_t rt_os_def;                    /* cres.env.Os */
+extern const RClass* rt_cls_dir_entry;       /* cres.io.DirEntry */
+extern const RClass* rt_cls_save_file;       /* cres.io.SaveFile */
 extern const RClass* rt_cls_text_reader;
-extern int32_t rt_file_type_def;             /* rpp.io.FileType */
+extern int32_t rt_file_type_def;             /* cres.io.FileType */
 extern int rt_std_new(rv* out, const char* full, int nargs, rv* args); /* Exception der Standardbibliothek */
 
 /* ---------------------------------------------------------------- Zustand */
@@ -205,7 +205,7 @@ extern RT_TLS RTrace rt_exc_trace;
  * des Prozessors (rund 12 Takte je Kopie). */
 RV_INLINE rv rv_mk(int64_t v, int32_t x, uint8_t tag, uint8_t form) {
     rv r;
-#ifdef RPP_SSE2
+#ifdef CRES_SSE2
     _mm_storeu_si128((__m128i*)&r, _mm_set_epi64x((int64_t)(uint32_t)x, v));
 #else
     r.v.i = v; r.x = x; r.y = 0;
@@ -279,7 +279,7 @@ int64_t rt_str_chars(RStr* s);
 rv rt_text(rv v);                               /* to_text: Text eines Werts (own) */
 
 /* ---------------------------------------------------------------- Besitz */
-/* Die häufigen Fälle (Grundwerte, nichts freizugeben) stehen inline hier; der Rest in rpp_rt.c. */
+/* Die häufigen Fälle (Grundwerte, nichts freizugeben) stehen inline hier; der Rest in cres_rt.c. */
 extern RT_TLS int64_t rt_ntemps;
 int rt_drop_slow(rv v);
 /* weiterer Verweis auf einen String (unvergängliche zählen nicht) */
@@ -611,8 +611,8 @@ rv rt_int_lit(const char* text, int negative, uint8_t tag);
  * Der Generator wertet reine Ausdrücke über Ganzzahlen mit Vorzeichen, char und bool direkt in
  * C aus (int64_t). Nur der schnelle Fall steht hier; alles andere (Überlauf, Division durch
  * null, Index außerhalb, Releasemodus) geht über die rv-Pfade oben und verhält sich damit
- * genau wie bisher. Mit RPP_NATCHECK prüft jeder Lesezugriff die Art des Werts. */
-#ifdef RPP_NATCHECK
+ * genau wie bisher. Mit CRES_NATCHECK prüft jeder Lesezugriff die Art des Werts. */
+#ifdef CRES_NATCHECK
 int64_t rn_check(const rv* x, uint8_t tag);
 #define RN(x, tag) rn_check(&(x), (tag))
 #else
@@ -625,7 +625,7 @@ int64_t rn_check(const rv* x, uint8_t tag);
 #define RN_INLINE static inline __attribute__((always_inline))
 #endif
 
-/* langsame Fälle (rpp_rt.c): über die rv-Pfade, damit wie im Interpreter */
+/* langsame Fälle (cres_rt.c): über die rv-Pfade, damit wie im Interpreter */
 int rn_arith_slow(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
 int rn_neg_slow(int64_t* out, int64_t a, uint8_t tag);
 int rn_incdec_slow(int64_t* out, int64_t a, int d, uint8_t tag);
@@ -708,7 +708,7 @@ RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
 /* eingebaute Funktionen und Methoden */
 void rt_print(rv v);
 int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args);
-/* Nummern der eingebauten Methoden (M7); dieselbe Liste steht in CGen.rpp (builtinMethodIds) */
+/* Nummern der eingebauten Methoden (M7); dieselbe Liste steht in CGen.cres (builtinMethodIds) */
 #define BM_LIST(X) \
     X(abs) X(byteAt) X(bytes) X(clear) X(contains) X(endsWith) X(first) X(indexOf) \
     X(insert) X(isDigit) X(isLetter) X(isLower) X(isUpper) X(isWhitespace) X(last) X(max) \

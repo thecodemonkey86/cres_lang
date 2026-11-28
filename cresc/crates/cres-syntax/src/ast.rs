@@ -1,4 +1,4 @@
-//! Abstrakter Syntaxbaum. Er folgt der Grammatik `RPP.g4`, fasst aber gleichartige
+//! Abstrakter Syntaxbaum. Er folgt der Grammatik `Cres.g4`, fasst aber gleichartige
 //! Formen zusammen (z. B. alle Methodenarten in [`MethodDecl`]).
 
 pub use crate::lexer::Span;
@@ -378,7 +378,7 @@ pub struct Stmt {
 
 impl Stmt {
     /// Name der Grammatikregel, wie ihn der ANTLR-Parser liefern würde
-    /// (für die Lesarten in `rpp-grammar/tests/parse_probes`).
+    /// (für die Lesarten in `cres-grammar/tests/parse_probes`).
     pub fn rule_name(&self) -> &'static str {
         match self.kind {
             StmtKind::Block(_) => "block",

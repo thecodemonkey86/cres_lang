@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.55
 // Erwartet: Exit-Code 2; Fehlerausgabe enthält "IndexError"
-using rpp.regex.Regex;
-using rpp.regex.Match;
+using cres.regex.Regex;
+using cres.regex.Match;
 
 i32 main(string[] args) {
     Regex r = Regex::compile("a");

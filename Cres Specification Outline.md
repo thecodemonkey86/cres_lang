@@ -1,8 +1,8 @@
-# R++ Specification Outline
+# Cres Specification Outline
 
-[Deutsch](R%2B%2B%20Specification%20Outline.de.md)
+[Deutsch](Cres%20Specification%20Outline.de.md)
 
-Draft 0.47, 22 November 2026. This document lays out the chapters of the R++ language specification. The executable ANTLR4 grammar and its tests are described in Section 3.4. [Design decisions](R%2B%2B%20Design%20Decisions.md) · [Grammar](rpp-grammar/RPP.g4)
+Draft 0.47, 22 November 2026. This document lays out the chapters of the Cres language specification. The executable ANTLR4 grammar and its tests are described in Section 3.4. [Design decisions](Cres%20Design%20Decisions.md) · [Grammar](cres-grammar/Cres.g4)
 
 ## Conventions
 
@@ -15,22 +15,22 @@ Draft 0.47, 22 November 2026. This document lays out the chapters of the R++ lan
 
 | No | Chapter | Content | Status |
 |---|---|---|---|
-| 1 | [Introduction](R%2B%2B%20Introduction.md) | Objectives, definitions, Conformance | Draft 0.1 (“R++ Introduction”) |
+| 1 | [Introduction](Cres%20Introduction.md) | Objectives, definitions, Conformance | Draft 0.1 (“Cres Introduction”) |
 | 2 | Lexical Structure | Characters, identifiers, keywords, literals, comments | Design, tested |
 | 3 | Grammar | Context-free syntax | Executable, tested |
-| 4 | [Types](R%2B%2B%20Types.md) | Base types, class, array, tuple, function, nullable types | Draft 0.2 (“R++ Types”), Rules R-4.1 to R-4.48, V-4.0 to V-4.11 decided |
-| 5 | [Ownership Core Calculus](R%2B%2B%20Ownership%20Core%20Calculus.md) | Ownership modes, move, borrow, exclusivity; as a core calculus with rules of inference | Draft 0.5 (“R++ Ownership Core Calculus”), Borrow return of `this` (R-5.23, R-5.24) supplemented, V-1 until V-11 decided executable model in `fr-model/` |
-| 6 | [Null Safety](R%2B%2B%20Null%20Safety.md) | Nullable types, test, narrowing | Draft 0.1 (“R++ Null Safety”), rules R-6.1 to R-6.23, everything decided |
-| 7 | [Classes and Generics](R%2B%2B%20Classes%20and%20Generics.md) | Member, inheritance, import, constraints | Draft 0.1 (“R++ Classes and Generics”), rules R-7.1 to R-7.28, everything decided |
-| 8 | [Statements and Expressions](R%2B%2B%20Statements%20and%20Expressions.md) | Semantics, Evaluation Order, Operators | Draft 0.1 (“R++ Statements and Expressions”), rules R-8.1 to R-8.28, everything decided |
-| 9 | [Exceptions](R%2B%2B%20Exceptions.md) | Throwing, catching, unwinding | Draft 0.1 (“R++ Exceptions”), rules R-9.1 to R-9.19, everything decided |
-| 10 | [Lambdas](R%2B%2B%20Lambdas.md) | Capture by Borrow and by Value, Function Types | Draft 0.1 (“R++ Lambdas”), rules R-10.1 to R-10.18, everything decided |
-| 11 | [Packages and Projects](R%2B%2B%20Packages%20and%20Projects.md) | `package`, `using`, `export`, project file, dependencies, central directory, conditional compilation | Draft 0.1 (“R++ Packages and Projects”), Rules R-11.1 to R-11.25 |
-| 12 | [Execution Model](R%2B%2B%20Execution%20Model.md) | Debug and release mode, allowed differences | Draft 0.1 (“R++ Execution Model”), Rules R-12.1 to R-12.12 |
-| 13 | [Standard Library](R%2B%2B%20Standard%20Library.md) | Minimum size: `string`, Arrays, Exceptions, `Func` | Draft 0.8 ("R++ Standard Library"), first cut for self-translation, everything decided; extension with `rpp.random`, `Vectors`, `rpp.math`, `Text`, file operations, `Deque`/`getOrPut` (sections 9–15) |
-| 14 | [Conformance Tests](R%2B%2B%20Conformance%20Tests.md) | Structure of the test suite, assignment to rules | Draft 0.2 ("R++ Conformance Tests"), all rules named or justified |
-| 15 | [C Interop](R%2B%2B%20C%20Interop.md) | `extern` classes, handles, types across the boundary, safety boundary | Draft 0.1 ("R++ C Interop"), rules R-15.1 to R-15.17, amendments V-15.1 to V-15.9 adopted |
-| 16 | [Threads](R%2B%2B%20Threads.md) | `rpp.sync`: threads, scopes, transfer between threads, channels, order, thread pools | Draft 0.2 ("R++ Threads"), rules R-16.1 to R-16.30, amendments V-16.1 to V-16.15 adopted |
+| 4 | [Types](Cres%20Types.md) | Base types, class, array, tuple, function, nullable types | Draft 0.2 (“Cres Types”), Rules R-4.1 to R-4.48, V-4.0 to V-4.11 decided |
+| 5 | [Ownership Core Calculus](Cres%20Ownership%20Core%20Calculus.md) | Ownership modes, move, borrow, exclusivity; as a core calculus with rules of inference | Draft 0.5 (“Cres Ownership Core Calculus”), Borrow return of `this` (R-5.23, R-5.24) supplemented, V-1 until V-11 decided executable model in `fr-model/` |
+| 6 | [Null Safety](Cres%20Null%20Safety.md) | Nullable types, test, narrowing | Draft 0.1 (“Cres Null Safety”), rules R-6.1 to R-6.23, everything decided |
+| 7 | [Classes and Generics](Cres%20Classes%20and%20Generics.md) | Member, inheritance, import, constraints | Draft 0.1 (“Cres Classes and Generics”), rules R-7.1 to R-7.28, everything decided |
+| 8 | [Statements and Expressions](Cres%20Statements%20and%20Expressions.md) | Semantics, Evaluation Order, Operators | Draft 0.1 (“Cres Statements and Expressions”), rules R-8.1 to R-8.28, everything decided |
+| 9 | [Exceptions](Cres%20Exceptions.md) | Throwing, catching, unwinding | Draft 0.1 (“Cres Exceptions”), rules R-9.1 to R-9.19, everything decided |
+| 10 | [Lambdas](Cres%20Lambdas.md) | Capture by Borrow and by Value, Function Types | Draft 0.1 (“Cres Lambdas”), rules R-10.1 to R-10.18, everything decided |
+| 11 | [Packages and Projects](Cres%20Packages%20and%20Projects.md) | `package`, `using`, `export`, project file, dependencies, central directory, conditional compilation | Draft 0.1 (“Cres Packages and Projects”), Rules R-11.1 to R-11.25 |
+| 12 | [Execution Model](Cres%20Execution%20Model.md) | Debug and release mode, allowed differences | Draft 0.1 (“Cres Execution Model”), Rules R-12.1 to R-12.12 |
+| 13 | [Standard Library](Cres%20Standard%20Library.md) | Minimum size: `string`, Arrays, Exceptions, `Func` | Draft 0.8 ("Cres Standard Library"), first cut for self-translation, everything decided; extension with `cres.random`, `Vectors`, `cres.math`, `Text`, file operations, `Deque`/`getOrPut` (sections 9–15) |
+| 14 | [Conformance Tests](Cres%20Conformance%20Tests.md) | Structure of the test suite, assignment to rules | Draft 0.2 ("Cres Conformance Tests"), all rules named or justified |
+| 15 | [C Interop](Cres%20C%20Interop.md) | `extern` classes, handles, types across the boundary, safety boundary | Draft 0.1 ("Cres C Interop"), rules R-15.1 to R-15.17, amendments V-15.1 to V-15.9 adopted |
+| 16 | [Threads](Cres%20Threads.md) | `cres.sync`: threads, scopes, transfer between threads, channels, order, thread pools | Draft 0.2 ("Cres Threads"), rules R-16.1 to R-16.30, amendments V-16.1 to V-16.15 adopted |
 
 ## 2. Lexical structure
 
@@ -59,7 +59,7 @@ Conditional compilation: A line whose first character is marked after empty spac
 
 ## 3. Grammar
 
-Normative is the project document “RPP.g4”. This section records what has been defined in the implementation beyond the design decisions.
+Normative is the project document “Cres.g4”. This section records what has been defined in the implementation beyond the design decisions.
 
 ### 3.1 Implementation determinations
 
@@ -106,21 +106,21 @@ Priority from weak to strong binding:
 
 | Stage | Operators | Associativeness |
 |---|---|---|
-| 1 | [Introduction](R%2B%2B%20Introduction.md) | – |
+| 1 | [Introduction](Cres%20Introduction.md) | – |
 | 2 | `? :` | Right right |
 | 3 | `??` | Right right |
 | 4 | `\|\|` | left-hand left |
-| 5 | [Ownership Core Calculus](R%2B%2B%20Ownership%20Core%20Calculus.md) | left-hand left |
+| 5 | [Ownership Core Calculus](Cres%20Ownership%20Core%20Calculus.md) | left-hand left |
 | 6 | `\|` | left-hand left |
-| 7 | [Classes and Generics](R%2B%2B%20Classes%20and%20Generics.md) | left-hand left |
-| 8 | [Statements and Expressions](R%2B%2B%20Statements%20and%20Expressions.md) | left-hand left |
-| 9 | [Exceptions](R%2B%2B%20Exceptions.md) | left-hand left |
-| 10 | [Lambdas](R%2B%2B%20Lambdas.md) | left-hand left |
+| 7 | [Classes and Generics](Cres%20Classes%20and%20Generics.md) | left-hand left |
+| 8 | [Statements and Expressions](Cres%20Statements%20and%20Expressions.md) | left-hand left |
+| 9 | [Exceptions](Cres%20Exceptions.md) | left-hand left |
+| 10 | [Lambdas](Cres%20Lambdas.md) | left-hand left |
 | 10a | `as` | left-hand left |
-| 11 | [Packages and Projects](R%2B%2B%20Packages%20and%20Projects.md) | left-hand left |
-| 12 | [Execution Model](R%2B%2B%20Execution%20Model.md) | left-hand left |
-| 13 | [Standard Library](R%2B%2B%20Standard%20Library.md) | left-hand left |
-| 14 | [Conformance Tests](R%2B%2B%20Conformance%20Tests.md) | Right right |
+| 11 | [Packages and Projects](Cres%20Packages%20and%20Projects.md) | left-hand left |
+| 12 | [Execution Model](Cres%20Execution%20Model.md) | left-hand left |
+| 13 | [Standard Library](Cres%20Standard%20Library.md) | left-hand left |
+| 14 | [Conformance Tests](Cres%20Conformance%20Tests.md) | Right right |
 | 15 | Postfix: `.` `?.` `()` `[]` `++` `--` | left-hand left |
 
 ### 3.3 Tested readings
@@ -149,7 +149,7 @@ The ambiguities suspected in the draft are resolved as follows. ANTLR reports an
 
 ### 3.4 Test run
 
-Status of the last run: 18 positive files, 127 negative tests, 80 readings, 258 conformance tests (syntax; called 234 out of 245 rules, 11 justified without test); 0 errors, 0 unexpected ambiguities. The parser was generated with antlr-ng 1.0.10 (Python target); the grammar is not tested with the Java tool of ANTLR. The Rust parser `rppc` (milestone M1) reads the same cases with the same result.
+Status of the last run: 18 positive files, 127 negative tests, 80 readings, 258 conformance tests (syntax; called 234 out of 245 rules, 11 justified without test); 0 errors, 0 unexpected ambiguities. The parser was generated with antlr-ng 1.0.10 (Python target); the grammar is not tested with the Java tool of ANTLR. The Rust parser `cresc` (milestone M1) reads the same cases with the same result.
 
 Rules that the grammar does not express and that a later checking step must adopt:
 
@@ -168,24 +168,24 @@ Rules that the grammar does not express and that a later checking step must adop
 
 ### 3.5 Findings
 
-All points that are noticed during testing have been decided (see “R++ Design Decisions”, Section 16). consciously, it is accepted `a > > b` with space as the shift operator.
+All points that are noticed during testing have been decided (see “Cres Design Decisions”, Section 16). consciously, it is accepted `a > > b` with space as the shift operator.
 
 ## 5. Ownership and Borrowing
 
-Prepared in the document “R++ Ownership Core Calculus” (Draft 0.5):
+Prepared in the document “Cres Ownership Core Calculus” (Draft 0.5):
 
-- Core language FR++ with classes, fields, methods, `own`, `shared`, `weak`, reading and changeable borrow.
+- Core language FCres with classes, fields, methods, `own`, `shared`, `weak`, reading and changeable borrow.
 - Type rules R-5.1 to R-5.24 as inference rules; R-5.23 and R-5.24 allow Borrows starting from `this` as return. Borrows live lexically (call or block); the compiler carries a lot of active loans instead of lifetimes.
 - Big step semantics with heap, drop flags and a locked state for `shared` objects.
 - Theorems 5.1 to 5.3 (storage security, iterators, no runtime test without `shared`) with sketch of evidence; complete proof is pending.
-- Image of the surface language on FR++.
+- Image of the surface language on FCres.
 - Conformance testing in `conformance/ch05_ownership/` (6 accepted, 20 rejected programs).
-- Executable model in `fr-model/`: Type checker and interpreter for FR++ with invariant testing, 28 handwritten programs and random tests. In the last run (2000 programs, 816 adopted) there was no violation of sentence 5.1 or 5.3; cross-checks with switched off rules show that the rules prevent real errors (core calculus, section 10).
+- Executable model in `fr-model/`: Type checker and interpreter for FCres with invariant testing, 28 handwritten programs and random tests. In the last run (2000 programs, 816 adopted) there was no violation of sentence 5.1 or 5.3; cross-checks with switched off rules show that the rules prevent real errors (core calculus, section 10).
 
-The necessary determinations V-1 to V-11 and the spelling `ref` for named local borrows have been decided (see “R++ Design Decisions”, section 17).
+The necessary determinations V-1 to V-11 and the spelling `ref` for named local borrows have been decided (see “Cres Design Decisions”, section 17).
 
 ## Next steps
 
-1. Continue M7: M6 is complete (the compiler in R++ translates itself). M7 makes the translated code faster by removing the C code generator (implementation plan, Section 6); the proposed target value (translated `rppcc` at least as fast as `rppc` at `diagnose rpp-compiler`) has been reached since 26.11.2026 (0.40 s against 0.47 s). Open: set the target value and decide whether the changes to the tester (loops and samples) are carried over to `rppc`.
+1. Continue M7: M6 is complete (the compiler in Cres translates itself). M7 makes the translated code faster by removing the C code generator (implementation plan, Section 6); the proposed target value (translated `crescc` at least as fast as `cresc` at `diagnose cres-compiler`) has been reached since 26.11.2026 (0.40 s against 0.47 s). Open: set the target value and decide whether the changes to the tester (loops and samples) are carried over to `cresc`.
 2. Establish a library directory for the conformance tests to make R-11.19 and R-11.20 auditable.
 3. Prove sentence 5.1 by machine (Coq, Lean or Isabelle); the executable model serves as a reference.

@@ -1,5 +1,5 @@
-// Standardbibliothek: rpp.core, Exceptions (Kapitel 9, R-9.4; Kapitel 13, R-13.5)
-package rpp.core;
+// Standardbibliothek: cres.core, Exceptions (Kapitel 9, R-9.4; Kapitel 13, R-13.5)
+package cres.core;
 
 export class Exception {
 public:

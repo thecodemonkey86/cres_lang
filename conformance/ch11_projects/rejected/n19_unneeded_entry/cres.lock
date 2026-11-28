@@ -1,9 +1,9 @@
-# rpp.lock: exact versions and checksums of the libraries from the registry (R-11.20).
+# cres.lock: exact versions and checksums of the libraries from the registry (R-11.20).
 # Written by the lock command; do not edit.
 libraries:
   - name: acme.a
     version: 1.0.0
-    checksum: sha256:8ef20522f3b376bbe9a2b73df97081def3bb19cca18bd6d8da881d84d92687e3
+    checksum: sha256:b9f0261b2f86fa93a25718ec7f108f9bc95ada0775a5720dfdfff87caeb14c0c
   - name: acme.b   # FEHLER
     version: 1.0.0
-    checksum: sha256:7a12d520b81769757a54114c1615ac0170f595970989be984ca12f0333ba7ff0
+    checksum: sha256:0f2aa43547f6f033a470fd85ca01a12cdad1d2c7c8c4ddb144f25fd0675643b8

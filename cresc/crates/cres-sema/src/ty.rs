@@ -1,6 +1,6 @@
 //! Semantische Typen und die Zahlregeln aus Kapitel 4 (R-4.6, R-4.7, R-4.12).
 
-use rpp_syntax::ast::Primitive as P;
+use cres_syntax::ast::Primitive as P;
 use std::collections::HashMap;
 
 pub type DefId = usize;

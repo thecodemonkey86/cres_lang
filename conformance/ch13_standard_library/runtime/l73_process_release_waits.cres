@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.68
 // Erwartet: Ausgabe "started\ntrue"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.io.File;
-using rpp.env.Env;
-using rpp.env.Os;
+using cres.process.Process;
+using cres.process.Child;
+using cres.io.File;
+using cres.env.Env;
+using cres.env.Os;
 
 i32 main(string[] args) {
     {

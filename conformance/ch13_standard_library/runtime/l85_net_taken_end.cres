@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74, R-9.2
 // Erwartet: Ausgabe "taken true true"; Exit-Code 2; Fehlerausgabe enthält "taken"
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.TcpWriter;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
 
 i32 main(string[] args) {
     TcpListener listener = TcpListener::bind("127.0.0.1", 0);

@@ -2,12 +2,12 @@
 // Regel: R-13.4, R-13.19, R-13.20, R-13.21, R-13.22
 package conformance.ch13;
 
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.Path;
-using rpp.io.Console;
-using rpp.env.Env;
-using rpp.env.Os;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.io.Console;
+using cres.env.Env;
+using cres.env.Os;
 
 class Tool {
 public:
@@ -28,7 +28,7 @@ public:
         }
         string[] names = Dir::list(dir);
         for (string name : names) {
-            if (Path::extension(name) == "rpp") {
+            if (Path::extension(name) == "cres") {
                 Console::write(Path::fileName(name));
                 print("");
             }

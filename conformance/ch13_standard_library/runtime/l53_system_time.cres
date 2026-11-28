@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.49, R-12.6
 // Erwartet: Ausgabe "1970-01-01T00:00:00Z\n-1\n-1\n-1000000\n1969-12-31T23:59:59.999Z\n2001-09-09T01:46:40Z\n2001-09-09T03:16:40+01:30\n2001-09-08T20:46:40-05:00\nPT1H\n1000000000\n2262-04-11T23:47:16.854775807Z\n1677-09-21T00:12:43.145224192Z\n2026-11-28T14:05:09.25Z\n1795874709250\ntrue\ntrue\ntrue\ntrue\nArgumentException\nArgumentException"; Exit-Code 0
-using rpp.time.Duration;
-using rpp.time.SystemTime;
-using rpp.time.DateTime;
-using rpp.core.ArgumentException;
+using cres.time.Duration;
+using cres.time.SystemTime;
+using cres.time.DateTime;
+using cres.core.ArgumentException;
 
 i32 main(string[] args) {
     print(SystemTime::ofEpochSeconds(0).toString());

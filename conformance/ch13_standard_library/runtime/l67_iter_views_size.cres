@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.61
 // Erwartet: Exit-Code 2; Fehlerausgabe enthält "FailError"
-using rpp.iter.Iter;
+using cres.iter.Iter;
 
 i32 main(string[] args) {
     i32[] numbers = [1, 2, 3];

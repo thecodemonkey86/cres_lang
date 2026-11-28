@@ -1,4 +1,4 @@
-// Parser für R++, gleichwertig zu rppc/crates/rpp-syntax/src/parser.rs: rekursiver Abstieg,
+// Parser für Cres, gleichwertig zu cresc/crates/cres-syntax/src/parser.rs: rekursiver Abstieg,
 // Vorrangparser für Ausdrücke. Wo die Grammatik zwischen Alternativen mit unbegrenzter
 // Vorausschau entscheidet, werden die Alternativen in ihrer Reihenfolge probiert; ein
 // Fehlschlag ist eine ParseFail-Exception, danach wird die Position zurückgesetzt.
@@ -225,7 +225,7 @@ private:
             expectP(Sym::RParen);
             if (toks[pos].kind == Kind::Ident && toks[pos].text == "handle") {
                 bump();
-                // die Angabe extern steht am Ende des Knotens (wie in rppc)
+                // die Angabe extern steht am Ende des Knotens (wie in cresc)
                 Node h = new Node("handle", flag("", exp, "export"), l, c);
                 h.add(ident());
                 expectP(Sym::LParen);
@@ -1528,7 +1528,7 @@ public:
         return unit;
     }
 
-    // Position und Meldung des Fehlers nach einer ParseFail (wie Parser::error in rppc)
+    // Position und Meldung des Fehlers nach einer ParseFail (wie Parser::error in cresc)
     (i32, i32, string) error() {
         i64 p = pos;
         string msg = "Syntax error";

@@ -1,16 +1,16 @@
-# R++ Null-Sicherheit (Kapitel 6)
+# Cres Null-Sicherheit (Kapitel 6)
 
-[English](R%2B%2B%20Null%20Safety.md)
+[English](Cres%20Null%20Safety.md)
 
-Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 6 des „R++ Spezifikationsgerüsts“. Es legt fest, wann ein nullbarer Wert benutzt werden darf, wie der Compiler das prüft (Typverengung) und was die Kurzformen `?.` und `??` bedeuten. Welche Typen nullbar sind, regelt Kapitel 4 (Abschnitt 11); wie Verengung mit Besitz und Borrows zusammenspielt, Kapitel 5.
+Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 6 des „Cres Spezifikationsgerüsts“. Es legt fest, wann ein nullbarer Wert benutzt werden darf, wie der Compiler das prüft (Typverengung) und was die Kurzformen `?.` und `??` bedeuten. Welche Typen nullbar sind, regelt Kapitel 4 (Abschnitt 11); wie Verengung mit Besitz und Borrows zusammenspielt, Kapitel 5.
 
-Alle Festlegungen dieses Kapitels sind entschieden (siehe „R++ Designentscheidungen“, Abschnitte 4 und 19), einschließlich der Klarstellung V-6.1 aus der ersten Implementierung (Abschnitt 9). Jede normative Regel trägt eine Nummer `R-6.n`. Die Konformitätstests liegen in `conformance/ch06_null_safety/`.
+Alle Festlegungen dieses Kapitels sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 4 und 19), einschließlich der Klarstellung V-6.1 aus der ersten Implementierung (Abschnitt 9). Jede normative Regel trägt eine Nummer `R-6.n`. Die Konformitätstests liegen in `conformance/ch06_null_safety/`.
 
 ## 1. Ziel
 
 **Satz 6.1 (keine Null-Dereferenzierung).** In einem Programm, das die Regeln dieses Kapitels erfüllt, wird nie ein Member eines Werts aufgerufen oder gelesen, der `null` ist. Es gibt deshalb keine `NullPointerException` oder vergleichbare Laufzeitfehler.
 
-Der Satz ist hier nicht formal bewiesen. Er folgt aus R-6.2 (nur nicht nullbare Werte werden dereferenziert) und R-6.4 bis R-6.14 (Verengung nur dort, wo der Wert auf jedem Weg geprüft ist). Eine Erweiterung des Kernkalküls FR++ um `null` würde ihn beweisbar machen.
+Der Satz ist hier nicht formal bewiesen. Er folgt aus R-6.2 (nur nicht nullbare Werte werden dereferenziert) und R-6.4 bis R-6.14 (Verengung nur dort, wo der Wert auf jedem Weg geprüft ist). Eine Erweiterung des Kernkalküls FCres um `null` würde ihn beweisbar machen.
 
 ## 2. Grundregeln
 
@@ -127,23 +127,23 @@ string describe(Node? n, Shape s) {
 
 ## 8. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie mit `rppc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-6.2 Dereferenzierung | `a01_narrowing.rpp` | `n01_unchecked.rpp`, `n10_nullable_arithmetic.rpp` |
-| R-6.3 Vergleich mit null | `a01_narrowing.rpp` | `n06_compare_non_nullable.rpp` |
-| R-6.4 Felder, Elemente | `a03_fields.rpp` | `n02_narrow_field.rpp`, `n11_narrow_element.rpp` |
-| R-6.6 – R-6.8 Bedingungen, if | `a01_narrowing.rpp` | `n04_if_without_exit.rpp`, `n05_wrong_side_of_or.rpp` |
-| R-6.9 Schleifen | `a01_narrowing.rpp` | `n12_loop_invalidates_narrowing.rpp` |
-| R-6.10 assert | `a01_narrowing.rpp` | – |
-| R-6.11 Zuweisung | `a01_narrowing.rpp` | `n03_assignment_invalidates_narrowing.rpp` |
-| R-6.15 Holen | `a03_fields.rpp` | `n13_move_out_of_field.rpp` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.rpp` | `n07_safe_access_on_non_nullable.rpp`, `n08_fallback_not_nullable.rpp`, `n09_void_as_value.rpp` |
-| R-6.13, R-6.20 Lambdas, Generics | `a04_lambdas_generics.rpp` | – |
+| R-6.2 Dereferenzierung | `a01_narrowing.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres` |
+| R-6.3 Vergleich mit null | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
+| R-6.4 Felder, Elemente | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
+| R-6.6 – R-6.8 Bedingungen, if | `a01_narrowing.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres` |
+| R-6.9 Schleifen | `a01_narrowing.cres` | `n12_loop_invalidates_narrowing.cres` |
+| R-6.10 assert | `a01_narrowing.cres` | – |
+| R-6.11 Zuweisung | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
+| R-6.15 Holen | `a03_fields.cres` | `n13_move_out_of_field.cres` |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres` |
+| R-6.13, R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres` | – |
 
 ## 9. Klarstellung aus der ersten Implementierung
 
 | Nr. | Vorschlag |
 |---|---|
-| V-6.1 | (angenommen am 21.11.2026) Ob ein Ausdruck „einen nullbaren Typ hat“ (R-6.3, R-6.16, R-6.18), richtet sich bei einer Variablen nach ihrem deklarierten Typ, nicht nach dem verengten. Nach `Node? v = new Node();` ist `v` verengt (R-6.11), aber `v?.run()`, `v ?? w` und `v == null` bleiben erlaubt. Für Felder, Elemente und Aufrufe zählt ihr Typ. Begründung: Sonst würde jede Verengung benachbarten, bisher korrekten Code ungültig machen; der Laufzeittest `l02_safe_access.rpp` verwendet genau diese Form. |
+| V-6.1 | (angenommen am 21.11.2026) Ob ein Ausdruck „einen nullbaren Typ hat“ (R-6.3, R-6.16, R-6.18), richtet sich bei einer Variablen nach ihrem deklarierten Typ, nicht nach dem verengten. Nach `Node? v = new Node();` ist `v` verengt (R-6.11), aber `v?.run()`, `v ?? w` und `v == null` bleiben erlaubt. Für Felder, Elemente und Aufrufe zählt ihr Typ. Begründung: Sonst würde jede Verengung benachbarten, bisher korrekten Code ungültig machen; der Laufzeittest `l02_safe_access.cres` verwendet genau diese Form. |

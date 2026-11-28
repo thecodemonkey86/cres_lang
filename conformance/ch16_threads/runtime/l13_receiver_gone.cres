@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.15, R-16.22
 // Erwartet: Ausgabe "sent queued\nreleased queued\nreleased late\nfalse\nsender stopped"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 class Noisy {
 public:

@@ -2,12 +2,12 @@
 // Regel: R-16.7, R-16.8, R-16.1, R-16.9
 package conformance.ch16;
 
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
-using rpp.sync.Transferable;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.Transferable;
 
 enum Kind { Small, Large }
 

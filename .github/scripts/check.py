@@ -15,19 +15,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
 EXE_SUFFIX = ".exe" if WINDOWS else ""
-COMPILER = ROOT / "rpp-compiler"
+COMPILER = ROOT / "cres-compiler"
 RUNTIME = COMPILER / "runtime"
-STD = ROOT / "rppc" / "std"
+STD = ROOT / "cresc" / "std"
 CONFORMANCE = ROOT / "conformance"
-ARGUMENTS = CONFORMANCE / "ch12_execution/runtime/l08_arguments.rpp"
-CONSOLE = CONFORMANCE / "ch13_standard_library/runtime/l04_console.rpp"
-DIVISION = CONFORMANCE / "ch04_types/runtime/l02_division_by_zero.rpp"
-NULL_ERROR = CONFORMANCE / "ch06_null_safety/rejected/n08_fallback_not_nullable.rpp"
+ARGUMENTS = CONFORMANCE / "ch12_execution/runtime/l08_arguments.cres"
+CONSOLE = CONFORMANCE / "ch13_standard_library/runtime/l04_console.cres"
+DIVISION = CONFORMANCE / "ch04_types/runtime/l02_division_by_zero.cres"
+NULL_ERROR = CONFORMANCE / "ch06_null_safety/rejected/n08_fallback_not_nullable.cres"
 JSON_RUNTIME = CONFORMANCE / "ch13_standard_library/runtime"
 
 
-def rppc(profile):
-    return ROOT / "rppc" / "target" / profile / f"rppc{EXE_SUFFIX}"
+def cresc(profile):
+    return ROOT / "cresc" / "target" / profile / f"cresc{EXE_SUFFIX}"
 
 
 def run(command, *, cwd=ROOT):
@@ -47,15 +47,15 @@ def expect_output(command, exit_code, message, *, stderr=False):
 
 
 def check_cli():
-    rust = [rppc("debug")]
+    rust = [cresc("debug")]
     compiler = [*rust, "run", COMPILER, "--"]
-    expect_output([*rust, "--help"], 0, "Usage:\n  rppc check PATH")
-    expect_output([*compiler, "--help"], 0, "Usage:\n  rppcc tokens FILE")
+    expect_output([*rust, "--help"], 0, "Usage:\n  cresc check PATH")
+    expect_output([*compiler, "--help"], 0, "Usage:\n  crescc tokens FILE")
     expect_output([*compiler, "diagnose", "--help"], 0, "Show this help")
     expect_output([*compiler, "tokens"], 2, "missing argument FILE", stderr=True)
     expect_output([*compiler, "project", "--unknown"], 2,
                   "unknown option --unknown", stderr=True)
-    expect_output([*compiler, "tokens", "file.rpp", "extra"], 2,
+    expect_output([*compiler, "tokens", "file.cres", "extra"], 2,
                   "unexpected argument extra", stderr=True)
 
     message = "[R-6.18] The left operand of ?? must be nullable, got string"
@@ -119,34 +119,34 @@ def build_native(source, executable):
     if WINDOWS:
         command = [
             "cl.exe", "/nologo", "/std:c17", "/utf-8", "/O1", "/I", RUNTIME,
-            source, RUNTIME / "rpp_rt.c", f"/Fe:{executable}",
+            source, RUNTIME / "cres_rt.c", f"/Fe:{executable}",
             "/link", "/STACK:16777216",
         ]
     else:
         command = [
             "gcc", "-std=c17", "-D_POSIX_C_SOURCE=200809L", "-O1", "-pthread",
-            "-I", RUNTIME, source, RUNTIME / "rpp_rt.c", "-lm", "-ldl", "-o", executable,
+            "-I", RUNTIME, source, RUNTIME / "cres_rt.c", "-lm", "-ldl", "-o", executable,
         ]
     subprocess.run(command, cwd=source.parent, check=True, timeout=1200)
 
 
 def check_native():
-    rust = rppc("debug")
+    rust = cresc("debug")
     compiler = [rust, "run", COMPILER, "--"]
     cases = [
         ("arguments", ARGUMENTS, True, ["Ada", "two words"], 0, "2\nAda\ntwo words\n", ""),
         ("division", DIVISION, False, [], 2, "vorher\n", "DivisionError: Division by zero"),
     ]
     for name, source, expected in (
-        ("json-tree", "l41_json_tree.rpp", "JSON tree OK\n"),
-        ("json-errors", "l42_json_errors.rpp", "JSON errors OK\n"),
-        ("json-depth", "l43_json_depth.rpp", "JSON depth OK\n"),
+        ("json-tree", "l41_json_tree.cres", "JSON tree OK\n"),
+        ("json-errors", "l42_json_errors.cres", "JSON errors OK\n"),
+        ("json-depth", "l43_json_depth.cres", "JSON depth OK\n"),
     ):
         for mode in ("debug", "release"):
             cases.append((f"{name}-{mode}", JSON_RUNTIME / source, mode == "release", [], 0, expected, ""))
     for name, source, release, args, exit_code, stdout, stderr in cases:
         print(f"Building native {name} test", flush=True)
-        with tempfile.TemporaryDirectory(prefix="rpp-native-") as directory:
+        with tempfile.TemporaryDirectory(prefix="cres-native-") as directory:
             work = Path(directory)
             generated = work / f"{name}.c"
             executable = work / f"{name}{EXE_SUFFIX}"
@@ -165,8 +165,8 @@ def check_native():
 
 
 def check_bootstrap():
-    driver = [rppc("release"), "run", COMPILER, "--"]
-    with tempfile.TemporaryDirectory(prefix="rpp-bootstrap-") as directory:
+    driver = [cresc("release"), "run", COMPILER, "--"]
+    with tempfile.TemporaryDirectory(prefix="cres-bootstrap-") as directory:
         work = Path(directory)
         outputs = []
         for stage in (1, 2, 3):
@@ -224,24 +224,24 @@ def library_yaml(version, extra=""):
 
 
 def check_registry(compiler):
-    """publish, withdraw and lock of rppcc with a registry in the file system (M9)."""
-    rppcc = [str(compiler)]
-    env_backup = os.environ.pop("RPP_REGISTRY", None)
+    """publish, withdraw and lock of crescc with a registry in the file system (M9)."""
+    crescc = [str(compiler)]
+    env_backup = os.environ.pop("CRES_REGISTRY", None)
     try:
-        with tempfile.TemporaryDirectory(prefix="rpp-registry-") as directory:
+        with tempfile.TemporaryDirectory(prefix="cres-registry-") as directory:
             work = Path(directory)
             registry = work / "registry"
             registry.mkdir()
             lib = work / "geo"
-            source = lib / "src/acme/geo/Point.rpp"
+            source = lib / "src/acme/geo/Point.cres"
 
             def publish(version, text, code, message):
-                write(lib / "rpp.yaml", library_yaml(version))
+                write(lib / "cres.yaml", library_yaml(version))
                 write(source, text)
-                expect_any([*rppcc, "publish", "--registry", registry, lib], code, message)
+                expect_any([*crescc, "publish", "--registry", registry, lib], code, message)
 
             publish("1.0.0", GEO_V1, 0, "Published acme.geo 1.0.0")
-            if not (registry / "acme.geo/1.0.0/src/acme/geo/Point.rpp").is_file():
+            if not (registry / "acme.geo/1.0.0/src/acme/geo/Point.cres").is_file():
                 raise RuntimeError("publish did not copy the source file")
             publish("1.0.0", GEO_V1, 1, "already published")
             added = GEO_V1.replace("private:", "    i32 half() {\n        return x / 2;\n    }\nprivate:")
@@ -252,43 +252,43 @@ def check_registry(compiler):
             publish("2.0.0", removed, 0, "Published acme.geo 2.0.0")
             publish("2.0.1", removed.replace("return 7;", "return 8;"), 0, "Published acme.geo 2.0.1")
 
-            write(lib / "rpp.yaml", library_yaml("2.1.0", "dependencies:\n  - name: other\n    path: ../other\n"))
-            expect_any([*rppcc, "publish", "--registry", registry, lib], 1, "cannot have path dependencies")
-            write(lib / "rpp.yaml", library_yaml("2.1.0").replace("acme.geo", "geo"))
-            expect_any([*rppcc, "publish", "--registry", registry, lib], 1, "")
+            write(lib / "cres.yaml", library_yaml("2.1.0", "dependencies:\n  - name: other\n    path: ../other\n"))
+            expect_any([*crescc, "publish", "--registry", registry, lib], 1, "cannot have path dependencies")
+            write(lib / "cres.yaml", library_yaml("2.1.0").replace("acme.geo", "geo"))
+            expect_any([*crescc, "publish", "--registry", registry, lib], 1, "")
 
             app = work / "app"
-            write(app / "rpp.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.rpp\n"
+            write(app / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
                   "sources:\n  - src\nregistry: ../registry\ndependencies:\n  - name: acme.geo\n    version: \"1.0\"\n")
-            write(app / "src/main.rpp", APP_MAIN)
-            expect_any([*rppcc, "lock", app], 0, "rpp.lock: 1 libraries")
-            first = (app / "rpp.lock").read_bytes()
+            write(app / "src/main.cres", APP_MAIN)
+            expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
+            first = (app / "cres.lock").read_bytes()
             if b"version: 1.0.0" not in first:
                 raise RuntimeError(f"lock chose the wrong version:\n{first.decode()}")
-            expect_any([*rppcc, "lock", app], 0, "rpp.lock: 1 libraries")
-            if (app / "rpp.lock").read_bytes() != first:
-                raise RuntimeError("rpp.lock is not reproducible")
-            rust = rppc("release")
+            expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
+            if (app / "cres.lock").read_bytes() != first:
+                raise RuntimeError("cres.lock is not reproducible")
+            rust = cresc("release")
             if rust.exists():
                 code, out, err = run([rust, "lock", "--stdout", app])
                 if code != 0 or out.encode("utf-8") != first:
-                    raise RuntimeError(f"rppc lock differs from rppcc lock: {(code, out, err)!r}")
-            expect_any([*rppcc, "run", app], 0, "42")
+                    raise RuntimeError(f"cresc lock differs from crescc lock: {(code, out, err)!r}")
+            expect_any([*crescc, "run", app], 0, "42")
 
-            expect_any([*rppcc, "withdraw", "--registry", registry, "acme.geo", "1.0.0"], 0, "Withdrew acme.geo 1.0.0")
+            expect_any([*crescc, "withdraw", "--registry", registry, "acme.geo", "1.0.0"], 0, "Withdrew acme.geo 1.0.0")
             if not (registry / "acme.geo/1.0.0.withdrawn").is_file():
                 raise RuntimeError("withdraw did not mark the version")
-            expect_any([*rppcc, "run", app], 0, "42")
-            code, out, _ = run([*rppcc, "lock", "--stdout", app])
+            expect_any([*crescc, "run", app], 0, "42")
+            code, out, _ = run([*crescc, "lock", "--stdout", app])
             if code != 0 or "version: 1.1.0" not in out:
                 raise RuntimeError(f"lock should skip the withdrawn version: {(code, out)!r}")
 
-            published = registry / "acme.geo/1.0.0/src/acme/geo/Point.rpp"
+            published = registry / "acme.geo/1.0.0/src/acme/geo/Point.cres"
             published.write_bytes(published.read_bytes().replace(b"x * 2", b"x * 3"))
-            expect_any([*rppcc, "build", "-o", work / f"app{EXE_SUFFIX}", app], 1, "the library has changed")
+            expect_any([*crescc, "build", "-o", work / f"app{EXE_SUFFIX}", app], 1, "the library has changed")
     finally:
         if env_backup is not None:
-            os.environ["RPP_REGISTRY"] = env_backup
+            os.environ["CRES_REGISTRY"] = env_backup
     print("Registry check passed: publish, withdraw, lock and checksums.")
 
 
@@ -303,8 +303,8 @@ if __name__ == "__main__":
     checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
-    parser.add_argument("--compiler", default=str(COMPILER / "build" / f"rppcc{EXE_SUFFIX}"),
-                        help="rppcc for the registry check")
+    parser.add_argument("--compiler", default=str(COMPILER / "build" / f"crescc{EXE_SUFFIX}"),
+                        help="crescc for the registry check")
     options = parser.parse_args()
     if options.check == "registry":
         check_registry(Path(options.compiler))

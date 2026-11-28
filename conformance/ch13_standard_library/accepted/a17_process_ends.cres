@@ -2,13 +2,13 @@
 // Regel: R-13.62, R-13.64, R-16.7 (die Enden eines Prozesses sind übertragbar)
 package conformance.ch13;
 
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.process.ProcessWriter;
-using rpp.process.ProcessReader;
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.time.Duration;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessWriter;
+using cres.process.ProcessReader;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.time.Duration;
 
 class Pipeline {
 public:

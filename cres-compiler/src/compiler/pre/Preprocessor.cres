@@ -1,10 +1,10 @@
 // Bedingte Kompilierung (Kapitel 11, R-11.23 bis R-11.25), gleichwertig zu
-// rppc/crates/rpp-syntax/src/preprocess.rs: Direktiven und die Zeilen inaktiver Zweige
+// cresc/crates/cres-syntax/src/preprocess.rs: Direktiven und die Zeilen inaktiver Zweige
 // werden durch Leerzeilen ersetzt, damit Zeilennummern erhalten bleiben. Inaktive Zweige
 // werden nicht geprüft, die Bedingungen von Direktiven dagegen immer.
 package compiler.pre;
 
-using rpp.collections.Set;
+using cres.collections.Set;
 
 export class DirectiveError : Exception {
 public:

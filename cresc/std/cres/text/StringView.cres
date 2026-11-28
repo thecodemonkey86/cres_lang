@@ -1,4 +1,4 @@
-package rpp.text;
+package cres.text;
 
 export class StringView {
 private:

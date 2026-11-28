@@ -1,10 +1,10 @@
-# R++ Classes, Mixins and Type Parameters (Chapter 7)
+# Cres Classes, Mixins and Type Parameters (Chapter 7)
 
-[Deutsch](R%2B%2B%20Classes%20and%20Generics.de.md)
+[Deutsch](Cres%20Classes%20and%20Generics.de.md)
 
-Status: 11/21/2026, Draft 0.1. This document fills Chapter 7 of the R++ Specification Outline, which regulates the structure of classes, constructors, destructors and copies, inheritance and overwriting, overloading, mixins and generic types and methods. Which types result from this and how they relate to each other is governed by Chapter 4; Ownership and Borrows Chapter 5; `export` Chapter 11.
+Status: 11/21/2026, Draft 0.1. This document fills Chapter 7 of the Cres Specification Outline, which regulates the structure of classes, constructors, destructors and copies, inheritance and overwriting, overloading, mixins and generic types and methods. Which types result from this and how they relate to each other is governed by Chapter 4; Ownership and Borrows Chapter 5; `export` Chapter 11.
 
-All determinations have been decided (see R++ Design Decisions, Sections 8–10 and 20). `R-7.n` Conformance tests shall be carried out in: `conformance/ch07_classes/`.
+All determinations have been decided (see Cres Design Decisions, Sections 8–10 and 20). `R-7.n` Conformance tests shall be carried out in: `conformance/ch07_classes/`.
 
 ## 1. Class
 
@@ -115,14 +115,14 @@ Examples:
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch07_classes/`; they are tested with `rppc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch07_classes/`; they are tested with `cresc test` (first implementation, milestone M3).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-7.2 Visibility | `a01_classes.rpp` | `n01_private_access_from_outside.rpp`, `n02_default_visibility_is_private.rpp` |
-| R-7.5 – R-7.7 Constructors | `a01_classes.rpp` | `n03_no_default_constructor.rpp`, `n04_missing_base_call.rpp`, `n05_uninitialized_field.rpp` |
-| R-7.10 R-7.11 Copy | `a03_copy.rpp` | `n06_missing_copy_in_subclass.rpp` |
-| R-7.13 R-7.14 Override | `a02_inheritance.rpp` | `n07_missing_override.rpp`, `n08_non_virtual.rpp`, `n09_different_mode.rpp`, `n10_narrower_visibility.rpp`, `n11_instantiate_abstract_class.rpp` |
-| R-7.16 R-7.17 Overloading | `a05_overloading.rpp` | `n12_return_type_only.rpp`, `n13_ownership_only.rpp`, `n14_ambiguous.rpp` |
-| R-7.18 – R-7.21 Mixins | `a04_mixins.rpp` | `n15_mixin_conflict.rpp`, `n16_missing_requirement.rpp`, `n17_static_mixin_member.rpp` |
-| R-7.23 – R-7.28 Generics | `a06_generics.rpp` | `n18_new_without_constraint.rpp`, `n19_unsatisfied_constraint.rpp`, `n20_method_without_constraint.rpp` |
+| R-7.2 Visibility | `a01_classes.cres` | `n01_private_access_from_outside.cres`, `n02_default_visibility_is_private.cres` |
+| R-7.5 – R-7.7 Constructors | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres` |
+| R-7.10 R-7.11 Copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
+| R-7.13 R-7.14 Override | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
+| R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres` |
+| R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres` |
+| R-7.23 – R-7.28 Generics | `a06_generics.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |

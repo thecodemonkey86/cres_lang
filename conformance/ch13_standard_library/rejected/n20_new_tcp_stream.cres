@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein TcpStream entsteht nur über connect oder accept).
 package conformance.ch13;
 
-using rpp.net.TcpStream;
+using cres.net.TcpStream;
 
 class Use {
 public:

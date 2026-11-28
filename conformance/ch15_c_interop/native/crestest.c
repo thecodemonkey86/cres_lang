@@ -1,10 +1,10 @@
 /* C-Testbibliothek für die Konformitätstests von Kapitel 15 (C-Anbindung).
  *
  * Der Testlauf übersetzt diese Datei vor den Tests zu einer gemeinsam genutzten Bibliothek
- * im Ordner build/ daneben: rpptest.dll (mit rpptest.lib) unter Windows, librpptest.so unter
- * Linux, librpptest.dylib unter macOS. Die Testprojekte nennen diesen Ordner in nativePaths.
+ * im Ordner build/ daneben: crestest.dll (mit crestest.lib) unter Windows, libcrestest.so unter
+ * Linux, libcrestest.dylib unter macOS. Die Testprojekte nennen diesen Ordner in nativePaths.
  * Alle Namen beginnen mit tl_, damit sie keinen Namen einer C-Laufzeit einer Implementierung
- * treffen (die von rppcc beginnen mit rt_).
+ * treffen (die von crescc beginnen mit rt_).
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -135,7 +135,7 @@ API int64_t tl_freed_counters(void) { return freed_counters; }
 
 API void tl_print(const char* text) {
 #ifdef _WIN32
-    /* wie die Ausgabe von R++: \n ohne \r (die Bibliothek hat ihre eigene C-Laufzeit) */
+    /* wie die Ausgabe von Cres: \n ohne \r (die Bibliothek hat ihre eigene C-Laufzeit) */
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     printf("%s\n", text);

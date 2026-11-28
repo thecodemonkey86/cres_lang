@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein shared-Wert gelangt nicht in einen anderen Thread).
 package conformance.ch16;
 
-using rpp.sync.Thread;
+using cres.sync.Thread;
 
 class Counter {
 public:

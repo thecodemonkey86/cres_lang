@@ -2,8 +2,8 @@
 // Regel: R-8.13
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von parse wird nicht verwendet).
 package conformance.ch13;
-using rpp.collections.Map;
-using rpp.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Entry;
 
 class Symbol {
 public:

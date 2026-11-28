@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.56
 // Erwartet: Ausgabe "a<1>b<22>c<333>\n1=a$, 2=b$\nbadc\nbxadxc\n[a][b]\nja\n-b-c-\nabc\nf0o boo\nfoo\nArgumentException $\nArgumentException $x\nArgumentException $2\nArgumentException ${name}\nArgumentException ${1\nArgumentException $3\n5: [a] [b] [c] [] [d]\n3: [] [a] []\n3: [a] [b] [c]\n3: [a] [b] [c]\n1: []\n1: []\n4: [] [zwei] [Wörter] []"; Exit-Code 0
-using rpp.regex.Regex;
-using rpp.core.ArgumentException;
+using cres.regex.Regex;
+using cres.core.ArgumentException;
 
 class Probe {
 public:

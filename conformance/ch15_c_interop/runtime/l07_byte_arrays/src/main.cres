@@ -1,4 +1,4 @@
-extern("rpptest") class Bytes {
+extern("crestest") class Bytes {
 public:
     static ui32 tl_sum_bytes(byte[] data);
     static i64 tl_length(byte[] data);

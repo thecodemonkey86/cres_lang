@@ -1,12 +1,12 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.62, R-13.63, R-13.64, R-13.65, R-13.66, R-13.67
 // Erwartet: Ausgabe "true\ntrue\n> eins\n> zwei\n> drei\nend\n0 0\n3"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.process.ProcessWriter;
-using rpp.process.ProcessReader;
-using rpp.env.Env;
-using rpp.env.Os;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessWriter;
+using cres.process.ProcessReader;
+using cres.env.Env;
+using cres.env.Os;
 
 class Shell {
 public:

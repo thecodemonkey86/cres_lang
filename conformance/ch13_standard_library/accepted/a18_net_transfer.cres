@@ -2,16 +2,16 @@
 // Regel: R-13.70, R-13.74, R-16.7 (Sockets und ihre Enden sind übertragbar)
 package conformance.ch13;
 
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.TcpReader;
-using rpp.net.TcpWriter;
-using rpp.net.UdpSocket;
-using rpp.net.Datagram;
-using rpp.net.SocketAddress;
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.time.Duration;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.net.UdpSocket;
+using cres.net.Datagram;
+using cres.net.SocketAddress;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.time.Duration;
 
 class Network {
 public:

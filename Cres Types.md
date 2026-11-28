@@ -1,14 +1,14 @@
-# R++ Types (Chapter 4)
+# Cres Types (Chapter 4)
 
-[Deutsch](R%2B%2B%20Types.de.md)
+[Deutsch](Cres%20Types.de.md)
 
-Status: 11/21/2026, Draft 0.3. This document fills out Chapter 4 of the R++ Specification Outline, which specifies what types there are, what values they have, how they are converted into each other, and what operators apply to them. How types interact with ownership and borrows is governed by Chapter 5 (“R++ Ownership Core Calculus”); how nullable values are checked, Chapter 6.
+Status: 11/21/2026, Draft 0.3. This document fills out Chapter 4 of the Cres Specification Outline, which specifies what types there are, what values they have, how they are converted into each other, and what operators apply to them. How types interact with ownership and borrows is governed by Chapter 5 (“Cres Ownership Core Calculus”); how nullable values are checked, Chapter 6.
 
 Each normative rule has a number. `R-4.n` Conformance tests shall be carried out in: `conformance/ch04_types/`.
 
 ## 0. New provisions in this chapter
 
-Most of the rules follow from the “R++ Design Decisions” (sections 2, 4, 6–11 and 18), and some minor points had to be defined in addition to formulating them, all of which were decided on 20.11.2026 (see “R++ Design Decisions”, section 18):
+Most of the rules follow from the “Cres Design Decisions” (sections 2, 4, 6–11 and 18), and some minor points had to be defined in addition to formulating them, all of which were decided on 20.11.2026 (see “Cres Design Decisions”, section 18):
 
 | No | Settlement |
 |---|---|
@@ -228,21 +228,21 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 15. Conformance tests
 
-The test programs are in `conformance/ch04_types/`. The syntax checks `rpp-grammar/tools/run_tests.py`, the semantics `rppc test` (first implementation).
+The test programs are in `conformance/ch04_types/`. The syntax checks `cres-grammar/tools/run_tests.py`, the semantics `cresc test` (first implementation).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-4.3 bool | `a01_primitive.rpp` | `n01_int_as_condition.rpp`, `n02_cast_to_bool.rpp` |
-| R-4.4 R-4.5 char, byte | `a01_primitive.rpp` | `n03_byte_arithmetic.rpp`, `n04_char_arithmetic.rpp` |
-| R-4.6 R-4.7 Conversion, Literals | `a02_conversions.rpp` | `n05_i64_to_f64.rpp`, `n06_literal_out_of_range.rpp` |
-| R-4.12 Common type | `a02_conversions.rpp` | `n07_no_common_type.rpp` |
-| R-4.13 Arithmetic | – | `n08_unsigned_negation.rpp` |
-| R-4.19 R-4.20 string | `a03_string.rpp` | `n09_assign_to_string_index.rpp`, `n10_string_plus_number.rpp` |
-| R-4.23 R-4.24 as, Equality | `a04_classes.rpp` | `n11_as_unrelated_type.rpp`, `n12_equality_without_equatable.rpp` |
-| R-4.26 – R-4.28 Enums | `a05_enums.rpp` | `n13_duplicate_enum_value.rpp`, `n14_compare_data_carrying_enum.rpp` |
-| R-4.31 Arrays | `a06_arrays_tuples.rpp` | `n15_array_covariance.rpp`, `n28_slice_ownership.rpp` |
-| R-4.35 Tuple | `a06_arrays_tuples.rpp` | `n16_tuple_comparison.rpp` |
-| R-4.40 Zero | `a07_nullable.rpp` | `n17_var_null.rpp` |
-| R-4.43 Invariance | – | `n18_generic_covariance.rpp` |
-| R-4.46 Initialization | `a07_nullable.rpp` | `n19_read_before_assignment.rpp` |
-| R-4.45 void | – | `n20_void_before_end.rpp` |
+| R-4.3 bool | `a01_primitive.cres` | `n01_int_as_condition.cres`, `n02_cast_to_bool.cres` |
+| R-4.4 R-4.5 char, byte | `a01_primitive.cres` | `n03_byte_arithmetic.cres`, `n04_char_arithmetic.cres` |
+| R-4.6 R-4.7 Conversion, Literals | `a02_conversions.cres` | `n05_i64_to_f64.cres`, `n06_literal_out_of_range.cres` |
+| R-4.12 Common type | `a02_conversions.cres` | `n07_no_common_type.cres` |
+| R-4.13 Arithmetic | – | `n08_unsigned_negation.cres` |
+| R-4.19 R-4.20 string | `a03_string.cres` | `n09_assign_to_string_index.cres`, `n10_string_plus_number.cres` |
+| R-4.23 R-4.24 as, Equality | `a04_classes.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres` |
+| R-4.26 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres` |
+| R-4.31 Arrays | `a06_arrays_tuples.cres` | `n15_array_covariance.cres`, `n28_slice_ownership.cres` |
+| R-4.35 Tuple | `a06_arrays_tuples.cres` | `n16_tuple_comparison.cres` |
+| R-4.40 Zero | `a07_nullable.cres` | `n17_var_null.cres` |
+| R-4.43 Invariance | – | `n18_generic_covariance.cres` |
+| R-4.46 Initialization | `a07_nullable.cres` | `n19_read_before_assignment.cres` |
+| R-4.45 void | – | `n20_void_before_end.cres` |

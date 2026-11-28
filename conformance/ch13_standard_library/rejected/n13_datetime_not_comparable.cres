@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (DateTime ist nur Equatable; Zeitpunkte über toSystemTime vergleichen).
 package conformance.ch13;
 
-using rpp.time.DateTime;
+using cres.time.DateTime;
 
 class Use {
 public:

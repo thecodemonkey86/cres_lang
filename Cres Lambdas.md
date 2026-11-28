@@ -1,6 +1,6 @@
-# R++ Lambdas and Function Types (Chapter 10)
+# Cres Lambdas and Function Types (Chapter 10)
 
-[Deutsch](R%2B%2B%20Lambdas.de.md)
+[Deutsch](Cres%20Lambdas.de.md)
 
 Draft 0.1, 21 November 2026. Chapter 10 specifies lambdas, variable capture, and function types. See R-4.37 and R-4.38 for `Func`, Chapter 5 Section 7 for the mapping from captures to borrows and moves, and R-6.13 for narrowing in lambdas.
 
@@ -103,13 +103,13 @@ public:
 
 ## 6. Conformance tests
 
-The test programs are in `conformance/ch10_lambdas/`; they are tested with `rppc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch10_lambdas/`; they are tested with `cresc test` (first implementation, milestone M3).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-10.3 R-10.4 Return type, `var` | `a01_basics.rpp` | `n01_non_own_lambda_in_var.rpp`, `n02_return_type_mismatch.rpp` |
-| R-10.5 Tortoise | `a01_basics.rpp` | `n03_break_from_lambda.rpp` |
-| R-10.7 Normal Lambda | `a02_capture.rpp` | `n04_store_non_own_lambda.rpp`, `n05_loan_conflict.rpp` |
-| R-10.8 – R-10.11 `own` Lambda | `a02_capture.rpp` | `n06_borrow_by_value.rpp`, `n07_this_in_own_lambda.rpp`, `n08_mutate_captured_value.rpp`, `n09_moved_after_capture.rpp` |
-| R-10.13 R-10.14 Func | `a03_function_types.rpp` | `n10_mut_on_return_type.rpp`, `n11_mut_in_other_type.rpp`, `n12_parameter_mismatch.rpp` |
-| R-10.15 – R-10.17 Functional values | `a03_function_types.rpp` | `n13_copy_func.rpp`, `n14_store_parameter.rpp`, `n15_unused_result.rpp` |
+| R-10.3 R-10.4 Return type, `var` | `a01_basics.cres` | `n01_non_own_lambda_in_var.cres`, `n02_return_type_mismatch.cres` |
+| R-10.5 Tortoise | `a01_basics.cres` | `n03_break_from_lambda.cres` |
+| R-10.7 Normal Lambda | `a02_capture.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres` |
+| R-10.8 – R-10.11 `own` Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
+| R-10.13 R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
+| R-10.15 – R-10.17 Functional values | `a03_function_types.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |

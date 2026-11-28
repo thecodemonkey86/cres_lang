@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.45
 // Erwartet: Ausgabe "true\nfalse\ntrue\nIOException\nIOException"; Exit-Code 0
-using rpp.io.Dir;
-using rpp.io.File;
+using cres.io.Dir;
+using cres.io.File;
 
 i32 main(string[] args) {
     Dir::create("baum/a/b");

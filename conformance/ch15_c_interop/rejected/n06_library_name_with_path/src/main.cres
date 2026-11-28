@@ -1,4 +1,4 @@
-extern("native/build/rpptest.dll") class Lib { // FEHLER
+extern("native/build/crestest.dll") class Lib { // FEHLER
 public:
     static i32 tl_add_i32(i32 a, i32 b);
 }

@@ -1,4 +1,4 @@
-"""Interpreter für FR++ nach Kapitel 5, Abschnitt 5 (Big-Step-Semantik).
+"""Interpreter für FCres nach Kapitel 5, Abschnitt 5 (Big-Step-Semantik).
 
 Werte:  ("int", n) | ("own", l) | ("sh", l) | ("wk", l) | ("ref", l) | BOT
 Heap:   l -> Obj  oder  DEAD (freigegeben, †)

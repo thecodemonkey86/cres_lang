@@ -1,10 +1,10 @@
-# R++ Lambdas und Funktionstypen (Kapitel 10)
+# Cres Lambdas und Funktionstypen (Kapitel 10)
 
-[English](R%2B%2B%20Lambdas.md)
+[English](Cres%20Lambdas.md)
 
-Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 10 des „R++ Spezifikationsgerüsts“. Es regelt Lambdas, das Erfassen von Variablen und Funktionstypen. Die Typregeln für `Func` stehen in Kapitel 4 (R-4.37, R-4.38); wie Erfassen auf Borrows und Moves abgebildet wird, in Kapitel 5 (Abschnitt 7); Verengung in Lambdas in Kapitel 6 (R-6.13).
+Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 10 des „Cres Spezifikationsgerüsts“. Es regelt Lambdas, das Erfassen von Variablen und Funktionstypen. Die Typregeln für `Func` stehen in Kapitel 4 (R-4.37, R-4.38); wie Erfassen auf Borrows und Moves abgebildet wird, in Kapitel 5 (Abschnitt 7); Verengung in Lambdas in Kapitel 6 (R-6.13).
 
-Alle Festlegungen sind entschieden (siehe „R++ Designentscheidungen“, Abschnitte 11 und 23). Jede normative Regel trägt eine Nummer `R-10.n`. Die Konformitätstests liegen in `conformance/ch10_lambdas/`.
+Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 11 und 23). Jede normative Regel trägt eine Nummer `R-10.n`. Die Konformitätstests liegen in `conformance/ch10_lambdas/`.
 
 ## 1. Überblick
 
@@ -103,13 +103,13 @@ public:
 
 ## 6. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit `rppc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-10.3, R-10.4 Rückgabetyp, `var` | `a01_basics.rpp` | `n01_non_own_lambda_in_var.rpp`, `n02_return_type_mismatch.rpp` |
-| R-10.5 Rumpf | `a01_basics.rpp` | `n03_break_from_lambda.rpp` |
-| R-10.7 normales Lambda | `a02_capture.rpp` | `n04_store_non_own_lambda.rpp`, `n05_loan_conflict.rpp` |
-| R-10.8 – R-10.11 `own`-Lambda | `a02_capture.rpp` | `n06_borrow_by_value.rpp`, `n07_this_in_own_lambda.rpp`, `n08_mutate_captured_value.rpp`, `n09_moved_after_capture.rpp` |
-| R-10.13, R-10.14 Func | `a03_function_types.rpp` | `n10_mut_on_return_type.rpp`, `n11_mut_in_other_type.rpp`, `n12_parameter_mismatch.rpp` |
-| R-10.15 – R-10.17 Funktionswerte | `a03_function_types.rpp` | `n13_copy_func.rpp`, `n14_store_parameter.rpp`, `n15_unused_result.rpp` |
+| R-10.3, R-10.4 Rückgabetyp, `var` | `a01_basics.cres` | `n01_non_own_lambda_in_var.cres`, `n02_return_type_mismatch.cres` |
+| R-10.5 Rumpf | `a01_basics.cres` | `n03_break_from_lambda.cres` |
+| R-10.7 normales Lambda | `a02_capture.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres` |
+| R-10.8 – R-10.11 `own`-Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
+| R-10.13, R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
+| R-10.15 – R-10.17 Funktionswerte | `a03_function_types.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |

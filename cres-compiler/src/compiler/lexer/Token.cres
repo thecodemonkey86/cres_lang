@@ -1,4 +1,4 @@
-// Tokens des Lexers (Kapitel 2 des Spezifikationsgerüsts, Lexer-Regeln in RPP.g4).
+// Tokens des Lexers (Kapitel 2 des Spezifikationsgerüsts, Lexer-Regeln in Cres.g4).
 package compiler.lexer;
 
 export enum Kind {
@@ -81,7 +81,7 @@ public:
         }
     }
 
-    // Eine Zeile wie "3:4 id Foo"; dieselbe Form gibt `rppc tokens` aus.
+    // Eine Zeile wie "3:4 id Foo"; dieselbe Form gibt `cresc tokens` aus.
     string describe() {
         string pos = line.toString() + ":" + col.toString();
         if (kind == Kind::Eof) {

@@ -1,4 +1,4 @@
-// Semantische Typen, gleichwertig zu rppc/crates/rpp-sema/src/ty.rs. Ein Typ ist nach
+// Semantische Typen, gleichwertig zu cresc/crates/cres-sema/src/ty.rs. Ein Typ ist nach
 // seinem Aufbau unveränderlich und wird als shared Ty geteilt.
 package compiler.sema;
 

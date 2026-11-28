@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.random (Kapitel 13, R-13.23 bis R-13.25)
+// Standardbibliothek: cres.random (Kapitel 13, R-13.23 bis R-13.25)
 // xoshiro256** mit SplitMix64-Seeding. Die Arithmetik modulo 2^64 wird ohne
 // Überlauf gerechnet (R-4.14), damit Debug- und Releasemodus gleich laufen.
-package rpp.random;
+package cres.random;
 
 export class Random {
 private:

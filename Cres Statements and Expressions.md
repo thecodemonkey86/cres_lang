@@ -1,10 +1,10 @@
-# R++ Statements and Expressions (Chapter 8)
+# Cres Statements and Expressions (Chapter 8)
 
-[Deutsch](R%2B%2B%20Statements%20and%20Expressions.de.md)
+[Deutsch](Cres%20Statements%20and%20Expressions.de.md)
 
-Status: 11/21/2026, Draft 0.1. This document fills Chapter 8 of the R++ Specification Outline, which regulates the meaning of expressions and statements, the order of evaluation and the control structures. The syntax is in grammar (scaffold, chapter 3); the operator type rules in chapter 4; ownership and borrows in chapter 5; zero exams in chapter 6; method selection when overloading in chapter 7; exceptions in chapter 9; lambdas in chapter 10.
+Status: 11/21/2026, Draft 0.1. This document fills Chapter 8 of the Cres Specification Outline, which regulates the meaning of expressions and statements, the order of evaluation and the control structures. The syntax is in grammar (scaffold, chapter 3); the operator type rules in chapter 4; ownership and borrows in chapter 5; zero exams in chapter 6; method selection when overloading in chapter 7; exceptions in chapter 9; lambdas in chapter 10.
 
-All determinations have been decided (see R++ Design Decisions, Sections 11 and 21), including two minor additions from the formulation (section 0), which have also been adopted. `R-8.n`. The conformance tests are in `conformance/ch08_statements/`.
+All determinations have been decided (see Cres Design Decisions, Sections 11 and 21), including two minor additions from the formulation (section 0), which have also been adopted. `R-8.n`. The conformance tests are in `conformance/ch08_statements/`.
 
 ## 0. Amendments to the formulation (adopted on 21.11.2026)
 
@@ -101,16 +101,16 @@ If there is no such type, the expression is an error; a common base class is not
 
 ## 5. Conformance tests
 
-The test programs are in `conformance/ch08_statements/`; they are checked with `rppc test` (first implementation, milestone M3). Programs with `// WARNUNG` must be translated and generate a warning at this point.
+The test programs are in `conformance/ch08_statements/`; they are checked with `cresc test` (first implementation, milestone M3). Programs with `// WARNUNG` must be translated and generate a warning at this point.
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-8.2 – R-8.4, R-8.8 evaluation, `++` | `a01_evaluation.rpp` | `n01_increment_float.rpp` |
-| R-8.9 Conditional expression | `a01_evaluation.rpp` | `n02_no_common_type.rpp` |
-| R-8.7 Areas | `a01_evaluation.rpp` | `n03_range_on_string.rpp` |
-| R-8.13 – R-8.15 results, `discard`, `nodiscard` | `a03_discard.rpp` | `n04_unused_result.rpp`, `n05_discard_nodiscard.rpp`, `n06_discard_void.rpp`, `n07_nodiscard_void.rpp`, `n08_override_without_nodiscard.rpp` |
-| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.rpp` | `n09_shadowing.rpp`, `n10_assign_to_const.rpp`, `n11_compound_assignment_narrows.rpp` |
-| R-8.23 for-each | `a02_control_flow.rpp` | `n12_foreach_over_non_iterable.rpp` |
-| R-8.24 R-8.25 switch, break | `a02_control_flow.rpp` | `n13_duplicate_label.rpp`, `n14_missing_default.rpp`, `n15_non_exhaustive_enum.rpp`, `n16_break_outside_loop.rpp` |
-| R-8.26 Return | `a04_return.rpp` | `n17_missing_return.rpp` |
-| R-8.27 Unreachable code | `a05_warning.rpp` | – |
+| R-8.2 – R-8.4, R-8.8 evaluation, `++` | `a01_evaluation.cres` | `n01_increment_float.cres` |
+| R-8.9 Conditional expression | `a01_evaluation.cres` | `n02_no_common_type.cres` |
+| R-8.7 Areas | `a01_evaluation.cres` | `n03_range_on_string.cres` |
+| R-8.13 – R-8.15 results, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
+| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
+| R-8.24 R-8.25 switch, break | `a02_control_flow.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres` |
+| R-8.26 Return | `a04_return.cres` | `n17_missing_return.cres` |
+| R-8.27 Unreachable code | `a05_warning.cres` | – |

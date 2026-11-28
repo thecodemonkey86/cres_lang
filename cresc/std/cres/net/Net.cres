@@ -1,14 +1,14 @@
-// Standardbibliothek: rpp.net (Kapitel 13, Abschnitt 25, R-13.70 bis R-13.79)
+// Standardbibliothek: cres.net (Kapitel 13, Abschnitt 25, R-13.70 bis R-13.79)
 // TCP, UDP und Namensauflösung über IPv4 und IPv6, blockierend; nebenläufige Verbindungen
 // laufen in eigenen Threads (Kapitel 16). Eingebaut sind nur Sockets, die Auflösung sowie
 // Lesen und Schreiben mit Frist (Klasse Sockets); Adressen, Zeitgrenzen und die Klassen
-// darüber sind R++-Quelltext (V-13.10).
-package rpp.net;
+// darüber sind Cres-Quelltext (V-13.10).
+package cres.net;
 
-using rpp.core.IOException;
-using rpp.core.ArgumentException;
-using rpp.time.Duration;
-using rpp.text.StringBuilder;
+using cres.core.IOException;
+using cres.core.ArgumentException;
+using cres.time.Duration;
+using cres.text.StringBuilder;
 
 // Fehler im Netz (R-13.78): path ist das Ziel, etwa "localhost:80"
 export class NetException : IOException {

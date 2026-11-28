@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.34, R-13.35
 // Erwartet: Ausgabe "JSON errors OK"; Exit-Code 0
-using rpp.json.Json;
-using rpp.json.JsonParseException;
+using cres.json.Json;
+using cres.json.JsonParseException;
 
 class Verify {
 public:

@@ -1,12 +1,12 @@
-//! Projekte und Quelldateien laden (Kapitel 11): `rpp.yaml`, Quellordner,
+//! Projekte und Quelldateien laden (Kapitel 11): `cres.yaml`, Quellordner,
 //! Abhängigkeiten, die Standardbibliothek. Prüft R-11.2, R-11.13, R-11.15 bis R-11.20
-//! und R-11.26 bis R-11.30 (Abhängigkeiten aus dem Verzeichnis, `rpp.lock`).
+//! und R-11.26 bis R-11.30 (Abhängigkeiten aus dem Verzeichnis, `cres.lock`).
 
 use crate::registry::{self, LockEntry, Version};
 use crate::yaml::{self, Node, Value};
 use crate::Diag;
-use rpp_syntax::ast::CompilationUnit;
-use rpp_syntax::Span;
+use cres_syntax::ast::CompilationUnit;
+use cres_syntax::Span;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -24,9 +24,9 @@ pub struct Project {
     /// direkte Abhängigkeiten (Indizes in `Workspace::projects`); die Standardbibliothek zählt nicht
     pub deps: Vec<usize>,
     pub is_std: bool,
-    /// Einzeldatei-Test ohne `rpp.yaml`: keine Prüfung von Paket und Verzeichnis
+    /// Einzeldatei-Test ohne `cres.yaml`: keine Prüfung von Paket und Verzeichnis
     pub single_file: bool,
-    /// Datei mit `main` laut `rpp.yaml`
+    /// Datei mit `main` laut `cres.yaml`
     pub main_file: Option<PathBuf>,
     pub yaml: Option<PathBuf>,
     /// gewählte Version einer Bibliothek aus dem Verzeichnis (R-11.19)
@@ -70,7 +70,7 @@ pub struct Workspace {
     reqs: Vec<Req>,
     /// Plätze in `Project::deps`, die auf eine Bibliothek aus dem Verzeichnis zeigen
     links: Vec<Link>,
-    /// `registry` aus der `rpp.yaml` des Programms: Datei, Zeile, Pfad (None: kein Text)
+    /// `registry` aus der `cres.yaml` des Programms: Datei, Zeile, Pfad (None: kein Text)
     registry_entry: Option<(PathBuf, u32, Option<String>)>,
     /// lädt gerade eine Bibliothek aus dem Verzeichnis
     in_registry: bool,
@@ -114,7 +114,7 @@ fn host_os() -> &'static str {
 }
 
 fn is_keyword(s: &str) -> bool {
-    rpp_syntax::lexer::Keyword::lookup(s).is_some()
+    cres_syntax::lexer::Keyword::lookup(s).is_some()
 }
 
 fn canonical(p: &Path) -> PathBuf {
@@ -149,7 +149,7 @@ pub fn slash_path(p: &Path) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).replace('\\', "/")
 }
 
-/// Normalisiert einen R++-Pfad rein lexikalisch, ohne Arbeitsverzeichnis oder Dateizugriff.
+/// Normalisiert einen Cres-Pfad rein lexikalisch, ohne Arbeitsverzeichnis oder Dateizugriff.
 pub fn lexical_path(text: &str) -> PathBuf {
     use std::path::Component;
     let text = text.replace('\\', "/");
@@ -184,8 +184,8 @@ impl Workspace {
         self.diags.push(Diag::error(file, Span { line, col: 0 }, rule, message));
     }
 
-    /// Lädt einen Test oder ein Programm: eine einzelne `.rpp`-Datei oder ein
-    /// Verzeichnis mit `rpp.yaml`. Die Standardbibliothek kommt aus `std_dir`.
+    /// Lädt einen Test oder ein Programm: eine einzelne `.cres`-Datei oder ein
+    /// Verzeichnis mit `cres.yaml`. Die Standardbibliothek kommt aus `std_dir`.
     pub fn load(input: &Path, std_dir: &Path) -> Workspace {
         Workspace::load_mode(input, std_dir, false)
     }
@@ -195,7 +195,7 @@ impl Workspace {
         Workspace::load_with(input, std_dir, release, false)
     }
 
-    /// Für den Befehl `lock`: löst ohne die vorhandene `rpp.lock` auf (R-11.30).
+    /// Für den Befehl `lock`: löst ohne die vorhandene `cres.lock` auf (R-11.30).
     pub fn load_for_lock(input: &Path, std_dir: &Path) -> Workspace {
         Workspace::load_with(input, std_dir, false, true)
     }
@@ -227,7 +227,7 @@ impl Workspace {
             });
             ws.parse_file(input, idx, None, &[]);
             let has_main = ws.files.last().is_some_and(|f| {
-                f.project == idx && f.unit.decls.iter().any(|d| matches!(d, rpp_syntax::ast::TopDecl::Main(_)))
+                f.project == idx && f.unit.decls.iter().any(|d| matches!(d, cres_syntax::ast::TopDecl::Main(_)))
             });
             if has_main {
                 ws.projects[idx].kind = ProjectKind::Executable;
@@ -240,7 +240,7 @@ impl Workspace {
     fn load_std(&mut self, std_dir: &Path) {
         let idx = self.projects.len();
         self.projects.push(Project {
-            name: "rpp".into(),
+            name: "cres".into(),
             kind: ProjectKind::Library,
             dir: canonical(std_dir),
             deps: Vec::new(),
@@ -268,7 +268,7 @@ impl Workspace {
         let mode = if self.release { "release" } else { "debug" };
         let mut syms: HashSet<String> = [mode, host_os()].iter().map(|s| s.to_string()).collect();
         syms.extend(symbols.iter().cloned());
-        match rpp_syntax::parse(&source, &syms) {
+        match cres_syntax::parse(&source, &syms) {
             Ok(unit) => self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected }),
             Err(e) => self.diags.push(Diag::error(path, e.span, "Syntax", e.message)),
         }
@@ -276,7 +276,7 @@ impl Workspace {
 
     fn load_sources(&mut self, src: &Path, project: usize, symbols: &[String]) {
         let mut files = Vec::new();
-        collect_rpp(src, &mut files);
+        collect_cres(src, &mut files);
         for f in files {
             let rel = f.parent().and_then(|p| p.strip_prefix(src).ok()).map(Path::to_path_buf).unwrap_or_default();
             let package = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join(".");
@@ -291,12 +291,12 @@ impl Workspace {
         if let Some(i) = self.projects.iter().position(|p| !p.is_std && p.dir == dir) {
             return Some(i);
         }
-        let yaml_path = dir.join("rpp.yaml");
+        let yaml_path = dir.join("cres.yaml");
         let text = match std::fs::read_to_string(&yaml_path) {
             Ok(t) => t,
             Err(_) => {
                 if let Some((_, file, line)) = expected_name {
-                    self.diag(file, line, "R-11.15", format!("{} does not contain rpp.yaml", slash_path(&dir)));
+                    self.diag(file, line, "R-11.15", format!("{} does not contain cres.yaml", slash_path(&dir)));
                 }
                 return None;
             }
@@ -332,8 +332,8 @@ impl Workspace {
         let name_node = doc.get("name");
         let name = name_node.and_then(Node::as_str).unwrap_or("").to_string();
         let name_line = name_node.map_or(1, |n| n.line);
-        if name == "rpp" || name.starts_with("rpp.") {
-            self.diag(&yaml_path, name_line, "R-11.17", "The owner name rpp is reserved for the standard library");
+        if name == "cres" || name.starts_with("cres.") {
+            self.diag(&yaml_path, name_line, "R-11.17", "The owner name cres is reserved for the standard library");
         } else if name.split('.').any(|p| p.is_empty() || is_keyword(p)) {
             self.diag(&yaml_path, name_line, "R-11.17", format!("Invalid name '{name}'"));
         }
@@ -518,32 +518,32 @@ impl Workspace {
                 self.diag(&yaml, line, "R-11.26", "registry must be a directory path");
                 None
             }
-            None => match std::env::var("RPP_REGISTRY") {
+            None => match std::env::var("CRES_REGISTRY") {
                 Ok(v) if !v.is_empty() => {
                     let d = PathBuf::from(&v);
                     if d.is_dir() {
                         return Some(canonical(&d));
                     }
                     self.diag(&req.yaml, req.line, "R-11.26", format!(
-                        "Registry directory {} (RPP_REGISTRY) does not exist", slash_path(&canonical(&d))));
+                        "Registry directory {} (CRES_REGISTRY) does not exist", slash_path(&canonical(&d))));
                     None
                 }
                 _ => {
                     self.diag(&req.yaml, req.line, "R-11.26",
-                        "No registry: set registry in rpp.yaml or the environment variable RPP_REGISTRY");
+                        "No registry: set registry in cres.yaml or the environment variable CRES_REGISTRY");
                     None
                 }
             },
         }
     }
 
-    /// Wählt die Bibliotheken aus dem Verzeichnis (R-11.19, R-11.28), prüft `rpp.lock`
+    /// Wählt die Bibliotheken aus dem Verzeichnis (R-11.19, R-11.28), prüft `cres.lock`
     /// (R-11.20, R-11.30), lädt die gewählten Versionen und verknüpft die Abhängigkeiten.
     fn resolve(&mut self) {
         if self.projects.len() < 2 {
             return;
         }
-        let lock_path = self.projects[1].dir.join("rpp.lock");
+        let lock_path = self.projects[1].dir.join("cres.lock");
         let mut lock: Option<Vec<LockEntry>> = None;
         if !self.ignore_lock && lock_path.is_file() {
             match std::fs::read_to_string(&lock_path) {
@@ -556,7 +556,7 @@ impl Workspace {
                     }
                 },
                 Err(e) => {
-                    self.diag(&lock_path, 1, "R-11.20", format!("Could not read rpp.lock: {e}"));
+                    self.diag(&lock_path, 1, "R-11.20", format!("Could not read cres.lock: {e}"));
                     self.drop_pending();
                     return;
                 }
@@ -589,8 +589,8 @@ impl Workspace {
             }
             let reg_dir = reg.clone().unwrap();
             let name = req.name.clone();
-            if name == "rpp" || name.starts_with("rpp.") {
-                self.diag(&req.yaml, req.line, "R-11.17", "The owner name rpp is reserved for the standard library");
+            if name == "cres" || name.starts_with("cres.") {
+                self.diag(&req.yaml, req.line, "R-11.17", "The owner name cres is reserved for the standard library");
                 continue;
             }
             if !registry::valid_registry_name(&name) {
@@ -615,13 +615,13 @@ impl Workspace {
             let lib_dir = reg_dir.join(&name);
             let node = if let Some(entries) = &lock {
                 let Some(e) = entries.iter().find(|e| e.name == name) else {
-                    self.diag(&req.yaml, req.line, "R-11.20", format!("rpp.lock does not list '{name}'; run the lock command"));
+                    self.diag(&req.yaml, req.line, "R-11.20", format!("cres.lock does not list '{name}'; run the lock command"));
                     continue;
                 };
                 let v = e.version;
                 if v.0 != req.min.0 || v < req.min {
                     self.diag(&req.yaml, req.line, "R-11.20", format!(
-                        "rpp.lock is out of date: '{name}' {v} does not satisfy {}; run the lock command", req.min));
+                        "cres.lock is out of date: '{name}' {v} does not satisfy {}; run the lock command", req.min));
                     continue;
                 }
                 if !lib_dir.join(v.to_string()).is_dir() {
@@ -654,9 +654,9 @@ impl Workspace {
                 continue;
             }
             let node_dir = canonical(&lib_dir.join(node.to_string()));
-            let yaml_path = node_dir.join("rpp.yaml");
+            let yaml_path = node_dir.join("cres.yaml");
             let Ok(text) = std::fs::read_to_string(&yaml_path) else {
-                self.diag(&req.yaml, req.line, "R-11.26", format!("{} does not contain rpp.yaml", slash_path(&node_dir)));
+                self.diag(&req.yaml, req.line, "R-11.26", format!("{} does not contain cres.yaml", slash_path(&node_dir)));
                 failed.insert((name, node));
                 continue;
             };
@@ -686,7 +686,7 @@ impl Workspace {
             for e in entries {
                 if !requested.contains(&e.name) {
                     self.diag(&lock_path, e.line, "R-11.20", format!(
-                        "rpp.lock lists '{}', which is not needed; run the lock command", e.name));
+                        "cres.lock lists '{}', which is not needed; run the lock command", e.name));
                 }
             }
         }
@@ -718,15 +718,15 @@ impl Workspace {
                     if let Some(e) = lock.as_ref().and_then(|l| l.iter().find(|e| &e.name == name)) {
                         if e.checksum != sum {
                             self.diag(&lock_path, e.checksum_line, "R-11.20", format!(
-                                "The checksum of '{name}' {v} does not match rpp.lock: the library has changed"));
+                                "The checksum of '{name}' {v} does not match cres.lock: the library has changed"));
                         } else if e.native != native {
                             self.diag(&lock_path, e.line, "R-15.15", format!(
-                                "rpp.lock and '{name}' {v} disagree about native; run the lock command"));
+                                "cres.lock and '{name}' {v} disagree about native; run the lock command"));
                         }
                     }
                     self.resolved.push((name.clone(), v, sum, native));
                 }
-                Err(e) => self.diag(&pdir.join("rpp.yaml"), 1, "R-11.29", format!("Could not compute the checksum: {e}")),
+                Err(e) => self.diag(&pdir.join("cres.yaml"), 1, "R-11.29", format!("Could not compute the checksum: {e}")),
             }
         }
         self.resolved.sort_by(|a, b| a.0.cmp(&b.0));
@@ -810,7 +810,7 @@ impl Workspace {
                             "'{name}' brings C code{origin}; allow it with allowNative: true"));
                     }
                     None if allow => {
-                        self.diags.push(Diag { warning: true, ..Diag::error(&yaml, rpp_syntax::Span { line, col: 0 }, "R-15.14", format!(
+                        self.diags.push(Diag { warning: true, ..Diag::error(&yaml, cres_syntax::Span { line, col: 0 }, "R-15.14", format!(
                             "allowNative is set, but '{name}' brings no C code")) });
                     }
                     _ => {}
@@ -840,16 +840,16 @@ fn is_list(n: &Node) -> bool {
     matches!(n.value, Value::List(_))
 }
 
-fn collect_rpp(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_cres(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
-            if !p.join("rpp.yaml").exists() {
-                collect_rpp(&p, out);
+            if !p.join("cres.yaml").exists() {
+                collect_cres(&p, out);
             }
-        } else if p.extension().is_some_and(|e| e == "rpp") {
+        } else if p.extension().is_some_and(|e| e == "cres") {
             out.push(canonical(&p));
         }
     }

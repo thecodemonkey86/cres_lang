@@ -1,16 +1,16 @@
-# R++ Null Safety (Chapter 6)
+# Cres Null Safety (Chapter 6)
 
-[Deutsch](R%2B%2B%20Null%20Safety.de.md)
+[Deutsch](Cres%20Null%20Safety.de.md)
 
-Status: 21.11.2026, Draft 0.2. This document fills in Chapter 6 of the R++ Specification Outline. It specifies when a nullable value may be used, how the compiler checks it (type narrowing) and what the abbreviations `?.` and `??` mean. Which types are nullable is governed by Chapter 4 (section 11); how narrowing interacts with ownership and borrows, Chapter 5.
+Status: 21.11.2026, Draft 0.2. This document fills in Chapter 6 of the Cres Specification Outline. It specifies when a nullable value may be used, how the compiler checks it (type narrowing) and what the abbreviations `?.` and `??` mean. Which types are nullable is governed by Chapter 4 (section 11); how narrowing interacts with ownership and borrows, Chapter 5.
 
-All determinations of this chapter have been decided (see “R++ Design Decisions”, sections 4 and 19), including clarification V-6.1 from the first implementation (Section 9). `R-6.n`. The conformance tests are in `conformance/ch06_null_safety/`.
+All determinations of this chapter have been decided (see “Cres Design Decisions”, sections 4 and 19), including clarification V-6.1 from the first implementation (Section 9). `R-6.n`. The conformance tests are in `conformance/ch06_null_safety/`.
 
 ## 1. Objective
 
 **Theorem 6.1 (No null dereferences).** A program that meets the rules of this chapter never calls or reads a member of a value that is `null`; therefore, there are no `NullPointerException` or comparable runtime errors.
 
-A formal proof would require extending the FR++ core calculus with `null`. R-6.2 requires a non-nullable operand, and R-6.4 through R-6.14 narrow a value only where it has been checked along every path.
+A formal proof would require extending the FCres core calculus with `null`. R-6.2 requires a non-nullable operand, and R-6.4 through R-6.14 narrow a value only where it has been checked along every path.
 
 ## 2. Basic rules
 
@@ -127,23 +127,23 @@ string describe(Node? n, Shape s) {
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch06_null_safety/`; they are tested with `rppc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch06_null_safety/`; they are tested with `cresc test` (first implementation, milestone M3).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-6.2 Dereferencing | `a01_narrowing.rpp` | `n01_unchecked.rpp`, `n10_nullable_arithmetic.rpp` |
-| R-6.3 Comparison with zero | `a01_narrowing.rpp` | `n06_compare_non_nullable.rpp` |
-| R-6.4 Fields, elements | `a03_fields.rpp` | `n02_narrow_field.rpp`, `n11_narrow_element.rpp` |
-| R-6.6 – R-6.8 Conditions, if | `a01_narrowing.rpp` | `n04_if_without_exit.rpp`, `n05_wrong_side_of_or.rpp` |
-| R-6.9 Loops | `a01_narrowing.rpp` | `n12_loop_invalidates_narrowing.rpp` |
-| R-6.10 assertive | `a01_narrowing.rpp` | – |
-| R-6.11 Allocation | `a01_narrowing.rpp` | `n03_assignment_invalidates_narrowing.rpp` |
-| R-6.15 Getting | `a03_fields.rpp` | `n13_move_out_of_field.rpp` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.rpp` | `n07_safe_access_on_non_nullable.rpp`, `n08_fallback_not_nullable.rpp`, `n09_void_as_value.rpp` |
-| R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.rpp` | – |
+| R-6.2 Dereferencing | `a01_narrowing.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres` |
+| R-6.3 Comparison with zero | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
+| R-6.4 Fields, elements | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
+| R-6.6 – R-6.8 Conditions, if | `a01_narrowing.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres` |
+| R-6.9 Loops | `a01_narrowing.cres` | `n12_loop_invalidates_narrowing.cres` |
+| R-6.10 assertive | `a01_narrowing.cres` | – |
+| R-6.11 Allocation | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
+| R-6.15 Getting | `a03_fields.cres` | `n13_move_out_of_field.cres` |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres` |
+| R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres` | – |
 
 ## 9. Clarification from the first implementation
 
 | No | Proposal |
 |---|---|
-| V-6.1 | (assumed on 21.11.2026) Whether an expression "has a nullable type" (R-6.3, R-6.16, R-6.18), for a variable depends on its declared type, not on the narrowed. `Node? v = new Node();` is: `v` Constricted ()R-6.11), but `v?.run()`, `v ?? w` and `v == null` Remaining allowed. Reason: Otherwise, any narrowing would invalidate adjacent code that was previously correct; the runtime test `l02_safe_access.rpp` uses exactly this form. |
+| V-6.1 | (assumed on 21.11.2026) Whether an expression "has a nullable type" (R-6.3, R-6.16, R-6.18), for a variable depends on its declared type, not on the narrowed. `Node? v = new Node();` is: `v` Constricted ()R-6.11), but `v?.run()`, `v ?? w` and `v == null` Remaining allowed. Reason: Otherwise, any narrowing would invalidate adjacent code that was previously correct; the runtime test `l02_safe_access.cres` uses exactly this form. |

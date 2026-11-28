@@ -1,15 +1,15 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.63, R-13.43
-// Erwartet: Ausgabe "IOException rpp-gibt-es-nicht-4711\nIOException"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.env.Env;
-using rpp.env.Os;
+// Erwartet: Ausgabe "IOException cres-gibt-es-nicht-4711\nIOException"; Exit-Code 0
+using cres.process.Process;
+using cres.process.Child;
+using cres.env.Env;
+using cres.env.Os;
 
 i32 main(string[] args) {
     // unbekanntes Programm
     try {
-        Child c = Process::start("rpp-gibt-es-nicht-4711", [], null);
+        Child c = Process::start("cres-gibt-es-nicht-4711", [], null);
         print("started");
     } catch (IOException x) {
         print("IOException " + x.path);

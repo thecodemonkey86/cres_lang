@@ -1,6 +1,6 @@
-"""Erzeugt runtime/rpp_unicode_ign.h: Case_Ignorable nach Unicode (Kategorien Mn, Me, Cf, Lm, Sk
+"""Erzeugt runtime/cres_unicode_ign.h: Case_Ignorable nach Unicode (Kategorien Mn, Me, Cf, Lm, Sk
 und Word_Break MidLetter, MidNumLet, Single_Quote), für das Schluss-Sigma in toLower.
-Aufruf (aus runtime/): py gen_unicode_ignorable.py > rpp_unicode_ign.h"""
+Aufruf (aus runtime/): py gen_unicode_ignorable.py > cres_unicode_ign.h"""
 import unicodedata
 
 EXTRA = {0x27, 0x2E, 0x3A, 0xB7, 0x387, 0x55F, 0x5F4, 0x2018, 0x2019, 0x2024, 0x2027, 0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A}

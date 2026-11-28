@@ -1,4 +1,4 @@
-//! rpp.net: TCP, UDP und Namensauflösung (Standardbibliothek, Abschnitt 25).
+//! cres.net: TCP, UDP und Namensauflösung (Standardbibliothek, Abschnitt 25).
 //!
 //! Die eingebaute Klasse `Sockets` legt die Objekte `TcpStream`, `TcpReader`, `TcpWriter`,
 //! `TcpListener` und `UdpSocket` an; ihr Feld `id` ist die Nummer eines Eintrags in
@@ -91,12 +91,12 @@ impl Interp {
     }
 
     fn net_error(&mut self, msg: String, path: &str) -> R<Value> {
-        self.std_throw("rpp.net.NetException", &mut [Value::Str(Rc::from(msg.as_str())), Value::Str(Rc::from(path))])
+        self.std_throw("cres.net.NetException", &mut [Value::Str(Rc::from(msg.as_str())), Value::Str(Rc::from(path))])
     }
 
-    /// Objekt einer Klasse aus rpp.net über ihren Konstruktor mit `args.len()` Parametern
+    /// Objekt einer Klasse aus cres.net über ihren Konstruktor mit `args.len()` Parametern
     fn net_object(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
-        let full = format!("rpp.net.{class}");
+        let full = format!("cres.net.{class}");
         let Some(d) = self.p.std_def(&full) else { return Err(self.internal(format!("{full} fehlt"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, args)?;
@@ -515,7 +515,7 @@ impl Interp {
                 nets.udps.remove(&id);
                 Ok(Value::Void)
             }
-            _ => Err(self.internal(format!("rpp.net.Sockets.{name}"))),
+            _ => Err(self.internal(format!("cres.net.Sockets.{name}"))),
         }
     }
 }

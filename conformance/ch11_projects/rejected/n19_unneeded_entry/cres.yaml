@@ -1,11 +1,11 @@
 # Konformitätstest Kapitel 11 – muss abgelehnt werden.
 # Regel: R-11.20
-# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in rpp.lock
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in cres.lock
 # (acme.b wird nicht mehr gebraucht).
 name: app
 version: 0.1.0
 type: executable
-main: src/main.rpp
+main: src/main.cres
 sources:
   - src
 registry: registry

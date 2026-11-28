@@ -1,19 +1,19 @@
-// Werkzeugkette für `rppcc build`, `run` und `test` (Meilenstein M8): findet die Standardbibliothek
+// Werkzeugkette für `crescc build`, `run` und `test` (Meilenstein M8): findet die Standardbibliothek
 // und die C-Laufzeit, ruft den C-Compiler auf und legt Arbeitsverzeichnisse an.
 //
-// Wurzel (home): das Verzeichnis mit `rppc/std` und `rpp-compiler/runtime`. Gesucht wird in
-// RPP_HOME, sonst aufwärts vom Verzeichnis des laufenden rppcc.
-// C-Compiler: RPP_CC, sonst `cl` unter Windows und `cc` sonst. Heißt das Programm `cl`, gelten
+// Wurzel (home): das Verzeichnis mit `cresc/std` und `cres-compiler/runtime`. Gesucht wird in
+// CRES_HOME, sonst aufwärts vom Verzeichnis des laufenden crescc.
+// C-Compiler: CRES_CC, sonst `cl` unter Windows und `cc` sonst. Heißt das Programm `cl`, gelten
 // die Schalter von MSVC, sonst die von gcc und clang.
 package compiler.driver;
 
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.Path;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.process.Process;
-using rpp.process.ProcessResult;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
 using compiler.project.Workspace;
 using compiler.syntax.Node;
 
@@ -34,10 +34,10 @@ public:
 
     constructor(string home) {
         this.home = home;
-        stdDir = Path::join(home, "rppc/std");
-        runtimeDir = Path::join(home, "rpp-compiler/runtime");
+        stdDir = Path::join(home, "cresc/std");
+        runtimeDir = Path::join(home, "cres-compiler/runtime");
         windows = Env::os() == Os::Windows;
-        string? chosen = Env::get("RPP_CC");
+        string? chosen = Env::get("CRES_CC");
         if (chosen != null && chosen.length > 0) {
             cc = chosen;
         } else if (windows) {
@@ -50,16 +50,16 @@ public:
     }
 
     static bool isHome(string dir) {
-        return Dir::exists(Path::join(dir, "rppc/std/rpp")) && File::exists(Path::join(dir, "rpp-compiler/runtime/rpp_rt.c"));
+        return Dir::exists(Path::join(dir, "cresc/std/cres")) && File::exists(Path::join(dir, "cres-compiler/runtime/cres_rt.c"));
     }
 
     // Wurzel suchen; wirft ToolchainError, wenn es keine gibt
     static own Toolchain locate() {
-        string? env = Env::get("RPP_HOME");
+        string? env = Env::get("CRES_HOME");
         if (env != null && env.length > 0) {
             string dir = Path::absolute(env);
             if (!isHome(dir)) {
-                throw new ToolchainError("RPP_HOME=" + env + " does not contain rppc/std and rpp-compiler/runtime");
+                throw new ToolchainError("CRES_HOME=" + env + " does not contain cresc/std and cres-compiler/runtime");
             }
             return new Toolchain(dir);
         }
@@ -74,7 +74,7 @@ public:
             }
             dir = up;
         }
-        throw new ToolchainError("Cannot find rppc/std and rpp-compiler/runtime above " + Env::executablePath() + "; set RPP_HOME");
+        throw new ToolchainError("Cannot find cresc/std and cres-compiler/runtime above " + Env::executablePath() + "; set CRES_HOME");
     }
 
     // Dateiname eines Programms auf dieser Plattform
@@ -102,14 +102,14 @@ public:
 
     // Übersetzt die Laufzeit einmal in eine Objektdatei in dir und liefert deren Pfad
     string compileRuntime(string dir, bool optimize) {
-        string source = native(Path::join(runtimeDir, "rpp_rt.c"));
+        string source = native(Path::join(runtimeDir, "cres_rt.c"));
         string[] args = [];
         string obj = "";
         if (msvc) {
-            obj = Path::join(dir, "rpp_rt.obj");
+            obj = Path::join(dir, "cres_rt.obj");
             args = ["/nologo", "/c", "/std:c17", "/utf-8", optimize ? "/O2" : "/O1", "/I", native(runtimeDir), source, "/Fo" + native(obj)];
         } else {
-            obj = Path::join(dir, "rpp_rt.o");
+            obj = Path::join(dir, "cres_rt.o");
             args = gccFlags(optimize);
             args.push("-c");
             args.push(source);
@@ -190,7 +190,7 @@ public:
     // C-Bibliotheken, gegen die gebunden wird (Releasemodus, R-15.12); unter Windows wird die
     // DLL neben das Programm kopiert, sonst findet das Programm sie über rpath.
     void link(string cFile, string runtimeObj, string exe, string dir, bool optimize, string[] libs, string[] libDirs) {
-        string runtime = runtimeObj.length > 0 ? runtimeObj : Path::join(runtimeDir, "rpp_rt.c");
+        string runtime = runtimeObj.length > 0 ? runtimeObj : Path::join(runtimeDir, "cres_rt.c");
         string[] args = [];
         if (msvc) {
             args = ["/nologo", "/std:c17", "/utf-8", optimize ? "/O2" : "/O1", "/I", native(runtimeDir), native(cFile), native(runtime),
@@ -272,7 +272,7 @@ private:
         try {
             return Process::run(cc, args, "", dir);
         } catch (IOException e) {
-            string hint = msvc ? "; run from a developer command prompt (vcvars64.bat) or set RPP_CC" : "; install a C compiler or set RPP_CC";
+            string hint = msvc ? "; run from a developer command prompt (vcvars64.bat) or set CRES_CC" : "; install a C compiler or set CRES_CC";
             throw new ToolchainError("Cannot start the C compiler " + cc + hint + " (" + e.message + ")");
         }
     }

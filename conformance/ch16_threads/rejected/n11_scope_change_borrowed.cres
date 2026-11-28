@@ -3,8 +3,8 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (was ein Thread des Bereichs leiht, bleibt im Bereich unverändert).
 package conformance.ch16;
 
-using rpp.sync.Thread;
-using rpp.sync.Scope;
+using cres.sync.Thread;
+using cres.sync.Scope;
 
 class Use {
 public:

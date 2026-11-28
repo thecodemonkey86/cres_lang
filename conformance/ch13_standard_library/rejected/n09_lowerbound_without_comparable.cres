@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – abgelehnt.
 // Regel: R-7.26, R-13.26
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Comparable fehlt).
-using rpp.collections.Vectors;
+using cres.collections.Vectors;
 
 class Plain {}
 

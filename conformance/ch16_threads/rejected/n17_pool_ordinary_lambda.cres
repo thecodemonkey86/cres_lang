@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Rumpf einer Aufgabe muss ein own-Lambda sein).
 package conformance.ch16;
 
-using rpp.sync.ThreadPool;
+using cres.sync.ThreadPool;
 
 class Use {
 public:

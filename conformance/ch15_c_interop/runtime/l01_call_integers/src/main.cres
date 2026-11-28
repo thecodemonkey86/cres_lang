@@ -1,5 +1,5 @@
 // Ganzzahlen und byte in beide Richtungen, auch mit mehr Parametern als Registern
-extern("rpptest") class Ints {
+extern("crestest") class Ints {
 public:
     static i32 tl_add_i32(i32 a, i32 b);
     static i64 tl_mul_i64(i64 a, i64 b);

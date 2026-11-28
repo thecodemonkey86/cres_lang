@@ -1,4 +1,4 @@
-"""Zufallsgenerator für FR++-Programme.
+"""Zufallsgenerator für FCres-Programme.
 
 Die Klassentabelle ist fest (siehe TEMPLATE); die Rümpfe der mit GEN
 markierten Methoden, der Destruktor von N und das Hauptprogramm werden

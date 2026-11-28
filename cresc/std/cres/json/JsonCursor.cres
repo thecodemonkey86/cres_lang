@@ -1,6 +1,6 @@
-package rpp.json;
+package cres.json;
 
-using rpp.text.StringBuilder;
+using cres.text.StringBuilder;
 
 class JsonCursor {
 private:

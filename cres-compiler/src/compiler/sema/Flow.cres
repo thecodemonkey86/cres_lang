@@ -1,4 +1,4 @@
-// Zustand der Flussanalyse, gleichwertig zu rppc/crates/rpp-sema/src/flow.rs: Typverengung
+// Zustand der Flussanalyse, gleichwertig zu cresc/crates/cres-sema/src/flow.rs: Typverengung
 // (Kapitel 6), sichere Initialisierung (R-4.46), Moves (Kapitel 5) und Loans.
 // Mengen und Zuordnungen über Variablennummern sind sortierte Listen.
 package compiler.sema;

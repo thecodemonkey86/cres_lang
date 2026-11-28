@@ -1,11 +1,11 @@
 //! Textform der Deklarationstabellen und der Meldungen der Deklarationsphase
-//! (`Program::build`), zum Vergleich mit `rppcc defs` (Meilenstein M6).
+//! (`Program::build`), zum Vergleich mit `crescc defs` (Meilenstein M6).
 
-use rpp_sema::defs::{DefKind, PInfo, Program, Ret};
-use rpp_sema::project::Workspace;
+use cres_sema::defs::{DefKind, PInfo, Program, Ret};
+use cres_sema::project::Workspace;
 use crate::{display_path, input_dir};
-use rpp_sema::ty::{Mode, ParamId};
-use rpp_syntax::ast::{Access, MethodModifier};
+use cres_sema::ty::{Mode, ParamId};
+use cres_syntax::ast::{Access, MethodModifier};
 use std::fmt::Write;
 
 fn access(a: Access) -> &'static str {
@@ -144,10 +144,10 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
     out
 }
 
-/// Alle Meldungen von `analyze` (Deklarationen und Rümpfe), zum Vergleich mit `rppcc diagnose`.
+/// Alle Meldungen von `analyze` (Deklarationen und Rümpfe), zum Vergleich mit `crescc diagnose`.
 pub fn pruefe(input: &std::path::Path, std_dir: &std::path::Path) -> String {
     let base = input_dir(input);
-    let p = rpp_sema::analyze(input, std_dir, false);
+    let p = cres_sema::analyze(input, std_dir, false);
     let mut out = String::new();
     for d in &p.diags {
         let kind = if d.warning { "warning" } else { "error" };

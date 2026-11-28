@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.30, R-13.40
-using rpp.text.Text;
+using cres.text.Text;
 
 i32 main(string[] args) {
     string[] l = Text::lines("a\nb");

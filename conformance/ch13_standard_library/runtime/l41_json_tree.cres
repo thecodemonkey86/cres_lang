@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.34, R-13.35, R-13.36
 // Erwartet: Ausgabe "JSON tree OK"; Exit-Code 0
-using rpp.json.Json;
-using rpp.json.JsonKind;
+using cres.json.Json;
+using cres.json.JsonKind;
 
 class Verify {
 public:

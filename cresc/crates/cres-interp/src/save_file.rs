@@ -23,7 +23,7 @@ impl SaveFile {
             options.mode(0o600);
         }
         for attempt in 0..128 {
-            let temporary = parent.join(format!(".rpp-save-{:016x}.tmp", random.hash_one(attempt)));
+            let temporary = parent.join(format!(".cres-save-{:016x}.tmp", random.hash_one(attempt)));
             if temporary.file_name().is_some_and(|candidate| candidate.eq_ignore_ascii_case(name)) {
                 continue;
             }

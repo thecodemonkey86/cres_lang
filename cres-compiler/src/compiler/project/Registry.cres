@@ -1,14 +1,14 @@
 // Das Verzeichnis im Dateisystem (Kapitel 11, R-11.26 bis R-11.30): Versionen, Prüfsummen
-// und die Sperrdatei rpp.lock. Gleichwertig zu rppc/crates/rpp-sema/src/registry.rs.
+// und die Sperrdatei cres.lock. Gleichwertig zu cresc/crates/cres-sema/src/registry.rs.
 // Versionen sind Texte in der Normalform MAJOR.MINOR.PATCH (R-11.27).
 package compiler.project;
 
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.DirEntry;
-using rpp.io.FileType;
-using rpp.io.Path;
-using rpp.hash.Sha256;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.FileType;
+using cres.io.Path;
+using cres.hash.Sha256;
 using compiler.lexer.Lexer;
 
 // Ein Eintrag der Sperrdatei (R-11.30)
@@ -69,7 +69,7 @@ private:
         return e.kind == FileType::Directory || (e.kind == FileType::Symlink && Dir::exists(e.path));
     }
 
-    // rpp.yaml und alle .rpp-Dateien unter dir, als Pfade relativ zur Bibliothek
+    // cres.yaml und alle .cres-Dateien unter dir, als Pfade relativ zur Bibliothek
     static void collect(string dir, string rel, mut string[] out) {
         DirEntry[] entries = [];
         try {
@@ -81,14 +81,14 @@ private:
             string r = rel.length == 0 ? e.name : rel + "/" + e.name;
             if (isDir(e)) {
                 collect(e.path, r, mut out);
-            } else if (Path::extension(e.name) == "rpp" || (rel.length == 0 && e.name == "rpp.yaml")) {
+            } else if (Path::extension(e.name) == "cres" || (rel.length == 0 && e.name == "cres.yaml")) {
                 out.push(r);
             }
         }
     }
 
 public:
-    // Vollständige Version, wie sie version in einer rpp.yaml verlangt; null, wenn ungültig
+    // Vollständige Version, wie sie version in einer cres.yaml verlangt; null, wenn ungültig
     static string? parse(string text) {
         return parseParts(text, 3);
     }
@@ -172,7 +172,7 @@ public:
         return File::exists(Path::join(libDir, v + ".withdrawn"));
     }
 
-    // Prüfsumme einer Bibliothek im Ordner dir (R-11.29): rpp.yaml und alle .rpp-Dateien
+    // Prüfsumme einer Bibliothek im Ordner dir (R-11.29): cres.yaml und alle .cres-Dateien
     // darunter, je mit SHA-256 ihres Inhalts (CRLF als LF), sortiert nach dem relativen Pfad.
     static string checksum(string dir) {
         string[] files = [];
@@ -197,7 +197,7 @@ public:
         return "sha256:" + summary.finishHex();
     }
 
-    // Liest rpp.lock; wirft LockError mit Zeile und Meldung
+    // Liest cres.lock; wirft LockError mit Zeile und Meldung
     static LockEntry[] parseLock(string text) {
         YNode doc = new YNode(YKind::Map, "", 1);
         try {
@@ -207,18 +207,18 @@ public:
         }
         for (i64 i = 0; i < doc.keys.length; i++) {
             if (doc.keys[i] != "libraries") {
-                throw new LockError(doc.items[i].line, "Unknown entry '" + doc.keys[i] + "' in rpp.lock");
+                throw new LockError(doc.items[i].line, "Unknown entry '" + doc.keys[i] + "' in cres.lock");
             }
         }
         i64 li = doc.indexOf("libraries");
         if (li < 0) {
-            throw new LockError(1, "rpp.lock requires the entry libraries");
+            throw new LockError(1, "cres.lock requires the entry libraries");
         }
         if (doc.items[li].kind != YKind::List) {
             throw new LockError(doc.items[li].line, "libraries must be a list");
         }
         LockEntry[] out = [];
-        string requires = "An entry of rpp.lock requires name, version and checksum";
+        string requires = "An entry of cres.lock requires name, version and checksum";
         for (YNode item : doc.items[li].items) {
             if (item.kind != YKind::Map) {
                 throw new LockError(item.line, requires);
@@ -226,7 +226,7 @@ public:
             for (i64 k = 0; k < item.keys.length; k++) {
                 string key = item.keys[k];
                 if (key != "name" && key != "version" && key != "checksum" && key != "native") {
-                    throw new LockError(item.items[k].line, "Unknown entry '" + key + "' in rpp.lock");
+                    throw new LockError(item.items[k].line, "Unknown entry '" + key + "' in cres.lock");
                 }
             }
             if (!item.isStrAt("name") || !item.isStrAt("version") || !item.isStrAt("checksum")) {
@@ -236,18 +236,18 @@ public:
             string version = item.strOf("version");
             string? v = parse(version);
             if (v == null) {
-                throw new LockError(item.lineOf("version"), "Invalid version '" + version + "' in rpp.lock");
+                throw new LockError(item.lineOf("version"), "Invalid version '" + version + "' in cres.lock");
             }
             bool native = false;
             if (item.has("native")) {
                 if (!item.isStrAt("native") || item.strOf("native") != "true") {
-                    throw new LockError(item.lineOf("native"), "native in rpp.lock must be true");
+                    throw new LockError(item.lineOf("native"), "native in cres.lock must be true");
                 }
                 native = true;
             }
             for (LockEntry e : out) {
                 if (e.name == name) {
-                    throw new LockError(item.line, "rpp.lock lists '" + name + "' twice");
+                    throw new LockError(item.line, "cres.lock lists '" + name + "' twice");
                 }
             }
             LockEntry entry = new LockEntry(name, v, item.strOf("checksum"), item.lineOf("name"), item.lineOf("checksum"));
@@ -259,7 +259,7 @@ public:
 
     // Text der Sperrdatei; names ist sortiert, versions, sums und natives gehören dazu
     static string formatLock(string[] names, string[] versions, string[] sums, bool[] natives) {
-        string out = "# rpp.lock: exact versions and checksums of the libraries from the registry (R-11.20).\n"
+        string out = "# cres.lock: exact versions and checksums of the libraries from the registry (R-11.20).\n"
             + "# Written by the lock command; do not edit.\n";
         if (names.length == 0) {
             return out + "libraries: []\n";

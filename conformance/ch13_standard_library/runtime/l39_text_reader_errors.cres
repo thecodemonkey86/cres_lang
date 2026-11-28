@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.31
 // Erwartet: Ausgabe "fehlt.txt\nok\nFormatException"; Exit-Code 0
-using rpp.io.File;
-using rpp.io.TextReader;
+using cres.io.File;
+using cres.io.TextReader;
 
 i32 main(string[] args) {
     try {

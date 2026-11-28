@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.67, R-16.32
 // Erwartet: Ausgabe "null\n137\n137\n4\n4\n4"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.time.Duration;
-using rpp.env.Env;
-using rpp.env.Os;
+using cres.process.Process;
+using cres.process.Child;
+using cres.time.Duration;
+using cres.env.Env;
+using cres.env.Os;
 
 class Show {
 public:

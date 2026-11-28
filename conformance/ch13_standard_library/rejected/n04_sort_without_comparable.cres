@@ -2,8 +2,8 @@
 // Regel: R-13.16
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Symbol ist nicht Comparable).
 package conformance.ch13;
-using rpp.collections.Map;
-using rpp.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Entry;
 
 class Symbol {
 public:

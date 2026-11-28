@@ -1,7 +1,7 @@
 // Zusatztest für den C-Codegenerator: Sprachteile, die in den Laufzeittests der
-// Konformitätstests selten vorkommen. Erwartet wird dieselbe Ausgabe wie mit `rppc run`.
-using rpp.text.StringBuilder;
-using rpp.collections.Map;
+// Konformitätstests selten vorkommen. Erwartet wird dieselbe Ausgabe wie mit `cresc run`.
+using cres.text.StringBuilder;
+using cres.collections.Map;
 
 enum Shape {
     Circle(f64 r),

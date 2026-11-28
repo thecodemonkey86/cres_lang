@@ -1,17 +1,17 @@
-# R++ Conformance Tests (Chapter 14)
+# Cres Conformance Tests (Chapter 14)
 
-[Deutsch](R%2B%2B%20Conformance%20Tests.de.md)
+[Deutsch](Cres%20Conformance%20Tests.de.md)
 
-As of 22.11.2026, Draft 0.4. This document fills in Chapter 14 of the R++ Specification Outline, which specifies how the Conformance test suite is structured, how a test program indicates its expected result, when an implementation is compliant and how coverage of the rules is checked.
+As of 22.11.2026, Draft 0.4. This document fills in Chapter 14 of the Cres Specification Outline, which specifies how the Conformance test suite is structured, how a test program indicates its expected result, when an implementation is compliant and how coverage of the rules is checked.
 
-The decisions for this chapter appear in Sections 25 and 26 of the design decisions, including V-14.2 and V-14.3. Normative rule numbers follow the form `R-14.n`. [Design decisions](R%2B%2B%20Design%20Decisions.md)
+The decisions for this chapter appear in Sections 25 and 26 of the design decisions, including V-14.2 and V-14.3. Normative rule numbers follow the form `R-14.n`. [Design decisions](Cres%20Design%20Decisions.md)
 
 ## 0. Clarifications adopted during the rule coverage review
 
 | No | Proposal |
 |---|---|
 | V-14.1 | Runtime tests can set command line arguments (`// Argumente: …`) and default input (`// Eingabe: "…"`) (R-14.5). |
-| V-14.3 | (assumed on 22.11.2026, from Milestone M5) Each runtime test runs per mode in a fresh, empty working directory, where it is allowed to create, read and delete files and directories; relative paths refer to them. After that, the directory is deleted. Outside of it, a test does not write anything. `rpp.io` (R-13.19, R-13.20) can be checked without prepared files, and tests do not interfere with each other. |
+| V-14.3 | (assumed on 22.11.2026, from Milestone M5) Each runtime test runs per mode in a fresh, empty working directory, where it is allowed to create, read and delete files and directories; relative paths refer to them. After that, the directory is deleted. Outside of it, a test does not write anything. `cres.io` (R-13.19, R-13.20) can be checked without prepared files, and tests do not interfere with each other. |
 | V-14.2 | (assumed on 21.11.2026, from Milestone M3) An error message may specify several rules: the violated rule and the rules that justify why it is violated. `x.run()` after `x = null;` Injured R-6.2, justified by R-6.11; indicates the message `[R-6.2, R-6.11]`. A rejected test is met if one of the above rules is the expected one (R-14.7). without this clarification, the main rule would have to change depending on the cause, although the violation is the same. |
 
 ## 1. Test suite layout
@@ -24,9 +24,9 @@ The decisions for this chapter appear in Sections 25 and 26 of the design decisi
 | `rejected/` | Programs that have to be rejected with exactly one error of a particular rule in a particular line |
 | `runtime/` | Programs with `main`, which are executed and must deliver a fixed output and a fixed exit code |
 
-A test can be a single file `name.rpp` or a **project test** under `name/` with an `rpp.yaml` manifest. Use a project test when the case requires multiple files or a manifest, especially in Chapter 11. Place test headers at the top of `rpp.yaml` as YAML comments such as `# Regel: …`. Any library referred to by `path` in a subdirectory belongs to the same test.
+A test can be a single file `name.cres` or a **project test** under `name/` with an `cres.yaml` manifest. Use a project test when the case requires multiple files or a manifest, especially in Chapter 11. Place test headers at the top of `cres.yaml` as YAML comments such as `# Regel: …`. Any library referred to by `path` in a subdirectory belongs to the same test.
 
-**R-14.2 (Names).** File names begin with `a` (accepted), `n` (rejected, “negative”) or `l` (run time), followed by a two-digit number and a short description: `n05_return_in_finally.rpp`.
+**R-14.2 (Names).** File names begin with `a` (accepted), `n` (rejected, “negative”) or `l` (run time), followed by a two-digit number and a short description: `n05_return_in_finally.cres`.
 
 ## 2. Headers and markers
 
@@ -76,20 +76,20 @@ An implementation that offers only one mode is compliant with this mode; the rul
 
 | Tools | Tested |
 |---|---|
-| `rpp-grammar/tools/run_tests.py` | that all test programs are syntactically valid, including all files of a project test; that an expected syntax error is in the marked row; the markings `FEHLER` and the headers of the runtime tests; the rule coverage (R-14.6) |
-| `fr-model/run_tests.py`, `fr-model/fuzz.py` | the rules of Chapter 5 on the core language FR++, including execution and random testing |
-| `fr-model/compare.py` | that `rppc` accepts or rejects FR++ programs, translated according to Section 7 of Chapter 5, as the model (handwritten and random programs) |
-| `rppc test` (first implementation, from milestone M2) | translate or reject according to R-14.7: accepted and runtime tests without errors and with warnings exactly in the `WARNUNG` lines; rejected only with errors in the marked line, including one of the expected rule (V-14.2). The interpreter performs runtime tests in both modes and compares output, exit code and error output (from M4). |
-| `rppcc test` (R++ compiler in R++, from milestone M8) | same as `rppc test` with the same judgment per test; runtime tests are translated into native programs in both modes (C code generator and C compiler) and executed in a fresh, empty working directory. Thus, the implementation is also tested for the release mode according to R-14.7. |
+| `cres-grammar/tools/run_tests.py` | that all test programs are syntactically valid, including all files of a project test; that an expected syntax error is in the marked row; the markings `FEHLER` and the headers of the runtime tests; the rule coverage (R-14.6) |
+| `fr-model/run_tests.py`, `fr-model/fuzz.py` | the rules of Chapter 5 on the core language FCres, including execution and random testing |
+| `fr-model/compare.py` | that `cresc` accepts or rejects FCres programs, translated according to Section 7 of Chapter 5, as the model (handwritten and random programs) |
+| `cresc test` (first implementation, from milestone M2) | translate or reject according to R-14.7: accepted and runtime tests without errors and with warnings exactly in the `WARNUNG` lines; rejected only with errors in the marked line, including one of the expected rule (V-14.2). The interpreter performs runtime tests in both modes and compares output, exit code and error output (from M4). |
+| `crescc test` (Cres compiler in Cres, from milestone M8) | same as `cresc test` with the same judgment per test; runtime tests are translated into native programs in both modes (C code generator and C compiler) and executed in a fresh, empty working directory. Thus, the implementation is also tested for the release mode according to R-14.7. |
 
-Status 26.11.2026 (M9): `rppc test` and `rppcc test` pass all 332 tests; new are 13 tests for the registry in the file system (chapter 11, section 5a) and `l50_sha256` (R-13.46). Before that, status 26.11.2026 (M8): `rppc test` and `rppcc test` pass all 318 tests, `rppcc test` under Windows (MSVC) and Linux (gcc) with native programs in both modes; new are the runtime tests for processes, the program path and `Dir::removeAll` (R-13.43 to R-13.45). Checks the semantics of all chapters `rppc test`; as of 23.11.2026: all 293 tests pass (translate or reject, runtime tests performed in both modes), including new tests for `rpp.random` (R-13.23 to R-13.25), the vector algorithms (R-13.26, R-13.27), `rpp.math` (R-13.28, R-13.29), the text aids (R-13.30), the file operations (R-13.31) and `Deque` and `getOrPut` (R-13.32, R-13.33).
+Status 26.11.2026 (M9): `cresc test` and `crescc test` pass all 332 tests; new are 13 tests for the registry in the file system (chapter 11, section 5a) and `l50_sha256` (R-13.46). Before that, status 26.11.2026 (M8): `cresc test` and `crescc test` pass all 318 tests, `crescc test` under Windows (MSVC) and Linux (gcc) with native programs in both modes; new are the runtime tests for processes, the program path and `Dir::removeAll` (R-13.43 to R-13.45). Checks the semantics of all chapters `cresc test`; as of 23.11.2026: all 293 tests pass (translate or reject, runtime tests performed in both modes), including new tests for `cres.random` (R-13.23 to R-13.25), the vector algorithms (R-13.26, R-13.27), `cres.math` (R-13.28, R-13.29), the text aids (R-13.30), the file operations (R-13.31) and `Deque` and `getOrPut` (R-13.32, R-13.33).
 
 **As of 21.11.2026:**
 
 | Chapter | Accepted | Rejected | Runtime | Rules covered |
 |---|---|---|---|---|
 | 4 Types | 8 | 27 | 2 | 47 of 47 |
-| 5 Ownership (R++ and FR++) | 7 + 11 | 26 + 25 | 3 | 25 of 25 |
+| 5 Ownership (Cres and FCres) | 7 + 11 | 26 + 25 | 3 | 25 of 25 |
 | 6 Null safety | 5 | 17 | 2 | 23 of 23 |
 | 7 Classes and Generics | 6 | 30 | 4 | 28 of 28 |
 | 8 statements | 5 | 22 | 4 | 26 out of 28 (+ 2 without test) |

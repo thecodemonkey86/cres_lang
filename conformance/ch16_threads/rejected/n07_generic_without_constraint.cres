@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Typ-Parameter ohne Transferable ist nicht übertragbar).
 package conformance.ch16;
 
-using rpp.sync.Task;
+using cres.sync.Task;
 
 class Pool<T> {
 public:

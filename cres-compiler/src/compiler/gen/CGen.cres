@@ -1,6 +1,6 @@
 // C-Codegenerator (Meilenstein M6). Erzeugt aus dem geprüften Programm und den Angaben
-// der Prüfung (RtInfo) eine C-Datei für die Laufzeit in runtime/rpp_rt.c. Jede Stelle folgt
-// dem Debug-Interpreter von rppc (rppc/crates/rpp-interp/src/lib.rs, Referenz nach R-12.3):
+// der Prüfung (RtInfo) eine C-Datei für die Laufzeit in runtime/cres_rt.c. Jede Stelle folgt
+// dem Debug-Interpreter von cresc (cresc/crates/cres-interp/src/lib.rs, Referenz nach R-12.3):
 // eval, eval_store, transfer, temp, convert, args und die Anweisungen werden zu C-Code,
 // der dieselben Laufzeitfunktionen in derselben Reihenfolge aufruft.
 //
@@ -11,8 +11,8 @@
 // Anweisung (L…); von dort geht es nach außen weiter.
 package compiler.gen;
 
-using rpp.text.StringBuilder;
-using rpp.collections.Set;
+using cres.text.StringBuilder;
+using cres.collections.Set;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Program;
@@ -157,7 +157,7 @@ public:
             for (string sym : cSymbols) {
                 refs.push("(void (*)(void))&" + sym);
             }
-            funcs.append("void (*const rpp_native_symbols[])(void) = { " + string::join(", ", refs) + " };\n\n");
+            funcs.append("void (*const cres_native_symbols[])(void) = { " + string::join(", ", refs) + " };\n\n");
         }
         for (i64 fi = 0; fi < ws.files.length; fi++) {
             if (c.p.projStd[ws.files[fi].project]) {
@@ -178,7 +178,7 @@ public:
         }
         genTables();
         StringBuilder out = new StringBuilder();
-        out.append("/* erzeugt von rpp-compiler (rppcc c) */\n#include \"rpp_rt.h\"\n#include <string.h>\n\n");
+        out.append("/* erzeugt von cres-compiler (crescc c) */\n#include \"cres_rt.h\"\n#include <string.h>\n\n");
         out.append(protos.toString());
         out.append("\n");
         out.append(data.toString());
@@ -203,10 +203,10 @@ private:
                 continue;
             }
             string full = c.p.defs[d].fullName();
-            bool nativeClass = full == "rpp.io.Console" || full == "rpp.io.File" || full == "rpp.io.Dir" || full == "rpp.io.Path" || full == "rpp.text.StringBuilder" || full == "rpp.collections.Map" || full == "rpp.collections.Set" || full == "rpp.fmt.Fmt" || full == "rpp.env.Env" || full == "rpp.io.SaveFile" || full == "rpp.io.TextReader" || full == "rpp.text.StringView" || full == "rpp.math.Math" || full == "rpp.env.ElapsedTimer" || full == "rpp.time.Clock" || full == "rpp.process.Process"
-                || full == "rpp.sync.Thread" || full == "rpp.sync.Task" || full == "rpp.sync.Scope" || full == "rpp.sync.ThreadPool" || full == "rpp.sync.Channel" || full == "rpp.sync.Sender" || full == "rpp.sync.Receiver"
-                || full == "rpp.sync.Select" || full == "rpp.process.Child" || full == "rpp.process.ProcessWriter" || full == "rpp.process.ProcessReader"
-                || full == "rpp.net.Sockets";
+            bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
+                || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
+                || full == "cres.sync.Select" || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
+                || full == "cres.net.Sockets";
             if (dk != DefKind::Enum) {
                 i64 fileIdx = c.p.defs[d].file;
                 i64 declIdx = c.p.defs[d].decl;
@@ -234,7 +234,7 @@ private:
 
     // Eine Datei der Standardbibliothek wird übersetzt, wenn der Name einer ihrer
     // Definitionen als Bezeichner in einer schon übersetzten Datei vorkommt; Dateien der
-    // Programme und rpp.core immer. Das ist konservativ (gleiche Namen ziehen mehr herein)
+    // Programme und cres.core immer. Das ist konservativ (gleiche Namen ziehen mehr herein)
     // und hält den C-Code kleiner Programme klein (M13).
     void markLive(Workspace ws) mut {
         i64 nf = ws.files.length;
@@ -253,7 +253,7 @@ private:
                 continue;
             }
             string full = c.p.defs[d].fullName();
-            if (full.startsWith("rpp.core.")) {
+            if (full.startsWith("cres.core.")) {
                 fileLive[fi] = true;
             }
             names[fi].push(c.p.defs[d].name);
@@ -546,7 +546,7 @@ private:
     // ================================================================ Textausgabe
 
     // Nummer einer eingebauten Methode als C-Konstante (BM_…), "" wenn die Laufzeit sie nicht kennt;
-    // dieselbe Liste steht in rpp_rt.h (BM_LIST, M7)
+    // dieselbe Liste steht in cres_rt.h (BM_LIST, M7)
     static string builtinMethodId(string name) {
         string[] known = ["abs", "byteAt", "bytes", "clear", "contains", "endsWith", "first", "indexOf",
             "insert", "isDigit", "isLetter", "isLower", "isUpper", "isWhitespace", "last", "max",
@@ -601,7 +601,7 @@ private:
         return b.toString();
     }
 
-    // R++-Escapes auflösen (wie unescape im Interpreter)
+    // Cres-Escapes auflösen (wie unescape im Interpreter)
     static string unescape(string s) {
         StringBuilder out = new StringBuilder();
         char[] cs = [];
@@ -1111,14 +1111,14 @@ private:
         if (isNative(d, m.member)) {
             string full = c.p.defs[d].fullName() + "." + m.name;
             // Thread::spawn und spawnWith gibt es mit und ohne Ergebnis (V-16.1)
-            if (full == "rpp.sync.Thread.spawn" || full == "rpp.sync.Thread.spawnWith") {
+            if (full == "cres.sync.Thread.spawn" || full == "cres.sync.Thread.spawnWith") {
                 shared Ty rt0 = Tys::core(m.ret.ty);
                 if (rt0.kind == TK::Named && c.p.defs[rt0.id].name == "Task") {
                     full = full + "Task";
                 }
             }
             // Thread::scope gibt es mit und ohne Grenze (R-16.28)
-            if (full == "rpp.sync.Thread.scope" && m.params.length == 2) {
+            if (full == "cres.sync.Thread.scope" && m.params.length == 2) {
                 full = full + "Limit";
             }
             string mt = "0";
@@ -1368,7 +1368,7 @@ private:
             }
         }
         StringBuilder b = new StringBuilder();
-        b.append("#if defined(_WIN32)\n#define RPP_LIB(n) n \".dll\"\n#elif defined(__APPLE__)\n#define RPP_LIB(n) \"lib\" n \".dylib\"\n#else\n#define RPP_LIB(n) \"lib\" n \".so\"\n#endif\n");
+        b.append("#if defined(_WIN32)\n#define CRES_LIB(n) n \".dll\"\n#elif defined(__APPLE__)\n#define CRES_LIB(n) \"lib\" n \".dylib\"\n#else\n#define CRES_LIB(n) \"lib\" n \".so\"\n#endif\n");
         b.append("static int N_LOAD(void) {\n");
         string[] libs = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
@@ -1404,7 +1404,7 @@ private:
                 quoted.push("NULL");
                 string ls = li.toString();
                 b.append("    static const char* const ND_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
-                b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(lib) + ", RPP_LIB(" + cstr(lib) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
+                b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(lib) + ", CRES_LIB(" + cstr(lib) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
             }
             string lv = "NL_" + li.toString();
             string? free = c.p.defs[d].handleFree;
@@ -1813,7 +1813,7 @@ private:
             }
             string full = c.p.defs[d].fullName();
             string nat = "0";
-            if (full == "rpp.text.StringBuilder") {
+            if (full == "cres.text.StringBuilder") {
                 nat = "1";
             }
             t.append("const RClass CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].names.length.toString() + ", " + layouts[d].first.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", NULL, " + defaultCtor(d) + ", " + tmapFn(d) + " };\n");
@@ -1838,16 +1838,16 @@ private:
         }
         t.append("    NULL };\n");
         t.append("const int32_t rt_def_count = " + n.toString() + ";\n");
-        i64 entry = c.p.lookupFull("rpp.collections.Entry");
-        i64 file = c.p.lookupFull("rpp.io.File");
-        i64 os = c.p.lookupFull("rpp.env.Os");
+        i64 entry = c.p.lookupFull("cres.collections.Entry");
+        i64 file = c.p.lookupFull("cres.io.File");
+        i64 os = c.p.lookupFull("cres.env.Os");
         t.append("const RClass* rt_cls_entry = " + clsRef(entry) + ";\n");
         t.append("const RClass* rt_cls_file = " + clsRef(file) + ";\n");
         t.append("int32_t rt_os_def = " + os.toString() + ";\n");
-        i64 dirEntry = c.p.lookupFull("rpp.io.DirEntry");
-        i64 saveFile = c.p.lookupFull("rpp.io.SaveFile");
-        i64 textReader = c.p.lookupFull("rpp.io.TextReader");
-        i64 fileType = c.p.lookupFull("rpp.io.FileType");
+        i64 dirEntry = c.p.lookupFull("cres.io.DirEntry");
+        i64 saveFile = c.p.lookupFull("cres.io.SaveFile");
+        i64 textReader = c.p.lookupFull("cres.io.TextReader");
+        i64 fileType = c.p.lookupFull("cres.io.FileType");
         t.append("const RClass* rt_cls_dir_entry = " + clsRef(dirEntry) + ";\n");
         t.append("const RClass* rt_cls_save_file = " + clsRef(saveFile) + ";\n");
         t.append("const RClass* rt_cls_text_reader = " + clsRef(textReader) + ";\n");
@@ -2731,7 +2731,7 @@ private:
     // Variablen, Felder, Index, length und Operatoren; keine Aufrufe) werden direkt in C als
     // int64_t ausgewertet. Außer Programmfehlern haben sie keine Nebenwirkungen; Schritte, die
     // scheitern können, stehen als eigene Anweisungen in der Reihenfolge des Interpreters.
-    // Die schnellen Fälle stehen in rpp_rt.h (rn_…), alle anderen gehen über die bisherigen
+    // Die schnellen Fälle stehen in cres_rt.h (rn_…), alle anderen gehen über die bisherigen
     // Laufzeitfunktionen und verhalten sich damit wie dort.
 
     // "i" Ganzzahl mit Vorzeichen, "c" char, "b" bool; "" nicht nativ

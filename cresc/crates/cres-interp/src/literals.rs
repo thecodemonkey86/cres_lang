@@ -1,13 +1,13 @@
 use super::{make_int, prim_of, unescape, Value};
-use rpp_sema::defs::Program;
-use rpp_sema::rt::Key;
-use rpp_sema::ty;
-use rpp_syntax::ast::{Literal, LiteralContext, Primitive};
+use cres_sema::defs::Program;
+use cres_sema::rt::Key;
+use cres_sema::ty;
+use cres_syntax::ast::{Literal, LiteralContext, Primitive};
 use std::rc::Rc;
 
 pub(super) enum PreparedLiteral {
     Value(Value),
-    // Case-Labels werden ohne Einengung auf einen R++-Ganzzahltyp verglichen.
+    // Case-Labels werden ohne Einengung auf einen Cres-Ganzzahltyp verglichen.
     PatternInt(i128),
 }
 

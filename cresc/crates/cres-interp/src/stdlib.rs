@@ -1,6 +1,6 @@
 //! Eingebaute Teile der Standardbibliothek (Meilenstein M5, Kapitel 13).
 //!
-//! Die Klassen stehen als R++-Quelltext in `std/rpp/…`; Methoden, deren Rumpf dort
+//! Die Klassen stehen als Cres-Quelltext in `std/cres/…`; Methoden, deren Rumpf dort
 //! `fail("eingebaut")` ist, führt der Interpreter hier aus. Ihr Zustand liegt in den
 //! Feldern des Objekts (`Obj::slots`) hinter den deklarierten Feldern:
 //! - `Map`: je Eintrag ein `Entry`-Objekt (besitzt Schlüssel und Wert), in Einfügereihenfolge;
@@ -14,34 +14,34 @@ use std::io::{BufRead, BufReader};
 
 /// Klassen und Methoden, die eingebaut sind.
 const NATIVE_CLASSES: &[(&str, &str)] = &[
-    ("rpp.io", "Console"),
-    ("rpp.sync", "Thread"),
-    ("rpp.sync", "Task"),
-    ("rpp.sync", "Scope"),
-    ("rpp.sync", "ThreadPool"),
-    ("rpp.sync", "Channel"),
-    ("rpp.sync", "Sender"),
-    ("rpp.sync", "Receiver"),
-    ("rpp.sync", "Select"),
-    ("rpp.io", "File"),
-    ("rpp.io", "TextReader"),
-    ("rpp.io", "SaveFile"),
-    ("rpp.io", "Dir"),
-    ("rpp.io", "Path"),
-    ("rpp.text", "StringBuilder"),
-    ("rpp.text", "StringView"),
-    ("rpp.collections", "Map"),
-    ("rpp.collections", "Set"),
-    ("rpp.fmt", "Fmt"),
-    ("rpp.math", "Math"),
-    ("rpp.env", "Env"),
-    ("rpp.env", "ElapsedTimer"),
-    ("rpp.time", "Clock"),
-    ("rpp.process", "Process"),
-    ("rpp.process", "Child"),
-    ("rpp.process", "ProcessWriter"),
-    ("rpp.process", "ProcessReader"),
-    ("rpp.net", "Sockets"),
+    ("cres.io", "Console"),
+    ("cres.sync", "Thread"),
+    ("cres.sync", "Task"),
+    ("cres.sync", "Scope"),
+    ("cres.sync", "ThreadPool"),
+    ("cres.sync", "Channel"),
+    ("cres.sync", "Sender"),
+    ("cres.sync", "Receiver"),
+    ("cres.sync", "Select"),
+    ("cres.io", "File"),
+    ("cres.io", "TextReader"),
+    ("cres.io", "SaveFile"),
+    ("cres.io", "Dir"),
+    ("cres.io", "Path"),
+    ("cres.text", "StringBuilder"),
+    ("cres.text", "StringView"),
+    ("cres.collections", "Map"),
+    ("cres.collections", "Set"),
+    ("cres.fmt", "Fmt"),
+    ("cres.math", "Math"),
+    ("cres.env", "Env"),
+    ("cres.env", "ElapsedTimer"),
+    ("cres.time", "Clock"),
+    ("cres.process", "Process"),
+    ("cres.process", "Child"),
+    ("cres.process", "ProcessWriter"),
+    ("cres.process", "ProcessReader"),
+    ("cres.net", "Sockets"),
 ];
 
 fn str_value(s: impl AsRef<str>) -> Value {
@@ -141,7 +141,7 @@ impl Interp {
     }
 
     pub(crate) fn io_error(&mut self, msg: String, path: &str) -> R<Value> {
-        self.std_throw("rpp.core.IOException", &mut [str_value(msg), str_value(path)])
+        self.std_throw("cres.core.IOException", &mut [str_value(msg), str_value(path)])
     }
 
     /// Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte).
@@ -161,7 +161,7 @@ impl Interp {
         };
         // Ein Programmpfad mit Trenner gilt relativ zum Arbeitsverzeichnis des Aufrufers.
         let exe = if program.contains('/') || program.contains('\\') {
-            rpp_sema::project::normalize(std::path::Path::new(&program))
+            cres_sema::project::normalize(std::path::Path::new(&program))
         } else {
             std::path::PathBuf::from(&program)
         };
@@ -235,7 +235,7 @@ impl Interp {
             Ok(output) => output,
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
         };
-        let Some(d) = self.p.std_def("rpp.process.ProcessResult") else { return Err(self.internal("ProcessResult fehlt")) };
+        let Some(d) = self.p.std_def("cres.process.ProcessResult") else { return Err(self.internal("ProcessResult fehlt")) };
         let fields = vec![
             Value::I32(Self::exit_code(output.status)),
             str_value(String::from_utf8_lossy(&output.stdout)),
@@ -309,32 +309,32 @@ impl Interp {
         let text = |args: &[Value], i: usize| args.get(i).map(to_text).unwrap_or_default();
         let o = this.as_ref().and_then(|t| t.obj().cloned());
         let int = |args: &[Value], i: usize| args.get(i).and_then(Value::as_i128).unwrap_or(0);
-        if let Some(method) = name.strip_prefix("rpp.text.StringView.") {
+        if let Some(method) = name.strip_prefix("cres.text.StringView.") {
             return self.string_view(method, m.owner, &o.unwrap(), args);
         }
-        if let Some(method) = name.strip_prefix("rpp.process.").filter(|m| !m.starts_with("Process.") || *m == "Process.start") {
+        if let Some(method) = name.strip_prefix("cres.process.").filter(|m| !m.starts_with("Process.") || *m == "Process.start") {
             return self.native_child(method, o, args);
         }
-        if let Some(method) = name.strip_prefix("rpp.sync.") {
+        if let Some(method) = name.strip_prefix("cres.sync.") {
             return self.native_sync(method, m, o, args);
         }
-        if let Some(method) = name.strip_prefix("rpp.net.Sockets.") {
+        if let Some(method) = name.strip_prefix("cres.net.Sockets.") {
             return self.native_net(method, args);
         }
         match name {
-            // ---------------------------------------------------------------- rpp.io
-            "rpp.io.Console.write" => {
+            // ---------------------------------------------------------------- cres.io
+            "cres.io.Console.write" => {
                 self.w.st().console.write_stdout(&text(args, 0));
                 Ok(Value::Void)
             }
-            "rpp.io.Console.error" => {
+            "cres.io.Console.error" => {
                 self.w.st().console.write_stderr(&format!("{}\n", text(args, 0)));
                 Ok(Value::Void)
             }
-            "rpp.io.Console.readLine" => {
+            "cres.io.Console.readLine" => {
                 Ok(self.read_line_threads()?.map_or(Value::Null, str_value))
             }
-            "rpp.io.File.open" => {
+            "cres.io.File.open" => {
                 let path = text(args, 0);
                 if !std::path::Path::new(&path).is_file() {
                     return self.io_error(format!("File not found: {path}"), &path);
@@ -343,7 +343,7 @@ impl Interp {
                 let f = self.raw_object(d, vec![str_value(&path)]);
                 Ok(Value::Obj(f, Form::Own))
             }
-            "rpp.io.File.openTextReader" => {
+            "cres.io.File.openTextReader" => {
                 let path = text(args, 0);
                 let file = match std::fs::File::open(&path) {
                     Ok(file) => file,
@@ -354,16 +354,16 @@ impl Interp {
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                     _ => {}
                 }
-                let Some(class) = self.p.std_def("rpp.io.TextReader") else { return Err(self.internal("TextReader fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.TextReader") else { return Err(self.internal("TextReader fehlt")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().text_readers.insert(Rc::as_ptr(&object), BufReader::new(file));
                 Ok(Value::Obj(object, Form::Own))
             }
-            "rpp.io.TextReader.close" => {
+            "cres.io.TextReader.close" => {
                 self.w.st().text_readers.remove(&Rc::as_ptr(&o.unwrap()));
                 Ok(Value::Void)
             }
-            "rpp.io.TextReader.readLine" => {
+            "cres.io.TextReader.readLine" => {
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
                     return Err(self.internal("TextReader ohne Datei"));
@@ -383,10 +383,10 @@ impl Interp {
                 }
                 match String::from_utf8(line) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => self.std_throw("rpp.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
+                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
                 }
             }
-            "rpp.io.File.readAllText" | "rpp.io.File.readAllBytes" => {
+            "cres.io.File.readAllText" | "cres.io.File.readAllBytes" => {
                 let path = o.as_ref().map(Self::sb_text).unwrap_or_default();
                 let bytes = match std::fs::read(&path) {
                     Ok(b) => b,
@@ -398,10 +398,10 @@ impl Interp {
                 }
                 match String::from_utf8(bytes) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => self.std_throw("rpp.core.FormatException", &mut [str_value(format!("{path}: kein gültiges UTF-8"))]),
+                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{path}: kein gültiges UTF-8"))]),
                 }
             }
-            "rpp.io.File.writeText" | "rpp.io.File.writeBytes" => {
+            "cres.io.File.writeText" | "cres.io.File.writeBytes" => {
                 let path = text(args, 0);
                 let data = file_data(&args[1]);
                 match std::fs::write(&path, data) {
@@ -409,8 +409,8 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            // ---------------------------------------------------------------- rpp.io Datei-Operationen (R-13.31)
-            "rpp.io.File.appendText" => {
+            // ---------------------------------------------------------------- cres.io Datei-Operationen (R-13.31)
+            "cres.io.File.appendText" => {
                 let path = text(args, 0);
                 let data = text(args, 1);
                 let r = std::fs::OpenOptions::new().append(true).create(true).open(&path)
@@ -420,7 +420,7 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.File.copyFile" => {
+            "cres.io.File.copyFile" => {
                 let from = text(args, 0);
                 let to = text(args, 1);
                 match std::fs::copy(&from, &to) {
@@ -428,7 +428,7 @@ impl Interp {
                     Err(e) => self.io_error(format!("{from}: {e}"), &from),
                 }
             }
-            "rpp.io.File.moveFile" => {
+            "cres.io.File.moveFile" => {
                 let from = text(args, 0);
                 let to = text(args, 1);
                 match std::fs::rename(&from, &to) {
@@ -443,7 +443,7 @@ impl Interp {
                     Err(e) => self.io_error(format!("{from}: {e}"), &from),
                 }
             }
-            "rpp.io.File.delete" => {
+            "cres.io.File.delete" => {
                 let path = text(args, 0);
                 match std::fs::remove_file(&path) {
                     Ok(()) => Ok(Value::Void),
@@ -451,21 +451,21 @@ impl Interp {
                 }
             }
             // R-13.52
-            "rpp.io.File.modifiedNanos" => {
+            "cres.io.File.modifiedNanos" => {
                 let path = text(args, 0);
                 match std::fs::metadata(&path).and_then(|md| md.modified()) {
                     Ok(t) => Ok(Value::I64(clock::epoch_nanos(t))),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.File.size" => {
+            "cres.io.File.size" => {
                 let path = text(args, 0);
                 match std::fs::metadata(&path) {
                     Ok(md) => Ok(Value::I64(md.len() as i64)),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.SaveFile.open" => {
+            "cres.io.SaveFile.open" => {
                 let path = text(args, 0);
                 match save_file::SaveFile::open(std::path::Path::new(&path)) {
                     Ok(save) => {
@@ -476,7 +476,7 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.SaveFile.writeText" | "rpp.io.SaveFile.writeBytes" | "rpp.io.SaveFile.commit" | "rpp.io.SaveFile.cancel" => {
+            "cres.io.SaveFile.writeText" | "cres.io.SaveFile.writeBytes" | "cres.io.SaveFile.commit" | "cres.io.SaveFile.cancel" => {
                 let object = o.unwrap();
                 let key = Rc::as_ptr(&object);
                 if name.ends_with(".cancel") {
@@ -498,7 +498,7 @@ impl Interp {
                     None => self.io_error(format!("{path}: Schreibvorgang ist beendet"), &path),
                 }
             }
-            "rpp.io.Dir.list" => {
+            "cres.io.Dir.list" => {
                 let path = text(args, 0);
                 let rd = match std::fs::read_dir(&path) {
                     Ok(rd) => rd,
@@ -510,17 +510,17 @@ impl Interp {
                 let v = names.into_iter().map(str_value).collect();
                 Ok(Value::Obj(self.new_vec(v), Form::Own))
             }
-            "rpp.io.Dir.entries" => {
+            "cres.io.Dir.entries" => {
                 let dir = text(args, 0);
-                let Some(entry_class) = self.p.std_def("rpp.io.DirEntry") else { return Err(self.internal("DirEntry fehlt")) };
-                let Some(kind_enum) = self.p.std_def("rpp.io.FileType") else { return Err(self.internal("FileType fehlt")) };
+                let Some(entry_class) = self.p.std_def("cres.io.DirEntry") else { return Err(self.internal("DirEntry fehlt")) };
+                let Some(kind_enum) = self.p.std_def("cres.io.FileType") else { return Err(self.internal("FileType fehlt")) };
                 let read = std::fs::read_dir(&dir).and_then(|rd| rd.map(|entry| {
                     let entry = entry?;
                     let kind = entry.file_type()?;
                     let variant = if kind.is_dir() { "Directory" } else if kind.is_file() { "File" }
                         else if kind.is_symlink() { "Symlink" } else { "Other" };
                     Ok((entry.file_name().to_string_lossy().into_owned(),
-                        rpp_sema::project::slash_path(&entry.path()), variant))
+                        cres_sema::project::slash_path(&entry.path()), variant))
                 }).collect::<std::io::Result<Vec<_>>>());
                 let mut entries = match read {
                     Ok(entries) => entries,
@@ -538,21 +538,21 @@ impl Interp {
                 Ok(Value::Obj(self.new_vec(values), Form::Own))
             }
             // V-13.8
-            "rpp.io.File.exists" => Ok(Value::Bool(std::path::Path::new(&text(args, 0)).is_file())),
-            "rpp.io.Path.absolute" => {
-                let p = rpp_sema::project::normalize(std::path::Path::new(&text(args, 0)));
-                Ok(str_value(rpp_sema::project::slash_path(&p)))
+            "cres.io.File.exists" => Ok(Value::Bool(std::path::Path::new(&text(args, 0)).is_file())),
+            "cres.io.Path.absolute" => {
+                let p = cres_sema::project::normalize(std::path::Path::new(&text(args, 0)));
+                Ok(str_value(cres_sema::project::slash_path(&p)))
             }
-            "rpp.io.Path.normalizedText" => {
-                let p = rpp_sema::project::lexical_path(&text(args, 0));
-                Ok(str_value(if p.as_os_str().is_empty() { ".".into() } else { rpp_sema::project::slash_path(&p) }))
+            "cres.io.Path.normalizedText" => {
+                let p = cres_sema::project::lexical_path(&text(args, 0));
+                Ok(str_value(if p.as_os_str().is_empty() { ".".into() } else { cres_sema::project::slash_path(&p) }))
             }
-            "rpp.io.Path.relativeText" => {
-                Ok(rpp_sema::project::relative_to(&text(args, 0), &text(args, 1)).map(str_value).unwrap_or(Value::Null))
+            "cres.io.Path.relativeText" => {
+                Ok(cres_sema::project::relative_to(&text(args, 0), &text(args, 1)).map(str_value).unwrap_or(Value::Null))
             }
-            "rpp.io.Dir.exists" => Ok(Value::Bool(std::path::Path::new(&text(args, 0)).is_dir())),
+            "cres.io.Dir.exists" => Ok(Value::Bool(std::path::Path::new(&text(args, 0)).is_dir())),
             // R-13.45
-            "rpp.io.Dir.removeAll" => {
+            "cres.io.Dir.removeAll" => {
                 let path = text(args, 0);
                 let p = std::path::Path::new(&path);
                 let is_dir = std::fs::symlink_metadata(p).map(|m| m.is_dir()).unwrap_or(false);
@@ -564,14 +564,14 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.Dir.create" => {
+            "cres.io.Dir.create" => {
                 let path = text(args, 0);
                 match std::fs::create_dir_all(&path) {
                     Ok(()) => Ok(Value::Void),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
-            "rpp.io.Path.join" => {
+            "cres.io.Path.join" => {
                 let (a, b) = (slash(&text(args, 0)), slash(&text(args, 1)));
                 Ok(str_value(if a.is_empty() {
                     b
@@ -581,11 +581,11 @@ impl Interp {
                     format!("{a}/{b}")
                 }))
             }
-            "rpp.io.Path.fileName" => {
+            "cres.io.Path.fileName" => {
                 let p = slash(&text(args, 0));
                 Ok(str_value(p.rsplit('/').next().unwrap_or("")))
             }
-            "rpp.io.Path.extension" => {
+            "cres.io.Path.extension" => {
                 let p = slash(&text(args, 0));
                 let file = p.rsplit('/').next().unwrap_or("");
                 Ok(str_value(match file.rfind('.') {
@@ -593,29 +593,29 @@ impl Interp {
                     _ => "",
                 }))
             }
-            "rpp.io.Path.parent" => {
+            "cres.io.Path.parent" => {
                 let p = slash(&text(args, 0));
                 Ok(str_value(match p.rfind('/') {
                     Some(i) => &p[..i],
                     None => "",
                 }))
             }
-            // ---------------------------------------------------------------- rpp.env
-            "rpp.env.Env.get" => Ok(std::env::var(text(args, 0)).map(str_value).unwrap_or(Value::Null)),
+            // ---------------------------------------------------------------- cres.env
+            "cres.env.Env.get" => Ok(std::env::var(text(args, 0)).map(str_value).unwrap_or(Value::Null)),
             // R-13.44
-            "rpp.env.Env.executablePath" => {
-                let exe = std::env::current_exe().map(|p| rpp_sema::project::normalize(&p)).unwrap_or_default();
-                Ok(str_value(rpp_sema::project::slash_path(&exe)))
+            "cres.env.Env.executablePath" => {
+                let exe = std::env::current_exe().map(|p| cres_sema::project::normalize(&p)).unwrap_or_default();
+                Ok(str_value(cres_sema::project::slash_path(&exe)))
             }
-            // ---------------------------------------------------------------- rpp.process (R-13.43)
-            "rpp.process.Process.run" => self.process_run(args),
-            "rpp.process.Process.call" => self.process_call(args),
-            "rpp.env.ElapsedTimer.monotonicNanos" | "rpp.time.Clock.monotonicNanos" => Ok(Value::I64(clock::monotonic_nanos())),
-            // ---------------------------------------------------------------- rpp.time (R-13.48 bis R-13.50)
-            "rpp.time.Clock.systemNanos" => Ok(Value::I64(clock::system_nanos())),
-            "rpp.time.Clock.localOffsetSeconds" => Ok(Value::I64(clock::local_offset(int(args, 0) as i64))),
-            "rpp.env.Env.os" => {
-                let Some(d) = self.p.std_def("rpp.env.Os") else { return Err(self.internal("Os fehlt")) };
+            // ---------------------------------------------------------------- cres.process (R-13.43)
+            "cres.process.Process.run" => self.process_run(args),
+            "cres.process.Process.call" => self.process_call(args),
+            "cres.env.ElapsedTimer.monotonicNanos" | "cres.time.Clock.monotonicNanos" => Ok(Value::I64(clock::monotonic_nanos())),
+            // ---------------------------------------------------------------- cres.time (R-13.48 bis R-13.50)
+            "cres.time.Clock.systemNanos" => Ok(Value::I64(clock::system_nanos())),
+            "cres.time.Clock.localOffsetSeconds" => Ok(Value::I64(clock::local_offset(int(args, 0) as i64))),
+            "cres.env.Env.os" => {
+                let Some(d) = self.p.std_def("cres.env.Os") else { return Err(self.internal("Os fehlt")) };
                 let name = if cfg!(windows) {
                     "Windows"
                 } else if cfg!(target_os = "macos") {
@@ -626,85 +626,85 @@ impl Interp {
                 let i = self.p.defs[d].variants.iter().position(|v| v.name == name).unwrap_or(0);
                 Ok(Value::Enum(d, i, Vec::new()))
             }
-            // ---------------------------------------------------------------- rpp.fmt
-            "rpp.fmt.Fmt.padLeft" | "rpp.fmt.Fmt.padRight" => {
+            // ---------------------------------------------------------------- cres.fmt
+            "cres.fmt.Fmt.padLeft" | "cres.fmt.Fmt.padRight" => {
                 let s = text(args, 0);
                 let w = int(args, 1).max(0) as usize;
                 let n = s.chars().count();
                 let pad = " ".repeat(w.saturating_sub(n));
                 Ok(str_value(if name.ends_with("Left") { format!("{pad}{s}") } else { format!("{s}{pad}") }))
             }
-            "rpp.fmt.Fmt.hex" => Ok(str_value(match args.first() {
+            "cres.fmt.Fmt.hex" => Ok(str_value(match args.first() {
                 Some(Value::U64(x)) => format!("{x:x}"),
                 Some(Value::I64(x)) => format!("{x:x}"),
                 Some(v) => format!("{:x}", v.as_i128().unwrap_or(0) as i64),
                 None => String::new(),
             })),
-            "rpp.fmt.Fmt.fixed" => {
+            "cres.fmt.Fmt.fixed" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 let d = int(args, 1).clamp(0, 300) as usize;
                 Ok(str_value(format!("{x:.d$}")))
             }
-            // ---------------------------------------------------------------- rpp.math
-            "rpp.math.Math.sqrt" => {
+            // ---------------------------------------------------------------- cres.math
+            "cres.math.Math.sqrt" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.sqrt()))
             }
-            "rpp.math.Math.pow" => {
+            "cres.math.Math.pow" => {
                 let x = args.get(0).and_then(Value::as_f64).unwrap_or(0.0);
                 let y = args.get(1).and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.powf(y)))
             }
-            "rpp.math.Math.exp" => {
+            "cres.math.Math.exp" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.exp()))
             }
-            "rpp.math.Math.log" => {
+            "cres.math.Math.log" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.ln()))
             }
-            "rpp.math.Math.sin" => {
+            "cres.math.Math.sin" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.sin()))
             }
-            "rpp.math.Math.cos" => {
+            "cres.math.Math.cos" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.cos()))
             }
-            "rpp.math.Math.tan" => {
+            "cres.math.Math.tan" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.tan()))
             }
-            "rpp.math.Math.log10" => {
+            "cres.math.Math.log10" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.log10()))
             }
-            "rpp.math.Math.hypot" => {
+            "cres.math.Math.hypot" => {
                 let x = args.get(0).and_then(Value::as_f64).unwrap_or(0.0);
                 let y = args.get(1).and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.hypot(y)))
             }
-            "rpp.math.Math.atan2" => {
+            "cres.math.Math.atan2" => {
                 let y = args.get(0).and_then(Value::as_f64).unwrap_or(0.0);
                 let x = args.get(1).and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(y.atan2(x)))
             }
-            "rpp.math.Math.sinh" => {
+            "cres.math.Math.sinh" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.sinh()))
             }
-            "rpp.math.Math.cosh" => {
+            "cres.math.Math.cosh" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.cosh()))
             }
-            "rpp.math.Math.tanh" => {
+            "cres.math.Math.tanh" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
                 Ok(Value::F64(x.tanh()))
             }
-            // ---------------------------------------------------------------- rpp.text
-            "rpp.text.StringBuilder.length" => Ok(Value::I64(o.as_ref().map(|o| Self::sb_text(o).chars().count()).unwrap_or(0) as i64)),
-            "rpp.text.StringBuilder.toString" => Ok(str_value(o.as_ref().map(Self::sb_text).unwrap_or_default())),
-            "rpp.text.StringBuilder.append" | "rpp.text.StringBuilder.appendChar" | "rpp.text.StringBuilder.appendLine" | "rpp.text.StringBuilder.clear" => {
+            // ---------------------------------------------------------------- cres.text
+            "cres.text.StringBuilder.length" => Ok(Value::I64(o.as_ref().map(|o| Self::sb_text(o).chars().count()).unwrap_or(0) as i64)),
+            "cres.text.StringBuilder.toString" => Ok(str_value(o.as_ref().map(Self::sb_text).unwrap_or_default())),
+            "cres.text.StringBuilder.append" | "cres.text.StringBuilder.appendChar" | "cres.text.StringBuilder.appendLine" | "cres.text.StringBuilder.clear" => {
                 let Some(o) = o else { return Err(self.internal("StringBuilder ohne Objekt")) };
                 let mut s = Self::sb_text(&o);
                 match name.rsplit('.').next().unwrap_or("") {
@@ -723,10 +723,10 @@ impl Interp {
                 }
                 Ok(Value::Void)
             }
-            // ---------------------------------------------------------------- rpp.collections
-            _ if name.starts_with("rpp.collections.") => {
+            // ---------------------------------------------------------------- cres.collections
+            _ if name.starts_with("cres.collections.") => {
                 let Some(o) = o else { return Err(self.internal(format!("{name} ohne Objekt"))) };
-                let map = name.starts_with("rpp.collections.Map.");
+                let map = name.starts_with("cres.collections.Map.");
                 let method = name.rsplit('.').next().unwrap_or("");
                 let len = o.slots.borrow().len();
                 match method {
@@ -754,7 +754,7 @@ impl Interp {
                                     Value::Func(c) => self.call_closure(c, &mut [])?,
                                     _ => return Err(self.internal("getOrPut ohne Factory")),
                                 };
-                                let Some(d) = self.p.std_def("rpp.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
+                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
                                 let pos = o.slots.borrow().len();
                                 self.add_to_index(&o, &key, pos)?;
                                 let e = self.raw_object(d, vec![key, value]);
@@ -791,7 +791,7 @@ impl Interp {
                                 self.drop_value(key)?;
                             }
                             None => {
-                                let Some(d) = self.p.std_def("rpp.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
+                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
                                 let pos = o.slots.borrow().len();
                                 self.add_to_index(&o, &key, pos)?;
                                 let e = self.raw_object(d, vec![key, value]);
@@ -896,7 +896,7 @@ impl Interp {
     }
 }
 
-/// Uhren und lokaler Versatz für `rpp.time` (R-13.48 bis R-13.50), wie in `rpp_rt.c`.
+/// Uhren und lokaler Versatz für `cres.time` (R-13.48 bis R-13.50), wie in `cres_rt.c`.
 mod clock {
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 

@@ -1,4 +1,4 @@
-"""Bedingte Kompilierung für R++: löst #if / #elif / #else / #endif auf.
+"""Bedingte Kompilierung für Cres: löst #if / #elif / #else / #endif auf.
 
 Bedingungen bestehen aus Symbolen, !, &&, || und Klammern, z. B.
     #if debug && !windows

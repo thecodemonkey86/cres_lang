@@ -1,4 +1,4 @@
-"""Testlauf für das ausführbare FR++-Modell.
+"""Testlauf für das ausführbare FCres-Modell.
 
 Aufruf (aus diesem Verzeichnis):  py -X utf8 run_tests.py
 
@@ -22,7 +22,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from frpp import (BorrowError, CheckError, Checker, InvariantViolation,  # noqa: E402
+from fcres import (BorrowError, CheckError, Checker, InvariantViolation,  # noqa: E402
                   Interp, OutOfFuel, ParseError, Stuck, parse)
 
 

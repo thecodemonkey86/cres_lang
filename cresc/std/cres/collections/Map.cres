@@ -1,6 +1,6 @@
-// Standardbibliothek: rpp.collections (Kapitel 13, R-13.17, R-13.18)
+// Standardbibliothek: cres.collections (Kapitel 13, R-13.17, R-13.18)
 // Die Rümpfe sind Platzhalter; die Implementierung folgt mit dem Interpreter (M4, M5).
-package rpp.collections;
+package cres.collections;
 
 export class Entry<K, V> {
 public:

@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.13
 // Erwartet: Ausgabe "3\n🙂\n2\n🙂ß\n0\n[]\n[ä]\n[]\n[🙂]\n[]"; Exit-Code 0
-using rpp.text.StringView;
+using cres.text.StringView;
 
 class Views {
 public:

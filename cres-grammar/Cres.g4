@@ -1,4 +1,4 @@
-// R++ – ausführbare Grammatik (ANTLR4), Stand: Spezifikationsgerüst Entwurf 0.15
+// Cres – ausführbare Grammatik (ANTLR4), Stand: Spezifikationsgerüst Entwurf 0.15
 //
 // Bedingte Kompilierung (#if / #elif / #else / #endif) wird vor dem Parsen von
 // tools/preprocess.py aufgelöst; die Grammatik sieht keine Direktiven.
@@ -26,7 +26,7 @@
 //   - Vor "::" steht ein Typ, vor "." ein Wert oder ein Paketname
 //     (statische Member, Konstanten und Enum-Varianten nur mit "::").
 
-grammar RPP;
+grammar Cres;
 
 // ---------------------------------------------------------------- Dateien
 

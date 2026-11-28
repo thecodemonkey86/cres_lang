@@ -1,4 +1,4 @@
-//! Lexer (Kapitel 2 des Spezifikationsgerüsts, Lexer-Regeln in `RPP.g4`).
+//! Lexer (Kapitel 2 des Spezifikationsgerüsts, Lexer-Regeln in `Cres.g4`).
 
 use std::fmt;
 

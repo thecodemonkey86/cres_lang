@@ -1,6 +1,6 @@
-package rpp.process;
+package cres.process;
 
-using rpp.time.Duration;
+using cres.time.Duration;
 
 // Ergebnis eines beendeten Prozesses (R-13.43)
 export class ProcessResult {
@@ -69,7 +69,7 @@ public:
 }
 
 // Standard- oder Fehlerausgabe eines Prozesses (R-13.66). Eingebaut ist nur das Lesen eines
-// Stücks Text; das Zerlegen in Zeilen ist R++-Quelltext: Jedes Stück wird einmal an LF
+// Stücks Text; das Zerlegen in Zeilen ist Cres-Quelltext: Jedes Stück wird einmal an LF
 // zerlegt, die vollständigen Zeilen warten in lines, der Rest in partial.
 export class ProcessReader {
 private:

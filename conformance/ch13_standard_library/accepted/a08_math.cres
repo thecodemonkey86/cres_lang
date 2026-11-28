@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.28, R-13.29, R-13.37, R-13.41
-using rpp.math.Math;
+using cres.math.Math;
 
 i32 main(string[] args) {
     f64 a = Math::sqrt(2.0);

@@ -1,36 +1,36 @@
-// rppcc – der R++-Compiler in R++ (Meilenstein M6).
-//   rppcc tokens DATEI            eine Zeile je Token (wie `rppc tokens`)
-//   rppcc pre SYMBOLE DATEI       bedingte Kompilierung, Symbole mit Komma getrennt (wie `rppc pre`)
-//   rppcc ast SYMBOLE DATEI       Syntaxbaum in Textform oder der erste Fehler (wie `rppc ast`)
-//   rppcc project [--release] STD PATH
-//   rppcc defs [--release] STD PFAD
-//                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `rppc defs`)
-//   rppcc diagnose [--timings] STD PATH
-//                                 alle Meldungen der Prüfung, auch der Rümpfe (wie `rppc diagnose`)
-//   rppcc c [--release] STD PFAD AUSGABE.c
-//                                 C-Code für runtime/rpp_rt.c erzeugen (Codegenerator, M6)
-//   rppcc build [--release] [-o AUSGABE] PFAD
+// crescc – der Cres-Compiler in Cres (Meilenstein M6).
+//   crescc tokens DATEI            eine Zeile je Token (wie `cresc tokens`)
+//   crescc pre SYMBOLE DATEI       bedingte Kompilierung, Symbole mit Komma getrennt (wie `cresc pre`)
+//   crescc ast SYMBOLE DATEI       Syntaxbaum in Textform oder der erste Fehler (wie `cresc ast`)
+//   crescc project [--release] STD PATH
+//   crescc defs [--release] STD PFAD
+//                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `cresc defs`)
+//   crescc diagnose [--timings] STD PATH
+//                                 alle Meldungen der Prüfung, auch der Rümpfe (wie `cresc diagnose`)
+//   crescc c [--release] STD PFAD AUSGABE.c
+//                                 C-Code für runtime/cres_rt.c erzeugen (Codegenerator, M6)
+//   crescc build [--release] [-o AUSGABE] PFAD
 //                                 natives Programm bauen: C erzeugen und mit dem C-Compiler übersetzen (M8)
-//   rppcc run [--release] PFAD [-- ARGUMENTE]
+//   crescc run [--release] PFAD [-- ARGUMENTE]
 //                                 bauen und ausführen (M8)
-//   rppcc test [-v] [--check-only] [WURZEL]
-//                                 Konformitätstests wie `rppc test`, Laufzeittests nativ in beiden Modi (M8)
-//   rppcc lock [--stdout] PROJEKT
-//                                 Abhängigkeiten aus dem Verzeichnis auflösen, rpp.lock schreiben (wie `rppc lock`, M9)
-//   rppcc publish [--registry VERZEICHNIS] PROJEKT
+//   crescc test [-v] [--check-only] [WURZEL]
+//                                 Konformitätstests wie `cresc test`, Laufzeittests nativ in beiden Modi (M8)
+//   crescc lock [--stdout] PROJEKT
+//                                 Abhängigkeiten aus dem Verzeichnis auflösen, cres.lock schreiben (wie `cresc lock`, M9)
+//   crescc publish [--registry VERZEICHNIS] PROJEKT
 //                                 Bibliothek ins Verzeichnis im Dateisystem veröffentlichen (R-11.21, M9)
-//   rppcc withdraw [--registry VERZEICHNIS] NAME VERSION
+//   crescc withdraw [--registry VERZEICHNIS] NAME VERSION
 //                                 veröffentlichte Version als zurückgezogen markieren (M9)
-//                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `rppc defs`)
-//                                 geladene Projekte, Dateien und Meldungen (wie `rppc project`)
-using rpp.io.File;
-using rpp.io.Path;
-using rpp.io.Dir;
-using rpp.io.Console;
-using rpp.env.CommandLineParser;
-using rpp.env.ElapsedTimer;
-using rpp.env.CommandLineResult;
-using rpp.collections.Set;
+//                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `cresc defs`)
+//                                 geladene Projekte, Dateien und Meldungen (wie `cresc project`)
+using cres.io.File;
+using cres.io.Path;
+using cres.io.Dir;
+using cres.io.Console;
+using cres.env.CommandLineParser;
+using cres.env.ElapsedTimer;
+using cres.env.CommandLineResult;
+using cres.collections.Set;
 using compiler.lexer.Lexer;
 using compiler.lexer.Token;
 using compiler.pre.Preprocessor;
@@ -38,7 +38,7 @@ using compiler.pre.DirectiveError;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
-using rpp.text.StringBuilder;
+using cres.text.StringBuilder;
 using compiler.project.Workspace;
 using compiler.project.Project;
 using compiler.project.ProjectKind;
@@ -49,7 +49,7 @@ using compiler.project.Yaml;
 using compiler.project.YNode;
 using compiler.project.YKind;
 using compiler.project.YamlError;
-using rpp.env.Env;
+using cres.env.Env;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Ty;
@@ -68,7 +68,7 @@ using compiler.gen.CGen;
 using compiler.driver.Toolchain;
 using compiler.driver.ToolchainError;
 using compiler.driver.ConformanceTest;
-using rpp.process.Process;
+using cres.process.Process;
 
 class Main {
 public:
@@ -187,7 +187,7 @@ public:
         return path.toString();
     }
 
-    // Meldungen in der Reihenfolge von rppc: nach Datei und Position, stabil, ohne Duplikate
+    // Meldungen in der Reihenfolge von cresc: nach Datei und Position, stabil, ohne Duplikate
     static string[] sortedDiags(Diag[] ds, Path baseDir) {
         i64[] order = [];
         for (i64 i = 0; i < ds.length; i++) {
@@ -222,7 +222,7 @@ public:
         return out;
     }
 
-    // Deklarationsphase; Ausgabe wie `rppc defs`
+    // Deklarationsphase; Ausgabe wie `cresc defs`
     static i32 defs(string stdDir, string input, bool release) {
         Workspace ws = Workspace::load(input, stdDir, release);
         Program p = Program::build(ws);
@@ -332,7 +332,7 @@ public:
         return out;
     }
 
-    // Ganze Prüfung; Ausgabe wie `rppc diagnose`
+    // Ganze Prüfung; Ausgabe wie `cresc diagnose`
     static i32 pruefe(string stdDir, string input, bool zeiten) {
         ElapsedTimer? timer = null;
         if (zeiten) { timer = new ElapsedTimer(); }
@@ -393,7 +393,7 @@ public:
         return 0;
     }
 
-    // Projekt laden; Ausgabe wie `rppc project`
+    // Projekt laden; Ausgabe wie `cresc project`
     static i32 projekt(string stdDir, string input, bool release) {
         Workspace ws = Workspace::load(input, stdDir, release);
         i64 i = 0;
@@ -479,7 +479,7 @@ public:
         return 0;
     }
 
-    // Präprozessor, Lexer, Parser, Prüfung R-8.12; Ausgabe wie `rppc ast`
+    // Präprozessor, Lexer, Parser, Prüfung R-8.12; Ausgabe wie `cresc ast`
     static i32 ast(string symbolList, string path) {
         Set<string> symbols = new Set<string>();
         for (string s : symbolList.split(",")) {
@@ -502,7 +502,7 @@ public:
 
     // ================================================================ build, run, test (M8)
 
-    // Name des Programms: Verzeichnisname eines Projekts, sonst Dateiname ohne .rpp
+    // Name des Programms: Verzeichnisname eines Projekts, sonst Dateiname ohne .cres
     // Meldungen eines Arbeitsbereichs oder einer Prüfung ausgeben; true, wenn ein Fehler dabei ist
     static bool reportDiags(Diag[] ds, string input) {
         bool failed = false;
@@ -517,11 +517,11 @@ public:
         return failed;
     }
 
-    // lock: Abhängigkeiten aus dem Verzeichnis ohne die vorhandene rpp.lock auflösen und
-    // rpp.lock neu schreiben (R-11.30); mit --stdout nur ausgeben. Wie `rppc lock`.
+    // lock: Abhängigkeiten aus dem Verzeichnis ohne die vorhandene cres.lock auflösen und
+    // cres.lock neu schreiben (R-11.30); mit --stdout nur ausgeben. Wie `cresc lock`.
     static i32 lock(string input, bool toStdout) {
-        if (!File::exists(Path::join(input, "rpp.yaml"))) {
-            Console::error("lock requires a project directory with rpp.yaml");
+        if (!File::exists(Path::join(input, "cres.yaml"))) {
+            Console::error("lock requires a project directory with cres.yaml");
             return 2;
         }
         string stdDir = "";
@@ -541,26 +541,26 @@ public:
             Console::write(text);
             return 0;
         }
-        File::writeText(Path::join(input, "rpp.lock"), text);
-        print("rpp.lock: " + ws.resolvedNames.length.toString() + " libraries from the registry");
+        File::writeText(Path::join(input, "cres.lock"), text);
+        print("cres.lock: " + ws.resolvedNames.length.toString() + " libraries from the registry");
         return 0;
     }
 
     // Verzeichnis für publish und withdraw: --registry, sonst registry aus yaml (relativ zu
-    // dir), sonst RPP_REGISTRY; null mit Meldung, wenn keines da ist
+    // dir), sonst CRES_REGISTRY; null mit Meldung, wenn keines da ist
     static string? registryFor(string? option, YNode? doc, string dir) {
         string? reg = option;
         if (reg == null && doc != null && doc.isStrAt("registry")) {
             reg = Path::join(dir, doc.strOf("registry"));
         }
         if (reg == null) {
-            string? env = Env::get("RPP_REGISTRY");
+            string? env = Env::get("CRES_REGISTRY");
             if (env != null && env.length > 0) {
                 reg = env;
             }
         }
         if (reg == null) {
-            Console::error("No registry: use --registry, registry in rpp.yaml or the environment variable RPP_REGISTRY");
+            Console::error("No registry: use --registry, registry in cres.yaml or the environment variable CRES_REGISTRY");
             return null;
         }
         string full = Path::absolute(reg);
@@ -637,13 +637,13 @@ public:
     }
 
     // publish: prüft eine Bibliothek, vergleicht ihre exportierte Schnittstelle mit der
-    // Vorversion (R-11.21) und kopiert rpp.yaml und ihre Quelldateien nach
+    // Vorversion (R-11.21) und kopiert cres.yaml und ihre Quelldateien nach
     // VERZEICHNIS/name/version (R-11.31).
     static i32 publish(string input, string? registryOption) {
         string dir = Path::absolute(input);
-        string yamlPath = Path::join(dir, "rpp.yaml");
+        string yamlPath = Path::join(dir, "cres.yaml");
         if (!File::exists(yamlPath)) {
-            Console::error("publish requires a library directory with rpp.yaml");
+            Console::error("publish requires a library directory with cres.yaml");
             return 2;
         }
         string stdDir = "";
@@ -666,7 +666,7 @@ public:
             return 1;
         }
         string reg = regOrNull;
-        // Was nur rpp.yaml braucht, zuerst
+        // Was nur cres.yaml braucht, zuerst
         string name = doc.strOf("name");
         string version = doc.strOf("version");
         if (doc.strOf("type") != "library") {
@@ -732,7 +732,7 @@ public:
                 return 1;
             }
         }
-        // Kopieren: rpp.yaml und die geladenen Quelldateien der Bibliothek
+        // Kopieren: cres.yaml und die geladenen Quelldateien der Bibliothek
         Path libRoot = new Path(dir);
         string[] rels = [];
         for (SourceFile f : ws.files) {
@@ -746,7 +746,7 @@ public:
             }
         }
         Dir::create(target);
-        discard File::copyFile(yamlPath, Path::join(target, "rpp.yaml"));
+        discard File::copyFile(yamlPath, Path::join(target, "cres.yaml"));
         for (string rel : rels) {
             string to = Path::join(target, rel);
             Dir::create(Path::parent(to));
@@ -780,7 +780,7 @@ public:
     static string programStem(string input) {
         string full = Path::absolute(input);
         string name = Path::fileName(full);
-        if (!Dir::exists(full) && Path::extension(name) == "rpp") {
+        if (!Dir::exists(full) && Path::extension(name) == "cres") {
             return name.substring(0, name.length - 4);
         }
         return name;
@@ -788,7 +788,7 @@ public:
 
     // Prüft, erzeugt C und übersetzt zu exe; Exit-Code 0 bei Erfolg
     static i32 buildTo(Toolchain tc, string input, string exe, bool release) {
-        string work = tc.freshDir("rppcc-build");
+        string work = tc.freshDir("crescc-build");
         try {
             string cFile = Path::join(work, programStem(input) + ".c");
             string[] libs = [];
@@ -824,7 +824,7 @@ public:
     static i32 runProgram(string input, string[] programArgs, bool release) {
         try {
             Toolchain tc = Toolchain::locate();
-            string dir = tc.freshDir("rppcc-run");
+            string dir = tc.freshDir("crescc-run");
             try {
                 string exe = Path::join(dir, tc.exeName(programStem(input)));
                 i32 code = buildTo(tc, input, exe, release);
@@ -856,19 +856,19 @@ public:
 
 i32 main(string[] args) {
     string usage = "Usage:\n"
-        + "  rppcc tokens FILE\n"
-        + "  rppcc pre SYMBOLS FILE\n"
-        + "  rppcc ast SYMBOLS FILE\n"
-        + "  rppcc project [--release] STD PATH\n"
-        + "  rppcc defs [--release] STD PATH\n"
-        + "  rppcc diagnose [--timings] STD PATH\n"
-        + "  rppcc c [--release] STD PATH OUTPUT.c\n"
-        + "  rppcc build [--release] [-o OUTPUT] PATH\n"
-        + "  rppcc run [--release] PATH [-- ARGS...]\n"
-        + "  rppcc test [-v] [--check-only] [ROOT]\n"
-        + "  rppcc lock [--stdout] PROJECT\n"
-        + "  rppcc publish [--registry DIR] PROJECT\n"
-        + "  rppcc withdraw [--registry DIR] NAME VERSION\n"
+        + "  crescc tokens FILE\n"
+        + "  crescc pre SYMBOLS FILE\n"
+        + "  crescc ast SYMBOLS FILE\n"
+        + "  crescc project [--release] STD PATH\n"
+        + "  crescc defs [--release] STD PATH\n"
+        + "  crescc diagnose [--timings] STD PATH\n"
+        + "  crescc c [--release] STD PATH OUTPUT.c\n"
+        + "  crescc build [--release] [-o OUTPUT] PATH\n"
+        + "  crescc run [--release] PATH [-- ARGS...]\n"
+        + "  crescc test [-v] [--check-only] [ROOT]\n"
+        + "  crescc lock [--stdout] PROJECT\n"
+        + "  crescc publish [--registry DIR] PROJECT\n"
+        + "  crescc withdraw [--registry DIR] NAME VERSION\n"
         + "Use --help after tokens, project, or diagnose for command-specific help.";
     if (args.length == 1 && (args[0] == "--help" || args[0] == "-h")) {
         print(usage);
@@ -886,7 +886,7 @@ i32 main(string[] args) {
         string description = "Print the tokens in a source file.";
         if (project) { description = "Load a project using the standard library in STD."; }
         if (check) { description = "Check declarations and bodies using the standard library in STD."; }
-        CommandLineParser parser = new CommandLineParser("rppcc " + command, description);
+        CommandLineParser parser = new CommandLineParser("crescc " + command, description);
         if (project) {
             parser.addFlag("--release", "Load the project in release mode");
         }

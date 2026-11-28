@@ -1,7 +1,7 @@
-//! rpp.sync (Kapitel 16): Threads, Bereiche, Pools und Kanäle im Interpreter.
+//! cres.sync (Kapitel 16): Threads, Bereiche, Pools und Kanäle im Interpreter.
 //!
-//! Ein R++-Thread läuft in einem eigenen Thread des Betriebssystems mit einem eigenen `Interp`;
-//! R++-Code führt immer nur der Thread aus, der die Sperre der `World` hält (siehe `world.rs`).
+//! Ein Cres-Thread läuft in einem eigenen Thread des Betriebssystems mit einem eigenen `Interp`;
+//! Cres-Code führt immer nur der Thread aus, der die Sperre der `World` hält (siehe `world.rs`).
 //! Die Objekte `Thread`, `Task`, `Scope`, `ThreadPool`, `Sender` und `Receiver` tragen in ihrem Feld `id`
 //! die Nummer des Eintrags in der `World`.
 
@@ -358,7 +358,7 @@ impl Interp {
     /// `Thread::scope` (R-16.11, R-16.13)
     fn scope(&mut self, body: Rc<Closure>, limit: usize) -> R<Value> {
         let sid = self.new_group(limit);
-        let scope = self.sync_object("rpp.sync.Scope", sid)?;
+        let scope = self.sync_object("cres.sync.Scope", sid)?;
         let r = self.call_closure(&body, &mut [scope.view()]);
         let ids = self.w.st().groups.get(&sid).map(|g| g.ids.clone()).unwrap_or_default();
         // Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
@@ -560,7 +560,7 @@ impl Interp {
                 let input = with.then(|| take_argument(&mut args[0]));
                 let Value::Func(body) = take_argument(&mut args[with as usize]) else { return Err(self.internal("Thread ohne Rumpf")) };
                 let id = self.start_thread(body, input, None)?;
-                let class = if class_of(&m.ret.ty()).is_some_and(|d| self.p.defs[d].name == "Task") { "rpp.sync.Task" } else { "rpp.sync.Thread" };
+                let class = if class_of(&m.ret.ty()).is_some_and(|d| self.p.defs[d].name == "Task") { "cres.sync.Task" } else { "cres.sync.Thread" };
                 self.sync_object(class, id)
             }
             "Thread.scope" => {
@@ -582,7 +582,7 @@ impl Interp {
                     return Err(self.thread_error(format!("A pool needs at least 1 worker thread, got {n}")));
                 }
                 let gid = self.new_group(n as usize);
-                self.sync_object("rpp.sync.ThreadPool", gid)
+                self.sync_object("cres.sync.ThreadPool", gid)
             }
             "ThreadPool.start" | "ThreadPool.submit" => {
                 let Value::Func(body) = take_argument(&mut args[0]) else { return Err(self.internal("Aufgabe ohne Rumpf")) };
@@ -591,7 +591,7 @@ impl Interp {
                 }
                 let tid = self.start_thread(body, None, Some(id))?;
                 if name == "ThreadPool.submit" {
-                    return self.sync_object("rpp.sync.Task", tid);
+                    return self.sync_object("cres.sync.Task", tid);
                 }
                 if let Some(g) = self.w.st().groups.get_mut(&id) {
                     g.ids.push(tid);
@@ -623,8 +623,8 @@ impl Interp {
                 let id = st.next_id;
                 st.next_id += 1;
                 st.channels.insert(id, Chan { queue: VecDeque::new(), cap: cap as usize, senders: 1, receiver: true });
-                let tx = self.sync_object("rpp.sync.Sender", id)?;
-                let rx = self.sync_object("rpp.sync.Receiver", id)?;
+                let tx = self.sync_object("cres.sync.Sender", id)?;
+                let rx = self.sync_object("cres.sync.Receiver", id)?;
                 Ok(Value::Tuple(vec![tx, rx]))
             }
             "Sender.send" => self.send(id, take_argument(&mut args[0])),
@@ -632,7 +632,7 @@ impl Interp {
                 if let Some(c) = self.channel(id) {
                     c.senders += 1;
                 }
-                self.sync_object("rpp.sync.Sender", id)
+                self.sync_object("cres.sync.Sender", id)
             }
             "Sender.close" => {
                 if let Some(c) = self.channel(id) {
@@ -665,7 +665,7 @@ impl Interp {
                 let sid = st.next_id;
                 st.next_id += 1;
                 st.selects.insert(sid, (Vec::new(), 0));
-                self.sync_object("rpp.sync.Select", sid)
+                self.sync_object("cres.sync.Select", sid)
             }
             "Select.add" => {
                 let cid = args.first().and_then(|v| v.obj().map(obj_id)).unwrap_or(0);
@@ -695,7 +695,7 @@ impl Interp {
                 }
                 r.map(|_| Value::Void)
             }
-            _ => Err(self.internal(format!("rpp.sync.{name}"))),
+            _ => Err(self.internal(format!("cres.sync.{name}"))),
         }
     }
 }

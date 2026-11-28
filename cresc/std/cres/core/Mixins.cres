@@ -1,6 +1,6 @@
-// Standardbibliothek: rpp.core, Mixins der Sprache (Kapitel 13, R-13.6 bis R-13.9)
-package rpp.core;
-using rpp.collections.Map;
+// Standardbibliothek: cres.core, Mixins der Sprache (Kapitel 13, R-13.6 bis R-13.9)
+package cres.core;
+using cres.collections.Map;
 
 export mixin Equatable<T> {
     nodiscard bool equals(T other);

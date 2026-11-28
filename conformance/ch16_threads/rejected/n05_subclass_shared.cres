@@ -3,9 +3,9 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Unterklasse mit shared-Feld macht die Basisklasse nicht übertragbar).
 package conformance.ch16;
 
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 class Counter {
 public:

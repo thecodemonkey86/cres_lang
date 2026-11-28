@@ -2,13 +2,13 @@
 // Regel: R-13.47, R-13.48, R-13.49, R-13.50, R-13.51, R-13.52
 package conformance.ch13;
 
-using rpp.time.Duration;
-using rpp.time.Instant;
-using rpp.time.SystemTime;
-using rpp.time.DateTime;
-using rpp.io.File;
-using rpp.collections.Map;
-using rpp.collections.Set;
+using cres.time.Duration;
+using cres.time.Instant;
+using cres.time.SystemTime;
+using cres.time.DateTime;
+using cres.io.File;
+using cres.collections.Map;
+using cres.collections.Set;
 
 class Use {
 public:

@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.19, R-13.20, V-13.8
 // Erwartet: Ausgabe "false\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse"; Exit-Code 0
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.Path;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.Path;
 
 // Läuft in einem frischen, leeren Arbeitsverzeichnis (V-14.3).
 i32 main(string[] args) {

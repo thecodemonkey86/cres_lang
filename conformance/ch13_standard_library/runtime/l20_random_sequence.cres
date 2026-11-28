@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.23, R-13.24
 // Erwartet: Ausgabe "1546998764402558742\n6990951692964543102\n12544586762248559009\n11091344671253066420\n13793997310169335082\n2\n2\n9\n0\n317476\n83862\n378980\n0\n0\n1"; Exit-Code 0
-using rpp.random.Random;
+using cres.random.Random;
 
 i32 main(string[] args) {
     // Feste Folge für Seed 42 (xoshiro256**, R-13.23).

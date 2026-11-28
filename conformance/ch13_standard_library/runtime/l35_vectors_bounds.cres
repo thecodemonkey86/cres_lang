@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.26
 // Erwartet: Ausgabe "0\n0\n0\n0\n0\n2\n2\n2\n2\n3\n3\n5\n5\n5"; Exit-Code 0
-using rpp.collections.Vectors;
+using cres.collections.Vectors;
 
 class Test {
 public:

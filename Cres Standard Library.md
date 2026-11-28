@@ -1,10 +1,10 @@
-# R++ Standard Library (Chapter 13)
+# Cres Standard Library (Chapter 13)
 
-[Deutsch](R%2B%2B%20Standard%20Library.de.md)
+[Deutsch](Cres%20Standard%20Library.de.md)
 
-As of 28.11.2026, Draft 0.13. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `rpp.net` (adopted on 28.11.2026, implemented in M15).
+As of 28.11.2026, Draft 0.13. This document fills chapter 13 of the Cres Specification Outline with a **first cut**: exactly what a compiler for Cres needs, written in Cres and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `cres.random`, the vector algorithms, `cres.math`, the text and file aids, `Deque`, `getOrPut`, `cres.json`, synchronous processes (`cres.process`) and SHA-256 (`cres.hash`); section 19 specifies threads (`cres.sync`). Sections 20 to 23 specify `cres.time`, `cres.regex`, `cres.encoding` and views in `cres.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `cres.net` (adopted on 28.11.2026, implemented in M15).
 
-Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `rpp` remain on version 0.x until completion of the self-translation and may change.
+Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `cres` remain on version 0.x until completion of the self-translation and may change.
 
 Principles that had to be additionally established in writing are in Section 0; they were all adopted on 21.11.2026.
 
@@ -12,7 +12,7 @@ Principles that had to be additionally established in writing are in Section 0; 
 
 | No | Settlement |
 |---|---|
-| V-13.1 | The standard library consists of several libraries under the owner `rpp`: `rpp.core`, `rpp.text`, `rpp.fmt`, `rpp.collections`, `rpp.io`, `rpp.env` They are shipped with the compiler and do not need an entry in `rpp.yaml`. The types of `rpp.core` are visible everywhere without `using`; the others are integrated with `using`. |
+| V-13.1 | The standard library consists of several libraries under the owner `cres`: `cres.core`, `cres.text`, `cres.fmt`, `cres.collections`, `cres.io`, `cres.env` They are shipped with the compiler and do not need an entry in `cres.yaml`. The types of `cres.core` are visible everywhere without `using`; the others are integrated with `using`. |
 | V-13.2 | Iteration is deterministic: `Map` and `Set` deliver their entries in insert order, `Dir::list` delivers sorted names, so that a compiler always builds the same output when the same input is provided. |
 | V-13.3 | There is no function for immediate termination (`exit`). The exit code provides `main`; this is how all destructors run. |
 | V-13.4 | `print(text)` writes `text` and a line break to the standard output. |
@@ -20,22 +20,22 @@ Principles that had to be additionally established in writing are in Section 0; 
 | V-13.6 | A Borrow method may also return a Borrow that has a `ref` variable, a loop element or another borrow call of `this` emits (e.g. from a loop over) `this.entries`). This extends R-5.23 in the surface language; the security justification is the same. |
 | V-13.7 | For types with `Comparable` `<`, `<=`, `>`, `>=` are allowed and call `compareTo` (extension of Chapter 4, R-4.17, analogous to `==` and `Equatable`). |
 | V-13.8 | `File::exists(path)` tells whether there is an ordinary file under `path`; `Path::absolute(p)` provides the absolute path with `/` as separator, `.` and `..` resolved purely textually (references in the file system are not tracked). Both need a compiler that loads projects. |
-| V-13.9 | (adopted on 23.11.2026) Expansion principles: New packages under `rpp` supplement the library without changing the first cut (sections 2 to 7); they also remain until self-translation to 0.x (R-13.2). When porting from other languages, the translation rules in Section 9 apply: no `Optional`/`Result` (complete `T?`, `try…` and exceptions), borrowing before consuming, determinism, and equal behavior in both modes – the library does not rely on the overflow behavior of the release mode (R-4.14, R-12.5). New packets are written in R++ itself where possible and thus serve as a load test for the compiler in R++ (M6). |
-| V-13.10 | (adopted on 23.11.2026) Vector algorithms that can be written in R++ occur as static generic methods of an auxiliary class (`Vectors`, section 11), not as built-in methods `T[]`. Built-in methods would have to be redrawn in the compiler in R++ (M6) and until then generate a divergence; the auxiliary class treat both compilers the same. Built-in methods remain on `T[]`, which R++ cannot efficiently express (as `sort`). Use mutable algorithms `remove`/`insert` (V-3; `swap` on two indices is always considered overlapping, Chapter 5, Section 7) and are therefore quadratic; this is sufficient for the reference. |
-| V-13.11 | (adopted on 23.11.2026) `rpp.math` (section 12) provides `f64` functions. Rounds (`floor`, `ceil`, `trunc`, `round`) and `clamp` are pure R++ source text; `sqrt` is built in because IEEE 754 requires correctly rounded root pulling and is not efficiently expressable in R++ (pattern `fail("eingebaut")` as in `Fmt`, without M6 divergence). Transcendent functions (`pow`, `exp`, `log`, `sin`, `cos`) follow later; they are platform dependent and not bit-equal (section 9). |
+| V-13.9 | (adopted on 23.11.2026) Expansion principles: New packages under `cres` supplement the library without changing the first cut (sections 2 to 7); they also remain until self-translation to 0.x (R-13.2). When porting from other languages, the translation rules in Section 9 apply: no `Optional`/`Result` (complete `T?`, `try…` and exceptions), borrowing before consuming, determinism, and equal behavior in both modes – the library does not rely on the overflow behavior of the release mode (R-4.14, R-12.5). New packets are written in Cres itself where possible and thus serve as a load test for the compiler in Cres (M6). |
+| V-13.10 | (adopted on 23.11.2026) Vector algorithms that can be written in Cres occur as static generic methods of an auxiliary class (`Vectors`, section 11), not as built-in methods `T[]`. Built-in methods would have to be redrawn in the compiler in Cres (M6) and until then generate a divergence; the auxiliary class treat both compilers the same. Built-in methods remain on `T[]`, which Cres cannot efficiently express (as `sort`). Use mutable algorithms `remove`/`insert` (V-3; `swap` on two indices is always considered overlapping, Chapter 5, Section 7) and are therefore quadratic; this is sufficient for the reference. |
+| V-13.11 | (adopted on 23.11.2026) `cres.math` (section 12) provides `f64` functions. Rounds (`floor`, `ceil`, `trunc`, `round`) and `clamp` are pure Cres source text; `sqrt` is built in because IEEE 754 requires correctly rounded root pulling and is not efficiently expressable in Cres (pattern `fail("eingebaut")` as in `Fmt`, without M6 divergence). Transcendent functions (`pow`, `exp`, `log`, `sin`, `cos`) follow later; they are platform dependent and not bit-equal (section 9). |
 | V-13.12 | A `IOException` carries the affected path in `path`; its text (`message`) indicates the path and describes the error; the exact wording of the description, especially the part coming from the operating system, is not fixed and may differ between implementations and systems. Programs and tests do not evaluate it. (adopted on 23.11.2026) |
 
 ## 1. Principles
 
-**R-13.1 (Construction).** The standard library consists of the libraries in Sections 2 to 7 and the expansion libraries in Sections 10 to 18. They are under the reserved owner `rpp` (Design Decisions, Section 13b); no one else can publish at `rpp`.
+**R-13.1 (Construction).** The standard library consists of the libraries in Sections 2 to 7 and the expansion libraries in Sections 10 to 18. They are under the reserved owner `cres` (Design Decisions, Section 13b); no one else can publish at `cres`.
 
-**R-13.2 (Version).** Until a compiler written in R++ translates itself, the libraries carry versions 0.x under `rpp`. Their interfaces may change during this time without a new main version.
+**R-13.2 (Version).** Until a compiler written in Cres translates itself, the libraries carry versions 0.x under `cres`. Their interfaces may change during this time without a new main version.
 
 **R-13.3 (Methods on built-in types).** Primitive types and `string` have built-in methods and static members; they are listed in Sections 2 to 4 and are called at the value or with `::` on the type: `n.toString()`, `i32::parse(s)`, `i64::MAX`.
 
 **R-13.4 (Error).** Invalid inputs that a program must expect (text that is not a number; file is missing) are reported by the libraries with exceptions. `try…`-Variation instead `null`. Preconditional violations (index, missing key at `at`) are program errors (chapter 9).
 
-## 2. Rpp.core
+## 2. Cres.core
 
 Without `using` Visible everywhere ()V-13.1).
 
@@ -162,7 +162,7 @@ For each integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, 
 
 Strings are `Equatable`, `Comparable` and `Hashable`.
 
-## 4. Rpp.text
+## 4. Cres.text
 
 `new StringView(text)` creates an immutable view of a string, which keeps the common source code alive even when the original variable is reoccupied or leaves its scope. `length()` `charAt(i)`, `indexOf(part)` and `slice(start, end)` count as `string` Unicode scalar values. The end of a range is exclusive. Invalid ranges and indices lead to one `IndexError`.
 
@@ -185,7 +185,7 @@ public:
 }
 ```
 
-## 5. Rpp.fmt
+## 5. Cres.fmt
 
 **R-13.15.** Help for text output, if it goes beyond `toString()`:
 
@@ -195,7 +195,7 @@ public:
 | `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadecimal, without prefix |
 | `Fmt::fixed(f64 x, i32 digits)` | Floating point with fixed number of decimal places, correctly rounded |
 
-## 6. Rpp.collections
+## 6. Cres.collections
 
 Vectors (`T[]`) are built in. Their methods and the collections `Map` and `Set` are here.
 
@@ -250,7 +250,7 @@ Entries are passed through in insert order (V-13.2); `put` with an existing key 
 
 Both operands remain intact. Membership can be changed independently in any quantity. Objects taken remain alive until their last entry is removed. For identical elements from both operands, the result retains the entry `a`.
 
-## 7. Rpp.io and rpp.env
+## 7. Cres.io and cres.env
 
 **R-13.19 (Files).**
 
@@ -277,17 +277,17 @@ public:
 
 `new Path(text)` creates an unchanging path. `toString()` provides its normalized spelling with `/`. Normalization also accepts back strokes, removes excess separators and `.` and resolves `..` purely textually. Leads `..` remain in relative paths. An empty path and `new Path()` stand for `.`. Roots follow the rules of the platform, on Windows including drives and UNC shares.
 
-`Path? relativeTo(Path baseDir)` provides the remaining path components for a path below `baseDir` and for the same path `.`.If the path is outside the base or if the roots are different, the result is `null`. The comparison does not require file access, so `new Path("app/src/main.rpp").relativeTo(new Path("app"))` gives the path `src/main.rpp`.
+`Path? relativeTo(Path baseDir)` provides the remaining path components for a path below `baseDir` and for the same path `.`.If the path is outside the base or if the roots are different, the result is `null`. The comparison does not require file access, so `new Path("app/src/main.cres").relativeTo(new Path("app"))` gives the path `src/main.cres`.
 
 **R-13.21 (Console).** `print(text)` writes `text` with line break to the standard output (V-13.4). `Console::write(text)` without line break, `Console::error(text)` to the error output, `Console::readLine()` delivers `string?` (`null` at the end of the input).
 
 **R-13.22 (Environment).** `Env::get(string name)` delivers `string?`. `Env::os()` delivers `Os::Windows`, `Os::Linux` or `Os::MacOS`. There is no `exit` (V-13.3).
 
-**Command lines in rpp.env.** `new CommandLineParser(befehl, beschreibung)` declares a command. `addPositional(name)` adds a duty argument, `addFlag("--name", hilfetext)` a switch without value. `helpText()` generates the help from this information.
+**Command lines in cres.env.** `new CommandLineParser(befehl, beschreibung)` declares a command. `addPositional(name)` adds a duty argument, `addFlag("--name", hilfetext)` a switch without value. `helpText()` generates the help from this information.
 
 `parse(Slice<string> args)` expects the arguments after the command name and delivers a new one `CommandLineResult`; if successful, `positional` contains the values in call order, `isSet("--name")` checks a switch. `-h` and `--help` set up `helpRequested`. After `--` all other words are considered positional arguments. `error` The output and the exit code determine the calling program.
 
-`new ElapsedTimer()` from `rpp.env` starts a monotonous stopwatch. `elapsed()` provides the elapsed time in whole milliseconds as `i64`. `start()` resets the starting point. `restart()` provides the duration of the completed interval and uses the same measuring point as the beginning of the next one. Changes in the date, time or time zone do not affect the measurement. `0`.
+`new ElapsedTimer()` from `cres.env` starts a monotonous stopwatch. `elapsed()` provides the elapsed time in whole milliseconds as `i64`. `start()` resets the starting point. `restart()` provides the duration of the completed interval and uses the same measuring point as the beginning of the next one. Changes in the date, time or time zone do not affect the measurement. `0`.
 
 ## 8. What a self-translating compiler covers with it
 
@@ -298,15 +298,15 @@ public:
 | Symbol and type tables | `Map`, `Set`, `Hashable` |
 | Error messages | `StringBuilder`, `toString()`, `Console::error` |
 | Issuance of the interim representation | `File::writeBytes`, `Fmt` |
-| `rpp.yaml` Reading | a small own parser for the required YAML subset in the compiler, not in the standard library |
+| `cres.yaml` Reading | a small own parser for the required YAML subset in the compiler, not in the standard library |
 
 ## 9. Extension beyond the first cut (working position)
 
-The first cut remains unchanged until the compiler translates itself, and the library grows in packages under `rpp` (V-13.9). This section describes the status of work.
+The first cut remains unchanged until the compiler translates itself, and the library grows in packages under `cres` (V-13.9). This section describes the status of work.
 
-**Translation rules when porting from other languages.** It is not the API that is copied, but the concept adapted to R++:
+**Translation rules when porting from other languages.** It is not the API that is copied, but the concept adapted to Cres:
 
-| Model concept | R++ correspondence |
+| Model concept | Cres correspondence |
 |---|---|
 | `Option`/`Maybe`/`Optional` (Rust, Swift, Java) | Do not port: `T?` with flow analysis (Chapter 6) |
 | `Result<T, E>` (Rust) | Do not port: Exceptions for expected errors, `try…` provide variants `null` (R-13.4) |
@@ -316,30 +316,30 @@ The first cut remains unchanged until the compiler translates itself, and the li
 | GC-dependent APIs (Finalizer queues, cyclic `WeakRef`s) | Do not port: no garbage collector |
 | Determinism | Continue (V-13.2): insertion order, stable sorting, seedable random |
 
-**Roadmap.** Phase A runs alongside M6 and can be written in R++; phase B follows after self-translation; phase C only with the thread library (version 1 is simply threaded, design decisions section 12).
+**Roadmap.** Phase A runs alongside M6 and can be written in Cres; phase B follows after self-translation; phase C only with the thread library (version 1 is simply threaded, design decisions section 12).
 
 | Phase phase | Package | Content | Models |
 |---|---|---|---|
-| A | `rpp.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; views (`chunked`, `windowed`, `zip`) in `rpp.iter` (section 23, **specified**, implemented in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
-| A | `rpp.math` | `sqrt` `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` and the transcendental functions (Section 12, **defined**; transcendental functions platform dependent) | Rust `f64`, Java `Math` |
-| A | `rpp.random` | Seedable random, `shuffle` (Section 10, **set**) | Rust `rand`, Go `math/rand` |
-| A | `rpp.text` (upgrading) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Section 13, **defined**) | Kotlin, Python, Java, C# |
-| A | `rpp.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, implemented in M13) | Java `BufferedReader`, Go `os` |
-| B | `rpp.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, implemented in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
-| B | `rpp.regex` | linear time, no catastrophic backtracking (section 21, **specified**, implemented in M13) | RE2 (Go) |
-| B | `rpp.json` | Typical tree, `parse` and `stringify`, parse error with row and column (section 16, **set**). | Go `encoding/json`, Rust `serde_json` |
-| B | `rpp.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, implemented in M13) | Rust `std::time`, Java `java.time` |
-| B | `rpp.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, implemented in M13) | Go, Rust |
-| B | `rpp.hash` | SHA-256 for the checksums in `rpp.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
-| C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
-| A | `rpp.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `rppcc build` and `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |
-| C | `rpp.process` (upgrading), `rpp.net` | concurrent subprocesses with streams (section 24, **specified**, M14); TCP, UDP and name resolution (section 25, **specified**, M15); open: HTTP client (for the central directory), TLS | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
+| A | `cres.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; views (`chunked`, `windowed`, `zip`) in `cres.iter` (section 23, **specified**, implemented in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
+| A | `cres.math` | `sqrt` `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` and the transcendental functions (Section 12, **defined**; transcendental functions platform dependent) | Rust `f64`, Java `Math` |
+| A | `cres.random` | Seedable random, `shuffle` (Section 10, **set**) | Rust `rand`, Go `math/rand` |
+| A | `cres.text` (upgrading) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Section 13, **defined**) | Kotlin, Python, Java, C# |
+| A | `cres.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, implemented in M13) | Java `BufferedReader`, Go `os` |
+| B | `cres.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, implemented in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
+| B | `cres.regex` | linear time, no catastrophic backtracking (section 21, **specified**, implemented in M13) | RE2 (Go) |
+| B | `cres.json` | Typical tree, `parse` and `stringify`, parse error with row and column (section 16, **set**). | Go `encoding/json`, Rust `serde_json` |
+| B | `cres.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, implemented in M13) | Rust `std::time`, Java `java.time` |
+| B | `cres.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, implemented in M13) | Go, Rust |
+| B | `cres.hash` | SHA-256 for the checksums in `cres.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
+| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
+| A | `cres.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `crescc build` and `crescc test`, M8) | Go `os/exec`, Rust `std::process` |
+| C | `cres.process` (upgrading), `cres.net` | concurrent subprocesses with streams (section 24, **specified**, M14); TCP, UDP and name resolution (section 25, **specified**, M15); open: HTTP client (for the central directory), TLS | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
 
-Consciously not ported `Optional`/`Result` types, reflection, expression trees and `exit` (V-13.3). Transcendent functions in `rpp.math` are not bit-like across platforms; the determinism promise (V-13.2) applies to them only within one platform.
+Consciously not ported `Optional`/`Result` types, reflection, expression trees and `exit` (V-13.3). Transcendent functions in `cres.math` are not bit-like across platforms; the determinism promise (V-13.2) applies to them only within one platform.
 
-## 10. Rpp.random
+## 10. Cres.random
 
-Seedable pseudo-random, deterministic and the same in both modes (V-13.9). Incorporated with `using rpp.random.Random;`. The algorithm is defined so that each implementation delivers the same sequence; thus, the FR++ fuzzing can also be ported reproducibly to R++.
+Seedable pseudo-random, deterministic and the same in both modes (V-13.9). Incorporated with `using cres.random.Random;`. The algorithm is defined so that each implementation delivers the same sequence; thus, the FCres fuzzing can also be ported reproducibly to Cres.
 
 **R-13.23 (Random).**
 
@@ -392,9 +392,9 @@ and gives `result` Same seed is the same sequence, on each platform and in both 
 
 The exchange is done by taking out and putting in (`remove`/`insert`, R-13.16), not by exchanging two indices: it is not moved out of elements (V-3), and `swap(mut v[i], mut v[j])` is always considered to be overlapping (Chapter 5, Section 7). The elements are moved; `shuffle` works for any element type, including `own` objects. Fixed arrays cannot be mixed in version 1 because a slice must not change the length (set 5.2).
 
-## 11. Rpp.collections: vector algorithms (upgrading)
+## 11. Cres.collections: vector algorithms (upgrading)
 
-Static generic methods of the class `Vectors`, incorporated with `using rpp.collections.Vectors;` Pure R++ source text (V-13.9, V-13.10); the methods complement the built-in vector methods (R-13.16). They stand up as auxiliary classes instead of built-in methods `T[]`, so that both compilers treat them equally (V-13.10).
+Static generic methods of the class `Vectors`, incorporated with `using cres.collections.Vectors;` Pure Cres source text (V-13.9, V-13.10); the methods complement the built-in vector methods (R-13.16). They stand up as auxiliary classes instead of built-in methods `T[]`, so that both compilers treat them equally (V-13.10).
 
 **R-13.26 (Vectors, Search and Compare).**
 
@@ -438,15 +438,15 @@ All three are working on `remove`/`insert` (R-13.16): From elements is not moved
 
 The constraints are examined at the call (R-7.26). `binarySearch`, `lowerBound` and `upperBound` request `Comparable`, `equals` and `dedup` request `Equatable`.
 
-**R-13.37 (Transcendents).** `Math.pow(f64 x, f64 y)` `Math.exp(f64 x)`, `Math.log(f64 x)`, `Math.sin(f64 x)`, `Math.cos(f64 x)` and `Math.tan(f64 x)` are present as built-in (`fail("eingebaut")`, Dispatch in `stdlib.rs` above `rpp.math.Math`); the results are platform-dependent and not bit-like, deterministic within a platform; both modes run the same.
+**R-13.37 (Transcendents).** `Math.pow(f64 x, f64 y)` `Math.exp(f64 x)`, `Math.log(f64 x)`, `Math.sin(f64 x)`, `Math.cos(f64 x)` and `Math.tan(f64 x)` are present as built-in (`fail("eingebaut")`, Dispatch in `stdlib.rs` above `cres.math.Math`); the results are platform-dependent and not bit-like, deterministic within a platform; both modes run the same.
 
 **R-13.38 (Counting).** `Vectors.count<T : Equatable<T>>(Slice<T> s, T x)` The number of occurrences of `x` in `s`; an empty slice results `0` Conditions: `T : Equatable<T>` (R-7.26).
 
 **R-13.39 (Predicates).** `Vectors.any<T>(Slice<T> s, Func<T, bool> predicate)` `Vectors.all<T>(…)` and `Vectors.none<T>(…)` test a slice for a predicate; `any` terminates at the first true result, `all` provides the judgment of all elements. For an empty slice: `any` → `false`, `all` → `true`, `none` → `true`.
 
-## 12. Rpp.math
+## 12. Cres.math
 
-Floating point aids for: `f64`, integrated with `using rpp.math.Math;` The rounding and limiting functions are pure R++ source text, `sqrt` is installed ()V-13.11All functions behave the same in both modes ()V-13.9). `abs` `min` and `max` already exist as methods of number types (R-13.11) and are not repeated here.
+Floating point aids for: `f64`, integrated with `using cres.math.Math;` The rounding and limiting functions are pure Cres source text, `sqrt` is installed ()V-13.11All functions behave the same in both modes ()V-13.9). `abs` `min` and `max` already exist as methods of number types (R-13.11) and are not repeated here.
 
 **R-13.28 (Math, Constants and Rounds).**
 
@@ -480,9 +480,9 @@ The rounding functions provide exact integer values; for all of them, NaN remain
 
 Transcendent functions (`pow`, `exp`, `log`, `sin`, `cos`, `tan`) are defined by R-13.37 (section 12); the result is platform dependent and not bit-like.
 
-## 13. Rpp.text: Text helps (extension)
+## 13. Cres.text: Text helps (extension)
 
-Static methods of the class `Text` on `string`, integrated with `using rpp.text.Text;` Pure R++ source text (V-13.9, V-13.10) following the pattern of `Fmt` (R-13.15); they complement the built-in string methods (R-13.13), without changing the first cut.
+Static methods of the class `Text` on `string`, integrated with `using cres.text.Text;` Pure Cres source text (V-13.9, V-13.10) following the pattern of `Fmt` (R-13.15); they complement the built-in string methods (R-13.13), without changing the first cut.
 
 **R-13.30 (Text text).**
 
@@ -557,7 +557,7 @@ public:
 | `toDegrees(x)` | Conversion degree → Radiant: `x * 180 / PI`. |
 | `toRadians(x)` | Conversion radians → degrees: `x * PI / 180`. |
 
-The transcendents (`log10`, `hypot`, `atan2`, `sinh`, `cosh`, `tanh`) are present as incorporated (`fail("eingebaut")`, Dispatch in `stdlib.rs` above `rpp.math.Math`); `toDegrees` and `toRadians` are pure R++ source text (arithmetic above `Math::PI`).
+The transcendents (`log10`, `hypot`, `atan2`, `sinh`, `cosh`, `tanh`) are present as incorporated (`fail("eingebaut")`, Dispatch in `stdlib.rs` above `cres.math.Math`); `toDegrees` and `toRadians` are pure Cres source text (arithmetic above `Math::PI`).
 
 **R-13.42 (Lazy iterators).**
 
@@ -584,9 +584,9 @@ The elements are: `shared T`: A result shares it with the source (counter + 1,) 
 
 Porte: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
 
-## 14. Rpp.io: File operations (extension)
+## 14. Cres.io: File operations (extension)
 
-The class `File` (R-13.19) receives additional static methods for file operations on paths. They are built-in (`fail("eingebaut")`, file system access as in `File`/`Dir`); as an R++ class, both compilers treat the signatures the same, no M6 divergence (V-13.10) arises. Throwing errors `IOException` (R-13.4).
+The class `File` (R-13.19) receives additional static methods for file operations on paths. They are built-in (`fail("eingebaut")`, file system access as in `File`/`Dir`); as an Cres class, both compilers treat the signatures the same, no M6 divergence (V-13.10) arises. Throwing errors `IOException` (R-13.4).
 
 **R-13.31 (File operations).** In addition to R-13.19:
 
@@ -610,13 +610,13 @@ static own TextReader openTextReader(string path);
 
 `copy` is a keyword (chapter 7), therefore the methods are called `copyFile` and `moveFile`. use paths `/` as separators; the library converts to Windows (R-13.20).
 
-`rpp.io.TextReader` keeps the file open until the reader is destroyed. `nodiscard string? readLine() mut` Read the next line. `Text::lines` (R-13.30) LF separates the lines. One CR immediately before LF is omitted, every other CR remains, even at the end of the file. A blank line gives `""`. After the last line and an empty file, each one provides a further call `null`. A final LF does not generate an additional line. Invalid UTF-8 throws a `FormatException` when reading the affected line.
+`cres.io.TextReader` keeps the file open until the reader is destroyed. `nodiscard string? readLine() mut` Read the next line. `Text::lines` (R-13.30) LF separates the lines. One CR immediately before LF is omitted, every other CR remains, even at the end of the file. A blank line gives `""`. After the last line and an empty file, each one provides a further call `null`. A final LF does not generate an additional line. Invalid UTF-8 throws a `FormatException` when reading the affected line.
 
-The modification time follows with `rpp.time` as `File::modified` (R-13.52, section 20).
+The modification time follows with `cres.time` as `File::modified` (R-13.52, section 20).
 
-## 15. Rpp.collections: Deque and getOrPut (extension)
+## 15. Cres.collections: Deque and getOrPut (extension)
 
-**R-13.32 (Dequeque).** `Deque<T>` is a double-sided queue, integrated with `using rpp.collections.Deque;` Pure R++ source text (V-13.9), vector-based and iterable.
+**R-13.32 (Dequeque).** `Deque<T>` is a double-sided queue, integrated with `using cres.collections.Deque;` Pure Cres source text (V-13.9), vector-based and iterable.
 
 ```
 export class Deque<T> {
@@ -650,9 +650,9 @@ The iteration (`Iterable<T, i64>`) runs from front to back in insert order. The 
 ref mut V getOrPut(own K key, Func<V> factory) mut;
 ```
 
-If the key is missing, `factory()` is called, the value is inserted and its borrow returned; the factory is called **only** in the missing case. The return value is a variable borrow (`ref mut V`). `getOrPut` is built-in (`fail("eingebaut")`) for it to work for `own` keys as well – a pure R++ version would have to reuse the key after `put`, which is not possible with shifted `own` keys. As an R++ method, both compilers treat the signature the same way (V-13.10).
+If the key is missing, `factory()` is called, the value is inserted and its borrow returned; the factory is called **only** in the missing case. The return value is a variable borrow (`ref mut V`). `getOrPut` is built-in (`fail("eingebaut")`) for it to work for `own` keys as well – a pure Cres version would have to reuse the key after `put`, which is not possible with shifted `own` keys. As an Cres method, both compilers treat the signature the same way (V-13.10).
 
-## 16. Rpp.json
+## 16. Cres.json
 
 **R-13.34 (JSON tree).** A `Json` node has exactly one of the six types `JsonKind`. An array has its elements, an object has its field values. `append` and `addMember` take ownership of the transferred node. The field names are unique. `addMember` throws one `ArgumentException` at an existing key and leaves the object unchanged.
 
@@ -689,11 +689,11 @@ public:
 }
 ```
 
-`length()` Counts the elements of an array or the fields of an object. `at(index)` Provides a borrow on an array element. `keyAt(index)` Provides the field name at the specified position in insert order. Both indices start at 0. `get(key)` returns a borrow to the field value or R++-`null` if the key is missing; an existing field with JSON-`null` returns a node of the type `JsonKind::Null`. Keys are compared according to the decoded string contents. Calls for the wrong type of node are program errors. Invalid indices lead to a `IndexError`.
+`length()` Counts the elements of an array or the fields of an object. `at(index)` Provides a borrow on an array element. `keyAt(index)` Provides the field name at the specified position in insert order. Both indices start at 0. `get(key)` returns a borrow to the field value or Cres-`null` if the key is missing; an existing field with JSON-`null` returns a node of the type `JsonKind::Null`. Keys are compared according to the decoded string contents. Calls for the wrong type of node are program errors. Invalid indices lead to a `IndexError`.
 
-Numbers store their valid JSON numerical text including sign, decimal places and exponent. `fromNumber(text)` checks exactly one number according to R-13.35 without surrounding void space and throws it `JsonParseException`. `asNumberText()` provides the original spelling, which means that numbers outside of the built-in R++ number types are also exactly preserved. Callers can convert the text with `tryParse` into a matching R++ number type if necessary.
+Numbers store their valid JSON numerical text including sign, decimal places and exponent. `fromNumber(text)` checks exactly one number according to R-13.35 without surrounding void space and throws it `JsonParseException`. `asNumberText()` provides the original spelling, which means that numbers outside of the built-in Cres number types are also exactly preserved. Callers can convert the text with `tryParse` into a matching Cres number type if necessary.
 
-**R-13.35 (Reading).** `Json::parse` reads exactly one JSON value from an R++`string`. Any node type may be at the root. Outside strings, spaces, tabs, CR and LF are considered to be voids. Literals `null`, `true` and `false`. Arrays separate values with commas, objects separate fields with commas and set a colon between the key written as a string and its value, both containers may be empty, a final comma, a duplicate key, a comment, a BOM or other text after the value are syntax errors.
+**R-13.35 (Reading).** `Json::parse` reads exactly one JSON value from an Cres`string`. Any node type may be at the root. Outside strings, spaces, tabs, CR and LF are considered to be voids. Literals `null`, `true` and `false`. Arrays separate values with commas, objects separate fields with commas and set a colon between the key written as a string and its value, both containers may be empty, a final comma, a duplicate key, a comment, a BOM or other text after the value are syntax errors.
 
 ```text
 number = '-'? ('0' | [1-9][0-9]*) ('.' [0-9]+)? ([eE] [+-]? [0-9]+)?
@@ -707,11 +707,11 @@ Up to 128 simultaneously open arrays and objects are allowed. A container at the
 
 **R-13.36 (Letters).** `Json::stringify` outputs compact JSON. Arrays follow the order of elements, objects follow the order of insertion, numbers are output in their stored spelling, strings and keys are placed in quotation marks. Quotations and re-strokes shall be masked; control characters from U+0000 to U+001F shall appear as `\u00xx` with lower case hex digits; the remaining Unicode scalar values shall appear directly; if the nesting depth specified in R-13.35 is exceeded `stringify`, a `ArgumentException` shall be thrown.
 
-## 17. Rpp.process: Processes (extension)
+## 17. Cres.process: Processes (extension)
 
-A compiler that generates C and calls a C compiler must be able to start other programs and find its own files (implementation plan, M8). This section sets a **synchronous** form for this: the caller waits until the process ends. `run` collects the outputs, `call` passes through the console. Concurrent processes with streams are specified in section 24. The methods are built-in (`fail("eingebaut")`, as `File` and `Dir`); as R++ classes, both compilers treat the signatures equally (V-13.10).
+A compiler that generates C and calls a C compiler must be able to start other programs and find its own files (implementation plan, M8). This section sets a **synchronous** form for this: the caller waits until the process ends. `run` collects the outputs, `call` passes through the console. Concurrent processes with streams are specified in section 24. The methods are built-in (`fail("eingebaut")`, as `File` and `Dir`); as Cres classes, both compilers treat the signatures equally (V-13.10).
 
-**R-13.43 (Processes).** `rpp.process` contains:
+**R-13.43 (Processes).** `cres.process` contains:
 
 ```
 export class ProcessResult {
@@ -741,15 +741,15 @@ public:
 | `call` | like `run`, but the process inherits the caller's default input, output and error output; only the exit code comes back. |
 | Error | If the process cannot be started (program not found, `workDir` Missing, tosses `run` one of the following: `IOException` with `program` as a path ()V-13.12An exit code unequal to 0 is not an error of `run`. |
 
-**R-13.44 (Program path).** `rpp.env.Env` receives `static string executablePath()`: the absolute path of the running program with `/` as separator (R-13.20).In debug mode with interpreter, this is the interpreter, in release mode the translated program.
+**R-13.44 (Program path).** `cres.env.Env` receives `static string executablePath()`: the absolute path of the running program with `/` as separator (R-13.20).In debug mode with interpreter, this is the interpreter, in release mode the translated program.
 
-**R-13.45 (Remove the list).** `rpp.io.Dir` receives `static void removeAll(string path)`: It removes the directory `path` with all its contents. Symbolic links and directory references in the tree are themselves removed, their destination remains untouched. If `path` there is no directory (is missing, is a file or a reference) or cannot be removed, `removeAll` throws a `IOException` with the path.
+**R-13.45 (Remove the list).** `cres.io.Dir` receives `static void removeAll(string path)`: It removes the directory `path` with all its contents. Symbolic links and directory references in the tree are themselves removed, their destination remains untouched. If `path` there is no directory (is missing, is a file or a reference) or cannot be removed, `removeAll` throws a `IOException` with the path.
 
-## 18. rpp.hash: SHA-256 (extension)
+## 18. cres.hash: SHA-256 (extension)
 
-The checksums of the lock file (chapter 11, R-11.29) need SHA-256 (Implementation Plan, M9). The class is written in R++, not built in: the 32-bit words are held in `ui64` and masked to 32 bits after every operation, so no overflow ever occurs (R-4.14) and both modes compute the same result.
+The checksums of the lock file (chapter 11, R-11.29) need SHA-256 (Implementation Plan, M9). The class is written in Cres, not built in: the 32-bit words are held in `ui64` and masked to 32 bits after every operation, so no overflow ever occurs (R-4.14) and both modes compute the same result.
 
-**R-13.46 (SHA-256).** `rpp.hash` contains:
+**R-13.46 (SHA-256).** `cres.hash` contains:
 
 ```
 export class Sha256 {
@@ -765,15 +765,15 @@ public:
 
 `update` appends bytes to the input, `updateText` the UTF-8 encoding of a string; both may be called any number of times and mixed. `finishHex` finishes and returns the checksum according to FIPS 180-4 as 64 lowercase hex digits. Calling `update`, `updateText` or `finishHex` again afterwards is a program error (`fail`). `hex` and `hexText` compute the checksum in one step.
 
-## 19. rpp.sync: threads and channels (extension)
+## 19. cres.sync: threads and channels (extension)
 
-The package `rpp.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("R++ Threads", R-16.1 to R-16.37; pools, bounded scopes and `Thread::cores()` in section 6, timeouts and `Select` in section 7); this section only lists it in the standard library.
+The package `cres.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("Cres Threads", R-16.1 to R-16.37; pools, bounded scopes and `Thread::cores()` in section 6, timeouts and `Select` in section 7); this section only lists it in the standard library.
 
-## 20. rpp.time: durations, clocks and calendar time (extension)
+## 20. cres.time: durations, clocks and calendar time (extension)
 
-`ElapsedTimer` (section 7) measures whole milliseconds. `rpp.time` adds durations with nanosecond resolution, a monotonic clock, the system clock and dates with time of day. Only reading the two clocks and the offset of the local time zone is built in (`fail("eingebaut")`); everything else is R++ source (V-13.10). The clocks and the local time zone depend on the machine and on the moment: a program whose output depends on them has several permitted behaviors (R-12.6).
+`ElapsedTimer` (section 7) measures whole milliseconds. `cres.time` adds durations with nanosecond resolution, a monotonic clock, the system clock and dates with time of day. Only reading the two clocks and the offset of the local time zone is built in (`fail("eingebaut")`); everything else is Cres source (V-13.10). The clocks and the local time zone depend on the machine and on the moment: a program whose output depends on them has several permitted behaviors (R-12.6).
 
-**R-13.47 (Duration).** `rpp.time.Duration` is a signed length of time in nanoseconds:
+**R-13.47 (Duration).** `cres.time.Duration` is a signed length of time in nanoseconds:
 
 ```
 export class Duration {
@@ -799,7 +799,7 @@ public:
 
 `millis()` and `seconds()` truncate towards zero. A result outside `i64` nanoseconds is an overflow (V-13.44). `toString()` writes `PT` followed by hours `H`, minutes `M` and seconds `S`, leaving out parts that are zero; the seconds carry a fraction with at most nine digits and no trailing zeros. A zero duration is `PT0S`, a negative one starts with `-` (`-PT1M30S`); hours are not converted to days.
 
-**R-13.48 (Monotonic clock).** `rpp.time.Instant` is a point of the monotonic clock that `ElapsedTimer` also uses:
+**R-13.48 (Monotonic clock).** `cres.time.Instant` is a point of the monotonic clock that `ElapsedTimer` also uses:
 
 ```
 export class Instant {
@@ -815,7 +815,7 @@ public:
 
 A later `now()` is never smaller than an earlier one, also in another thread if the calls are ordered by R-16.18. Changes of date, time or time zone do not affect the clock. Its origin is unspecified; an `Instant` cannot be converted to calendar time. `since` returns `this − earlier`, `elapsed()` returns `now() − this`.
 
-**R-13.49 (System clock).** `rpp.time.SystemTime` is a point in time in UTC, counted in nanoseconds since 1970-01-01T00:00:00Z without leap seconds:
+**R-13.49 (System clock).** `cres.time.SystemTime` is a point in time in UTC, counted in nanoseconds since 1970-01-01T00:00:00Z without leap seconds:
 
 ```
 export class SystemTime {
@@ -842,7 +842,7 @@ public:
 
 `now()` reads the system clock; it may jump when the clock is set, and its resolution depends on the system. `epochMillis()` and `epochSeconds()` round towards negative infinity, so that they agree with `toUtc()` for times before 1970. `toLocal()` uses the offset of the local time zone at this instant, truncated to whole minutes; if the system cannot tell it, the offset is 0. `atOffset` uses the given offset (−1439 to 1439 minutes, otherwise `ArgumentException`). `toString()` is `toUtc().toString()`, `parse(text)` is `DateTime::parse(text).toSystemTime()`.
 
-**R-13.50 (Date and time).** `rpp.time.DateTime` is a date and time of day with an offset from UTC:
+**R-13.50 (Date and time).** `cres.time.DateTime` is a date and time of day with an offset from UTC:
 
 ```
 export class DateTime {
@@ -869,13 +869,13 @@ public:
 
 **R-13.51 (ISO 8601).** `DateTime.toString()` writes `YYYY-MM-DDThh:mm:ss`, then a fraction `.f` with at most nine digits and no trailing zeros if `nano()` is not 0, then `Z` for offset 0 and `±hh:mm` otherwise. `DateTime::parse` accepts exactly this form with a fraction of one to nine digits and `Z` or `±hh:mm` (`+00:00` and `-00:00` mean offset 0); anything else, including a missing second, a lowercase `t` or `z`, a space instead of `T` and a part outside the ranges of R-13.50, is a `FormatException`.
 
-**R-13.52 (Modification time).** `rpp.io.File` receives `static own SystemTime modified(string path)`: the last modification time of the file or directory `path`, as precise as the file system stores it. A missing `path` is an `IOException` (R-13.31). This closes the gap noted in section 14.
+**R-13.52 (Modification time).** `cres.io.File` receives `static own SystemTime modified(string path)`: the last modification time of the file or directory `path`, as precise as the file system stores it. A missing `path` is an `IOException` (R-13.31). This closes the gap noted in section 14.
 
-## 21. rpp.regex: regular expressions (extension)
+## 21. cres.regex: regular expressions (extension)
 
-`rpp.regex` matches regular expressions in time linear in the length of the text: the pattern is compiled into a program, and a Pike VM runs all alternatives side by side instead of backtracking. The package is R++ source (V-13.10); nothing is built in.
+`cres.regex` matches regular expressions in time linear in the length of the text: the pattern is compiled into a program, and a Pike VM runs all alternatives side by side instead of backtracking. The package is Cres source (V-13.10); nothing is built in.
 
-**R-13.53 (Interface).** `rpp.regex` contains:
+**R-13.53 (Interface).** `cres.regex` contains:
 
 ```
 export class RegexException : FormatException {
@@ -940,11 +940,11 @@ Every other use of `\` before a letter or digit, an unclosed parenthesis or clas
 
 **R-13.57 (Running time).** `matches`, `find` and every step of `findAll`, `replace` and `split` take time proportional to the length of the program times the length of the examined text, never more. `compile` takes time proportional to the length of the pattern times the repetition counts in it (bounded by V-13.50).
 
-## 22. rpp.encoding: Base64, hex and UTF-16 (extension)
+## 22. cres.encoding: Base64, hex and UTF-16 (extension)
 
-The classes of `rpp.encoding` are R++ source (V-13.10). Decoders are strict: anything that the matching encoder would not produce is rejected.
+The classes of `cres.encoding` are Cres source (V-13.10). Decoders are strict: anything that the matching encoder would not produce is rejected.
 
-**R-13.58 (Base64).** `rpp.encoding` contains:
+**R-13.58 (Base64).** `cres.encoding` contains:
 
 ```
 export class EncodingException : FormatException {
@@ -968,7 +968,7 @@ The encoding follows RFC 4648 (sections 4 and 5) with the variants of V-13.52.
 
 **R-13.60 (UTF-16).** `Utf16::encode(string text, bool bigEndian)` returns the UTF-16 code units of `text` as bytes in the given byte order; `Utf16::decode(Slice<byte> data, bool bigEndian)` reads them back. `Utf16::units(string text)` returns the code units as `ui16[]`, `Utf16::fromUnits(Slice<ui16> units)` reads them. An odd number of bytes, a high surrogate without a following low surrogate and a single low surrogate are an `EncodingException`.
 
-## 23. rpp.iter: views (extension)
+## 23. cres.iter: views (extension)
 
 **R-13.61 (Views).** `Iter` receives:
 
@@ -986,11 +986,11 @@ static (shared A, shared B)[] zip<A, B>(Slice<shared A> first, Slice<shared B> s
 
 A `size` or `step` below 1 is a program error (`fail`).
 
-## 24. rpp.process: concurrent processes (extension)
+## 24. cres.process: concurrent processes (extension)
 
-Section 17 specifies a synchronous form. This section adds processes that run alongside the caller and are connected to it through streams (milestone M14). Built in (`fail("eingebaut")`) are starting, reading and writing the pipes, waiting and terminating; splitting into lines is R++ source (V-13.10). `Duration` is `rpp.time.Duration` (R-13.47).
+Section 17 specifies a synchronous form. This section adds processes that run alongside the caller and are connected to it through streams (milestone M14). Built in (`fail("eingebaut")`) are starting, reading and writing the pipes, waiting and terminating; splitting into lines is Cres source (V-13.10). `Duration` is `cres.time.Duration` (R-13.47).
 
-**R-13.62 (Concurrent processes).** `rpp.process` gets:
+**R-13.62 (Concurrent processes).** `cres.process` gets:
 
 ```
 export class Process {
@@ -1038,11 +1038,11 @@ public:
 
 **R-13.69 (Processes and threads).** Waiting in `wait()` and `waitWithin` as well as reading and writing at the ends do not count as waiting for R-16.19 (V-16.19). `wait()` and `waitWithin` are cancellation points (R-16.6); a thread that reads or writes at an end is cancelled like when reading input, as soon as the call returns. What a process outputs is ordered with the program only through its streams and `wait`; programs whose output depends on the interleaving have several permitted behaviors (V-16.8).
 
-## 25. rpp.net: TCP, UDP and name resolution (extension)
+## 25. cres.net: TCP, UDP and name resolution (extension)
 
-This section specifies networking over IPv4 and IPv6 (milestone M15). Sockets block; concurrent connections run in threads of their own (chapter 16), there is no selection over sockets and no new syntax. Built in (`fail("eingebaut")`) are only sockets, name resolution and reading and writing bytes with a deadline; addresses, lines, UTF-8 and the classes on top are R++ source (V-13.10). `Duration` is `rpp.time.Duration` (R-13.47); `IOException` and `ArgumentException` are those of `rpp.core`.
+This section specifies networking over IPv4 and IPv6 (milestone M15). Sockets block; concurrent connections run in threads of their own (chapter 16), there is no selection over sockets and no new syntax. Built in (`fail("eingebaut")`) are only sockets, name resolution and reading and writing bytes with a deadline; addresses, lines, UTF-8 and the classes on top are Cres source (V-13.10). `Duration` is `cres.time.Duration` (R-13.47); `IOException` and `ArgumentException` are those of `cres.core`.
 
-**R-13.70 (Interface).** `rpp.net` contains:
+**R-13.70 (Interface).** `cres.net` contains:
 
 ```
 export class NetException : IOException { constructor(string message, string path); }

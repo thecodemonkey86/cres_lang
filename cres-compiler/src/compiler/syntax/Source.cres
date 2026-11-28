@@ -1,8 +1,8 @@
-// Eine Quelldatei lesen wie rpp_syntax::parse in rppc: Direktiven auflösen, zerlegen,
+// Eine Quelldatei lesen wie cres_syntax::parse in cresc: Direktiven auflösen, zerlegen,
 // parsen, Ausdrucksanweisungen prüfen (R-8.12). Der erste Fehler wird als SyntaxError geworfen.
 package compiler.syntax;
 
-using rpp.collections.Set;
+using cres.collections.Set;
 using compiler.lexer.Lexer;
 using compiler.lexer.Token;
 using compiler.pre.Preprocessor;

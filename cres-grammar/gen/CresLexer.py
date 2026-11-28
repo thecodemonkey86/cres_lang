@@ -306,7 +306,7 @@ def serializedATN():
         776,778,787,797,808,819,1,6,0,0
     ]
 
-class RPPLexer(Lexer):
+class CresLexer(Lexer):
 
     atn = ATNDeserializer().deserialize(serializedATN())
 
@@ -484,7 +484,7 @@ class RPPLexer(Lexer):
                   "FloatLiteral", "IntLiteral", "Digits", "HexDigits", "StringLiteral", 
                   "CharLiteral", "LineComment", "BlockComment", "Whitespace" ]
 
-    grammarFileName = "RPP.g4"
+    grammarFileName = "Cres.g4"
 
     def __init__(self, input=None, output:TextIO = sys.stdout):
         super().__init__(input, output)

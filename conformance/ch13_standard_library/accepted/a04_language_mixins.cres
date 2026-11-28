@@ -2,8 +2,8 @@
 // Regel: R-13.6, R-13.7, R-13.8, R-13.18
 package conformance.ch13;
 
-using rpp.collections.Set;
-using rpp.collections.Map;
+using cres.collections.Set;
+using cres.collections.Map;
 
 class Version {
     import Comparable<Version>;

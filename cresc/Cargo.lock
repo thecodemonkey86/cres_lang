@@ -19,6 +19,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "cres-interp"
+version = "0.1.0"
+dependencies = [
+ "cres-sema",
+ "cres-syntax",
+ "libffi",
+ "libloading",
+]
+
+[[package]]
+name = "cres-sema"
+version = "0.1.0"
+dependencies = [
+ "cres-syntax",
+]
+
+[[package]]
+name = "cres-syntax"
+version = "0.1.0"
+
+[[package]]
+name = "cresc"
+version = "0.1.0"
+dependencies = [
+ "cres-interp",
+ "cres-sema",
+ "cres-syntax",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -57,36 +87,6 @@ checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
 dependencies = [
  "cfg-if",
  "windows-link",
-]
-
-[[package]]
-name = "rpp-interp"
-version = "0.1.0"
-dependencies = [
- "libffi",
- "libloading",
- "rpp-sema",
- "rpp-syntax",
-]
-
-[[package]]
-name = "rpp-sema"
-version = "0.1.0"
-dependencies = [
- "rpp-syntax",
-]
-
-[[package]]
-name = "rpp-syntax"
-version = "0.1.0"
-
-[[package]]
-name = "rppc"
-version = "0.1.0"
-dependencies = [
- "rpp-interp",
- "rpp-sema",
- "rpp-syntax",
 ]
 
 [[package]]

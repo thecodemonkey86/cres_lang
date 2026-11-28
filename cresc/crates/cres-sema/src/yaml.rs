@@ -1,4 +1,4 @@
-//! Der YAML-Teil, den `rpp.yaml` und `rpp.lock` verwenden (R-11.13): Zuordnungen,
+//! Der YAML-Teil, den `cres.yaml` und `cres.lock` verwenden (R-11.13): Zuordnungen,
 //! Listen, einfache Werte, `[a, b]` und Kommentare. Jeder Wert kennt seine Zeile.
 
 #[derive(Debug, Clone, PartialEq)]

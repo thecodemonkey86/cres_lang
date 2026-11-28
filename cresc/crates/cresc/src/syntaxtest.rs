@@ -1,7 +1,7 @@
-//! Syntax-Testlauf: dieselben Prüfungen wie `rpp-grammar/tools/run_tests.py`,
+//! Syntax-Testlauf: dieselben Prüfungen wie `cres-grammar/tools/run_tests.py`,
 //! aber mit dem Rust-Parser. So wird gezeigt, dass beide Parser dieselbe Sprache lesen.
 
-use rpp_syntax::ast::{ClassMember, TopDecl};
+use cres_syntax::ast::{ClassMember, TopDecl};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,11 +11,11 @@ fn symbols(list: &[&str]) -> HashSet<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn rpp_files(dir: &Path) -> Vec<PathBuf> {
+fn cres_files(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
         .unwrap_or_default();
-    files.retain(|p| p.extension().is_some_and(|e| e == "rpp"));
+    files.retain(|p| p.extension().is_some_and(|e| e == "cres"));
     files.sort();
     files
 }
@@ -57,12 +57,12 @@ fn conformance_units(root: &Path) -> Vec<Unit> {
     let kind_of = |p: &Path| p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string());
     let projects: Vec<PathBuf> = all
         .iter()
-        .filter(|p| p.file_name().is_some_and(|n| n == "rpp.yaml"))
+        .filter(|p| p.file_name().is_some_and(|n| n == "cres.yaml"))
         .filter_map(|p| p.parent().map(Path::to_path_buf))
         .filter(|d| kind_of(d).is_some_and(|k| kinds.contains(&k.as_str())))
         .collect();
     let mut units = Vec::new();
-    for p in all.iter().filter(|p| p.extension().is_some_and(|e| e == "rpp")) {
+    for p in all.iter().filter(|p| p.extension().is_some_and(|e| e == "cres")) {
         if !projects.iter().any(|d| p.starts_with(d)) {
             units.push(Unit {
                 path: p.clone(),
@@ -78,8 +78,8 @@ fn conformance_units(root: &Path) -> Vec<Unit> {
         units.push(Unit {
             path: d.clone(),
             kind: kind_of(d).unwrap_or_default(),
-            sources: files.iter().filter(|p| p.extension().is_some_and(|e| e == "rpp")).cloned().collect(),
-            header: d.join("rpp.yaml"),
+            sources: files.iter().filter(|p| p.extension().is_some_and(|e| e == "cres")).cloned().collect(),
+            header: d.join("cres.yaml"),
             files,
         });
     }
@@ -102,9 +102,9 @@ fn check_unit(u: &Unit) -> Vec<String> {
             }
         }
     }
-    let defaults = rpp_syntax::preprocess::default_symbols();
+    let defaults = cres_syntax::preprocess::default_symbols();
     for src in &u.sources {
-        if let Err(e) = rpp_syntax::parse(&read(src), &defaults) {
+        if let Err(e) = cres_syntax::parse(&read(src), &defaults) {
             let at_marker = u.kind == "rejected" && markers.contains(&(src.clone(), e.span.line));
             if !at_marker {
                 let name = src.file_name().unwrap().to_string_lossy();
@@ -132,17 +132,17 @@ fn check_unit(u: &Unit) -> Vec<String> {
 }
 
 pub fn run(root: &Path) -> ExitCode {
-    let grammar = root.join("rpp-grammar").join("tests");
+    let grammar = root.join("cres-grammar").join("tests");
     let conformance = root.join("conformance");
     if !grammar.is_dir() {
-        eprintln!("{} was not found. ROOT must contain rpp-grammar/.", grammar.display());
+        eprintln!("{} was not found. ROOT must contain cres-grammar/.", grammar.display());
         return ExitCode::from(2);
     }
     let mut failures = 0;
     let mut lines = Vec::new();
 
     lines.push("== Positive tests (must be accepted) ==".to_string());
-    let pos = rpp_files(&grammar.join("pos"));
+    let pos = cres_files(&grammar.join("pos"));
     for path in &pos {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let variants: Vec<HashSet<String>> = if name.contains("bedingte") {
@@ -158,7 +158,7 @@ pub fn run(root: &Path) -> ExitCode {
             vec![symbols(&["debug", "linux"])]
         };
         for syms in &variants {
-            let result = rpp_syntax::parse(&read(path), syms);
+            let result = cres_syntax::parse(&read(path), syms);
             let expect_ok = !(name.contains("bedingte") && *syms == symbols(&["release"]));
             let mut sorted: Vec<&String> = syms.iter().collect();
             sorted.sort();
@@ -181,12 +181,12 @@ pub fn run(root: &Path) -> ExitCode {
 
     lines.push(String::new());
     lines.push("== Negative tests (must be rejected) ==".to_string());
-    let neg = rpp_files(&grammar.join("neg"));
-    let defaults = rpp_syntax::preprocess::default_symbols();
+    let neg = cres_files(&grammar.join("neg"));
+    let defaults = cres_syntax::preprocess::default_symbols();
     for path in &neg {
         let text = read(path);
         let name = header_value(&text, "// Name: ").unwrap_or_default();
-        match rpp_syntax::parse(&text, &defaults) {
+        match cres_syntax::parse(&text, &defaults) {
             Err(_) => lines.push(format!("  ok    {name}")),
             Ok(_) => {
                 failures += 1;
@@ -197,12 +197,12 @@ pub fn run(root: &Path) -> ExitCode {
 
     lines.push(String::new());
     lines.push("== Parse interpretations ==".to_string());
-    let probes = rpp_files(&grammar.join("parse_probes"));
+    let probes = cres_files(&grammar.join("parse_probes"));
     for path in &probes {
         let text = read(path);
         let name = header_value(&text, "// Name: ").unwrap_or_default();
         let expected = header_value(&text, "// Lesart: ").unwrap_or_default();
-        match rpp_syntax::parse(&text, &defaults) {
+        match cres_syntax::parse(&text, &defaults) {
             Err(e) => {
                 failures += 1;
                 lines.push(format!("  FAIL  {name}: {e}"));
@@ -255,7 +255,7 @@ pub fn run(root: &Path) -> ExitCode {
 }
 
 /// Regel der ersten Anweisung in der ersten Methode der ersten Klasse.
-fn first_statement_rule(unit: &rpp_syntax::ast::CompilationUnit) -> Option<&'static str> {
+fn first_statement_rule(unit: &cres_syntax::ast::CompilationUnit) -> Option<&'static str> {
     let TopDecl::Class(c) = unit.decls.first()? else { return None };
     let ClassMember::Method(m) = c.members.first()? else { return None };
     Some(m.body.as_ref()?.stmts.first()?.rule_name())

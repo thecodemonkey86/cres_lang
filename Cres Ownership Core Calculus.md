@@ -1,12 +1,12 @@
-# R++ Ownership Core Calculus (Chapter 5)
+# Cres Ownership Core Calculus (Chapter 5)
 
-[Deutsch](R%2B%2B%20Ownership%20Core%20Calculus.de.md)
+[Deutsch](Cres%20Ownership%20Core%20Calculus.de.md)
 
-This document fills Chapter 5 of the R++ Specification Outlines, describing ownership and borrowing as a small core language **FR++** with type rules, evaluation rules and a security set modeled on Featherweight Java.
+This document fills Chapter 5 of the Cres Specification Outlines, describing ownership and borrowing as a small core language **FCres** with type rules, evaluation rules and a security set modeled on Featherweight Java.
 
-The surface language is mapped on FR++ in Section 7; the rules there are normative for the compiler; FR++ itself is a tool for specification and proof, not a language that someone writes.
+The surface language is mapped on FCres in Section 7; the rules there are normative for the compiler; FCres itself is a tool for specification and proof, not a language that someone writes.
 
-Section 2 contains provisions that have become necessary in the elaboration beyond the previous Design Decisions, which were decided on 18.11.2026 (see “R++ Design Decisions”, Section 17).
+Section 2 contains provisions that have become necessary in the elaboration beyond the previous Design Decisions, which were decided on 18.11.2026 (see “Cres Design Decisions”, Section 17).
 
 ## 1. Idea in three sentences
 
@@ -31,12 +31,12 @@ V-1 to V-11 have been decided; V-3 has been extended by `take` compared with the
 | V-9 | Values of type `shared T` are implicitly copied at assignment and handover (counter + 1); from `own` is moved `shared` only if the target is expressly of type `shared` (variable, field or parameter): `shared Foo s = f;` `f`. Conversely, from `shared` never `own`; for this there is `copy(s)`. | Specifies “shared is never implicitly derived”. |
 | V-10 | In the constructor, all fields without a default value must be set before `this` is used other than for setting fields. | Otherwise, there would be semi-initialized objects. |
 | V-11 | An exception that leaves a destructor ends the program. | Like C++; avoids double exceptions when unwinding. |
-| V-12 | (adopted on 21.11.2026) Clarification on R-5.15 and R-5.16 for the surface: a branch that does not end normally (Chapter 6, Section 3.3: `return`, `throw`, `break`, `continue`, `fail`), does not contribute to the condition after `if`; likewise `switch`, grinding and `try`. After `if (fehler) { verbrauche(a); return; } a.run();` `a` is available. one `break` brings its state to the end of the loop, one `continue` to the loop head. | FR++ has no `return` and no `throw`, so R-5.15 says nothing about it. The rule is the same as for the narrowing (R-6.8) and as in Rust; at runtime there is no move on the continued path, so no drop flag problem. Without them, any move before an early exit would be a mistake. |
-| V-13 | (assumed on 21.11.2026) A `own` value at a `weak` target (variable, field, parameter), such as `weak Foo w = new Foo();` or `n.w = a;`, is an error (R-4.41): `weak` arises only from `shared` or `weak` (V-6). You can write `shared Foo s = a; weak Foo w = s;`. FR++ `demote share e` The surface of the surface of the lake is the same as that of the surface of the lake. `shared`-variable. | The object would otherwise be released immediately and the `weak`-Reference dead; something like this is almost always an accident. |
-| V-14 | (adopted on 22.11.2026) Clarification on V-7 in case of inheritance: first all destructors run, from the class of the object to the top base class; after that all fields are released in reverse declaration order, the fields of the subclass first, those of the base class last. When a constructor (R-9.13) is thrown, the destructors of the finished base part run, after which all already set fields are released as well. | Thus, the runtime tests `l02_destructors.rpp` (Chapter 7) and `l03_constructor_throws.rpp` (Chapter 9) require it; the other reading (Destructor and fields per class alternately) contradicts the second. |
-| V-15 | (assumed on 22.11.2026) A `own` object of a class without a destructor can be decomposed into its fields: `(K k, V v) = e;` (R-5.25). The object is moved and released without a destructor; its fields pass to the new variables. V-3 remains: From a field is never moved individually, so for example `V? Map.remove(K key)` can be written in R++. | Moves from individual fields (such as Rust) would have required half-shifted objects, drop flags per field, and extended invariants; the disassembly only needs a new statement, `Γ` and the invariants remain unchanged. A destructor would see an object without fields, so the rule applies only to classes without destructor. |
+| V-12 | (adopted on 21.11.2026) Clarification on R-5.15 and R-5.16 for the surface: a branch that does not end normally (Chapter 6, Section 3.3: `return`, `throw`, `break`, `continue`, `fail`), does not contribute to the condition after `if`; likewise `switch`, grinding and `try`. After `if (fehler) { verbrauche(a); return; } a.run();` `a` is available. one `break` brings its state to the end of the loop, one `continue` to the loop head. | FCres has no `return` and no `throw`, so R-5.15 says nothing about it. The rule is the same as for the narrowing (R-6.8) and as in Rust; at runtime there is no move on the continued path, so no drop flag problem. Without them, any move before an early exit would be a mistake. |
+| V-13 | (assumed on 21.11.2026) A `own` value at a `weak` target (variable, field, parameter), such as `weak Foo w = new Foo();` or `n.w = a;`, is an error (R-4.41): `weak` arises only from `shared` or `weak` (V-6). You can write `shared Foo s = a; weak Foo w = s;`. FCres `demote share e` The surface of the surface of the lake is the same as that of the surface of the lake. `shared`-variable. | The object would otherwise be released immediately and the `weak`-Reference dead; something like this is almost always an accident. |
+| V-14 | (adopted on 22.11.2026) Clarification on V-7 in case of inheritance: first all destructors run, from the class of the object to the top base class; after that all fields are released in reverse declaration order, the fields of the subclass first, those of the base class last. When a constructor (R-9.13) is thrown, the destructors of the finished base part run, after which all already set fields are released as well. | Thus, the runtime tests `l02_destructors.cres` (Chapter 7) and `l03_constructor_throws.cres` (Chapter 9) require it; the other reading (Destructor and fields per class alternately) contradicts the second. |
+| V-15 | (assumed on 22.11.2026) A `own` object of a class without a destructor can be decomposed into its fields: `(K k, V v) = e;` (R-5.25). The object is moved and released without a destructor; its fields pass to the new variables. V-3 remains: From a field is never moved individually, so for example `V? Map.remove(K key)` can be written in Cres. | Moves from individual fields (such as Rust) would have required half-shifted objects, drop flags per field, and extended invariants; the disassembly only needs a new statement, `Γ` and the invariants remain unchanged. A destructor would see an object without fields, so the rule applies only to classes without destructor. |
 
-## 3. The core language FR++
+## 3. The core language FCres
 
 ### 3.1 Syntax
 
@@ -311,7 +311,7 @@ Rahmen     E : Variable ↦ Wert
 
 A **error state** is reached when an evaluation accesses an address `ℓ` with `H(ℓ) = †`, releases such an address or reads a location with value `⊥`. The calculation has no rule for this; the evaluation remains stuck.
 
-`⚡` is the result of a blocking conflict (exception `BorrowError`). In FR++ there is no `catch`; `⚡` breaks off the evaluation and is a safe result.
+`⚡` is the result of a blocking conflict (exception `BorrowError`). In FCres there is no `catch`; `⚡` breaks off the evaluation and is a safe result.
 
 ### 5.2 Locations
 
@@ -369,7 +369,7 @@ Assignments use the new value and release the old one, so a destructor running o
 
 ### 6.1 Sentences
 
-**Clause 5.1 (Storage security).** If a FR++ program is well-typed, its evaluation does not reach an error state; it provides a result, ends with `⚡` or runs infinitely.
+**Clause 5.1 (Storage security).** If a FCres program is well-typed, its evaluation does not reach an error state; it provides a result, ends with `⚡` or runs infinitely.
 
 Conclusions: No object is used after sharing (no use-after-free), none is released twice (no double-free), and the destructor of each object runs at most once.
 
@@ -409,7 +409,7 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 
 ## 7. Reproduction of surface language
 
-| Surface surface | FR++ | Rules |
+| Surface surface | FCres | Rules |
 |---|---|---|
 | Local variable `Foo x = e;` | `own C x = e;` | R-5.11 |
 | Use of `x` (type `own`) as value, cell value or `own` argument | `move x` | R-5.3 |
@@ -460,27 +460,27 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` must be translated, programs in `rejected/` must be rejected with exactly the error mentioned in the head comment. They are tested with `rppc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` must be translated, programs in `rejected/` must be rejected with exactly the error mentioned in the head comment. They are tested with `cresc test` (first implementation, milestone M3).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-5.3 Move | `a01_moves.rpp` | `n01_use_after_move.rpp`, `n10_borrow_in_field.rpp` |
-| R-5.7 / R-5.13 Place field, `replace`, `take` | `a02_fields.rpp` | `n08_move_out_of_field.rpp`, `n09_return_field.rpp`, `n16_take_non_nullable_field.rpp` |
-| R-5.9 / R-5.10 Arguments | `a03_borrows.rpp` | `n05_duplicate_mut_borrow.rpp`, `n06_move_and_borrow_in_call.rpp`, `n07_overlapping_receiver.rpp` |
-| R-5.15 If | `a01_moves.rpp` | `n02_conditional_move.rpp` |
-| R-5.16 While | `a01_moves.rpp` | `n03_move_in_loop.rpp` |
-| R-5.17 Borrow-Block (for, Slice) | `a03_borrows.rpp` | `n04_vector_grows_in_loop.rpp`, `n11_vector_grows_with_slice.rpp` |
-| Writing right | `a03_borrows.rpp` | `n12_write_through_read_only_borrow.rpp` |
-| Overlap in shared roots | `a04_shared_weak.rpp` | `n13_duplicate_shared_root.rpp` |
-| R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.rpp` | `n14_shared_as_own.rpp` |
-| Lambdas | `a05_lambdas.rpp` | `n15_move_out_of_non_own_lambda.rpp` |
-| V-13 `own` On `weak` | `a04_shared_weak.rpp` | `n21_own_to_weak.rpp` |
-| R-5.25 Disassembly | `a07_destructure.rpp` Duration `l01_destructure.rpp` | `n22_destructure_with_destructor.rpp`, `n23_destructure_wrong_field_count.rpp`, `n24_destructure_borrowed_value.rpp`, `n25_destructure_private_fields.rpp`, `n26_used_after_destructuring.rpp` |
-| `ref` Declaration (R-5.17) | `a06_ref.rpp` | `n17_ref_lives_to_end_of_block.rpp`, `n18_ref_to_temporary.rpp`, `n19_mutate_read_only_ref.rpp`, `n20_ref_mut_and_direct_access.rpp` |
+| R-5.3 Move | `a01_moves.cres` | `n01_use_after_move.cres`, `n10_borrow_in_field.cres` |
+| R-5.7 / R-5.13 Place field, `replace`, `take` | `a02_fields.cres` | `n08_move_out_of_field.cres`, `n09_return_field.cres`, `n16_take_non_nullable_field.cres` |
+| R-5.9 / R-5.10 Arguments | `a03_borrows.cres` | `n05_duplicate_mut_borrow.cres`, `n06_move_and_borrow_in_call.cres`, `n07_overlapping_receiver.cres` |
+| R-5.15 If | `a01_moves.cres` | `n02_conditional_move.cres` |
+| R-5.16 While | `a01_moves.cres` | `n03_move_in_loop.cres` |
+| R-5.17 Borrow-Block (for, Slice) | `a03_borrows.cres` | `n04_vector_grows_in_loop.cres`, `n11_vector_grows_with_slice.cres` |
+| Writing right | `a03_borrows.cres` | `n12_write_through_read_only_borrow.cres` |
+| Overlap in shared roots | `a04_shared_weak.cres` | `n13_duplicate_shared_root.cres` |
+| R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.cres` | `n14_shared_as_own.cres` |
+| Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
+| V-13 `own` On `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
+| R-5.25 Disassembly | `a07_destructure.cres` Duration `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
+| `ref` Declaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 
 ## 10. Executable model
 
-In the directory `fr-model/`, there is a type checker and interpreter for FR++ (Python, without further packets) and implements the rules from Sections 3 to 5 as literally as possible; the error messages indicate the rule number. For test programs `print(e);` and the int operators `+`, `-`, `<` are added. Operation and limits describes `fr-model/README.md`, the last run `fr-model/test-report.txt`.
+In the directory `fr-model/`, there is a type checker and interpreter for FCres (Python, without further packets) and implements the rules from Sections 3 to 5 as literally as possible; the error messages indicate the rule number. For test programs `print(e);` and the int operators `+`, `-`, `<` are added. Operation and limits describes `fr-model/README.md`, the last run `fr-model/test-report.txt`.
 
 ### 10.1 Handwritten programs
 
@@ -526,15 +526,15 @@ The fact that Borrows can only assume from `this` (R-5.23) cannot be switched of
 - There was nothing to correct about the calculation: type testers and interpreters could be built from the rules without additional stipulations; this also applies to the extension to include Borrow returns.
 - The assumption in 4.3 that the static overlap of entire `shared` roots only anticipates runtime conflicts and does not carry safety is confirmed.
 - Gap of the tests: For union and loop rule, the document depends on a handwritten program; the random generator generates the necessary patterns too rarely.
-- The surface rule V-13.6 (Borrow return via `ref` variables and loop elements starting from `this`) is not shown in the model because FR++ `return` is only known at the end of a method body.
+- The surface rule V-13.6 (Borrow return via `ref` variables and loop elements starting from `this`) is not shown in the model because FCres `return` is only known at the end of a method body.
 - Random tests find errors, but do not prove correctness. The proof of sentence 5.1 remains open.
 
 ### 10.5 Comparison with the first implementation
 
-`fr-model/compare.py` translates FR++ programs backwards into R++ (`frpp/to_rpp.py`) according to the table in Section 7 and checks whether `rppc` accepts or rejects them as the model. `move x` For an int, weak or shared variable, a copy (V-9) is on the surface; then the normal form is compared with `copy x`. Without surface correspondence, paths remain through `shared` fields (V-2 allowed there), assignments to parameters without `own` (R-8.19) and unbound Borrow returns as statement; these programs count separately.
+`fr-model/compare.py` translates FCres programs backwards into Cres (`fcres/to_cres.py`) according to the table in Section 7 and checks whether `cresc` accepts or rejects them as the model. `move x` For an int, weak or shared variable, a copy (V-9) is on the surface; then the normal form is compared with `copy x`. Without surface correspondence, paths remain through `shared` fields (V-2 allowed there), assignments to parameters without `own` (R-8.19) and unbound Borrow returns as statement; these programs count separately.
 
 Status 21.11.2026 (`fr-model/comparison-report.txt`): All 32 translatable handwritten programs and 4466 out of 5000 random programs (1564 adopted, 2902 rejected) are judged equally; there is no deviation. For the cross-check, one rule in the model is switched off (as in 10.3); for each of the seven attenuations, the comparison finds deviations.
 
-The comparison has found six gaps in `rppc` that have been fixed: the missing `&` argument for `Foo&` (R-5.9), the replacement of the object behind a `Foo&` parameter (R-8.19, Section 4.4), the missing move of a `own` value to a `shared` or `weak` parameter (V-9), the Borrow return to a `shared` field (R-5.23, V-2), the move of a Borrow return (R-5.24), and the order in `x.f = g(x)` (R-5.7). After V-13 the comparison `demote share e` translates via an auxiliary method, which only puts the value into a `shared` variable.
+The comparison has found six gaps in `cresc` that have been fixed: the missing `&` argument for `Foo&` (R-5.9), the replacement of the object behind a `Foo&` parameter (R-8.19, Section 4.4), the missing move of a `own` value to a `shared` or `weak` parameter (V-9), the Borrow return to a `shared` field (R-5.23, V-2), the move of a Borrow return (R-5.24), and the order in `x.f = g(x)` (R-5.7). After V-13 the comparison `demote share e` translates via an auxiliary method, which only puts the value into a `shared` variable.
 
-With `--run` programs that both accept run also in the model and interpreter of `rppc` (milestone M4, with test mode for I-1, I-2, I-4 and I-5). as of 22.11.2026: all 10 handwritten and 466 of 467 executed random programs deliver the same output including the destructors and the same end with `BorrowError`; no invariant is injured. One difference is explained: the model does not clean up after a program error, R-9.14 it requires.
+With `--run` programs that both accept run also in the model and interpreter of `cresc` (milestone M4, with test mode for I-1, I-2, I-4 and I-5). as of 22.11.2026: all 10 handwritten and 466 of 467 executed random programs deliver the same output including the destructors and the same end with `BorrowError`; no invariant is injured. One difference is explained: the model does not clean up after a program error, R-9.14 it requires.

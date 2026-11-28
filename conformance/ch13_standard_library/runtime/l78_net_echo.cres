@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.72, R-13.73, R-13.75, R-13.76, R-16.7
 // Erwartet: Ausgabe "127.0.0.1 true\ntrue true\n[eins]\n[zwei]\n[ä€]\ntrue\n[hi]\nfalse\nfalse\nbye\ntrue true 0\nloopback 4 true"; Exit-Code 0
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.SocketAddress;
-using rpp.sync.Thread;
-using rpp.sync.Task;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.SocketAddress;
+using cres.sync.Thread;
+using cres.sync.Task;
 
 class Server {
 public:

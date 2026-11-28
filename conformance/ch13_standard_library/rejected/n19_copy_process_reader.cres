@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ende eines Prozesses lässt sich nicht kopieren).
 package conformance.ch13;
 
-using rpp.process.ProcessReader;
+using cres.process.ProcessReader;
 
 class Use {
 public:

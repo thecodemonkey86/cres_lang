@@ -1,10 +1,10 @@
-// Lexer für R++ (Kapitel 2 des Spezifikationsgerüsts), gleichwertig zu
-// rppc/crates/rpp-syntax/src/lexer.rs: Zeilen ab 1, Spalten ab 0 in Zeichen;
+// Lexer für Cres (Kapitel 2 des Spezifikationsgerüsts), gleichwertig zu
+// cresc/crates/cres-syntax/src/lexer.rs: Zeilen ab 1, Spalten ab 0 in Zeichen;
 // ein Zeichen, das kein Token beginnt, wird ein Fehler-Token, danach endet die Zerlegung.
 package compiler.lexer;
 
-using rpp.collections.Map;
-using rpp.text.StringBuilder;
+using cres.collections.Map;
+using cres.text.StringBuilder;
 
 export class Lexer {
 private:

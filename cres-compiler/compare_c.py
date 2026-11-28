@@ -1,23 +1,23 @@
-"""Vergleich des C-Codegenerators (rpp-compiler, Befehl `c`) mit dem Interpreter von rppc.
+"""Vergleich des C-Codegenerators (cres-compiler, Befehl `c`) mit dem Interpreter von cresc.
 
-Aufruf (aus diesem Verzeichnis):  py -X utf8 compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [--exe RPPCC] [--cflags "…"] [PATTERN ...]
+Aufruf (aus diesem Verzeichnis):  py -X utf8 compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [--exe CRESCC] [--cflags "…"] [PATTERN ...]
 
 Für jeden Laufzeittest der Konformitätstests (conformance/*/runtime) und jede Datei in
 tests_c/ wird in beiden Modi (debug, release)
-  1. mit `rppc run rpp-compiler -- c [--release] STD PFAD prog.c` C-Code erzeugt,
+  1. mit `cresc run cres-compiler -- c [--release] STD PFAD prog.c` C-Code erzeugt,
   2. mit MSVC (Voreinstellung; --gcc: gcc aus C:/Qt/Tools/mingw1310_64) zusammen mit
-     runtime/rpp_rt.c übersetzt,
+     runtime/cres_rt.c übersetzt,
   3. in einem frischen, leeren Arbeitsverzeichnis ausgeführt (Argumente und Eingabe aus dem
-     Kopf des Tests, wie `rppc test`) und
-  4. mit `rppc run [--release] PFAD` verglichen: Ausgabe, Fehlerausgabe und Exit-Code
+     Kopf des Tests, wie `cresc test`) und
+  4. mit `cresc run [--release] PFAD` verglichen: Ausgabe, Fehlerausgabe und Exit-Code
      müssen gleich sein.
 PATTERN wählt Tests, deren Pfad das Muster enthält. Mit --fr N kommen die handgeschriebenen
-FR++-Programme (fr-model/tests) und N Zufallsprogramme aus frpp/gen.py dazu, nach R++
-übersetzt wie in fr-model/compare.py; verglichen werden die, die rppc annimmt.
-Mit --exe RPPCC erzeugt der übersetzte Compiler den C-Code statt des Interpreters (schneller);
---cflags gibt dem C-Compiler weitere Schalter, etwa "/DRPP_NATCHECK" (bzw. "-DRPP_NATCHECK").
+FCres-Programme (fr-model/tests) und N Zufallsprogramme aus fcres/gen.py dazu, nach Cres
+übersetzt wie in fr-model/compare.py; verglichen werden die, die cresc annimmt.
+Mit --exe CRESCC erzeugt der übersetzte Compiler den C-Code statt des Interpreters (schneller);
+--cflags gibt dem C-Compiler weitere Schalter, etwa "/DCRES_NATCHECK" (bzw. "-DCRES_NATCHECK").
 Tests aus Kapiteln mit einem Ordner native/ (Kapitel 15) binden im Releasemodus die C-Bibliotheken
-aus native/build, die rppc test bzw. rppcc test vorher gebaut hat; „Erwartet (release): Fehler beim
+aus native/build, die cresc test bzw. crescc test vorher gebaut hat; „Erwartet (release): Fehler beim
 Bauen“ verlangt, dass das Binden scheitert.
 """
 
@@ -30,8 +30,8 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-RPPC = ROOT / "rppc" / "target" / "debug" / ("rppc.exe" if sys.platform == "win32" else "rppc")
-STD = ROOT / "rppc" / "std"
+CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
+STD = ROOT / "cresc" / "std"
 RUNTIME = HERE / "runtime"
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe"
@@ -39,7 +39,7 @@ GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe"
 
 def header_of(path):
     if path.is_dir():
-        return path / "rpp.yaml"
+        return path / "cres.yaml"
     return path
 
 
@@ -86,20 +86,20 @@ def runtime_header(path):
 
 def native_libs(path):
     """C-Bibliotheken eines Tests aus Kapitel 15: (Ordner, Namen) aus KAPITEL/native/build,
-    gebaut von `rppc test` bzw. `rppcc test`. Gebunden wird nur im Releasemodus (R-15.12)."""
+    gebaut von `cresc test` bzw. `crescc test`. Gebunden wird nur im Releasemodus (R-15.12)."""
     if not path.is_dir():
         return None, []
     build = path.parent.parent / "native" / "build"
     if not (path.parent.parent / "native").is_dir():
         return None, []
     if not build.is_dir():
-        raise SystemExit(f"{build} fehlt: zuerst `rppc test` oder `rppcc test` laufen lassen")
+        raise SystemExit(f"{build} fehlt: zuerst `cresc test` oder `crescc test` laufen lassen")
     names = sorted(f.stem for f in (path.parent.parent / "native").glob("*.c"))
     return build, names
 
 
 def run_in_fresh_dir(cmd, stdin):
-    work = tempfile.mkdtemp(prefix="rppc-c-")
+    work = tempfile.mkdtemp(prefix="cresc-c-")
     try:
         p = subprocess.run(cmd, cwd=work, input=stdin.encode("utf-8"), capture_output=True, timeout=120)
         return p.stdout.decode("utf-8", errors="replace"), p.stderr.decode("utf-8", errors="replace"), p.returncode
@@ -122,13 +122,13 @@ class Compiler:
                 shutil.copyfile(lib_dir / (name + ".dll"), exe.parent / (name + ".dll"))
         if self.gcc:
             linked = [f"-L{lib_dir}"] + [f"-l{n}" for n in libs] if lib_dir is not None else []
-            cmd = [GCC, "-std=c17", "-O1", "-w", *self.cflags.split(), "-I", str(RUNTIME), str(c_file), str(RUNTIME / "rpp_rt.c"), "-o", str(exe), *linked, "-lm", "-lwinmm", "-lws2_32", "-Wl,--stack,16777216"]
+            cmd = [GCC, "-std=c17", "-O1", "-w", *self.cflags.split(), "-I", str(RUNTIME), str(c_file), str(RUNTIME / "cres_rt.c"), "-o", str(exe), *linked, "-lm", "-lwinmm", "-lws2_32", "-Wl,--stack,16777216"]
             p = subprocess.run(cmd, capture_output=True)
             return p.returncode == 0, (p.stdout + p.stderr).decode("utf-8", errors="replace")
         if self.rt_obj is None:
-            self.rt_obj = self.build / "rpp_rt.obj"
+            self.rt_obj = self.build / "cres_rt.obj"
             bat = self.build / "rt.bat"
-            bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O2 /W3 {self.cflags} /c /I "{RUNTIME}" "{RUNTIME / "rpp_rt.c"}" /Fo:"{self.rt_obj}"\n', encoding="cp1252")
+            bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O2 /W3 {self.cflags} /c /I "{RUNTIME}" "{RUNTIME / "cres_rt.c"}" /Fo:"{self.rt_obj}"\n', encoding="cp1252")
             p = subprocess.run(["cmd", "/c", str(bat)], capture_output=True)
             if p.returncode != 0:
                 raise SystemExit("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("cp1252", errors="replace"))
@@ -148,18 +148,18 @@ def cases(patterns):
         out.append(d)
     extra = HERE / "tests_c"
     if extra.is_dir():
-        out += sorted(p for p in extra.iterdir() if p.suffix == ".rpp" or p.is_dir())
+        out += sorted(p for p in extra.iterdir() if p.suffix == ".cres" or p.is_dir())
     if patterns:
         out = [p for p in out if any(m in str(p).replace("\\", "/") for m in patterns)]
     return out
 
 
 def fr_programs(tmp, count):
-    """Übersetzte FR++-Programme als Dateien, die rppc annimmt."""
+    """Übersetzte FCres-Programme als Dateien, die cresc annimmt."""
     sys.path.insert(0, str(ROOT / "fr-model"))
-    from frpp import ParseError, parse
-    from frpp.gen import generate
-    from frpp.to_rpp import Untranslatable, translate
+    from fcres import ParseError, parse
+    from fcres.gen import generate
+    from fcres.to_cres import Untranslatable, translate
     progs = []
     for path in sorted((ROOT / "fr-model" / "tests").glob("*/*.fr")):
         try:
@@ -174,9 +174,9 @@ def fr_programs(tmp, count):
             text, _ = translate(prog)
         except Untranslatable:
             continue
-        f = tmp / f"fr_{len(out)}.rpp"
+        f = tmp / f"fr_{len(out)}.cres"
         f.write_bytes(text.encode("utf-8"))
-        p = subprocess.run([str(RPPC), "check", str(f)], capture_output=True, input=b"")
+        p = subprocess.run([str(CRESC), "check", str(f)], capture_output=True, input=b"")
         if p.returncode == 0:
             out.append(f)
         else:
@@ -204,7 +204,7 @@ def main():
         cflags = argv[k + 1]
         del argv[k:k + 2]
     patterns = [a for a in argv if not a.startswith("-")]
-    build = pathlib.Path(tempfile.mkdtemp(prefix="rppc-c-build-"))
+    build = pathlib.Path(tempfile.mkdtemp(prefix="cresc-c-build-"))
     comp = Compiler(use_gcc, build, cflags)
     same = diff = 0
     only_fr = "--only-fr" in argv or "--nur-fr" in argv
@@ -222,7 +222,7 @@ def main():
             try:
                 rel = path.relative_to(ROOT).as_posix()
             except ValueError:
-                rel = "FR++ " + path.name
+                rel = "FCres " + path.name
             for mode in modes:
                 flag = ["--release"] if mode == "release" else []
                 c_file = build / "prog.c"
@@ -230,7 +230,7 @@ def main():
                 for f in (c_file, exe):
                     if f.exists():
                         f.unlink()
-                gen_cmd = [exe_gen] if exe_gen else [str(RPPC), "run", str(HERE), "--"]
+                gen_cmd = [exe_gen] if exe_gen else [str(CRESC), "run", str(HERE), "--"]
                 gen = subprocess.run(gen_cmd + ["c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"")
                 if gen.returncode != 0 or not c_file.exists():
                     diff += 1
@@ -255,7 +255,7 @@ def main():
                     print(f"MISMATCH {rel} ({mode}): C compilation failed\n{msg[:3000]}")
                     continue
                 got = run_in_fresh_dir([str(exe)] + args, stdin)
-                want = run_in_fresh_dir([str(RPPC), "run"] + flag + [str(path.resolve()), "--"] + args, stdin)
+                want = run_in_fresh_dir([str(CRESC), "run"] + flag + [str(path.resolve()), "--"] + args, stdin)
                 if got == want:
                     same += 1
                     if verbose:
@@ -265,7 +265,7 @@ def main():
                     print(f"MISMATCH {rel} ({mode})")
                     for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
                         if a != b:
-                            print(f"  {name}:\n    C:      {a[:600]!r}\n    rppc:   {b[:600]!r}")
+                            print(f"  {name}:\n    C:      {a[:600]!r}\n    cresc:   {b[:600]!r}")
     finally:
         shutil.rmtree(build, ignore_errors=True)
     print(f"c: {same} matched, {diff} mismatched")

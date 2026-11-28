@@ -1,7 +1,7 @@
-// Erzeugt runtime/rpp_unicode.h: Unicode-Tabellen für die C-Laufzeit aus der
+// Erzeugt runtime/cres_unicode.h: Unicode-Tabellen für die C-Laufzeit aus der
 // Standardbibliothek von Rust, damit `char` und Strings sich genau wie im Interpreter
-// (rppc) verhalten. Aufruf (aus runtime/):
-//   rustc -O gen_unicode.rs -o gen_unicode.exe && gen_unicode.exe > rpp_unicode.h
+// (cresc) verhalten. Aufruf (aus runtime/):
+//   rustc -O gen_unicode.rs -o gen_unicode.exe && gen_unicode.exe > cres_unicode.h
 use std::fmt::Write;
 
 fn ranges(name: &str, pred: impl Fn(char) -> bool, out: &mut String) {
@@ -50,7 +50,7 @@ fn mapping(name: &str, map: impl Fn(char) -> Vec<char>, out: &mut String) {
 fn main() {
     let mut out = String::new();
     out.push_str("/* erzeugt von runtime/gen_unicode.rs aus der Standardbibliothek von Rust; nicht von Hand ändern */\n");
-    out.push_str("#ifndef RPP_UNICODE_H\n#define RPP_UNICODE_H\n#include <stdint.h>\n\n");
+    out.push_str("#ifndef CRES_UNICODE_H\n#define CRES_UNICODE_H\n#include <stdint.h>\n\n");
     ranges("u_alpha", |c| c.is_alphabetic(), &mut out);
     ranges("u_upper", |c| c.is_uppercase(), &mut out);
     ranges("u_lower", |c| c.is_lowercase(), &mut out);
@@ -60,6 +60,6 @@ fn main() {
     mapping("u_upmap", |c| c.to_uppercase().collect(), &mut out);
     mapping("u_lowmap", |c| c.to_lowercase().collect(), &mut out);
     // Case_Ignorable (für das Schluss-Sigma) erzeugt gen_unicode_ignorable.py aus den Kategorien
-    out.push_str("#include \"rpp_unicode_ign.h\"\n#endif\n");
+    out.push_str("#include \"cres_unicode_ign.h\"\n#endif\n");
     print!("{out}");
 }

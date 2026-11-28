@@ -6,8 +6,8 @@
 //! Interpreter, wenn der Besitzer den Wert aufgibt (V-7, R-12.11). `rc` zählt die
 //! `Shared`-Verweise; `alive` ist falsch, sobald das Objekt freigegeben ist.
 
-use rpp_sema::ty::DefId;
-use rpp_syntax::ast;
+use cres_sema::ty::DefId;
+use cres_syntax::ast;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -30,7 +30,7 @@ pub struct Obj {
     /// Sperre eines shared-Objekts (V-1): 0 frei, n > 0 lesend, -1 schreibend
     pub lock: Cell<i32>,
     /// Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
-    pub targs: RefCell<Vec<rpp_sema::ty::Ty>>,
+    pub targs: RefCell<Vec<cres_sema::ty::Ty>>,
     /// Hash-Index eingebauter Sammlungen (Map, Set): Hashwert → Positionen
     pub index: RefCell<std::collections::HashMap<i64, Vec<usize>>>,
 }
@@ -42,14 +42,14 @@ pub type Cellv = Rc<RefCell<Value>>;
 
 pub struct Closure {
     pub own: bool,
-    pub params: Vec<(String, rpp_sema::ty::Mode)>,
+    pub params: Vec<(String, cres_sema::ty::Mode)>,
     pub body: &'static ast::LambdaBody,
     pub file: usize,
     pub class: Option<DefId>,
     pub env: Vec<(String, Cellv)>,
     pub this: Option<Value>,
     /// Typargumente der generischen Methode, in der das Lambda steht
-    pub mtargs: Vec<(usize, rpp_sema::ty::Ty)>,
+    pub mtargs: Vec<(usize, cres_sema::ty::Ty)>,
 }
 
 #[derive(Clone)]

@@ -1,13 +1,13 @@
-// Standardbibliothek: rpp.regex (Kapitel 13, R-13.53 bis R-13.57)
+// Standardbibliothek: cres.regex (Kapitel 13, R-13.53 bis R-13.57)
 // Reguläre Ausdrücke in linearer Zeit: das Muster wird in ein Programm übersetzt, das
 // eine Pike-VM ausführt; sie führt alle Alternativen nebeneinander statt zurückzusetzen.
 // Die Fäden stehen in Vorrangsreihenfolge, das ergibt Leftmost-first wie RE2 (V-13.47).
-// Positionen sind Indizes von Unicode-Skalarwerten (V-13.48). Reiner R++-Quelltext.
-package rpp.regex;
+// Positionen sind Indizes von Unicode-Skalarwerten (V-13.48). Reiner Cres-Quelltext.
+package cres.regex;
 
-using rpp.core.ArgumentException;
-using rpp.core.FormatException;
-using rpp.text.StringBuilder;
+using cres.core.ArgumentException;
+using cres.core.FormatException;
+using cres.text.StringBuilder;
 
 export class RegexException : FormatException {
 public:

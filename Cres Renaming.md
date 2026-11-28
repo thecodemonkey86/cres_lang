@@ -1,8 +1,10 @@
 # Renaming R++ to Cres
 
-[Deutsch](R%2B%2B%20Rename%20to%20Cres.de.md)
+[Deutsch](Cres%20Renaming.de.md)
 
 Status: 28.11.2026, Draft 0.3. This plan describes how the language R++ gets the name **Cres**. The renaming is decided as milestone M16 (Implementation Plan, Sections 5 and 6); the decision is recorded in Design Decisions, Section 28. The open questions were decided on 28.11.2026 (Section 7).
+
+**Carried out on 28.11.2026, in a single pass instead of three stages.** The Rust reference `cresc` does not depend on the seed: it runs the renamed compiler `crescc` from source and so generates the new seed `crescc.c`, as the `bootstrap.yml` workflow does. Stages 1 and 3 were therefore unnecessary. The renaming consists of two commits: the first only renames files (contents byte for byte unchanged), the second changes the contents, the runtime and the seed together. The second commit builds and bootstraps without Rust. Old names below describe the state before the renaming.
 
 ## 1. Why
 

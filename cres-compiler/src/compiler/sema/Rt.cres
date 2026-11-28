@@ -1,4 +1,4 @@
-// Angaben der Prüfung für die Ausführung (wie rppc/crates/rpp-sema/src/rt.rs): was der
+// Angaben der Prüfung für die Ausführung (wie cresc/crates/cres-sema/src/rt.rs): was der
 // Codegenerator über einen Ausdruck wissen muss, ohne die Prüfung zu wiederholen.
 // Schlüssel ist die Nummer des Knotens im Arbeitsbereich (Node.id).
 package compiler.sema;

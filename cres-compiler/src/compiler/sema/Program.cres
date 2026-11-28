@@ -1,11 +1,11 @@
 // Deklarationen: Typen sammeln, Namen auflösen, Membertabellen bauen und die Regeln auf
 // Ebene von Dateien, Klassen, Mixins und Enums prüfen (Kapitel 4 Abschnitt 7, Kapitel 7,
-// Kapitel 11). Gleichwertig zu Program::build in rppc/crates/rpp-sema/src/defs.rs.
+// Kapitel 11). Gleichwertig zu Program::build in cresc/crates/cres-sema/src/defs.rs.
 // Der Arbeitsbereich mit den Syntaxbäumen wird jeder Phase geliehen übergeben.
 package compiler.sema;
 
-using rpp.collections.Map;
-using rpp.collections.Set;
+using cres.collections.Map;
+using cres.collections.Set;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.project.Project;
@@ -491,7 +491,7 @@ private:
         return "R-11.12";
     }
 
-    // Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, rpp.core
+    // Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, cres.core
     i64 lookupSimple(i64 file, string name, i32 line, i32 col) mut {
         i64 mine = lookupOwn(file, name);
         if (mine >= 0) {
@@ -513,7 +513,7 @@ private:
         if (found.length == 1) {
             return lookupFull(found[0]);
         }
-        return lookupFull("rpp.core." + name);
+        return lookupFull("cres.core." + name);
     }
 
     i64 lookupSimpleSilent(i64 file, string name) {
@@ -1044,17 +1044,17 @@ public:
         if (t.isError()) {
             return true;
         }
-        if (mname == "rpp.sync.Transferable") {
+        if (mname == "cres.sync.Transferable") {
             return transferable(t);
         }
         shared Ty u = Ty::unformed(t);
         bool selfArg = m.args.length == 0 || m.args[0].isError() || m.args[0].same(u);
-        bool eqOrHash = mname == "rpp.core.Equatable" || mname == "rpp.core.Hashable";
+        bool eqOrHash = mname == "cres.core.Equatable" || mname == "cres.core.Hashable";
         if (u.kind == TK::Prim) {
             if (eqOrHash) {
                 return selfArg;
             }
-            if (mname == "rpp.core.Comparable") {
+            if (mname == "cres.core.Comparable") {
                 return selfArg && u.prim != "bool";
             }
             return false;
@@ -1082,33 +1082,33 @@ public:
         return false;
     }
 
-    // Die eingebaute Einschränkung rpp.sync.Transferable (R-16.8)
+    // Die eingebaute Einschränkung cres.sync.Transferable (R-16.8)
     bool isTransferableMixin(i64 d) {
-        return defs[d].kind == DefKind::Mixin && defs[d].name == "Transferable" && defs[d].pkg == "rpp.sync";
+        return defs[d].kind == DefKind::Mixin && defs[d].name == "Transferable" && defs[d].pkg == "cres.sync";
     }
 
-    // Typ aus rpp.sync der Standardbibliothek
+    // Typ aus cres.sync der Standardbibliothek
     bool inSync(i64 d) {
-        return defs[d].pkg == "rpp.sync" && projStd[defs[d].project];
+        return defs[d].pkg == "cres.sync" && projStd[defs[d].project];
     }
 
-    // Klasse aus rpp.sync (R-16.1), Ende eines Prozesses aus rpp.process (R-13.62) oder Socket aus
-    // rpp.net (R-13.70): nicht mit new zu erzeugen, nicht ableitbar, nicht kopierbar
+    // Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62) oder Socket aus
+    // cres.net (R-13.70): nicht mit new zu erzeugen, nicht ableitbar, nicht kopierbar
     bool isSyncClass(i64 d) {
         if (defs[d].kind != DefKind::Class || !projStd[defs[d].project]) {
             return false;
         }
         string n = defs[d].name;
-        return defs[d].pkg == "rpp.sync" || (defs[d].pkg == "rpp.process" && (n == "Child" || n == "ProcessWriter" || n == "ProcessReader"))
-            || (defs[d].pkg == "rpp.net" && (n == "TcpStream" || n == "TcpReader" || n == "TcpWriter" || n == "TcpListener" || n == "UdpSocket"));
+        return defs[d].pkg == "cres.sync" || (defs[d].pkg == "cres.process" && (n == "Child" || n == "ProcessWriter" || n == "ProcessReader"))
+            || (defs[d].pkg == "cres.net" && (n == "TcpStream" || n == "TcpReader" || n == "TcpWriter" || n == "TcpListener" || n == "UdpSocket"));
     }
 
     // Regel, die new, Ableiten und copy für eine Klasse nach isSyncClass verbietet
     string syncClassRule(i64 d) {
-        if (defs[d].pkg == "rpp.process") {
+        if (defs[d].pkg == "cres.process") {
             return "R-13.62";
         }
-        if (defs[d].pkg == "rpp.net") {
+        if (defs[d].pkg == "cres.net") {
             return "R-13.70";
         }
         if (defs[d].name == "Select") {
@@ -1163,7 +1163,7 @@ public:
         }
         seen.push(t);
         i64 d = t.id;
-        if (defs[d].pkg == "rpp.sync" && projStd[defs[d].project]) {
+        if (defs[d].pkg == "cres.sync" && projStd[defs[d].project]) {
             string n = defs[d].name;
             return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select";
         }
@@ -1346,7 +1346,7 @@ public:
             Subst map = substMap(p.def, p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
             string pn = defs[p.def].name;
-            if (defs[p.def].pkg == "rpp.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && p.args[0].kind == TK::Nullable) {
+            if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && p.args[0].kind == TK::Nullable) {
                 found.push(mk(p.file, p.line, p.col, "R-16.14", "The element type of " + pn + " cannot be nullable"));
             }
             for (i64 i = 0; i < defs[p.def].tparams.length; i++) {
@@ -1463,7 +1463,7 @@ private:
                 } else {
                     string? mf = proj.mainFile;
                     if (mf != null && !proj.singleFile && mf != path) {
-                        diags.push(new Diag(path, mainLine[j], mainCol[j], "R-11.14", "main is not in the file specified by rpp.yaml"));
+                        diags.push(new Diag(path, mainLine[j], mainCol[j], "R-11.14", "main is not in the file specified by cres.yaml"));
                     }
                 }
                 k++;
@@ -1642,7 +1642,7 @@ private:
         // R-15.13
         if (!projNative[defs[def].project]) {
             error(file, dl, dc, "R-15.13", name
-                + " declares C functions, but the project is not native (native: true in rpp.yaml)");
+                + " declares C functions, but the project is not native (native: true in cres.yaml)");
         }
         // R-15.4
         bool valid = lib.length > 0;
@@ -1881,7 +1881,7 @@ private:
 
         // R-16.10: Eine Exception kann mit join() in einen anderen Thread gelangen.
         if (d.kind == DefKind::Class) {
-            i64 ex = lookupFull("rpp.core.Exception");
+            i64 ex = lookupFull("cres.core.Exception");
             if (ex >= 0 && isSubclass(def, ex)) {
                 for (FieldInfo f : d.fields) {
                     if (!f.isStatic && !transferable(f.ty)) {

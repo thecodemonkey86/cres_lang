@@ -26,10 +26,10 @@ from collections import Counter
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from frpp import ast as A  # noqa: E402
-from frpp.checker import Checker, CheckError  # noqa: E402
-from frpp.gen import generate  # noqa: E402
-from frpp.interp import BorrowError, Interp, InvariantViolation, OutOfFuel, Stuck  # noqa: E402
+from fcres import ast as A  # noqa: E402
+from fcres.checker import Checker, CheckError  # noqa: E402
+from fcres.gen import generate  # noqa: E402
+from fcres.interp import BorrowError, Interp, InvariantViolation, OutOfFuel, Stuck  # noqa: E402
 
 
 class OhneLoans(Checker):

@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Socket lässt sich nicht kopieren).
 package conformance.ch13;
 
-using rpp.net.UdpSocket;
+using cres.net.UdpSocket;
 
 class Use {
 public:

@@ -1,12 +1,12 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.64, R-13.67
 // Erwartet: Ausgabe "0\ntrue true true"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.io.File;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.text.Text;
+using cres.process.Process;
+using cres.process.Child;
+using cres.io.File;
+using cres.env.Env;
+using cres.env.Os;
+using cres.text.Text;
 
 i32 main(string[] args) {
     File::writeText("big.txt", Text::repeat("0123456789abcdefghijklmnopq\n", 8000));

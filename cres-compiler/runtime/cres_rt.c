@@ -1,9 +1,9 @@
-/* Laufzeit für den C-Codegenerator von rpp-compiler (Meilenstein M6), siehe rpp_rt.h.
- * Jede Funktion folgt der gleichnamigen Stelle im Debug-Interpreter von rppc
- * (rppc/crates/rpp-interp/src/lib.rs und stdlib.rs).
+/* Laufzeit für den C-Codegenerator von cres-compiler (Meilenstein M6), siehe cres_rt.h.
+ * Jede Funktion folgt der gleichnamigen Stelle im Debug-Interpreter von cresc
+ * (cresc/crates/cres-interp/src/lib.rs und stdlib.rs).
  */
 #define _CRT_SECURE_NO_WARNINGS
-#include "rpp_rt.h"
+#include "cres_rt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +15,7 @@
 #include <time.h>
 
 #ifdef _WIN32
-/* vor windows.h, damit nicht winsock.h hineinkommt (rpp.net) */
+/* vor windows.h, damit nicht winsock.h hineinkommt (cres.net) */
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #pragma comment(lib, "ws2_32.lib")
@@ -125,7 +125,7 @@ static int native_net(rv* out, const char* name, rv* args);
  * (16 Byte, damit die Ausrichtung erhalten bleibt). Der Speicher kleiner Blöcke geht nicht an
  * das Betriebssystem zurück. Freilisten und Stücke hat jeder Thread für sich (Kapitel 16); ein
  * Block darf in einem anderen Thread freigegeben werden und geht dann in dessen Listen. Ein
- * Thread des Betriebssystems, auf dem R++-Threads laufen, endet nicht (R-16.23) und behält
+ * Thread des Betriebssystems, auf dem Cres-Threads laufen, endet nicht (R-16.23) und behält
  * seine Listen für den nächsten. */
 #define MEM_HDR 16
 #define MEM_SMALL 1024
@@ -576,10 +576,10 @@ int rn_len_slow(int64_t* out, rv obj, int bytes) {
     return st;
 }
 
-/* RPP_NATCHECK: native Lesezugriffe prüfen die Art des Werts (Prüfung des Generators) */
+/* CRES_NATCHECK: native Lesezugriffe prüfen die Art des Werts (Prüfung des Generators) */
 int64_t rn_check(const rv* x, uint8_t tag) {
     if (x->tag != tag) {
-        fprintf(stderr, "RPP_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)tag);
+        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)tag);
         fflush(stderr);
         abort();
     }
@@ -618,7 +618,7 @@ static int io_error(const char* msg, const char* path) {
     a[0] = rt_str_c(msg);
     a[1] = rt_str_c(path);
     rv ex;
-    int st = rt_std_new(&ex, "rpp.core.IOException", 2, a);
+    int st = rt_std_new(&ex, "cres.core.IOException", 2, a);
     if (st) return st;
     return rt_throw(ex);
 }
@@ -799,7 +799,7 @@ static int64_t char_pos(RStr* s, int64_t k) {
 /* ---------------------------------------------------------------- Unicode */
 /* Tabellen aus der Standardbibliothek von Rust (gen_unicode.rs), damit char und Strings sich wie im
  * Interpreter verhalten */
-#include "rpp_unicode.h"
+#include "cres_unicode.h"
 
 static int u_in(const uint32_t (*r)[2], int n, uint32_t c) {
     int lo = 0, hi = n - 1;
@@ -2183,7 +2183,7 @@ static rv map_case(RStr* s, int upper) {
 
 static int vec_method(rv* out, RObj* o, int id, int n, rv* args);
 
-/* Namen der eingebauten Methoden nach Nummer (BM_…, rpp_rt.h) */
+/* Namen der eingebauten Methoden nach Nummer (BM_…, cres_rt.h) */
 static const char* const bm_names[BM_COUNT] = {
     "?",
 #define BM_X(x) #x,
@@ -2552,7 +2552,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         Buf m = { 0 };
         buf_str(&m, "keine Zahl: ");
         buf_add(&m, s->data, s->len);
-        int st = rt_throw_std("rpp.core.FormatException", m.p);
+        int st = rt_throw_std("cres.core.FormatException", m.p);
         xfree(m.p);
         return st;
     }
@@ -2585,7 +2585,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         }
         if (!utf8_valid((const unsigned char*)b.p, b.n)) {
             xfree(b.p);
-            return rt_throw_std("rpp.core.FormatException", "kein gültiges UTF-8");
+            return rt_throw_std("cres.core.FormatException", "kein gültiges UTF-8");
         }
         *out = buf_take(&b);
         return ST_OK;
@@ -3014,7 +3014,7 @@ static void win_quote(Buf* b, const char* a) {
 
 static HANDLE win_temp(void) {
     wchar_t dir[MAX_PATH + 1], name[MAX_PATH + 1];
-    if (!GetTempPathW(MAX_PATH + 1, dir) || !GetTempFileNameW(dir, L"rpp", 0, name)) return INVALID_HANDLE_VALUE;
+    if (!GetTempPathW(MAX_PATH + 1, dir) || !GetTempFileNameW(dir, L"cres", 0, name)) return INVALID_HANDLE_VALUE;
     SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
     return CreateFileW(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa,
                        CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
@@ -3030,7 +3030,7 @@ static void win_read_all(HANDLE h, Buf* raw) {
 static int posix_temp(void) {
     const char* d = getenv("TMPDIR");
     char name[4096];
-    snprintf(name, sizeof name, "%s/rppXXXXXX", d && *d ? d : "/tmp");
+    snprintf(name, sizeof name, "%s/cresXXXXXX", d && *d ? d : "/tmp");
     int fd = mkstemp(name);
     if (fd >= 0) unlink(name);
     return fd;
@@ -3431,9 +3431,9 @@ static int64_t mono_nanos(void) {
 #endif
 }
 
-/* rpp.time (R-13.48 bis R-13.50): Systemuhr in Nanosekunden seit 1970 und der Versatz
+/* cres.time (R-13.48 bis R-13.50): Systemuhr in Nanosekunden seit 1970 und der Versatz
  * der lokalen Zeitzone; der Versatz wird aus den lokalen Feldern gerechnet (ohne tm_gmtoff
- * und timegm), wie in rppc. */
+ * und timegm), wie in cresc. */
 static int64_t sys_nanos(void) {
 #ifdef _WIN32
     FILETIME ft;
@@ -3658,10 +3658,10 @@ static int string_view(rv* out, RObj* o, const char* m, rv* args) {
     return rt_fatal("InternalError", "StringView.%s", m);
 }
 
-/* Map und Set (rpp.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
+/* Map und Set (cres.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
 static int native_collection(rv* out, RObj* o, const char* name, rv* args, int at_cursor) {
     if (!o) return rt_internal("Sammlung ohne Objekt");
-    int map = !strncmp(name, "rpp.collections.Map.", 20);
+    int map = !strncmp(name, "cres.collections.Map.", 21);
     const char* m = strrchr(name, '.') + 1;
     int64_t len = o->len;
     if (!strcmp(m, "length")) { *out = rv_i64(len); return ST_OK; }
@@ -3809,7 +3809,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     return rt_fatal("InternalError", "%s ist nicht eingebaut", name);
 }
 
-/* StringBuilder (rpp.text.StringBuilder.*, m ohne Präfix); M7: eigene Funktion */
+/* StringBuilder (cres.text.StringBuilder.*, m ohne Präfix); M7: eigene Funktion */
 static int native_string_builder(rv* out, RObj* o, const char* m, rv* args) {
     if (!o) return rt_internal("StringBuilder ohne Objekt");
     if (!o->native) {
@@ -3855,28 +3855,28 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
 #define IS(x) (!strcmp(name, x))
     /* M7: die häufigen Sammlungen und Texthilfen zuerst; ihre Präfixe kommen unter den
        übrigen Namen nicht vor, die Reihenfolge ändert also nichts am Ergebnis */
-    if (name[4] == 'c' && !strncmp(name, "rpp.collections.", 16)) {
+    if (name[5] == 'c' && !strncmp(name, "cres.collections.", 17)) {
         if (!o) return rt_internal("Sammlung ohne Objekt");
         return native_collection(out, o, name, args, at_cursor);
     }
-    if (name[4] == 't' && !strncmp(name, "rpp.text.", 9)) {
-        if (!strncmp(name + 9, "StringBuilder.", 14)) {
+    if (name[5] == 't' && !strncmp(name, "cres.text.", 10)) {
+        if (!strncmp(name + 10, "StringBuilder.", 14)) {
             if (!o) return rt_internal("StringBuilder ohne Objekt");
-            return native_string_builder(out, o, name + 23, args);
+            return native_string_builder(out, o, name + 24, args);
         }
-        if (!strncmp(name + 9, "StringView.", 11)) {
+        if (!strncmp(name + 10, "StringView.", 11)) {
             if (!o) return rt_internal("StringView ohne Objekt");
-            return string_view(out, o, name + 20, args);
+            return string_view(out, o, name + 21, args);
         }
     }
-    if (IS("rpp.io.Console.write")) {
+    if (IS("cres.io.Console.write")) {
         Buf b = { 0 };
         text_of(&b, args[0]);
         if (b.n) fwrite(b.p, 1, (size_t)b.n, stdout);
         xfree(b.p);
         return ST_OK;
     }
-    if (IS("rpp.io.Console.error")) {
+    if (IS("cres.io.Console.error")) {
         Buf b = { 0 };
         text_of(&b, args[0]);
         buf_str(&b, "\n");
@@ -3884,7 +3884,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         xfree(b.p);
         return ST_OK;
     }
-    if (IS("rpp.io.Console.readLine")) {
+    if (IS("cres.io.Console.readLine")) {
         if (!rt_mt) return console_read_line(out);
         mu_lock(&in_mu);
         int st = console_read_line(out);
@@ -3895,11 +3895,11 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         }
         return st;
     }
-    if (name[4] == 's' && !strncmp(name, "rpp.sync.", 9)) return native_sync(out, name + 9, o, args);
-    if (name[4] == 'p' && !strncmp(name, "rpp.process.", 12) && (strncmp(name + 12, "Process.", 8) || !strcmp(name + 12, "Process.start")))
-        return native_child(out, name + 12, o, args);
-    if (name[4] == 'n' && !strncmp(name, "rpp.net.Sockets.", 16)) return native_net(out, name + 16, args);
-    if (IS("rpp.io.File.openTextReader")) {
+    if (name[5] == 's' && !strncmp(name, "cres.sync.", 10)) return native_sync(out, name + 10, o, args);
+    if (name[5] == 'p' && !strncmp(name, "cres.process.", 13) && (strncmp(name + 13, "Process.", 8) || !strcmp(name + 13, "Process.start")))
+        return native_child(out, name + 13, o, args);
+    if (name[5] == 'n' && !strncmp(name, "cres.net.Sockets.", 17)) return native_net(out, name + 17, args);
+    if (IS("cres.io.File.openTextReader")) {
         const char* path = rt_s(args[0])->data;
         if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
         FILE* file = u_fopen(path, "rb");
@@ -3910,12 +3910,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(reader, F_OWN);
         return ST_OK;
     }
-    if (IS("rpp.io.TextReader.close")) {
+    if (IS("cres.io.TextReader.close")) {
         if (o->native) fclose((FILE*)o->native);
         o->native = NULL;
         return ST_OK;
     }
-    if (IS("rpp.io.TextReader.readLine")) {
+    if (IS("cres.io.TextReader.readLine")) {
         FILE* file = (FILE*)o->native;
         Buf line = { 0 };
         int c;
@@ -3931,12 +3931,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (c == '\n' && line.n && line.p[line.n - 1] == '\r') line.n--;
         if (!utf8_valid((const unsigned char*)line.p, line.n)) {
             xfree(line.p);
-            return rt_throw_std("rpp.core.FormatException", "kein gültiges UTF-8");
+            return rt_throw_std("cres.core.FormatException", "kein gültiges UTF-8");
         }
         *out = buf_take(&line);
         return ST_OK;
     }
-    if (IS("rpp.io.File.open")) {
+    if (IS("cres.io.File.open")) {
         RStr* p = rt_s(args[0]);
         if (!is_file(p->data)) {
             Buf m = { 0 };
@@ -3955,7 +3955,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(f, F_OWN);
         return ST_OK;
     }
-    if (IS("rpp.io.File.readAllText") || IS("rpp.io.File.readAllBytes")) {
+    if (IS("cres.io.File.readAllText") || IS("cres.io.File.readAllBytes")) {
         RStr* p = rt_s(o && o->len > 0 ? o->slots[0] : rv_null());
         FILE* f = u_fopen(p->data, "rb");
         if (!f) {
@@ -3971,7 +3971,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         size_t k;
         while ((k = fread(tmp, 1, sizeof tmp, f)) > 0) buf_add(&b, tmp, (int64_t)k);
         fclose(f);
-        if (IS("rpp.io.File.readAllBytes")) {
+        if (IS("cres.io.File.readAllBytes")) {
             RObj* v = rt_vec_new(b.n);
             for (int64_t i = 0; i < b.n; i++) rt_vec_push(v, rv_byte((uint8_t)b.p[i]));
             xfree(b.p);
@@ -3982,14 +3982,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             xfree(b.p);
             Buf m = { 0 };
             buf_fmt(&m, "%s: kein gültiges UTF-8", p->data);
-            int st = rt_throw_std("rpp.core.FormatException", m.p);
+            int st = rt_throw_std("cres.core.FormatException", m.p);
             xfree(m.p);
             return st;
         }
         *out = buf_take(&b);
         return ST_OK;
     }
-    if (IS("rpp.io.File.writeText") || IS("rpp.io.File.writeBytes")) {
+    if (IS("cres.io.File.writeText") || IS("cres.io.File.writeBytes")) {
         RStr* p = rt_s(args[0]);
         Buf b = { 0 };
         buf_str(&b, "");
@@ -4017,7 +4017,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         xfree(b.p);
         return ST_OK;
     }
-    if (IS("rpp.io.Dir.list")) {
+    if (IS("cres.io.Dir.list")) {
         RStr* p = rt_s(args[0]);
         const char** names = NULL;
         int64_t nn = 0, cap = 0;
@@ -4071,15 +4071,15 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(v, F_OWN);
         return ST_OK;
     }
-    if (IS("rpp.io.File.exists")) { *out = rv_bool(is_file(rt_s(args[0])->data)); return ST_OK; }
-    if (IS("rpp.io.Dir.exists")) { *out = rv_bool(is_dir(rt_s(args[0])->data)); return ST_OK; }
-    if (IS("rpp.io.Path.absolute")) {
+    if (IS("cres.io.File.exists")) { *out = rv_bool(is_file(rt_s(args[0])->data)); return ST_OK; }
+    if (IS("cres.io.Dir.exists")) { *out = rv_bool(is_dir(rt_s(args[0])->data)); return ST_OK; }
+    if (IS("cres.io.Path.absolute")) {
         Buf b = { 0 };
         normalize_path(rt_s(args[0])->data, &b);
         *out = buf_take(&b);
         return ST_OK;
     }
-    if (IS("rpp.io.Dir.create")) {
+    if (IS("cres.io.Dir.create")) {
         RStr* p = rt_s(args[0]);
         if (make_dirs(p->data) != 0) {
             Buf m = { 0 };
@@ -4090,7 +4090,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         }
         return ST_OK;
     }
-    if (IS("rpp.io.Path.join")) {
+    if (IS("cres.io.Path.join")) {
         const char* a = slash_dup(rt_s(args[0])->data);
         const char* b = slash_dup(rt_s(args[1])->data);
         Buf r = { 0 };
@@ -4103,12 +4103,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = buf_take(&r);
         return ST_OK;
     }
-    if (IS("rpp.io.Path.fileName") || IS("rpp.io.Path.extension") || IS("rpp.io.Path.parent")) {
+    if (IS("cres.io.Path.fileName") || IS("cres.io.Path.extension") || IS("cres.io.Path.parent")) {
         const char* p = slash_dup(rt_s(args[0])->data);
         const char* slash = strrchr(p, '/');
         const char* file = slash ? slash + 1 : p;
-        if (IS("rpp.io.Path.fileName")) *out = sv(file);
-        else if (IS("rpp.io.Path.extension")) {
+        if (IS("cres.io.Path.fileName")) *out = sv(file);
+        else if (IS("cres.io.Path.extension")) {
             const char* dot = strrchr(file, '.');
             *out = (dot && dot > file) ? sv(dot + 1) : sv("");
         } else {
@@ -4118,7 +4118,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     /* ---------------------------------------------------------------- Datei-Operationen (R-13.31) */
-    if (IS("rpp.io.File.appendText")) {
+    if (IS("cres.io.File.appendText")) {
         RStr* p = rt_s(args[0]);
         Buf b = { 0 };
         buf_str(&b, "");
@@ -4130,7 +4130,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         xfree(b.p);
         return ST_OK;
     }
-    if (IS("rpp.io.File.copyFile")) {
+    if (IS("cres.io.File.copyFile")) {
         RStr* from = rt_s(args[0]);
         RStr* to = rt_s(args[1]);
         FILE* f = u_fopen(from->data, "rb");
@@ -4154,25 +4154,25 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_i64(total);
         return ST_OK;
     }
-    if (IS("rpp.io.File.moveFile")) {
+    if (IS("cres.io.File.moveFile")) {
         RStr* from = rt_s(args[0]);
         RStr* to = rt_s(args[1]);
         if (replace_file(from->data, to->data) != 0) return path_io_error(from->data);
         return ST_OK;
     }
-    if (IS("rpp.io.File.delete")) {
+    if (IS("cres.io.File.delete")) {
         RStr* p = rt_s(args[0]);
         if (u_remove(p->data) != 0) return path_io_error(p->data);
         return ST_OK;
     }
-    if (IS("rpp.io.File.modifiedNanos")) {
+    if (IS("cres.io.File.modifiedNanos")) {
         RStr* p = rt_s(args[0]);
         int64_t t = 0;
         if (file_mtime(p->data, &t) != 0) return path_io_error(p->data);
         *out = rv_i64(t);
         return ST_OK;
     }
-    if (IS("rpp.io.File.size")) {
+    if (IS("cres.io.File.size")) {
         RStr* p = rt_s(args[0]);
 #ifdef _WIN32
         struct _stat64 st;
@@ -4185,7 +4185,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     /* ---------------------------------------------------------------- SaveFile */
-    if (IS("rpp.io.SaveFile.open")) {
+    if (IS("cres.io.SaveFile.open")) {
         RStr* p = rt_s(args[0]);
         const char* target = p->data;
         const char* slash = strrchr(target, '/');
@@ -4202,8 +4202,8 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         uint64_t seed = (uint64_t)mono_nanos() ^ ((uint64_t)(uintptr_t)s << 16);
         for (int attempt = 0; attempt < 128 && !s->f; attempt++) {
             seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-            if (slash) snprintf(s->temp, sizeof s->temp, "%.*s/.rpp-save-%016llx.tmp", (int)(slash - target), target, (unsigned long long)seed);
-            else snprintf(s->temp, sizeof s->temp, ".rpp-save-%016llx.tmp", (unsigned long long)seed);
+            if (slash) snprintf(s->temp, sizeof s->temp, "%.*s/.cres-save-%016llx.tmp", (int)(slash - target), target, (unsigned long long)seed);
+            else snprintf(s->temp, sizeof s->temp, ".cres-save-%016llx.tmp", (unsigned long long)seed);
             if (is_file(s->temp)) continue;
             s->f = create_new(s->temp);
             if (!s->f && errno != EEXIST) {
@@ -4223,10 +4223,10 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(f, F_OWN);
         return ST_OK;
     }
-    if (!strncmp(name, "rpp.io.SaveFile.", 16)) {
+    if (!strncmp(name, "cres.io.SaveFile.", 17)) {
         SaveState* s = o ? (SaveState*)o->native : NULL;
         if (!s) return rt_internal("SaveFile ohne Zustand");
-        if (IS("rpp.io.SaveFile.cancel")) { save_cancel(s); return ST_OK; }
+        if (IS("cres.io.SaveFile.cancel")) { save_cancel(s); return ST_OK; }
         if (s->done) {
             Buf m = { 0 };
             buf_fmt(&m, "%s: Schreibvorgang ist beendet", s->target);
@@ -4234,7 +4234,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             xfree(m.p);
             return st;
         }
-        if (IS("rpp.io.SaveFile.commit")) {
+        if (IS("cres.io.SaveFile.commit")) {
             int ok = fflush(s->f) == 0;
             ok = fclose(s->f) == 0 && ok;
             s->f = NULL;
@@ -4268,10 +4268,10 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     /* ---------------------------------------------------------------- Verzeichniseinträge, Pfade */
-    if (IS("rpp.io.Dir.entries")) {
+    if (IS("cres.io.Dir.entries")) {
         RStr* p = rt_s(args[0]);
         rv lv;
-        int st = rt_native(&lv, "rpp.io.Dir.list", self, 1, args, 0, 0);
+        int st = rt_native(&lv, "cres.io.Dir.list", self, 1, args, 0, 0);
         if (st) return st;
         RObj* names = (RObj*)lv.v.p;
         const char* dir = slash_dup(p->data);
@@ -4297,14 +4297,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(v, F_OWN);
         return ST_OK;
     }
-    if (IS("rpp.io.Path.normalizedText")) {
+    if (IS("cres.io.Path.normalizedText")) {
         LexPath lp;
         lex_path(rt_s(args[0])->data, &lp);
         *out = lex_text(&lp, 0);
         lex_free(&lp);
         return ST_OK;
     }
-    if (IS("rpp.io.Path.relativeText")) {
+    if (IS("cres.io.Path.relativeText")) {
         LexPath t, b;
         lex_path(rt_s(args[0])->data, &t);
         lex_path(rt_s(args[1])->data, &b);
@@ -4325,14 +4325,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     /* ---------------------------------------------------------------- Zeit, Mathematik, StringView */
-    if (IS("rpp.env.ElapsedTimer.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
-    if (IS("rpp.time.Clock.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
-    if (IS("rpp.time.Clock.systemNanos")) { *out = rv_i64(sys_nanos()); return ST_OK; }
-    if (IS("rpp.time.Clock.localOffsetSeconds")) { *out = rv_i64(local_offset(args[0].v.i)); return ST_OK; }
-    if (IS("rpp.math.Math.sqrt")) { *out = rv_f64(sqrt(as_f64(args[0]))); return ST_OK; }
-    /* transzendente Funktionen (rpp.math, plattformabhängig): die der C-Bibliothek, wie rppc */
-    if (!strncmp(name, "rpp.math.Math.", 14)) {
-        const char* f = name + 14;
+    if (IS("cres.env.ElapsedTimer.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
+    if (IS("cres.time.Clock.monotonicNanos")) { *out = rv_i64(mono_nanos()); return ST_OK; }
+    if (IS("cres.time.Clock.systemNanos")) { *out = rv_i64(sys_nanos()); return ST_OK; }
+    if (IS("cres.time.Clock.localOffsetSeconds")) { *out = rv_i64(local_offset(args[0].v.i)); return ST_OK; }
+    if (IS("cres.math.Math.sqrt")) { *out = rv_f64(sqrt(as_f64(args[0]))); return ST_OK; }
+    /* transzendente Funktionen (cres.math, plattformabhängig): die der C-Bibliothek, wie cresc */
+    if (!strncmp(name, "cres.math.Math.", 15)) {
+        const char* f = name + 15;
         double x = as_f64(args[0]);
         if (!strcmp(f, "pow")) { *out = rv_f64(pow(x, as_f64(args[1]))); return ST_OK; }
         if (!strcmp(f, "exp")) { *out = rv_f64(exp(x)); return ST_OK; }
@@ -4347,13 +4347,13 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!strcmp(f, "cosh")) { *out = rv_f64(cosh(x)); return ST_OK; }
         if (!strcmp(f, "tanh")) { *out = rv_f64(tanh(x)); return ST_OK; }
     }
-    if (IS("rpp.env.Env.executablePath")) {
+    if (IS("cres.env.Env.executablePath")) {
         Buf b = { 0 };
         executable_path(&b);
         *out = buf_take(&b);
         return ST_OK;
     }
-    if (IS("rpp.io.Dir.removeAll")) {
+    if (IS("cres.io.Dir.removeAll")) {
         RStr* p = rt_s(args[0]);
 #ifdef _WIN32
         int plain_dir;
@@ -4377,8 +4377,8 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (remove_tree(p->data) != 0) return path_io_error(p->data);
         return ST_OK;
     }
-    if (IS("rpp.process.Process.run") || IS("rpp.process.Process.call")) {
-        int inherit = IS("rpp.process.Process.call");
+    if (IS("cres.process.Process.run") || IS("cres.process.Process.call")) {
+        int inherit = IS("cres.process.Process.call");
         RStr* prog = rt_s(args[0]);
         RObj* list = args[1].tag == RT_OBJ ? (RObj*)args[1].v.p : NULL;
         int64_t argc = list ? list->len : 0;
@@ -4417,14 +4417,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         a[0] = rv_i32(code);
         a[1] = buf_take(&o1);
         a[2] = buf_take(&o2);
-        return rt_std_new(out, "rpp.process.ProcessResult", 3, a);
+        return rt_std_new(out, "cres.process.ProcessResult", 3, a);
     }
-    if (IS("rpp.env.Env.get")) {
+    if (IS("cres.env.Env.get")) {
         const char* v = getenv(rt_s(args[0])->data);
         *out = v ? sv(v) : rv_null();
         return ST_OK;
     }
-    if (IS("rpp.env.Env.os")) {
+    if (IS("cres.env.Env.os")) {
         const REnumDef* d = rt_enums[rt_os_def];
 #ifdef _WIN32
         const char* nm = "Windows";
@@ -4439,7 +4439,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_enum(rt_os_def, idx);
         return ST_OK;
     }
-    if (IS("rpp.fmt.Fmt.padLeft") || IS("rpp.fmt.Fmt.padRight")) {
+    if (IS("cres.fmt.Fmt.padLeft") || IS("cres.fmt.Fmt.padRight")) {
         Buf s = { 0 };
         buf_str(&s, "");
         text_of(&s, args[0]);
@@ -4450,14 +4450,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             if (((unsigned char)s.p[i] & 0xc0) != 0x80) nc++;
         Buf r = { 0 };
         buf_str(&r, "");
-        if (IS("rpp.fmt.Fmt.padRight")) buf_add(&r, s.p, s.n);
+        if (IS("cres.fmt.Fmt.padRight")) buf_add(&r, s.p, s.n);
         for (int64_t i = nc; i < w; i++) buf_str(&r, " ");
-        if (IS("rpp.fmt.Fmt.padLeft")) buf_add(&r, s.p, s.n);
+        if (IS("cres.fmt.Fmt.padLeft")) buf_add(&r, s.p, s.n);
         xfree(s.p);
         *out = buf_take(&r);
         return ST_OK;
     }
-    if (IS("rpp.fmt.Fmt.hex")) {
+    if (IS("cres.fmt.Fmt.hex")) {
         char t[32];
         rv a = args[0];
         if (a.tag == RT_U64) snprintf(t, sizeof t, "%llx", (unsigned long long)a.v.u);
@@ -4465,7 +4465,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = sv(t);
         return ST_OK;
     }
-    if (IS("rpp.fmt.Fmt.fixed")) {
+    if (IS("cres.fmt.Fmt.fixed")) {
         double x = as_f64(args[0]);
         int64_t d = argi(args, 1);
         if (w_neg_p(w_of(args[1]))) d = 0;
@@ -4604,9 +4604,9 @@ static void print_trace(RTrace t) {
 
 /* ================================================================ Threads (Kapitel 16)
  *
- * rpp.sync: Thread, Task, Scope, ThreadPool und Kanäle. Jeder R++-Thread läuft auf einem Thread
+ * cres.sync: Thread, Task, Scope, ThreadPool und Kanäle. Jeder Cres-Thread läuft auf einem Thread
  * des Betriebssystems; die Threads laufen wirklich nebeneinander. Ein Thread des
- * Betriebssystems, dessen R++-Thread geendet hat, wartet auf den nächsten (R-16.23): zuerst auf
+ * Betriebssystems, dessen Cres-Thread geendet hat, wartet auf den nächsten (R-16.23): zuerst auf
  * eine wartende Aufgabe seines Pools oder Bereichs, sonst in sync_ready. Das Register der
  * Threads, Gruppen (Bereiche und Pools) und Kanäle schützt eine Sperre (sync_mu); gewartet wird
  * an einer Bedingung (sync_cv), die jede Änderung weckt. Die Objekte Thread, Task, Scope,
@@ -4855,7 +4855,7 @@ static void sync_group_add(SyncGroup* g, int64_t tid) {
     g->ids[g->n++] = tid;
 }
 
-/* Der threadlokale Zustand vor jedem R++-Thread, auch auf einem wiederverwendeten Thread des
+/* Der threadlokale Zustand vor jedem Cres-Thread, auch auf einem wiederverwendeten Thread des
  * Betriebssystems. */
 static void sync_reset_tls(SyncThread* t) {
     sync_tid = t->id;
@@ -4871,7 +4871,7 @@ static void sync_reset_tls(SyncThread* t) {
     pending_mtargs = NULL;
 }
 
-/* Führt den R++-Thread t aus und liefert den nächsten für diesen Thread des Betriebssystems:
+/* Führt den Cres-Thread t aus und liefert den nächsten für diesen Thread des Betriebssystems:
  * eine wartende Aufgabe derselben Gruppe oder NULL. */
 static SyncThread* sync_run(SyncThread* t) {
     sync_reset_tls(t);
@@ -4922,7 +4922,7 @@ static SyncThread* sync_run(SyncThread* t) {
     return next;
 }
 
-/* Ein Thread des Betriebssystems führt R++-Threads nacheinander aus (R-16.23); dazwischen
+/* Ein Thread des Betriebssystems führt Cres-Threads nacheinander aus (R-16.23); dazwischen
  * wartet er untätig, bis sync_start ihm einen gibt. Er endet nie: Das Programmende beendet ihn. */
 static void sync_worker(SyncThread* t) {
     for (;;) {
@@ -5126,7 +5126,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     SyncGroup* sc = sync_find_group(gid);
     mu_unlock(&sync_mu);
     rv so;
-    int st = sync_object(&so, "rpp.sync.Scope", gid);
+    int st = sync_object(&so, "cres.sync.Scope", gid);
     rv ret = rv_void();
     if (st == ST_OK) {
         rv args[1];
@@ -5377,7 +5377,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         int64_t tid;
         int st = sync_start(&tid, (RFun*)f.v.p, with ? args[0] : rv_void(), with, 0);
         if (st) return st;
-        return sync_object(out, task ? "rpp.sync.Task" : "rpp.sync.Thread", tid);
+        return sync_object(out, task ? "cres.sync.Task" : "cres.sync.Thread", tid);
     }
     if (SY("Thread.scope")) return sync_scope(out, args[0], 0);
     if (SY("Thread.scopeLimit")) {
@@ -5395,7 +5395,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         mu_lock(&sync_mu);
         int64_t gid = sync_new_group(n);
         mu_unlock(&sync_mu);
-        return sync_object(out, "rpp.sync.ThreadPool", gid);
+        return sync_object(out, "cres.sync.ThreadPool", gid);
     }
     if (SY("ThreadPool.start") || SY("ThreadPool.submit")) {
         rv f = args[0];
@@ -5407,7 +5407,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         int64_t tid;
         int st = sync_start(&tid, (RFun*)f.v.p, rv_void(), 0, id);
         if (st) return st;
-        if (name[11] == 's' && name[12] == 'u') return sync_object(out, "rpp.sync.Task", tid);
+        if (name[11] == 's' && name[12] == 'u') return sync_object(out, "cres.sync.Task", tid);
         mu_lock(&sync_mu);
         SyncGroup* g = sync_find_group(id);
         if (g) sync_group_add(g, tid);
@@ -5451,9 +5451,9 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         int64_t cid = c->id;
         mu_unlock(&sync_mu);
         rv ends[2];
-        int st = sync_object(&ends[0], "rpp.sync.Sender", cid);
+        int st = sync_object(&ends[0], "cres.sync.Sender", cid);
         if (st) return st;
-        st = sync_object(&ends[1], "rpp.sync.Receiver", cid);
+        st = sync_object(&ends[1], "cres.sync.Receiver", cid);
         if (st) return st;
         *out = rt_tuple(2, ends);
         return ST_OK;
@@ -5464,7 +5464,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         SyncChan* c = sync_find_chan(id);
         if (c) c->senders++;
         mu_unlock(&sync_mu);
-        return sync_object(out, "rpp.sync.Sender", id);
+        return sync_object(out, "cres.sync.Sender", id);
     }
     if (SY("Sender.close")) {
         mu_lock(&sync_mu);
@@ -5728,7 +5728,7 @@ static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
         sync_sels = s;
         int64_t sid = s->id;
         mu_unlock(&sync_mu);
-        return sync_object(out, "rpp.sync.Select", sid);
+        return sync_object(out, "cres.sync.Select", sid);
     }
     if (SY("Select.add")) {
         RObj* r = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
@@ -5768,7 +5768,7 @@ static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
         return ST_OK;
     }
 #undef SY
-    return rt_internal("rpp.sync");
+    return rt_internal("cres.sync");
 }
 
 /* ---------------------------------------------------------------- Nebenläufige Prozesse (R-13.62 bis R-13.69)
@@ -6276,7 +6276,7 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         rt_procs = p;
         int64_t pid = p->id;
         mu_unlock(&proc_mu);
-        return sync_object(out, "rpp.process.Child", pid);
+        return sync_object(out, "cres.process.Child", pid);
     }
     if (PR("Child.takeInput") || PR("Child.takeOutput") || PR("Child.takeErrorOutput")) {
         RtProc* p = proc_find(id);
@@ -6286,7 +6286,7 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
             return ST_OK;
         }
         int64_t qid = proc_new_pipe(end, p->program);
-        return sync_object(out, name[10] == 'I' ? "rpp.process.ProcessWriter" : "rpp.process.ProcessReader", qid);
+        return sync_object(out, name[10] == 'I' ? "cres.process.ProcessWriter" : "cres.process.ProcessReader", qid);
     }
     if (PR("Child.wait") || PR("Child.waitNanos")) {
         RtProc* p = proc_find(id);
@@ -6352,10 +6352,10 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         return ST_OK;
     }
 #undef PR
-    return rt_internal("rpp.process");
+    return rt_internal("cres.process");
 }
 
-/* ================================================================ rpp.net (Standardbibliothek, Abschnitt 25)
+/* ================================================================ cres.net (Standardbibliothek, Abschnitt 25)
  * Die eingebaute Klasse Sockets legt TcpStream, TcpReader, TcpWriter, TcpListener und
  * UdpSocket an; ihr Feld id ist die Nummer eines Eintrags in rt_nets. Gewartet wird mit poll
  * (WSAPoll) in Stücken von höchstens 20 ms, danach ist jeweils eine Abbruchstelle; wer wartet,
@@ -6477,7 +6477,7 @@ static int net_throw(const char* target, const char* what, int code) {
     a[1] = rt_str_c(target);
     xfree(m.p);
     rv ex;
-    int st = rt_std_new(&ex, "rpp.net.NetException", 2, a);
+    int st = rt_std_new(&ex, "cres.net.NetException", 2, a);
     if (st) return st;
     return rt_throw(ex);
 }
@@ -6631,7 +6631,7 @@ static int net_conn_object(rv* out, RtSock s, const char* target) {
     int64_t id = net_add(0, s, target);
     rv a[1];
     a[0] = rv_i64(id);
-    return rt_std_new(out, "rpp.net.TcpStream", 1, a);
+    return rt_std_new(out, "cres.net.TcpStream", 1, a);
 }
 
 /* Sockets.connect: die Adressen des Namens der Reihe nach (R-13.72) */
@@ -6757,7 +6757,7 @@ static int net_bind(rv* out, const char* host, int64_t port, int udp) {
     xfree(target.p);
     rv a[1];
     a[0] = rv_i64(id);
-    return rt_std_new(out, udp ? "rpp.net.UdpSocket" : "rpp.net.TcpListener", 1, a);
+    return rt_std_new(out, udp ? "cres.net.UdpSocket" : "cres.net.TcpListener", 1, a);
 }
 
 static int net_accept(rv* out, int64_t id, int64_t nanos) {
@@ -6994,13 +6994,13 @@ static int native_net(rv* out, const char* name, rv* args) {
     if (NN("reader")) {
         rv a[1];
         a[0] = rv_i64(args[0].v.i);
-        return rt_std_new(out, "rpp.net.TcpReader", 1, a);
+        return rt_std_new(out, "cres.net.TcpReader", 1, a);
     }
     if (NN("writer")) {
         rv a[2];
         a[0] = rv_i64(args[0].v.i);
         a[1] = rv_bool(args[1].v.i != 0);
-        return rt_std_new(out, "rpp.net.TcpWriter", 2, a);
+        return rt_std_new(out, "cres.net.TcpWriter", 2, a);
     }
     if (NN("address")) {
         RtNet* c = net_find(args[0].v.i);
@@ -7151,7 +7151,7 @@ static int native_net(rv* out, const char* name, rv* args) {
         return ST_OK;
     }
 #undef NN
-    return rt_internal("rpp.net");
+    return rt_internal("cres.net");
 }
 
 /* Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben. Nach
@@ -7230,7 +7230,7 @@ static void run_main(MainArgs* m) {
 }
 
 #ifdef _WIN32
-/* RPP_PROFILE=DATEI: Stichproben des Befehlszählers (1 ms) als Adressen relativ zum Modul; je Zeile
+/* CRES_PROFILE=DATEI: Stichproben des Befehlszählers (1 ms) als Adressen relativ zum Modul; je Zeile
  * der Befehlszähler und bis zu sieben Aufrufer (aus den Abwicklungsdaten des Moduls) */
 static volatile int prof_stop = 0;
 static HANDLE prof_target;
@@ -7283,7 +7283,7 @@ static void* main_thread(void* p) {
 int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     rt_release = release;
     rt_exc = rv_null();
-    if (getenv("RPP_NOFREE")) rt_nofree = 1;
+    if (getenv("CRES_NOFREE")) rt_nofree = 1;
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
     _setmode(_fileno(stderr), _O_BINARY);
@@ -7296,8 +7296,8 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     m.argv = argv;
     m.body = body;
     m.exit = 0;
-    /* RPP_MAINTHREAD: ohne eigenen Stack laufen (für Profiler, die nur den Hauptthread sehen) */
-    if (getenv("RPP_MAINTHREAD")) {
+    /* CRES_MAINTHREAD: ohne eigenen Stack laufen (für Profiler, die nur den Hauptthread sehen) */
+    if (getenv("CRES_MAINTHREAD")) {
         run_main(&m);
         return m.exit;
     }
@@ -7307,7 +7307,7 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
         run_main(&m);
     } else {
         HANDLE ph = NULL;
-        const char* prof = getenv("RPP_PROFILE");
+        const char* prof = getenv("CRES_PROFILE");
         if (prof) {
             prof_target = h;
             ph = CreateThread(NULL, 0, prof_thread, (LPVOID)prof, 0, NULL);
@@ -7422,7 +7422,7 @@ void* rt_native_sym(void* h, const char* lib, const char* name) {
 }
 
 /* V-15.6: Ausgaben vor jedem Aufruf leeren. Mit mehreren Threads gilt der Thread bis
- * rt_native_done als außerhalb von R++ (R-16.6). */
+ * rt_native_done als außerhalb von Cres (R-16.6). */
 void rt_native_flush(void) {
     fflush(stdout);
     fflush(stderr);

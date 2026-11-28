@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.28, R-16.11
 // Erwartet: Ausgabe "in order 0 1 2 3 4 5\nsum 21"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.Scope;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 i32 main(string[] args) {
     (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);

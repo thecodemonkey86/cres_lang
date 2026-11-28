@@ -3,8 +3,8 @@
 // Erwartet: Ausgabe "false\nfalse\ntrue\n0\nfalse"; Exit-Code 0
 // Muster, bei denen ein zurücksetzender Automat exponentiell lange braucht; die Pike-VM
 // braucht Zeit proportional zu Programm mal Text. Die Messung steht im Implementierungsplan (M13).
-using rpp.regex.Regex;
-using rpp.text.Text;
+using cres.regex.Regex;
+using cres.text.Text;
 
 i32 main(string[] args) {
     string text = Text::repeat("a", 200);

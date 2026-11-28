@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Handle lässt sich nicht kopieren).
 package conformance.ch16;
 
-using rpp.sync.Task;
+using cres.sync.Task;
 
 class Use {
 public:

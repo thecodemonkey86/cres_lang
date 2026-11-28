@@ -1,6 +1,6 @@
-extern("rpptest") handle Counter(tl_counter_free);
+extern("crestest") handle Counter(tl_counter_free);
 
-extern("rpptest") class Lib {
+extern("crestest") class Lib {
 public:
     static own Counter tl_counter_new(i64 start);
 }

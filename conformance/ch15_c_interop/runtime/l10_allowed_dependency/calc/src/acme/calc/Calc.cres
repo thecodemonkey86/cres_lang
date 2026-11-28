@@ -1,6 +1,6 @@
 package acme.calc;
 
-extern("rpptest") class CalcC {
+extern("crestest") class CalcC {
 public:
     static i32 tl_add_i32(i32 a, i32 b);
 }

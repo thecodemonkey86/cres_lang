@@ -1,10 +1,10 @@
-# R++ Exceptions (Kapitel 9)
+# Cres Exceptions (Kapitel 9)
 
-[English](R%2B%2B%20Exceptions.md)
+[English](Cres%20Exceptions.md)
 
-Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 9 des „R++ Spezifikationsgerüsts“. Es regelt, was geworfen und gefangen werden kann, wie `try`, `catch` und `finally` ablaufen, was beim Unwinding passiert und wie Programmfehler das Programm beenden. Für Besitz und Freigabe gilt Kapitel 5, für Verengung Kapitel 6 (R-6.12), für Erreichbarkeit Kapitel 8.
+Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 9 des „Cres Spezifikationsgerüsts“. Es regelt, was geworfen und gefangen werden kann, wie `try`, `catch` und `finally` ablaufen, was beim Unwinding passiert und wie Programmfehler das Programm beenden. Für Besitz und Freigabe gilt Kapitel 5, für Verengung Kapitel 6 (R-6.12), für Erreichbarkeit Kapitel 8.
 
-Alle Festlegungen sind entschieden (siehe „R++ Designentscheidungen“, Abschnitte 11 und 22). Jede normative Regel trägt eine Nummer `R-9.n`. Die Konformitätstests liegen in `conformance/ch09_exceptions/`.
+Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 11 und 22). Jede normative Regel trägt eine Nummer `R-9.n`. Die Konformitätstests liegen in `conformance/ch09_exceptions/`.
 
 ## 0. Ergänzung beim Schreiben der Laufzeittests (angenommen am 21.11.2026)
 
@@ -41,7 +41,7 @@ Weil ein Programmfehler nicht gefangen werden kann, verzweigen Debug- und Releas
 
 ## 2. Die Klasse Exception
 
-**R-9.4 (Exception).** Die Standardbibliothek stellt die Klasse `rpp.core.Exception` bereit:
+**R-9.4 (Exception).** Die Standardbibliothek stellt die Klasse `cres.core.Exception` bereit:
 
 ```
 export class Exception {
@@ -133,13 +133,13 @@ public:
 
 ## 9. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch09_exceptions/`; geprüft werden sie mit `rppc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch09_exceptions/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-9.4, R-9.5 Exception, throw | `a01_throw_and_catch.rpp` | `n01_non_exception_type.rpp`, `n02_throw_shared.rpp` |
-| R-9.6 – R-9.8 catch | `a01_throw_and_catch.rpp`, `a02_rethrow.rpp` | `n03_catch_non_exception_type.rpp`, `n04_used_after_rethrow.rpp` |
-| R-9.7 unerreichbarer catch | `a04_warning.rpp` | – |
-| R-9.9, R-9.10 finally | `a01_throw_and_catch.rpp` | `n05_return_in_finally.rpp`, `n06_throw_in_finally.rpp`, `n07_break_from_finally.rpp` |
-| R-9.17 Moves im try | `a02_rethrow.rpp` | `n08_move_in_try.rpp` |
-| R-9.19 fail, assert | `a03_fail.rpp` | `n09_assert_does_not_exit.rpp` |
+| R-9.4, R-9.5 Exception, throw | `a01_throw_and_catch.cres` | `n01_non_exception_type.cres`, `n02_throw_shared.cres` |
+| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
+| R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
+| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
+| R-9.17 Moves im try | `a02_rethrow.cres` | `n08_move_in_try.cres` |
+| R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

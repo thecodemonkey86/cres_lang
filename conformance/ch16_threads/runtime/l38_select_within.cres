@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.36, R-16.37, R-16.32, V-16.20, V-16.22
 // Erwartet: Ausgabe "null\nnull\n0 4\n1 2\nfalse\nnull\nnull"; Exit-Code 0
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
-using rpp.sync.Select;
-using rpp.time.Duration;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.Select;
+using cres.time.Duration;
 
 class Show {
 public:

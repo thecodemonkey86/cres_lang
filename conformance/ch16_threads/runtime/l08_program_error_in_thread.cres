@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.6, R-9.14
 // Erwartet: Ausgabe "started\nreleased main"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
-using rpp.sync.Thread;
+using cres.sync.Thread;
 
 class Guard {
 public:

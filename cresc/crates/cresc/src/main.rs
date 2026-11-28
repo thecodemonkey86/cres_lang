@@ -1,25 +1,25 @@
-//! `rppc` – Kommandozeile der ersten R++-Implementierung.
+//! `cresc` – Kommandozeile der ersten Cres-Implementierung.
 //!
-//! Meilenstein M1 (siehe „R++ Implementierungsplan“):
-//!   rppc parse [--symbols a,b,…] DATEI…   eine oder mehrere Dateien parsen
-//!   rppc syntaxtest [WURZEL]              alle Grammatik- und Konformitätstests auf Syntax prüfen
+//! Meilenstein M1 (siehe „Cres Implementierungsplan“):
+//!   cresc parse [--symbols a,b,…] DATEI…   eine oder mehrere Dateien parsen
+//!   cresc syntaxtest [WURZEL]              alle Grammatik- und Konformitätstests auf Syntax prüfen
 //!
 //! Meilenstein M2:
-//!   rppc check DATEI|PROJEKT              Namen und Typen prüfen
-//!   rppc test [-v] [WURZEL]               Konformitätstests semantisch prüfen
+//!   cresc check DATEI|PROJEKT              Namen und Typen prüfen
+//!   cresc test [-v] [WURZEL]               Konformitätstests semantisch prüfen
 //!
-//! Meilenstein M6 (Vergleich mit dem Lexer in R++):
-//!   rppc tokens DATEI                     Tokens ausgeben, eine Zeile je Token
-//!   rppc pre SYMBOLE DATEI                bedingte Kompilierung anwenden (Symbole mit Komma)
-//!   rppc ast SYMBOLE DATEI                Syntaxbaum in Textform (oder der erste Fehler)
+//! Meilenstein M6 (Vergleich mit dem Lexer in Cres):
+//!   cresc tokens DATEI                     Tokens ausgeben, eine Zeile je Token
+//!   cresc pre SYMBOLE DATEI                bedingte Kompilierung anwenden (Symbole mit Komma)
+//!   cresc ast SYMBOLE DATEI                Syntaxbaum in Textform (oder der erste Fehler)
 //!
 //! Meilenstein M4:
-//!   rppc run [--release] [--check-invariants] PATH [-- ARGS…]   Programm ausführen (Debug-Interpreter)
+//!   cresc run [--release] [--check-invariants] PATH [-- ARGS…]   Programm ausführen (Debug-Interpreter)
 //!
 //! Meilenstein M9:
-//!   rppc lock [--stdout] PROJEKT          Abhängigkeiten aus dem Verzeichnis auflösen, rpp.lock schreiben
+//!   cresc lock [--stdout] PROJEKT          Abhängigkeiten aus dem Verzeichnis auflösen, cres.lock schreiben
 //!
-//! WURZEL ist das Verzeichnis, das `rpp-grammar/` und `conformance/` enthält.
+//! WURZEL ist das Verzeichnis, das `cres-grammar/` und `conformance/` enthält.
 
 mod conftest;
 mod defsdump;
@@ -31,18 +31,18 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 Usage:
-  rppc check PATH
-  rppc run [--release] [--check-invariants] PATH [-- ARGS...]
-  rppc lock [--stdout] PROJECT
-  rppc parse [--symbols a,b,...] FILE...
-  rppc tokens FILE
-  rppc pre SYMBOLS FILE
-  rppc ast SYMBOLS FILE
-  rppc project [--release] STD PATH
-  rppc defs [--release] STD PATH
-  rppc diagnose STD PATH
-  rppc syntaxtest [ROOT]
-  rppc test [-v] [ROOT]";
+  cresc check PATH
+  cresc run [--release] [--check-invariants] PATH [-- ARGS...]
+  cresc lock [--stdout] PROJECT
+  cresc parse [--symbols a,b,...] FILE...
+  cresc tokens FILE
+  cresc pre SYMBOLS FILE
+  cresc ast SYMBOLS FILE
+  cresc project [--release] STD PATH
+  cresc defs [--release] STD PATH
+  cresc diagnose STD PATH
+  cresc syntaxtest [ROOT]
+  cresc test [-v] [ROOT]";
 
 fn usage() -> ExitCode {
     eprintln!("{USAGE}");
@@ -57,7 +57,7 @@ fn run() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("parse") => {
-            let mut symbols = rpp_syntax::preprocess::default_symbols();
+            let mut symbols = cres_syntax::preprocess::default_symbols();
             let mut files = Vec::new();
             let mut rest = args[1..].iter();
             while let Some(a) = rest.next() {
@@ -81,7 +81,7 @@ fn run() -> ExitCode {
                         continue;
                     }
                 };
-                match rpp_syntax::parse(&source, &symbols) {
+                match cres_syntax::parse(&source, &symbols) {
                     Ok(_) => println!("{}: ok", f.display()),
                     Err(e) => {
                         println!("{}:{}:{}: {}", f.display(), e.span.line, e.span.col, e.message);
@@ -131,8 +131,8 @@ fn run() -> ExitCode {
                         return ExitCode::from(1);
                     }
                 };
-                // dieselbe Form wie rpp-compiler (rppcc pre): Text oder "Line N: message"
-                match rpp_syntax::preprocess::preprocess(&source, &symbols) {
+                // dieselbe Form wie cres-compiler (crescc pre): Text oder "Line N: message"
+                match cres_syntax::preprocess::preprocess(&source, &symbols) {
                     Ok(text) => println!("{text}"),
                     Err(e) => println!("Line {}: {}", e.line, e.message),
                 }
@@ -141,7 +141,7 @@ fn run() -> ExitCode {
             _ => usage(),
         },
         Some("project" | "projekt") => {
-            // geladene Projekte, Dateien und Meldungen; dieselbe Form wie rpp-compiler (rppcc project)
+            // geladene Projekte, Dateien und Meldungen; dieselbe Form wie cres-compiler (crescc project)
             let release = args.get(1).is_some_and(|a| a == "--release");
             let rest = &args[if release { 2 } else { 1 }..];
             let (Some(std_dir), Some(input)) = (rest.first(), rest.get(1)) else { return usage() };
@@ -149,13 +149,13 @@ fn run() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("diagnose" | "pruefe") => {
-            // alle Meldungen der Prüfung (rppcc diagnose)
+            // alle Meldungen der Prüfung (crescc diagnose)
             let (Some(std_dir), Some(input)) = (args.get(1), args.get(2)) else { return usage() };
             print!("{}", defsdump::pruefe(std::path::Path::new(input), std::path::Path::new(std_dir)));
             ExitCode::SUCCESS
         }
         Some("defs") => {
-            // Deklarationstabellen und Meldungen der Deklarationsphase (rppcc defs)
+            // Deklarationstabellen und Meldungen der Deklarationsphase (crescc defs)
             let release = args.get(1).is_some_and(|a| a == "--release");
             let rest = &args[if release { 2 } else { 1 }..];
             let (Some(std_dir), Some(input)) = (rest.first(), rest.get(1)) else { return usage() };
@@ -172,9 +172,9 @@ fn run() -> ExitCode {
                         return ExitCode::from(1);
                     }
                 };
-                // dieselbe Form wie rpp-compiler (rppcc ast): Syntaxbaum oder "Line l:c message"
-                match rpp_syntax::parse(&source, &symbols) {
-                    Ok(u) => print!("{}", rpp_syntax::dump::unit(&u)),
+                // dieselbe Form wie cres-compiler (crescc ast): Syntaxbaum oder "Line l:c message"
+                match cres_syntax::parse(&source, &symbols) {
+                    Ok(u) => print!("{}", cres_syntax::dump::unit(&u)),
                     Err(e) => println!("{e}"),
                 }
                 ExitCode::SUCCESS
@@ -190,9 +190,9 @@ fn run() -> ExitCode {
                         return ExitCode::from(1);
                     }
                 };
-                // eine Zeile je Token, dieselbe Form wie rpp-compiler (rppcc tokens)
-                for t in rpp_syntax::lexer::lex(&source) {
-                    use rpp_syntax::lexer::TokenKind as K;
+                // eine Zeile je Token, dieselbe Form wie cres-compiler (crescc tokens)
+                for t in cres_syntax::lexer::lex(&source) {
+                    use cres_syntax::lexer::TokenKind as K;
                     let pos = format!("{}:{}", t.span.line, t.span.col);
                     match t.kind {
                         K::Keyword(k) => println!("{pos} kw {}", k.as_str()),
@@ -245,7 +245,7 @@ fn main() -> ExitCode {
 }
 
 fn input_dir(input: &std::path::Path) -> std::path::PathBuf {
-    let mut dir = rpp_sema::project::normalize(input);
+    let mut dir = cres_sema::project::normalize(input);
     if !input.is_dir() {
         dir.pop();
     }
@@ -253,13 +253,13 @@ fn input_dir(input: &std::path::Path) -> std::path::PathBuf {
 }
 
 fn display_path(file: &std::path::Path, base: &std::path::Path) -> String {
-    use rpp_sema::project::{normalize, relative_to, slash_path};
+    use cres_sema::project::{normalize, relative_to, slash_path};
     let file = slash_path(&normalize(file));
     let base = if base.as_os_str().is_empty() { std::path::Path::new(".") } else { base };
     relative_to(&file, &slash_path(&normalize(base))).unwrap_or(file)
 }
 
-fn print_diags(input: &std::path::Path, diags: Vec<rpp_sema::Diag>) {
+fn print_diags(input: &std::path::Path, diags: Vec<cres_sema::Diag>) {
     let base = input_dir(input);
     for mut diag in diags {
         diag.file = PathBuf::from(display_path(&diag.file, &base));
@@ -268,11 +268,11 @@ fn print_diags(input: &std::path::Path, diags: Vec<rpp_sema::Diag>) {
 }
 
 /// `lock`: löst die Abhängigkeiten aus dem Verzeichnis ohne die vorhandene Sperrdatei auf
-/// und schreibt `rpp.lock` neu (R-11.30); mit `--stdout` nur ausgeben.
+/// und schreibt `cres.lock` neu (R-11.30); mit `--stdout` nur ausgeben.
 fn lock(input: &std::path::Path, stdout: bool) -> ExitCode {
-    use rpp_sema::project::Workspace;
-    if !input.join("rpp.yaml").is_file() {
-        eprintln!("lock requires a project directory with rpp.yaml");
+    use cres_sema::project::Workspace;
+    if !input.join("cres.yaml").is_file() {
+        eprintln!("lock requires a project directory with cres.yaml");
         return ExitCode::from(2);
     }
     let ws = Workspace::load_for_lock(input, &conftest::std_dir());
@@ -280,23 +280,23 @@ fn lock(input: &std::path::Path, stdout: bool) -> ExitCode {
         print_diags(input, ws.diags);
         return ExitCode::from(1);
     }
-    let text = rpp_sema::registry::format_lock(&ws.resolved);
+    let text = cres_sema::registry::format_lock(&ws.resolved);
     if stdout {
         print!("{text}");
         return ExitCode::SUCCESS;
     }
-    let path = input.join("rpp.lock");
+    let path = input.join("cres.lock");
     if let Err(e) = std::fs::write(&path, text) {
         eprintln!("Could not write {}: {e}", path.display());
         return ExitCode::from(1);
     }
-    println!("rpp.lock: {} libraries from the registry", ws.resolved.len());
+    println!("cres.lock: {} libraries from the registry", ws.resolved.len());
     ExitCode::SUCCESS
 }
 
-/// Textform eines geladenen Arbeitsbereichs (Vergleich mit `rppcc project`, Meilenstein M6).
+/// Textform eines geladenen Arbeitsbereichs (Vergleich mit `crescc project`, Meilenstein M6).
 fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -> String {
-    use rpp_sema::project::{slash_path, ProjectKind, Workspace};
+    use cres_sema::project::{slash_path, ProjectKind, Workspace};
     use std::fmt::Write;
     let ws = Workspace::load_mode(input, std_dir, release);
     let mut out = String::new();
@@ -341,7 +341,7 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
     }
     for f in &ws.files {
         let pkg = f.package();
-        use rpp_syntax::ast::TopDecl;
+        use cres_syntax::ast::TopDecl;
         let has_main = f.unit.decls.iter().any(|d| matches!(d, TopDecl::Main(_)));
         let types: Vec<&str> = f
             .unit

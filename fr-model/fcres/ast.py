@@ -1,4 +1,4 @@
-"""Abstrakte Syntax von FR++ (Kapitel 5, Abschnitt 3.1) und Rückübersetzung in Text."""
+"""Abstrakte Syntax von FCres (Kapitel 5, Abschnitt 3.1) und Rückübersetzung in Text."""
 
 from dataclasses import dataclass, field
 from typing import Optional

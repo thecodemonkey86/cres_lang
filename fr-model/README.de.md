@@ -1,8 +1,8 @@
-# FR++ – ausführbares Modell des Ownership-Kernkalküls
+# FCres – ausführbares Modell des Ownership-Kernkalküls
 
 [English](README.md)
 
-Typprüfer und Interpreter für die Kernsprache FR++ aus „R++ Ownership-Kernkalkül“ (Kapitel 5 der Spezifikation). Das Modell setzt die Regeln R-5.1 bis R-5.22 und die Auswertungsregeln aus Abschnitt 5 möglichst wörtlich um, damit man sie an Programmen ausprobieren und die Sätze 5.1 bis 5.3 mit Zufallstests prüfen kann. Es ist kein Compiler für R++ und ersetzt keinen Beweis.
+Typprüfer und Interpreter für die Kernsprache FCres aus „Cres Ownership-Kernkalkül“ (Kapitel 5 der Spezifikation). Das Modell setzt die Regeln R-5.1 bis R-5.22 und die Auswertungsregeln aus Abschnitt 5 möglichst wörtlich um, damit man sie an Programmen ausprobieren und die Sätze 5.1 bis 5.3 mit Zufallstests prüfen kann. Es ist kein Compiler für Cres und ersetzt keinen Beweis.
 
 Voraussetzung: Python 3.10 oder neuer, keine weiteren Pakete. Alle Befehle laufen in diesem Verzeichnis.
 
@@ -10,27 +10,27 @@ Voraussetzung: Python 3.10 oder neuer, keine weiteren Pakete. Alle Befehle laufe
 py -X utf8 run_tests.py                          # handgeschriebene Testprogramme
 py -X utf8 fuzz.py 2000 --size 1.0               # Zufallstest mit 2000 Programmen
 py -X utf8 fuzz.py 600 --disable-rule loans      # Gegenprobe mit abgeschalteter Regel
-py -X utf8 compare.py 5000                     # Vergleich mit rppc (vorher in ../rppc cargo build)
+py -X utf8 compare.py 5000                     # Vergleich mit cresc (vorher in ../cresc cargo build)
 py -X utf8 compare.py 300 --disable-rule loans # Gegenprobe: dann muss es Abweichungen geben
-py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit rppc run --check-invariants vergleichen
+py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit cresc run --check-invariants vergleichen
 ```
 
 ## Inhalt
 
 | Pfad | Zweck |
 |---|---|
-| `frpp/ast.py` | Abstrakte Syntax (Abschnitt 3.1) und Rückübersetzung in Text |
-| `frpp/parser.py` | Parser für die Textform |
-| `frpp/checker.py` | Typprüfer: Orte, Loans, Regeln R-5.1 bis R-5.22 |
-| `frpp/interp.py` | Interpreter: Heap, Drop-Flags, Sperren, Freigabe; Prüfung der Invarianten I-1, I-2, I-4, I-5 |
-| `frpp/gen.py` | Zufallsgenerator für Programme |
+| `fcres/ast.py` | Abstrakte Syntax (Abschnitt 3.1) und Rückübersetzung in Text |
+| `fcres/parser.py` | Parser für die Textform |
+| `fcres/checker.py` | Typprüfer: Orte, Loans, Regeln R-5.1 bis R-5.22 |
+| `fcres/interp.py` | Interpreter: Heap, Drop-Flags, Sperren, Freigabe; Prüfung der Invarianten I-1, I-2, I-4, I-5 |
+| `fcres/gen.py` | Zufallsgenerator für Programme |
 | `run_tests.py` | Testlauf für `tests/` |
 | `fuzz.py` | Zufallstest für die Sätze 5.1 bis 5.3 |
 | `tests/accepted/*.fr` | Programme, die angenommen werden und ein bestimmtes Ergebnis liefern müssen |
 | `tests/rejected/*.fr` | Programme, die mit einer bestimmten Regel in einer bestimmten Zeile abgelehnt werden müssen |
 | `test-report.txt` | Ausgabe des letzten Laufs von `run_tests.py` und `fuzz.py` |
-| `frpp/to_rpp.py` | Übersetzung von FR++ in R++ (Kapitel 5, Abschnitt 7, rückwärts) |
-| `compare.py` | Vergleich mit der ersten Implementierung `rppc`: gleiches Urteil für übersetzte Programme |
+| `fcres/to_cres.py` | Übersetzung von FCres in Cres (Kapitel 5, Abschnitt 7, rückwärts) |
+| `compare.py` | Vergleich mit der ersten Implementierung `cresc`: gleiches Urteil für übersetzte Programme |
 | `comparison-report.txt` | Ausgabe des letzten Vergleichs |
 
 ## Textform

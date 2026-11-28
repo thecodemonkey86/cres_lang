@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.50
 // Erwartet: Ausgabe "2024-02-29T23:59:59.000000001+05:45\n2024 2 29 23 59 59 1 345\n2024-02-29T18:14:59.000000001Z\n4 60\n1 1\n7 366\n3 59\nfalse\ntrue\ntrue\nmonth\nday\nday\nhour\nminute\nsecond\nnano\noffset\nrange\nrange\n2262-04-11T23:47:16.854775807Z\n1677-09-21T00:12:43.145224192Z\nday\n2000-02-29T00:00:00Z"; Exit-Code 0
-using rpp.time.DateTime;
-using rpp.core.ArgumentException;
+using cres.time.DateTime;
+using cres.core.ArgumentException;
 
 class Probe {
 public:

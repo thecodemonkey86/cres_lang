@@ -22,18 +22,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Test the Rust workspace
-        run: cargo test --locked --workspace --manifest-path rppc/Cargo.toml
+        run: cargo test --locked --workspace --manifest-path cresc/Cargo.toml
       - name: Build the reference interpreter
-        run: cargo build --locked --manifest-path rppc/Cargo.toml
+        run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Run syntax tests
-        run: cargo run --locked --manifest-path rppc/Cargo.toml -- syntaxtest .
+        run: cargo run --locked --manifest-path cresc/Cargo.toml -- syntaxtest .
       - name: Run language conformance tests
         shell: pwsh
         run: |
           if ($IsWindows) {
             & ./.github/scripts/enter-msvc.ps1
           }
-          cargo run --locked --manifest-path rppc/Cargo.toml -- test .
+          cargo run --locked --manifest-path cresc/Cargo.toml -- test .
           exit $LASTEXITCODE
       - name: Check English CLI output
         run: python .github/scripts/check.py cli
@@ -57,24 +57,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Bootstrap rppcc from the C seed and check the fixpoint
+      - name: Bootstrap crescc from the C seed and check the fixpoint
         if: runner.os != 'Windows'
-        run: sh rpp-compiler/bootstrap/bootstrap.sh --check-seed
-      - name: Bootstrap rppcc from the C seed and check the fixpoint
+        run: sh cres-compiler/bootstrap/bootstrap.sh --check-seed
+      - name: Bootstrap crescc from the C seed and check the fixpoint
         if: runner.os == 'Windows'
         shell: cmd
-        run: rpp-compiler\bootstrap\bootstrap.cmd --check-seed
+        run: cres-compiler\bootstrap\bootstrap.cmd --check-seed
       - name: Run the conformance tests natively in debug and release mode
         shell: pwsh
         run: |
           if ($IsWindows) {
             & ./.github/scripts/enter-msvc.ps1
-            & ./rpp-compiler/build/rppcc.exe test
+            & ./cres-compiler/build/crescc.exe test
           } else {
-            & ./rpp-compiler/build/rppcc test
+            & ./cres-compiler/build/crescc test
           }
           exit $LASTEXITCODE
-      - name: Check publish, withdraw and rpp.lock with a registry in the file system
+      - name: Check publish, withdraw and cres.lock with a registry in the file system
         shell: pwsh
         run: |
           if ($IsWindows) {

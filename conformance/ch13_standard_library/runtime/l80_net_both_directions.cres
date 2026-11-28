@@ -1,13 +1,13 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74, R-13.75, R-13.76, R-13.79, R-16.7
 // Erwartet: Ausgabe "client true 2950000\nserver true 2950000\n2950000"; Exit-Code 0
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.TcpReader;
-using rpp.net.TcpWriter;
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.text.Text;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.text.Text;
 
 class Pump {
 public:

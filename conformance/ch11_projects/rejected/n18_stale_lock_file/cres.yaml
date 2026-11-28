@@ -1,11 +1,11 @@
 # Konformitätstest Kapitel 11 – muss abgelehnt werden.
 # Regel: R-11.20
 # Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile
-# (rpp.lock nennt acme.a 1.0.0, verlangt ist inzwischen mindestens 1.1).
+# (cres.lock nennt acme.a 1.0.0, verlangt ist inzwischen mindestens 1.1).
 name: app
 version: 0.1.0
 type: executable
-main: src/main.rpp
+main: src/main.cres
 sources:
   - src
 registry: registry

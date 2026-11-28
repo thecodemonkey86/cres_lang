@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.30
 // Erwartet: Ausgabe "at least one core"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
 
 i32 main(string[] args) {
     i64 n = Thread::cores();

@@ -1,4 +1,4 @@
-//! rpp.process: nebenläufige Prozesse mit Strömen (Standardbibliothek, Abschnitt 24).
+//! cres.process: nebenläufige Prozesse mit Strömen (Standardbibliothek, Abschnitt 24).
 //!
 //! `Process::start` startet einen Prozess mit drei Pipes. Die Objekte `Child`, `ProcessWriter`
 //! und `ProcessReader` tragen in ihrem Feld `id` die Nummer ihres Eintrags in `State::procs`.
@@ -304,7 +304,7 @@ impl Interp {
                     program,
                 };
                 st.procs.children.insert(cid, rec);
-                self.end_object("rpp.process.Child", vec![Value::I64(cid)])
+                self.end_object("cres.process.Child", vec![Value::I64(cid)])
             }
             "Child.takeInput" => {
                 let st = self.w.st();
@@ -312,7 +312,7 @@ impl Interp {
                 let wid = st.next_id;
                 st.next_id += 1;
                 st.procs.writers.insert(wid, Some(pipe));
-                self.end_object("rpp.process.ProcessWriter", vec![Value::I64(wid)])
+                self.end_object("cres.process.ProcessWriter", vec![Value::I64(wid)])
             }
             "Child.takeOutput" | "Child.takeErrorOutput" => {
                 let st = self.w.st();
@@ -328,7 +328,7 @@ impl Interp {
                 st.next_id += 1;
                 st.procs.readers.insert(rid, PipeReader { src: Some(src), carry: Vec::new(), eof: false, program });
                 // über den Konstruktor: der Leser hat außer id weitere Felder
-                let Some(d) = self.p.std_def("rpp.process.ProcessReader") else { return Err(self.internal("ProcessReader fehlt")) };
+                let Some(d) = self.p.std_def("cres.process.ProcessReader") else { return Err(self.internal("ProcessReader fehlt")) };
                 let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.is_empty()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
                 let o = self.new_object(d, ctor, &mut [])?;
                 o.slots.borrow_mut()[0] = Value::I64(rid);
@@ -367,7 +367,7 @@ impl Interp {
                 self.w.st().procs.readers.remove(&id);
                 Ok(Value::Void)
             }
-            _ => Err(self.internal(format!("rpp.process.{name}"))),
+            _ => Err(self.internal(format!("cres.process.{name}"))),
         }
     }
 }

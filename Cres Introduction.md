@@ -1,14 +1,14 @@
-# R++ Introduction (Chapter 1)
+# Cres Introduction (Chapter 1)
 
-[Deutsch](R%2B%2B%20Introduction.de.md)
+[Deutsch](Cres%20Introduction.de.md)
 
-Draft 0.1, 21 November 2026. This chapter describes the goals of R++, the structure and terminology of the language specification, and what conformance means.
+Draft 0.1, 21 November 2026. This chapter describes the goals of Cres, the structure and terminology of the language specification, and what conformance means.
 
-## 1. What is R++?
+## 1. What is Cres?
 
-R++ is a statically typed, object-oriented language with a simpler syntax close to C, C++, Java, and C#. It has three goals.
+Cres is a statically typed, object-oriented language with a simpler syntax close to C, C++, Java, and C#. It has three goals.
 
-1. **Rule out several classes of errors.** A compiled program never accesses freed memory, frees the same allocation twice, dereferences `null`, reads uninitialized values, or uses invalid iterators. R++ uses `own`, `shared`, `weak`, and borrows to manage ownership without lifetime annotations (Chapter 5). It narrows nullable types based on checks (Chapter 6). Index errors, overflow in debug mode, and conflicts involving `shared` objects are checked at runtime and handled as program errors (Chapter 9).
+1. **Rule out several classes of errors.** A compiled program never accesses freed memory, frees the same allocation twice, dereferences `null`, reads uninitialized values, or uses invalid iterators. Cres uses `own`, `shared`, `weak`, and borrows to manage ownership without lifetime annotations (Chapter 5). It narrows nullable types based on checks (Chapter 6). Index errors, overflow in debug mode, and conflicts involving `shared` objects are checked at runtime and handled as program errors (Chapter 9).
 2. **Support short development cycles and fast programs.** Debug mode uses interpretation or JIT compilation. Release mode compiles to native code. Both modes have the same observable behavior apart from the specific differences listed in Chapter 12.
 3. **Few surprises.** There is no undefined behavior, no macros, no header files, no implicit copy of objects, and no implicit conversions that change values.
 
@@ -16,26 +16,26 @@ R++ is a statically typed, object-oriented language with a simpler syntax close 
 
 | Chapter | Topic | Documentation |
 |---|---|---|
-| 1 | Introduction | “R++ Introduction” (this document) |
-| 2 | Lexical Structure | ‘R++ Specification Outline’, Section 2 |
-| 3 | Grammar | ‘R++ Specification Outline’, Section 3, and `rpp-grammar/RPP.g4` (normative) |
-| 4 | types | “R++ Types” |
-| 5 | Ownership and Borrowing | R++ Ownership Core Calculus |
-| 6 | null safety | R++ Null safety |
-| 7 | Classes, Mixins, Type Parameters | R++ Classes and Generics |
-| 8 | Statements and expressions | R++ Statements and Expressions |
-| 9 | Exceptions | R++ Exceptions |
-| 10 | Lambdas | ‘R++ Lambdas’ |
-| 11 | Packages and projects | R++ Packages and Projects |
-| 12 | Implementation model | R++ Execution Model |
-| 13 | standard library | R++ Standard Library |
-| 14 | conformance tests | R++ Conformance Tests |
+| 1 | Introduction | “Cres Introduction” (this document) |
+| 2 | Lexical Structure | ‘Cres Specification Outline’, Section 2 |
+| 3 | Grammar | ‘Cres Specification Outline’, Section 3, and `cres-grammar/Cres.g4` (normative) |
+| 4 | types | “Cres Types” |
+| 5 | Ownership and Borrowing | Cres Ownership Core Calculus |
+| 6 | null safety | Cres Null safety |
+| 7 | Classes, Mixins, Type Parameters | Cres Classes and Generics |
+| 8 | Statements and expressions | Cres Statements and Expressions |
+| 9 | Exceptions | Cres Exceptions |
+| 10 | Lambdas | ‘Cres Lambdas’ |
+| 11 | Packages and projects | Cres Packages and Projects |
+| 12 | Implementation model | Cres Execution Model |
+| 13 | standard library | Cres Standard Library |
+| 14 | conformance tests | Cres Conformance Tests |
 
-The design decisions record the date and status of the changes behind these chapters. The executable FR++ model implements the ownership rules in Chapter 5. [Design decisions](R%2B%2B%20Design%20Decisions.md) · [FR++ model](fr-model/README.md)
+The design decisions record the date and status of the changes behind these chapters. The executable FCres model implements the ownership rules in Chapter 5. [Design decisions](Cres%20Design%20Decisions.md) · [FCres model](fr-model/README.md)
 
 ## 3. Conventions
 
-**R-1.1 (Normative and informative).** Normative are the numbered rules `R-x.y`, the grammar `RPP.g4` and the tables to which a rule refers. Examples, justifications, overview tables and annotations are informative.
+**R-1.1 (Normative and informative).** Normative are the numbered rules `R-x.y`, the grammar `Cres.g4` and the tables to which a rule refers. Examples, justifications, overview tables and annotations are informative.
 
 **R-1.2 (Rule numbers).** Each normative rule has a number of the form `R-<chapter>.<number>`. If a rule is removed, its number stays vacant.
 
@@ -46,10 +46,10 @@ The design decisions record the date and status of the changes behind these chap
 | Definitions | Significance |
 |---|---|
 | Program | A project of type `executable` with all libraries it uses |
-| Project | A list of `rpp.yaml` and source folders (Chapter 11) |
+| Project | A list of `cres.yaml` and source folders (Chapter 11) |
 | Library | A project of type `library`; its exported types can be used in other projects |
 | Package | A group of types whose name corresponds to the directory in the source folder |
-| Implementation | A tool that checks R++ programs and runs them in debug und/oder release mode |
+| Implementation | A tool that checks Cres programs and runs them in debug und/oder release mode |
 | Debug mode, release mode | The two types of embodiment (Chapter 12) |
 | Error | A violation of a rule that the implementation reports before execution; the program is not translated |
 | Warning | A message which requires the specification but which does not prevent translation (Chapter 8, R-8.1) |
@@ -72,4 +72,4 @@ The design decisions record the date and status of the changes behind these chap
 
 ## 6. Status
 
-Chapters 4 to 14 are available in draft form. The grammar is executable and tested, Chapter 5 is tested as a core calculus with executable model and random tests. There is no implementation yet; therefore, the conformance tests have only been tested for syntax so far. The first implementation is created in Rust ("R++ Implementation Plan"). Also open is the machine proof of sentence 5.1 (storage security).
+Chapters 4 to 14 are available in draft form. The grammar is executable and tested, Chapter 5 is tested as a core calculus with executable model and random tests. There is no implementation yet; therefore, the conformance tests have only been tested for syntax so far. The first implementation is created in Rust ("Cres Implementation Plan"). Also open is the machine proof of sentence 5.1 (storage security).

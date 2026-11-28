@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Erwartet: Ausgabe "tool: missing argument TARGET\ntrue\n--help\ntrue\ntool: unknown option --unknown\ntool: unexpected argument b\nUsage: tool [--long] TARGET\nTest program\n  -h, --help  Show this help\n  --long  Long output"; Exit-Code 0
-using rpp.env.CommandLineParser;
-using rpp.env.CommandLineResult;
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
 
 i32 main(string[] args) {
     CommandLineParser p = new CommandLineParser("tool", "Test program");

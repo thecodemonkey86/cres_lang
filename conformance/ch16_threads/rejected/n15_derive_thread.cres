@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (von Thread lässt sich nicht ableiten).
 package conformance.ch16;
 
-using rpp.sync.Thread;
+using cres.sync.Thread;
 
 class Mine : Thread {   // FEHLER
 public:

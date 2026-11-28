@@ -2,9 +2,9 @@
 // Regel: R-16.24, V-16.12 (ein geliehener Pool nimmt Aufgaben an), R-16.7
 package conformance.ch16;
 
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
-using rpp.sync.Transferable;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+using cres.sync.Transferable;
 
 class Work {
 public:

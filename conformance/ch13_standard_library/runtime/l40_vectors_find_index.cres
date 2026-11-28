@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.26
 // Erwartet: Ausgabe "7\n4\n1\n3\n8\n2\n7\n-1\n7\n-1\n-1\n-1"; Exit-Code 0
-using rpp.collections.Vectors;
+using cres.collections.Vectors;
 
 i32 main(string[] args) {
     Func<i32, bool> gerade = own (i32 wert) => {

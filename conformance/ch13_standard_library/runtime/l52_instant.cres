@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.48
 // Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\ntrue\ntrue"; Exit-Code 0
-using rpp.time.Duration;
-using rpp.time.Instant;
-using rpp.env.ElapsedTimer;
+using cres.time.Duration;
+using cres.time.Instant;
+using cres.env.ElapsedTimer;
 
 i32 main(string[] args) {
     Instant first = Instant::now();

@@ -5,6 +5,6 @@ name: pakete
 version: 0.1.0
 type: executable
 author: jemand   # FEHLER
-main: src/main.rpp
+main: src/main.cres
 sources:
   - src

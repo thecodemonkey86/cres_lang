@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.text, Text-Hilfen (Kapitel 13, R-13.30, R-13.40)
-// Reiner R++-Quelltext (V-13.9): statische Methoden auf string nach dem Muster
+// Standardbibliothek: cres.text, Text-Hilfen (Kapitel 13, R-13.30, R-13.40)
+// Reiner Cres-Quelltext (V-13.9): statische Methoden auf string nach dem Muster
 // von Fmt. Beide Compiler behandeln sie gleich (keine M6-Divergenz, V-13.10).
-package rpp.text;
+package cres.text;
 
 export class Text {
 public:

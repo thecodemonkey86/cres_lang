@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 9 – muss übersetzt werden.
 // Regel: R-9.4, R-9.5, R-9.6, R-9.7, R-9.8, R-9.9
 package conformance.ch09;
-using rpp.core.Exception;
+using cres.core.Exception;
 
 class ParseError : Exception {
 public:

@@ -419,9 +419,9 @@ def serializedATN():
         1017,1023,1042,1045,1051,1055,1062,1066
     ]
 
-class RPPParser ( Parser ):
+class CresParser ( Parser ):
 
-    grammarFileName = "RPP.g4"
+    grammarFileName = "Cres.g4"
 
     atn = ATNDeserializer().deserialize(serializedATN())
 
@@ -713,35 +713,35 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def EOF(self):
-            return self.getToken(RPPParser.EOF, 0)
+            return self.getToken(CresParser.EOF, 0)
 
         def packageDecl(self):
-            return self.getTypedRuleContext(RPPParser.PackageDeclContext,0)
+            return self.getTypedRuleContext(CresParser.PackageDeclContext,0)
 
 
         def usingDecl(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.UsingDeclContext)
+                return self.getTypedRuleContexts(CresParser.UsingDeclContext)
             else:
-                return self.getTypedRuleContext(RPPParser.UsingDeclContext,i)
+                return self.getTypedRuleContext(CresParser.UsingDeclContext,i)
 
 
         def typeDecl(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeDeclContext)
+                return self.getTypedRuleContexts(CresParser.TypeDeclContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeDeclContext,i)
+                return self.getTypedRuleContext(CresParser.TypeDeclContext,i)
 
 
         def mainDecl(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.MainDeclContext)
+                return self.getTypedRuleContexts(CresParser.MainDeclContext)
             else:
-                return self.getTypedRuleContext(RPPParser.MainDeclContext,i)
+                return self.getTypedRuleContext(CresParser.MainDeclContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_compilationUnit
+            return CresParser.RULE_compilationUnit
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCompilationUnit" ):
@@ -756,7 +756,7 @@ class RPPParser ( Parser ):
 
     def compilationUnit(self):
 
-        localctx = RPPParser.CompilationUnitContext(self, self._ctx, self.state)
+        localctx = CresParser.CompilationUnitContext(self, self._ctx, self.state)
         self.enterRule(localctx, 0, self.RULE_compilationUnit)
         self._la = 0 # Token type
         try:
@@ -802,7 +802,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 180
-            self.match(RPPParser.EOF)
+            self.match(CresParser.EOF)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -820,14 +820,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def PACKAGE(self):
-            return self.getToken(RPPParser.PACKAGE, 0)
+            return self.getToken(CresParser.PACKAGE, 0)
 
         def qualifiedName(self):
-            return self.getTypedRuleContext(RPPParser.QualifiedNameContext,0)
+            return self.getTypedRuleContext(CresParser.QualifiedNameContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_packageDecl
+            return CresParser.RULE_packageDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPackageDecl" ):
@@ -842,16 +842,16 @@ class RPPParser ( Parser ):
 
     def packageDecl(self):
 
-        localctx = RPPParser.PackageDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.PackageDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 2, self.RULE_packageDecl)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 182
-            self.match(RPPParser.PACKAGE)
+            self.match(CresParser.PACKAGE)
             self.state = 183
             self.qualifiedName()
             self.state = 184
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -869,18 +869,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def USING(self):
-            return self.getToken(RPPParser.USING, 0)
+            return self.getToken(CresParser.USING, 0)
 
         def qualifiedName(self):
-            return self.getTypedRuleContext(RPPParser.QualifiedNameContext,0)
+            return self.getTypedRuleContext(CresParser.QualifiedNameContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_usingDecl
+            return CresParser.RULE_usingDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterUsingDecl" ):
@@ -895,12 +895,12 @@ class RPPParser ( Parser ):
 
     def usingDecl(self):
 
-        localctx = RPPParser.UsingDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.UsingDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 4, self.RULE_usingDecl)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 186
-            self.match(RPPParser.USING)
+            self.match(CresParser.USING)
             self.state = 190
             self._errHandler.sync(self)
             la_ = self._interp.adaptivePredict(self._input,4,self._ctx)
@@ -908,13 +908,13 @@ class RPPParser ( Parser ):
                 self.state = 187
                 self.identifier()
                 self.state = 188
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
 
 
             self.state = 192
             self.qualifiedName()
             self.state = 193
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -933,13 +933,13 @@ class RPPParser ( Parser ):
 
         def identifier(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.IdentifierContext)
+                return self.getTypedRuleContexts(CresParser.IdentifierContext)
             else:
-                return self.getTypedRuleContext(RPPParser.IdentifierContext,i)
+                return self.getTypedRuleContext(CresParser.IdentifierContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_qualifiedName
+            return CresParser.RULE_qualifiedName
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterQualifiedName" ):
@@ -954,7 +954,7 @@ class RPPParser ( Parser ):
 
     def qualifiedName(self):
 
-        localctx = RPPParser.QualifiedNameContext(self, self._ctx, self.state)
+        localctx = CresParser.QualifiedNameContext(self, self._ctx, self.state)
         self.enterRule(localctx, 6, self.RULE_qualifiedName)
         try:
             self.enterOuterAlt(localctx, 1)
@@ -966,7 +966,7 @@ class RPPParser ( Parser ):
             while _alt!=2 and _alt!=ATN.INVALID_ALT_NUMBER:
                 if _alt==1:
                     self.state = 196
-                    self.match(RPPParser.T__2)
+                    self.match(CresParser.T__2)
                     self.state = 197
                     self.identifier() 
                 self.state = 202
@@ -990,30 +990,30 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def classDecl(self):
-            return self.getTypedRuleContext(RPPParser.ClassDeclContext,0)
+            return self.getTypedRuleContext(CresParser.ClassDeclContext,0)
 
 
         def externClassDecl(self):
-            return self.getTypedRuleContext(RPPParser.ExternClassDeclContext,0)
+            return self.getTypedRuleContext(CresParser.ExternClassDeclContext,0)
 
 
         def handleDecl(self):
-            return self.getTypedRuleContext(RPPParser.HandleDeclContext,0)
+            return self.getTypedRuleContext(CresParser.HandleDeclContext,0)
 
 
         def mixinDecl(self):
-            return self.getTypedRuleContext(RPPParser.MixinDeclContext,0)
+            return self.getTypedRuleContext(CresParser.MixinDeclContext,0)
 
 
         def enumDecl(self):
-            return self.getTypedRuleContext(RPPParser.EnumDeclContext,0)
+            return self.getTypedRuleContext(CresParser.EnumDeclContext,0)
 
 
         def EXPORT(self):
-            return self.getToken(RPPParser.EXPORT, 0)
+            return self.getToken(CresParser.EXPORT, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeDecl
+            return CresParser.RULE_typeDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeDecl" ):
@@ -1028,7 +1028,7 @@ class RPPParser ( Parser ):
 
     def typeDecl(self):
 
-        localctx = RPPParser.TypeDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 8, self.RULE_typeDecl)
         self._la = 0 # Token type
         try:
@@ -1038,7 +1038,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==64:
                 self.state = 203
-                self.match(RPPParser.EXPORT)
+                self.match(CresParser.EXPORT)
 
 
             self.state = 211
@@ -1087,24 +1087,24 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def I32(self):
-            return self.getToken(RPPParser.I32, 0)
+            return self.getToken(CresParser.I32, 0)
 
         def MAIN(self):
-            return self.getToken(RPPParser.MAIN, 0)
+            return self.getToken(CresParser.MAIN, 0)
 
         def STRING(self):
-            return self.getToken(RPPParser.STRING, 0)
+            return self.getToken(CresParser.STRING, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_mainDecl
+            return CresParser.RULE_mainDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterMainDecl" ):
@@ -1119,26 +1119,26 @@ class RPPParser ( Parser ):
 
     def mainDecl(self):
 
-        localctx = RPPParser.MainDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.MainDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 10, self.RULE_mainDecl)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 213
-            self.match(RPPParser.I32)
+            self.match(CresParser.I32)
             self.state = 214
-            self.match(RPPParser.MAIN)
+            self.match(CresParser.MAIN)
             self.state = 215
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 216
-            self.match(RPPParser.STRING)
+            self.match(CresParser.STRING)
             self.state = 217
-            self.match(RPPParser.T__4)
+            self.match(CresParser.T__4)
             self.state = 218
-            self.match(RPPParser.T__5)
+            self.match(CresParser.T__5)
             self.state = 219
             self.identifier()
             self.state = 220
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 221
             self.block()
         except RecognitionException as re:
@@ -1158,13 +1158,13 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def Identifier(self):
-            return self.getToken(RPPParser.Identifier, 0)
+            return self.getToken(CresParser.Identifier, 0)
 
         def MAIN(self):
-            return self.getToken(RPPParser.MAIN, 0)
+            return self.getToken(CresParser.MAIN, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_identifier
+            return CresParser.RULE_identifier
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterIdentifier" ):
@@ -1179,7 +1179,7 @@ class RPPParser ( Parser ):
 
     def identifier(self):
 
-        localctx = RPPParser.IdentifierContext(self, self._ctx, self.state)
+        localctx = CresParser.IdentifierContext(self, self._ctx, self.state)
         self.enterRule(localctx, 12, self.RULE_identifier)
         self._la = 0 # Token type
         try:
@@ -1208,32 +1208,32 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def CLASS(self):
-            return self.getToken(RPPParser.CLASS, 0)
+            return self.getToken(CresParser.CLASS, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def ABSTRACT(self):
-            return self.getToken(RPPParser.ABSTRACT, 0)
+            return self.getToken(CresParser.ABSTRACT, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def classMember(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ClassMemberContext)
+                return self.getTypedRuleContexts(CresParser.ClassMemberContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ClassMemberContext,i)
+                return self.getTypedRuleContext(CresParser.ClassMemberContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_classDecl
+            return CresParser.RULE_classDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterClassDecl" ):
@@ -1248,7 +1248,7 @@ class RPPParser ( Parser ):
 
     def classDecl(self):
 
-        localctx = RPPParser.ClassDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.ClassDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 14, self.RULE_classDecl)
         self._la = 0 # Token type
         try:
@@ -1258,11 +1258,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==43:
                 self.state = 225
-                self.match(RPPParser.ABSTRACT)
+                self.match(CresParser.ABSTRACT)
 
 
             self.state = 228
-            self.match(RPPParser.CLASS)
+            self.match(CresParser.CLASS)
             self.state = 229
             self.identifier()
             self.state = 231
@@ -1278,13 +1278,13 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==8:
                 self.state = 233
-                self.match(RPPParser.T__7)
+                self.match(CresParser.T__7)
                 self.state = 234
                 self.typeName()
 
 
             self.state = 237
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 241
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -1296,7 +1296,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 244
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -1315,13 +1315,13 @@ class RPPParser ( Parser ):
 
         def typeParam(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeParamContext)
+                return self.getTypedRuleContexts(CresParser.TypeParamContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeParamContext,i)
+                return self.getTypedRuleContext(CresParser.TypeParamContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeParams
+            return CresParser.RULE_typeParams
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeParams" ):
@@ -1336,13 +1336,13 @@ class RPPParser ( Parser ):
 
     def typeParams(self):
 
-        localctx = RPPParser.TypeParamsContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeParamsContext(self, self._ctx, self.state)
         self.enterRule(localctx, 16, self.RULE_typeParams)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 246
-            self.match(RPPParser.T__10)
+            self.match(CresParser.T__10)
             self.state = 247
             self.typeParam()
             self.state = 252
@@ -1350,7 +1350,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 248
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 249
                 self.typeParam()
                 self.state = 254
@@ -1358,7 +1358,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 255
-            self.match(RPPParser.T__12)
+            self.match(CresParser.T__12)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -1376,18 +1376,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def constraint(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ConstraintContext)
+                return self.getTypedRuleContexts(CresParser.ConstraintContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ConstraintContext,i)
+                return self.getTypedRuleContext(CresParser.ConstraintContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeParam
+            return CresParser.RULE_typeParam
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeParam" ):
@@ -1402,7 +1402,7 @@ class RPPParser ( Parser ):
 
     def typeParam(self):
 
-        localctx = RPPParser.TypeParamContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeParamContext(self, self._ctx, self.state)
         self.enterRule(localctx, 18, self.RULE_typeParam)
         self._la = 0 # Token type
         try:
@@ -1414,7 +1414,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==8:
                 self.state = 258
-                self.match(RPPParser.T__7)
+                self.match(CresParser.T__7)
                 self.state = 259
                 self.constraint()
                 self.state = 264
@@ -1422,7 +1422,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 while _la==14:
                     self.state = 260
-                    self.match(RPPParser.T__13)
+                    self.match(CresParser.T__13)
                     self.state = 261
                     self.constraint()
                     self.state = 266
@@ -1448,14 +1448,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def NEW(self):
-            return self.getToken(RPPParser.NEW, 0)
+            return self.getToken(CresParser.NEW, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_constraint
+            return CresParser.RULE_constraint
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterConstraint" ):
@@ -1470,7 +1470,7 @@ class RPPParser ( Parser ):
 
     def constraint(self):
 
-        localctx = RPPParser.ConstraintContext(self, self._ctx, self.state)
+        localctx = CresParser.ConstraintContext(self, self._ctx, self.state)
         self.enterRule(localctx, 20, self.RULE_constraint)
         try:
             self.state = 273
@@ -1484,11 +1484,11 @@ class RPPParser ( Parser ):
             elif token in [79]:
                 self.enterOuterAlt(localctx, 2)
                 self.state = 270
-                self.match(RPPParser.NEW)
+                self.match(CresParser.NEW)
                 self.state = 271
-                self.match(RPPParser.T__3)
+                self.match(CresParser.T__3)
                 self.state = 272
-                self.match(RPPParser.T__6)
+                self.match(CresParser.T__6)
                 pass
             else:
                 raise NoViableAltException(self)
@@ -1510,39 +1510,39 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def accessLabel(self):
-            return self.getTypedRuleContext(RPPParser.AccessLabelContext,0)
+            return self.getTypedRuleContext(CresParser.AccessLabelContext,0)
 
 
         def fieldDecl(self):
-            return self.getTypedRuleContext(RPPParser.FieldDeclContext,0)
+            return self.getTypedRuleContext(CresParser.FieldDeclContext,0)
 
 
         def methodDecl(self):
-            return self.getTypedRuleContext(RPPParser.MethodDeclContext,0)
+            return self.getTypedRuleContext(CresParser.MethodDeclContext,0)
 
 
         def abstractMethodDecl(self):
-            return self.getTypedRuleContext(RPPParser.AbstractMethodDeclContext,0)
+            return self.getTypedRuleContext(CresParser.AbstractMethodDeclContext,0)
 
 
         def constructorDecl(self):
-            return self.getTypedRuleContext(RPPParser.ConstructorDeclContext,0)
+            return self.getTypedRuleContext(CresParser.ConstructorDeclContext,0)
 
 
         def destructorDecl(self):
-            return self.getTypedRuleContext(RPPParser.DestructorDeclContext,0)
+            return self.getTypedRuleContext(CresParser.DestructorDeclContext,0)
 
 
         def copyDecl(self):
-            return self.getTypedRuleContext(RPPParser.CopyDeclContext,0)
+            return self.getTypedRuleContext(CresParser.CopyDeclContext,0)
 
 
         def mixinImport(self):
-            return self.getTypedRuleContext(RPPParser.MixinImportContext,0)
+            return self.getTypedRuleContext(CresParser.MixinImportContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_classMember
+            return CresParser.RULE_classMember
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterClassMember" ):
@@ -1557,7 +1557,7 @@ class RPPParser ( Parser ):
 
     def classMember(self):
 
-        localctx = RPPParser.ClassMemberContext(self, self._ctx, self.state)
+        localctx = CresParser.ClassMemberContext(self, self._ctx, self.state)
         self.enterRule(localctx, 22, self.RULE_classMember)
         try:
             self.state = 283
@@ -1629,16 +1629,16 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def PUBLIC(self):
-            return self.getToken(RPPParser.PUBLIC, 0)
+            return self.getToken(CresParser.PUBLIC, 0)
 
         def PRIVATE(self):
-            return self.getToken(RPPParser.PRIVATE, 0)
+            return self.getToken(CresParser.PRIVATE, 0)
 
         def PROTECTED(self):
-            return self.getToken(RPPParser.PROTECTED, 0)
+            return self.getToken(CresParser.PROTECTED, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_accessLabel
+            return CresParser.RULE_accessLabel
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterAccessLabel" ):
@@ -1653,7 +1653,7 @@ class RPPParser ( Parser ):
 
     def accessLabel(self):
 
-        localctx = RPPParser.AccessLabelContext(self, self._ctx, self.state)
+        localctx = CresParser.AccessLabelContext(self, self._ctx, self.state)
         self.enterRule(localctx, 24, self.RULE_accessLabel)
         self._la = 0 # Token type
         try:
@@ -1666,7 +1666,7 @@ class RPPParser ( Parser ):
                 self._errHandler.reportMatch(self)
                 self.consume()
             self.state = 286
-            self.match(RPPParser.T__7)
+            self.match(CresParser.T__7)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -1684,25 +1684,25 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def CONST(self):
-            return self.getToken(RPPParser.CONST, 0)
+            return self.getToken(CresParser.CONST, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def STATIC(self):
-            return self.getToken(RPPParser.STATIC, 0)
+            return self.getToken(CresParser.STATIC, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_fieldDecl
+            return CresParser.RULE_fieldDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterFieldDecl" ):
@@ -1717,7 +1717,7 @@ class RPPParser ( Parser ):
 
     def fieldDecl(self):
 
-        localctx = RPPParser.FieldDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.FieldDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 26, self.RULE_fieldDecl)
         self._la = 0 # Token type
         try:
@@ -1731,11 +1731,11 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==91:
                     self.state = 288
-                    self.match(RPPParser.STATIC)
+                    self.match(CresParser.STATIC)
 
 
                 self.state = 291
-                self.match(RPPParser.CONST)
+                self.match(CresParser.CONST)
 
 
             self.state = 294
@@ -1747,13 +1747,13 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==2:
                 self.state = 296
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
                 self.state = 297
                 self.expression()
 
 
             self.state = 300
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -1771,42 +1771,42 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def returnType(self):
-            return self.getTypedRuleContext(RPPParser.ReturnTypeContext,0)
+            return self.getTypedRuleContext(CresParser.ReturnTypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def NODISCARD(self):
-            return self.getToken(RPPParser.NODISCARD, 0)
+            return self.getToken(CresParser.NODISCARD, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def STATIC(self):
-            return self.getToken(RPPParser.STATIC, 0)
+            return self.getToken(CresParser.STATIC, 0)
 
         def VIRTUAL(self):
-            return self.getToken(RPPParser.VIRTUAL, 0)
+            return self.getToken(CresParser.VIRTUAL, 0)
 
         def OVERRIDE(self):
-            return self.getToken(RPPParser.OVERRIDE, 0)
+            return self.getToken(CresParser.OVERRIDE, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_methodDecl
+            return CresParser.RULE_methodDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterMethodDecl" ):
@@ -1821,7 +1821,7 @@ class RPPParser ( Parser ):
 
     def methodDecl(self):
 
-        localctx = RPPParser.MethodDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.MethodDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 28, self.RULE_methodDecl)
         self._la = 0 # Token type
         try:
@@ -1831,7 +1831,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==80:
                 self.state = 302
-                self.match(RPPParser.NODISCARD)
+                self.match(CresParser.NODISCARD)
 
 
             self.state = 306
@@ -1860,7 +1860,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 313
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 315
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -1870,13 +1870,13 @@ class RPPParser ( Parser ):
 
 
             self.state = 317
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 319
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 318
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 321
@@ -1898,32 +1898,32 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def ABSTRACT(self):
-            return self.getToken(RPPParser.ABSTRACT, 0)
+            return self.getToken(CresParser.ABSTRACT, 0)
 
         def returnType(self):
-            return self.getTypedRuleContext(RPPParser.ReturnTypeContext,0)
+            return self.getTypedRuleContext(CresParser.ReturnTypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def NODISCARD(self):
-            return self.getToken(RPPParser.NODISCARD, 0)
+            return self.getToken(CresParser.NODISCARD, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_abstractMethodDecl
+            return CresParser.RULE_abstractMethodDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterAbstractMethodDecl" ):
@@ -1938,7 +1938,7 @@ class RPPParser ( Parser ):
 
     def abstractMethodDecl(self):
 
-        localctx = RPPParser.AbstractMethodDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.AbstractMethodDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 30, self.RULE_abstractMethodDecl)
         self._la = 0 # Token type
         try:
@@ -1948,11 +1948,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==80:
                 self.state = 323
-                self.match(RPPParser.NODISCARD)
+                self.match(CresParser.NODISCARD)
 
 
             self.state = 326
-            self.match(RPPParser.ABSTRACT)
+            self.match(CresParser.ABSTRACT)
             self.state = 327
             self.returnType()
             self.state = 328
@@ -1966,7 +1966,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 332
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 334
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -1976,17 +1976,17 @@ class RPPParser ( Parser ):
 
 
             self.state = 336
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 338
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 337
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 340
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2004,25 +2004,25 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def CONSTRUCTOR(self):
-            return self.getToken(RPPParser.CONSTRUCTOR, 0)
+            return self.getToken(CresParser.CONSTRUCTOR, 0)
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def BASE(self):
-            return self.getToken(RPPParser.BASE, 0)
+            return self.getToken(CresParser.BASE, 0)
 
         def argList(self):
-            return self.getTypedRuleContext(RPPParser.ArgListContext,0)
+            return self.getTypedRuleContext(CresParser.ArgListContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_constructorDecl
+            return CresParser.RULE_constructorDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterConstructorDecl" ):
@@ -2037,15 +2037,15 @@ class RPPParser ( Parser ):
 
     def constructorDecl(self):
 
-        localctx = RPPParser.ConstructorDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.ConstructorDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 32, self.RULE_constructorDecl)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 342
-            self.match(RPPParser.CONSTRUCTOR)
+            self.match(CresParser.CONSTRUCTOR)
             self.state = 343
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 345
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -2055,17 +2055,17 @@ class RPPParser ( Parser ):
 
 
             self.state = 347
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 355
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==8:
                 self.state = 348
-                self.match(RPPParser.T__7)
+                self.match(CresParser.T__7)
                 self.state = 349
-                self.match(RPPParser.BASE)
+                self.match(CresParser.BASE)
                 self.state = 350
-                self.match(RPPParser.T__3)
+                self.match(CresParser.T__3)
                 self.state = 352
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
@@ -2075,7 +2075,7 @@ class RPPParser ( Parser ):
 
 
                 self.state = 354
-                self.match(RPPParser.T__6)
+                self.match(CresParser.T__6)
 
 
             self.state = 357
@@ -2097,14 +2097,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def DESTRUCTOR(self):
-            return self.getToken(RPPParser.DESTRUCTOR, 0)
+            return self.getToken(CresParser.DESTRUCTOR, 0)
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_destructorDecl
+            return CresParser.RULE_destructorDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterDestructorDecl" ):
@@ -2119,16 +2119,16 @@ class RPPParser ( Parser ):
 
     def destructorDecl(self):
 
-        localctx = RPPParser.DestructorDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.DestructorDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 34, self.RULE_destructorDecl)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 359
-            self.match(RPPParser.DESTRUCTOR)
+            self.match(CresParser.DESTRUCTOR)
             self.state = 360
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 361
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 362
             self.block()
         except RecognitionException as re:
@@ -2148,18 +2148,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def COPY(self):
-            return self.getToken(RPPParser.COPY, 0)
+            return self.getToken(CresParser.COPY, 0)
 
         def param(self):
-            return self.getTypedRuleContext(RPPParser.ParamContext,0)
+            return self.getTypedRuleContext(CresParser.ParamContext,0)
 
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_copyDecl
+            return CresParser.RULE_copyDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCopyDecl" ):
@@ -2174,18 +2174,18 @@ class RPPParser ( Parser ):
 
     def copyDecl(self):
 
-        localctx = RPPParser.CopyDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.CopyDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 36, self.RULE_copyDecl)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 364
-            self.match(RPPParser.COPY)
+            self.match(CresParser.COPY)
             self.state = 365
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 366
             self.param()
             self.state = 367
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 368
             self.block()
         except RecognitionException as re:
@@ -2205,14 +2205,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def IMPORT(self):
-            return self.getToken(RPPParser.IMPORT, 0)
+            return self.getToken(CresParser.IMPORT, 0)
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_mixinImport
+            return CresParser.RULE_mixinImport
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterMixinImport" ):
@@ -2227,16 +2227,16 @@ class RPPParser ( Parser ):
 
     def mixinImport(self):
 
-        localctx = RPPParser.MixinImportContext(self, self._ctx, self.state)
+        localctx = CresParser.MixinImportContext(self, self._ctx, self.state)
         self.enterRule(localctx, 38, self.RULE_mixinImport)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 370
-            self.match(RPPParser.IMPORT)
+            self.match(CresParser.IMPORT)
             self.state = 371
             self.typeName()
             self.state = 372
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2254,13 +2254,13 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def EXTERN(self):
-            return self.getToken(RPPParser.EXTERN, 0)
+            return self.getToken(CresParser.EXTERN, 0)
 
         def StringLiteral(self):
-            return self.getToken(RPPParser.StringLiteral, 0)
+            return self.getToken(CresParser.StringLiteral, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_externSpec
+            return CresParser.RULE_externSpec
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExternSpec" ):
@@ -2275,18 +2275,18 @@ class RPPParser ( Parser ):
 
     def externSpec(self):
 
-        localctx = RPPParser.ExternSpecContext(self, self._ctx, self.state)
+        localctx = CresParser.ExternSpecContext(self, self._ctx, self.state)
         self.enterRule(localctx, 40, self.RULE_externSpec)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 374
-            self.match(RPPParser.EXTERN)
+            self.match(CresParser.EXTERN)
             self.state = 375
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 376
-            self.match(RPPParser.StringLiteral)
+            self.match(CresParser.StringLiteral)
             self.state = 377
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2304,36 +2304,36 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def externSpec(self):
-            return self.getTypedRuleContext(RPPParser.ExternSpecContext,0)
+            return self.getTypedRuleContext(CresParser.ExternSpecContext,0)
 
 
         def CLASS(self):
-            return self.getToken(RPPParser.CLASS, 0)
+            return self.getToken(CresParser.CLASS, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def ABSTRACT(self):
-            return self.getToken(RPPParser.ABSTRACT, 0)
+            return self.getToken(CresParser.ABSTRACT, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def externMember(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExternMemberContext)
+                return self.getTypedRuleContexts(CresParser.ExternMemberContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExternMemberContext,i)
+                return self.getTypedRuleContext(CresParser.ExternMemberContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_externClassDecl
+            return CresParser.RULE_externClassDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExternClassDecl" ):
@@ -2348,7 +2348,7 @@ class RPPParser ( Parser ):
 
     def externClassDecl(self):
 
-        localctx = RPPParser.ExternClassDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.ExternClassDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 42, self.RULE_externClassDecl)
         self._la = 0 # Token type
         try:
@@ -2360,11 +2360,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==43:
                 self.state = 380
-                self.match(RPPParser.ABSTRACT)
+                self.match(CresParser.ABSTRACT)
 
 
             self.state = 383
-            self.match(RPPParser.CLASS)
+            self.match(CresParser.CLASS)
             self.state = 384
             self.identifier()
             self.state = 386
@@ -2380,13 +2380,13 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==8:
                 self.state = 388
-                self.match(RPPParser.T__7)
+                self.match(CresParser.T__7)
                 self.state = 389
                 self.typeName()
 
 
             self.state = 392
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 396
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -2398,7 +2398,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 399
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2416,15 +2416,15 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def classMember(self):
-            return self.getTypedRuleContext(RPPParser.ClassMemberContext,0)
+            return self.getTypedRuleContext(CresParser.ClassMemberContext,0)
 
 
         def externMethodDecl(self):
-            return self.getTypedRuleContext(RPPParser.ExternMethodDeclContext,0)
+            return self.getTypedRuleContext(CresParser.ExternMethodDeclContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_externMember
+            return CresParser.RULE_externMember
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExternMember" ):
@@ -2439,7 +2439,7 @@ class RPPParser ( Parser ):
 
     def externMember(self):
 
-        localctx = RPPParser.ExternMemberContext(self, self._ctx, self.state)
+        localctx = CresParser.ExternMemberContext(self, self._ctx, self.state)
         self.enterRule(localctx, 44, self.RULE_externMember)
         try:
             self.state = 403
@@ -2475,38 +2475,38 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def returnType(self):
-            return self.getTypedRuleContext(RPPParser.ReturnTypeContext,0)
+            return self.getTypedRuleContext(CresParser.ReturnTypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def NODISCARD(self):
-            return self.getToken(RPPParser.NODISCARD, 0)
+            return self.getToken(CresParser.NODISCARD, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def STATIC(self):
-            return self.getToken(RPPParser.STATIC, 0)
+            return self.getToken(CresParser.STATIC, 0)
 
         def VIRTUAL(self):
-            return self.getToken(RPPParser.VIRTUAL, 0)
+            return self.getToken(CresParser.VIRTUAL, 0)
 
         def OVERRIDE(self):
-            return self.getToken(RPPParser.OVERRIDE, 0)
+            return self.getToken(CresParser.OVERRIDE, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_externMethodDecl
+            return CresParser.RULE_externMethodDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExternMethodDecl" ):
@@ -2521,7 +2521,7 @@ class RPPParser ( Parser ):
 
     def externMethodDecl(self):
 
-        localctx = RPPParser.ExternMethodDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.ExternMethodDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 46, self.RULE_externMethodDecl)
         self._la = 0 # Token type
         try:
@@ -2531,7 +2531,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==80:
                 self.state = 405
-                self.match(RPPParser.NODISCARD)
+                self.match(CresParser.NODISCARD)
 
 
             self.state = 409
@@ -2560,7 +2560,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 416
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 418
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -2570,17 +2570,17 @@ class RPPParser ( Parser ):
 
 
             self.state = 420
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 422
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 421
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 424
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2598,21 +2598,21 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def externSpec(self):
-            return self.getTypedRuleContext(RPPParser.ExternSpecContext,0)
+            return self.getTypedRuleContext(CresParser.ExternSpecContext,0)
 
 
         def Identifier(self):
-            return self.getToken(RPPParser.Identifier, 0)
+            return self.getToken(CresParser.Identifier, 0)
 
         def identifier(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.IdentifierContext)
+                return self.getTypedRuleContexts(CresParser.IdentifierContext)
             else:
-                return self.getTypedRuleContext(RPPParser.IdentifierContext,i)
+                return self.getTypedRuleContext(CresParser.IdentifierContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_handleDecl
+            return CresParser.RULE_handleDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterHandleDecl" ):
@@ -2627,7 +2627,7 @@ class RPPParser ( Parser ):
 
     def handleDecl(self):
 
-        localctx = RPPParser.HandleDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.HandleDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 48, self.RULE_handleDecl)
         try:
             self.enterOuterAlt(localctx, 1)
@@ -2638,17 +2638,17 @@ class RPPParser ( Parser ):
                 from antlr4.error.Errors import FailedPredicateException
                 raise FailedPredicateException(self, "self._input.LT(1).text == \"handle\"")
             self.state = 428
-            self.match(RPPParser.Identifier)
+            self.match(CresParser.Identifier)
             self.state = 429
             self.identifier()
             self.state = 430
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 431
             self.identifier()
             self.state = 432
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 433
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2666,25 +2666,25 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def MIXIN(self):
-            return self.getToken(RPPParser.MIXIN, 0)
+            return self.getToken(CresParser.MIXIN, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def mixinMember(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.MixinMemberContext)
+                return self.getTypedRuleContexts(CresParser.MixinMemberContext)
             else:
-                return self.getTypedRuleContext(RPPParser.MixinMemberContext,i)
+                return self.getTypedRuleContext(CresParser.MixinMemberContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_mixinDecl
+            return CresParser.RULE_mixinDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterMixinDecl" ):
@@ -2699,13 +2699,13 @@ class RPPParser ( Parser ):
 
     def mixinDecl(self):
 
-        localctx = RPPParser.MixinDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.MixinDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 50, self.RULE_mixinDecl)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 435
-            self.match(RPPParser.MIXIN)
+            self.match(CresParser.MIXIN)
             self.state = 436
             self.identifier()
             self.state = 438
@@ -2717,7 +2717,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 440
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 444
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -2729,7 +2729,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 447
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2747,19 +2747,19 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def methodDecl(self):
-            return self.getTypedRuleContext(RPPParser.MethodDeclContext,0)
+            return self.getTypedRuleContext(CresParser.MethodDeclContext,0)
 
 
         def requirement(self):
-            return self.getTypedRuleContext(RPPParser.RequirementContext,0)
+            return self.getTypedRuleContext(CresParser.RequirementContext,0)
 
 
         def mixinImport(self):
-            return self.getTypedRuleContext(RPPParser.MixinImportContext,0)
+            return self.getTypedRuleContext(CresParser.MixinImportContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_mixinMember
+            return CresParser.RULE_mixinMember
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterMixinMember" ):
@@ -2774,7 +2774,7 @@ class RPPParser ( Parser ):
 
     def mixinMember(self):
 
-        localctx = RPPParser.MixinMemberContext(self, self._ctx, self.state)
+        localctx = CresParser.MixinMemberContext(self, self._ctx, self.state)
         self.enterRule(localctx, 52, self.RULE_mixinMember)
         try:
             self.state = 452
@@ -2816,29 +2816,29 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def returnType(self):
-            return self.getTypedRuleContext(RPPParser.ReturnTypeContext,0)
+            return self.getTypedRuleContext(CresParser.ReturnTypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def NODISCARD(self):
-            return self.getToken(RPPParser.NODISCARD, 0)
+            return self.getToken(CresParser.NODISCARD, 0)
 
         def typeParams(self):
-            return self.getTypedRuleContext(RPPParser.TypeParamsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeParamsContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_requirement
+            return CresParser.RULE_requirement
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterRequirement" ):
@@ -2853,7 +2853,7 @@ class RPPParser ( Parser ):
 
     def requirement(self):
 
-        localctx = RPPParser.RequirementContext(self, self._ctx, self.state)
+        localctx = CresParser.RequirementContext(self, self._ctx, self.state)
         self.enterRule(localctx, 54, self.RULE_requirement)
         self._la = 0 # Token type
         try:
@@ -2863,7 +2863,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==80:
                 self.state = 454
-                self.match(RPPParser.NODISCARD)
+                self.match(CresParser.NODISCARD)
 
 
             self.state = 457
@@ -2879,7 +2879,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 462
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 464
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -2889,17 +2889,17 @@ class RPPParser ( Parser ):
 
 
             self.state = 466
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 468
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 467
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 470
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2917,21 +2917,21 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def ENUM(self):
-            return self.getToken(RPPParser.ENUM, 0)
+            return self.getToken(CresParser.ENUM, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def enumVariant(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.EnumVariantContext)
+                return self.getTypedRuleContexts(CresParser.EnumVariantContext)
             else:
-                return self.getTypedRuleContext(RPPParser.EnumVariantContext,i)
+                return self.getTypedRuleContext(CresParser.EnumVariantContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_enumDecl
+            return CresParser.RULE_enumDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterEnumDecl" ):
@@ -2946,17 +2946,17 @@ class RPPParser ( Parser ):
 
     def enumDecl(self):
 
-        localctx = RPPParser.EnumDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.EnumDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 56, self.RULE_enumDecl)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 472
-            self.match(RPPParser.ENUM)
+            self.match(CresParser.ENUM)
             self.state = 473
             self.identifier()
             self.state = 474
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 475
             self.enumVariant()
             self.state = 480
@@ -2965,7 +2965,7 @@ class RPPParser ( Parser ):
             while _alt!=2 and _alt!=ATN.INVALID_ALT_NUMBER:
                 if _alt==1:
                     self.state = 476
-                    self.match(RPPParser.T__11)
+                    self.match(CresParser.T__11)
                     self.state = 477
                     self.enumVariant() 
                 self.state = 482
@@ -2977,11 +2977,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==12:
                 self.state = 483
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
 
 
             self.state = 486
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -2999,18 +2999,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def IntLiteral(self):
-            return self.getToken(RPPParser.IntLiteral, 0)
+            return self.getToken(CresParser.IntLiteral, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_enumVariant
+            return CresParser.RULE_enumVariant
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterEnumVariant" ):
@@ -3025,7 +3025,7 @@ class RPPParser ( Parser ):
 
     def enumVariant(self):
 
-        localctx = RPPParser.EnumVariantContext(self, self._ctx, self.state)
+        localctx = CresParser.EnumVariantContext(self, self._ctx, self.state)
         self.enterRule(localctx, 58, self.RULE_enumVariant)
         self._la = 0 # Token type
         try:
@@ -3041,11 +3041,11 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==4:
                     self.state = 489
-                    self.match(RPPParser.T__3)
+                    self.match(CresParser.T__3)
                     self.state = 490
                     self.paramList()
                     self.state = 491
-                    self.match(RPPParser.T__6)
+                    self.match(CresParser.T__6)
 
 
                 pass
@@ -3055,17 +3055,17 @@ class RPPParser ( Parser ):
                 self.state = 495
                 self.identifier()
                 self.state = 496
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
                 self.state = 498
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
                 if _la==15:
                     self.state = 497
-                    self.match(RPPParser.T__14)
+                    self.match(CresParser.T__14)
 
 
                 self.state = 500
-                self.match(RPPParser.IntLiteral)
+                self.match(CresParser.IntLiteral)
                 pass
 
 
@@ -3087,13 +3087,13 @@ class RPPParser ( Parser ):
 
         def param(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ParamContext)
+                return self.getTypedRuleContexts(CresParser.ParamContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ParamContext,i)
+                return self.getTypedRuleContext(CresParser.ParamContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_paramList
+            return CresParser.RULE_paramList
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterParamList" ):
@@ -3108,7 +3108,7 @@ class RPPParser ( Parser ):
 
     def paramList(self):
 
-        localctx = RPPParser.ParamListContext(self, self._ctx, self.state)
+        localctx = CresParser.ParamListContext(self, self._ctx, self.state)
         self.enterRule(localctx, 60, self.RULE_paramList)
         self._la = 0 # Token type
         try:
@@ -3120,7 +3120,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 505
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 506
                 self.param()
                 self.state = 511
@@ -3144,18 +3144,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_param
+            return CresParser.RULE_param
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterParam" ):
@@ -3170,7 +3170,7 @@ class RPPParser ( Parser ):
 
     def param(self):
 
-        localctx = RPPParser.ParamContext(self, self._ctx, self.state)
+        localctx = CresParser.ParamContext(self, self._ctx, self.state)
         self.enterRule(localctx, 62, self.RULE_param)
         self._la = 0 # Token type
         try:
@@ -3180,7 +3180,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 512
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 515
@@ -3204,31 +3204,31 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def VOID(self):
-            return self.getToken(RPPParser.VOID, 0)
+            return self.getToken(CresParser.VOID, 0)
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def REF(self):
-            return self.getToken(RPPParser.REF, 0)
+            return self.getToken(CresParser.REF, 0)
 
         def baseType(self):
-            return self.getTypedRuleContext(RPPParser.BaseTypeContext,0)
+            return self.getTypedRuleContext(CresParser.BaseTypeContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def typeSuffix(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeSuffixContext)
+                return self.getTypedRuleContexts(CresParser.TypeSuffixContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeSuffixContext,i)
+                return self.getTypedRuleContext(CresParser.TypeSuffixContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_returnType
+            return CresParser.RULE_returnType
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterReturnType" ):
@@ -3243,7 +3243,7 @@ class RPPParser ( Parser ):
 
     def returnType(self):
 
-        localctx = RPPParser.ReturnTypeContext(self, self._ctx, self.state)
+        localctx = CresParser.ReturnTypeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 64, self.RULE_returnType)
         self._la = 0 # Token type
         try:
@@ -3253,7 +3253,7 @@ class RPPParser ( Parser ):
             if token in [105]:
                 self.enterOuterAlt(localctx, 1)
                 self.state = 518
-                self.match(RPPParser.VOID)
+                self.match(CresParser.VOID)
                 pass
             elif token in [4, 46, 48, 52, 66, 67, 71, 72, 73, 74, 83, 90, 92, 98, 99, 100, 101, 106, 108, 109]:
                 self.enterOuterAlt(localctx, 2)
@@ -3263,13 +3263,13 @@ class RPPParser ( Parser ):
             elif token in [88]:
                 self.enterOuterAlt(localctx, 3)
                 self.state = 520
-                self.match(RPPParser.REF)
+                self.match(CresParser.REF)
                 self.state = 522
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
                 if _la==78:
                     self.state = 521
-                    self.match(RPPParser.MUT)
+                    self.match(CresParser.MUT)
 
 
                 self.state = 524
@@ -3305,22 +3305,22 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def baseType(self):
-            return self.getTypedRuleContext(RPPParser.BaseTypeContext,0)
+            return self.getTypedRuleContext(CresParser.BaseTypeContext,0)
 
 
         def ownership(self):
-            return self.getTypedRuleContext(RPPParser.OwnershipContext,0)
+            return self.getTypedRuleContext(CresParser.OwnershipContext,0)
 
 
         def typeSuffix(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeSuffixContext)
+                return self.getTypedRuleContexts(CresParser.TypeSuffixContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeSuffixContext,i)
+                return self.getTypedRuleContext(CresParser.TypeSuffixContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_type
+            return CresParser.RULE_type
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterType" ):
@@ -3335,7 +3335,7 @@ class RPPParser ( Parser ):
 
     def type_(self):
 
-        localctx = RPPParser.TypeContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 66, self.RULE_type)
         self._la = 0 # Token type
         try:
@@ -3378,16 +3378,16 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def OWN(self):
-            return self.getToken(RPPParser.OWN, 0)
+            return self.getToken(CresParser.OWN, 0)
 
         def SHARED(self):
-            return self.getToken(RPPParser.SHARED, 0)
+            return self.getToken(CresParser.SHARED, 0)
 
         def WEAK(self):
-            return self.getToken(RPPParser.WEAK, 0)
+            return self.getToken(CresParser.WEAK, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_ownership
+            return CresParser.RULE_ownership
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterOwnership" ):
@@ -3402,7 +3402,7 @@ class RPPParser ( Parser ):
 
     def ownership(self):
 
-        localctx = RPPParser.OwnershipContext(self, self._ctx, self.state)
+        localctx = CresParser.OwnershipContext(self, self._ctx, self.state)
         self.enterRule(localctx, 68, self.RULE_ownership)
         self._la = 0 # Token type
         try:
@@ -3431,19 +3431,19 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def primitiveType(self):
-            return self.getTypedRuleContext(RPPParser.PrimitiveTypeContext,0)
+            return self.getTypedRuleContext(CresParser.PrimitiveTypeContext,0)
 
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def tupleType(self):
-            return self.getTypedRuleContext(RPPParser.TupleTypeContext,0)
+            return self.getTypedRuleContext(CresParser.TupleTypeContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_baseType
+            return CresParser.RULE_baseType
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterBaseType" ):
@@ -3458,7 +3458,7 @@ class RPPParser ( Parser ):
 
     def baseType(self):
 
-        localctx = RPPParser.BaseTypeContext(self, self._ctx, self.state)
+        localctx = CresParser.BaseTypeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 70, self.RULE_baseType)
         try:
             self.state = 548
@@ -3499,15 +3499,15 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def qualifiedName(self):
-            return self.getTypedRuleContext(RPPParser.QualifiedNameContext,0)
+            return self.getTypedRuleContext(CresParser.QualifiedNameContext,0)
 
 
         def typeArgs(self):
-            return self.getTypedRuleContext(RPPParser.TypeArgsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeArgsContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeName
+            return CresParser.RULE_typeName
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeName" ):
@@ -3522,7 +3522,7 @@ class RPPParser ( Parser ):
 
     def typeName(self):
 
-        localctx = RPPParser.TypeNameContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeNameContext(self, self._ctx, self.state)
         self.enterRule(localctx, 72, self.RULE_typeName)
         try:
             self.enterOuterAlt(localctx, 1)
@@ -3554,13 +3554,13 @@ class RPPParser ( Parser ):
 
         def typeArg(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeArgContext)
+                return self.getTypedRuleContexts(CresParser.TypeArgContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeArgContext,i)
+                return self.getTypedRuleContext(CresParser.TypeArgContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeArgs
+            return CresParser.RULE_typeArgs
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeArgs" ):
@@ -3575,13 +3575,13 @@ class RPPParser ( Parser ):
 
     def typeArgs(self):
 
-        localctx = RPPParser.TypeArgsContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeArgsContext(self, self._ctx, self.state)
         self.enterRule(localctx, 74, self.RULE_typeArgs)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 554
-            self.match(RPPParser.T__10)
+            self.match(CresParser.T__10)
             self.state = 555
             self.typeArg()
             self.state = 560
@@ -3589,7 +3589,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 556
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 557
                 self.typeArg()
                 self.state = 562
@@ -3597,7 +3597,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 563
-            self.match(RPPParser.T__12)
+            self.match(CresParser.T__12)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -3615,17 +3615,17 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def VOID(self):
-            return self.getToken(RPPParser.VOID, 0)
+            return self.getToken(CresParser.VOID, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeArg
+            return CresParser.RULE_typeArg
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeArg" ):
@@ -3640,7 +3640,7 @@ class RPPParser ( Parser ):
 
     def typeArg(self):
 
-        localctx = RPPParser.TypeArgContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeArgContext(self, self._ctx, self.state)
         self.enterRule(localctx, 76, self.RULE_typeArg)
         self._la = 0 # Token type
         try:
@@ -3654,7 +3654,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==78:
                     self.state = 565
-                    self.match(RPPParser.MUT)
+                    self.match(CresParser.MUT)
 
 
                 self.state = 568
@@ -3663,7 +3663,7 @@ class RPPParser ( Parser ):
             elif token in [105]:
                 self.enterOuterAlt(localctx, 2)
                 self.state = 569
-                self.match(RPPParser.VOID)
+                self.match(CresParser.VOID)
                 pass
             else:
                 raise NoViableAltException(self)
@@ -3686,13 +3686,13 @@ class RPPParser ( Parser ):
 
         def type_(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeContext)
+                return self.getTypedRuleContexts(CresParser.TypeContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeContext,i)
+                return self.getTypedRuleContext(CresParser.TypeContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_tupleType
+            return CresParser.RULE_tupleType
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTupleType" ):
@@ -3707,17 +3707,17 @@ class RPPParser ( Parser ):
 
     def tupleType(self):
 
-        localctx = RPPParser.TupleTypeContext(self, self._ctx, self.state)
+        localctx = CresParser.TupleTypeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 78, self.RULE_tupleType)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 572
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 573
             self.type_()
             self.state = 574
-            self.match(RPPParser.T__11)
+            self.match(CresParser.T__11)
             self.state = 575
             self.type_()
             self.state = 580
@@ -3725,7 +3725,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 576
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 577
                 self.type_()
                 self.state = 582
@@ -3733,7 +3733,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 583
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -3751,11 +3751,11 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def arraySize(self):
-            return self.getTypedRuleContext(RPPParser.ArraySizeContext,0)
+            return self.getTypedRuleContext(CresParser.ArraySizeContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_typeSuffix
+            return CresParser.RULE_typeSuffix
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTypeSuffix" ):
@@ -3770,7 +3770,7 @@ class RPPParser ( Parser ):
 
     def typeSuffix(self):
 
-        localctx = RPPParser.TypeSuffixContext(self, self._ctx, self.state)
+        localctx = CresParser.TypeSuffixContext(self, self._ctx, self.state)
         self.enterRule(localctx, 80, self.RULE_typeSuffix)
         self._la = 0 # Token type
         try:
@@ -3780,12 +3780,12 @@ class RPPParser ( Parser ):
             if token in [16]:
                 self.enterOuterAlt(localctx, 1)
                 self.state = 585
-                self.match(RPPParser.T__15)
+                self.match(CresParser.T__15)
                 pass
             elif token in [5]:
                 self.enterOuterAlt(localctx, 2)
                 self.state = 586
-                self.match(RPPParser.T__4)
+                self.match(CresParser.T__4)
                 self.state = 588
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
@@ -3795,7 +3795,7 @@ class RPPParser ( Parser ):
 
 
                 self.state = 590
-                self.match(RPPParser.T__5)
+                self.match(CresParser.T__5)
                 pass
             else:
                 raise NoViableAltException(self)
@@ -3817,18 +3817,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def IntLiteral(self):
-            return self.getToken(RPPParser.IntLiteral, 0)
+            return self.getToken(CresParser.IntLiteral, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def staticRef(self):
-            return self.getTypedRuleContext(RPPParser.StaticRefContext,0)
+            return self.getTypedRuleContext(CresParser.StaticRefContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_arraySize
+            return CresParser.RULE_arraySize
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterArraySize" ):
@@ -3843,7 +3843,7 @@ class RPPParser ( Parser ):
 
     def arraySize(self):
 
-        localctx = RPPParser.ArraySizeContext(self, self._ctx, self.state)
+        localctx = CresParser.ArraySizeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 82, self.RULE_arraySize)
         try:
             self.state = 596
@@ -3852,7 +3852,7 @@ class RPPParser ( Parser ):
             if la_ == 1:
                 self.enterOuterAlt(localctx, 1)
                 self.state = 593
-                self.match(RPPParser.IntLiteral)
+                self.match(CresParser.IntLiteral)
                 pass
 
             elif la_ == 2:
@@ -3885,49 +3885,49 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def BOOL(self):
-            return self.getToken(RPPParser.BOOL, 0)
+            return self.getToken(CresParser.BOOL, 0)
 
         def CHAR(self):
-            return self.getToken(RPPParser.CHAR, 0)
+            return self.getToken(CresParser.CHAR, 0)
 
         def BYTE(self):
-            return self.getToken(RPPParser.BYTE, 0)
+            return self.getToken(CresParser.BYTE, 0)
 
         def STRING(self):
-            return self.getToken(RPPParser.STRING, 0)
+            return self.getToken(CresParser.STRING, 0)
 
         def I8(self):
-            return self.getToken(RPPParser.I8, 0)
+            return self.getToken(CresParser.I8, 0)
 
         def I16(self):
-            return self.getToken(RPPParser.I16, 0)
+            return self.getToken(CresParser.I16, 0)
 
         def I32(self):
-            return self.getToken(RPPParser.I32, 0)
+            return self.getToken(CresParser.I32, 0)
 
         def I64(self):
-            return self.getToken(RPPParser.I64, 0)
+            return self.getToken(CresParser.I64, 0)
 
         def UI8(self):
-            return self.getToken(RPPParser.UI8, 0)
+            return self.getToken(CresParser.UI8, 0)
 
         def UI16(self):
-            return self.getToken(RPPParser.UI16, 0)
+            return self.getToken(CresParser.UI16, 0)
 
         def UI32(self):
-            return self.getToken(RPPParser.UI32, 0)
+            return self.getToken(CresParser.UI32, 0)
 
         def UI64(self):
-            return self.getToken(RPPParser.UI64, 0)
+            return self.getToken(CresParser.UI64, 0)
 
         def F32(self):
-            return self.getToken(RPPParser.F32, 0)
+            return self.getToken(CresParser.F32, 0)
 
         def F64(self):
-            return self.getToken(RPPParser.F64, 0)
+            return self.getToken(CresParser.F64, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_primitiveType
+            return CresParser.RULE_primitiveType
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPrimitiveType" ):
@@ -3942,7 +3942,7 @@ class RPPParser ( Parser ):
 
     def primitiveType(self):
 
-        localctx = RPPParser.PrimitiveTypeContext(self, self._ctx, self.state)
+        localctx = CresParser.PrimitiveTypeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 84, self.RULE_primitiveType)
         self._la = 0 # Token type
         try:
@@ -3972,13 +3972,13 @@ class RPPParser ( Parser ):
 
         def statement(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.StatementContext)
+                return self.getTypedRuleContexts(CresParser.StatementContext)
             else:
-                return self.getTypedRuleContext(RPPParser.StatementContext,i)
+                return self.getTypedRuleContext(CresParser.StatementContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_block
+            return CresParser.RULE_block
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterBlock" ):
@@ -3993,13 +3993,13 @@ class RPPParser ( Parser ):
 
     def block(self):
 
-        localctx = RPPParser.BlockContext(self, self._ctx, self.state)
+        localctx = CresParser.BlockContext(self, self._ctx, self.state)
         self.enterRule(localctx, 86, self.RULE_block)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 600
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 604
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -4011,7 +4011,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 607
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -4029,78 +4029,78 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def localVarDecl(self):
-            return self.getTypedRuleContext(RPPParser.LocalVarDeclContext,0)
+            return self.getTypedRuleContext(CresParser.LocalVarDeclContext,0)
 
 
         def refDecl(self):
-            return self.getTypedRuleContext(RPPParser.RefDeclContext,0)
+            return self.getTypedRuleContext(CresParser.RefDeclContext,0)
 
 
         def tupleDecl(self):
-            return self.getTypedRuleContext(RPPParser.TupleDeclContext,0)
+            return self.getTypedRuleContext(CresParser.TupleDeclContext,0)
 
 
         def exprStatement(self):
-            return self.getTypedRuleContext(RPPParser.ExprStatementContext,0)
+            return self.getTypedRuleContext(CresParser.ExprStatementContext,0)
 
 
         def discardStmt(self):
-            return self.getTypedRuleContext(RPPParser.DiscardStmtContext,0)
+            return self.getTypedRuleContext(CresParser.DiscardStmtContext,0)
 
 
         def ifStmt(self):
-            return self.getTypedRuleContext(RPPParser.IfStmtContext,0)
+            return self.getTypedRuleContext(CresParser.IfStmtContext,0)
 
 
         def whileStmt(self):
-            return self.getTypedRuleContext(RPPParser.WhileStmtContext,0)
+            return self.getTypedRuleContext(CresParser.WhileStmtContext,0)
 
 
         def doWhileStmt(self):
-            return self.getTypedRuleContext(RPPParser.DoWhileStmtContext,0)
+            return self.getTypedRuleContext(CresParser.DoWhileStmtContext,0)
 
 
         def forStmt(self):
-            return self.getTypedRuleContext(RPPParser.ForStmtContext,0)
+            return self.getTypedRuleContext(CresParser.ForStmtContext,0)
 
 
         def forEachStmt(self):
-            return self.getTypedRuleContext(RPPParser.ForEachStmtContext,0)
+            return self.getTypedRuleContext(CresParser.ForEachStmtContext,0)
 
 
         def switchStmt(self):
-            return self.getTypedRuleContext(RPPParser.SwitchStmtContext,0)
+            return self.getTypedRuleContext(CresParser.SwitchStmtContext,0)
 
 
         def RETURN(self):
-            return self.getToken(RPPParser.RETURN, 0)
+            return self.getToken(CresParser.RETURN, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def BREAK(self):
-            return self.getToken(RPPParser.BREAK, 0)
+            return self.getToken(CresParser.BREAK, 0)
 
         def CONTINUE(self):
-            return self.getToken(RPPParser.CONTINUE, 0)
+            return self.getToken(CresParser.CONTINUE, 0)
 
         def THROW(self):
-            return self.getToken(RPPParser.THROW, 0)
+            return self.getToken(CresParser.THROW, 0)
 
         def tryStmt(self):
-            return self.getTypedRuleContext(RPPParser.TryStmtContext,0)
+            return self.getTypedRuleContext(CresParser.TryStmtContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_statement
+            return CresParser.RULE_statement
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterStatement" ):
@@ -4115,7 +4115,7 @@ class RPPParser ( Parser ):
 
     def statement(self):
 
-        localctx = RPPParser.StatementContext(self, self._ctx, self.state)
+        localctx = CresParser.StatementContext(self, self._ctx, self.state)
         self.enterRule(localctx, 88, self.RULE_statement)
         self._la = 0 # Token type
         try:
@@ -4133,7 +4133,7 @@ class RPPParser ( Parser ):
                 self.state = 610
                 self.localVarDecl()
                 self.state = 611
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 3:
@@ -4141,7 +4141,7 @@ class RPPParser ( Parser ):
                 self.state = 613
                 self.refDecl()
                 self.state = 614
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 4:
@@ -4149,7 +4149,7 @@ class RPPParser ( Parser ):
                 self.state = 616
                 self.tupleDecl()
                 self.state = 617
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 5:
@@ -4157,7 +4157,7 @@ class RPPParser ( Parser ):
                 self.state = 619
                 self.exprStatement()
                 self.state = 620
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 6:
@@ -4165,7 +4165,7 @@ class RPPParser ( Parser ):
                 self.state = 622
                 self.discardStmt()
                 self.state = 623
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 7:
@@ -4207,7 +4207,7 @@ class RPPParser ( Parser ):
             elif la_ == 13:
                 self.enterOuterAlt(localctx, 13)
                 self.state = 631
-                self.match(RPPParser.RETURN)
+                self.match(CresParser.RETURN)
                 self.state = 636
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
@@ -4217,7 +4217,7 @@ class RPPParser ( Parser ):
                     _la = self._input.LA(1)
                     if _la==78:
                         self.state = 632
-                        self.match(RPPParser.MUT)
+                        self.match(CresParser.MUT)
 
 
                     self.state = 635
@@ -4225,33 +4225,33 @@ class RPPParser ( Parser ):
 
 
                 self.state = 638
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 14:
                 self.enterOuterAlt(localctx, 14)
                 self.state = 639
-                self.match(RPPParser.BREAK)
+                self.match(CresParser.BREAK)
                 self.state = 640
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 15:
                 self.enterOuterAlt(localctx, 15)
                 self.state = 641
-                self.match(RPPParser.CONTINUE)
+                self.match(CresParser.CONTINUE)
                 self.state = 642
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 16:
                 self.enterOuterAlt(localctx, 16)
                 self.state = 643
-                self.match(RPPParser.THROW)
+                self.match(CresParser.THROW)
                 self.state = 644
                 self.expression()
                 self.state = 645
-                self.match(RPPParser.T__0)
+                self.match(CresParser.T__0)
                 pass
 
             elif la_ == 17:
@@ -4278,25 +4278,25 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def VAR(self):
-            return self.getToken(RPPParser.VAR, 0)
+            return self.getToken(CresParser.VAR, 0)
 
         def CONST(self):
-            return self.getToken(RPPParser.CONST, 0)
+            return self.getToken(CresParser.CONST, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_localVarDecl
+            return CresParser.RULE_localVarDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterLocalVarDecl" ):
@@ -4311,7 +4311,7 @@ class RPPParser ( Parser ):
 
     def localVarDecl(self):
 
-        localctx = RPPParser.LocalVarDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.LocalVarDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 90, self.RULE_localVarDecl)
         self._la = 0 # Token type
         try:
@@ -4321,7 +4321,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==54:
                 self.state = 650
-                self.match(RPPParser.CONST)
+                self.match(CresParser.CONST)
 
 
             self.state = 655
@@ -4333,7 +4333,7 @@ class RPPParser ( Parser ):
                 pass
             elif token in [103]:
                 self.state = 654
-                self.match(RPPParser.VAR)
+                self.match(CresParser.VAR)
                 pass
             else:
                 raise NoViableAltException(self)
@@ -4345,7 +4345,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==2:
                 self.state = 658
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
                 self.state = 659
                 self.expression()
 
@@ -4367,35 +4367,35 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def REF(self):
-            return self.getToken(RPPParser.REF, 0)
+            return self.getToken(CresParser.REF, 0)
 
         def baseType(self):
-            return self.getTypedRuleContext(RPPParser.BaseTypeContext,0)
+            return self.getTypedRuleContext(CresParser.BaseTypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def typeSuffix(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeSuffixContext)
+                return self.getTypedRuleContexts(CresParser.TypeSuffixContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeSuffixContext,i)
+                return self.getTypedRuleContext(CresParser.TypeSuffixContext,i)
 
 
         def MUT(self, i:int=None):
             if i is None:
-                return self.getTokens(RPPParser.MUT)
+                return self.getTokens(CresParser.MUT)
             else:
-                return self.getToken(RPPParser.MUT, i)
+                return self.getToken(CresParser.MUT, i)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_refDecl
+            return CresParser.RULE_refDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterRefDecl" ):
@@ -4410,7 +4410,7 @@ class RPPParser ( Parser ):
 
     def refDecl(self):
 
-        localctx = RPPParser.RefDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.RefDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 92, self.RULE_refDecl)
         self._la = 0 # Token type
         try:
@@ -4420,7 +4420,7 @@ class RPPParser ( Parser ):
             if la_ == 1:
                 self.enterOuterAlt(localctx, 1)
                 self.state = 662
-                self.match(RPPParser.REF)
+                self.match(CresParser.REF)
                 self.state = 663
                 self.baseType()
                 self.state = 667
@@ -4436,7 +4436,7 @@ class RPPParser ( Parser ):
                 self.state = 670
                 self.identifier()
                 self.state = 671
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
                 self.state = 672
                 self.expression()
                 pass
@@ -4444,9 +4444,9 @@ class RPPParser ( Parser ):
             elif la_ == 2:
                 self.enterOuterAlt(localctx, 2)
                 self.state = 674
-                self.match(RPPParser.REF)
+                self.match(CresParser.REF)
                 self.state = 675
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
                 self.state = 676
                 self.baseType()
                 self.state = 680
@@ -4462,9 +4462,9 @@ class RPPParser ( Parser ):
                 self.state = 683
                 self.identifier()
                 self.state = 684
-                self.match(RPPParser.T__1)
+                self.match(CresParser.T__1)
                 self.state = 685
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
                 self.state = 686
                 self.expression()
                 pass
@@ -4488,24 +4488,24 @@ class RPPParser ( Parser ):
 
         def type_(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.TypeContext)
+                return self.getTypedRuleContexts(CresParser.TypeContext)
             else:
-                return self.getTypedRuleContext(RPPParser.TypeContext,i)
+                return self.getTypedRuleContext(CresParser.TypeContext,i)
 
 
         def identifier(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.IdentifierContext)
+                return self.getTypedRuleContexts(CresParser.IdentifierContext)
             else:
-                return self.getTypedRuleContext(RPPParser.IdentifierContext,i)
+                return self.getTypedRuleContext(CresParser.IdentifierContext,i)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_tupleDecl
+            return CresParser.RULE_tupleDecl
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTupleDecl" ):
@@ -4520,13 +4520,13 @@ class RPPParser ( Parser ):
 
     def tupleDecl(self):
 
-        localctx = RPPParser.TupleDeclContext(self, self._ctx, self.state)
+        localctx = CresParser.TupleDeclContext(self, self._ctx, self.state)
         self.enterRule(localctx, 94, self.RULE_tupleDecl)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 690
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 691
             self.type_()
             self.state = 692
@@ -4536,7 +4536,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while True:
                 self.state = 693
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 694
                 self.type_()
                 self.state = 695
@@ -4548,9 +4548,9 @@ class RPPParser ( Parser ):
                     break
 
             self.state = 701
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 702
-            self.match(RPPParser.T__1)
+            self.match(CresParser.T__1)
             self.state = 703
             self.expression()
         except RecognitionException as re:
@@ -4570,14 +4570,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def DISCARD(self):
-            return self.getToken(RPPParser.DISCARD, 0)
+            return self.getToken(CresParser.DISCARD, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_discardStmt
+            return CresParser.RULE_discardStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterDiscardStmt" ):
@@ -4592,12 +4592,12 @@ class RPPParser ( Parser ):
 
     def discardStmt(self):
 
-        localctx = RPPParser.DiscardStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.DiscardStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 96, self.RULE_discardStmt)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 705
-            self.match(RPPParser.DISCARD)
+            self.match(CresParser.DISCARD)
             self.state = 706
             self.expression()
         except RecognitionException as re:
@@ -4617,23 +4617,23 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def unaryExpr(self):
-            return self.getTypedRuleContext(RPPParser.UnaryExprContext,0)
+            return self.getTypedRuleContext(CresParser.UnaryExprContext,0)
 
 
         def assignOp(self):
-            return self.getTypedRuleContext(RPPParser.AssignOpContext,0)
+            return self.getTypedRuleContext(CresParser.AssignOpContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def postfixExpr(self):
-            return self.getTypedRuleContext(RPPParser.PostfixExprContext,0)
+            return self.getTypedRuleContext(CresParser.PostfixExprContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_exprStatement
+            return CresParser.RULE_exprStatement
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExprStatement" ):
@@ -4648,7 +4648,7 @@ class RPPParser ( Parser ):
 
     def exprStatement(self):
 
-        localctx = RPPParser.ExprStatementContext(self, self._ctx, self.state)
+        localctx = CresParser.ExprStatementContext(self, self._ctx, self.state)
         self.enterRule(localctx, 98, self.RULE_exprStatement)
         self._la = 0 # Token type
         try:
@@ -4702,24 +4702,24 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def IF(self):
-            return self.getToken(RPPParser.IF, 0)
+            return self.getToken(CresParser.IF, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def statement(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.StatementContext)
+                return self.getTypedRuleContexts(CresParser.StatementContext)
             else:
-                return self.getTypedRuleContext(RPPParser.StatementContext,i)
+                return self.getTypedRuleContext(CresParser.StatementContext,i)
 
 
         def ELSE(self):
-            return self.getToken(RPPParser.ELSE, 0)
+            return self.getToken(CresParser.ELSE, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_ifStmt
+            return CresParser.RULE_ifStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterIfStmt" ):
@@ -4734,18 +4734,18 @@ class RPPParser ( Parser ):
 
     def ifStmt(self):
 
-        localctx = RPPParser.IfStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.IfStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 100, self.RULE_ifStmt)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 717
-            self.match(RPPParser.IF)
+            self.match(CresParser.IF)
             self.state = 718
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 719
             self.expression()
             self.state = 720
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 721
             self.statement()
             self.state = 724
@@ -4753,7 +4753,7 @@ class RPPParser ( Parser ):
             la_ = self._interp.adaptivePredict(self._input,82,self._ctx)
             if la_ == 1:
                 self.state = 722
-                self.match(RPPParser.ELSE)
+                self.match(CresParser.ELSE)
                 self.state = 723
                 self.statement()
 
@@ -4775,18 +4775,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def WHILE(self):
-            return self.getToken(RPPParser.WHILE, 0)
+            return self.getToken(CresParser.WHILE, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def statement(self):
-            return self.getTypedRuleContext(RPPParser.StatementContext,0)
+            return self.getTypedRuleContext(CresParser.StatementContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_whileStmt
+            return CresParser.RULE_whileStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterWhileStmt" ):
@@ -4801,18 +4801,18 @@ class RPPParser ( Parser ):
 
     def whileStmt(self):
 
-        localctx = RPPParser.WhileStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.WhileStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 102, self.RULE_whileStmt)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 726
-            self.match(RPPParser.WHILE)
+            self.match(CresParser.WHILE)
             self.state = 727
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 728
             self.expression()
             self.state = 729
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 730
             self.statement()
         except RecognitionException as re:
@@ -4832,21 +4832,21 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def DO(self):
-            return self.getToken(RPPParser.DO, 0)
+            return self.getToken(CresParser.DO, 0)
 
         def statement(self):
-            return self.getTypedRuleContext(RPPParser.StatementContext,0)
+            return self.getTypedRuleContext(CresParser.StatementContext,0)
 
 
         def WHILE(self):
-            return self.getToken(RPPParser.WHILE, 0)
+            return self.getToken(CresParser.WHILE, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_doWhileStmt
+            return CresParser.RULE_doWhileStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterDoWhileStmt" ):
@@ -4861,24 +4861,24 @@ class RPPParser ( Parser ):
 
     def doWhileStmt(self):
 
-        localctx = RPPParser.DoWhileStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.DoWhileStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 104, self.RULE_doWhileStmt)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 732
-            self.match(RPPParser.DO)
+            self.match(CresParser.DO)
             self.state = 733
             self.statement()
             self.state = 734
-            self.match(RPPParser.WHILE)
+            self.match(CresParser.WHILE)
             self.state = 735
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 736
             self.expression()
             self.state = 737
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 738
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -4896,26 +4896,26 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def FOR(self):
-            return self.getToken(RPPParser.FOR, 0)
+            return self.getToken(CresParser.FOR, 0)
 
         def statement(self):
-            return self.getTypedRuleContext(RPPParser.StatementContext,0)
+            return self.getTypedRuleContext(CresParser.StatementContext,0)
 
 
         def forInit(self):
-            return self.getTypedRuleContext(RPPParser.ForInitContext,0)
+            return self.getTypedRuleContext(CresParser.ForInitContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def forUpdate(self):
-            return self.getTypedRuleContext(RPPParser.ForUpdateContext,0)
+            return self.getTypedRuleContext(CresParser.ForUpdateContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_forStmt
+            return CresParser.RULE_forStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterForStmt" ):
@@ -4930,15 +4930,15 @@ class RPPParser ( Parser ):
 
     def forStmt(self):
 
-        localctx = RPPParser.ForStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.ForStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 106, self.RULE_forStmt)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 740
-            self.match(RPPParser.FOR)
+            self.match(CresParser.FOR)
             self.state = 741
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 743
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -4948,7 +4948,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 745
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
             self.state = 747
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -4958,7 +4958,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 749
-            self.match(RPPParser.T__0)
+            self.match(CresParser.T__0)
             self.state = 751
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -4968,7 +4968,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 753
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 754
             self.statement()
         except RecognitionException as re:
@@ -4988,22 +4988,22 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def localVarDecl(self):
-            return self.getTypedRuleContext(RPPParser.LocalVarDeclContext,0)
+            return self.getTypedRuleContext(CresParser.LocalVarDeclContext,0)
 
 
         def tupleDecl(self):
-            return self.getTypedRuleContext(RPPParser.TupleDeclContext,0)
+            return self.getTypedRuleContext(CresParser.TupleDeclContext,0)
 
 
         def exprStatement(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExprStatementContext)
+                return self.getTypedRuleContexts(CresParser.ExprStatementContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExprStatementContext,i)
+                return self.getTypedRuleContext(CresParser.ExprStatementContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_forInit
+            return CresParser.RULE_forInit
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterForInit" ):
@@ -5018,7 +5018,7 @@ class RPPParser ( Parser ):
 
     def forInit(self):
 
-        localctx = RPPParser.ForInitContext(self, self._ctx, self.state)
+        localctx = CresParser.ForInitContext(self, self._ctx, self.state)
         self.enterRule(localctx, 108, self.RULE_forInit)
         self._la = 0 # Token type
         try:
@@ -5046,7 +5046,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 while _la==12:
                     self.state = 759
-                    self.match(RPPParser.T__11)
+                    self.match(CresParser.T__11)
                     self.state = 760
                     self.exprStatement()
                     self.state = 765
@@ -5074,13 +5074,13 @@ class RPPParser ( Parser ):
 
         def exprStatement(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExprStatementContext)
+                return self.getTypedRuleContexts(CresParser.ExprStatementContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExprStatementContext,i)
+                return self.getTypedRuleContext(CresParser.ExprStatementContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_forUpdate
+            return CresParser.RULE_forUpdate
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterForUpdate" ):
@@ -5095,7 +5095,7 @@ class RPPParser ( Parser ):
 
     def forUpdate(self):
 
-        localctx = RPPParser.ForUpdateContext(self, self._ctx, self.state)
+        localctx = CresParser.ForUpdateContext(self, self._ctx, self.state)
         self.enterRule(localctx, 110, self.RULE_forUpdate)
         self._la = 0 # Token type
         try:
@@ -5107,7 +5107,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 769
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 770
                 self.exprStatement()
                 self.state = 775
@@ -5131,35 +5131,35 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def FOR(self):
-            return self.getToken(RPPParser.FOR, 0)
+            return self.getToken(CresParser.FOR, 0)
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def statement(self):
-            return self.getTypedRuleContext(RPPParser.StatementContext,0)
+            return self.getTypedRuleContext(CresParser.StatementContext,0)
 
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def VAR(self):
-            return self.getToken(RPPParser.VAR, 0)
+            return self.getToken(CresParser.VAR, 0)
 
         def MUT(self, i:int=None):
             if i is None:
-                return self.getTokens(RPPParser.MUT)
+                return self.getTokens(CresParser.MUT)
             else:
-                return self.getToken(RPPParser.MUT, i)
+                return self.getToken(CresParser.MUT, i)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_forEachStmt
+            return CresParser.RULE_forEachStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterForEachStmt" ):
@@ -5174,21 +5174,21 @@ class RPPParser ( Parser ):
 
     def forEachStmt(self):
 
-        localctx = RPPParser.ForEachStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.ForEachStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 112, self.RULE_forEachStmt)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 776
-            self.match(RPPParser.FOR)
+            self.match(CresParser.FOR)
             self.state = 777
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 779
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 778
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 783
@@ -5200,7 +5200,7 @@ class RPPParser ( Parser ):
                 pass
             elif token in [103]:
                 self.state = 782
-                self.match(RPPParser.VAR)
+                self.match(CresParser.VAR)
                 pass
             else:
                 raise NoViableAltException(self)
@@ -5208,19 +5208,19 @@ class RPPParser ( Parser ):
             self.state = 785
             self.identifier()
             self.state = 786
-            self.match(RPPParser.T__7)
+            self.match(CresParser.T__7)
             self.state = 788
             self._errHandler.sync(self)
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 787
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 790
             self.expression()
             self.state = 791
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 792
             self.statement()
         except RecognitionException as re:
@@ -5240,21 +5240,21 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def SWITCH(self):
-            return self.getToken(RPPParser.SWITCH, 0)
+            return self.getToken(CresParser.SWITCH, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def caseClause(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.CaseClauseContext)
+                return self.getTypedRuleContexts(CresParser.CaseClauseContext)
             else:
-                return self.getTypedRuleContext(RPPParser.CaseClauseContext,i)
+                return self.getTypedRuleContext(CresParser.CaseClauseContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_switchStmt
+            return CresParser.RULE_switchStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterSwitchStmt" ):
@@ -5269,21 +5269,21 @@ class RPPParser ( Parser ):
 
     def switchStmt(self):
 
-        localctx = RPPParser.SwitchStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.SwitchStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 114, self.RULE_switchStmt)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 794
-            self.match(RPPParser.SWITCH)
+            self.match(CresParser.SWITCH)
             self.state = 795
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 796
             self.expression()
             self.state = 797
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 798
-            self.match(RPPParser.T__8)
+            self.match(CresParser.T__8)
             self.state = 802
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -5295,7 +5295,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
 
             self.state = 805
-            self.match(RPPParser.T__9)
+            self.match(CresParser.T__9)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -5313,27 +5313,27 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def CASE(self):
-            return self.getToken(RPPParser.CASE, 0)
+            return self.getToken(CresParser.CASE, 0)
 
         def pattern(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.PatternContext)
+                return self.getTypedRuleContexts(CresParser.PatternContext)
             else:
-                return self.getTypedRuleContext(RPPParser.PatternContext,i)
+                return self.getTypedRuleContext(CresParser.PatternContext,i)
 
 
         def DEFAULT(self):
-            return self.getToken(RPPParser.DEFAULT, 0)
+            return self.getToken(CresParser.DEFAULT, 0)
 
         def statement(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.StatementContext)
+                return self.getTypedRuleContexts(CresParser.StatementContext)
             else:
-                return self.getTypedRuleContext(RPPParser.StatementContext,i)
+                return self.getTypedRuleContext(CresParser.StatementContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_caseClause
+            return CresParser.RULE_caseClause
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCaseClause" ):
@@ -5348,7 +5348,7 @@ class RPPParser ( Parser ):
 
     def caseClause(self):
 
-        localctx = RPPParser.CaseClauseContext(self, self._ctx, self.state)
+        localctx = CresParser.CaseClauseContext(self, self._ctx, self.state)
         self.enterRule(localctx, 116, self.RULE_caseClause)
         self._la = 0 # Token type
         try:
@@ -5358,7 +5358,7 @@ class RPPParser ( Parser ):
             token = self._input.LA(1)
             if token in [49]:
                 self.state = 807
-                self.match(RPPParser.CASE)
+                self.match(CresParser.CASE)
                 self.state = 808
                 self.pattern()
                 self.state = 813
@@ -5366,7 +5366,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 while _la==12:
                     self.state = 809
-                    self.match(RPPParser.T__11)
+                    self.match(CresParser.T__11)
                     self.state = 810
                     self.pattern()
                     self.state = 815
@@ -5376,13 +5376,13 @@ class RPPParser ( Parser ):
                 pass
             elif token in [58]:
                 self.state = 816
-                self.match(RPPParser.DEFAULT)
+                self.match(CresParser.DEFAULT)
                 pass
             else:
                 raise NoViableAltException(self)
 
             self.state = 819
-            self.match(RPPParser.T__7)
+            self.match(CresParser.T__7)
             self.state = 823
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -5410,22 +5410,22 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def literal(self):
-            return self.getTypedRuleContext(RPPParser.LiteralContext,0)
+            return self.getTypedRuleContext(CresParser.LiteralContext,0)
 
 
         def identifier(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.IdentifierContext)
+                return self.getTypedRuleContexts(CresParser.IdentifierContext)
             else:
-                return self.getTypedRuleContext(RPPParser.IdentifierContext,i)
+                return self.getTypedRuleContext(CresParser.IdentifierContext,i)
 
 
         def staticRef(self):
-            return self.getTypedRuleContext(RPPParser.StaticRefContext,0)
+            return self.getTypedRuleContext(CresParser.StaticRefContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_pattern
+            return CresParser.RULE_pattern
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPattern" ):
@@ -5440,7 +5440,7 @@ class RPPParser ( Parser ):
 
     def pattern(self):
 
-        localctx = RPPParser.PatternContext(self, self._ctx, self.state)
+        localctx = CresParser.PatternContext(self, self._ctx, self.state)
         self.enterRule(localctx, 118, self.RULE_pattern)
         self._la = 0 # Token type
         try:
@@ -5454,7 +5454,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==15:
                     self.state = 826
-                    self.match(RPPParser.T__14)
+                    self.match(CresParser.T__14)
 
 
                 self.state = 829
@@ -5481,7 +5481,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==4:
                     self.state = 834
-                    self.match(RPPParser.T__3)
+                    self.match(CresParser.T__3)
                     self.state = 835
                     self.identifier()
                     self.state = 840
@@ -5489,7 +5489,7 @@ class RPPParser ( Parser ):
                     _la = self._input.LA(1)
                     while _la==12:
                         self.state = 836
-                        self.match(RPPParser.T__11)
+                        self.match(CresParser.T__11)
                         self.state = 837
                         self.identifier()
                         self.state = 842
@@ -5497,7 +5497,7 @@ class RPPParser ( Parser ):
                         _la = self._input.LA(1)
 
                     self.state = 843
-                    self.match(RPPParser.T__6)
+                    self.match(CresParser.T__6)
 
 
                 pass
@@ -5521,27 +5521,27 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def TRY(self):
-            return self.getToken(RPPParser.TRY, 0)
+            return self.getToken(CresParser.TRY, 0)
 
         def block(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.BlockContext)
+                return self.getTypedRuleContexts(CresParser.BlockContext)
             else:
-                return self.getTypedRuleContext(RPPParser.BlockContext,i)
+                return self.getTypedRuleContext(CresParser.BlockContext,i)
 
 
         def FINALLY(self):
-            return self.getToken(RPPParser.FINALLY, 0)
+            return self.getToken(CresParser.FINALLY, 0)
 
         def catchClause(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.CatchClauseContext)
+                return self.getTypedRuleContexts(CresParser.CatchClauseContext)
             else:
-                return self.getTypedRuleContext(RPPParser.CatchClauseContext,i)
+                return self.getTypedRuleContext(CresParser.CatchClauseContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_tryStmt
+            return CresParser.RULE_tryStmt
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTryStmt" ):
@@ -5556,13 +5556,13 @@ class RPPParser ( Parser ):
 
     def tryStmt(self):
 
-        localctx = RPPParser.TryStmtContext(self, self._ctx, self.state)
+        localctx = CresParser.TryStmtContext(self, self._ctx, self.state)
         self.enterRule(localctx, 120, self.RULE_tryStmt)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 849
-            self.match(RPPParser.TRY)
+            self.match(CresParser.TRY)
             self.state = 850
             self.block()
             self.state = 862
@@ -5586,7 +5586,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 if _la==69:
                     self.state = 856
-                    self.match(RPPParser.FINALLY)
+                    self.match(CresParser.FINALLY)
                     self.state = 857
                     self.block()
 
@@ -5594,7 +5594,7 @@ class RPPParser ( Parser ):
                 pass
             elif token in [69]:
                 self.state = 860
-                self.match(RPPParser.FINALLY)
+                self.match(CresParser.FINALLY)
                 self.state = 861
                 self.block()
                 pass
@@ -5618,22 +5618,22 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def CATCH(self):
-            return self.getToken(RPPParser.CATCH, 0)
+            return self.getToken(CresParser.CATCH, 0)
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_catchClause
+            return CresParser.RULE_catchClause
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCatchClause" ):
@@ -5648,20 +5648,20 @@ class RPPParser ( Parser ):
 
     def catchClause(self):
 
-        localctx = RPPParser.CatchClauseContext(self, self._ctx, self.state)
+        localctx = CresParser.CatchClauseContext(self, self._ctx, self.state)
         self.enterRule(localctx, 122, self.RULE_catchClause)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 864
-            self.match(RPPParser.CATCH)
+            self.match(CresParser.CATCH)
             self.state = 865
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 866
             self.type_()
             self.state = 867
             self.identifier()
             self.state = 868
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 869
             self.block()
         except RecognitionException as re:
@@ -5681,15 +5681,15 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def lambda_(self):
-            return self.getTypedRuleContext(RPPParser.LambdaContext,0)
+            return self.getTypedRuleContext(CresParser.LambdaContext,0)
 
 
         def conditionalExpr(self):
-            return self.getTypedRuleContext(RPPParser.ConditionalExprContext,0)
+            return self.getTypedRuleContext(CresParser.ConditionalExprContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_expression
+            return CresParser.RULE_expression
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterExpression" ):
@@ -5704,7 +5704,7 @@ class RPPParser ( Parser ):
 
     def expression(self):
 
-        localctx = RPPParser.ExpressionContext(self, self._ctx, self.state)
+        localctx = CresParser.ExpressionContext(self, self._ctx, self.state)
         self.enterRule(localctx, 124, self.RULE_expression)
         try:
             self.state = 873
@@ -5741,7 +5741,7 @@ class RPPParser ( Parser ):
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_assignOp
+            return CresParser.RULE_assignOp
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterAssignOp" ):
@@ -5756,7 +5756,7 @@ class RPPParser ( Parser ):
 
     def assignOp(self):
 
-        localctx = RPPParser.AssignOpContext(self, self._ctx, self.state)
+        localctx = CresParser.AssignOpContext(self, self._ctx, self.state)
         self.enterRule(localctx, 126, self.RULE_assignOp)
         self._la = 0 # Token type
         try:
@@ -5785,18 +5785,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def coalesceExpr(self):
-            return self.getTypedRuleContext(RPPParser.CoalesceExprContext,0)
+            return self.getTypedRuleContext(CresParser.CoalesceExprContext,0)
 
 
         def expression(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExpressionContext)
+                return self.getTypedRuleContexts(CresParser.ExpressionContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExpressionContext,i)
+                return self.getTypedRuleContext(CresParser.ExpressionContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_conditionalExpr
+            return CresParser.RULE_conditionalExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterConditionalExpr" ):
@@ -5811,7 +5811,7 @@ class RPPParser ( Parser ):
 
     def conditionalExpr(self):
 
-        localctx = RPPParser.ConditionalExprContext(self, self._ctx, self.state)
+        localctx = CresParser.ConditionalExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 128, self.RULE_conditionalExpr)
         self._la = 0 # Token type
         try:
@@ -5823,11 +5823,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==16:
                 self.state = 878
-                self.match(RPPParser.T__15)
+                self.match(CresParser.T__15)
                 self.state = 879
                 self.expression()
                 self.state = 880
-                self.match(RPPParser.T__7)
+                self.match(CresParser.T__7)
                 self.state = 881
                 self.expression()
 
@@ -5849,15 +5849,15 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def binaryExpr(self):
-            return self.getTypedRuleContext(RPPParser.BinaryExprContext,0)
+            return self.getTypedRuleContext(CresParser.BinaryExprContext,0)
 
 
         def coalesceExpr(self):
-            return self.getTypedRuleContext(RPPParser.CoalesceExprContext,0)
+            return self.getTypedRuleContext(CresParser.CoalesceExprContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_coalesceExpr
+            return CresParser.RULE_coalesceExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCoalesceExpr" ):
@@ -5872,7 +5872,7 @@ class RPPParser ( Parser ):
 
     def coalesceExpr(self):
 
-        localctx = RPPParser.CoalesceExprContext(self, self._ctx, self.state)
+        localctx = CresParser.CoalesceExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 130, self.RULE_coalesceExpr)
         self._la = 0 # Token type
         try:
@@ -5884,7 +5884,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==24:
                 self.state = 886
-                self.match(RPPParser.T__23)
+                self.match(CresParser.T__23)
                 self.state = 887
                 self.coalesceExpr()
 
@@ -5906,25 +5906,25 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def unaryExpr(self):
-            return self.getTypedRuleContext(RPPParser.UnaryExprContext,0)
+            return self.getTypedRuleContext(CresParser.UnaryExprContext,0)
 
 
         def binaryExpr(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.BinaryExprContext)
+                return self.getTypedRuleContexts(CresParser.BinaryExprContext)
             else:
-                return self.getTypedRuleContext(RPPParser.BinaryExprContext,i)
+                return self.getTypedRuleContext(CresParser.BinaryExprContext,i)
 
 
         def AS(self):
-            return self.getToken(RPPParser.AS, 0)
+            return self.getToken(CresParser.AS, 0)
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_binaryExpr
+            return CresParser.RULE_binaryExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterBinaryExpr" ):
@@ -5939,7 +5939,7 @@ class RPPParser ( Parser ):
     def binaryExpr(self, _p:int=0):
         _parentctx = self._ctx
         _parentState = self.state
-        localctx = RPPParser.BinaryExprContext(self, self._ctx, _parentState)
+        localctx = CresParser.BinaryExprContext(self, self._ctx, _parentState)
         _prevctx = localctx
         _startState = 132
         self.enterRecursionRule(localctx, 132, self.RULE_binaryExpr, _p)
@@ -5961,7 +5961,7 @@ class RPPParser ( Parser ):
                     self._errHandler.sync(self)
                     la_ = self._interp.adaptivePredict(self._input,108,self._ctx)
                     if la_ == 1:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 893
                         if not self.precpred(self._ctx, 12):
@@ -5979,7 +5979,7 @@ class RPPParser ( Parser ):
                         pass
 
                     elif la_ == 2:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 896
                         if not self.precpred(self._ctx, 11):
@@ -5997,7 +5997,7 @@ class RPPParser ( Parser ):
                         pass
 
                     elif la_ == 3:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 899
                         if not self.precpred(self._ctx, 10):
@@ -6008,15 +6008,15 @@ class RPPParser ( Parser ):
                         token = self._input.LA(1)
                         if token in [11]:
                             self.state = 900
-                            self.match(RPPParser.T__10)
+                            self.match(CresParser.T__10)
                             self.state = 901
-                            self.match(RPPParser.T__10)
+                            self.match(CresParser.T__10)
                             pass
                         elif token in [13]:
                             self.state = 902
-                            self.match(RPPParser.T__12)
+                            self.match(CresParser.T__12)
                             self.state = 903
-                            self.match(RPPParser.T__12)
+                            self.match(CresParser.T__12)
                             pass
                         else:
                             raise NoViableAltException(self)
@@ -6026,7 +6026,7 @@ class RPPParser ( Parser ):
                         pass
 
                     elif la_ == 4:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 907
                         if not self.precpred(self._ctx, 8):
@@ -6044,7 +6044,7 @@ class RPPParser ( Parser ):
                         pass
 
                     elif la_ == 5:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 910
                         if not self.precpred(self._ctx, 7):
@@ -6062,79 +6062,79 @@ class RPPParser ( Parser ):
                         pass
 
                     elif la_ == 6:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 913
                         if not self.precpred(self._ctx, 6):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 6)")
                         self.state = 914
-                        self.match(RPPParser.T__13)
+                        self.match(CresParser.T__13)
                         self.state = 915
                         self.binaryExpr(7)
                         pass
 
                     elif la_ == 7:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 916
                         if not self.precpred(self._ctx, 5):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 5)")
                         self.state = 917
-                        self.match(RPPParser.T__32)
+                        self.match(CresParser.T__32)
                         self.state = 918
                         self.binaryExpr(6)
                         pass
 
                     elif la_ == 8:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 919
                         if not self.precpred(self._ctx, 4):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 4)")
                         self.state = 920
-                        self.match(RPPParser.T__33)
+                        self.match(CresParser.T__33)
                         self.state = 921
                         self.binaryExpr(5)
                         pass
 
                     elif la_ == 9:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 922
                         if not self.precpred(self._ctx, 3):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 3)")
                         self.state = 923
-                        self.match(RPPParser.T__34)
+                        self.match(CresParser.T__34)
                         self.state = 924
                         self.binaryExpr(4)
                         pass
 
                     elif la_ == 10:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 925
                         if not self.precpred(self._ctx, 2):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 2)")
                         self.state = 926
-                        self.match(RPPParser.T__35)
+                        self.match(CresParser.T__35)
                         self.state = 927
                         self.binaryExpr(3)
                         pass
 
                     elif la_ == 11:
-                        localctx = RPPParser.BinaryExprContext(self, _parentctx, _parentState)
+                        localctx = CresParser.BinaryExprContext(self, _parentctx, _parentState)
                         self.pushNewRecursionContext(localctx, _startState, self.RULE_binaryExpr)
                         self.state = 928
                         if not self.precpred(self._ctx, 9):
                             from antlr4.error.Errors import FailedPredicateException
                             raise FailedPredicateException(self, "self.precpred(self._ctx, 9)")
                         self.state = 929
-                        self.match(RPPParser.AS)
+                        self.match(CresParser.AS)
                         self.state = 930
                         self.type_()
                         pass
@@ -6161,15 +6161,15 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def unaryExpr(self):
-            return self.getTypedRuleContext(RPPParser.UnaryExprContext,0)
+            return self.getTypedRuleContext(CresParser.UnaryExprContext,0)
 
 
         def postfixExpr(self):
-            return self.getTypedRuleContext(RPPParser.PostfixExprContext,0)
+            return self.getTypedRuleContext(CresParser.PostfixExprContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_unaryExpr
+            return CresParser.RULE_unaryExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterUnaryExpr" ):
@@ -6184,7 +6184,7 @@ class RPPParser ( Parser ):
 
     def unaryExpr(self):
 
-        localctx = RPPParser.UnaryExprContext(self, self._ctx, self.state)
+        localctx = CresParser.UnaryExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 134, self.RULE_unaryExpr)
         self._la = 0 # Token type
         try:
@@ -6228,18 +6228,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def primary(self):
-            return self.getTypedRuleContext(RPPParser.PrimaryContext,0)
+            return self.getTypedRuleContext(CresParser.PrimaryContext,0)
 
 
         def postfixOp(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.PostfixOpContext)
+                return self.getTypedRuleContexts(CresParser.PostfixOpContext)
             else:
-                return self.getTypedRuleContext(RPPParser.PostfixOpContext,i)
+                return self.getTypedRuleContext(CresParser.PostfixOpContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_postfixExpr
+            return CresParser.RULE_postfixExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPostfixExpr" ):
@@ -6254,7 +6254,7 @@ class RPPParser ( Parser ):
 
     def postfixExpr(self):
 
-        localctx = RPPParser.PostfixExprContext(self, self._ctx, self.state)
+        localctx = CresParser.PostfixExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 136, self.RULE_postfixExpr)
         try:
             self.enterOuterAlt(localctx, 1)
@@ -6288,23 +6288,23 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def argList(self):
-            return self.getTypedRuleContext(RPPParser.ArgListContext,0)
+            return self.getTypedRuleContext(CresParser.ArgListContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def range_(self):
-            return self.getTypedRuleContext(RPPParser.RangeContext,0)
+            return self.getTypedRuleContext(CresParser.RangeContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_postfixOp
+            return CresParser.RULE_postfixOp
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPostfixOp" ):
@@ -6319,7 +6319,7 @@ class RPPParser ( Parser ):
 
     def postfixOp(self):
 
-        localctx = RPPParser.PostfixOpContext(self, self._ctx, self.state)
+        localctx = CresParser.PostfixOpContext(self, self._ctx, self.state)
         self.enterRule(localctx, 138, self.RULE_postfixOp)
         self._la = 0 # Token type
         try:
@@ -6342,7 +6342,7 @@ class RPPParser ( Parser ):
             elif la_ == 2:
                 self.enterOuterAlt(localctx, 2)
                 self.state = 950
-                self.match(RPPParser.T__3)
+                self.match(CresParser.T__3)
                 self.state = 952
                 self._errHandler.sync(self)
                 _la = self._input.LA(1)
@@ -6352,39 +6352,39 @@ class RPPParser ( Parser ):
 
 
                 self.state = 954
-                self.match(RPPParser.T__6)
+                self.match(CresParser.T__6)
                 pass
 
             elif la_ == 3:
                 self.enterOuterAlt(localctx, 3)
                 self.state = 955
-                self.match(RPPParser.T__4)
+                self.match(CresParser.T__4)
                 self.state = 956
                 self.expression()
                 self.state = 957
-                self.match(RPPParser.T__5)
+                self.match(CresParser.T__5)
                 pass
 
             elif la_ == 4:
                 self.enterOuterAlt(localctx, 4)
                 self.state = 959
-                self.match(RPPParser.T__4)
+                self.match(CresParser.T__4)
                 self.state = 960
                 self.range_()
                 self.state = 961
-                self.match(RPPParser.T__5)
+                self.match(CresParser.T__5)
                 pass
 
             elif la_ == 5:
                 self.enterOuterAlt(localctx, 5)
                 self.state = 963
-                self.match(RPPParser.T__16)
+                self.match(CresParser.T__16)
                 pass
 
             elif la_ == 6:
                 self.enterOuterAlt(localctx, 6)
                 self.state = 964
-                self.match(RPPParser.T__17)
+                self.match(CresParser.T__17)
                 pass
 
 
@@ -6405,49 +6405,49 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def literal(self):
-            return self.getTypedRuleContext(RPPParser.LiteralContext,0)
+            return self.getTypedRuleContext(CresParser.LiteralContext,0)
 
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def THIS(self):
-            return self.getToken(RPPParser.THIS, 0)
+            return self.getToken(CresParser.THIS, 0)
 
         def BASE(self):
-            return self.getToken(RPPParser.BASE, 0)
+            return self.getToken(CresParser.BASE, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def tupleExpr(self):
-            return self.getTypedRuleContext(RPPParser.TupleExprContext,0)
+            return self.getTypedRuleContext(CresParser.TupleExprContext,0)
 
 
         def arrayLiteral(self):
-            return self.getTypedRuleContext(RPPParser.ArrayLiteralContext,0)
+            return self.getTypedRuleContext(CresParser.ArrayLiteralContext,0)
 
 
         def objectCreation(self):
-            return self.getTypedRuleContext(RPPParser.ObjectCreationContext,0)
+            return self.getTypedRuleContext(CresParser.ObjectCreationContext,0)
 
 
         def castExpr(self):
-            return self.getTypedRuleContext(RPPParser.CastExprContext,0)
+            return self.getTypedRuleContext(CresParser.CastExprContext,0)
 
 
         def copyExpr(self):
-            return self.getTypedRuleContext(RPPParser.CopyExprContext,0)
+            return self.getTypedRuleContext(CresParser.CopyExprContext,0)
 
 
         def staticRef(self):
-            return self.getTypedRuleContext(RPPParser.StaticRefContext,0)
+            return self.getTypedRuleContext(CresParser.StaticRefContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_primary
+            return CresParser.RULE_primary
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterPrimary" ):
@@ -6462,7 +6462,7 @@ class RPPParser ( Parser ):
 
     def primary(self):
 
-        localctx = RPPParser.PrimaryContext(self, self._ctx, self.state)
+        localctx = CresParser.PrimaryContext(self, self._ctx, self.state)
         self.enterRule(localctx, 140, self.RULE_primary)
         try:
             self.state = 981
@@ -6483,23 +6483,23 @@ class RPPParser ( Parser ):
             elif la_ == 3:
                 self.enterOuterAlt(localctx, 3)
                 self.state = 969
-                self.match(RPPParser.THIS)
+                self.match(CresParser.THIS)
                 pass
 
             elif la_ == 4:
                 self.enterOuterAlt(localctx, 4)
                 self.state = 970
-                self.match(RPPParser.BASE)
+                self.match(CresParser.BASE)
                 pass
 
             elif la_ == 5:
                 self.enterOuterAlt(localctx, 5)
                 self.state = 971
-                self.match(RPPParser.T__3)
+                self.match(CresParser.T__3)
                 self.state = 972
                 self.expression()
                 self.state = 973
-                self.match(RPPParser.T__6)
+                self.match(CresParser.T__6)
                 pass
 
             elif la_ == 6:
@@ -6557,13 +6557,13 @@ class RPPParser ( Parser ):
 
         def expression(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExpressionContext)
+                return self.getTypedRuleContexts(CresParser.ExpressionContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExpressionContext,i)
+                return self.getTypedRuleContext(CresParser.ExpressionContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_tupleExpr
+            return CresParser.RULE_tupleExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterTupleExpr" ):
@@ -6578,13 +6578,13 @@ class RPPParser ( Parser ):
 
     def tupleExpr(self):
 
-        localctx = RPPParser.TupleExprContext(self, self._ctx, self.state)
+        localctx = CresParser.TupleExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 142, self.RULE_tupleExpr)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 983
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 984
             self.expression()
             self.state = 987 
@@ -6592,7 +6592,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while True:
                 self.state = 985
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 986
                 self.expression()
                 self.state = 989 
@@ -6602,7 +6602,7 @@ class RPPParser ( Parser ):
                     break
 
             self.state = 991
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -6621,13 +6621,13 @@ class RPPParser ( Parser ):
 
         def expression(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExpressionContext)
+                return self.getTypedRuleContexts(CresParser.ExpressionContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExpressionContext,i)
+                return self.getTypedRuleContext(CresParser.ExpressionContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_arrayLiteral
+            return CresParser.RULE_arrayLiteral
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterArrayLiteral" ):
@@ -6642,13 +6642,13 @@ class RPPParser ( Parser ):
 
     def arrayLiteral(self):
 
-        localctx = RPPParser.ArrayLiteralContext(self, self._ctx, self.state)
+        localctx = CresParser.ArrayLiteralContext(self, self._ctx, self.state)
         self.enterRule(localctx, 144, self.RULE_arrayLiteral)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 993
-            self.match(RPPParser.T__4)
+            self.match(CresParser.T__4)
             self.state = 1002
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -6660,7 +6660,7 @@ class RPPParser ( Parser ):
                 _la = self._input.LA(1)
                 while _la==12:
                     self.state = 995
-                    self.match(RPPParser.T__11)
+                    self.match(CresParser.T__11)
                     self.state = 996
                     self.expression()
                     self.state = 1001
@@ -6670,7 +6670,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 1004
-            self.match(RPPParser.T__5)
+            self.match(CresParser.T__5)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -6688,22 +6688,22 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def block(self):
-            return self.getTypedRuleContext(RPPParser.BlockContext,0)
+            return self.getTypedRuleContext(CresParser.BlockContext,0)
 
 
         def OWN(self):
-            return self.getToken(RPPParser.OWN, 0)
+            return self.getToken(CresParser.OWN, 0)
 
         def paramList(self):
-            return self.getTypedRuleContext(RPPParser.ParamListContext,0)
+            return self.getTypedRuleContext(CresParser.ParamListContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_lambda
+            return CresParser.RULE_lambda
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterLambda" ):
@@ -6718,7 +6718,7 @@ class RPPParser ( Parser ):
 
     def lambda_(self):
 
-        localctx = RPPParser.LambdaContext(self, self._ctx, self.state)
+        localctx = CresParser.LambdaContext(self, self._ctx, self.state)
         self.enterRule(localctx, 146, self.RULE_lambda)
         self._la = 0 # Token type
         try:
@@ -6728,11 +6728,11 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==83:
                 self.state = 1006
-                self.match(RPPParser.OWN)
+                self.match(CresParser.OWN)
 
 
             self.state = 1009
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 1011
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -6742,9 +6742,9 @@ class RPPParser ( Parser ):
 
 
             self.state = 1013
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
             self.state = 1014
-            self.match(RPPParser.T__39)
+            self.match(CresParser.T__39)
             self.state = 1017
             self._errHandler.sync(self)
             token = self._input.LA(1)
@@ -6776,18 +6776,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def NEW(self):
-            return self.getToken(RPPParser.NEW, 0)
+            return self.getToken(CresParser.NEW, 0)
 
         def typeName(self):
-            return self.getTypedRuleContext(RPPParser.TypeNameContext,0)
+            return self.getTypedRuleContext(CresParser.TypeNameContext,0)
 
 
         def argList(self):
-            return self.getTypedRuleContext(RPPParser.ArgListContext,0)
+            return self.getTypedRuleContext(CresParser.ArgListContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_objectCreation
+            return CresParser.RULE_objectCreation
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterObjectCreation" ):
@@ -6802,17 +6802,17 @@ class RPPParser ( Parser ):
 
     def objectCreation(self):
 
-        localctx = RPPParser.ObjectCreationContext(self, self._ctx, self.state)
+        localctx = CresParser.ObjectCreationContext(self, self._ctx, self.state)
         self.enterRule(localctx, 148, self.RULE_objectCreation)
         self._la = 0 # Token type
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 1019
-            self.match(RPPParser.NEW)
+            self.match(CresParser.NEW)
             self.state = 1020
             self.typeName()
             self.state = 1021
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 1023
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -6822,7 +6822,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 1025
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -6840,18 +6840,18 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def CAST(self):
-            return self.getToken(RPPParser.CAST, 0)
+            return self.getToken(CresParser.CAST, 0)
 
         def type_(self):
-            return self.getTypedRuleContext(RPPParser.TypeContext,0)
+            return self.getTypedRuleContext(CresParser.TypeContext,0)
 
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_castExpr
+            return CresParser.RULE_castExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCastExpr" ):
@@ -6866,24 +6866,24 @@ class RPPParser ( Parser ):
 
     def castExpr(self):
 
-        localctx = RPPParser.CastExprContext(self, self._ctx, self.state)
+        localctx = CresParser.CastExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 150, self.RULE_castExpr)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 1027
-            self.match(RPPParser.CAST)
+            self.match(CresParser.CAST)
             self.state = 1028
-            self.match(RPPParser.T__10)
+            self.match(CresParser.T__10)
             self.state = 1029
             self.type_()
             self.state = 1030
-            self.match(RPPParser.T__12)
+            self.match(CresParser.T__12)
             self.state = 1031
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 1032
             self.expression()
             self.state = 1033
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -6901,14 +6901,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def COPY(self):
-            return self.getToken(RPPParser.COPY, 0)
+            return self.getToken(CresParser.COPY, 0)
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_copyExpr
+            return CresParser.RULE_copyExpr
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterCopyExpr" ):
@@ -6923,18 +6923,18 @@ class RPPParser ( Parser ):
 
     def copyExpr(self):
 
-        localctx = RPPParser.CopyExprContext(self, self._ctx, self.state)
+        localctx = CresParser.CopyExprContext(self, self._ctx, self.state)
         self.enterRule(localctx, 152, self.RULE_copyExpr)
         try:
             self.enterOuterAlt(localctx, 1)
             self.state = 1035
-            self.match(RPPParser.COPY)
+            self.match(CresParser.COPY)
             self.state = 1036
-            self.match(RPPParser.T__3)
+            self.match(CresParser.T__3)
             self.state = 1037
             self.expression()
             self.state = 1038
-            self.match(RPPParser.T__6)
+            self.match(CresParser.T__6)
         except RecognitionException as re:
             localctx.exception = re
             self._errHandler.reportError(self, re)
@@ -6952,23 +6952,23 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def identifier(self):
-            return self.getTypedRuleContext(RPPParser.IdentifierContext,0)
+            return self.getTypedRuleContext(CresParser.IdentifierContext,0)
 
 
         def qualifiedName(self):
-            return self.getTypedRuleContext(RPPParser.QualifiedNameContext,0)
+            return self.getTypedRuleContext(CresParser.QualifiedNameContext,0)
 
 
         def primitiveType(self):
-            return self.getTypedRuleContext(RPPParser.PrimitiveTypeContext,0)
+            return self.getTypedRuleContext(CresParser.PrimitiveTypeContext,0)
 
 
         def typeArgs(self):
-            return self.getTypedRuleContext(RPPParser.TypeArgsContext,0)
+            return self.getTypedRuleContext(CresParser.TypeArgsContext,0)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_staticRef
+            return CresParser.RULE_staticRef
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterStaticRef" ):
@@ -6983,7 +6983,7 @@ class RPPParser ( Parser ):
 
     def staticRef(self):
 
-        localctx = RPPParser.StaticRefContext(self, self._ctx, self.state)
+        localctx = CresParser.StaticRefContext(self, self._ctx, self.state)
         self.enterRule(localctx, 154, self.RULE_staticRef)
         self._la = 0 # Token type
         try:
@@ -7011,7 +7011,7 @@ class RPPParser ( Parser ):
                 raise NoViableAltException(self)
 
             self.state = 1047
-            self.match(RPPParser.T__40)
+            self.match(CresParser.T__40)
             self.state = 1048
             self.identifier()
         except RecognitionException as re:
@@ -7032,13 +7032,13 @@ class RPPParser ( Parser ):
 
         def expression(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ExpressionContext)
+                return self.getTypedRuleContexts(CresParser.ExpressionContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ExpressionContext,i)
+                return self.getTypedRuleContext(CresParser.ExpressionContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_range
+            return CresParser.RULE_range
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterRange" ):
@@ -7053,7 +7053,7 @@ class RPPParser ( Parser ):
 
     def range_(self):
 
-        localctx = RPPParser.RangeContext(self, self._ctx, self.state)
+        localctx = CresParser.RangeContext(self, self._ctx, self.state)
         self.enterRule(localctx, 156, self.RULE_range)
         self._la = 0 # Token type
         try:
@@ -7067,7 +7067,7 @@ class RPPParser ( Parser ):
 
 
             self.state = 1053
-            self.match(RPPParser.T__41)
+            self.match(CresParser.T__41)
             self.state = 1055
             self._errHandler.sync(self)
             _la = self._input.LA(1)
@@ -7094,13 +7094,13 @@ class RPPParser ( Parser ):
 
         def argument(self, i:int=None):
             if i is None:
-                return self.getTypedRuleContexts(RPPParser.ArgumentContext)
+                return self.getTypedRuleContexts(CresParser.ArgumentContext)
             else:
-                return self.getTypedRuleContext(RPPParser.ArgumentContext,i)
+                return self.getTypedRuleContext(CresParser.ArgumentContext,i)
 
 
         def getRuleIndex(self):
-            return RPPParser.RULE_argList
+            return CresParser.RULE_argList
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterArgList" ):
@@ -7115,7 +7115,7 @@ class RPPParser ( Parser ):
 
     def argList(self):
 
-        localctx = RPPParser.ArgListContext(self, self._ctx, self.state)
+        localctx = CresParser.ArgListContext(self, self._ctx, self.state)
         self.enterRule(localctx, 158, self.RULE_argList)
         self._la = 0 # Token type
         try:
@@ -7127,7 +7127,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             while _la==12:
                 self.state = 1058
-                self.match(RPPParser.T__11)
+                self.match(CresParser.T__11)
                 self.state = 1059
                 self.argument()
                 self.state = 1064
@@ -7151,14 +7151,14 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def expression(self):
-            return self.getTypedRuleContext(RPPParser.ExpressionContext,0)
+            return self.getTypedRuleContext(CresParser.ExpressionContext,0)
 
 
         def MUT(self):
-            return self.getToken(RPPParser.MUT, 0)
+            return self.getToken(CresParser.MUT, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_argument
+            return CresParser.RULE_argument
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterArgument" ):
@@ -7173,7 +7173,7 @@ class RPPParser ( Parser ):
 
     def argument(self):
 
-        localctx = RPPParser.ArgumentContext(self, self._ctx, self.state)
+        localctx = CresParser.ArgumentContext(self, self._ctx, self.state)
         self.enterRule(localctx, 160, self.RULE_argument)
         self._la = 0 # Token type
         try:
@@ -7183,7 +7183,7 @@ class RPPParser ( Parser ):
             _la = self._input.LA(1)
             if _la==78:
                 self.state = 1065
-                self.match(RPPParser.MUT)
+                self.match(CresParser.MUT)
 
 
             self.state = 1068
@@ -7205,28 +7205,28 @@ class RPPParser ( Parser ):
             self.parser = parser
 
         def IntLiteral(self):
-            return self.getToken(RPPParser.IntLiteral, 0)
+            return self.getToken(CresParser.IntLiteral, 0)
 
         def FloatLiteral(self):
-            return self.getToken(RPPParser.FloatLiteral, 0)
+            return self.getToken(CresParser.FloatLiteral, 0)
 
         def StringLiteral(self):
-            return self.getToken(RPPParser.StringLiteral, 0)
+            return self.getToken(CresParser.StringLiteral, 0)
 
         def CharLiteral(self):
-            return self.getToken(RPPParser.CharLiteral, 0)
+            return self.getToken(CresParser.CharLiteral, 0)
 
         def TRUE(self):
-            return self.getToken(RPPParser.TRUE, 0)
+            return self.getToken(CresParser.TRUE, 0)
 
         def FALSE(self):
-            return self.getToken(RPPParser.FALSE, 0)
+            return self.getToken(CresParser.FALSE, 0)
 
         def NULL(self):
-            return self.getToken(RPPParser.NULL, 0)
+            return self.getToken(CresParser.NULL, 0)
 
         def getRuleIndex(self):
-            return RPPParser.RULE_literal
+            return CresParser.RULE_literal
 
         def enterRule(self, listener:ParseTreeListener):
             if hasattr( listener, "enterLiteral" ):
@@ -7241,7 +7241,7 @@ class RPPParser ( Parser ):
 
     def literal(self):
 
-        localctx = RPPParser.LiteralContext(self, self._ctx, self.state)
+        localctx = CresParser.LiteralContext(self, self._ctx, self.state)
         self.enterRule(localctx, 162, self.RULE_literal)
         self._la = 0 # Token type
         try:

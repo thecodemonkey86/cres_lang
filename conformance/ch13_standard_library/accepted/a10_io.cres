@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.31
-using rpp.io.File;
+using cres.io.File;
 
 i32 main(string[] args) {
     File::appendText("a.txt", "x");

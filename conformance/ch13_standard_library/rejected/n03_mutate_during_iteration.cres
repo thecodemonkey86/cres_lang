@@ -2,8 +2,8 @@
 // Regel: R-13.10, Kapitel 5 Satz 5.2
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (table ist durch die Schleife geliehen).
 package conformance.ch13;
-using rpp.collections.Map;
-using rpp.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Entry;
 
 class Symbol {
 public:

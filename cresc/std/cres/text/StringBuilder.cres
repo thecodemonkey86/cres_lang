@@ -1,5 +1,5 @@
-// Standardbibliothek: rpp.text (Kapitel 13, R-13.14)
-package rpp.text;
+// Standardbibliothek: cres.text (Kapitel 13, R-13.14)
+package cres.text;
 
 export class StringBuilder {
 public:

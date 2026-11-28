@@ -1,7 +1,7 @@
-// Ein Handle wird genau einmal freigegeben, wenn R++ es aufgibt.
-extern("rpptest") handle Counter(tl_counter_free);
+// Ein Handle wird genau einmal freigegeben, wenn Cres es aufgibt.
+extern("crestest") handle Counter(tl_counter_free);
 
-extern("rpptest") class Lib {
+extern("crestest") class Lib {
 public:
     static own Counter? tl_counter_new(i64 start);
     static own Counter? tl_counter_none();

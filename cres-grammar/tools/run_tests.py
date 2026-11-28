@@ -1,13 +1,13 @@
-"""Testlauf für die R++-Grammatik.
+"""Testlauf für die Cres-Grammatik.
 
 Aufruf (aus dem Projektverzeichnis):  python3 tools/run_tests.py
 
 Vier Arten von Tests:
-  - tests/pos/*.rpp      müssen fehlerfrei geparst werden
+  - tests/pos/*.cres      müssen fehlerfrei geparst werden
   - NEGATIVE (unten)     müssen abgelehnt werden
   - PROBES (unten)       müssen auf eine bestimmte Weise gelesen werden
   - ../conformance/**  Konformitätstests: einzelne Dateien oder
-                         Projekttests (Verzeichnisse mit rpp.yaml). Sie
+                         Projekttests (Verzeichnisse mit cres.yaml). Sie
                          müssen fehlerfrei geparst werden; ein abgelehnter
                          Test darf nur einen Syntaxfehler in der mit FEHLER
                          markierten Zeile haben.
@@ -30,8 +30,8 @@ from antlr4.atn.PredictionMode import PredictionMode  # noqa: E402
 from antlr4.error.ErrorListener import ErrorListener  # noqa: E402
 
 from preprocess import DirectiveError, preprocess  # noqa: E402
-from RPPLexer import RPPLexer  # noqa: E402
-from RPPParser import RPPParser  # noqa: E402
+from CresLexer import CresLexer  # noqa: E402
+from CresParser import CresParser  # noqa: E402
 
 
 class Collector(ErrorListener):
@@ -53,7 +53,7 @@ class Collector(ErrorListener):
 
 def check_expr_statements(tree, errors):
     """Eine Ausdrucksanweisung ohne Zuweisung muss mit Aufruf, ++ oder -- enden."""
-    if isinstance(tree, RPPParser.ExprStatementContext) and tree.getChildCount() == 1:
+    if isinstance(tree, CresParser.ExprStatementContext) and tree.getChildCount() == 1:
         ops = tree.postfixExpr().postfixOp()
         last = ops[-1].getChild(0).getText() if ops else None
         if last not in ("(", "++", "--"):
@@ -73,10 +73,10 @@ def parse(source, symbols=frozenset({"debug", "linux"})):
     except DirectiveError as exc:
         collector.errors.append(f"Direktive: {exc}")
         return None, collector
-    lexer = RPPLexer(InputStream(source))
+    lexer = CresLexer(InputStream(source))
     lexer.removeErrorListeners()
     lexer.addErrorListener(collector)
-    parser = RPPParser(CommonTokenStream(lexer))
+    parser = CresParser(CommonTokenStream(lexer))
     parser.removeErrorListeners()
     parser.addErrorListener(collector)
     parser._interp.predictionMode = PredictionMode.LL_EXACT_AMBIG_DETECTION
@@ -96,9 +96,9 @@ def in_class(members):
 
 def load_cases(directory):
     """Liest Testfälle aus Dateien: erste Zeile "// Name: …", bei Lesarten zweite Zeile
-    "// Lesart: <Regel>". Der Rust-Parser in rppc/ liest dieselben Dateien."""
+    "// Lesart: <Regel>". Der Rust-Parser in cresc/ liest dieselben Dateien."""
     cases = {}
-    for path in sorted((ROOT / "tests" / directory).glob("*.rpp")):
+    for path in sorted((ROOT / "tests" / directory).glob("*.cres")):
         text = path.read_text(encoding="utf-8")
         name = re.match(r"// Name: (.*)", text).group(1)
         rule = re.search(r"^// Lesart: (\w+)", text, re.M)
@@ -127,7 +127,7 @@ def first_statement_rule(tree):
     method = tree.typeDecl(0).classDecl().classMember(0).methodDecl()
     statement = method.block().statement(0)
     child = statement.getChild(0)
-    return RPPParser.ruleNames[child.getRuleIndex()]
+    return CresParser.ruleNames[child.getRuleIndex()]
 
 
 RULE_DEF = re.compile(r"^(?:\*\*|)R-(\d+)\.(\d+)[ (*]", re.M)
@@ -136,8 +136,8 @@ RULE_REF = re.compile(r"R-(\d+)\.(\d+)")
 
 def exempt_rules():
     """Regeln, die sich nicht mit einem einzelnen Testprogramm prüfen lassen; sie stehen
-    mit Begründung in Abschnitt 5 von „R++ Konformitätstests“ (R-14.6)."""
-    doc = (ROOT.parent / "R++ Conformance Tests.md").read_text(encoding="utf-8")
+    mit Begründung in Abschnitt 5 von „Cres Konformitätstests“ (R-14.6)."""
+    doc = (ROOT.parent / "Cres Conformance Tests.md").read_text(encoding="utf-8")
     start = doc.find("## 5.")
     if start < 0:
         return set()
@@ -147,19 +147,19 @@ def exempt_rules():
 
 
 def conformance_units():
-    """Einzeltests (eine Datei) und Projekttests (ein Verzeichnis mit rpp.yaml, R-14.1).
+    """Einzeltests (eine Datei) und Projekttests (ein Verzeichnis mit cres.yaml, R-14.1).
     Liefert (Testpfad, Art, Quelldateien, Kopfdatei, Projektdateien)."""
     if not CONFORMANCE.is_dir():
         return []
     kinds = ("accepted", "rejected", "runtime")
-    projects = [p.parent for p in CONFORMANCE.rglob("rpp.yaml") if p.parent.parent.name in kinds]
+    projects = [p.parent for p in CONFORMANCE.rglob("cres.yaml") if p.parent.parent.name in kinds]
     units = []
-    for path in CONFORMANCE.rglob("*.rpp"):
+    for path in CONFORMANCE.rglob("*.cres"):
         if not any(proj in path.parents for proj in projects):
             units.append((path, path.parent.name, [path], path, [path]))
     for proj in projects:
         files = sorted(f for f in proj.rglob("*") if f.is_file())
-        units.append((proj, proj.parent.name, sorted(proj.rglob("*.rpp")), proj / "rpp.yaml", files))
+        units.append((proj, proj.parent.name, sorted(proj.rglob("*.cres")), proj / "cres.yaml", files))
     return sorted(units, key=lambda u: u[0])
 
 
@@ -198,13 +198,13 @@ def rule_coverage():
     Regeln, die in den Kopfzeilen der Testprogramme genannt werden (Kapitel 14,
     R-14.6). Fehlende Regeln sind kein Fehlschlag, sie werden nur gemeldet."""
     defined = {}
-    for doc in sorted(ROOT.parent.glob("R++ *.md")):
+    for doc in sorted(ROOT.parent.glob("Cres *.md")):
         if doc.name.endswith(".de.md"):
             continue
         for m in RULE_DEF.finditer(doc.read_text(encoding="utf-8")):
             defined.setdefault(int(m.group(1)), set()).add(int(m.group(2)))
     mentioned = set()
-    sources = (list(CONFORMANCE.rglob("*.rpp")) + list(CONFORMANCE.rglob("rpp.yaml"))
+    sources = (list(CONFORMANCE.rglob("*.cres")) + list(CONFORMANCE.rglob("cres.yaml"))
                + list((ROOT.parent / "fr-model" / "tests").rglob("*.fr")))
     for path in sources:
         head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:6])
@@ -237,7 +237,7 @@ def main():
     lines = []
 
     lines.append("== Positive tests (must be accepted) ==")
-    for path in sorted((ROOT / "tests" / "pos").glob("*.rpp")):
+    for path in sorted((ROOT / "tests" / "pos").glob("*.cres")):
         if "bedingte" in path.name:
             symbols_list = [{"debug"}, {"release"}]
         elif "bedingungen" in path.name:
@@ -321,7 +321,7 @@ def main():
     lines.extend(rule_coverage())
 
     lines.append("")
-    counts = (len(list((ROOT / "tests" / "pos").glob("*.rpp"))), len(NEGATIVE), len(PROBES))
+    counts = (len(list((ROOT / "tests" / "pos").glob("*.cres"))), len(NEGATIVE), len(PROBES))
     lines.append(f"Scope: {counts[0]} positive files, {counts[1]} negative tests, {counts[2]} parse interpretations, "
                  f"{len(conformance)} conformance tests")
     lines.append(f"Result: {failures} failures, {len(ambiguities)} unexpected ambiguities")

@@ -1,10 +1,10 @@
-# R++ Ausführungsmodell (Kapitel 12)
+# Cres Ausführungsmodell (Kapitel 12)
 
-[English](R%2B%2B%20Execution%20Model.md)
+[English](Cres%20Execution%20Model.md)
 
-Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 12 des „R++ Spezifikationsgerüsts“. Es regelt, wie Debug- und Releasemodus zusammenhängen, welches Verhalten eines Programms beobachtbar ist, worin sich die Modi unterscheiden dürfen, wie ein Programm startet und endet und was bei erschöpften Ressourcen geschieht.
+Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 12 des „Cres Spezifikationsgerüsts“. Es regelt, wie Debug- und Releasemodus zusammenhängen, welches Verhalten eines Programms beobachtbar ist, worin sich die Modi unterscheiden dürfen, wie ein Programm startet und endet und was bei erschöpften Ressourcen geschieht.
 
-Alle Festlegungen sind entschieden (siehe „R++ Designentscheidungen“, Abschnitte 1 und 25). Jede normative Regel trägt eine Nummer `R-12.n`. Die Konformitätstests liegen in `conformance/ch12_execution/`.
+Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 1 und 25). Jede normative Regel trägt eine Nummer `R-12.n`. Die Konformitätstests liegen in `conformance/ch12_execution/`.
 
 ## 0. Ergänzungen beim Ausformulieren (angenommen am 21.11.2026)
 
@@ -69,7 +69,7 @@ Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vo
 
 **R-12.11 (Freigabe).** Objekte werden deterministisch freigegeben, sobald ihr Besitzer sie aufgibt (Kapitel 5); es gibt keine Garbage Collection. Destruktoren laufen in der festgelegten Reihenfolge (V-7). Objekte in Zyklen aus `shared`-Verweisen werden nie freigegeben.
 
-**R-12.12 (Threads).** Ein Programm beginnt in einem Thread und kann mit `rpp.sync` weitere starten (Kapitel 16). Jedes Objekt gehört zu genau einem Thread; an einen anderen Thread gehen nur Werte übertragbarer Typen (R-16.7), deren Besitzbaum keine `shared`- oder `weak`-Verweise enthält (Kapitel 5, Abschnitt 7). Strings sind davon ausgenommen und brauchen einen atomaren Zähler.
+**R-12.12 (Threads).** Ein Programm beginnt in einem Thread und kann mit `cres.sync` weitere starten (Kapitel 16). Jedes Objekt gehört zu genau einem Thread; an einen anderen Thread gehen nur Werte übertragbarer Typen (R-16.7), deren Besitzbaum keine `shared`- oder `weak`-Verweise enthält (Kapitel 5, Abschnitt 7). Strings sind davon ausgenommen und brauchen einen atomaren Zähler.
 
 ## 5. Konformitätstests
 
@@ -77,8 +77,8 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 
 | Regeln | Laufzeittest |
 |---|---|
-| R-12.5 Überlauf | `l01_overflow.rpp` |
-| R-12.5 cast | `l02_cast.rpp` |
-| R-12.7 Gleitkomma | `l03_floating_point.rpp` |
-| R-12.9 Exit-Codes | `l04_exit_code.rpp`, `l05_exception_from_main.rpp`, `l06_program_error.rpp` |
-| R-12.11 Freigabereihenfolge | `l07_destructors.rpp` |
+| R-12.5 Überlauf | `l01_overflow.cres` |
+| R-12.5 cast | `l02_cast.cres` |
+| R-12.7 Gleitkomma | `l03_floating_point.cres` |
+| R-12.9 Exit-Codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
+| R-12.11 Freigabereihenfolge | `l07_destructors.cres` |

@@ -3,8 +3,8 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (waitWithin ist nodiscard: das Ergebnis sagt, ob der Thread geendet hat).
 package conformance.ch16;
 
-using rpp.sync.Thread;
-using rpp.time.Duration;
+using cres.sync.Thread;
+using cres.time.Duration;
 
 class Use {
 public:

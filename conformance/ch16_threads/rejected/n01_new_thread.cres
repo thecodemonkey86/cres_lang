@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Thread lässt sich nicht mit new erzeugen).
 package conformance.ch16;
 
-using rpp.sync.Thread;
+using cres.sync.Thread;
 
 class Use {
 public:

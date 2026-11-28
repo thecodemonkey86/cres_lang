@@ -1,15 +1,15 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.64, R-13.66, R-13.69, R-16.7
 // Erwartet: Ausgabe "out 8000\nerr 8000\n0"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.process.ProcessReader;
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.io.File;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.text.Text;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessReader;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.io.File;
+using cres.env.Env;
+using cres.env.Os;
+using cres.text.Text;
 
 class Count {
 public:

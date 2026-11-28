@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.35, R-13.36
 // Erwartet: Ausgabe "JSON depth OK"; Exit-Code 0
-using rpp.json.Json;
-using rpp.json.JsonParseException;
-using rpp.text.Text;
+using cres.json.Json;
+using cres.json.JsonParseException;
+using cres.text.Text;
 
 i32 main(string[] args) {
     string nested = Text::repeat("[", 128) + "null" + Text::repeat("]", 128);

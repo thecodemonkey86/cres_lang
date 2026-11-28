@@ -1,4 +1,4 @@
-"""Ausführbares Modell des Ownership-Kernkalküls FR++ (R++ Spezifikation, Kapitel 5)."""
+"""Ausführbares Modell des Ownership-Kernkalküls FCres (Cres Spezifikation, Kapitel 5)."""
 
 from .parser import parse, ParseError
 from .checker import check, Checker, CheckError

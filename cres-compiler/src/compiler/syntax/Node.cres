@@ -1,8 +1,8 @@
 // Knoten des Syntaxbaums. Der Baum ist einheitlich aufgebaut: Art, Text, Position,
-// Kinder. Seine Textform (dump) ist dieselbe wie die von rppc/crates/rpp-syntax/src/dump.rs.
+// Kinder. Seine Textform (dump) ist dieselbe wie die von cresc/crates/cres-syntax/src/dump.rs.
 package compiler.syntax;
 
-using rpp.text.StringBuilder;
+using cres.text.StringBuilder;
 
 export class Node {
     import Iterable<Node, i64>;

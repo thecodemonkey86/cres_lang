@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.23, R-13.24, R-13.25
-using rpp.random.Random;
+using cres.random.Random;
 
 class Box {
 public:

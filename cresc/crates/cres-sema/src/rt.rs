@@ -4,8 +4,8 @@
 
 use crate::defs::{MethodInfo, PInfo};
 use crate::ty::{DefId, Ty};
-use rpp_syntax::ast::Primitive;
-use rpp_syntax::Span;
+use cres_syntax::ast::Primitive;
+use cres_syntax::Span;
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 

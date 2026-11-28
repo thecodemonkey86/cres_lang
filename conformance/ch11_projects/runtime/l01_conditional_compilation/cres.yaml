@@ -5,7 +5,7 @@
 name: bedingt
 version: 0.1.0
 type: executable
-main: src/main.rpp
+main: src/main.cres
 sources:
   - src
 symbols:

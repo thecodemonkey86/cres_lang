@@ -5,8 +5,8 @@
 use crate::project::{ProjectKind, Workspace};
 use crate::ty::*;
 use crate::Diag;
-use rpp_syntax::ast::{self, Access, ClassMember, MethodModifier, TopDecl, TypeArg, TypeSuffix};
-use rpp_syntax::Span;
+use cres_syntax::ast::{self, Access, ClassMember, MethodModifier, TopDecl, TypeArg, TypeSuffix};
+use cres_syntax::Span;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,7 +231,7 @@ impl Program {
         self.by_full.get(full).copied()
     }
 
-    /// Typ aus `rpp.core` (oder einem anderen Paket der Standardbibliothek).
+    /// Typ aus `cres.core` (oder einem anderen Paket der Standardbibliothek).
     pub fn std_def(&self, full: &str) -> Option<DefId> {
         self.def_by_full(full)
     }
@@ -366,7 +366,7 @@ impl Program {
         Err("R-11.12")
     }
 
-    /// Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, rpp.core.
+    /// Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, cres.core.
     fn lookup_simple(&mut self, file: usize, name: &str, span: Span) -> Option<DefId> {
         let project = self.ws.files[file].project;
         let package = self.ws.files[file].package();
@@ -391,7 +391,7 @@ impl Program {
         if let Some(full) = found.first() {
             return self.by_full.get(full).copied();
         }
-        let core = format!("rpp.core.{name}");
+        let core = format!("cres.core.{name}");
         self.by_full.get(&core).copied()
     }
 
@@ -802,22 +802,22 @@ impl Program {
         if t.is_error() {
             return true;
         }
-        if mname == "rpp.sync.Transferable" {
+        if mname == "cres.sync.Transferable" {
             return self.transferable(t);
         }
         match t.unformed() {
             Ty::Prim(p) => {
                 let self_arg = margs.first().is_none_or(|a| a.is_error() || a == &Ty::Prim(*p));
                 match mname.as_str() {
-                    "rpp.core.Equatable" | "rpp.core.Hashable" => self_arg,
-                    "rpp.core.Comparable" => self_arg && *p != rpp_syntax::ast::Primitive::Bool,
+                    "cres.core.Equatable" | "cres.core.Hashable" => self_arg,
+                    "cres.core.Comparable" => self_arg && *p != cres_syntax::ast::Primitive::Bool,
                     _ => false,
                 }
             }
             Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => {
                 let plain = self.defs[*d].variants.iter().all(|v| v.fields.is_empty());
                 let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t.unformed());
-                plain && self_arg && matches!(mname.as_str(), "rpp.core.Equatable" | "rpp.core.Hashable")
+                plain && self_arg && matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable")
             }
             Ty::Param(p) => self.tparams[*p].constraints.iter().any(|c| self.mixin_includes(c, m)),
             Ty::Named(..) => self.upcasts(t, m),
@@ -825,28 +825,28 @@ impl Program {
         }
     }
 
-    /// Die eingebaute Einschränkung `rpp.sync.Transferable` (R-16.8)
+    /// Die eingebaute Einschränkung `cres.sync.Transferable` (R-16.8)
     pub fn is_transferable_mixin(&self, d: DefId) -> bool {
         let def = &self.defs[d];
-        def.kind == DefKind::Mixin && def.name == "Transferable" && def.package == "rpp.sync"
+        def.kind == DefKind::Mixin && def.name == "Transferable" && def.package == "cres.sync"
     }
 
-    /// Klasse aus rpp.sync (R-16.1), Ende eines Prozesses aus rpp.process (R-13.62) oder Socket
-    /// aus rpp.net (R-13.70): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
+    /// Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62) oder Socket
+    /// aus cres.net (R-13.70): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
     pub fn is_sync_class(&self, d: DefId) -> bool {
         let def = &self.defs[d];
         def.kind == DefKind::Class
             && self.ws.projects[def.project].is_std
-            && (def.package == "rpp.sync"
-                || def.package == "rpp.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader")
-                || def.package == "rpp.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket"))
+            && (def.package == "cres.sync"
+                || def.package == "cres.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader")
+                || def.package == "cres.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket"))
     }
 
     /// Regel, die `new`, Ableiten und `copy` für eine Klasse nach `is_sync_class` verbietet
     pub fn sync_class_rule(&self, d: DefId) -> &'static str {
         match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
-            ("rpp.process", _) => "R-13.62",
-            ("rpp.net", _) => "R-13.70",
+            ("cres.process", _) => "R-13.62",
+            ("cres.net", _) => "R-13.70",
             (_, "Select") => "R-16.36",
             _ => "R-16.1",
         }
@@ -871,7 +871,7 @@ impl Program {
                 }
                 seen.push(t.clone());
                 let def = &self.defs[*d];
-                if def.package == "rpp.sync" && self.ws.projects[def.project].is_std {
+                if def.package == "cres.sync" && self.ws.projects[def.project].is_std {
                     return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select");
                 }
                 if def.ext.is_some() {
@@ -994,7 +994,7 @@ impl Program {
             let map = self.subst_map(p.def, &p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
             let def = &self.defs[p.def];
-            if def.package == "rpp.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver") && matches!(p.args.first(), Some(Ty::Nullable(_))) {
+            if def.package == "cres.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver") && matches!(p.args.first(), Some(Ty::Nullable(_))) {
                 let name = def.name.clone();
                 self.error(p.file, p.span, "R-16.14", format!("The element type of {name} cannot be nullable"));
             }
@@ -1097,7 +1097,7 @@ impl Program {
                     self.diags.push(Diag::error(&path, *s, "R-11.14", "An executable must declare exactly one main"));
                 } else if let Some(mf) = &main_file {
                     if !self.ws.projects[pi].single_file && *mf != path {
-                        self.diags.push(Diag::error(&path, *s, "R-11.14", "main is not in the file specified by rpp.yaml"));
+                        self.diags.push(Diag::error(&path, *s, "R-11.14", "main is not in the file specified by cres.yaml"));
                     }
                 }
             }
@@ -1201,7 +1201,7 @@ impl Program {
         // R-15.13
         if !self.ws.projects[d.project].native {
             self.error(file, d.span, "R-15.13", format!(
-                "{} declares C functions, but the project is not native (native: true in rpp.yaml)", d.name));
+                "{} declares C functions, but the project is not native (native: true in cres.yaml)", d.name));
         }
         // R-15.4
         let valid = !ext.lib.is_empty() && ext.lib.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
@@ -1283,7 +1283,7 @@ impl Program {
     /// R-15.6: erlaubte Typen an der Grenze zu C.
     /// Regel und Grund, falls die Signatur nicht nach C passt (R-15.6; byte[] nach R-15.9).
     fn extern_signature_problem(&self, m: &MethodInfo) -> Option<(&'static str, String)> {
-        use rpp_syntax::ast::Primitive as P;
+        use cres_syntax::ast::Primitive as P;
         for p in &m.params {
             let ok = match &p.ty {
                 Ty::Prim(P::Char) => false,
@@ -1325,7 +1325,7 @@ impl Program {
     }
 
     fn is_byte_array(&self, t: &Ty) -> bool {
-        use rpp_syntax::ast::Primitive as P;
+        use cres_syntax::ast::Primitive as P;
         match t {
             Ty::Nullable(x) => self.is_byte_array(x),
             Ty::Vector(el) => matches!(el.as_ref(), Ty::Prim(P::Byte)),
@@ -1378,7 +1378,7 @@ impl Program {
 
         // R-16.10: Eine Exception kann mit join() in einen anderen Thread gelangen.
         if d.kind == DefKind::Class {
-            if let Some(ex) = self.std_def("rpp.core.Exception") {
+            if let Some(ex) = self.std_def("cres.core.Exception") {
                 if self.is_subclass(def, ex) {
                     for f in d.fields.iter().filter(|f| !f.is_static) {
                         if !self.transferable(&f.ty) {

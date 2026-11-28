@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Point ist nicht Hashable).
 package conformance.ch13;
 
-using rpp.collections.Set;
+using cres.collections.Set;
 
 class Point {
     import Equatable<Point>;

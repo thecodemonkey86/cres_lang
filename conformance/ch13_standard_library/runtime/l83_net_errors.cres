@@ -1,14 +1,14 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.71, R-13.72, R-13.73, R-13.78
 // Erwartet: Ausgabe "NetException true\nIOException\nNetException name.invalid\nArgumentException\nArgumentException"; Exit-Code 0
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.net.UdpSocket;
-using rpp.net.Dns;
-using rpp.net.IpAddress;
-using rpp.net.NetException;
-using rpp.core.IOException;
-using rpp.core.ArgumentException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.NetException;
+using cres.core.IOException;
+using cres.core.ArgumentException;
 
 class Try {
 public:

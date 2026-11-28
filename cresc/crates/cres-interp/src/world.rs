@@ -1,8 +1,8 @@
 //! Gemeinsamer Zustand aller Threads eines Programms (Kapitel 16).
 //!
-//! Jeder R++-Thread ist ein Thread des Betriebssystems mit einem eigenen `Interp`. Die Werte
+//! Jeder Cres-Thread ist ein Thread des Betriebssystems mit einem eigenen `Interp`. Die Werte
 //! des Interpreters (`Rc`, `RefCell`) sind nicht threadfest; deshalb führt immer nur der Thread
-//! R++-Code aus, der die Sperre der `World` hält. Abgegeben wird sie beim Warten (`join`,
+//! Cres-Code aus, der die Sperre der `World` hält. Abgegeben wird sie beim Warten (`join`,
 //! `send`, `receive`, Bereichsende, `sleep`, Eingabe) und regelmäßig an den Abbruchstellen
 //! (R-16.6), sodass kein Thread die anderen auf Dauer aufhält (R-16.23). Alles in `State` wird
 //! nur mit gehaltener Sperre gelesen und geschrieben.
@@ -97,7 +97,7 @@ pub(crate) struct State {
     pub external: HashSet<i64>,
     /// der erste Programmfehler (R-16.6)
     pub first_fatal: Option<FirstFatal>,
-    /// rpp.sync wurde benutzt: Die Prüfung der Invarianten (Prüfmodus) gilt nur ohne Threads und Kanäle.
+    /// cres.sync wurde benutzt: Die Prüfung der Invarianten (Prüfmodus) gilt nur ohne Threads und Kanäle.
     pub sync_used: bool,
 }
 

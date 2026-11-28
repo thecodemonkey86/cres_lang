@@ -1,4 +1,4 @@
-extern("rpptest") class Num {
+extern("crestest") class Num {
 public:
     static f64 tl_scale(f64 x, f32 factor);
     static f32 tl_half(f32 x);

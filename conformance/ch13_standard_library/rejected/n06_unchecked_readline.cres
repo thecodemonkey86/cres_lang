@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (readLine liefert string?).
 package conformance.ch13;
 
-using rpp.io.Console;
+using cres.io.Console;
 
 class Use {
 public:

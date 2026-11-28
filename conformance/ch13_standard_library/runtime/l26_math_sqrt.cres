@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.28
 // Erwartet: Ausgabe "0\n1\n2\n3\n4\n1.4142135624\n1.5\nNaN\nInfinity\n3.14159\n2.71828"; Exit-Code 0
-using rpp.math.Math;
-using rpp.fmt.Fmt;
+using cres.math.Math;
+using cres.fmt.Fmt;
 
 i32 main(string[] args) {
     // Quadratzahlen: exakt.

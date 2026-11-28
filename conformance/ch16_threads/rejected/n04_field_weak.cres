@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse mit weak-Feld ist nicht übertragbar).
 package conformance.ch16;
 
-using rpp.sync.Thread;
+using cres.sync.Thread;
 
 class Node {
 public:

@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Select entsteht nur mit Select::open).
 package conformance.ch16;
 
-using rpp.sync.Select;
+using cres.sync.Select;
 
 class Use {
 public:

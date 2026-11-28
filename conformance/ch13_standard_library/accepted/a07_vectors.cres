@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.26, R-13.27, R-13.38, R-13.39
-using rpp.collections.Vectors;
+using cres.collections.Vectors;
 
 class Box {
 public:

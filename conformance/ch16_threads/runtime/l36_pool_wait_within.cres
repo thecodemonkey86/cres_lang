@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.35, R-16.31, R-16.26, V-16.18
 // Erwartet: Ausgabe "false\n1\ntrue\nfalse\ntrue\ncaught pool"; Exit-Code 0
-using rpp.sync.ThreadPool;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
-using rpp.time.Duration;
+using cres.sync.ThreadPool;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.time.Duration;
 
 class Steps {
 public:

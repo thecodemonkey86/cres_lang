@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.18, R-12.4
 // Erwartet: Ausgabe "ping 1\npong 1\nping 2\npong 2\nping 3\npong 3\nend"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 class Ends {
 public:

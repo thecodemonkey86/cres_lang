@@ -2,11 +2,11 @@
 // Regel: R-13.58, R-13.59, R-13.60
 package conformance.ch13;
 
-using rpp.encoding.Base64;
-using rpp.encoding.Hex;
-using rpp.encoding.Utf16;
-using rpp.encoding.EncodingException;
-using rpp.core.FormatException;
+using cres.encoding.Base64;
+using cres.encoding.Hex;
+using cres.encoding.Utf16;
+using cres.encoding.EncodingException;
+using cres.core.FormatException;
 
 class Use {
 public:

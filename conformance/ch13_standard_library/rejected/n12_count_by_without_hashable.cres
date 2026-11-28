@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – abgelehnt.
 // Regel: R-7.26, R-13.9
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
-using rpp.collections.Deque;
+using cres.collections.Deque;
 
 class Key {
     import Equatable<Key>;

@@ -3,8 +3,8 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine shared-Referenz ist nicht übertragbar).
 package conformance.ch16;
 
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
 
 class Counter {
 public:

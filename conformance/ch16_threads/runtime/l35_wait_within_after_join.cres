@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.34, R-9.2
 // Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.time.Duration;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.time.Duration;
 
 i32 main(string[] args) {
     Task<i64> t = Thread::spawn(own () => cast<i64>(1));

@@ -1,5 +1,5 @@
 //! Das Verzeichnis im Dateisystem (Kapitel 11, R-11.26 bis R-11.30): Versionen,
-//! Prüfsummen und die Sperrdatei `rpp.lock`. Die Auflösung selbst steht in `project.rs`.
+//! Prüfsummen und die Sperrdatei `cres.lock`. Die Auflösung selbst steht in `project.rs`.
 
 use crate::yaml::{self, Node, Value};
 use std::fmt;
@@ -29,7 +29,7 @@ impl Version {
         Some(Version(nums[0], nums[1], nums[2]))
     }
 
-    /// Vollständige Version, wie sie `version` in einer `rpp.yaml` verlangt.
+    /// Vollständige Version, wie sie `version` in einer `cres.yaml` verlangt.
     pub fn parse(text: &str) -> Option<Version> {
         Version::parse_parts(text, 3)
     }
@@ -56,7 +56,7 @@ pub fn valid_registry_name(name: &str) -> bool {
             !b.is_empty()
                 && (b[0].is_ascii_alphabetic() || b[0] == b'_')
                 && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
-                && rpp_syntax::lexer::Keyword::lookup(p).is_none()
+                && cres_syntax::lexer::Keyword::lookup(p).is_none()
         })
 }
 
@@ -145,13 +145,13 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
         let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
         if p.is_dir() {
             collect(&p, &r, out);
-        } else if p.extension().is_some_and(|x| x == "rpp") || (rel.is_empty() && name == "rpp.yaml") {
+        } else if p.extension().is_some_and(|x| x == "cres") || (rel.is_empty() && name == "cres.yaml") {
             out.push((r, p));
         }
     }
 }
 
-/// Prüfsumme einer Bibliothek im Ordner `dir` (R-11.29): `rpp.yaml` und alle `.rpp`-Dateien
+/// Prüfsumme einer Bibliothek im Ordner `dir` (R-11.29): `cres.yaml` und alle `.cres`-Dateien
 /// darunter, je mit SHA-256 ihres Inhalts (CRLF als LF), sortiert nach dem relativen Pfad.
 pub fn checksum(dir: &Path) -> std::io::Result<String> {
     let mut files = Vec::new();
@@ -178,7 +178,7 @@ pub fn checksum(dir: &Path) -> std::io::Result<String> {
     Ok(format!("sha256:{}", sha256_hex(summary.as_bytes())))
 }
 
-// ---------------------------------------------------------------- rpp.lock (R-11.30)
+// ---------------------------------------------------------------- cres.lock (R-11.30)
 
 #[derive(Debug, Clone)]
 pub struct LockEntry {
@@ -191,17 +191,17 @@ pub struct LockEntry {
     pub checksum_line: u32,
 }
 
-/// Liest `rpp.lock`. Ein Fehler nennt Zeile und Meldung.
+/// Liest `cres.lock`. Ein Fehler nennt Zeile und Meldung.
 pub fn parse_lock(text: &str) -> Result<Vec<LockEntry>, (u32, String)> {
     let doc = yaml::parse(text).map_err(|e| (e.line, e.message))?;
     let bad = |n: &Node, msg: &str| Err((n.line, msg.to_string()));
     for (key, node) in doc.entries() {
         if key != "libraries" {
-            return bad(node, &format!("Unknown entry '{key}' in rpp.lock"));
+            return bad(node, &format!("Unknown entry '{key}' in cres.lock"));
         }
     }
     let Some(list) = doc.get("libraries") else {
-        return Err((1, "rpp.lock requires the entry libraries".into()));
+        return Err((1, "cres.lock requires the entry libraries".into()));
     };
     if !matches!(list.value, Value::List(_)) {
         return bad(list, "libraries must be a list");
@@ -209,27 +209,27 @@ pub fn parse_lock(text: &str) -> Result<Vec<LockEntry>, (u32, String)> {
     let mut out: Vec<LockEntry> = Vec::new();
     for item in list.as_list() {
         if !matches!(item.value, Value::Map(_)) {
-            return bad(item, "An entry of rpp.lock requires name, version and checksum");
+            return bad(item, "An entry of cres.lock requires name, version and checksum");
         }
         for (key, node) in item.entries() {
             if !["name", "version", "checksum", "native"].contains(&key.as_str()) {
-                return bad(node, &format!("Unknown entry '{key}' in rpp.lock"));
+                return bad(node, &format!("Unknown entry '{key}' in cres.lock"));
             }
         }
         let field = |k: &str| item.get(k).and_then(Node::as_str);
         let (Some(name), Some(version), Some(sum)) = (field("name"), field("version"), field("checksum")) else {
-            return bad(item, "An entry of rpp.lock requires name, version and checksum");
+            return bad(item, "An entry of cres.lock requires name, version and checksum");
         };
         let Some(v) = Version::parse(version) else {
-            return bad(item.get("version").unwrap(), &format!("Invalid version '{version}' in rpp.lock"));
+            return bad(item.get("version").unwrap(), &format!("Invalid version '{version}' in cres.lock"));
         };
         let native = match item.get("native") {
             None => false,
             Some(n) if n.as_str() == Some("true") => true,
-            Some(n) => return bad(n, "native in rpp.lock must be true"),
+            Some(n) => return bad(n, "native in cres.lock must be true"),
         };
         if out.iter().any(|e| e.name == name) {
-            return bad(item, &format!("rpp.lock lists '{name}' twice"));
+            return bad(item, &format!("cres.lock lists '{name}' twice"));
         }
         out.push(LockEntry {
             name: name.to_string(),
@@ -246,7 +246,7 @@ pub fn parse_lock(text: &str) -> Result<Vec<LockEntry>, (u32, String)> {
 /// Text der Sperrdatei; `libs` ist nach Namen sortiert.
 pub fn format_lock(libs: &[(String, Version, String, bool)]) -> String {
     let mut out = String::from(
-        "# rpp.lock: exact versions and checksums of the libraries from the registry (R-11.20).\n\
+        "# cres.lock: exact versions and checksums of the libraries from the registry (R-11.20).\n\
          # Written by the lock command; do not edit.\n",
     );
     if libs.is_empty() {

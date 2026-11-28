@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.25, R-13.24
 // Erwartet: Ausgabe "7\n8\n5\n3\n2\n1\n4\n6\n30\n10\n40\n20\ngamma\nalpha\ndelta\nbeta\n0"; Exit-Code 0
-using rpp.random.Random;
+using cres.random.Random;
 
 class Item {
 public:

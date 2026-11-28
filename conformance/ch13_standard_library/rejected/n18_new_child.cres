@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Child entsteht nur mit Process::start).
 package conformance.ch13;
 
-using rpp.process.Child;
+using cres.process.Child;
 
 class Use {
 public:

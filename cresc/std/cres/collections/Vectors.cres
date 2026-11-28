@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.collections, Vektor-Algorithmen (Kapitel 13, R-13.26, R-13.27)
-// Reiner R++-Quelltext (V-13.9, V-13.10): statische generische Methoden statt
+// Standardbibliothek: cres.collections, Vektor-Algorithmen (Kapitel 13, R-13.26, R-13.27)
+// Reiner Cres-Quelltext (V-13.9, V-13.10): statische generische Methoden statt
 // eingebauter Methoden auf T[], damit beide Compiler sie gleich behandeln.
-package rpp.collections;
+package cres.collections;
 
 export class Vectors {
 public:

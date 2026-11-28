@@ -1,4 +1,4 @@
-extern("rpptest") class Text {
+extern("crestest") class Text {
 public:
     static string tl_greet(string name);
     static i64 tl_byte_length(string s);

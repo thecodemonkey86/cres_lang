@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.20
-// Erwartet: Ausgabe "lib/F.rpp\n.\n-\n-\n-\napp/src/lib/F.rpp\napp/src\nF.rpp\n-\n-\nplatform-ok"; Exit-Code 0
-using rpp.io.Path;
+// Erwartet: Ausgabe "lib/F.cres\n.\n-\n-\n-\napp/src/lib/F.cres\napp/src\nF.cres\n-\n-\nplatform-ok"; Exit-Code 0
+using cres.io.Path;
 
 class Paths {
 public:
@@ -13,18 +13,18 @@ public:
 }
 
 i32 main(string[] args) {
-    Path file = new Path("app/src/./tmp/../lib\\F.rpp");
+    Path file = new Path("app/src/./tmp/../lib\\F.cres");
     Path baseDir = new Path("app//src/");
     print(Paths::relative(file, baseDir));
     print(Paths::relative(baseDir, baseDir));
-    print(Paths::relative(new Path("app/src2/F.rpp"), baseDir));
-    print(Paths::relative(new Path("app/src/../F.rpp"), baseDir));
-    print(Paths::relative(new Path("../F.rpp"), new Path(".")));
+    print(Paths::relative(new Path("app/src2/F.cres"), baseDir));
+    print(Paths::relative(new Path("app/src/../F.cres"), baseDir));
+    print(Paths::relative(new Path("../F.cres"), new Path(".")));
     print(file.toString());
     print(baseDir.toString());
-    print(Paths::relative(new Path("F.rpp"), new Path()));
-    print(Paths::relative(new Path("/F.rpp"), new Path(".")));
-    print(Paths::relative(new Path("F.rpp"), new Path("/")));
+    print(Paths::relative(new Path("F.cres"), new Path()));
+    print(Paths::relative(new Path("/F.cres"), new Path(".")));
+    print(Paths::relative(new Path("F.cres"), new Path("/")));
 #if windows
     if (Paths::relative(new Path("C:/src/a"), new Path("C:/")) != "src/a") { fail("Laufwerkswurzel"); }
     if (Paths::relative(new Path("D:/src"), new Path("C:/")) != "-") { fail("Laufwerkswechsel"); }

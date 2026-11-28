@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.18
 // Erwartet: Ausgabe "c\na\nb\n3"; Exit-Code 0
-using rpp.collections.Set;
+using cres.collections.Set;
 
 i32 main(string[] args) {
     Set<string> s = new Set<string>();

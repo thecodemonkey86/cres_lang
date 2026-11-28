@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.30
 // Erwartet: Ausgabe "2\n[a][b,c,d]\n[a][b][c,d]\n4\n[a,b,c,d]\n[a][,b]\n1\n[abc]\n[a][b::c]"; Exit-Code 0
-using rpp.text.Text;
+using cres.text.Text;
 
 i32 main(string[] args) {
     // Der letzte Teil enthält den ungeteilten Rest.

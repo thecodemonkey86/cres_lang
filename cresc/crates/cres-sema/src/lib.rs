@@ -1,4 +1,4 @@
-//! Semantische Prüfung von R++ (Meilensteine M2 und M3): Projekte und Pakete (Kapitel 11),
+//! Semantische Prüfung von Cres (Meilensteine M2 und M3): Projekte und Pakete (Kapitel 11),
 //! Namensauflösung, Typen (Kapitel 4), Besitz und Borrows (Kapitel 5), Null-Sicherheit
 //! (Kapitel 6), Klassen und Generics (Kapitel 7), Anweisungen (Kapitel 8), Exceptions
 //! (Kapitel 9), Lambdas (Kapitel 10) und die Signaturen der Standardbibliothek (Kapitel 13).
@@ -14,8 +14,8 @@ pub mod rt;
 pub mod ty;
 pub mod yaml;
 
-use rpp_syntax::ast::{ClassMember, TopDecl};
-use rpp_syntax::Span;
+use cres_syntax::ast::{ClassMember, TopDecl};
+use cres_syntax::Span;
 use std::path::{Path, PathBuf};
 
 /// Eine Meldung der Implementierung: Fehler oder Warnung mit Regelnummer.
@@ -55,7 +55,7 @@ impl std::fmt::Display for Diag {
 }
 
 /// Prüft eine Datei oder ein Projektverzeichnis. `std_dir` enthält die Quellen der
-/// Standardbibliothek (`rpp/core/…`). Liefert alle Meldungen, nach Position sortiert.
+/// Standardbibliothek (`cres/core/…`). Liefert alle Meldungen, nach Position sortiert.
 pub fn check(input: &Path, std_dir: &Path) -> Vec<Diag> {
     analyze(input, std_dir, false).diags
 }

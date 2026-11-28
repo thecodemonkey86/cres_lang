@@ -1,12 +1,12 @@
-# R++ Ownership-Kernkalkül (Kapitel 5)
+# Cres Ownership-Kernkalkül (Kapitel 5)
 
-[English](R%2B%2B%20Ownership%20Core%20Calculus.md)
+[English](Cres%20Ownership%20Core%20Calculus.md)
 
-Stand: 22.11.2026, Entwurf 0.9. Dieses Dokument füllt Kapitel 5 des „R++ Spezifikationsgerüsts“. Es beschreibt Ownership und Borrowing als kleine Kernsprache **FR++** mit Typregeln, Auswertungsregeln und einem Sicherheitssatz, nach dem Vorbild von Featherweight Java.
+Stand: 22.11.2026, Entwurf 0.9. Dieses Dokument füllt Kapitel 5 des „Cres Spezifikationsgerüsts“. Es beschreibt Ownership und Borrowing als kleine Kernsprache **FCres** mit Typregeln, Auswertungsregeln und einem Sicherheitssatz, nach dem Vorbild von Featherweight Java.
 
-Die Oberflächensprache wird in Abschnitt 7 auf FR++ abgebildet. Die Regeln dort sind normativ für den Compiler; FR++ selbst ist ein Hilfsmittel für Spezifikation und Beweis, keine Sprache, die jemand schreibt.
+Die Oberflächensprache wird in Abschnitt 7 auf FCres abgebildet. Die Regeln dort sind normativ für den Compiler; FCres selbst ist ein Hilfsmittel für Spezifikation und Beweis, keine Sprache, die jemand schreibt.
 
-Abschnitt 2 enthält Festlegungen, die beim Ausarbeiten über die bisherigen Designentscheidungen hinaus nötig wurden. Sie sind am 18.11.2026 entschieden worden (siehe „R++ Designentscheidungen“, Abschnitt 17).
+Abschnitt 2 enthält Festlegungen, die beim Ausarbeiten über die bisherigen Designentscheidungen hinaus nötig wurden. Sie sind am 18.11.2026 entschieden worden (siehe „Cres Designentscheidungen“, Abschnitt 17).
 
 ## 1. Idee in drei Sätzen
 
@@ -31,12 +31,12 @@ V-1 bis V-11 sind entschieden; V-3 ist gegenüber dem ersten Vorschlag um `take`
 | V-9 | Werte vom Typ `shared T` werden bei Zuweisung und Übergabe implizit kopiert (Zähler + 1). Aus `own` wird `shared` nur, wenn das Ziel ausdrücklich den Typ `shared` hat (Variable, Feld oder Parameter): `shared Foo s = f;` verschiebt `f`. Umgekehrt wird aus `shared` nie `own`; dafür gibt es `copy(s)`. | Präzisiert „shared wird nie implizit abgeleitet“. |
 | V-10 | Im Konstruktor müssen alle Felder ohne Standardwert gesetzt sein, bevor `this` anders als zum Setzen von Feldern verwendet wird. | Sonst gäbe es halb initialisierte Objekte. |
 | V-11 | Eine Exception, die einen Destruktor verlässt, beendet das Programm. | Wie C++; vermeidet doppelte Ausnahmen beim Unwinding. |
-| V-12 | (angenommen am 21.11.2026) Klarstellung zu R-5.15 und R-5.16 für die Oberfläche: Ein Zweig, der nicht normal endet (Kapitel 6, Abschnitt 3.3: `return`, `throw`, `break`, `continue`, `fail`), trägt zum Zustand nach dem `if` nichts bei; ebenso bei `switch`, Schleifen und `try`. Nach `if (fehler) { verbrauche(a); return; } a.run();` ist `a` verfügbar. Ein `break` bringt seinen Zustand an das Ende der Schleife, ein `continue` an den Schleifenkopf. | FR++ hat kein `return` und kein `throw`, deshalb sagt R-5.15 dazu nichts. Die Regel ist dieselbe wie für die Verengung (R-6.8) und wie in Rust; zur Laufzeit gibt es auf dem fortgesetzten Weg keinen Move, also auch kein Drop-Flag-Problem. Ohne sie wäre jeder Move vor einem frühen Ausstieg ein Fehler. |
-| V-13 | (angenommen am 21.11.2026) Ein `own`-Wert an einem `weak`-Ziel (Variable, Feld, Parameter), etwa `weak Foo w = new Foo();` oder `n.w = a;`, ist ein Fehler (R-4.41): `weak` entsteht nur aus `shared` oder `weak` (V-6). Man schreibt `shared Foo s = a; weak Foo w = s;`. FR++ `demote share e` entspricht an der Oberfläche diesem Umweg über eine `shared`-Variable. | Das Objekt wäre sonst sofort freigegeben und der `weak`-Verweis tot; so etwas ist fast immer ein Versehen. Beim Vergleich mit dem FR++-Modell aufgefallen. |
-| V-14 | (angenommen am 22.11.2026) Klarstellung zu V-7 bei Vererbung: Zuerst laufen alle Destruktoren, von der Klasse des Objekts bis zur obersten Basisklasse; danach werden alle Felder in umgekehrter Deklarationsreihenfolge freigegeben, die Felder der Unterklasse zuerst, die der Basisklasse zuletzt. Wirft ein Konstruktor (R-9.13), laufen die Destruktoren des fertigen Basisanteils, danach werden alle schon gesetzten Felder ebenso freigegeben. Während der Destruktoren ist das Objekt vollständig; virtuelle Aufrufe gehen an die Klasse des Objekts. | So verlangen es die Laufzeittests `l02_destructors.rpp` (Kapitel 7) und `l03_constructor_throws.rpp` (Kapitel 9); die andere Lesart (Destruktor und Felder je Klasse abwechselnd) widerspricht dem zweiten. |
-| V-15 | (angenommen am 22.11.2026) Ein `own`-Objekt einer Klasse ohne Destruktor lässt sich in seine Felder zerlegen: `(K k, V v) = e;` (R-5.25). Das Objekt wird dabei verschoben und ohne Destruktor freigegeben; seine Felder gehen an die neuen Variablen über. V-3 bleibt: Aus einem Feld wird weiter nie einzeln verschoben. Damit lässt sich etwa `V? Map.remove(K key)` in R++ schreiben. | Moves aus einzelnen Feldern (wie Rust) hätten halb verschobene Objekte, Drop-Flags je Feld und erweiterte Invarianten verlangt; das Zerlegen braucht nur eine neue Anweisung, `Γ` und die Invarianten bleiben unverändert. Ein Destruktor sähe ein Objekt ohne Felder, deshalb gilt die Regel nur für Klassen ohne Destruktor. |
+| V-12 | (angenommen am 21.11.2026) Klarstellung zu R-5.15 und R-5.16 für die Oberfläche: Ein Zweig, der nicht normal endet (Kapitel 6, Abschnitt 3.3: `return`, `throw`, `break`, `continue`, `fail`), trägt zum Zustand nach dem `if` nichts bei; ebenso bei `switch`, Schleifen und `try`. Nach `if (fehler) { verbrauche(a); return; } a.run();` ist `a` verfügbar. Ein `break` bringt seinen Zustand an das Ende der Schleife, ein `continue` an den Schleifenkopf. | FCres hat kein `return` und kein `throw`, deshalb sagt R-5.15 dazu nichts. Die Regel ist dieselbe wie für die Verengung (R-6.8) und wie in Rust; zur Laufzeit gibt es auf dem fortgesetzten Weg keinen Move, also auch kein Drop-Flag-Problem. Ohne sie wäre jeder Move vor einem frühen Ausstieg ein Fehler. |
+| V-13 | (angenommen am 21.11.2026) Ein `own`-Wert an einem `weak`-Ziel (Variable, Feld, Parameter), etwa `weak Foo w = new Foo();` oder `n.w = a;`, ist ein Fehler (R-4.41): `weak` entsteht nur aus `shared` oder `weak` (V-6). Man schreibt `shared Foo s = a; weak Foo w = s;`. FCres `demote share e` entspricht an der Oberfläche diesem Umweg über eine `shared`-Variable. | Das Objekt wäre sonst sofort freigegeben und der `weak`-Verweis tot; so etwas ist fast immer ein Versehen. Beim Vergleich mit dem FCres-Modell aufgefallen. |
+| V-14 | (angenommen am 22.11.2026) Klarstellung zu V-7 bei Vererbung: Zuerst laufen alle Destruktoren, von der Klasse des Objekts bis zur obersten Basisklasse; danach werden alle Felder in umgekehrter Deklarationsreihenfolge freigegeben, die Felder der Unterklasse zuerst, die der Basisklasse zuletzt. Wirft ein Konstruktor (R-9.13), laufen die Destruktoren des fertigen Basisanteils, danach werden alle schon gesetzten Felder ebenso freigegeben. Während der Destruktoren ist das Objekt vollständig; virtuelle Aufrufe gehen an die Klasse des Objekts. | So verlangen es die Laufzeittests `l02_destructors.cres` (Kapitel 7) und `l03_constructor_throws.cres` (Kapitel 9); die andere Lesart (Destruktor und Felder je Klasse abwechselnd) widerspricht dem zweiten. |
+| V-15 | (angenommen am 22.11.2026) Ein `own`-Objekt einer Klasse ohne Destruktor lässt sich in seine Felder zerlegen: `(K k, V v) = e;` (R-5.25). Das Objekt wird dabei verschoben und ohne Destruktor freigegeben; seine Felder gehen an die neuen Variablen über. V-3 bleibt: Aus einem Feld wird weiter nie einzeln verschoben. Damit lässt sich etwa `V? Map.remove(K key)` in Cres schreiben. | Moves aus einzelnen Feldern (wie Rust) hätten halb verschobene Objekte, Drop-Flags je Feld und erweiterte Invarianten verlangt; das Zerlegen braucht nur eine neue Anweisung, `Γ` und die Invarianten bleiben unverändert. Ein Destruktor sähe ein Objekt ohne Felder, deshalb gilt die Regel nur für Klassen ohne Destruktor. |
 
-## 3. Die Kernsprache FR++
+## 3. Die Kernsprache FCres
 
 ### 3.1 Syntax
 
@@ -311,7 +311,7 @@ Rahmen     E : Variable ↦ Wert
 
 Ein **Fehlerzustand** ist erreicht, wenn eine Auswertung auf eine Adresse `ℓ` mit `H(ℓ) = †` zugreift, eine solche Adresse freigibt oder einen Ort mit Wert `⊥` liest. Das Kalkül hat dafür keine Regel; die Auswertung bleibt stecken.
 
-`⚡` ist das Ergebnis eines Sperrkonflikts (Exception `BorrowError`). In FR++ gibt es kein `catch`; `⚡` bricht die Auswertung ab und ist ein sicheres Ergebnis.
+`⚡` ist das Ergebnis eines Sperrkonflikts (Exception `BorrowError`). In FCres gibt es kein `catch`; `⚡` bricht die Auswertung ab und ist ein sicheres Ergebnis.
 
 ### 5.2 Orte
 
@@ -369,7 +369,7 @@ Bei Zuweisungen wird erst der neue Wert eingesetzt und dann der alte freigegeben
 
 ### 6.1 Sätze
 
-**Satz 5.1 (Speichersicherheit).** Ist ein FR++-Programm wohlgetypt, dann erreicht seine Auswertung keinen Fehlerzustand. Sie liefert ein Ergebnis, endet mit `⚡` oder läuft unendlich.
+**Satz 5.1 (Speichersicherheit).** Ist ein FCres-Programm wohlgetypt, dann erreicht seine Auswertung keinen Fehlerzustand. Sie liefert ein Ergebnis, endet mit `⚡` oder läuft unendlich.
 
 Folgerungen: Kein Objekt wird nach der Freigabe benutzt (kein Use-after-free), keines wird doppelt freigegeben (kein Double-free), und der Destruktor jedes Objekts läuft höchstens einmal.
 
@@ -409,7 +409,7 @@ Aus Lemma 5.4, I-2 und I-4 folgt, dass `ziel(p)` für jeden geprüften Ort defin
 
 ## 7. Abbildung der Oberflächensprache
 
-| Oberfläche | FR++ | Regeln |
+| Oberfläche | FCres | Regeln |
 |---|---|---|
 | Lokale Variable `Foo x = e;` | `own C x = e;` | R-5.11 |
 | Verwendung von `x` (Typ `own`) als Wert, Feldwert oder `own`-Argument | `move x` | R-5.3 |
@@ -460,27 +460,27 @@ Aus Lemma 5.4, I-2 und I-4 folgt, dass `ziel(p)` für jeden geprüften Ort defin
 
 ## 9. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden. Geprüft werden sie mit `rppc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden. Geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
 
 | Regel | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-5.3 Move | `a01_moves.rpp` | `n01_use_after_move.rpp`, `n10_borrow_in_field.rpp` |
-| R-5.7 / R-5.13 Feld setzen, `replace`, `take` | `a02_fields.rpp` | `n08_move_out_of_field.rpp`, `n09_return_field.rpp`, `n16_take_non_nullable_field.rpp` |
-| R-5.9 / R-5.10 Argumente | `a03_borrows.rpp` | `n05_duplicate_mut_borrow.rpp`, `n06_move_and_borrow_in_call.rpp`, `n07_overlapping_receiver.rpp` |
-| R-5.15 If | `a01_moves.rpp` | `n02_conditional_move.rpp` |
-| R-5.16 While | `a01_moves.rpp` | `n03_move_in_loop.rpp` |
-| R-5.17 Borrow-Block (for, Slice) | `a03_borrows.rpp` | `n04_vector_grows_in_loop.rpp`, `n11_vector_grows_with_slice.rpp` |
-| Schreibrecht | `a03_borrows.rpp` | `n12_write_through_read_only_borrow.rpp` |
-| Überlappung bei shared-Wurzeln | `a04_shared_weak.rpp` | `n13_duplicate_shared_root.rpp` |
-| R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.rpp` | `n14_shared_as_own.rpp` |
-| Lambdas | `a05_lambdas.rpp` | `n15_move_out_of_non_own_lambda.rpp` |
-| V-13 `own` an `weak` | `a04_shared_weak.rpp` | `n21_own_to_weak.rpp` |
-| R-5.25 Zerlegen | `a07_destructure.rpp`, Laufzeit `l01_destructure.rpp` | `n22_destructure_with_destructor.rpp`, `n23_destructure_wrong_field_count.rpp`, `n24_destructure_borrowed_value.rpp`, `n25_destructure_private_fields.rpp`, `n26_used_after_destructuring.rpp` |
-| `ref`-Deklaration (R-5.17) | `a06_ref.rpp` | `n17_ref_lives_to_end_of_block.rpp`, `n18_ref_to_temporary.rpp`, `n19_mutate_read_only_ref.rpp`, `n20_ref_mut_and_direct_access.rpp` |
+| R-5.3 Move | `a01_moves.cres` | `n01_use_after_move.cres`, `n10_borrow_in_field.cres` |
+| R-5.7 / R-5.13 Feld setzen, `replace`, `take` | `a02_fields.cres` | `n08_move_out_of_field.cres`, `n09_return_field.cres`, `n16_take_non_nullable_field.cres` |
+| R-5.9 / R-5.10 Argumente | `a03_borrows.cres` | `n05_duplicate_mut_borrow.cres`, `n06_move_and_borrow_in_call.cres`, `n07_overlapping_receiver.cres` |
+| R-5.15 If | `a01_moves.cres` | `n02_conditional_move.cres` |
+| R-5.16 While | `a01_moves.cres` | `n03_move_in_loop.cres` |
+| R-5.17 Borrow-Block (for, Slice) | `a03_borrows.cres` | `n04_vector_grows_in_loop.cres`, `n11_vector_grows_with_slice.cres` |
+| Schreibrecht | `a03_borrows.cres` | `n12_write_through_read_only_borrow.cres` |
+| Überlappung bei shared-Wurzeln | `a04_shared_weak.cres` | `n13_duplicate_shared_root.cres` |
+| R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.cres` | `n14_shared_as_own.cres` |
+| Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
+| V-13 `own` an `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
+| R-5.25 Zerlegen | `a07_destructure.cres`, Laufzeit `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
+| `ref`-Deklaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 
 ## 10. Ausführbares Modell
 
-Im Verzeichnis `fr-model/` liegt ein Typprüfer und Interpreter für FR++ (Python, ohne weitere Pakete). Er setzt die Regeln aus Abschnitt 3 bis 5 möglichst wörtlich um; die Fehlermeldungen nennen die Regelnummer. Für Testprogramme kommen `print(e);` und die int-Operatoren `+`, `-`, `<` hinzu. Bedienung und Grenzen beschreibt `fr-model/README.md`, den letzten Lauf `fr-model/test-report.txt`.
+Im Verzeichnis `fr-model/` liegt ein Typprüfer und Interpreter für FCres (Python, ohne weitere Pakete). Er setzt die Regeln aus Abschnitt 3 bis 5 möglichst wörtlich um; die Fehlermeldungen nennen die Regelnummer. Für Testprogramme kommen `print(e);` und die int-Operatoren `+`, `-`, `<` hinzu. Bedienung und Grenzen beschreibt `fr-model/README.md`, den letzten Lauf `fr-model/test-report.txt`.
 
 ### 10.1 Handgeschriebene Programme
 
@@ -526,15 +526,15 @@ Dass Borrows nur von `this` ausgehen dürfen (R-5.23), lässt sich mit dem Zufal
 - Am Kalkül war nichts zu korrigieren. Typprüfer und Interpreter ließen sich aus den Regeln ohne zusätzliche Festlegungen bauen; das gilt auch für die Erweiterung um Borrow-Rückgaben.
 - Die Annahme aus 4.3, dass die statische Überlappung ganzer `shared`-Wurzeln nur Laufzeitkonflikte vorwegnimmt und die Sicherheit nicht trägt, ist bestätigt.
 - Lücke der Tests: Für Vereinigung und Schleifenregel hängt der Beleg an je einem handgeschriebenen Programm; der Zufallsgenerator erzeugt die nötigen Muster zu selten.
-- Die Oberflächenregel V-13.6 (Borrow-Rückgabe über `ref`-Variablen und Schleifenelemente, die von `this` ausgehen) ist im Modell nicht abgebildet, weil FR++ `return` nur am Ende eines Methodenrumpfs kennt.
+- Die Oberflächenregel V-13.6 (Borrow-Rückgabe über `ref`-Variablen und Schleifenelemente, die von `this` ausgehen) ist im Modell nicht abgebildet, weil FCres `return` nur am Ende eines Methodenrumpfs kennt.
 - Zufallstests finden Fehler, beweisen aber keine Korrektheit. Der Beweis von Satz 5.1 bleibt offen.
 
 ### 10.5 Vergleich mit der ersten Implementierung
 
-`fr-model/compare.py` übersetzt FR++-Programme nach der Tabelle in Abschnitt 7 rückwärts in R++ (`frpp/to_rpp.py`) und prüft, ob `rppc` sie genauso annimmt oder ablehnt wie das Modell. `move x` für eine int-, weak- oder shared-Variable ist an der Oberfläche eine Kopie (V-9); verglichen wird dann die Normalform mit `copy x`. Ohne Entsprechung an der Oberfläche bleiben Pfade durch `shared`-Felder (V-2, dort erlaubt), Zuweisungen an Parameter ohne `own` (R-8.19) und ungebundene Borrow-Rückgaben als Anweisung; diese Programme zählen gesondert.
+`fr-model/compare.py` übersetzt FCres-Programme nach der Tabelle in Abschnitt 7 rückwärts in Cres (`fcres/to_cres.py`) und prüft, ob `cresc` sie genauso annimmt oder ablehnt wie das Modell. `move x` für eine int-, weak- oder shared-Variable ist an der Oberfläche eine Kopie (V-9); verglichen wird dann die Normalform mit `copy x`. Ohne Entsprechung an der Oberfläche bleiben Pfade durch `shared`-Felder (V-2, dort erlaubt), Zuweisungen an Parameter ohne `own` (R-8.19) und ungebundene Borrow-Rückgaben als Anweisung; diese Programme zählen gesondert.
 
 Stand 21.11.2026 (`fr-model/comparison-report.txt`): Alle 32 übersetzbaren handgeschriebenen Programme und 4466 von 5000 Zufallsprogrammen (1564 angenommen, 2902 abgelehnt) werden gleich beurteilt; es gibt keine Abweichung. Zur Gegenprobe wird je eine Regel im Modell abgeschaltet (wie in 10.3); für jede der sieben Abschwächungen findet der Vergleich Abweichungen.
 
-Der Vergleich hat in `rppc` sechs Lücken gefunden, die behoben sind: das fehlende `&` am Argument für `Foo&` (R-5.9), das Ersetzen des Objekts hinter einem `Foo&`-Parameter (R-8.19, Abschnitt 4.4), der fehlende Move eines `own`-Werts an einen `shared`- oder `weak`-Parameter (V-9), die Borrow-Rückgabe auf ein `shared`-Feld (R-5.23, V-2), der Move einer Borrow-Rückgabe (R-5.24) und die Reihenfolge in `x.f = g(x)` (R-5.7). Nach V-13 übersetzt der Vergleich `demote share e` über eine Hilfsmethode, die den Wert erst in eine `shared`-Variable legt.
+Der Vergleich hat in `cresc` sechs Lücken gefunden, die behoben sind: das fehlende `&` am Argument für `Foo&` (R-5.9), das Ersetzen des Objekts hinter einem `Foo&`-Parameter (R-8.19, Abschnitt 4.4), der fehlende Move eines `own`-Werts an einen `shared`- oder `weak`-Parameter (V-9), die Borrow-Rückgabe auf ein `shared`-Feld (R-5.23, V-2), der Move einer Borrow-Rückgabe (R-5.24) und die Reihenfolge in `x.f = g(x)` (R-5.7). Nach V-13 übersetzt der Vergleich `demote share e` über eine Hilfsmethode, die den Wert erst in eine `shared`-Variable legt.
 
-Mit `--run` laufen Programme, die beide annehmen, auch im Modell und im Interpreter von `rppc` (Meilenstein M4, mit Prüfmodus für I-1, I-2, I-4 und I-5). Stand 22.11.2026: alle 10 handgeschriebenen und 466 von 467 ausgeführten Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es.
+Mit `--run` laufen Programme, die beide annehmen, auch im Modell und im Interpreter von `cresc` (Meilenstein M4, mit Prüfmodus für I-1, I-2, I-4 und I-5). Stand 22.11.2026: alle 10 handgeschriebenen und 466 von 467 ausgeführten Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es.

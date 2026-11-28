@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (von einem TcpListener lässt sich nicht ableiten).
 package conformance.ch13;
 
-using rpp.net.TcpListener;
+using cres.net.TcpListener;
 
 class Logged : TcpListener { // FEHLER
 }

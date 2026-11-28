@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.sync (Kapitel 16, R-16.1; Zeitgrenzen und Select R-16.31 bis R-16.37)
-package rpp.sync;
+// Standardbibliothek: cres.sync (Kapitel 16, R-16.1; Zeitgrenzen und Select R-16.31 bis R-16.37)
+package cres.sync;
 
-using rpp.time.Duration;
+using cres.time.Duration;
 
 // Eingebaute Einschränkung (R-16.8): Jeder übertragbare Typ (R-16.7) erfüllt sie von selbst;
 // importieren lässt sie sich nicht.

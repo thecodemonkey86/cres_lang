@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.25, R-9.2
 // Erwartet: Ausgabe "open"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
-using rpp.sync.ThreadPool;
+using cres.sync.ThreadPool;
 
 i32 main(string[] args) {
     print("open");

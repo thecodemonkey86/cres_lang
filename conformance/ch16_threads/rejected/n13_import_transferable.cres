@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Transferable lässt sich nicht importieren).
 package conformance.ch16;
 
-using rpp.sync.Transferable;
+using cres.sync.Transferable;
 
 class Item {
     import Transferable;   // FEHLER

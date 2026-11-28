@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.58
 // Erwartet: Ausgabe "[] []\n[Zg==] [Zg]\n[Zm8=] [Zm8]\n[Zm9v] [Zm9v]\n[Zm9vYg==] [Zm9vYg]\n[Zm9vYmE=] [Zm9vYmE]\n[Zm9vYmFy] [Zm9vYmFy]\n+/+/ -_-_\ntrue\n[Zm9vYmFy] foobar\n[Zm9vYg==] foob\n[Zm9vYmE=] fooba\n[Zm9vYg] foob\n[Zm9vYg==] foob\n[Zm9vYg] EncodingException 6\n[Zm9vYh==] EncodingException 5\n[Zm9vYmF=] EncodingException 6\n[Zm9v Yg==] EncodingException 4\n[Zm9v\nYg==] EncodingException 4\n[Zm9vY===] EncodingException 5\n[Zm9vYg=a] EncodingException 7\n[Zm9vYg=] EncodingException 7\n[Zm9vYg=] EncodingException 7\n[Z] EncodingException 1\n[-_8] EncodingException 0\n[+/8] EncodingException 0\n[=] EncodingException 0\nFormatException"; Exit-Code 0
-using rpp.encoding.Base64;
-using rpp.encoding.EncodingException;
-using rpp.core.FormatException;
+using cres.encoding.Base64;
+using cres.encoding.EncodingException;
+using cres.core.FormatException;
 
 class Probe {
 public:

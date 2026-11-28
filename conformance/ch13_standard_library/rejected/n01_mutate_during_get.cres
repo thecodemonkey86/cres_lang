@@ -2,8 +2,8 @@
 // Regel: R-5.24, R-13.17
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (table ist durch den Borrow s lesend geliehen).
 package conformance.ch13;
-using rpp.collections.Map;
-using rpp.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Entry;
 
 class Symbol {
 public:

@@ -1,10 +1,10 @@
-# R++ Exceptions (Chapter 9)
+# Cres Exceptions (Chapter 9)
 
-[Deutsch](R%2B%2B%20Exceptions.de.md)
+[Deutsch](Cres%20Exceptions.de.md)
 
-Status: 11/21/2026, Draft 0.2. This document fills Chapter 9 of the R++ Specification Outline, which regulates what can be thrown and caught, how `try`, `catch` and `finally` run, what happens during unwinding, and how program errors terminate the program. For ownership and release, Chapter 5 applies, for narrowing, Chapter 6 (R-6.12), for accessibility, Chapter 8.
+Status: 11/21/2026, Draft 0.2. This document fills Chapter 9 of the Cres Specification Outline, which regulates what can be thrown and caught, how `try`, `catch` and `finally` run, what happens during unwinding, and how program errors terminate the program. For ownership and release, Chapter 5 applies, for narrowing, Chapter 6 (R-6.12), for accessibility, Chapter 8.
 
-All determinations have been decided (see “R++ Design Decisions”, Sections 11 and 22). `R-9.n` Conformance tests shall be carried out in: `conformance/ch09_exceptions/`.
+All determinations have been decided (see “Cres Design Decisions”, Sections 11 and 22). `R-9.n` Conformance tests shall be carried out in: `conformance/ch09_exceptions/`.
 
 ## 0. Supplement when writing the runtime tests (adopted on 21.11.2026)
 
@@ -41,7 +41,7 @@ Because a program error cannot be caught, debug and release modes never branch o
 
 ## 2. The class Exception
 
-**R-9.4 (Exception).** The standard library provides the class `rpp.core.Exception`:
+**R-9.4 (Exception).** The standard library provides the class `cres.core.Exception`:
 
 ```
 export class Exception {
@@ -133,13 +133,13 @@ public:
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch09_exceptions/`; they are tested with `rppc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch09_exceptions/`; they are tested with `cresc test` (first implementation, milestone M3).
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-9.4 R-9.5 Exception, throw | `a01_throw_and_catch.rpp` | `n01_non_exception_type.rpp`, `n02_throw_shared.rpp` |
-| R-9.6 – R-9.8 catch | `a01_throw_and_catch.rpp`, `a02_rethrow.rpp` | `n03_catch_non_exception_type.rpp`, `n04_used_after_rethrow.rpp` |
-| R-9.7 Unreachable catch | `a04_warning.rpp` | – |
-| R-9.9, R-9.10 finally | `a01_throw_and_catch.rpp` | `n05_return_in_finally.rpp`, `n06_throw_in_finally.rpp`, `n07_break_from_finally.rpp` |
-| R-9.17 Moves in try | `a02_rethrow.rpp` | `n08_move_in_try.rpp` |
-| R-9.19 Fail, assert | `a03_fail.rpp` | `n09_assert_does_not_exit.rpp` |
+| R-9.4 R-9.5 Exception, throw | `a01_throw_and_catch.cres` | `n01_non_exception_type.cres`, `n02_throw_shared.cres` |
+| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
+| R-9.7 Unreachable catch | `a04_warning.cres` | – |
+| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
+| R-9.17 Moves in try | `a02_rethrow.cres` | `n08_move_in_try.cres` |
+| R-9.19 Fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

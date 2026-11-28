@@ -1,6 +1,6 @@
 /* erzeugt von runtime/gen_unicode.rs aus der Standardbibliothek von Rust; nicht von Hand ändern */
-#ifndef RPP_UNICODE_H
-#define RPP_UNICODE_H
+#ifndef CRES_UNICODE_H
+#define CRES_UNICODE_H
 #include <stdint.h>
 
 static const uint32_t u_alpha[][2] = {
@@ -5300,5 +5300,5 @@ static const uint32_t u_lowmap[][4] = {
 };
 #define U_LOWMAP_N 1460
 
-#include "rpp_unicode_ign.h"
+#include "cres_unicode_ign.h"
 #endif

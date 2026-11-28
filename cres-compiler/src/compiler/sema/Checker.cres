@@ -1,11 +1,11 @@
 // Prüfung von Rümpfen: Anweisungen (Kapitel 8, 9) und Ausdrücke (Kapitel 4, 7, 10, 13) mit
 // der Flussanalyse: Typverengung (Kapitel 6), sichere Initialisierung (R-4.46), Moves und
-// Borrows (Kapitel 5) und Warnungen (R-8.27). Gleichwertig zu rppc/crates/rpp-sema/src/body.rs,
+// Borrows (Kapitel 5) und Warnungen (R-8.27). Gleichwertig zu cresc/crates/cres-sema/src/body.rs,
 // dazu die Angaben für die Ausführung (rt, wie rt.rs) für den Codegenerator. Der Prüfer
 // besitzt das Programm; die Syntaxbäume werden geliehen übergeben.
 package compiler.sema;
 
-using rpp.collections.Map;
+using cres.collections.Map;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.project.Diag;
@@ -1985,7 +1985,7 @@ private:
         if (t.isError()) {
             return;
         }
-        i64 ex = p.lookupFull("rpp.core.Exception");
+        i64 ex = p.lookupFull("cres.core.Exception");
         shared Ty c = Tys::core(t);
         bool ok = false;
         if (ex < 0) {
@@ -2444,9 +2444,9 @@ private:
             return elementType(u.args[0], mutable, line, col);
         }
         if (u.kind == TK::Named) {
-            string name = "rpp.core.Iterable";
+            string name = "cres.core.Iterable";
             if (mutable) {
-                name = "rpp.core.MutIterable";
+                name = "cres.core.MutIterable";
             }
             i64 it = p.lookupFull(name);
             if (it >= 0) {
@@ -3507,7 +3507,7 @@ private:
                 return;
             }
         }
-        i64 cmp = p.lookupFull("rpp.core.Comparable");
+        i64 cmp = p.lookupFull("cres.core.Comparable");
         if (cmp >= 0) {
             shared Ty[] margs = [];
             margs.push(Ty::unformed(b));
@@ -3559,7 +3559,7 @@ private:
                 msg = "verschiedene Enums";
             }
         } else if (x.kind == TK::Named || x.kind == TK::Param) {
-            i64 eq = p.lookupFull("rpp.core.Equatable");
+            i64 eq = p.lookupFull("cres.core.Equatable");
             bool ok = false;
             if (eq >= 0) {
                 shared Ty[] margs = [];
@@ -4640,7 +4640,7 @@ private:
 
     // ------------------------------------------------------------ Threads (Kapitel 16)
 
-    // Nimmt m aus rpp.sync einen Thread-Rumpf? 0: nein, 1: Thread::spawn oder ThreadPool.start und
+    // Nimmt m aus cres.sync einen Thread-Rumpf? 0: nein, 1: Thread::spawn oder ThreadPool.start und
     // submit, 2: Thread::spawnWith (zweites Argument), 3: Thread::scope,
     // 4: Scope.spawn, 5: Thread::scope mit Grenze (zweites Argument)
     i32 syncBody(MethodInfo m) {
@@ -5330,7 +5330,7 @@ private:
         } else {
             return;
         }
-        i64 md = p.lookupFull("rpp.core." + mixinName);
+        i64 md = p.lookupFull("cres.core." + mixinName);
         if (md >= 0) {
             shared Ty[] margs = [Ty::unformed(e)];
             shared Ty m = Ty::named(md, margs);

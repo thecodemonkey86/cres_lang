@@ -1,9 +1,9 @@
-// Standardbibliothek: rpp.iter, Iterator-Hilfen (Kapitel 13, R-13.42, R-13.61)
-// Reiner R++-Quelltext (V-13.9, V-13.10) nach dem Muster von Vectors. Die Elemente
+// Standardbibliothek: cres.iter, Iterator-Hilfen (Kapitel 13, R-13.42, R-13.61)
+// Reiner Cres-Quelltext (V-13.9, V-13.10) nach dem Muster von Vectors. Die Elemente
 // sind shared T: Ein Ergebnis teilt sie mit der Quelle (Zähler + 1, V-9), statt sie
 // aus der Quelle zu verschieben (R-5.3). Jede Methode liefert einen neuen Vektor.
 // Porte: Rust Iterator, Kotlin Sequence, C++20 ranges.
-package rpp.iter;
+package cres.iter;
 
 export class Iter {
 public:

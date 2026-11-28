@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.37
 // Erwartet: Ausgabe "1\n0\n0\n1\n0\n1024"; Exit-Code 0
-using rpp.math.Math;
+using cres.math.Math;
 
 i32 main(string[] args) {
     // exp(0) = 1, log(1) = 0.

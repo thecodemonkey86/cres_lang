@@ -1,8 +1,8 @@
-# R++ Spezifikationsgerüst
+# Cres Spezifikationsgerüst
 
-[English](R%2B%2B%20Specification%20Outline.md)
+[English](Cres%20Specification%20Outline.md)
 
-Stand: 22.11.2026, Entwurf 0.47. Grundlage ist das Dokument „R++ Designentscheidungen“. Dieses Gerüst legt die Kapitelstruktur der Sprachspezifikation fest. Die Grammatik liegt als ausführbare ANTLR4-Datei im Projektdokument „RPP.g4“ vor und ist mit einem Testlauf geprüft (siehe Abschnitt 3.4).
+Stand: 22.11.2026, Entwurf 0.47. Grundlage ist das Dokument „Cres Designentscheidungen“. Dieses Gerüst legt die Kapitelstruktur der Sprachspezifikation fest. Die Grammatik liegt als ausführbare ANTLR4-Datei im Projektdokument „Cres.g4“ vor und ist mit einem Testlauf geprüft (siehe Abschnitt 3.4).
 
 ## Konventionen
 
@@ -15,22 +15,22 @@ Stand: 22.11.2026, Entwurf 0.47. Grundlage ist das Dokument „R++ Designentsche
 
 | Nr. | Kapitel | Inhalt | Stand |
 |---|---|---|---|
-| 1 | [Einleitung](R%2B%2B%20Introduction.de.md) | Ziele, Begriffe, Konformität | Entwurf 0.1 („R++ Einleitung“) |
+| 1 | [Einleitung](Cres%20Introduction.de.md) | Ziele, Begriffe, Konformität | Entwurf 0.1 („Cres Einleitung“) |
 | 2 | Lexikalische Struktur | Zeichen, Bezeichner, Keywords, Literale, Kommentare | Entwurf, getestet |
 | 3 | Grammatik | Kontextfreie Syntax | ausführbar, getestet |
-| 4 | [Typen](R%2B%2B%20Types.de.md) | Basistypen, Klassen-, Array-, Tupel-, Funktions-, nullbare Typen | Entwurf 0.2 („R++ Typen“), Regeln R-4.1 bis R-4.48, V-4.0 bis V-4.11 entschieden |
-| 5 | [Ownership und Borrowing](R%2B%2B%20Ownership%20Core%20Calculus.de.md) | Besitzformen, Move, Borrow, Exklusivität; als Kernkalkül mit Inferenzregeln | Entwurf 0.5 („R++ Ownership-Kernkalkül“), Borrow-Rückgabe von `this` (R-5.23, R-5.24) ergänzt, V-1 bis V-11 entschieden, ausführbares Modell in `fr-model/` |
-| 6 | [Null-Sicherheit](R%2B%2B%20Null%20Safety.de.md) | Nullbare Typen, Prüfung, Typverengung | Entwurf 0.1 („R++ Null-Sicherheit“), Regeln R-6.1 bis R-6.23, alles entschieden |
-| 7 | [Klassen, Mixins, Typ-Parameter](R%2B%2B%20Classes%20and%20Generics.de.md) | Member, Vererbung, Import, Constraints | Entwurf 0.1 („R++ Klassen und Generics“), Regeln R-7.1 bis R-7.28, alles entschieden |
-| 8 | [Anweisungen und Ausdrücke](R%2B%2B%20Statements%20and%20Expressions.de.md) | Semantik, Auswertungsreihenfolge, Operatoren | Entwurf 0.1 („R++ Anweisungen und Ausdrücke“), Regeln R-8.1 bis R-8.28, alles entschieden |
-| 9 | [Exceptions](R%2B%2B%20Exceptions.de.md) | Werfen, Fangen, Unwinding | Entwurf 0.1 („R++ Exceptions“), Regeln R-9.1 bis R-9.19, alles entschieden |
-| 10 | [Lambdas](R%2B%2B%20Lambdas.de.md) | Erfassen per Borrow und per Wert, Funktionstypen | Entwurf 0.1 („R++ Lambdas“), Regeln R-10.1 bis R-10.18, alles entschieden |
-| 11 | [Pakete und Projekte](R%2B%2B%20Packages%20and%20Projects.de.md) | `package`, `using`, `export`, Projektdatei, Abhängigkeiten, zentrales Verzeichnis, bedingte Kompilierung | Entwurf 0.1 („R++ Pakete und Projekte“), Regeln R-11.1 bis R-11.25 |
-| 12 | [Ausführungsmodell](R%2B%2B%20Execution%20Model.de.md) | Debug- und Releasemodus, zulässige Unterschiede | Entwurf 0.1 („R++ Ausführungsmodell“), Regeln R-12.1 bis R-12.12 |
-| 13 | [Standardbibliothek](R%2B%2B%20Standard%20Library.de.md) | Mindestumfang: `string`, Arrays, Exceptions, `Func` | Entwurf 0.8 („R++ Standardbibliothek“), erster Schnitt für Selbstübersetzung, alles entschieden; Ausbau mit `rpp.random`, `Vectors`, `rpp.math`, `Text`, Datei-Operationen, `Deque`/`getOrPut` (Abschnitte 9–15) |
-| 14 | [Konformitätstests](R%2B%2B%20Conformance%20Tests.de.md) | Aufbau der Testsuite, Zuordnung zu Regeln | Entwurf 0.2 („R++ Konformitätstests“), alle Regeln genannt oder begründet |
-| 15 | [C-Anbindung](R%2B%2B%20C%20Interop.de.md) | `extern`-Klassen, Handles, Typen über die Grenze, Sicherheitsgrenze | Entwurf 0.1 („R++ C-Anbindung“), Regeln R-15.1 bis R-15.17, Ergänzungen V-15.1 bis V-15.9 angenommen |
-| 16 | [Threads](R%2B%2B%20Threads.de.md) | `rpp.sync`: Threads, Bereiche, Übergabe zwischen Threads, Kanäle, Reihenfolge, Thread-Pools | Entwurf 0.2 („R++ Threads“), Regeln R-16.1 bis R-16.30, Ergänzungen V-16.1 bis V-16.15 angenommen |
+| 4 | [Typen](Cres%20Types.de.md) | Basistypen, Klassen-, Array-, Tupel-, Funktions-, nullbare Typen | Entwurf 0.2 („Cres Typen“), Regeln R-4.1 bis R-4.48, V-4.0 bis V-4.11 entschieden |
+| 5 | [Ownership und Borrowing](Cres%20Ownership%20Core%20Calculus.de.md) | Besitzformen, Move, Borrow, Exklusivität; als Kernkalkül mit Inferenzregeln | Entwurf 0.5 („Cres Ownership-Kernkalkül“), Borrow-Rückgabe von `this` (R-5.23, R-5.24) ergänzt, V-1 bis V-11 entschieden, ausführbares Modell in `fr-model/` |
+| 6 | [Null-Sicherheit](Cres%20Null%20Safety.de.md) | Nullbare Typen, Prüfung, Typverengung | Entwurf 0.1 („Cres Null-Sicherheit“), Regeln R-6.1 bis R-6.23, alles entschieden |
+| 7 | [Klassen, Mixins, Typ-Parameter](Cres%20Classes%20and%20Generics.de.md) | Member, Vererbung, Import, Constraints | Entwurf 0.1 („Cres Klassen und Generics“), Regeln R-7.1 bis R-7.28, alles entschieden |
+| 8 | [Anweisungen und Ausdrücke](Cres%20Statements%20and%20Expressions.de.md) | Semantik, Auswertungsreihenfolge, Operatoren | Entwurf 0.1 („Cres Anweisungen und Ausdrücke“), Regeln R-8.1 bis R-8.28, alles entschieden |
+| 9 | [Exceptions](Cres%20Exceptions.de.md) | Werfen, Fangen, Unwinding | Entwurf 0.1 („Cres Exceptions“), Regeln R-9.1 bis R-9.19, alles entschieden |
+| 10 | [Lambdas](Cres%20Lambdas.de.md) | Erfassen per Borrow und per Wert, Funktionstypen | Entwurf 0.1 („Cres Lambdas“), Regeln R-10.1 bis R-10.18, alles entschieden |
+| 11 | [Pakete und Projekte](Cres%20Packages%20and%20Projects.de.md) | `package`, `using`, `export`, Projektdatei, Abhängigkeiten, zentrales Verzeichnis, bedingte Kompilierung | Entwurf 0.1 („Cres Pakete und Projekte“), Regeln R-11.1 bis R-11.25 |
+| 12 | [Ausführungsmodell](Cres%20Execution%20Model.de.md) | Debug- und Releasemodus, zulässige Unterschiede | Entwurf 0.1 („Cres Ausführungsmodell“), Regeln R-12.1 bis R-12.12 |
+| 13 | [Standardbibliothek](Cres%20Standard%20Library.de.md) | Mindestumfang: `string`, Arrays, Exceptions, `Func` | Entwurf 0.8 („Cres Standardbibliothek“), erster Schnitt für Selbstübersetzung, alles entschieden; Ausbau mit `cres.random`, `Vectors`, `cres.math`, `Text`, Datei-Operationen, `Deque`/`getOrPut` (Abschnitte 9–15) |
+| 14 | [Konformitätstests](Cres%20Conformance%20Tests.de.md) | Aufbau der Testsuite, Zuordnung zu Regeln | Entwurf 0.2 („Cres Konformitätstests“), alle Regeln genannt oder begründet |
+| 15 | [C-Anbindung](Cres%20C%20Interop.de.md) | `extern`-Klassen, Handles, Typen über die Grenze, Sicherheitsgrenze | Entwurf 0.1 („Cres C-Anbindung“), Regeln R-15.1 bis R-15.17, Ergänzungen V-15.1 bis V-15.9 angenommen |
+| 16 | [Threads](Cres%20Threads.de.md) | `cres.sync`: Threads, Bereiche, Übergabe zwischen Threads, Kanäle, Reihenfolge, Thread-Pools | Entwurf 0.2 („Cres Threads“), Regeln R-16.1 bis R-16.30, Ergänzungen V-16.1 bis V-16.15 angenommen |
 
 ## 2. Lexikalische Struktur
 
@@ -59,7 +59,7 @@ Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` is
 
 ## 3. Grammatik
 
-Normativ ist das Projektdokument „RPP.g4“. Dieser Abschnitt hält fest, was über die Designentscheidungen hinaus beim Umsetzen festgelegt wurde.
+Normativ ist das Projektdokument „Cres.g4“. Dieser Abschnitt hält fest, was über die Designentscheidungen hinaus beim Umsetzen festgelegt wurde.
 
 ### 3.1 Festlegungen aus der Umsetzung
 
@@ -106,21 +106,21 @@ Vorrang von schwach nach stark bindend:
 
 | Stufe | Operatoren | Assoziativität |
 |---|---|---|
-| 1 | [Einleitung](R%2B%2B%20Introduction.de.md) | – |
+| 1 | [Einleitung](Cres%20Introduction.de.md) | – |
 | 2 | `? :` | rechts |
 | 3 | `??` | rechts |
 | 4 | `\|\|` | links |
-| 5 | [Ownership und Borrowing](R%2B%2B%20Ownership%20Core%20Calculus.de.md) | links |
+| 5 | [Ownership und Borrowing](Cres%20Ownership%20Core%20Calculus.de.md) | links |
 | 6 | `\|` | links |
-| 7 | [Klassen, Mixins, Typ-Parameter](R%2B%2B%20Classes%20and%20Generics.de.md) | links |
-| 8 | [Anweisungen und Ausdrücke](R%2B%2B%20Statements%20and%20Expressions.de.md) | links |
-| 9 | [Exceptions](R%2B%2B%20Exceptions.de.md) | links |
-| 10 | [Lambdas](R%2B%2B%20Lambdas.de.md) | links |
+| 7 | [Klassen, Mixins, Typ-Parameter](Cres%20Classes%20and%20Generics.de.md) | links |
+| 8 | [Anweisungen und Ausdrücke](Cres%20Statements%20and%20Expressions.de.md) | links |
+| 9 | [Exceptions](Cres%20Exceptions.de.md) | links |
+| 10 | [Lambdas](Cres%20Lambdas.de.md) | links |
 | 10a | `as` | links |
-| 11 | [Pakete und Projekte](R%2B%2B%20Packages%20and%20Projects.de.md) | links |
-| 12 | [Ausführungsmodell](R%2B%2B%20Execution%20Model.de.md) | links |
-| 13 | [Standardbibliothek](R%2B%2B%20Standard%20Library.de.md) | links |
-| 14 | [Konformitätstests](R%2B%2B%20Conformance%20Tests.de.md) | rechts |
+| 11 | [Pakete und Projekte](Cres%20Packages%20and%20Projects.de.md) | links |
+| 12 | [Ausführungsmodell](Cres%20Execution%20Model.de.md) | links |
+| 13 | [Standardbibliothek](Cres%20Standard%20Library.de.md) | links |
+| 14 | [Konformitätstests](Cres%20Conformance%20Tests.de.md) | rechts |
 | 15 | Postfix: `.` `?.` `()` `[]` `++` `--` | links |
 
 ### 3.3 Geprüfte Lesarten
@@ -149,7 +149,7 @@ Die im Entwurf vermuteten Mehrdeutigkeiten sind wie folgt aufgelöst. ANTLR meld
 
 ### 3.4 Testlauf
 
-Stand des letzten Laufs: 18 positive Dateien, 127 negative Tests, 80 Lesarten, 258 Konformitätstests (Syntax; 234 von 245 Regeln genannt, 11 begründet ohne Test); 0 Fehler, 0 unerwartete Mehrdeutigkeiten. Erzeugt wurde der Parser mit antlr-ng 1.0.10 (Python-Ziel); mit dem Java-Werkzeug von ANTLR ist die Grammatik nicht getestet. Dieselben Fälle liest der Rust-Parser `rppc` (Meilenstein M1) mit demselben Ergebnis.
+Stand des letzten Laufs: 18 positive Dateien, 127 negative Tests, 80 Lesarten, 258 Konformitätstests (Syntax; 234 von 245 Regeln genannt, 11 begründet ohne Test); 0 Fehler, 0 unerwartete Mehrdeutigkeiten. Erzeugt wurde der Parser mit antlr-ng 1.0.10 (Python-Ziel); mit dem Java-Werkzeug von ANTLR ist die Grammatik nicht getestet. Dieselben Fälle liest der Rust-Parser `cresc` (Meilenstein M1) mit demselben Ergebnis.
 
 Regeln, die die Grammatik nicht ausdrückt und die ein späterer Prüfschritt übernehmen muss:
 
@@ -168,24 +168,24 @@ Regeln, die die Grammatik nicht ausdrückt und die ein späterer Prüfschritt ü
 
 ### 3.5 Befunde
 
-Alle beim Testen aufgefallenen Punkte sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 16). Bewusst in Kauf genommen ist, dass `a > > b` mit Leerzeichen als Schiebeoperator akzeptiert wird.
+Alle beim Testen aufgefallenen Punkte sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 16). Bewusst in Kauf genommen ist, dass `a > > b` mit Leerzeichen als Schiebeoperator akzeptiert wird.
 
 ## 5. Ownership und Borrowing
 
-Ausgearbeitet im Dokument „R++ Ownership-Kernkalkül“ (Entwurf 0.5):
+Ausgearbeitet im Dokument „Cres Ownership-Kernkalkül“ (Entwurf 0.5):
 
-- Kernsprache FR++ mit Klassen, Feldern, Methoden, `own`, `shared`, `weak`, lesendem und veränderbarem Borrow.
+- Kernsprache FCres mit Klassen, Feldern, Methoden, `own`, `shared`, `weak`, lesendem und veränderbarem Borrow.
 - Typregeln R-5.1 bis R-5.24 als Inferenzregeln; R-5.23 und R-5.24 erlauben Borrows, die von `this` ausgehen, als Rückgabe. Borrows leben lexikalisch (Aufruf oder Block); der Compiler führt eine Menge aktiver Loans statt Lifetimes.
 - Big-Step-Semantik mit Heap, Drop-Flags und einem Sperrzustand für `shared`-Objekte.
 - Sätze 5.1 bis 5.3 (Speichersicherheit, Iteratoren, keine Laufzeitprüfung ohne `shared`) mit Beweisskizze; ein vollständiger Beweis steht aus.
-- Abbildung der Oberflächensprache auf FR++.
+- Abbildung der Oberflächensprache auf FCres.
 - Konformitätstests in `conformance/ch05_ownership/` (6 akzeptierte, 20 abgelehnte Programme).
-- Ausführbares Modell in `fr-model/`: Typprüfer und Interpreter für FR++ mit Invariantenprüfung, 28 handgeschriebene Programme und Zufallstests. Im letzten Lauf (2000 Programme, 816 angenommen) gab es keinen Verstoß gegen Satz 5.1 oder 5.3; Gegenproben mit abgeschalteten Regeln zeigen, dass die Regeln echte Fehler verhindern (Kernkalkül, Abschnitt 10).
+- Ausführbares Modell in `fr-model/`: Typprüfer und Interpreter für FCres mit Invariantenprüfung, 28 handgeschriebene Programme und Zufallstests. Im letzten Lauf (2000 Programme, 816 angenommen) gab es keinen Verstoß gegen Satz 5.1 oder 5.3; Gegenproben mit abgeschalteten Regeln zeigen, dass die Regeln echte Fehler verhindern (Kernkalkül, Abschnitt 10).
 
-Die dabei nötigen Festlegungen V-1 bis V-11 und die Schreibweise `ref` für benannte lokale Borrows sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 17).
+Die dabei nötigen Festlegungen V-1 bis V-11 und die Schreibweise `ref` für benannte lokale Borrows sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 17).
 
 ## Nächste Schritte
 
-1. M7 fortsetzen: M6 ist abgeschlossen (der Compiler in R++ übersetzt sich selbst). M7 macht den übersetzten Code schneller, indem der C-Codegenerator ausgebaut wird (Implementierungsplan, Abschnitt 6); der vorgeschlagene Zielwert (übersetzter `rppcc` mindestens so schnell wie `rppc` bei `diagnose rpp-compiler`) ist seit dem 26.11.2026 erreicht (0,40 s gegen 0,47 s). Offen: den Zielwert festlegen und entscheiden, ob die Änderungen am Prüfer (Schleifen und Proben) nach `rppc` übertragen werden.
+1. M7 fortsetzen: M6 ist abgeschlossen (der Compiler in Cres übersetzt sich selbst). M7 macht den übersetzten Code schneller, indem der C-Codegenerator ausgebaut wird (Implementierungsplan, Abschnitt 6); der vorgeschlagene Zielwert (übersetzter `crescc` mindestens so schnell wie `cresc` bei `diagnose cres-compiler`) ist seit dem 26.11.2026 erreicht (0,40 s gegen 0,47 s). Offen: den Zielwert festlegen und entscheiden, ob die Änderungen am Prüfer (Schleifen und Proben) nach `cresc` übertragen werden.
 2. Ein Bibliotheksverzeichnis für die Konformitätstests festlegen, damit R-11.19 und R-11.20 prüfbar werden.
 3. Satz 5.1 maschinell beweisen (Coq, Lean oder Isabelle); das ausführbare Modell dient dabei als Referenz.

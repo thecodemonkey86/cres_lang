@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.40
 // Erwartet: Ausgabe "true\ntrue\nfalse\nhello|hello\nworld|\nABC|abc|Hello|"; Exit-Code 0
-using rpp.text.Text;
+using cres.text.Text;
 
 i32 main(string[] args) {
     // isBlank: leer, Whitespace, Inhalt.

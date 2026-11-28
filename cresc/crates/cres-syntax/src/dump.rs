@@ -1,4 +1,4 @@
-//! Textform des Syntaxbaums für den Vergleich mit dem Parser in R++ (`rpp-compiler`,
+//! Textform des Syntaxbaums für den Vergleich mit dem Parser in Cres (`cres-compiler`,
 //! Meilenstein M6). Ein Knoten je Zeile: Einrückung (zwei Leerzeichen je Tiefe), Art,
 //! optional ein Text, optional die Position `@zeile:spalte`. Listen stehen immer als
 //! eigener Knoten da (auch leer), Optionales nur, wenn es vorhanden ist.

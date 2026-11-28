@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.collections, Deque (Kapitel 13, R-13.32)
-// Reiner R++-Quelltext (V-13.9): vektorbasiert. Operationen am Anfang sind
+// Standardbibliothek: cres.collections, Deque (Kapitel 13, R-13.32)
+// Reiner Cres-Quelltext (V-13.9): vektorbasiert. Operationen am Anfang sind
 // linear (insert/remove an Index 0); für die Referenz genügt das (V-13.10).
-package rpp.collections;
+package cres.collections;
 
 export class Deque<T> {
     import Iterable<T, i64>;

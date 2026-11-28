@@ -1,5 +1,5 @@
-/* erzeugt von rpp-compiler (rppcc c) */
-#include "rpp_rt.h"
+/* erzeugt von cres-compiler (crescc c) */
+#include "cres_rt.h"
 #include <string.h>
 
 static int MAIN(rv* ret, rv args);
@@ -6983,51 +6983,51 @@ static int K_1_i(RObj* o, rv* args) {
 }
 
 static int M_2_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.length", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.collections.Map.length", self, 0, args, 0, 0);
 }
 
 static int M_2_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.contains", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.collections.Map.contains", self, 1, args, 0, 0);
 }
 
 static int M_2_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.get", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.collections.Map.get", self, 1, args, 0, 0);
 }
 
 static int M_2_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.at", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.collections.Map.at", self, 1, args, 1, 0);
 }
 
 static int M_2_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.getOrPut", self, 2, args, 1, 0);
+    return rt_native(ret, "cres.collections.Map.getOrPut", self, 2, args, 1, 0);
 }
 
 static int M_2_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.put", self, 2, args, 1, 0);
+    return rt_native(ret, "cres.collections.Map.put", self, 2, args, 1, 0);
 }
 
 static int M_2_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.remove", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.collections.Map.remove", self, 1, args, 1, 0);
 }
 
 static int M_2_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.clear", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.collections.Map.clear", self, 0, args, 1, 0);
 }
 
 static int M_2_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.begin", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.collections.Map.begin", self, 0, args, 0, 0);
 }
 
 static int M_2_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.done", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Map.done", self, 1, args, 0, 1);
 }
 
 static int M_2_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.next", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Map.next", self, 1, args, 0, 1);
 }
 
 static int M_2_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Map.at", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Map.at", self, 1, args, 0, 1);
 }
 
 static int I_2(RObj* o) {
@@ -7098,43 +7098,43 @@ static int K_2_i(RObj* o, rv* args) {
 }
 
 static int M_3_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.appendEntry", self, 2, args, 1, 0);
+    return rt_native(ret, "cres.collections.Set.appendEntry", self, 2, args, 1, 0);
 }
 
 static int M_3_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.add", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.collections.Set.add", self, 1, args, 1, 0);
 }
 
 static int M_3_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.contains", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.collections.Set.contains", self, 1, args, 0, 0);
 }
 
 static int M_3_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.remove", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.collections.Set.remove", self, 1, args, 1, 0);
 }
 
 static int M_3_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.clear", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.collections.Set.clear", self, 0, args, 1, 0);
 }
 
 static int M_3_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.length", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.collections.Set.length", self, 0, args, 0, 0);
 }
 
 static int M_3_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.begin", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.collections.Set.begin", self, 0, args, 0, 0);
 }
 
 static int M_3_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.done", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Set.done", self, 1, args, 0, 1);
 }
 
 static int M_3_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.next", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Set.next", self, 1, args, 0, 1);
 }
 
 static int M_3_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.collections.Set.at", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.collections.Set.at", self, 1, args, 0, 1);
 }
 
 static int M_3_15(rv* ret, rv self, rv* args) {
@@ -9418,7 +9418,7 @@ static int K_20_i(RObj* o, rv* args) {
 }
 
 static int M_21_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.env.ElapsedTimer.monotonicNanos", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.env.ElapsedTimer.monotonicNanos", self, 0, args, 0, 0);
 }
 
 static int M_21_5(rv* ret, rv self, rv* args) {
@@ -9610,15 +9610,15 @@ static int K_21_i(RObj* o, rv* args) {
 }
 
 static int M_23_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.env.Env.get", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.env.Env.get", self, 1, args, 0, 0);
 }
 
 static int M_23_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.env.Env.os", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.env.Env.os", self, 0, args, 0, 0);
 }
 
 static int M_23_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.env.Env.executablePath", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.env.Env.executablePath", self, 0, args, 0, 0);
 }
 
 static int I_23(RObj* o) {
@@ -9660,23 +9660,23 @@ static int K_23_i(RObj* o, rv* args) {
 }
 
 static int M_24_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.fmt.Fmt.padLeft", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.fmt.Fmt.padLeft", self, 2, args, 0, 0);
 }
 
 static int M_24_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.fmt.Fmt.padRight", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.fmt.Fmt.padRight", self, 2, args, 0, 0);
 }
 
 static int M_24_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.fmt.Fmt.hex", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.fmt.Fmt.hex", self, 1, args, 0, 1);
 }
 
 static int M_24_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.fmt.Fmt.hex", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.fmt.Fmt.hex", self, 1, args, 0, 0);
 }
 
 static int M_24_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.fmt.Fmt.fixed", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.fmt.Fmt.fixed", self, 2, args, 0, 0);
 }
 
 static int I_24(RObj* o) {
@@ -11467,51 +11467,51 @@ static int G_25_MASK(rv* out) {
 }
 
 static int M_26_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.open", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.open", self, 1, args, 0, 0);
 }
 
 static int M_26_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.openTextReader", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.openTextReader", self, 1, args, 0, 0);
 }
 
 static int M_26_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.readAllText", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.io.File.readAllText", self, 0, args, 0, 0);
 }
 
 static int M_26_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.readAllBytes", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.io.File.readAllBytes", self, 0, args, 0, 0);
 }
 
 static int M_26_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.writeText", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.File.writeText", self, 2, args, 0, 0);
 }
 
 static int M_26_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.writeBytes", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.File.writeBytes", self, 2, args, 0, 0);
 }
 
 static int M_26_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.exists", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.exists", self, 1, args, 0, 0);
 }
 
 static int M_26_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.appendText", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.File.appendText", self, 2, args, 0, 0);
 }
 
 static int M_26_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.copyFile", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.File.copyFile", self, 2, args, 0, 0);
 }
 
 static int M_26_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.moveFile", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.File.moveFile", self, 2, args, 0, 0);
 }
 
 static int M_26_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.delete", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.delete", self, 1, args, 0, 0);
 }
 
 static int M_26_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.size", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.size", self, 1, args, 0, 0);
 }
 
 static int M_26_13(rv* ret, rv self, rv* args) {
@@ -11556,7 +11556,7 @@ static int M_26_13(rv* ret, rv self, rv* args) {
 }
 
 static int M_26_16(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.File.modifiedNanos", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.File.modifiedNanos", self, 1, args, 0, 0);
 }
 
 static int I_26(RObj* o) {
@@ -11618,11 +11618,11 @@ static int Z_26(RObj* o) {
 }
 
 static int M_28_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.TextReader.close", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.io.TextReader.close", self, 0, args, 1, 0);
 }
 
 static int M_28_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.TextReader.readLine", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.io.TextReader.readLine", self, 0, args, 1, 0);
 }
 
 static int I_28(RObj* o) {
@@ -11826,23 +11826,23 @@ static int K_29_i(RObj* o, rv* args) {
 }
 
 static int M_30_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Dir.list", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Dir.list", self, 1, args, 0, 0);
 }
 
 static int M_30_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Dir.entries", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Dir.entries", self, 1, args, 0, 0);
 }
 
 static int M_30_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Dir.exists", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Dir.exists", self, 1, args, 0, 0);
 }
 
 static int M_30_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Dir.create", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Dir.create", self, 1, args, 0, 0);
 }
 
 static int M_30_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Dir.removeAll", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Dir.removeAll", self, 1, args, 0, 0);
 }
 
 static int I_30(RObj* o) {
@@ -11884,11 +11884,11 @@ static int K_30_i(RObj* o, rv* args) {
 }
 
 static int M_31_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.normalizedText", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.normalizedText", self, 1, args, 0, 0);
 }
 
 static int M_31_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.relativeText", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.relativeText", self, 2, args, 0, 0);
 }
 
 static int M_31_7(rv* ret, rv self, rv* args) {
@@ -11994,23 +11994,23 @@ static int M_31_8(rv* ret, rv self, rv* args) {
 }
 
 static int M_31_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.join", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.join", self, 2, args, 0, 0);
 }
 
 static int M_31_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.fileName", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.fileName", self, 1, args, 0, 0);
 }
 
 static int M_31_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.extension", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.extension", self, 1, args, 0, 0);
 }
 
 static int M_31_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.parent", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.parent", self, 1, args, 0, 0);
 }
 
 static int M_31_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Path.absolute", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Path.absolute", self, 1, args, 0, 0);
 }
 
 static int I_31(RObj* o) {
@@ -12135,15 +12135,15 @@ static int K_31_i(RObj* o, rv* args) {
 }
 
 static int M_32_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Console.write", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Console.write", self, 1, args, 0, 0);
 }
 
 static int M_32_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Console.error", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.Console.error", self, 1, args, 0, 0);
 }
 
 static int M_32_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.Console.readLine", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.io.Console.readLine", self, 0, args, 0, 0);
 }
 
 static int I_32(RObj* o) {
@@ -12185,23 +12185,23 @@ static int K_32_i(RObj* o, rv* args) {
 }
 
 static int M_33_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.SaveFile.open", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.io.SaveFile.open", self, 1, args, 0, 0);
 }
 
 static int M_33_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.SaveFile.writeText", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.io.SaveFile.writeText", self, 1, args, 1, 0);
 }
 
 static int M_33_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.SaveFile.writeBytes", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.io.SaveFile.writeBytes", self, 1, args, 1, 0);
 }
 
 static int M_33_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.SaveFile.commit", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.io.SaveFile.commit", self, 0, args, 1, 0);
 }
 
 static int M_33_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.io.SaveFile.cancel", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.io.SaveFile.cancel", self, 0, args, 1, 0);
 }
 
 static int I_33(RObj* o) {
@@ -12301,7 +12301,7 @@ static int Z_33(RObj* o) {
 }
 
 static int M_39_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.sqrt", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.sqrt", self, 1, args, 0, 0);
 }
 
 static int M_39_4(rv* ret, rv self, rv* args) {
@@ -12855,51 +12855,51 @@ static int M_39_10(rv* ret, rv self, rv* args) {
 }
 
 static int M_39_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.pow", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.pow", self, 2, args, 0, 0);
 }
 
 static int M_39_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.exp", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.exp", self, 1, args, 0, 0);
 }
 
 static int M_39_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.log", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.log", self, 1, args, 0, 0);
 }
 
 static int M_39_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.sin", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.sin", self, 1, args, 0, 0);
 }
 
 static int M_39_15(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.cos", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.cos", self, 1, args, 0, 0);
 }
 
 static int M_39_16(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.tan", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.tan", self, 1, args, 0, 0);
 }
 
 static int M_39_17(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.log10", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.log10", self, 1, args, 0, 0);
 }
 
 static int M_39_18(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.hypot", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.hypot", self, 2, args, 0, 0);
 }
 
 static int M_39_19(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.atan2", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.atan2", self, 2, args, 0, 0);
 }
 
 static int M_39_20(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.sinh", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.sinh", self, 1, args, 0, 0);
 }
 
 static int M_39_21(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.cosh", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.cosh", self, 1, args, 0, 0);
 }
 
 static int M_39_22(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.math.Math.tanh", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.math.Math.tanh", self, 1, args, 0, 0);
 }
 
 static int M_39_24(rv* ret, rv self, rv* args) {
@@ -13132,79 +13132,79 @@ static int K_40_i(RObj* o, rv* args) {
 }
 
 static int M_41_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.resolve", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.net.Sockets.resolve", self, 1, args, 0, 0);
 }
 
 static int M_41_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.connect", self, 3, args, 0, 0);
+    return rt_native(ret, "cres.net.Sockets.connect", self, 3, args, 0, 0);
 }
 
 static int M_41_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.listen", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.net.Sockets.listen", self, 2, args, 0, 0);
 }
 
 static int M_41_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.accept", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.accept", self, 2, args, 0, 1);
 }
 
 static int M_41_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.reader", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.reader", self, 1, args, 0, 1);
 }
 
 static int M_41_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.writer", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.writer", self, 2, args, 0, 1);
 }
 
 static int M_41_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.address", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.address", self, 2, args, 0, 1);
 }
 
 static int M_41_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.read", self, 3, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.read", self, 3, args, 0, 1);
 }
 
 static int M_41_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.readLine", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.readLine", self, 2, args, 0, 1);
 }
 
 static int M_41_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.readAll", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.readAll", self, 1, args, 0, 1);
 }
 
 static int M_41_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.atEnd", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.atEnd", self, 1, args, 0, 1);
 }
 
 static int M_41_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.write", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.write", self, 2, args, 0, 1);
 }
 
 static int M_41_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.writeText", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.writeText", self, 2, args, 0, 1);
 }
 
 static int M_41_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.closeEnd", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.closeEnd", self, 2, args, 0, 1);
 }
 
 static int M_41_15(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.bindUdp", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.net.Sockets.bindUdp", self, 2, args, 0, 0);
 }
 
 static int M_41_16(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.sendTo", self, 4, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.sendTo", self, 4, args, 0, 1);
 }
 
 static int M_41_17(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.receive", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.receive", self, 2, args, 0, 1);
 }
 
 static int M_41_18(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.sender", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.sender", self, 1, args, 0, 1);
 }
 
 static int M_41_19(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.net.Sockets.close", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.net.Sockets.close", self, 1, args, 0, 1);
 }
 
 static int I_41(RObj* o) {
@@ -18756,15 +18756,15 @@ static int K_52_i(RObj* o, rv* args) {
 }
 
 static int M_53_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Process.run", self, 4, args, 0, 0);
+    return rt_native(ret, "cres.process.Process.run", self, 4, args, 0, 0);
 }
 
 static int M_53_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Process.call", self, 3, args, 0, 0);
+    return rt_native(ret, "cres.process.Process.call", self, 3, args, 0, 0);
 }
 
 static int M_53_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Process.start", self, 3, args, 0, 0);
+    return rt_native(ret, "cres.process.Process.start", self, 3, args, 0, 0);
 }
 
 static int I_53(RObj* o) {
@@ -18806,27 +18806,27 @@ static int K_53_i(RObj* o, rv* args) {
 }
 
 static int M_54_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.release", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.Child.release", self, 0, args, 1, 0);
 }
 
 static int M_54_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.waitNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.process.Child.waitNanos", self, 1, args, 0, 1);
 }
 
 static int M_54_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.takeInput", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.Child.takeInput", self, 0, args, 1, 0);
 }
 
 static int M_54_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.takeOutput", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.Child.takeOutput", self, 0, args, 1, 0);
 }
 
 static int M_54_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.takeErrorOutput", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.Child.takeErrorOutput", self, 0, args, 1, 0);
 }
 
 static int M_54_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.wait", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.process.Child.wait", self, 0, args, 0, 0);
 }
 
 static int M_54_11(rv* ret, rv self, rv* args) {
@@ -18917,7 +18917,7 @@ static int M_54_11(rv* ret, rv self, rv* args) {
 }
 
 static int M_54_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.Child.kill", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.process.Child.kill", self, 0, args, 0, 0);
 }
 
 static int I_54(RObj* o) {
@@ -19039,11 +19039,11 @@ static int Z_54(RObj* o) {
 }
 
 static int M_55_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.ProcessWriter.close", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.ProcessWriter.close", self, 0, args, 1, 0);
 }
 
 static int M_55_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.ProcessWriter.write", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.process.ProcessWriter.write", self, 1, args, 0, 0);
 }
 
 static int M_55_6(rv* ret, rv self, rv* args) {
@@ -19184,11 +19184,11 @@ static int Z_55(RObj* o) {
 }
 
 static int M_56_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.ProcessReader.close", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.process.ProcessReader.close", self, 0, args, 1, 0);
 }
 
 static int M_56_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.process.ProcessReader.readChunk", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.process.ProcessReader.readChunk", self, 0, args, 0, 0);
 }
 
 static int M_56_10(rv* ret, rv self, rv* args) {
@@ -29647,39 +29647,39 @@ static int K_63_i(RObj* o, rv* args) {
 }
 
 static int M_65_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.release", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Thread.release", self, 0, args, 1, 0);
 }
 
 static int M_65_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.spawn", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.spawn", self, 1, args, 0, 0);
 }
 
 static int M_65_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.spawnTask", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.spawnTask", self, 1, args, 0, 0);
 }
 
 static int M_65_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.spawnWith", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.spawnWith", self, 2, args, 0, 0);
 }
 
 static int M_65_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.spawnWithTask", self, 2, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.spawnWithTask", self, 2, args, 0, 0);
 }
 
 static int M_65_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.scope", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.scope", self, 1, args, 0, 0);
 }
 
 static int M_65_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.scopeLimit", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.sync.Thread.scopeLimit", self, 2, args, 0, 1);
 }
 
 static int M_65_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.cores", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Thread.cores", self, 0, args, 0, 0);
 }
 
 static int M_65_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.sleep", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Thread.sleep", self, 1, args, 0, 1);
 }
 
 static int M_65_13(rv* ret, rv self, rv* args) {
@@ -29720,7 +29720,7 @@ static int M_65_13(rv* ret, rv self, rv* args) {
 }
 
 static int M_65_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.join", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Thread.join", self, 0, args, 1, 0);
 }
 
 static int M_65_15(rv* ret, rv self, rv* args) {
@@ -29765,11 +29765,11 @@ static int M_65_15(rv* ret, rv self, rv* args) {
 }
 
 static int M_65_18(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.waitNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Thread.waitNanos", self, 1, args, 0, 1);
 }
 
 static int M_65_19(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Thread.sleepNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Thread.sleepNanos", self, 1, args, 0, 1);
 }
 
 static int I_65(RObj* o) {
@@ -29955,15 +29955,15 @@ static int K_66_i(RObj* o, rv* args) {
 }
 
 static int M_67_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Task.release", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Task.release", self, 0, args, 1, 0);
 }
 
 static int M_67_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Task.waitNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Task.waitNanos", self, 1, args, 0, 1);
 }
 
 static int M_67_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Task.join", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Task.join", self, 0, args, 1, 0);
 }
 
 static int M_67_7(rv* ret, rv self, rv* args) {
@@ -30105,7 +30105,7 @@ static int Z_67(RObj* o) {
 }
 
 static int M_68_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Scope.spawn", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.sync.Scope.spawn", self, 1, args, 1, 0);
 }
 
 static int I_68(RObj* o) {
@@ -30177,23 +30177,23 @@ static int K_68_i(RObj* o, rv* args) {
 }
 
 static int M_69_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.release", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.ThreadPool.release", self, 0, args, 1, 0);
 }
 
 static int M_69_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.open", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.ThreadPool.open", self, 1, args, 0, 1);
 }
 
 static int M_69_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.start", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.ThreadPool.start", self, 1, args, 0, 0);
 }
 
 static int M_69_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.submit", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.ThreadPool.submit", self, 1, args, 0, 0);
 }
 
 static int M_69_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.wait", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.ThreadPool.wait", self, 0, args, 0, 0);
 }
 
 static int M_69_9(rv* ret, rv self, rv* args) {
@@ -30238,7 +30238,7 @@ static int M_69_9(rv* ret, rv self, rv* args) {
 }
 
 static int M_69_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.ThreadPool.waitNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.ThreadPool.waitNanos", self, 1, args, 0, 1);
 }
 
 static int I_69(RObj* o) {
@@ -30339,7 +30339,7 @@ static int Z_69(RObj* o) {
 }
 
 static int M_70_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Channel.open", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Channel.open", self, 1, args, 0, 1);
 }
 
 static int I_70(RObj* o) {
@@ -30410,15 +30410,15 @@ static int K_70_i(RObj* o, rv* args) {
 }
 
 static int M_71_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Sender.close", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Sender.close", self, 0, args, 1, 0);
 }
 
 static int M_71_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Sender.send", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.sync.Sender.send", self, 1, args, 0, 0);
 }
 
 static int M_71_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Sender.clone", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Sender.clone", self, 0, args, 0, 0);
 }
 
 static int I_71(RObj* o) {
@@ -30519,19 +30519,19 @@ static int Z_71(RObj* o) {
 }
 
 static int M_72_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Receiver.close", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Receiver.close", self, 0, args, 1, 0);
 }
 
 static int M_72_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Receiver.receiveNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Receiver.receiveNanos", self, 1, args, 0, 1);
 }
 
 static int M_72_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Receiver.receive", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Receiver.receive", self, 0, args, 0, 0);
 }
 
 static int M_72_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Receiver.tryReceive", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Receiver.tryReceive", self, 0, args, 0, 0);
 }
 
 static int M_72_8(rv* ret, rv self, rv* args) {
@@ -30577,7 +30577,7 @@ static int M_72_8(rv* ret, rv self, rv* args) {
 }
 
 static int M_72_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Receiver.isClosed", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Receiver.isClosed", self, 0, args, 0, 0);
 }
 
 static int I_72(RObj* o) {
@@ -30678,19 +30678,19 @@ static int Z_72(RObj* o) {
 }
 
 static int M_73_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Select.release", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.sync.Select.release", self, 0, args, 1, 0);
 }
 
 static int M_73_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Select.waitNanos", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.sync.Select.waitNanos", self, 1, args, 0, 1);
 }
 
 static int M_73_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Select.open", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.sync.Select.open", self, 0, args, 0, 0);
 }
 
 static int M_73_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.sync.Select.add", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.sync.Select.add", self, 1, args, 1, 0);
 }
 
 static int M_73_8(rv* ret, rv self, rv* args) {
@@ -30890,27 +30890,27 @@ static int Z_73(RObj* o) {
 }
 
 static int M_74_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.length", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringBuilder.length", self, 0, args, 0, 0);
 }
 
 static int M_74_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.append", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.text.StringBuilder.append", self, 1, args, 1, 0);
 }
 
 static int M_74_4(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.appendChar", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.text.StringBuilder.appendChar", self, 1, args, 1, 0);
 }
 
 static int M_74_5(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.appendLine", self, 1, args, 1, 0);
+    return rt_native(ret, "cres.text.StringBuilder.appendLine", self, 1, args, 1, 0);
 }
 
 static int M_74_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.clear", self, 0, args, 1, 0);
+    return rt_native(ret, "cres.text.StringBuilder.clear", self, 0, args, 1, 0);
 }
 
 static int M_74_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringBuilder.toString", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringBuilder.toString", self, 0, args, 0, 0);
 }
 
 static int I_74(RObj* o) {
@@ -30981,47 +30981,47 @@ static int K_74_i(RObj* o, rv* args) {
 }
 
 static int M_75_6(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.length", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.length", self, 0, args, 0, 0);
 }
 
 static int M_75_7(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.charAt", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.text.StringView.charAt", self, 1, args, 0, 1);
 }
 
 static int M_75_8(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.slice", self, 2, args, 0, 1);
+    return rt_native(ret, "cres.text.StringView.slice", self, 2, args, 0, 1);
 }
 
 static int M_75_9(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.trim", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.trim", self, 0, args, 0, 0);
 }
 
 static int M_75_10(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.trimEnd", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.trimEnd", self, 0, args, 0, 0);
 }
 
 static int M_75_11(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.startsWith", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.startsWith", self, 1, args, 0, 0);
 }
 
 static int M_75_12(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.endsWith", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.endsWith", self, 1, args, 0, 0);
 }
 
 static int M_75_13(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.indexOf", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.indexOf", self, 1, args, 0, 0);
 }
 
 static int M_75_14(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.splitOnce", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.splitOnce", self, 1, args, 0, 0);
 }
 
 static int M_75_15(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.split", self, 1, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.split", self, 1, args, 0, 0);
 }
 
 static int M_75_16(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.text.StringView.toString", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.text.StringView.toString", self, 0, args, 0, 0);
 }
 
 static int I_75(RObj* o) {
@@ -32017,15 +32017,15 @@ static int K_76_i(RObj* o, rv* args) {
 }
 
 static int M_77_1(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.time.Clock.monotonicNanos", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.time.Clock.monotonicNanos", self, 0, args, 0, 0);
 }
 
 static int M_77_2(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.time.Clock.systemNanos", self, 0, args, 0, 0);
+    return rt_native(ret, "cres.time.Clock.systemNanos", self, 0, args, 0, 0);
 }
 
 static int M_77_3(rv* ret, rv self, rv* args) {
-    return rt_native(ret, "rpp.time.Clock.localOffsetSeconds", self, 1, args, 0, 1);
+    return rt_native(ret, "cres.time.Clock.localOffsetSeconds", self, 1, args, 0, 1);
 }
 
 static int I_77(RObj* o) {
@@ -38951,7 +38951,7 @@ static int M_87_18(rv* ret, rv self, rv* args) {
     L13:;
     if (st) goto L12;
     t3 = rt_temp(t3);
-    t5 = rt_lit(&S191, "rpp.yaml", 8);
+    t5 = rt_lit(&S191, "cres.yaml", 9);
     st = rt_equal(&B[2], t3, t5);
     if (st) goto L12;
     t2 = rv_bool(B[2]);
@@ -39050,7 +39050,7 @@ static int M_87_18(rv* ret, rv self, rv* args) {
     L32:;
     if (st) goto L31;
     t3 = rt_temp(t3);
-    t5 = rt_lit(&S192, "rpp", 3);
+    t5 = rt_lit(&S192, "cres", 4);
     st = rt_equal(&B[2], t3, t5);
     if (st) goto L31;
     t2 = rv_bool(!B[2]);
@@ -39217,7 +39217,7 @@ static int M_87_18(rv* ret, rv self, rv* args) {
     if (st) goto L58;
     t7 = rt_temp(t7);
     t10 = rv_view(V[9]);
-    t11 = rt_lit(&S193, "rpp.yaml", 8);
+    t11 = rt_lit(&S193, "cres.yaml", 9);
     (A2)[0] = t10;
     (A2)[1] = t11;
     st = M_31_9(&t9, rv_null(), A2);
@@ -41900,7 +41900,7 @@ static int M_87_30(rv* ret, rv self, rv* args) {
     V[7] = t2;
     M[20] = rt_tmark();
     t5 = rv_view(V[7]);
-    t6 = rt_lit(&S252, ".rpp", 4);
+    t6 = rt_lit(&S252, ".cres", 5);
     (A0)[0] = t6;
     st = rt_bm(&t4, t5, BM_endsWith, 1, A0);
     if (st) goto L60;
@@ -41916,7 +41916,7 @@ static int M_87_30(rv* ret, rv self, rv* args) {
     L62:;
     if (st) goto L60;
     t8 = rt_temp(t8);
-    t11 = rt_lit(&S253, "rpp.sync", 8);
+    t11 = rt_lit(&S253, "cres.sync", 9);
     (A2)[0] = t11;
     st = rt_bm(&t7, t8, BM_contains, 1, A2);
     if (st) goto L60;
@@ -42712,7 +42712,7 @@ static int M_87_33(rv* ret, rv self, rv* args) {
     if (((n0 == ((int64_t)0ULL)))) {
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
-    t2 = rt_lit(&S284, "rppcc-test", 10);
+    t2 = rt_lit(&S284, "crescc-test", 11);
     (A0)[0] = t2;
     st = M_89_11(&t0, rv_view(t1), A0);
     L5:;
@@ -43207,7 +43207,7 @@ static int M_89_8(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     M[0] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rt_lit(&S290, "rppc/std/rpp", 12);
+    t4 = rt_lit(&S290, "cresc/std/cres", 14);
     (A0)[0] = t3;
     (A0)[1] = t4;
     st = M_31_9(&t2, rv_null(), A0);
@@ -43221,7 +43221,7 @@ static int M_89_8(rv* ret, rv self, rv* args) {
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
     t7 = rv_view(V[0]);
-    t8 = rt_lit(&S291, "rpp-compiler/runtime/rpp_rt.c", 29);
+    t8 = rt_lit(&S291, "cres-compiler/runtime/cres_rt.c", 31);
     (A2)[0] = t7;
     (A2)[1] = t8;
     st = M_31_9(&t6, rv_null(), A2);
@@ -43266,7 +43266,7 @@ static int M_89_9(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter("Toolchain.locate")) != 0) return st;
     M[0] = rt_tmark();
-    t1 = rt_lit(&S292, "RPP_HOME", 8);
+    t1 = rt_lit(&S292, "CRES_HOME", 9);
     (A0)[0] = t1;
     st = M_23_1(&t0, rv_null(), A0);
     L3:;
@@ -43314,12 +43314,12 @@ static int M_89_9(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     if (B[2]) {
     M[4] = rt_tmark();
-    t11 = rt_lit(&S293, "RPP_HOME=", 9);
+    t11 = rt_lit(&S293, "CRES_HOME=", 10);
     t12 = rv_view(V[0]);
     st = rt_arith(&t10, OP_ADD, t11, t12);
     if (st) goto L13;
     t10 = rt_temp(t10);
-    t13 = rt_lit(&S294, " does not contain rppc/std and rpp-compiler/runtime", 51);
+    t13 = rt_lit(&S294, " does not contain cresc/std and cres-compiler/runtime", 53);
     st = rt_arith(&t9, OP_ADD, t10, t13);
     if (st) goto L13;
     t9 = rt_temp(t9);
@@ -43438,7 +43438,7 @@ static int M_89_9(rv* ret, rv self, rv* args) {
     goto L18;
     L19:;
     M[12] = rt_tmark();
-    t3 = rt_lit(&S295, "Cannot find rppc/std and rpp-compiler/runtime above ", 52);
+    t3 = rt_lit(&S295, "Cannot find cresc/std and cres-compiler/runtime above ", 54);
     st = M_23_3(&t4, rv_null(), NULL);
     L34:;
     if (st) goto L33;
@@ -43446,7 +43446,7 @@ static int M_89_9(rv* ret, rv self, rv* args) {
     st = rt_arith(&t2, OP_ADD, t3, t4);
     if (st) goto L33;
     t2 = rt_temp(t2);
-    t5 = rt_lit(&S296, "; set RPP_HOME", 14);
+    t5 = rt_lit(&S296, "; set CRES_HOME", 15);
     t5 = rt_temp(t5);
     st = rt_arith(&t1, OP_ADD, t2, t5);
     if (st) goto L33;
@@ -43765,7 +43765,7 @@ static int M_89_13(rv* ret, rv self, rv* args) {
     x0 = RN(args[1], RT_BOOL);
     M[0] = rt_tmark();
     t2 = rv_view(rv_o(self)->slots[2]);
-    t3 = rt_lit(&S306, "rpp_rt.c", 8);
+    t3 = rt_lit(&S306, "cres_rt.c", 9);
     (A0)[0] = t2;
     (A0)[1] = t3;
     st = M_31_9(&t1, rv_null(), A0);
@@ -43794,7 +43794,7 @@ static int M_89_13(rv* ret, rv self, rv* args) {
     if ((RN(rv_o(self)->slots[4], RT_BOOL))) {
     M[3] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rt_lit(&S308, "rpp_rt.obj", 10);
+    t2 = rt_lit(&S308, "cres_rt.obj", 11);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -43865,7 +43865,7 @@ static int M_89_13(rv* ret, rv self, rv* args) {
     } else {
     M[5] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rt_lit(&S317, "rpp_rt.o", 8);
+    t2 = rt_lit(&S317, "cres_rt.o", 9);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -44607,7 +44607,7 @@ static int M_89_16(rv* ret, rv self, rv* args) {
     t0 = t1;
     } else {
     t3 = rv_view(rv_o(self)->slots[2]);
-    t4 = rt_lit(&S329, "rpp_rt.c", 8);
+    t4 = rt_lit(&S329, "cres_rt.c", 9);
     (A0)[0] = t3;
     (A0)[1] = t4;
     st = M_31_9(&t2, rv_null(), A0);
@@ -45586,11 +45586,11 @@ static int M_89_21(rv* ret, rv self, rv* args) {
     V[2] = rt_take_exc();
     M[2] = rt_tmark();
     if ((RN(rv_o(self)->slots[4], RT_BOOL))) {
-    t1 = rt_lit(&S377, "; run from a developer command prompt (vcvars64.bat) or set RPP_CC", 66);
+    t1 = rt_lit(&S377, "; run from a developer command prompt (vcvars64.bat) or set CRES_CC", 67);
     t1 = rt_promote(t1);
     t0 = t1;
     } else {
-    t2 = rt_lit(&S378, "; install a C compiler or set RPP_CC", 36);
+    t2 = rt_lit(&S378, "; install a C compiler or set CRES_CC", 37);
     t2 = rt_promote(t2);
     t0 = t2;
     }
@@ -45694,7 +45694,7 @@ static int K_89_7(RObj* o, rv* args) {
     if (st) goto X1;
     M[1] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rt_lit(&S382, "rppc/std", 8);
+    t2 = rt_lit(&S382, "cresc/std", 9);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -45708,7 +45708,7 @@ static int K_89_7(RObj* o, rv* args) {
     if (st) goto X1;
     M[2] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rt_lit(&S383, "rpp-compiler/runtime", 20);
+    t2 = rt_lit(&S383, "cres-compiler/runtime", 21);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -45735,7 +45735,7 @@ static int K_89_7(RObj* o, rv* args) {
     L7: st = rt_trelease(M[3], st);
     if (st) goto X1;
     M[4] = rt_tmark();
-    t1 = rt_lit(&S384, "RPP_CC", 6);
+    t1 = rt_lit(&S384, "CRES_CC", 7);
     (A0)[0] = t1;
     st = M_23_1(&t0, rv_null(), A0);
     L10:;
@@ -46411,7 +46411,7 @@ static int M_93_21(rv* ret, rv self, rv* args) {
     if (st) goto X21;
     M[8] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[4]);
-    t4 = rt_lit(&S394, "void (*const rpp_native_symbols[])(void) = { ", 45);
+    t4 = rt_lit(&S394, "void (*const cres_native_symbols[])(void) = { ", 46);
     t6 = rt_lit(&S395, ", ", 2);
     t7 = rv_view(V[1]);
     (A0)[0] = t6;
@@ -46602,7 +46602,7 @@ static int M_93_21(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[17] = rt_tmark();
     t1 = rv_view(V[4]);
-    t2 = rt_lit(&S398, "/* erzeugt von rpp-compiler (rppcc c) */\012#include \"rpp_rt.h\"\012#include <string.h>\012\012", 82);
+    t2 = rt_lit(&S398, "/* erzeugt von cres-compiler (crescc c) */\012#include \"cres_rt.h\"\012#include <string.h>\012\012", 85);
     (A0)[0] = t2;
     st = M_74_3(&t0, rv_view(t1), A0);
     L62:;
@@ -46825,14 +46825,14 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     if (st) goto X7;
     M[8] = rt_tmark();
     t28 = rv_view(V[3]);
-    t29 = rt_lit(&S401, "rpp.io.Console", 14);
+    t29 = rt_lit(&S401, "cres.io.Console", 15);
     st = rt_equal(&B[0], t28, t29);
     if (st) goto L22;
     t27 = rv_bool(B[0]);
     t26 = rv_bool(rv_truthy(t27));
     if (!rv_truthy(t26)) {
     t31 = rv_view(V[3]);
-    t32 = rt_lit(&S402, "rpp.io.File", 11);
+    t32 = rt_lit(&S402, "cres.io.File", 12);
     st = rt_equal(&B[1], t31, t32);
     if (st) goto L22;
     t30 = rv_bool(B[1]);
@@ -46841,7 +46841,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t25 = rv_bool(rv_truthy(t26));
     if (!rv_truthy(t25)) {
     t34 = rv_view(V[3]);
-    t35 = rt_lit(&S403, "rpp.io.Dir", 10);
+    t35 = rt_lit(&S403, "cres.io.Dir", 11);
     st = rt_equal(&B[2], t34, t35);
     if (st) goto L22;
     t33 = rv_bool(B[2]);
@@ -46850,7 +46850,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t24 = rv_bool(rv_truthy(t25));
     if (!rv_truthy(t24)) {
     t37 = rv_view(V[3]);
-    t38 = rt_lit(&S404, "rpp.io.Path", 11);
+    t38 = rt_lit(&S404, "cres.io.Path", 12);
     st = rt_equal(&B[3], t37, t38);
     if (st) goto L22;
     t36 = rv_bool(B[3]);
@@ -46859,7 +46859,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t23 = rv_bool(rv_truthy(t24));
     if (!rv_truthy(t23)) {
     t40 = rv_view(V[3]);
-    t41 = rt_lit(&S405, "rpp.text.StringBuilder", 22);
+    t41 = rt_lit(&S405, "cres.text.StringBuilder", 23);
     st = rt_equal(&B[4], t40, t41);
     if (st) goto L22;
     t39 = rv_bool(B[4]);
@@ -46868,7 +46868,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t22 = rv_bool(rv_truthy(t23));
     if (!rv_truthy(t22)) {
     t43 = rv_view(V[3]);
-    t44 = rt_lit(&S406, "rpp.collections.Map", 19);
+    t44 = rt_lit(&S406, "cres.collections.Map", 20);
     st = rt_equal(&B[5], t43, t44);
     if (st) goto L22;
     t42 = rv_bool(B[5]);
@@ -46877,7 +46877,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t21 = rv_bool(rv_truthy(t22));
     if (!rv_truthy(t21)) {
     t46 = rv_view(V[3]);
-    t47 = rt_lit(&S407, "rpp.collections.Set", 19);
+    t47 = rt_lit(&S407, "cres.collections.Set", 20);
     st = rt_equal(&B[6], t46, t47);
     if (st) goto L22;
     t45 = rv_bool(B[6]);
@@ -46886,7 +46886,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t20 = rv_bool(rv_truthy(t21));
     if (!rv_truthy(t20)) {
     t49 = rv_view(V[3]);
-    t50 = rt_lit(&S408, "rpp.fmt.Fmt", 11);
+    t50 = rt_lit(&S408, "cres.fmt.Fmt", 12);
     st = rt_equal(&B[7], t49, t50);
     if (st) goto L22;
     t48 = rv_bool(B[7]);
@@ -46895,7 +46895,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t19 = rv_bool(rv_truthy(t20));
     if (!rv_truthy(t19)) {
     t52 = rv_view(V[3]);
-    t53 = rt_lit(&S409, "rpp.env.Env", 11);
+    t53 = rt_lit(&S409, "cres.env.Env", 12);
     st = rt_equal(&B[8], t52, t53);
     if (st) goto L22;
     t51 = rv_bool(B[8]);
@@ -46904,7 +46904,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t18 = rv_bool(rv_truthy(t19));
     if (!rv_truthy(t18)) {
     t55 = rv_view(V[3]);
-    t56 = rt_lit(&S410, "rpp.io.SaveFile", 15);
+    t56 = rt_lit(&S410, "cres.io.SaveFile", 16);
     st = rt_equal(&B[9], t55, t56);
     if (st) goto L22;
     t54 = rv_bool(B[9]);
@@ -46913,7 +46913,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t17 = rv_bool(rv_truthy(t18));
     if (!rv_truthy(t17)) {
     t58 = rv_view(V[3]);
-    t59 = rt_lit(&S411, "rpp.io.TextReader", 17);
+    t59 = rt_lit(&S411, "cres.io.TextReader", 18);
     st = rt_equal(&B[10], t58, t59);
     if (st) goto L22;
     t57 = rv_bool(B[10]);
@@ -46922,7 +46922,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t16 = rv_bool(rv_truthy(t17));
     if (!rv_truthy(t16)) {
     t61 = rv_view(V[3]);
-    t62 = rt_lit(&S412, "rpp.text.StringView", 19);
+    t62 = rt_lit(&S412, "cres.text.StringView", 20);
     st = rt_equal(&B[11], t61, t62);
     if (st) goto L22;
     t60 = rv_bool(B[11]);
@@ -46931,7 +46931,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t15 = rv_bool(rv_truthy(t16));
     if (!rv_truthy(t15)) {
     t64 = rv_view(V[3]);
-    t65 = rt_lit(&S413, "rpp.math.Math", 13);
+    t65 = rt_lit(&S413, "cres.math.Math", 14);
     st = rt_equal(&B[12], t64, t65);
     if (st) goto L22;
     t63 = rv_bool(B[12]);
@@ -46940,7 +46940,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t14 = rv_bool(rv_truthy(t15));
     if (!rv_truthy(t14)) {
     t67 = rv_view(V[3]);
-    t68 = rt_lit(&S414, "rpp.env.ElapsedTimer", 20);
+    t68 = rt_lit(&S414, "cres.env.ElapsedTimer", 21);
     st = rt_equal(&B[13], t67, t68);
     if (st) goto L22;
     t66 = rv_bool(B[13]);
@@ -46949,7 +46949,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t13 = rv_bool(rv_truthy(t14));
     if (!rv_truthy(t13)) {
     t70 = rv_view(V[3]);
-    t71 = rt_lit(&S415, "rpp.time.Clock", 14);
+    t71 = rt_lit(&S415, "cres.time.Clock", 15);
     st = rt_equal(&B[14], t70, t71);
     if (st) goto L22;
     t69 = rv_bool(B[14]);
@@ -46958,7 +46958,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t12 = rv_bool(rv_truthy(t13));
     if (!rv_truthy(t12)) {
     t73 = rv_view(V[3]);
-    t74 = rt_lit(&S416, "rpp.process.Process", 19);
+    t74 = rt_lit(&S416, "cres.process.Process", 20);
     st = rt_equal(&B[15], t73, t74);
     if (st) goto L22;
     t72 = rv_bool(B[15]);
@@ -46967,7 +46967,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t11 = rv_bool(rv_truthy(t12));
     if (!rv_truthy(t11)) {
     t76 = rv_view(V[3]);
-    t77 = rt_lit(&S417, "rpp.sync.Thread", 15);
+    t77 = rt_lit(&S417, "cres.sync.Thread", 16);
     st = rt_equal(&B[16], t76, t77);
     if (st) goto L22;
     t75 = rv_bool(B[16]);
@@ -46976,7 +46976,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t10 = rv_bool(rv_truthy(t11));
     if (!rv_truthy(t10)) {
     t79 = rv_view(V[3]);
-    t80 = rt_lit(&S418, "rpp.sync.Task", 13);
+    t80 = rt_lit(&S418, "cres.sync.Task", 14);
     st = rt_equal(&B[17], t79, t80);
     if (st) goto L22;
     t78 = rv_bool(B[17]);
@@ -46985,7 +46985,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t9 = rv_bool(rv_truthy(t10));
     if (!rv_truthy(t9)) {
     t82 = rv_view(V[3]);
-    t83 = rt_lit(&S419, "rpp.sync.Scope", 14);
+    t83 = rt_lit(&S419, "cres.sync.Scope", 15);
     st = rt_equal(&B[18], t82, t83);
     if (st) goto L22;
     t81 = rv_bool(B[18]);
@@ -46994,7 +46994,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t8 = rv_bool(rv_truthy(t9));
     if (!rv_truthy(t8)) {
     t85 = rv_view(V[3]);
-    t86 = rt_lit(&S420, "rpp.sync.ThreadPool", 19);
+    t86 = rt_lit(&S420, "cres.sync.ThreadPool", 20);
     st = rt_equal(&B[19], t85, t86);
     if (st) goto L22;
     t84 = rv_bool(B[19]);
@@ -47003,7 +47003,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t7 = rv_bool(rv_truthy(t8));
     if (!rv_truthy(t7)) {
     t88 = rv_view(V[3]);
-    t89 = rt_lit(&S421, "rpp.sync.Channel", 16);
+    t89 = rt_lit(&S421, "cres.sync.Channel", 17);
     st = rt_equal(&B[20], t88, t89);
     if (st) goto L22;
     t87 = rv_bool(B[20]);
@@ -47012,7 +47012,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t6 = rv_bool(rv_truthy(t7));
     if (!rv_truthy(t6)) {
     t91 = rv_view(V[3]);
-    t92 = rt_lit(&S422, "rpp.sync.Sender", 15);
+    t92 = rt_lit(&S422, "cres.sync.Sender", 16);
     st = rt_equal(&B[21], t91, t92);
     if (st) goto L22;
     t90 = rv_bool(B[21]);
@@ -47021,7 +47021,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t5 = rv_bool(rv_truthy(t6));
     if (!rv_truthy(t5)) {
     t94 = rv_view(V[3]);
-    t95 = rt_lit(&S423, "rpp.sync.Receiver", 17);
+    t95 = rt_lit(&S423, "cres.sync.Receiver", 18);
     st = rt_equal(&B[22], t94, t95);
     if (st) goto L22;
     t93 = rv_bool(B[22]);
@@ -47030,7 +47030,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t4 = rv_bool(rv_truthy(t5));
     if (!rv_truthy(t4)) {
     t97 = rv_view(V[3]);
-    t98 = rt_lit(&S424, "rpp.sync.Select", 15);
+    t98 = rt_lit(&S424, "cres.sync.Select", 16);
     st = rt_equal(&B[23], t97, t98);
     if (st) goto L22;
     t96 = rv_bool(B[23]);
@@ -47039,7 +47039,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t3 = rv_bool(rv_truthy(t4));
     if (!rv_truthy(t3)) {
     t100 = rv_view(V[3]);
-    t101 = rt_lit(&S425, "rpp.process.Child", 17);
+    t101 = rt_lit(&S425, "cres.process.Child", 18);
     st = rt_equal(&B[24], t100, t101);
     if (st) goto L22;
     t99 = rv_bool(B[24]);
@@ -47048,7 +47048,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t2 = rv_bool(rv_truthy(t3));
     if (!rv_truthy(t2)) {
     t103 = rv_view(V[3]);
-    t104 = rt_lit(&S426, "rpp.process.ProcessWriter", 25);
+    t104 = rt_lit(&S426, "cres.process.ProcessWriter", 26);
     st = rt_equal(&B[25], t103, t104);
     if (st) goto L22;
     t102 = rv_bool(B[25]);
@@ -47057,7 +47057,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t1 = rv_bool(rv_truthy(t2));
     if (!rv_truthy(t1)) {
     t106 = rv_view(V[3]);
-    t107 = rt_lit(&S427, "rpp.process.ProcessReader", 25);
+    t107 = rt_lit(&S427, "cres.process.ProcessReader", 26);
     st = rt_equal(&B[26], t106, t107);
     if (st) goto L22;
     t105 = rv_bool(B[26]);
@@ -47066,7 +47066,7 @@ static int M_93_23(rv* ret, rv self, rv* args) {
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
     t109 = rv_view(V[3]);
-    t110 = rt_lit(&S428, "rpp.net.Sockets", 15);
+    t110 = rt_lit(&S428, "cres.net.Sockets", 16);
     st = rt_equal(&B[27], t109, t110);
     if (st) goto L22;
     t108 = rv_bool(B[27]);
@@ -47542,7 +47542,7 @@ static int M_93_24(rv* ret, rv self, rv* args) {
     if (st) goto X20;
     M[11] = rt_tmark();
     t1 = rv_view(V[5]);
-    t2 = rt_lit(&S437, "rpp.core.", 9);
+    t2 = rt_lit(&S437, "cres.core.", 10);
     (A0)[0] = t2;
     st = rt_bm(&t0, t1, BM_startsWith, 1, A0);
     if (st) goto L26;
@@ -55904,14 +55904,14 @@ static int M_93_84(rv* ret, rv self, rv* args) {
     if (st) goto X8;
     M[5] = rt_tmark();
     t6 = rv_view(V[5]);
-    t7 = rt_lit(&S673, "rpp.sync.Thread.spawn", 21);
+    t7 = rt_lit(&S673, "cres.sync.Thread.spawn", 22);
     st = rt_equal(&B[1], t6, t7);
     if (st) goto L11;
     t5 = rv_bool(B[1]);
     t4 = rv_bool(rv_truthy(t5));
     if (!rv_truthy(t4)) {
     t9 = rv_view(V[5]);
-    t10 = rt_lit(&S674, "rpp.sync.Thread.spawnWith", 25);
+    t10 = rt_lit(&S674, "cres.sync.Thread.spawnWith", 26);
     st = rt_equal(&B[2], t9, t10);
     if (st) goto L11;
     t8 = rv_bool(B[2]);
@@ -55994,7 +55994,7 @@ static int M_93_84(rv* ret, rv self, rv* args) {
     if (st) goto X8;
     M[9] = rt_tmark();
     t6 = rv_view(V[5]);
-    t7 = rt_lit(&S677, "rpp.sync.Thread.scope", 21);
+    t7 = rt_lit(&S677, "cres.sync.Thread.scope", 22);
     st = rt_equal(&B[1], t6, t7);
     if (st) goto L20;
     t5 = rv_bool(B[1]);
@@ -59336,7 +59336,7 @@ static int M_93_91(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t1 = rv_view(V[1]);
-    t2 = rt_lit(&S868, "#if defined(_WIN32)\012#define RPP_LIB(n) n \".dll\"\012#elif defined(__APPLE__)\012#define RPP_LIB(n) \"lib\" n \".dylib\"\012#else\012#define RPP_LIB(n) \"lib\" n \".so\"\012#endif\012", 155);
+    t2 = rt_lit(&S868, "#if defined(_WIN32)\012#define CRES_LIB(n) n \".dll\"\012#elif defined(__APPLE__)\012#define CRES_LIB(n) \"lib\" n \".dylib\"\012#else\012#define CRES_LIB(n) \"lib\" n \".so\"\012#endif\012", 158);
     (A0)[0] = t2;
     st = M_74_3(&t0, rv_view(t1), A0);
     L13:;
@@ -59735,7 +59735,7 @@ static int M_93_91(rv* ret, rv self, rv* args) {
     st = rt_arith(&t9, OP_ADD, t10, t15);
     if (st) goto L76;
     t9 = rt_temp(t9);
-    t17 = rt_lit(&S879, ", RPP_LIB(", 10);
+    t17 = rt_lit(&S879, ", CRES_LIB(", 11);
     st = rt_arith(&t8, OP_ADD, t9, t17);
     if (st) goto L76;
     t8 = rt_temp(t8);
@@ -64533,7 +64533,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     if (st) goto X8;
     M[39] = rt_tmark();
     t1 = rv_view(V[13]);
-    t2 = rt_lit(&S1067, "rpp.text.StringBuilder", 22);
+    t2 = rt_lit(&S1067, "cres.text.StringBuilder", 23);
     st = rt_equal(&B[0], t1, t2);
     if (st) goto L86;
     t0 = rv_bool(B[0]);
@@ -65068,7 +65068,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[55] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1105, "rpp.collections.Entry", 21);
+    t3 = rt_lit(&S1105, "cres.collections.Entry", 22);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L141:;
@@ -65079,7 +65079,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[56] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1106, "rpp.io.File", 11);
+    t3 = rt_lit(&S1106, "cres.io.File", 12);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L143:;
@@ -65090,7 +65090,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[57] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1107, "rpp.env.Os", 10);
+    t3 = rt_lit(&S1107, "cres.env.Os", 11);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L145:;
@@ -65171,7 +65171,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[61] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1114, "rpp.io.DirEntry", 15);
+    t3 = rt_lit(&S1114, "cres.io.DirEntry", 16);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L155:;
@@ -65182,7 +65182,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[62] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1115, "rpp.io.SaveFile", 15);
+    t3 = rt_lit(&S1115, "cres.io.SaveFile", 16);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L157:;
@@ -65193,7 +65193,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[63] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1116, "rpp.io.TextReader", 17);
+    t3 = rt_lit(&S1116, "cres.io.TextReader", 18);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L159:;
@@ -65204,7 +65204,7 @@ static int M_93_107(rv* ret, rv self, rv* args) {
     M[64] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rt_lit(&S1117, "rpp.io.FileType", 15);
+    t3 = rt_lit(&S1117, "cres.io.FileType", 16);
     (A0)[0] = t3;
     st = M_147_16(&t0, rv_view(t2), A0);
     L161:;
@@ -100528,7 +100528,7 @@ static int M_110_29(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     x0 = n0;
     M[0] = rt_tmark();
-    t1 = rt_lit(&S2607, "rpp", 3);
+    t1 = rt_lit(&S2607, "cres", 4);
     t2 = rv_enum(104, 1);
     t4 = rv_view(V[0]);
     (A0)[0] = t4;
@@ -100889,7 +100889,7 @@ static int M_110_31(rv* ret, rv self, rv* args) {
     for (int i = 0; i < 6; i++) V[i] = rv_moved();
     for (int i = 0; i < 1; i++) K[i] = NULL;
     *ret = rv_void();
-    if ((st = rt_enter("Workspace.collectRpp")) != 0) return st;
+    if ((st = rt_enter("Workspace.collectCres")) != 0) return st;
     V[0] = args[0];
     V[1] = args[1];
     M[0] = rt_tmark();
@@ -100983,7 +100983,7 @@ static int M_110_31(rv* ret, rv self, rv* args) {
     if (B[4]) {
     M[6] = rt_tmark();
     t17 = rv_view(V[5]);
-    t18 = rt_lit(&S2614, "rpp.yaml", 8);
+    t18 = rt_lit(&S2614, "cres.yaml", 9);
     (A1)[0] = t17;
     (A1)[1] = t18;
     st = M_31_9(&t16, rv_null(), A1);
@@ -101047,7 +101047,7 @@ static int M_110_31(rv* ret, rv self, rv* args) {
     L31:;
     if (st) goto L30;
     t25 = rt_temp(t25);
-    t28 = rt_lit(&S2615, "rpp", 3);
+    t28 = rt_lit(&S2615, "cres", 4);
     st = rt_equal(&B[7], t25, t28);
     if (st) goto L30;
     t24 = rv_bool(B[7]);
@@ -101439,7 +101439,7 @@ static int M_110_33(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t1 = rv_view(V[4]);
-    t2 = rt_lit(&S2619, "rpp.yaml", 8);
+    t2 = rt_lit(&S2619, "cres.yaml", 9);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -101490,7 +101490,7 @@ static int M_110_33(rv* ret, rv self, rv* args) {
     t2 = rn_box(x1, RT_I32);
     t3 = rt_lit(&S2621, "R-11.15", 7);
     t5 = rv_view(V[4]);
-    t6 = rt_lit(&S2622, " does not contain rpp.yaml", 26);
+    t6 = rt_lit(&S2622, " does not contain cres.yaml", 27);
     st = rt_arith(&t4, OP_ADD, t5, t6);
     if (st) goto L29;
     t4 = rt_temp(t4);
@@ -101973,14 +101973,14 @@ static int M_110_33(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[32] = rt_tmark();
     t2 = rv_view(V[16]);
-    t3 = rt_lit(&S2657, "rpp", 3);
+    t3 = rt_lit(&S2657, "cres", 4);
     st = rt_equal(&B[0], t2, t3);
     if (st) goto L94;
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
     t5 = rv_view(V[16]);
-    t6 = rt_lit(&S2658, "rpp.", 4);
+    t6 = rt_lit(&S2658, "cres.", 5);
     (A0)[0] = t6;
     st = rt_bm(&t4, t5, BM_startsWith, 1, A0);
     if (st) goto L94;
@@ -101994,7 +101994,7 @@ static int M_110_33(rv* ret, rv self, rv* args) {
     t8 = rv_view(V[5]);
     t9 = rn_box(x5, RT_I32);
     t10 = rt_lit(&S2659, "R-11.17", 7);
-    t11 = rt_lit(&S2660, "The owner name rpp is reserved for the standard library", 55);
+    t11 = rt_lit(&S2660, "The owner name cres is reserved for the standard library", 56);
     (A1)[0] = t8;
     (A1)[1] = t9;
     (A1)[2] = t10;
@@ -104281,7 +104281,7 @@ static int M_110_34(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[13] = rt_tmark();
-    t1 = rt_lit(&S2764, "RPP_REGISTRY", 12);
+    t1 = rt_lit(&S2764, "CRES_REGISTRY", 13);
     (A0)[0] = t1;
     st = M_23_1(&t0, rv_null(), A0);
     L29:;
@@ -104348,7 +104348,7 @@ static int M_110_34(rv* ret, rv self, rv* args) {
     st = rt_arith(&t10, OP_ADD, t11, t12);
     if (st) goto L41;
     t10 = rt_temp(t10);
-    t13 = rt_lit(&S2767, " (RPP_REGISTRY) does not exist", 30);
+    t13 = rt_lit(&S2767, " (CRES_REGISTRY) does not exist", 31);
     st = rt_arith(&t9, OP_ADD, t10, t13);
     if (st) goto L41;
     t9 = rt_temp(t9);
@@ -104381,7 +104381,7 @@ static int M_110_34(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rn_box(x0, RT_I32);
     t3 = rt_lit(&S2768, "R-11.26", 7);
-    t4 = rt_lit(&S2769, "No registry: set registry in rpp.yaml or the environment variable RPP_REGISTRY", 78);
+    t4 = rt_lit(&S2769, "No registry: set registry in cres.yaml or the environment variable CRES_REGISTRY", 80);
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
@@ -104450,7 +104450,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     if (st) goto L5;
     t3 = rt_temp(t3);
     t4 = rv_view(rv_o(t3)->slots[2]);
-    t5 = rt_lit(&S2770, "rpp.lock", 8);
+    t5 = rt_lit(&S2770, "cres.lock", 9);
     (A0)[0] = t4;
     (A0)[1] = t5;
     st = M_31_9(&t0, rv_null(), A0);
@@ -104555,7 +104555,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_uint(1ULL, RT_I32);
     t7 = rt_lit(&S2772, "R-11.20", 7);
-    t9 = rt_lit(&S2773, "Could not read rpp.lock: ", 25);
+    t9 = rt_lit(&S2773, "Could not read cres.lock: ", 26);
     t10 = rv_view(V[4]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     st = rt_arith(&t8, OP_ADD, t9, t11);
@@ -104852,14 +104852,14 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     if (st) goto X65;
     M[32] = rt_tmark();
     t2 = rv_view(V[19]);
-    t3 = rt_lit(&S2775, "rpp", 3);
+    t3 = rt_lit(&S2775, "cres", 4);
     st = rt_equal(&B[0], t2, t3);
     if (st) goto L79;
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
     t5 = rv_view(V[19]);
-    t6 = rt_lit(&S2776, "rpp.", 4);
+    t6 = rt_lit(&S2776, "cres.", 5);
     (A0)[0] = t6;
     st = rt_bm(&t4, t5, BM_startsWith, 1, A0);
     if (st) goto L79;
@@ -104873,7 +104873,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t8 = rv_view(V[18]);
     t9 = rn_box(x3, RT_I32);
     t10 = rt_lit(&S2777, "R-11.17", 7);
-    t11 = rt_lit(&S2778, "The owner name rpp is reserved for the standard library", 55);
+    t11 = rt_lit(&S2778, "The owner name cres is reserved for the standard library", 56);
     (A1)[0] = t8;
     (A1)[1] = t9;
     (A1)[2] = t10;
@@ -105169,7 +105169,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[18]);
     t2 = rn_box(x3, RT_I32);
     t3 = rt_lit(&S2790, "R-11.20", 7);
-    t6 = rt_lit(&S2791, "rpp.lock does not list '", 24);
+    t6 = rt_lit(&S2791, "cres.lock does not list '", 25);
     t7 = rv_view(V[19]);
     st = rt_arith(&t5, OP_ADD, t6, t7);
     if (st) goto L129;
@@ -105245,7 +105245,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t12 = rv_view(V[18]);
     t13 = rn_box(x3, RT_I32);
     t14 = rt_lit(&S2793, "R-11.20", 7);
-    t21 = rt_lit(&S2794, "rpp.lock is out of date: '", 26);
+    t21 = rt_lit(&S2794, "cres.lock is out of date: '", 27);
     t22 = rv_view(V[19]);
     st = rt_arith(&t20, OP_ADD, t21, t22);
     if (st) goto L138;
@@ -105717,7 +105717,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     if (st) goto X65;
     M[71] = rt_tmark();
     t1 = rv_view(V[28]);
-    t2 = rt_lit(&S2810, "rpp.yaml", 8);
+    t2 = rt_lit(&S2810, "cres.yaml", 9);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -105767,7 +105767,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t2 = rn_box(x3, RT_I32);
     t3 = rt_lit(&S2812, "R-11.26", 7);
     t5 = rv_view(V[28]);
-    t6 = rt_lit(&S2813, " does not contain rpp.yaml", 26);
+    t6 = rt_lit(&S2813, " does not contain cres.yaml", 27);
     st = rt_arith(&t4, OP_ADD, t5, t6);
     if (st) goto L215;
     t4 = rt_temp(t4);
@@ -106175,7 +106175,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[38]);
     t10 = rv_view(rv_o(t9)->slots[4]);
     t11 = rt_lit(&S2829, "R-11.20", 7);
-    t14 = rt_lit(&S2830, "rpp.lock lists '", 16);
+    t14 = rt_lit(&S2830, "cres.lock lists '", 17);
     t15 = rv_view(V[38]);
     t16 = rv_view(rv_o(t15)->slots[0]);
     st = rt_arith(&t13, OP_ADD, t14, t16);
@@ -106549,7 +106549,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     st = rt_arith(&t19, OP_ADD, t20, t25);
     if (st) goto L342;
     t19 = rt_temp(t19);
-    t26 = rt_lit(&S2839, " does not match rpp.lock: the library has changed", 49);
+    t26 = rt_lit(&S2839, " does not match cres.lock: the library has changed", 50);
     st = rt_arith(&t18, OP_ADD, t19, t26);
     if (st) goto L342;
     t18 = rt_temp(t18);
@@ -106589,7 +106589,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     t21 = rv_view(V[49]);
     t22 = rv_view(rv_o(t21)->slots[4]);
     t23 = rt_lit(&S2840, "R-15.15", 7);
-    t28 = rt_lit(&S2841, "rpp.lock and '", 14);
+    t28 = rt_lit(&S2841, "cres.lock and '", 15);
     t29 = rv_view(V[43]);
     st = rt_arith(&t27, OP_ADD, t28, t29);
     if (st) goto L348;
@@ -106686,7 +106686,7 @@ static int M_110_35(rv* ret, rv self, rv* args) {
     V[50] = rt_take_exc();
     M[127] = rt_tmark();
     t4 = rv_view(V[47]);
-    t5 = rt_lit(&S2844, "rpp.yaml", 8);
+    t5 = rt_lit(&S2844, "cres.yaml", 9);
     (A0)[0] = t4;
     (A0)[1] = t5;
     st = M_31_9(&t3, rv_null(), A0);
@@ -108937,7 +108937,7 @@ static int M_113_3(rv* ret, rv self, rv* args) {
     L26:;
     if (st) goto L25;
     t6 = rt_temp(t6);
-    t9 = rt_lit(&S2870, "rpp", 3);
+    t9 = rt_lit(&S2870, "cres", 4);
     st = rt_equal(&B[3], t6, t9);
     if (st) goto L25;
     t5 = rv_bool(B[3]);
@@ -108950,7 +108950,7 @@ static int M_113_3(rv* ret, rv self, rv* args) {
     if (rv_truthy(t10)) {
     t13 = rv_view(V[5]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&S2871, "rpp.yaml", 8);
+    t15 = rt_lit(&S2871, "cres.yaml", 9);
     st = rt_equal(&B[4], t14, t15);
     if (st) goto L25;
     t12 = rv_bool(B[4]);
@@ -110096,7 +110096,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     st = rt_arith(&t13, OP_ADD, t14, t18);
     if (st) goto L21;
     t13 = rt_temp(t13);
-    t19 = rt_lit(&S2883, "' in rpp.lock", 13);
+    t19 = rt_lit(&S2883, "' in cres.lock", 14);
     st = rt_arith(&t12, OP_ADD, t13, t19);
     if (st) goto L21;
     t12 = rt_temp(t12);
@@ -110142,7 +110142,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     if (((x1 < ((int64_t)0ULL)))) {
     M[8] = rt_tmark();
     t1 = rv_uint(1ULL, RT_I32);
-    t2 = rt_lit(&S2885, "rpp.lock requires the entry libraries", 37);
+    t2 = rt_lit(&S2885, "cres.lock requires the entry libraries", 38);
     (A0)[0] = t1;
     (A0)[1] = t2;
     { RObj* o_ = rt_obj_new(&CL_112, NULL, 0); st = K_112_2(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
@@ -110201,7 +110201,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     L31: st = rt_trelease(M[11], st);
     if (st) goto X1;
     M[12] = rt_tmark();
-    t0 = rt_lit(&S2887, "An entry of rpp.lock requires name, version and checksum", 56);
+    t0 = rt_lit(&S2887, "An entry of cres.lock requires name, version and checksum", 57);
     t0 = rt_promote(t0);
     V[4] = t0;
     L32: st = rt_trelease(M[12], st);
@@ -110322,7 +110322,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     st = rt_arith(&t28, OP_ADD, t29, t30);
     if (st) goto L53;
     t28 = rt_temp(t28);
-    t31 = rt_lit(&S2893, "' in rpp.lock", 13);
+    t31 = rt_lit(&S2893, "' in cres.lock", 14);
     st = rt_arith(&t27, OP_ADD, t28, t31);
     if (st) goto L53;
     t27 = rt_temp(t27);
@@ -110458,7 +110458,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     st = rt_arith(&t14, OP_ADD, t15, t16);
     if (st) goto L70;
     t14 = rt_temp(t14);
-    t17 = rt_lit(&S2901, "' in rpp.lock", 13);
+    t17 = rt_lit(&S2901, "' in cres.lock", 14);
     st = rt_arith(&t13, OP_ADD, t14, t17);
     if (st) goto L70;
     t13 = rt_temp(t13);
@@ -110521,7 +110521,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     st = M_116_16(&t20, rv_view(t21), A3);
     L82:;
     if (st) goto L81;
-    t23 = rt_lit(&S2907, "native in rpp.lock must be true", 31);
+    t23 = rt_lit(&S2907, "native in cres.lock must be true", 32);
     (A4)[0] = t20;
     (A4)[1] = t23;
     { RObj* o_ = rt_obj_new(&CL_112, NULL, 0); st = K_112_2(o_, A4); if (st) rt_obj_fail(o_); else t19 = rv_obj(o_, F_OWN); }
@@ -110572,7 +110572,7 @@ static int M_113_14(rv* ret, rv self, rv* args) {
     M[32] = rt_tmark();
     t13 = rv_view(V[5]);
     t14 = rv_view(rv_o(t13)->slots[2]);
-    t17 = rt_lit(&S2908, "rpp.lock lists '", 16);
+    t17 = rt_lit(&S2908, "cres.lock lists '", 17);
     t18 = rv_view(V[7]);
     st = rt_arith(&t16, OP_ADD, t17, t18);
     if (st) goto L92;
@@ -110709,7 +110709,7 @@ static int M_113_15(rv* ret, rv self, rv* args) {
     V[2] = args[2];
     V[3] = args[3];
     M[0] = rt_tmark();
-    t1 = rt_lit(&S2913, "# rpp.lock: exact versions and checksums of the libraries from the registry (R-11.20).\012", 87);
+    t1 = rt_lit(&S2913, "# cres.lock: exact versions and checksums of the libraries from the registry (R-11.20).\012", 88);
     t2 = rt_lit(&S2914, "# Written by the lock command; do not edit.\012", 44);
     t2 = rt_temp(t2);
     st = rt_arith(&t0, OP_ADD, t1, t2);
@@ -132542,7 +132542,7 @@ static int M_127_132(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[1] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
-    t2 = rt_lit(&S3207, "rpp.core.Exception", 18);
+    t2 = rt_lit(&S3207, "cres.core.Exception", 19);
     (A0)[0] = t2;
     st = M_147_16(&t0, rv_view(t1), A0);
     L7:;
@@ -137914,14 +137914,14 @@ static int M_127_146(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[10] = rt_tmark();
-    t4 = rt_lit(&S3307, "rpp.core.Iterable", 17);
+    t4 = rt_lit(&S3307, "cres.core.Iterable", 18);
     t4 = rt_promote(t4);
     V[2] = t4;
     L25: st = rt_trelease(M[10], st);
     if (st) goto X24;
     if ((x0)) {
     M[11] = rt_tmark();
-    t4 = rt_lit(&S3308, "rpp.core.MutIterable", 20);
+    t4 = rt_lit(&S3308, "cres.core.MutIterable", 21);
     t4 = rt_promote(t4);
     t5 = *(&V[2]); *(&V[2]) = t4;
     st = rt_drop(t5);
@@ -150618,7 +150618,7 @@ static int M_127_173(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[8] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
-    t2 = rt_lit(&S3599, "rpp.core.Comparable", 19);
+    t2 = rt_lit(&S3599, "cres.core.Comparable", 20);
     (A0)[0] = t2;
     st = M_147_16(&t0, rv_view(t1), A0);
     L29:;
@@ -151348,7 +151348,7 @@ static int M_127_174(rv* ret, rv self, rv* args) {
     if (B[22]) {
     M[28] = rt_tmark();
     t87 = rv_view(rv_o(self)->slots[0]);
-    t88 = rt_lit(&S3620, "rpp.core.Equatable", 18);
+    t88 = rt_lit(&S3620, "cres.core.Equatable", 19);
     (A2)[0] = t88;
     st = M_147_16(&t86, rv_view(t87), A2);
     L71:;
@@ -170731,7 +170731,7 @@ static int M_127_215(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[7] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
-    t3 = rt_lit(&S3921, "rpp.core.", 9);
+    t3 = rt_lit(&S3921, "cres.core.", 10);
     t4 = rv_view(V[3]);
     st = rt_arith(&t2, OP_ADD, t3, t4);
     if (st) goto L19;
@@ -184701,7 +184701,7 @@ static int M_147_45(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[10] = rt_tmark();
-    t2 = rt_lit(&S4064, "rpp.core.", 9);
+    t2 = rt_lit(&S4064, "cres.core.", 10);
     t3 = rv_view(V[0]);
     st = rt_arith(&t1, OP_ADD, t2, t3);
     if (st) goto L32;
@@ -190347,7 +190347,7 @@ static int M_147_62(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t1 = rv_view(V[2]);
-    t2 = rt_lit(&S4160, "rpp.sync.Transferable", 21);
+    t2 = rt_lit(&S4160, "cres.sync.Transferable", 22);
     st = rt_equal(&B[0], t1, t2);
     if (st) goto L11;
     t0 = rv_bool(B[0]);
@@ -190442,14 +190442,14 @@ static int M_147_62(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[7] = rt_tmark();
     t2 = rv_view(V[2]);
-    t3 = rt_lit(&S4161, "rpp.core.Equatable", 18);
+    t3 = rt_lit(&S4161, "cres.core.Equatable", 19);
     st = rt_equal(&B[0], t2, t3);
     if (st) goto L21;
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
     t5 = rv_view(V[2]);
-    t6 = rt_lit(&S4162, "rpp.core.Hashable", 17);
+    t6 = rt_lit(&S4162, "cres.core.Hashable", 18);
     st = rt_equal(&B[1], t5, t6);
     if (st) goto L21;
     t4 = rv_bool(B[1]);
@@ -190481,7 +190481,7 @@ static int M_147_62(rv* ret, rv self, rv* args) {
     if (st) goto X24;
     M[9] = rt_tmark();
     t5 = rv_view(V[2]);
-    t6 = rt_lit(&S4163, "rpp.core.Comparable", 19);
+    t6 = rt_lit(&S4163, "cres.core.Comparable", 20);
     st = rt_equal(&B[2], t5, t6);
     if (st) goto L27;
     t4 = rv_bool(B[2]);
@@ -190783,7 +190783,7 @@ static int M_147_63(rv* ret, rv self, rv* args) {
     if (st) goto L2;
     t17 = rt_temp(t17);
     t18 = rv_view(rv_o(t17)->slots[2]);
-    t19 = rt_lit(&S4166, "rpp.sync", 8);
+    t19 = rt_lit(&S4166, "cres.sync", 9);
     st = rt_equal(&B[2], t18, t19);
     if (st) goto L2;
     t14 = rv_bool(B[2]);
@@ -190825,7 +190825,7 @@ static int M_147_64(rv* ret, rv self, rv* args) {
     if (st) goto L2;
     t4 = rt_temp(t4);
     t5 = rv_view(rv_o(t4)->slots[2]);
-    t6 = rt_lit(&S4167, "rpp.sync", 8);
+    t6 = rt_lit(&S4167, "cres.sync", 9);
     st = rt_equal(&B[0], t5, t6);
     if (st) goto L2;
     t1 = rv_bool(B[0]);
@@ -190926,7 +190926,7 @@ static int M_147_65(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t5 = rt_temp(t5);
     t6 = rv_view(rv_o(t5)->slots[2]);
-    t7 = rt_lit(&S4168, "rpp.sync", 8);
+    t7 = rt_lit(&S4168, "cres.sync", 9);
     st = rt_equal(&B[0], t6, t7);
     if (st) goto L6;
     t2 = rv_bool(B[0]);
@@ -190938,7 +190938,7 @@ static int M_147_65(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t12 = rt_temp(t12);
     t13 = rv_view(rv_o(t12)->slots[2]);
-    t14 = rt_lit(&S4169, "rpp.process", 11);
+    t14 = rt_lit(&S4169, "cres.process", 12);
     st = rt_equal(&B[1], t13, t14);
     if (st) goto L6;
     t9 = rv_bool(B[1]);
@@ -190979,7 +190979,7 @@ static int M_147_65(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t30 = rt_temp(t30);
     t31 = rv_view(rv_o(t30)->slots[2]);
-    t32 = rt_lit(&S4173, "rpp.net", 7);
+    t32 = rt_lit(&S4173, "cres.net", 8);
     st = rt_equal(&B[5], t31, t32);
     if (st) goto L6;
     t27 = rv_bool(B[5]);
@@ -191067,7 +191067,7 @@ static int M_147_66(rv* ret, rv self, rv* args) {
     if (st) goto L2;
     t3 = rt_temp(t3);
     t4 = rv_view(rv_o(t3)->slots[2]);
-    t5 = rt_lit(&S4179, "rpp.process", 11);
+    t5 = rt_lit(&S4179, "cres.process", 12);
     st = rt_equal(&B[0], t4, t5);
     if (st) goto L2;
     t0 = rv_bool(B[0]);
@@ -191095,7 +191095,7 @@ static int M_147_66(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t3 = rt_temp(t3);
     t4 = rv_view(rv_o(t3)->slots[2]);
-    t5 = rt_lit(&S4181, "rpp.net", 7);
+    t5 = rt_lit(&S4181, "cres.net", 8);
     st = rt_equal(&B[0], t4, t5);
     if (st) goto L6;
     t0 = rv_bool(B[0]);
@@ -191708,7 +191708,7 @@ static int M_147_69(rv* ret, rv self, rv* args) {
     if (st) goto L45;
     t4 = rt_temp(t4);
     t5 = rv_view(rv_o(t4)->slots[2]);
-    t6 = rt_lit(&S4186, "rpp.sync", 8);
+    t6 = rt_lit(&S4186, "cres.sync", 9);
     st = rt_equal(&B[0], t5, t6);
     if (st) goto L45;
     t1 = rv_bool(B[0]);
@@ -193635,7 +193635,7 @@ static int M_147_78(rv* ret, rv self, rv* args) {
     if (st) goto L12;
     t9 = rt_temp(t9);
     t10 = rv_view(rv_o(t9)->slots[2]);
-    t11 = rt_lit(&S4193, "rpp.sync", 8);
+    t11 = rt_lit(&S4193, "cres.sync", 9);
     st = rt_equal(&B[2], t10, t11);
     if (st) goto L12;
     t5 = rv_bool(B[2]);
@@ -194976,7 +194976,7 @@ static int M_147_80(rv* ret, rv self, rv* args) {
     if (st) goto L127;
     t18 = rn_box(n3, RT_I32);
     t19 = rt_lit(&S4230, "R-11.14", 7);
-    t20 = rt_lit(&S4231, "main is not in the file specified by rpp.yaml", 45);
+    t20 = rt_lit(&S4231, "main is not in the file specified by cres.yaml", 46);
     (A0)[0] = t16;
     (A0)[1] = t17;
     (A0)[2] = t18;
@@ -196684,7 +196684,7 @@ static int M_147_88(rv* ret, rv self, rv* args) {
     t10 = rn_box(x3, RT_I32);
     t11 = rt_lit(&S4234, "R-15.13", 7);
     t13 = rv_view(V[2]);
-    t14 = rt_lit(&S4235, " declares C functions, but the project is not native (native: true in rpp.yaml)", 79);
+    t14 = rt_lit(&S4235, " declares C functions, but the project is not native (native: true in cres.yaml)", 80);
     st = rt_arith(&t12, OP_ADD, t13, t14);
     if (st) goto L13;
     t12 = rt_temp(t12);
@@ -199347,7 +199347,7 @@ static int M_147_94(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[24] = rt_tmark();
-    t5 = rt_lit(&S4310, "rpp.core.Exception", 18);
+    t5 = rt_lit(&S4310, "cres.core.Exception", 19);
     (A0)[0] = t5;
     st = M_147_16(&t4, rv_view(self), A0);
     L80:;
@@ -228801,7 +228801,7 @@ static int M_166_20(rv* ret, rv self, rv* args) {
     x0 = RN(args[1], RT_BOOL);
     M[0] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rt_lit(&S4929, "rpp.yaml", 8);
+    t4 = rt_lit(&S4929, "cres.yaml", 9);
     (A0)[0] = t3;
     (A0)[1] = t4;
     st = M_31_9(&t2, rv_null(), A0);
@@ -228818,7 +228818,7 @@ static int M_166_20(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[0]) {
     M[1] = rt_tmark();
-    t6 = rt_lit(&S4930, "lock requires a project directory with rpp.yaml", 47);
+    t6 = rt_lit(&S4930, "lock requires a project directory with cres.yaml", 48);
     (A2)[0] = t6;
     st = M_32_2(&t5, rv_null(), A2);
     L8:;
@@ -228958,7 +228958,7 @@ static int M_166_20(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[10] = rt_tmark();
     t2 = rv_view(V[0]);
-    t3 = rt_lit(&S4932, "rpp.lock", 8);
+    t3 = rt_lit(&S4932, "cres.lock", 9);
     (A0)[0] = t2;
     (A0)[1] = t3;
     st = M_31_9(&t1, rv_null(), A0);
@@ -228976,7 +228976,7 @@ static int M_166_20(rv* ret, rv self, rv* args) {
     L32: st = rt_trelease(M[10], st);
     if (st) goto X1;
     M[11] = rt_tmark();
-    t3 = rt_lit(&S4933, "rpp.lock: ", 10);
+    t3 = rt_lit(&S4933, "cres.lock: ", 11);
     t5 = rv_view(V[3]);
     t6 = rv_view(rv_o(t5)->slots[5]);
     st = rt_member_len(&t7, t6, 0);
@@ -229105,7 +229105,7 @@ static int M_166_21(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[4] = rt_tmark();
-    t4 = rt_lit(&S4937, "RPP_REGISTRY", 12);
+    t4 = rt_lit(&S4937, "CRES_REGISTRY", 13);
     (A0)[0] = t4;
     st = M_23_1(&t3, rv_null(), A0);
     L14:;
@@ -229162,7 +229162,7 @@ static int M_166_21(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[8] = rt_tmark();
-    t4 = rt_lit(&S4938, "No registry: use --registry, registry in rpp.yaml or the environment variable RPP_REGISTRY", 90);
+    t4 = rt_lit(&S4938, "No registry: use --registry, registry in cres.yaml or the environment variable CRES_REGISTRY", 92);
     (A0)[0] = t4;
     st = M_32_2(&t3, rv_null(), A0);
     L23:;
@@ -229945,7 +229945,7 @@ static int M_166_25(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[1] = rt_tmark();
     t1 = rv_view(V[2]);
-    t2 = rt_lit(&S4954, "rpp.yaml", 8);
+    t2 = rt_lit(&S4954, "cres.yaml", 9);
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = M_31_9(&t0, rv_null(), A0);
@@ -229967,7 +229967,7 @@ static int M_166_25(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[0]) {
     M[3] = rt_tmark();
-    t4 = rt_lit(&S4955, "publish requires a library directory with rpp.yaml", 50);
+    t4 = rt_lit(&S4955, "publish requires a library directory with cres.yaml", 51);
     (A1)[0] = t4;
     st = M_32_2(&t3, rv_null(), A1);
     L11:;
@@ -230976,7 +230976,7 @@ static int M_166_25(rv* ret, rv self, rv* args) {
     M[62] = rt_tmark();
     t1 = rv_view(V[3]);
     t3 = rv_view(V[15]);
-    t4 = rt_lit(&S4987, "rpp.yaml", 8);
+    t4 = rt_lit(&S4987, "cres.yaml", 9);
     (A0)[0] = t3;
     (A0)[1] = t4;
     st = M_31_9(&t2, rv_null(), A0);
@@ -231406,7 +231406,7 @@ static int M_166_27(rv* ret, rv self, rv* args) {
     L8:;
     if (st) goto L6;
     t5 = rt_temp(t5);
-    t7 = rt_lit(&S5003, "rpp", 3);
+    t7 = rt_lit(&S5003, "cres", 4);
     st = rt_equal(&B[0], t5, t7);
     if (st) goto L6;
     t4 = rv_bool(B[0]);
@@ -231480,7 +231480,7 @@ static int M_166_28(rv* ret, rv self, rv* args) {
     x0 = RN(args[3], RT_BOOL);
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rt_lit(&S5004, "rppcc-build", 11);
+    t2 = rt_lit(&S5004, "crescc-build", 12);
     (A0)[0] = t2;
     st = M_89_11(&t0, rv_view(t1), A0);
     L3:;
@@ -231788,7 +231788,7 @@ static int M_166_30(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     M[2] = rt_tmark();
     t1 = rv_view(V[2]);
-    t2 = rt_lit(&S5007, "rppcc-run", 9);
+    t2 = rt_lit(&S5007, "crescc-run", 10);
     (A0)[0] = t2;
     st = M_89_11(&t0, rv_view(t1), A0);
     L8:;
@@ -232091,55 +232091,55 @@ static int MAIN(rv* ret, rv args) {
     V[0] = args;
     M[0] = rt_tmark();
     t14 = rt_lit(&S5008, "Usage:\012", 7);
-    t15 = rt_lit(&S5009, "  rppcc tokens FILE\012", 20);
+    t15 = rt_lit(&S5009, "  crescc tokens FILE\012", 21);
     st = rt_arith(&t13, OP_ADD, t14, t15);
     if (st) goto L2;
     t13 = rt_temp(t13);
-    t16 = rt_lit(&S5010, "  rppcc pre SYMBOLS FILE\012", 25);
+    t16 = rt_lit(&S5010, "  crescc pre SYMBOLS FILE\012", 26);
     st = rt_arith(&t12, OP_ADD, t13, t16);
     if (st) goto L2;
     t12 = rt_temp(t12);
-    t17 = rt_lit(&S5011, "  rppcc ast SYMBOLS FILE\012", 25);
+    t17 = rt_lit(&S5011, "  crescc ast SYMBOLS FILE\012", 26);
     st = rt_arith(&t11, OP_ADD, t12, t17);
     if (st) goto L2;
     t11 = rt_temp(t11);
-    t18 = rt_lit(&S5012, "  rppcc project [--release] STD PATH\012", 37);
+    t18 = rt_lit(&S5012, "  crescc project [--release] STD PATH\012", 38);
     st = rt_arith(&t10, OP_ADD, t11, t18);
     if (st) goto L2;
     t10 = rt_temp(t10);
-    t19 = rt_lit(&S5013, "  rppcc defs [--release] STD PATH\012", 34);
+    t19 = rt_lit(&S5013, "  crescc defs [--release] STD PATH\012", 35);
     st = rt_arith(&t9, OP_ADD, t10, t19);
     if (st) goto L2;
     t9 = rt_temp(t9);
-    t20 = rt_lit(&S5014, "  rppcc diagnose [--timings] STD PATH\012", 38);
+    t20 = rt_lit(&S5014, "  crescc diagnose [--timings] STD PATH\012", 39);
     st = rt_arith(&t8, OP_ADD, t9, t20);
     if (st) goto L2;
     t8 = rt_temp(t8);
-    t21 = rt_lit(&S5015, "  rppcc c [--release] STD PATH OUTPUT.c\012", 40);
+    t21 = rt_lit(&S5015, "  crescc c [--release] STD PATH OUTPUT.c\012", 41);
     st = rt_arith(&t7, OP_ADD, t8, t21);
     if (st) goto L2;
     t7 = rt_temp(t7);
-    t22 = rt_lit(&S5016, "  rppcc build [--release] [-o OUTPUT] PATH\012", 43);
+    t22 = rt_lit(&S5016, "  crescc build [--release] [-o OUTPUT] PATH\012", 44);
     st = rt_arith(&t6, OP_ADD, t7, t22);
     if (st) goto L2;
     t6 = rt_temp(t6);
-    t23 = rt_lit(&S5017, "  rppcc run [--release] PATH [-- ARGS...]\012", 42);
+    t23 = rt_lit(&S5017, "  crescc run [--release] PATH [-- ARGS...]\012", 43);
     st = rt_arith(&t5, OP_ADD, t6, t23);
     if (st) goto L2;
     t5 = rt_temp(t5);
-    t24 = rt_lit(&S5018, "  rppcc test [-v] [--check-only] [ROOT]\012", 40);
+    t24 = rt_lit(&S5018, "  crescc test [-v] [--check-only] [ROOT]\012", 41);
     st = rt_arith(&t4, OP_ADD, t5, t24);
     if (st) goto L2;
     t4 = rt_temp(t4);
-    t25 = rt_lit(&S5019, "  rppcc lock [--stdout] PROJECT\012", 32);
+    t25 = rt_lit(&S5019, "  crescc lock [--stdout] PROJECT\012", 33);
     st = rt_arith(&t3, OP_ADD, t4, t25);
     if (st) goto L2;
     t3 = rt_temp(t3);
-    t26 = rt_lit(&S5020, "  rppcc publish [--registry DIR] PROJECT\012", 41);
+    t26 = rt_lit(&S5020, "  crescc publish [--registry DIR] PROJECT\012", 42);
     st = rt_arith(&t2, OP_ADD, t3, t26);
     if (st) goto L2;
     t2 = rt_temp(t2);
-    t27 = rt_lit(&S5021, "  rppcc withdraw [--registry DIR] NAME VERSION\012", 47);
+    t27 = rt_lit(&S5021, "  crescc withdraw [--registry DIR] NAME VERSION\012", 48);
     st = rt_arith(&t1, OP_ADD, t2, t27);
     if (st) goto L2;
     t1 = rt_temp(t1);
@@ -232396,7 +232396,7 @@ static int MAIN(rv* ret, rv args) {
     }
     if (st) goto X23;
     M[16] = rt_tmark();
-    t13 = rt_lit(&S5039, "rppcc ", 6);
+    t13 = rt_lit(&S5039, "crescc ", 7);
     t14 = rv_view(V[2]);
     st = rt_arith(&t12, OP_ADD, t13, t14);
     if (st) goto L33;
@@ -234181,138 +234181,138 @@ static const RTy* TM_161(const RTy** targs, int n, int32_t c, int idx) {
 }
 
 static const int32_t SU_1[] = { -1 };
-const RClass CL_1 = { 1, "Entry", "rpp.collections.Entry", NULL, 2, 0, 0, SU_1, NULL, I_1, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_1_i, NULL };
+const RClass CL_1 = { 1, "Entry", "cres.collections.Entry", NULL, 2, 0, 0, SU_1, NULL, I_1, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_1_i, NULL };
 static const int32_t SU_2[] = { 12, -1 };
-const RClass CL_2 = { 2, "Map", "rpp.collections.Map", NULL, 0, 0, 1, SU_2, NULL, I_2, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_2_2, TM_2 };
+const RClass CL_2 = { 2, "Map", "cres.collections.Map", NULL, 0, 0, 1, SU_2, NULL, I_2, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_2_2, TM_2 };
 static const int32_t SU_3[] = { 12, 9, -1 };
-const RClass CL_3 = { 3, "Set", "rpp.collections.Set", NULL, 0, 0, 2, SU_3, NULL, I_3, NULL, M_3_15, NULL, NULL, NULL, 0, NULL, K_3_5, TM_3 };
+const RClass CL_3 = { 3, "Set", "cres.collections.Set", NULL, 0, 0, 2, SU_3, NULL, I_3, NULL, M_3_15, NULL, NULL, NULL, 0, NULL, K_3_5, TM_3 };
 static const int32_t SU_5[] = { -1 };
-const RClass CL_5 = { 5, "Exception", "rpp.core.Exception", NULL, 3, 0, 0, SU_5, NULL, I_5, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_5_i, NULL };
+const RClass CL_5 = { 5, "Exception", "cres.core.Exception", NULL, 3, 0, 0, SU_5, NULL, I_5, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_5_i, NULL };
 static const int32_t SU_6[] = { 5, -1 };
-const RClass CL_6 = { 6, "FormatException", "rpp.core.FormatException", &CL_5, 3, 3, 1, SU_6, NULL, I_6, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_6_i, NULL };
+const RClass CL_6 = { 6, "FormatException", "cres.core.FormatException", &CL_5, 3, 3, 1, SU_6, NULL, I_6, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_6_i, NULL };
 static const int32_t SU_7[] = { 5, -1 };
-const RClass CL_7 = { 7, "IOException", "rpp.core.IOException", &CL_5, 4, 3, 1, SU_7, NULL, I_7, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_7_i, NULL };
+const RClass CL_7 = { 7, "IOException", "cres.core.IOException", &CL_5, 4, 3, 1, SU_7, NULL, I_7, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_7_i, NULL };
 static const int32_t SU_8[] = { 5, -1 };
-const RClass CL_8 = { 8, "ArgumentException", "rpp.core.ArgumentException", &CL_5, 3, 3, 1, SU_8, NULL, I_8, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_8_i, NULL };
+const RClass CL_8 = { 8, "ArgumentException", "cres.core.ArgumentException", &CL_5, 3, 3, 1, SU_8, NULL, I_8, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_8_i, NULL };
 static const int32_t SU_19[] = { -1 };
-const RClass CL_19 = { 19, "CommandLineResult", "rpp.env.CommandLineResult", NULL, 4, 0, 0, SU_19, NULL, I_19, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_19_i, NULL };
+const RClass CL_19 = { 19, "CommandLineResult", "cres.env.CommandLineResult", NULL, 4, 0, 0, SU_19, NULL, I_19, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_19_i, NULL };
 static const int32_t SU_20[] = { -1 };
-const RClass CL_20 = { 20, "CommandLineParser", "rpp.env.CommandLineParser", NULL, 5, 0, 0, SU_20, NULL, I_20, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_20_i, NULL };
+const RClass CL_20 = { 20, "CommandLineParser", "cres.env.CommandLineParser", NULL, 5, 0, 0, SU_20, NULL, I_20, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_20_i, NULL };
 static const int32_t SU_21[] = { -1 };
-const RClass CL_21 = { 21, "ElapsedTimer", "rpp.env.ElapsedTimer", NULL, 1, 0, 0, SU_21, NULL, I_21, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_21_4, NULL };
+const RClass CL_21 = { 21, "ElapsedTimer", "cres.env.ElapsedTimer", NULL, 1, 0, 0, SU_21, NULL, I_21, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_21_4, NULL };
 static const int64_t EV_22[] = { (int64_t)0LL, (int64_t)1LL, (int64_t)2LL, 0 };
 static const char* const EN_22_names[] = { "Windows", "Linux", "MacOS", 0 };
 static const REnumDef EN_22 = { "Os", 3, EV_22, EN_22_names, 1 };
 static const int32_t SU_23[] = { -1 };
-const RClass CL_23 = { 23, "Env", "rpp.env.Env", NULL, 0, 0, 0, SU_23, NULL, I_23, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_23_i, NULL };
+const RClass CL_23 = { 23, "Env", "cres.env.Env", NULL, 0, 0, 0, SU_23, NULL, I_23, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_23_i, NULL };
 static const int32_t SU_24[] = { -1 };
-const RClass CL_24 = { 24, "Fmt", "rpp.fmt.Fmt", NULL, 0, 0, 0, SU_24, NULL, I_24, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_24_i, NULL };
+const RClass CL_24 = { 24, "Fmt", "cres.fmt.Fmt", NULL, 0, 0, 0, SU_24, NULL, I_24, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_24_i, NULL };
 static const int32_t SU_25[] = { -1 };
-const RClass CL_25 = { 25, "Sha256", "rpp.hash.Sha256", NULL, 6, 0, 0, SU_25, NULL, I_25, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_25_12, NULL };
+const RClass CL_25 = { 25, "Sha256", "cres.hash.Sha256", NULL, 6, 0, 0, SU_25, NULL, I_25, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_25_12, NULL };
 static const int32_t SU_26[] = { -1 };
-const RClass CL_26 = { 26, "File", "rpp.io.File", NULL, 0, 0, 0, SU_26, Z_26, I_26, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_26_i, NULL };
+const RClass CL_26 = { 26, "File", "cres.io.File", NULL, 0, 0, 0, SU_26, Z_26, I_26, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_26_i, NULL };
 static const int64_t EV_27[] = { (int64_t)0LL, (int64_t)1LL, (int64_t)2LL, (int64_t)3LL, 0 };
 static const char* const EN_27_names[] = { "File", "Directory", "Symlink", "Other", 0 };
 static const REnumDef EN_27 = { "FileType", 4, EV_27, EN_27_names, 1 };
 static const int32_t SU_28[] = { -1 };
-const RClass CL_28 = { 28, "TextReader", "rpp.io.TextReader", NULL, 0, 0, 0, SU_28, Z_28, I_28, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_28_1, NULL };
+const RClass CL_28 = { 28, "TextReader", "cres.io.TextReader", NULL, 0, 0, 0, SU_28, Z_28, I_28, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_28_1, NULL };
 static const int32_t SU_29[] = { -1 };
-const RClass CL_29 = { 29, "DirEntry", "rpp.io.DirEntry", NULL, 3, 0, 0, SU_29, NULL, I_29, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_29_i, NULL };
+const RClass CL_29 = { 29, "DirEntry", "cres.io.DirEntry", NULL, 3, 0, 0, SU_29, NULL, I_29, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_29_i, NULL };
 static const int32_t SU_30[] = { -1 };
-const RClass CL_30 = { 30, "Dir", "rpp.io.Dir", NULL, 0, 0, 0, SU_30, NULL, I_30, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_30_i, NULL };
+const RClass CL_30 = { 30, "Dir", "cres.io.Dir", NULL, 0, 0, 0, SU_30, NULL, I_30, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_30_i, NULL };
 static const int32_t SU_31[] = { -1 };
-const RClass CL_31 = { 31, "Path", "rpp.io.Path", NULL, 1, 0, 0, SU_31, NULL, I_31, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_31_5, NULL };
+const RClass CL_31 = { 31, "Path", "cres.io.Path", NULL, 1, 0, 0, SU_31, NULL, I_31, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_31_5, NULL };
 static const int32_t SU_32[] = { -1 };
-const RClass CL_32 = { 32, "Console", "rpp.io.Console", NULL, 0, 0, 0, SU_32, NULL, I_32, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_32_i, NULL };
+const RClass CL_32 = { 32, "Console", "cres.io.Console", NULL, 0, 0, 0, SU_32, NULL, I_32, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_32_i, NULL };
 static const int32_t SU_33[] = { -1 };
-const RClass CL_33 = { 33, "SaveFile", "rpp.io.SaveFile", NULL, 0, 0, 0, SU_33, Z_33, I_33, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_33_1, NULL };
+const RClass CL_33 = { 33, "SaveFile", "cres.io.SaveFile", NULL, 0, 0, 0, SU_33, Z_33, I_33, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_33_1, NULL };
 static const int64_t EV_35[] = { (int64_t)0LL, (int64_t)1LL, (int64_t)2LL, (int64_t)3LL, (int64_t)4LL, (int64_t)5LL, 0 };
 static const char* const EN_35_names[] = { "Null", "Boolean", "Number", "String", "Array", "Object", 0 };
 static const REnumDef EN_35 = { "JsonKind", 6, EV_35, EN_35_names, 1 };
 static const int32_t SU_39[] = { -1 };
-const RClass CL_39 = { 39, "Math", "rpp.math.Math", NULL, 0, 0, 0, SU_39, NULL, I_39, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_39_i, NULL };
+const RClass CL_39 = { 39, "Math", "cres.math.Math", NULL, 0, 0, 0, SU_39, NULL, I_39, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_39_i, NULL };
 static const int32_t SU_40[] = { 7, 5, -1 };
-const RClass CL_40 = { 40, "NetException", "rpp.net.NetException", &CL_7, 4, 4, 2, SU_40, NULL, I_40, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_40_i, NULL };
+const RClass CL_40 = { 40, "NetException", "cres.net.NetException", &CL_7, 4, 4, 2, SU_40, NULL, I_40, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_40_i, NULL };
 static const int32_t SU_41[] = { -1 };
-const RClass CL_41 = { 41, "Sockets", "rpp.net.Sockets", NULL, 0, 0, 0, SU_41, NULL, I_41, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_41_i, NULL };
+const RClass CL_41 = { 41, "Sockets", "cres.net.Sockets", NULL, 0, 0, 0, SU_41, NULL, I_41, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_41_i, NULL };
 static const int32_t SU_42[] = { -1 };
-const RClass CL_42 = { 42, "NetText", "rpp.net.NetText", NULL, 0, 0, 0, SU_42, NULL, I_42, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_42_i, NULL };
+const RClass CL_42 = { 42, "NetText", "cres.net.NetText", NULL, 0, 0, 0, SU_42, NULL, I_42, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_42_i, NULL };
 static const int32_t SU_43[] = { 9, 11, -1 };
-const RClass CL_43 = { 43, "IpAddress", "rpp.net.IpAddress", NULL, 2, 0, 2, SU_43, NULL, I_43, NULL, M_43_14, NULL, M_43_15, NULL, 0, NULL, K_43_i, TM_43 };
+const RClass CL_43 = { 43, "IpAddress", "cres.net.IpAddress", NULL, 2, 0, 2, SU_43, NULL, I_43, NULL, M_43_14, NULL, M_43_15, NULL, 0, NULL, K_43_i, TM_43 };
 static const int32_t SU_44[] = { 9, -1 };
-const RClass CL_44 = { 44, "SocketAddress", "rpp.net.SocketAddress", NULL, 2, 0, 1, SU_44, NULL, I_44, NULL, M_44_11, NULL, NULL, NULL, 0, NULL, K_44_i, TM_44 };
+const RClass CL_44 = { 44, "SocketAddress", "cres.net.SocketAddress", NULL, 2, 0, 1, SU_44, NULL, I_44, NULL, M_44_11, NULL, NULL, NULL, 0, NULL, K_44_i, TM_44 };
 static const int32_t SU_45[] = { -1 };
-const RClass CL_45 = { 45, "Dns", "rpp.net.Dns", NULL, 0, 0, 0, SU_45, NULL, I_45, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_45_i, NULL };
+const RClass CL_45 = { 45, "Dns", "cres.net.Dns", NULL, 0, 0, 0, SU_45, NULL, I_45, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_45_i, NULL };
 static const int32_t SU_46[] = { -1 };
-const RClass CL_46 = { 46, "TcpStream", "rpp.net.TcpStream", NULL, 4, 0, 0, SU_46, Z_46, I_46, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_46_i, NULL };
+const RClass CL_46 = { 46, "TcpStream", "cres.net.TcpStream", NULL, 4, 0, 0, SU_46, Z_46, I_46, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_46_i, NULL };
 static const int32_t SU_47[] = { -1 };
-const RClass CL_47 = { 47, "TcpReader", "rpp.net.TcpReader", NULL, 1, 0, 0, SU_47, Z_47, I_47, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_47_i, NULL };
+const RClass CL_47 = { 47, "TcpReader", "cres.net.TcpReader", NULL, 1, 0, 0, SU_47, Z_47, I_47, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_47_i, NULL };
 static const int32_t SU_48[] = { -1 };
-const RClass CL_48 = { 48, "TcpWriter", "rpp.net.TcpWriter", NULL, 2, 0, 0, SU_48, Z_48, I_48, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_48_i, NULL };
+const RClass CL_48 = { 48, "TcpWriter", "cres.net.TcpWriter", NULL, 2, 0, 0, SU_48, Z_48, I_48, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_48_i, NULL };
 static const int32_t SU_49[] = { -1 };
-const RClass CL_49 = { 49, "TcpListener", "rpp.net.TcpListener", NULL, 1, 0, 0, SU_49, Z_49, I_49, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_49_i, NULL };
+const RClass CL_49 = { 49, "TcpListener", "cres.net.TcpListener", NULL, 1, 0, 0, SU_49, Z_49, I_49, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_49_i, NULL };
 static const int32_t SU_50[] = { -1 };
-const RClass CL_50 = { 50, "Datagram", "rpp.net.Datagram", NULL, 2, 0, 0, SU_50, NULL, I_50, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_50_i, NULL };
+const RClass CL_50 = { 50, "Datagram", "cres.net.Datagram", NULL, 2, 0, 0, SU_50, NULL, I_50, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_50_i, NULL };
 static const int32_t SU_51[] = { -1 };
-const RClass CL_51 = { 51, "UdpSocket", "rpp.net.UdpSocket", NULL, 1, 0, 0, SU_51, Z_51, I_51, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_51_i, NULL };
+const RClass CL_51 = { 51, "UdpSocket", "cres.net.UdpSocket", NULL, 1, 0, 0, SU_51, Z_51, I_51, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_51_i, NULL };
 static const int32_t SU_52[] = { -1 };
-const RClass CL_52 = { 52, "ProcessResult", "rpp.process.ProcessResult", NULL, 3, 0, 0, SU_52, NULL, I_52, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_52_i, NULL };
+const RClass CL_52 = { 52, "ProcessResult", "cres.process.ProcessResult", NULL, 3, 0, 0, SU_52, NULL, I_52, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_52_i, NULL };
 static const int32_t SU_53[] = { -1 };
-const RClass CL_53 = { 53, "Process", "rpp.process.Process", NULL, 0, 0, 0, SU_53, NULL, I_53, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_53_i, NULL };
+const RClass CL_53 = { 53, "Process", "cres.process.Process", NULL, 0, 0, 0, SU_53, NULL, I_53, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_53_i, NULL };
 static const int32_t SU_54[] = { -1 };
-const RClass CL_54 = { 54, "Child", "rpp.process.Child", NULL, 1, 0, 0, SU_54, Z_54, I_54, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_54_2, NULL };
+const RClass CL_54 = { 54, "Child", "cres.process.Child", NULL, 1, 0, 0, SU_54, Z_54, I_54, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_54_2, NULL };
 static const int32_t SU_55[] = { -1 };
-const RClass CL_55 = { 55, "ProcessWriter", "rpp.process.ProcessWriter", NULL, 1, 0, 0, SU_55, Z_55, I_55, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_55_2, NULL };
+const RClass CL_55 = { 55, "ProcessWriter", "cres.process.ProcessWriter", NULL, 1, 0, 0, SU_55, Z_55, I_55, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_55_2, NULL };
 static const int32_t SU_56[] = { -1 };
-const RClass CL_56 = { 56, "ProcessReader", "rpp.process.ProcessReader", NULL, 6, 0, 0, SU_56, Z_56, I_56, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_56_7, NULL };
+const RClass CL_56 = { 56, "ProcessReader", "cres.process.ProcessReader", NULL, 6, 0, 0, SU_56, Z_56, I_56, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_56_7, NULL };
 static const int32_t SU_58[] = { 6, 5, -1 };
-const RClass CL_58 = { 58, "RegexException", "rpp.regex.RegexException", &CL_6, 4, 3, 2, SU_58, NULL, I_58, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_58_i, NULL };
+const RClass CL_58 = { 58, "RegexException", "cres.regex.RegexException", &CL_6, 4, 3, 2, SU_58, NULL, I_58, NULL, NULL, NULL, NULL, M_5_6, 0, NULL, K_58_i, NULL };
 static const int32_t SU_59[] = { -1 };
-const RClass CL_59 = { 59, "Node", "rpp.regex.Node", NULL, 6, 0, 0, SU_59, NULL, I_59, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_59_i, NULL };
+const RClass CL_59 = { 59, "Node", "cres.regex.Node", NULL, 6, 0, 0, SU_59, NULL, I_59, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_59_i, NULL };
 static const int32_t SU_60[] = { -1 };
-const RClass CL_60 = { 60, "Program", "rpp.regex.Program", NULL, 8, 0, 0, SU_60, NULL, I_60, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_60_21, NULL };
+const RClass CL_60 = { 60, "Program", "cres.regex.Program", NULL, 8, 0, 0, SU_60, NULL, I_60, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_60_21, NULL };
 static const int32_t SU_61[] = { -1 };
-const RClass CL_61 = { 61, "Parser", "rpp.regex.Parser", NULL, 3, 0, 0, SU_61, NULL, I_61, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_61_i, NULL };
+const RClass CL_61 = { 61, "Parser", "cres.regex.Parser", NULL, 3, 0, 0, SU_61, NULL, I_61, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_61_i, NULL };
 static const int32_t SU_62[] = { -1 };
-const RClass CL_62 = { 62, "Match", "rpp.regex.Match", NULL, 3, 0, 0, SU_62, NULL, I_62, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_62_i, NULL };
+const RClass CL_62 = { 62, "Match", "cres.regex.Match", NULL, 3, 0, 0, SU_62, NULL, I_62, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_62_i, NULL };
 static const int32_t SU_63[] = { -1 };
-const RClass CL_63 = { 63, "Regex", "rpp.regex.Regex", NULL, 2, 0, 0, SU_63, NULL, I_63, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_63_i, NULL };
+const RClass CL_63 = { 63, "Regex", "cres.regex.Regex", NULL, 2, 0, 0, SU_63, NULL, I_63, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_63_i, NULL };
 static const int32_t SU_65[] = { -1 };
-const RClass CL_65 = { 65, "Thread", "rpp.sync.Thread", NULL, 1, 0, 0, SU_65, Z_65, I_65, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_65_2, NULL };
+const RClass CL_65 = { 65, "Thread", "cres.sync.Thread", NULL, 1, 0, 0, SU_65, Z_65, I_65, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_65_2, NULL };
 static const int32_t SU_66[] = { -1 };
-const RClass CL_66 = { 66, "Timeouts", "rpp.sync.Timeouts", NULL, 0, 0, 0, SU_66, NULL, I_66, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_66_i, NULL };
+const RClass CL_66 = { 66, "Timeouts", "cres.sync.Timeouts", NULL, 0, 0, 0, SU_66, NULL, I_66, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_66_i, NULL };
 static const int32_t SU_67[] = { -1 };
-const RClass CL_67 = { 67, "Task", "rpp.sync.Task", NULL, 1, 0, 0, SU_67, Z_67, I_67, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_67_2, NULL };
+const RClass CL_67 = { 67, "Task", "cres.sync.Task", NULL, 1, 0, 0, SU_67, Z_67, I_67, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_67_2, NULL };
 static const int32_t SU_68[] = { -1 };
-const RClass CL_68 = { 68, "Scope", "rpp.sync.Scope", NULL, 1, 0, 0, SU_68, NULL, I_68, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_68_2, NULL };
+const RClass CL_68 = { 68, "Scope", "cres.sync.Scope", NULL, 1, 0, 0, SU_68, NULL, I_68, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_68_2, NULL };
 static const int32_t SU_69[] = { -1 };
-const RClass CL_69 = { 69, "ThreadPool", "rpp.sync.ThreadPool", NULL, 1, 0, 0, SU_69, Z_69, I_69, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_69_2, NULL };
+const RClass CL_69 = { 69, "ThreadPool", "cres.sync.ThreadPool", NULL, 1, 0, 0, SU_69, Z_69, I_69, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_69_2, NULL };
 static const int32_t SU_70[] = { -1 };
-const RClass CL_70 = { 70, "Channel", "rpp.sync.Channel", NULL, 0, 0, 0, SU_70, NULL, I_70, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_70_1, NULL };
+const RClass CL_70 = { 70, "Channel", "cres.sync.Channel", NULL, 0, 0, 0, SU_70, NULL, I_70, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_70_1, NULL };
 static const int32_t SU_71[] = { -1 };
-const RClass CL_71 = { 71, "Sender", "rpp.sync.Sender", NULL, 1, 0, 0, SU_71, Z_71, I_71, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_71_2, NULL };
+const RClass CL_71 = { 71, "Sender", "cres.sync.Sender", NULL, 1, 0, 0, SU_71, Z_71, I_71, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_71_2, NULL };
 static const int32_t SU_72[] = { -1 };
-const RClass CL_72 = { 72, "Receiver", "rpp.sync.Receiver", NULL, 1, 0, 0, SU_72, Z_72, I_72, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_72_2, NULL };
+const RClass CL_72 = { 72, "Receiver", "cres.sync.Receiver", NULL, 1, 0, 0, SU_72, Z_72, I_72, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_72_2, NULL };
 static const int32_t SU_73[] = { -1 };
-const RClass CL_73 = { 73, "Select", "rpp.sync.Select", NULL, 1, 0, 0, SU_73, Z_73, I_73, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_73_2, NULL };
+const RClass CL_73 = { 73, "Select", "cres.sync.Select", NULL, 1, 0, 0, SU_73, Z_73, I_73, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_73_2, NULL };
 static const int32_t SU_74[] = { -1 };
-const RClass CL_74 = { 74, "StringBuilder", "rpp.text.StringBuilder", NULL, 0, 0, 0, SU_74, NULL, I_74, NULL, NULL, NULL, NULL, NULL, 1, NULL, K_74_1, NULL };
+const RClass CL_74 = { 74, "StringBuilder", "cres.text.StringBuilder", NULL, 0, 0, 0, SU_74, NULL, I_74, NULL, NULL, NULL, NULL, NULL, 1, NULL, K_74_1, NULL };
 static const int32_t SU_75[] = { -1 };
-const RClass CL_75 = { 75, "StringView", "rpp.text.StringView", NULL, 3, 0, 0, SU_75, NULL, I_75, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_75_i, NULL };
+const RClass CL_75 = { 75, "StringView", "cres.text.StringView", NULL, 3, 0, 0, SU_75, NULL, I_75, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_75_i, NULL };
 static const int32_t SU_76[] = { -1 };
-const RClass CL_76 = { 76, "Text", "rpp.text.Text", NULL, 0, 0, 0, SU_76, NULL, I_76, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_76_i, NULL };
+const RClass CL_76 = { 76, "Text", "cres.text.Text", NULL, 0, 0, 0, SU_76, NULL, I_76, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_76_i, NULL };
 static const int32_t SU_77[] = { -1 };
-const RClass CL_77 = { 77, "Clock", "rpp.time.Clock", NULL, 0, 0, 0, SU_77, NULL, I_77, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_77_i, NULL };
+const RClass CL_77 = { 77, "Clock", "cres.time.Clock", NULL, 0, 0, 0, SU_77, NULL, I_77, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_77_i, NULL };
 static const int32_t SU_78[] = { -1 };
-const RClass CL_78 = { 78, "Calendar", "rpp.time.Calendar", NULL, 0, 0, 0, SU_78, NULL, I_78, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_78_i, NULL };
+const RClass CL_78 = { 78, "Calendar", "cres.time.Calendar", NULL, 0, 0, 0, SU_78, NULL, I_78, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_78_i, NULL };
 static const int32_t SU_79[] = { 10, 11, 9, -1 };
-const RClass CL_79 = { 79, "Duration", "rpp.time.Duration", NULL, 1, 0, 3, SU_79, NULL, I_79, NULL, M_79_19, M_79_20, M_79_21, NULL, 0, NULL, K_79_i, TM_79 };
+const RClass CL_79 = { 79, "Duration", "cres.time.Duration", NULL, 1, 0, 3, SU_79, NULL, I_79, NULL, M_79_19, M_79_20, M_79_21, NULL, 0, NULL, K_79_i, TM_79 };
 static const int32_t SU_80[] = { 10, 11, 9, -1 };
-const RClass CL_80 = { 80, "Instant", "rpp.time.Instant", NULL, 1, 0, 3, SU_80, NULL, I_80, NULL, M_80_10, M_80_11, M_80_12, NULL, 0, NULL, K_80_i, TM_80 };
+const RClass CL_80 = { 80, "Instant", "cres.time.Instant", NULL, 1, 0, 3, SU_80, NULL, I_80, NULL, M_80_10, M_80_11, M_80_12, NULL, 0, NULL, K_80_i, TM_80 };
 static const int32_t SU_81[] = { 10, 11, 9, -1 };
-const RClass CL_81 = { 81, "SystemTime", "rpp.time.SystemTime", NULL, 1, 0, 3, SU_81, NULL, I_81, NULL, M_81_21, M_81_22, M_81_23, NULL, 0, NULL, K_81_i, TM_81 };
+const RClass CL_81 = { 81, "SystemTime", "cres.time.SystemTime", NULL, 1, 0, 3, SU_81, NULL, I_81, NULL, M_81_21, M_81_22, M_81_23, NULL, 0, NULL, K_81_i, TM_81 };
 static const int32_t SU_82[] = { 9, -1 };
-const RClass CL_82 = { 82, "DateTime", "rpp.time.DateTime", NULL, 9, 0, 1, SU_82, NULL, I_82, NULL, M_82_31, NULL, NULL, NULL, 0, NULL, K_82_i, TM_82 };
+const RClass CL_82 = { 82, "DateTime", "cres.time.DateTime", NULL, 9, 0, 1, SU_82, NULL, I_82, NULL, M_82_31, NULL, NULL, NULL, 0, NULL, K_82_i, TM_82 };
 static const int32_t SU_83[] = { -1 };
 const RClass CL_83 = { 83, "Unit", "compiler.driver.Unit", NULL, 5, 0, 0, SU_83, NULL, I_83, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_83_i, NULL };
 static const int32_t SU_84[] = { -1 };
@@ -234842,55 +234842,55 @@ const RClass* rt_cls_text_reader = &CL_28;
 int32_t rt_file_type_def = 27;
 int rt_std_new(rv* out, const char* full, int nargs, rv* args) {
     int st;
-    if (!strcmp(full, "rpp.collections.Entry") && nargs == 2) { RObj* o = rt_obj_new(&CL_1, NULL, 0); st = K_1_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.collections.Map") && nargs == 0) { RObj* o = rt_obj_new(&CL_2, NULL, 0); st = K_2_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.collections.Set") && nargs == 0) { RObj* o = rt_obj_new(&CL_3, NULL, 0); st = K_3_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.core.Exception") && nargs == 1) { RObj* o = rt_obj_new(&CL_5, NULL, 0); st = K_5_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.core.Exception") && nargs == 2) { RObj* o = rt_obj_new(&CL_5, NULL, 0); st = K_5_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.core.FormatException") && nargs == 1) { RObj* o = rt_obj_new(&CL_6, NULL, 0); st = K_6_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.core.IOException") && nargs == 2) { RObj* o = rt_obj_new(&CL_7, NULL, 0); st = K_7_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.core.ArgumentException") && nargs == 1) { RObj* o = rt_obj_new(&CL_8, NULL, 0); st = K_8_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.env.CommandLineParser") && nargs == 2) { RObj* o = rt_obj_new(&CL_20, NULL, 0); st = K_20_7(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.env.ElapsedTimer") && nargs == 0) { RObj* o = rt_obj_new(&CL_21, NULL, 0); st = K_21_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.hash.Sha256") && nargs == 0) { RObj* o = rt_obj_new(&CL_25, NULL, 0); st = K_25_12(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.io.TextReader") && nargs == 0) { RObj* o = rt_obj_new(&CL_28, NULL, 0); st = K_28_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.io.DirEntry") && nargs == 3) { RObj* o = rt_obj_new(&CL_29, NULL, 0); st = K_29_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.io.Path") && nargs == 0) { RObj* o = rt_obj_new(&CL_31, NULL, 0); st = K_31_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.io.Path") && nargs == 1) { RObj* o = rt_obj_new(&CL_31, NULL, 0); st = K_31_6(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.io.SaveFile") && nargs == 0) { RObj* o = rt_obj_new(&CL_33, NULL, 0); st = K_33_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.NetException") && nargs == 2) { RObj* o = rt_obj_new(&CL_40, NULL, 0); st = K_40_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.IpAddress") && nargs == 2) { RObj* o = rt_obj_new(&CL_43, NULL, 0); st = K_43_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.SocketAddress") && nargs == 2) { RObj* o = rt_obj_new(&CL_44, NULL, 0); st = K_44_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.TcpStream") && nargs == 1) { RObj* o = rt_obj_new(&CL_46, NULL, 0); st = K_46_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.TcpReader") && nargs == 1) { RObj* o = rt_obj_new(&CL_47, NULL, 0); st = K_47_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.TcpWriter") && nargs == 2) { RObj* o = rt_obj_new(&CL_48, NULL, 0); st = K_48_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.TcpListener") && nargs == 1) { RObj* o = rt_obj_new(&CL_49, NULL, 0); st = K_49_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.Datagram") && nargs == 2) { RObj* o = rt_obj_new(&CL_50, NULL, 0); st = K_50_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.net.UdpSocket") && nargs == 1) { RObj* o = rt_obj_new(&CL_51, NULL, 0); st = K_51_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.process.ProcessResult") && nargs == 3) { RObj* o = rt_obj_new(&CL_52, NULL, 0); st = K_52_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.process.Child") && nargs == 0) { RObj* o = rt_obj_new(&CL_54, NULL, 0); st = K_54_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.process.ProcessWriter") && nargs == 0) { RObj* o = rt_obj_new(&CL_55, NULL, 0); st = K_55_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.process.ProcessReader") && nargs == 0) { RObj* o = rt_obj_new(&CL_56, NULL, 0); st = K_56_7(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.RegexException") && nargs == 2) { RObj* o = rt_obj_new(&CL_58, NULL, 0); st = K_58_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.Node") && nargs == 2) { RObj* o = rt_obj_new(&CL_59, NULL, 0); st = K_59_19(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.Program") && nargs == 0) { RObj* o = rt_obj_new(&CL_60, NULL, 0); st = K_60_21(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.Parser") && nargs == 1) { RObj* o = rt_obj_new(&CL_61, NULL, 0); st = K_61_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.Match") && nargs == 3) { RObj* o = rt_obj_new(&CL_62, NULL, 0); st = K_62_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.regex.Regex") && nargs == 1) { RObj* o = rt_obj_new(&CL_63, NULL, 0); st = K_63_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Thread") && nargs == 0) { RObj* o = rt_obj_new(&CL_65, NULL, 0); st = K_65_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Task") && nargs == 0) { RObj* o = rt_obj_new(&CL_67, NULL, 0); st = K_67_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Scope") && nargs == 0) { RObj* o = rt_obj_new(&CL_68, NULL, 0); st = K_68_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.ThreadPool") && nargs == 0) { RObj* o = rt_obj_new(&CL_69, NULL, 0); st = K_69_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Channel") && nargs == 0) { RObj* o = rt_obj_new(&CL_70, NULL, 0); st = K_70_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Sender") && nargs == 0) { RObj* o = rt_obj_new(&CL_71, NULL, 0); st = K_71_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Receiver") && nargs == 0) { RObj* o = rt_obj_new(&CL_72, NULL, 0); st = K_72_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.sync.Select") && nargs == 0) { RObj* o = rt_obj_new(&CL_73, NULL, 0); st = K_73_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.text.StringBuilder") && nargs == 0) { RObj* o = rt_obj_new(&CL_74, NULL, 0); st = K_74_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.text.StringView") && nargs == 1) { RObj* o = rt_obj_new(&CL_75, NULL, 0); st = K_75_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.time.Duration") && nargs == 1) { RObj* o = rt_obj_new(&CL_79, NULL, 0); st = K_79_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.time.Instant") && nargs == 1) { RObj* o = rt_obj_new(&CL_80, NULL, 0); st = K_80_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.time.SystemTime") && nargs == 1) { RObj* o = rt_obj_new(&CL_81, NULL, 0); st = K_81_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
-    if (!strcmp(full, "rpp.time.DateTime") && nargs == 9) { RObj* o = rt_obj_new(&CL_82, NULL, 0); st = K_82_15(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.collections.Entry") && nargs == 2) { RObj* o = rt_obj_new(&CL_1, NULL, 0); st = K_1_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.collections.Map") && nargs == 0) { RObj* o = rt_obj_new(&CL_2, NULL, 0); st = K_2_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.collections.Set") && nargs == 0) { RObj* o = rt_obj_new(&CL_3, NULL, 0); st = K_3_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.core.Exception") && nargs == 1) { RObj* o = rt_obj_new(&CL_5, NULL, 0); st = K_5_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.core.Exception") && nargs == 2) { RObj* o = rt_obj_new(&CL_5, NULL, 0); st = K_5_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.core.FormatException") && nargs == 1) { RObj* o = rt_obj_new(&CL_6, NULL, 0); st = K_6_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.core.IOException") && nargs == 2) { RObj* o = rt_obj_new(&CL_7, NULL, 0); st = K_7_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.core.ArgumentException") && nargs == 1) { RObj* o = rt_obj_new(&CL_8, NULL, 0); st = K_8_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.env.CommandLineParser") && nargs == 2) { RObj* o = rt_obj_new(&CL_20, NULL, 0); st = K_20_7(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.env.ElapsedTimer") && nargs == 0) { RObj* o = rt_obj_new(&CL_21, NULL, 0); st = K_21_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.hash.Sha256") && nargs == 0) { RObj* o = rt_obj_new(&CL_25, NULL, 0); st = K_25_12(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.io.TextReader") && nargs == 0) { RObj* o = rt_obj_new(&CL_28, NULL, 0); st = K_28_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.io.DirEntry") && nargs == 3) { RObj* o = rt_obj_new(&CL_29, NULL, 0); st = K_29_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.io.Path") && nargs == 0) { RObj* o = rt_obj_new(&CL_31, NULL, 0); st = K_31_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.io.Path") && nargs == 1) { RObj* o = rt_obj_new(&CL_31, NULL, 0); st = K_31_6(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.io.SaveFile") && nargs == 0) { RObj* o = rt_obj_new(&CL_33, NULL, 0); st = K_33_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.NetException") && nargs == 2) { RObj* o = rt_obj_new(&CL_40, NULL, 0); st = K_40_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.IpAddress") && nargs == 2) { RObj* o = rt_obj_new(&CL_43, NULL, 0); st = K_43_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.SocketAddress") && nargs == 2) { RObj* o = rt_obj_new(&CL_44, NULL, 0); st = K_44_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.TcpStream") && nargs == 1) { RObj* o = rt_obj_new(&CL_46, NULL, 0); st = K_46_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.TcpReader") && nargs == 1) { RObj* o = rt_obj_new(&CL_47, NULL, 0); st = K_47_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.TcpWriter") && nargs == 2) { RObj* o = rt_obj_new(&CL_48, NULL, 0); st = K_48_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.TcpListener") && nargs == 1) { RObj* o = rt_obj_new(&CL_49, NULL, 0); st = K_49_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.Datagram") && nargs == 2) { RObj* o = rt_obj_new(&CL_50, NULL, 0); st = K_50_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.net.UdpSocket") && nargs == 1) { RObj* o = rt_obj_new(&CL_51, NULL, 0); st = K_51_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.process.ProcessResult") && nargs == 3) { RObj* o = rt_obj_new(&CL_52, NULL, 0); st = K_52_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.process.Child") && nargs == 0) { RObj* o = rt_obj_new(&CL_54, NULL, 0); st = K_54_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.process.ProcessWriter") && nargs == 0) { RObj* o = rt_obj_new(&CL_55, NULL, 0); st = K_55_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.process.ProcessReader") && nargs == 0) { RObj* o = rt_obj_new(&CL_56, NULL, 0); st = K_56_7(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.RegexException") && nargs == 2) { RObj* o = rt_obj_new(&CL_58, NULL, 0); st = K_58_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.Node") && nargs == 2) { RObj* o = rt_obj_new(&CL_59, NULL, 0); st = K_59_19(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.Program") && nargs == 0) { RObj* o = rt_obj_new(&CL_60, NULL, 0); st = K_60_21(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.Parser") && nargs == 1) { RObj* o = rt_obj_new(&CL_61, NULL, 0); st = K_61_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.Match") && nargs == 3) { RObj* o = rt_obj_new(&CL_62, NULL, 0); st = K_62_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.regex.Regex") && nargs == 1) { RObj* o = rt_obj_new(&CL_63, NULL, 0); st = K_63_3(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Thread") && nargs == 0) { RObj* o = rt_obj_new(&CL_65, NULL, 0); st = K_65_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Task") && nargs == 0) { RObj* o = rt_obj_new(&CL_67, NULL, 0); st = K_67_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Scope") && nargs == 0) { RObj* o = rt_obj_new(&CL_68, NULL, 0); st = K_68_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.ThreadPool") && nargs == 0) { RObj* o = rt_obj_new(&CL_69, NULL, 0); st = K_69_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Channel") && nargs == 0) { RObj* o = rt_obj_new(&CL_70, NULL, 0); st = K_70_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Sender") && nargs == 0) { RObj* o = rt_obj_new(&CL_71, NULL, 0); st = K_71_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Receiver") && nargs == 0) { RObj* o = rt_obj_new(&CL_72, NULL, 0); st = K_72_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.sync.Select") && nargs == 0) { RObj* o = rt_obj_new(&CL_73, NULL, 0); st = K_73_2(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.text.StringBuilder") && nargs == 0) { RObj* o = rt_obj_new(&CL_74, NULL, 0); st = K_74_1(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.text.StringView") && nargs == 1) { RObj* o = rt_obj_new(&CL_75, NULL, 0); st = K_75_5(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.time.Duration") && nargs == 1) { RObj* o = rt_obj_new(&CL_79, NULL, 0); st = K_79_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.time.Instant") && nargs == 1) { RObj* o = rt_obj_new(&CL_80, NULL, 0); st = K_80_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.time.SystemTime") && nargs == 1) { RObj* o = rt_obj_new(&CL_81, NULL, 0); st = K_81_4(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
+    if (!strcmp(full, "cres.time.DateTime") && nargs == 9) { RObj* o = rt_obj_new(&CL_82, NULL, 0); st = K_82_15(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }
     return rt_internal("Klasse der Standardbibliothek fehlt");
 }
 int main(int argc, char** argv) { return rt_main(argc, argv, MAIN, 1); }

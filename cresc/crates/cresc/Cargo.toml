@@ -1,11 +1,11 @@
 [package]
-name = "rppc"
-description = "R++: Kommandozeile der ersten Implementierung"
+name = "cresc"
+description = "Cres: Kommandozeile der ersten Implementierung"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-rpp-syntax = { path = "../rpp-syntax" }
-rpp-sema = { path = "../rpp-sema" }
-rpp-interp = { path = "../rpp-interp" }
+cres-syntax = { path = "../cres-syntax" }
+cres-sema = { path = "../cres-sema" }
+cres-interp = { path = "../cres-interp" }

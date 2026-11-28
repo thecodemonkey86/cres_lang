@@ -3,8 +3,8 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (geliehen wird nur im Lambda, das an Thread::scope übergeben ist).
 package conformance.ch16;
 
-using rpp.sync.Thread;
-using rpp.sync.Scope;
+using cres.sync.Thread;
+using cres.sync.Scope;
 
 class Use {
 public:

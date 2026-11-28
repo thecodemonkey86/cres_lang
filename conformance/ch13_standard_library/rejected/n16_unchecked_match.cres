@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (find liefert Match? und muss geprüft werden).
 package conformance.ch13;
 
-using rpp.regex.Regex;
+using cres.regex.Regex;
 
 class Use {
 public:

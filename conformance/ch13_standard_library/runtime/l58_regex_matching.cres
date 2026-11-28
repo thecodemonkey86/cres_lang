@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.55, R-13.54
 // Erwartet: Ausgabe "a+ [1,4) aaa\na+? [1,2) a\na{2,3} [0,3) aaa\na{2,3}? [0,2) aa\n(a|ab)(c|bcd)(d*) [0,4) abcd 1=a 2=bcd 3=\n(a)|b [0,1) b 1=null\n(a|b)+ [0,3) aba 1=a\n(a*)+ [0,0)  1=\n.+ [0,3) abc\n[^a-c]+ [3,6) def\n\\d+ [3,5) 42\n\\w+ [3,6) ber\n\\W+ [0,3) ü ü\n\\s+ [1,5)  \t\n \n\\bfoo\\b [5,8) foo\n\\Bo\\B [1,2) o\n^a [0,1) a\n^b none\nc$ [2,3) c\n[\\d\\s]+ [1,5) 1 2 \n[\\D]+ [0,1) x\n\\x{1F600}+ [1,3) 😀😀\n[😀-😂]+ [0,3) 😀😁😂\n(?<y>\\d{4})-(?P<m>\\d\\d) [3,10) 2026-11 1=2026 2=11\nx* [0,0) \ntrue\nfalse\ntrue\nfalse\ntrue\n[1,2) [3,4)\nnull\n2026 11 null\n4 0 7 null\n[0,0) [1,4)\n[0,0) [1,1) [2,2) [3,3)\n[0,1) [2,3)\n0"; Exit-Code 0
-using rpp.regex.Regex;
-using rpp.regex.Match;
+using cres.regex.Regex;
+using cres.regex.Match;
 
 class Probe {
 public:

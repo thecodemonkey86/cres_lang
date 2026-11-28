@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.71
 // Erwartet: Ausgabe "127.0.0.1 v4 loopback\n192.168.0.255 v4\nnull null null null\n::1 v6 loopback\n2001:db8::1 v6\n2001:db8::1:0:0:1 v6\n:: v6 fe80::1:0:0:0 v6\n::ffff:c000:201 v6\nnull null null null\ntrue true\n10.0.0.1:80 10.0.0.1 80\n[::1]:65535 ::1 65535\nnull null null null\n127.0.0.1:8080\ntrue\n1 127.0.0.1"; Exit-Code 0
-using rpp.net.IpAddress;
-using rpp.net.SocketAddress;
-using rpp.net.Dns;
+using cres.net.IpAddress;
+using cres.net.SocketAddress;
+using cres.net.Dns;
 
 class Show {
 public:

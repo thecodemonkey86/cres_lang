@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.22
 // Erwartet: Ausgabe "true\ntrue\ntrue"; Exit-Code 0
-using rpp.env.ElapsedTimer;
+using cres.env.ElapsedTimer;
 
 i32 main(string[] args) {
     ElapsedTimer total = new ElapsedTimer();

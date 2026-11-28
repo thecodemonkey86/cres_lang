@@ -1,7 +1,7 @@
-# Der R++-Compiler in R++ (Meilenstein M6). Erster Teil: der Lexer.
-name: rppcc
+# Der Cres-Compiler in Cres (Meilenstein M6). Erster Teil: der Lexer.
+name: crescc
 version: 0.1.0
 type: executable
-main: src/main.rpp
+main: src/main.cres
 sources:
   - src

@@ -1,14 +1,14 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.43, R-13.44
 // Erwartet: Ausgabe "out|err|3\nb,a\nsub\n5000\n5\ntrue\nIOException\nIOException"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.ProcessResult;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.io.Dir;
-using rpp.io.File;
-using rpp.io.Path;
-using rpp.text.Text;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.text.Text;
 
 class Shell {
 public:
@@ -61,7 +61,7 @@ i32 main(string[] args) {
 
     // Fehler beim Start: unbekanntes Programm, fehlendes Arbeitsverzeichnis
     try {
-        discard Process::run("rpp-gibt-es-nicht-4711", [], "", null);
+        discard Process::run("cres-gibt-es-nicht-4711", [], "", null);
     } catch (IOException x) {
         print("IOException");
     }

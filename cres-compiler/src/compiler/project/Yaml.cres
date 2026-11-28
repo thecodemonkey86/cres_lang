@@ -1,9 +1,9 @@
-// Der YAML-Teil, den rpp.yaml verwendet (R-11.13): Zuordnungen, Listen, einfache Werte,
+// Der YAML-Teil, den cres.yaml verwendet (R-11.13): Zuordnungen, Listen, einfache Werte,
 // [a, b] und Kommentare. Jeder Wert kennt seine Zeile. Gleichwertig zu
-// rppc/crates/rpp-sema/src/yaml.rs.
+// cresc/crates/cres-sema/src/yaml.rs.
 package compiler.project;
 
-using rpp.text.StringView;
+using cres.text.StringView;
 
 export class YamlError : Exception {
 public:

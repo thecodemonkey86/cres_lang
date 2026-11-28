@@ -1,10 +1,10 @@
-# R++ Anweisungen und Ausdrücke (Kapitel 8)
+# Cres Anweisungen und Ausdrücke (Kapitel 8)
 
-[English](R%2B%2B%20Statements%20and%20Expressions.md)
+[English](Cres%20Statements%20and%20Expressions.md)
 
-Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 8 des „R++ Spezifikationsgerüsts“. Es regelt die Bedeutung von Ausdrücken und Anweisungen, die Auswertungsreihenfolge und die Kontrollstrukturen. Die Syntax steht in der Grammatik (Gerüst, Kapitel 3); die Typregeln der Operatoren in Kapitel 4; Besitz und Borrows in Kapitel 5; Null-Prüfungen in Kapitel 6; Methodenauswahl beim Überladen in Kapitel 7; Exceptions in Kapitel 9; Lambdas in Kapitel 10.
+Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 8 des „Cres Spezifikationsgerüsts“. Es regelt die Bedeutung von Ausdrücken und Anweisungen, die Auswertungsreihenfolge und die Kontrollstrukturen. Die Syntax steht in der Grammatik (Gerüst, Kapitel 3); die Typregeln der Operatoren in Kapitel 4; Besitz und Borrows in Kapitel 5; Null-Prüfungen in Kapitel 6; Methodenauswahl beim Überladen in Kapitel 7; Exceptions in Kapitel 9; Lambdas in Kapitel 10.
 
-Alle Festlegungen sind entschieden (siehe „R++ Designentscheidungen“, Abschnitte 11 und 21). Dazu gehören zwei kleine Ergänzungen aus dem Ausformulieren (Abschnitt 0), die ebenfalls angenommen sind. Jede normative Regel trägt eine Nummer `R-8.n`. Die Konformitätstests liegen in `conformance/ch08_statements/`.
+Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 11 und 21). Dazu gehören zwei kleine Ergänzungen aus dem Ausformulieren (Abschnitt 0), die ebenfalls angenommen sind. Jede normative Regel trägt eine Nummer `R-8.n`. Die Konformitätstests liegen in `conformance/ch08_statements/`.
 
 ## 0. Ergänzungen beim Ausformulieren (angenommen am 21.11.2026)
 
@@ -101,16 +101,16 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 
 ## 5. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie mit `rppc test` (erste Implementierung, Meilenstein M3). Programme mit `// WARNUNG` müssen übersetzt werden und an dieser Stelle eine Warnung erzeugen.
+Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3). Programme mit `// WARNUNG` müssen übersetzt werden und an dieser Stelle eine Warnung erzeugen.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-8.2 – R-8.4, R-8.8 Auswertung, `++` | `a01_evaluation.rpp` | `n01_increment_float.rpp` |
-| R-8.9 Bedingungsausdruck | `a01_evaluation.rpp` | `n02_no_common_type.rpp` |
-| R-8.7 Bereiche | `a01_evaluation.rpp` | `n03_range_on_string.rpp` |
-| R-8.13 – R-8.15 Ergebnisse, `discard`, `nodiscard` | `a03_discard.rpp` | `n04_unused_result.rpp`, `n05_discard_nodiscard.rpp`, `n06_discard_void.rpp`, `n07_nodiscard_void.rpp`, `n08_override_without_nodiscard.rpp` |
-| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.rpp` | `n09_shadowing.rpp`, `n10_assign_to_const.rpp`, `n11_compound_assignment_narrows.rpp` |
-| R-8.23 for-each | `a02_control_flow.rpp` | `n12_foreach_over_non_iterable.rpp` |
-| R-8.24, R-8.25 switch, break | `a02_control_flow.rpp` | `n13_duplicate_label.rpp`, `n14_missing_default.rpp`, `n15_non_exhaustive_enum.rpp`, `n16_break_outside_loop.rpp` |
-| R-8.26 return | `a04_return.rpp` | `n17_missing_return.rpp` |
-| R-8.27 unerreichbarer Code | `a05_warning.rpp` | – |
+| R-8.2 – R-8.4, R-8.8 Auswertung, `++` | `a01_evaluation.cres` | `n01_increment_float.cres` |
+| R-8.9 Bedingungsausdruck | `a01_evaluation.cres` | `n02_no_common_type.cres` |
+| R-8.7 Bereiche | `a01_evaluation.cres` | `n03_range_on_string.cres` |
+| R-8.13 – R-8.15 Ergebnisse, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
+| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
+| R-8.24, R-8.25 switch, break | `a02_control_flow.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres` |
+| R-8.26 return | `a04_return.cres` | `n17_missing_return.cres` |
+| R-8.27 unerreichbarer Code | `a05_warning.cres` | – |

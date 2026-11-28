@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.30, R-13.31
 // Erwartet: Ausgabe "ok"; Exit-Code 0
-using rpp.io.File;
-using rpp.io.TextReader;
-using rpp.text.Text;
+using cres.io.File;
+using cres.io.TextReader;
+using cres.text.Text;
 
 i32 main(string[] args) {
     string lang = Text::repeat("abcdefgh", 1023) + "1234567Ä";

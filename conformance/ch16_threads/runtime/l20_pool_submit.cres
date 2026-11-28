@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.24, R-16.25, R-16.3
 // Erwartet: Ausgabe "1 4 9 16 25 36"; Exit-Code 0
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
 
 i32 main(string[] args) {
     ThreadPool pool = ThreadPool::open(2);

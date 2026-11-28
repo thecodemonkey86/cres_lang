@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the reference interpreter in release mode
-        run: cargo build --locked --release --manifest-path rppc/Cargo.toml
+        run: cargo build --locked --release --manifest-path cresc/Cargo.toml
       - name: Build two native compiler generations and compare their C output
         shell: pwsh
         run: |

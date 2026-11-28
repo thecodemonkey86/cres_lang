@@ -1,5 +1,5 @@
 // Zusatztest für den C-Codegenerator: Buchstabenklassen und Groß-/Kleinschreibung nach
-// Unicode, wie char und string in Rust (Interpreter von rppc).
+// Unicode, wie char und string in Rust (Interpreter von cresc).
 class Zeichen {
 public:
     static string klassen(char c) {

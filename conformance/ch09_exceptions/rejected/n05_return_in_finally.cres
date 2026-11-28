@@ -2,7 +2,7 @@
 // Regel: R-9.10
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (return verlässt finally).
 package conformance.ch09;
-using rpp.core.Exception;
+using cres.core.Exception;
 
 class ParseError : Exception {
 public:

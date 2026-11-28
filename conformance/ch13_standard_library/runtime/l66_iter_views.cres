@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.61
 // Erwartet: Ausgabe "3: [1,2,3] [4,5,6] [7]\n1: [1,2,3,4,5,6,7]\n1: [1,2,3,4,5,6,7]\n0:\n5: [1,2,3] [2,3,4] [3,4,5] [4,5,6] [5,6,7]\n3: [1,2,3] [3,4,5] [5,6,7]\n2: [1,2] [4,5]\n0:\n1: [1,2,3,4,5,6,7]\n1 eins\n2 zwei\n3 drei\n0\n3 eins"; Exit-Code 0
-using rpp.iter.Iter;
+using cres.iter.Iter;
 
 class Show {
 public:

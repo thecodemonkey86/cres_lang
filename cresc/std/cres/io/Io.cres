@@ -1,7 +1,7 @@
-// Standardbibliothek: rpp.io (Kapitel 13, R-13.19 bis R-13.21)
-package rpp.io;
+// Standardbibliothek: cres.io (Kapitel 13, R-13.19 bis R-13.21)
+package cres.io;
 
-using rpp.time.SystemTime;
+using cres.time.SystemTime;
 
 export class File {
 public:

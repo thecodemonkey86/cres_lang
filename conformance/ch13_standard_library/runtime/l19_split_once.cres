@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.13
 // Erwartet: Ausgabe "[a][b:c]\n[a][]\nkein Treffer\n[][b]\n[ä][ß🙂:x]\n[][abc]"; Exit-Code 0
-using rpp.text.StringView;
+using cres.text.StringView;
 
 class Show {
 public:

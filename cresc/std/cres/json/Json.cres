@@ -1,10 +1,10 @@
-// Standardbibliothek: rpp.json (Kapitel 13, R-13.34 bis R-13.36)
-package rpp.json;
+// Standardbibliothek: cres.json (Kapitel 13, R-13.34 bis R-13.36)
+package cres.json;
 
-using rpp.collections.Map;
-using rpp.core.ArgumentException;
-using rpp.core.FormatException;
-using rpp.text.StringBuilder;
+using cres.collections.Map;
+using cres.core.ArgumentException;
+using cres.core.FormatException;
+using cres.text.StringBuilder;
 
 export enum JsonKind { Null, Boolean, Number, String, Array, Object }
 

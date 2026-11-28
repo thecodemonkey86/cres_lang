@@ -3,7 +3,7 @@
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Duration ist unveränderlich, plus liefert einen neuen Wert).
 package conformance.ch13;
 
-using rpp.time.Duration;
+using cres.time.Duration;
 
 class Use {
 public:

@@ -1,12 +1,12 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.65, R-13.67
 // Erwartet: Ausgabe "0\nfalse\nfalse"; Exit-Code 0
-using rpp.process.Process;
-using rpp.process.Child;
-using rpp.process.ProcessWriter;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.text.Text;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessWriter;
+using cres.env.Env;
+using cres.env.Os;
+using cres.text.Text;
 
 i32 main(string[] args) {
     // der Prozess endet, ohne seine Standardeingabe zu lesen

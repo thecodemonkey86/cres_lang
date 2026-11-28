@@ -4,8 +4,8 @@
 
 use libffi::middle::{Arg, Cif, CodePtr, Type};
 use libloading::Library;
-use rpp_sema::defs::Program;
-use rpp_sema::ty::DefId;
+use cres_sema::defs::Program;
+use cres_sema::ty::DefId;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::PathBuf;

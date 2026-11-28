@@ -8,15 +8,15 @@
 //! bestanden, wenn es keine Fehler gibt und Warnungen genau in den mit `WARNUNG`
 //! markierten Zeilen.
 
-use rpp_sema::Diag;
+use cres_sema::Diag;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// Laufzeittests ausführen (ab Meilenstein M4); `RPPC_NUR_PRUEFEN=1` schaltet das ab.
+/// Laufzeittests ausführen (ab Meilenstein M4); `CRESC_NUR_PRUEFEN=1` schaltet das ab.
 fn run_runtime_enabled() -> bool {
-    std::env::var("RPPC_NUR_PRUEFEN").map(|v| v != "1").unwrap_or(true)
+    std::env::var("CRESC_NUR_PRUEFEN").map(|v| v != "1").unwrap_or(true)
 }
 
 pub fn std_dir() -> PathBuf {
@@ -59,19 +59,19 @@ fn units(root: &Path) -> Vec<Unit> {
     };
     let projects: Vec<PathBuf> = all
         .iter()
-        .filter(|p| p.file_name().is_some_and(|n| n == "rpp.yaml"))
+        .filter(|p| p.file_name().is_some_and(|n| n == "cres.yaml"))
         .filter_map(|p| p.parent().map(Path::to_path_buf))
         .filter(|d| kinds.contains(&kind_of(d).as_str()))
         .collect();
     let mut out = Vec::new();
-    for p in all.iter().filter(|p| p.extension().is_some_and(|e| e == "rpp")) {
+    for p in all.iter().filter(|p| p.extension().is_some_and(|e| e == "cres")) {
         if !projects.iter().any(|d| p.starts_with(d)) {
             out.push(Unit { path: p.clone(), chapter: chapter_of(p), kind: kind_of(p), header: p.clone(), files: vec![p.clone()] });
         }
     }
     for d in &projects {
         let files = all.iter().filter(|p| p.starts_with(d)).cloned().collect();
-        out.push(Unit { path: d.clone(), chapter: chapter_of(d), kind: kind_of(d), header: d.join("rpp.yaml"), files });
+        out.push(Unit { path: d.clone(), chapter: chapter_of(d), kind: kind_of(d), header: d.join("cres.yaml"), files });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
@@ -179,7 +179,7 @@ pub fn build_native_libs(conformance: &Path) -> Result<(), String> {
     for src in sources {
         let dir = src.parent().unwrap().join("build");
         let stem = src.file_stem().unwrap().to_string_lossy().to_string();
-        let out = dir.join(rpp_interp::ffi::file_name(&stem));
+        let out = dir.join(cres_interp::ffi::file_name(&stem));
         let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
         if let (Some(a), Some(b)) = (modified(&out), modified(&src)) {
             if a >= b {
@@ -224,7 +224,7 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     let mut lines = Vec::new();
     let mut failures = 0;
     for u in units(&conformance) {
-        let diags = rpp_sema::check(&u.path, &std);
+        let diags = cres_sema::check(&u.path, &std);
         let outcome = match judge(&u, &diags) {
             Outcome::Pass if u.kind == "runtime" && run_runtime_enabled() => run_runtime(&u),
             other => other,
@@ -272,17 +272,17 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
 /// Prüft und führt ein Programm aus. Bei Fehlern der Prüfung: die Meldungen.
 pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>) -> Result<i32, Vec<Diag>> {
     let program = checked_program(input, release)?;
-    Ok(rpp_interp::run_stdio(program, release, check, args))
+    Ok(cres_interp::run_stdio(program, release, check, args))
 }
 
-fn checked_program(input: &Path, release: bool) -> Result<&'static rpp_sema::defs::Program, Vec<Diag>> {
-    let program = rpp_sema::analyze(input, &std_dir(), release);
+fn checked_program(input: &Path, release: bool) -> Result<&'static cres_sema::defs::Program, Vec<Diag>> {
+    let program = cres_sema::analyze(input, &std_dir(), release);
     if program.diags.iter().any(|d| !d.warning) {
         return Err(program.diags);
     }
     // R-15.12: im Releasemodus sind fehlende C-Bibliotheken und Symbole Fehler beim Bauen
     if release && has_natives(&program) {
-        if let Err((msg, def)) = rpp_interp::ffi::load(&program) {
+        if let Err((msg, def)) = cres_interp::ffi::load(&program) {
             let d = &program.defs[def];
             let span = d.ext.as_ref().map(|e| e.lib_span).unwrap_or_default();
             let path = program.ws.files[d.file].path.clone();
@@ -294,13 +294,13 @@ fn checked_program(input: &Path, release: bool) -> Result<&'static rpp_sema::def
 }
 
 /// Deklariert das Programm C-Funktionen (Kapitel 15)?
-fn has_natives(p: &rpp_sema::defs::Program) -> bool {
+fn has_natives(p: &cres_sema::defs::Program) -> bool {
     p.defs.iter().any(|d| d.ext.is_some())
 }
 
 /// Führt ein Programm mit C-Anbindung in einem eigenen Prozess aus: Ausgaben von C gehen an
-/// die Standardausgabe des Prozesses und lassen sich nur so mit denen von R++ zusammen erfassen.
-fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str) -> Result<rpp_interp::Outcome, String> {
+/// die Standardausgabe des Prozesses und lassen sich nur so mit denen von Cres zusammen erfassen.
+fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str) -> Result<cres_interp::Outcome, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -316,7 +316,7 @@ fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str) ->
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
-    Ok(rpp_interp::Outcome { stdout: text(&out.stdout), stderr: text(&out.stderr), exit: out.status.code().unwrap_or(-1) })
+    Ok(cres_interp::Outcome { stdout: text(&out.stdout), stderr: text(&out.stderr), exit: out.status.code().unwrap_or(-1) })
 }
 
 /// Erwartung eines Laufzeittests für einen Modus (R-14.5).
@@ -394,23 +394,23 @@ fn runtime_header(header: &Path) -> ([Option<Expect>; 2], Vec<String>, String) {
 fn run_runtime(u: &Unit) -> Outcome {
     let (exp, args, input) = runtime_header(&u.header);
     // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
-    let threads = u.files.iter().any(|f| fs::read_to_string(f).is_ok_and(|s| s.contains("rpp.sync")));
+    let threads = u.files.iter().any(|f| fs::read_to_string(f).is_ok_and(|s| s.contains("cres.sync")));
     let rounds = if threads { 3 } else { 1 };
     for (mode, e) in exp.iter().enumerate().flat_map(|x| std::iter::repeat(x).take(rounds)) {
         let Some(e) = e else { continue };
         let name = if mode == 0 { "debug" } else { "release" };
         // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
         let path = canonical(&u.path);
-        let work = std::env::temp_dir().join(format!("rppc-test-{}-{}", std::process::id(), name));
+        let work = std::env::temp_dir().join(format!("cresc-test-{}-{}", std::process::id(), name));
         let _ = fs::remove_dir_all(&work);
         let previous = std::env::current_dir().ok();
         let ran = fs::create_dir_all(&work).and_then(|_| std::env::set_current_dir(&work));
         let result = match ran {
             Ok(()) => match checked_program(&path, mode == 1) {
                 Ok(p) if has_natives(p) => execute_process(&path, mode == 1, &args, &input).map_err(|e| {
-                    vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start rppc: {e}"))]
+                    vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
                 }),
-                Ok(p) => Ok(rpp_interp::run(p, rpp_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() })),
+                Ok(p) => Ok(cres_interp::run(p, cres_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() })),
                 Err(d) => Err(d),
             },
             Err(e) => return Outcome::Fail(format!("{name}: working directory {}: {e}", work.display())),
@@ -452,9 +452,9 @@ fn run_runtime(u: &Unit) -> Outcome {
     Outcome::Pass
 }
 
-/// `rppc check DATEI|PROJEKT`: Meldungen ausgeben.
+/// `cresc check DATEI|PROJEKT`: Meldungen ausgeben.
 pub fn check(input: &Path) -> ExitCode {
-    let diags = rpp_sema::check(input, &std_dir());
+    let diags = cres_sema::check(input, &std_dir());
     let failed = diags.iter().any(|d| !d.warning);
     crate::print_diags(input, diags);
     if failed {

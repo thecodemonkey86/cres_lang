@@ -1,8 +1,8 @@
-# R++ Design Decisions
+# Cres Design Decisions
 
-[Deutsch](R%2B%2B%20Design%20Decisions.de.md)
+[Deutsch](Cres%20Design%20Decisions.de.md)
 
-This document specifies what has been decided for the R++ language and what is still open. It is the basis for the document “R++ Specification Outline”.
+This document specifies what has been decided for the Cres language and what is still open. It is the basis for the document “Cres Specification Outline”. Until milestone M16 the language was called R++ (Section 28).
 
 Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted without objection, **[O]** open.
 
@@ -139,7 +139,7 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
 - [E] Assignments (also `+=` etc.) are only statements, not expressions; `++` and `--` may also be in expressions (section 21).
 - [E] Exceptions.
 - [A] Exceptions are unchecked (no `throws` lists); `try`/`catch`/`finally`; Destructors run at Unwinding.
-- [E] Only `own` objects of subclasses of `rpp.core.Exception` are thrown; program errors are not catchable (Section 22).
+- [E] Only `own` objects of subclasses of `cres.core.Exception` are thrown; program errors are not catchable (Section 22).
 - [E] Lambdas in C# spelling: `(i32 a) => ausdruck` or `(i32 a) => { ... }`.
 - [E] Normal Lambda: captures variables automatically by borrow (reading or changing, depending on the body) and may only be passed as an argument, not saved.
 - [E] `own`-Lambda (`own (i32 x) => x + offset`): recorded by value. Primitive values are copied, strings and `shared` objects are shared, `own` objects are moved in. Only `own`-Lambdas may be returned or stored.
@@ -153,14 +153,14 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
 - [A] C-link (FFI): reset until the voice core stands.
 - [E] C interop as milestone M10 (decided on 27.11.2026; the rules follow in a chapter of their own in the specification):
   - Declaration as an `extern` class: `extern("z") class Zlib { static ui32 crc32(ui32 crc, byte[] data); }`. It contains only static methods without a body; the name in parentheses is the C library without prefix and extension (`z` → `libz.so`, `z.dll`). `extern` becomes a reserved word.
-  - Values and handles cross the boundary: integers, `f32`, `f64`, `bool` and `byte`; `string` as copied UTF-8 with a terminating null byte; `byte[]` borrowed for the duration of the call as pointer and length (`mut byte[]` when C writes into it); opaque handles as a type that exists only as `own` and calls a named C function when released. No pointers in R++, no callbacks, no structs by value, no variadic functions.
-  - Safety boundary per project: only a project with `native: true` in `rpp.yaml` may declare `extern` classes. Whoever uses such a library must allow it explicitly in `dependencies` (`allowNative: true`); otherwise the requirement is an error. `project` and `rpp.lock` show which libraries bring C code. R-12.6 (no undefined behavior) holds for everything outside the called C code.
-  - Both compilers execute C calls: the `rppc` interpreter remains the reference (R-12.3) and loads the library at run time (`libloading`, calls via `libffi`); `rppcc` generates direct C calls and links the library when building.
-- [E] V-15.1 to V-15.9 (Chapter 15, adopted on 27.11.2026): handle types as a declaration of their own `extern("lib") handle H(freeFn);` with `handle` as a keyword only after `extern(…)`; method name equals C symbol, no overloading; `byte[]` becomes pointer and `size_t` in C; a string returned by C still belongs to C and is copied; all libraries are loaded before `main`, a missing one is a build error in release mode and a program error at start in debug mode (new item in R-12.5); standard output and standard error are flushed before every C call; `nativePaths` in `rpp.yaml`; permission edge by edge, a library brings C code if it is `native` or depends on such a library; new kind of program error `NativeError`.
+  - Values and handles cross the boundary: integers, `f32`, `f64`, `bool` and `byte`; `string` as copied UTF-8 with a terminating null byte; `byte[]` borrowed for the duration of the call as pointer and length (`mut byte[]` when C writes into it); opaque handles as a type that exists only as `own` and calls a named C function when released. No pointers in Cres, no callbacks, no structs by value, no variadic functions.
+  - Safety boundary per project: only a project with `native: true` in `cres.yaml` may declare `extern` classes. Whoever uses such a library must allow it explicitly in `dependencies` (`allowNative: true`); otherwise the requirement is an error. `project` and `cres.lock` show which libraries bring C code. R-12.6 (no undefined behavior) holds for everything outside the called C code.
+  - Both compilers execute C calls: the `cresc` interpreter remains the reference (R-12.3) and loads the library at run time (`libloading`, calls via `libffi`); `crescc` generates direct C calls and links the library when building.
+- [E] V-15.1 to V-15.9 (Chapter 15, adopted on 27.11.2026): handle types as a declaration of their own `extern("lib") handle H(freeFn);` with `handle` as a keyword only after `extern(…)`; method name equals C symbol, no overloading; `byte[]` becomes pointer and `size_t` in C; a string returned by C still belongs to C and is copied; all libraries are loaded before `main`, a missing one is a build error in release mode and a program error at start in debug mode (new item in R-12.5); standard output and standard error are flushed before every C call; `nativePaths` in `cres.yaml`; permission edge by edge, a library brings C code if it is `native` or depends on such a library; new kind of program error `NativeError`.
 - [E] Threads as milestone M11 (decided on 27.11.2026; the rules follow in a chapter of their own in the specification):
   - Two ways to start a thread: `Thread::spawn(own lambda)` returns an `own Thread<T>` whose `join()` returns the result as `own T`; a scope starts threads that may borrow data of the enclosing block for reading, and it ends only when all its threads have ended. What crosses to another thread is an `own` value or a read-only borrow whose tree contains no `shared` or `weak` references (R-12.12); strings get an atomic counter.
   - Threads exchange data only through channels: `Channel<T>` with `send(own T)` and `receive()`; values move by `own`. There is no shared mutable state, no mutex and no atomics; every object keeps belonging to exactly one thread.
-  - Both compilers run real operating system threads; the `rppc` interpreter remains the reference (R-12.3) and becomes thread-safe for this. Conformance tests check only what the language fixes (order within a channel, results after `join`), not the interleaving.
+  - Both compilers run real operating system threads; the `cresc` interpreter remains the reference (R-12.3) and becomes thread-safe for this. Conformance tests check only what the language fixes (order within a channel, results after `join`), not the interleaving.
   - An exception that leaves a thread ends it; `join()` throws it again in the waiting thread. A program error ends the whole program as before.
 - [E] V-16.1 to V-16.11 (Chapter 16, adopted on 27.11.2026): `Thread` without and `Task<T>` with a result, since `void` is no type argument; `spawnWith(input, body)` for mutable working data; channels as a tuple of `Sender<T>` and `Receiver<T>` with internal synchronization, closing by release, `send` returns `bool`, `receive` returns `T?`; built-in constraint `Transferable`; every exception class must be transferable; new kind of program error `ThreadError`, also for a detected deadlock; several permitted behaviors with threads, ordered only by start, `join`, end of a scope and channels; a program error cancels all other threads at their next cancellation point, and every thread unwinds before the program ends; `Thread::sleep`; `Scope.spawn` without a handle.
 - [E] Thread pools as milestone M12 (decided on 28.11.2026; the rules extend chapter 16):
@@ -168,14 +168,14 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
   - Bounded scopes: `Thread::scope(n, lambda)` runs at most `n` threads of the scope at the same time; the read-only borrows of R-16.12 hold unchanged, and a scope still has no handle.
   - Deadlock: a queued task counts for R-16.19 as a thread that cannot proceed while all worker threads of its pool or scope are busy. If they all wait, that is a `ThreadError`; the pool does not grow by itself.
   - `Thread::cores()` returns the number of processor cores, at least 1.
-  - `rppcc` runs `Thread::spawn` and scopes internally on reused worker threads (lightweight threads according to R-16.23); this changes only the performance.
-- [E] Selection, timeouts and concurrent processes as milestone M14 (decided on 28.11.2026; the rules extend chapter 16 and the `rpp.process` section of the Standard Library chapter):
-  - Timeouts via `rpp.time.Duration`: `Receiver.tryReceive()` and `receiveWithin(d)` return `T?`; after `null`, `isClosed()` tells whether the channel is empty and every sender has been released. That is final, because every channel has exactly one receiver (V-16.3); there is no separate result type. `Thread`, `Task` and `ThreadPool` get `waitWithin(d)`, which returns whether everything has finished; `Thread::sleep(Duration)` complements `sleep(i64)`. Waiting with a timeout does not count as waiting for R-16.19; programs whose output depends on a timeout expiring have several allowed behaviours (V-16.8).
-  - Selection without new syntax: `Select` in `rpp.sync`. `add(r)` registers a borrowed receiver and returns its index; `wait()` returns the index of a ready receiver (a value is available or the channel is closed), `waitWithin(d)` the same as `i64?` with `null` on expiry. Afterwards `tryReceive()` takes the value without a race, because nobody else receives from that channel. Which of several ready receivers is reported is unspecified. `Select.wait()` without a timeout counts as waiting for R-16.19.
+  - `crescc` runs `Thread::spawn` and scopes internally on reused worker threads (lightweight threads according to R-16.23); this changes only the performance.
+- [E] Selection, timeouts and concurrent processes as milestone M14 (decided on 28.11.2026; the rules extend chapter 16 and the `cres.process` section of the Standard Library chapter):
+  - Timeouts via `cres.time.Duration`: `Receiver.tryReceive()` and `receiveWithin(d)` return `T?`; after `null`, `isClosed()` tells whether the channel is empty and every sender has been released. That is final, because every channel has exactly one receiver (V-16.3); there is no separate result type. `Thread`, `Task` and `ThreadPool` get `waitWithin(d)`, which returns whether everything has finished; `Thread::sleep(Duration)` complements `sleep(i64)`. Waiting with a timeout does not count as waiting for R-16.19; programs whose output depends on a timeout expiring have several allowed behaviours (V-16.8).
+  - Selection without new syntax: `Select` in `cres.sync`. `add(r)` registers a borrowed receiver and returns its index; `wait()` returns the index of a ready receiver (a value is available or the channel is closed), `waitWithin(d)` the same as `i64?` with `null` on expiry. Afterwards `tryReceive()` takes the value without a race, because nobody else receives from that channel. Which of several ready receivers is reported is unspecified. `Select.wait()` without a timeout counts as waiting for R-16.19.
   - Concurrent processes: `Process::start(program, args, workDir)` returns an `own Child` whose standard input (writing text) and standard and error output (reading text line by line like `TextReader`) can be taken out as separate `own` ends and passed to other threads, so that both outputs can be read at the same time. `wait()` returns the exit code, `waitWithin(d)` returns it as `i32?`, `kill()` terminates the process. Releasing a running `Child` closes its standard input and waits for it to end, like releasing a thread handle (R-16.4); whoever does not want to wait calls `kill()` first. Program, arguments, working directory, exit code and start failures as for `run` (R-13.43). Waiting for a process and reading its outputs do not count as waiting for R-16.19, like reading input.
-  - Both compilers execute this: the interpreter `rppc` remains the reference (R-12.3) and lets other threads run while waiting with a timeout, in `Select.wait()` and while reading from a process; `rppcc` waits on condition variables with a timeout and reads the streams through the system's pipes.
+  - Both compilers execute this: the interpreter `cresc` remains the reference (R-12.3) and lets other threads run while waiting with a timeout, in `Select.wait()` and while reading from a process; `crescc` waits on condition variables with a timeout and reads the streams through the system's pipes.
 - [E] V-16.16 to V-16.22 (Chapter 16, adopted on 28.11.2026): timeouts as a borrowed `Duration` on the monotonic clock, zero or negative means only check; no separate result type, `isClosed()` distinguishes "closed" from "nothing there"; `waitWithin` on handles consumes nothing and does not throw, on pools it acts like `wait()` when `true`; waiting with a timeout, for processes and at their ends does not count as deadlock; `Select.add` borrows the receiver only for the call and remembers the channel, because borrows never live in fields; readiness stays until a receive, which ready channel is reported is unspecified; a channel without a receiver is never ready.
-- [E] Networking with `rpp.net` as milestone M15 (decided on 28.11.2026; the rules follow as a new Section 25 of the Standard Library chapter):
+- [E] Networking with `cres.net` as milestone M15 (decided on 28.11.2026; the rules follow as a new Section 25 of the Standard Library chapter):
   - Scope: TCP, UDP and name resolution over IPv4 and IPv6, blocking; concurrent connections run in their own threads according to chapter 16. No new syntax, no shared mutable state.
   - Addresses: `IpAddress` as a value with `parse`, `toString`, `isV4` and `isLoopback`; `SocketAddress` from address and port. `Dns::resolve(host)` returns `IpAddress[]` in the system's order; a name without an address is a `NetException`.
   - TCP: `TcpStream::connect(host, port)` and `connectWithin(host, port, d)` try the addresses in order and return an `own TcpStream`. As with `Child` (R-13.64), the reading and writing ends can be taken out as separate `own` values with `takeReader()` and `takeWriter()` and given to different threads, so that sending and receiving run at the same time. Bytes and text as UTF-8 are read and written, text also line by line as with `TextReader`. Reading with a timeout (`readWithin`, `readLineWithin`) returns `null` on expiry; afterwards `atEnd()` tells whether the other side has finished, like `isClosed()` on `Receiver`. `shutdownWrite()` or releasing the writing end signals the end to the other side; releasing the last part closes the connection.
@@ -183,15 +183,15 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
   - UDP: `UdpSocket::bind(host, port)`, `sendTo(SocketAddress, Slice<byte>)`, `receive()` returns an `own Datagram` with data and sender, `receiveWithin(d)` a `Datagram?`. A datagram has at most 65,507 bytes; loss, duplication and ordering as on the network; programs whose output depends on them have several allowed behaviours (V-16.8).
   - Errors: `NetException` is an `IOException`; `path` carries the target as `host:port`, the wording is not fixed (V-13.12).
   - `TcpStream`, its ends, `TcpListener` and `UdpSocket` can be neither created with `new` nor copied, are transferable (R-16.7) and synchronized internally like the ends of a `Child` (R-13.62). Waiting in `connect`, `accept`, while reading and in `receive` does not count as waiting for R-16.19, like reading input.
-  - Both compilers execute this: `rppc` remains the reference (R-12.3), builds on `std::net` and releases the interpreter for other threads while waiting; `rppcc` uses Winsock 2 on Windows (started on first use) and BSD sockets on POSIX in `rpp_rt.c`, name resolution via `getaddrinfo`, timeouts via `poll` or `WSAPoll`. Only sockets, resolution and reading and writing bytes with a deadline are built in; lines, UTF-8 and parsing addresses are R++ source.
+  - Both compilers execute this: `cresc` remains the reference (R-12.3), builds on `std::net` and releases the interpreter for other threads while waiting; `crescc` uses Winsock 2 on Windows (started on first use) and BSD sockets on POSIX in `cres_rt.c`, name resolution via `getaddrinfo`, timeouts via `poll` or `WSAPoll`. Only sockets, resolution and reading and writing bytes with a deadline are built in; lines, UTF-8 and parsing addresses are Cres source.
 
 ## 13. Source files and project structure
 
 - [E] Source files only. `package my.pkg;` At the beginning of the file.
 - [E] Package names must not contain keywords (`package my.package;` is an error).
 - [E] Optional `using` statements to use classes without fully qualified names.
-- [E] The package name must correspond to the directory relative to the source folder: `src/my/pkg/Foo.rpp` contains `package my.pkg;`.
-- [E] Project file `rpp.yaml` in the project directory with entries `name`, `version`, `type` (`executable` or `library`), `main` (for programs only: source file with `main`), `sources` (source folder), `dependencies` and `symbols` (own icons per mode).
+- [E] The package name must correspond to the directory relative to the source folder: `src/my/pkg/Foo.cres` contains `package my.pkg;`.
+- [E] Project file `cres.yaml` in the project directory with entries `name`, `version`, `type` (`executable` or `library`), `main` (for programs only: source file with `main`), `sources` (source folder), `dependencies` and `symbols` (own icons per mode).
 - [E] Dependencies are entered in `dependencies`: local with `name` and `path`, from the central register with `name` and `version` (Section 13b).
 - [E] The packages of a library begin with their name (`mathlib.geometry`), so two libraries can never contain the same package.
 - [E] Only directly entered dependencies can be used. Types from the dependencies of a library can only use a project if it enters them itself.
@@ -214,12 +214,12 @@ Points with [A] are from the proposal and were adopted without objection.
 - [E] Name with Owner: A library in the directory is called `besitzer.name` (`acme.json`); the owner is a user or organization account; the library's packages begin with this name (`acme.json.parser`). Owner and library names must not contain keywords.
 - [E] Version resolution after Minimal Version Selection (like Go): Each dependency is called a minimum version; for each library, the highest minimum version is taken. per program, each library exists only in one version; if dependencies require different main versions, this is an error. Two main versions side by side are only available under different names (`acme.json2`).
 - [E] Source code is published. The directory reproducibly builds the intermediate representation for the six standard combinations (`debug`/`release` × `windows`/`linux`/`macos`). The compiler loads the appropriate variant; if it has its own symbols or a missing variant, it builds it itself.
-- [A] Versions follow Semantic Versioning. `rpp publish` compares the exported interface (exported types with their `public` and `protected` members) to the previous version; removed or modified parts require a new main version, new parts a new minor version. Otherwise, the list shall reject publication.
-- [A] Lock file `rpp.lock` with exact version and checksum of each library. A public log of all published checksums makes subsequent exchanges recognizable.
+- [A] Versions follow Semantic Versioning. `cres publish` compares the exported interface (exported types with their `public` and `protected` members) to the previous version; removed or modified parts require a new main version, new parts a new minor version. Otherwise, the list shall reject publication.
+- [A] Lock file `cres.lock` with exact version and checksum of each library. A public log of all published checksums makes subsequent exchanges recognizable.
 - [A] Published versions are immutable; instead of being deleted, they are marked as withdrawn. Existing lock files continue to build.
-- [A] Entry in `rpp.yaml`: `dependencies` with `name` and `version` (minimum version) or `path`; optional `registry` for own or mirrored directory.
+- [A] Entry in `cres.yaml`: `dependencies` with `name` and `version` (minimum version) or `path`; optional `registry` for own or mirrored directory.
 - [A] Not in version 1: optional functions of a library (such as `features` in Cargo), multiple versions of the same library in a program, scripts that run when built.
-- [E] The standard library is under the reserved owner `rpp` (`rpp.collections`, `rpp.io`); no one else can publish under `rpp`.
+- [E] The standard library is under the reserved owner `cres` (`cres.collections`, `cres.io`); no one else can publish under `cres`.
 
 ## 14. Variables and Constants
 
@@ -241,7 +241,7 @@ Points with [A] are from the proposal and were adopted without objection.
 
 ## 16. Findings from the Grammar Test
 
-The grammar is available as "RPP.g4" and has been tested.
+The grammar is available as "Cres.g4" and has been tested.
 
 - [E] Lambdas are at the expression level. The hull reaches to the end of the surrounding expression; as an operand or for a direct call, a lambda must be clamped. `(i32 x) => x + 1` Ambiguous.
 - [E] Case marks are literals, constant or variant names and variants with bindings (`case Circle(r):`, qualified `case Shape::Circle(r):`), not any expressions. `Circle(r)` At the same time call and pattern.
@@ -257,12 +257,12 @@ Findings from the test, meanwhile decided:
 
 ## 17. Determinations from the Ownership Core calculus
 
-In the preparation of Chapter 5 (“R++ Ownership Core Calculus”), the following points were raised and decided on 18.11.2026, where the reasons are in Section 2.
+In the preparation of Chapter 5 (“Cres Ownership Core Calculus”), the following points were raised and decided on 18.11.2026, where the reasons are in Section 2.
 
 - [E] V-1: `shared` Objects are mutable. The exclusivity is checked for them at runtime; a conflict throws `BorrowError`, in both modes.
 - [E] V-2: Accesses never go directly through a `shared`- or `weak`-field; the compiler creates a local auxiliary variable for this. `this.next.name()`.
 - [E] V-3: Do not move out of fields, but there are two built-in functions: `replace(mut x.f, neu)` sets the new value and delivers the old one; `take(mut x.f)` is only available for nullable fields, sets the field to `null` and delivers the old value.
-- [E] V-4 (as amended on 21.11.2026): Methods may return Borrows which are `this` date of issue `ref V get(K k)`, mutable `ref mut V at(K k) mut` with `return mut …;` At the call point, the Borrow is considered a loan to the recipient until the end of the statement or, with `ref` until the end of the block. Borrows to return parameters remains forbidden. Nuclear calculus R-5.23, R-5.24; tested in the FR++ model.
+- [E] V-4 (as amended on 21.11.2026): Methods may return Borrows which are `this` date of issue `ref V get(K k)`, mutable `ref mut V at(K k) mut` with `return mut …;` At the call point, the Borrow is considered a loan to the recipient until the end of the statement or, with `ref` until the end of the block. Borrows to return parameters remains forbidden. Nuclear calculus R-5.23, R-5.24; tested in the FCres model.
 - [E] V-5: A move in only one `if` branch is allowed; after that the variable is considered moved, released by drop flag.
 - [E] V-6: `weak` is created only from `shared`; access to `w.lock()` with result `shared T?`.
 - [E] V-7: Sharing order: local variables backwards; for objects first destroyer, then fields backwards, base class last.
@@ -274,7 +274,7 @@ In the preparation of Chapter 5 (“R++ Ownership Core Calculus”), the followi
 
 ## 18. Determinations from Chapter 4 (Types)
 
-When Chapter 4 (“R++ Types”) was formulated, minor points had to be defined in addition; they were decided on 20.11.2026.
+When Chapter 4 (“Cres Types”) was formulated, minor points had to be defined in addition; they were decided on 20.11.2026.
 
 - [E] V-4.0: `i32 + ui32` has the common type `i64` and is not an error (correction of the original example); error only without common type (`i64 + ui64`).
 - [E] V-4.1: `char` has comparisons, no arithmetic; `cast<char>(n)` with invalid scalar value raises in both modes.
@@ -291,7 +291,7 @@ When Chapter 4 (“R++ Types”) was formulated, minor points had to be defined 
 
 ## 19. Determinations from Chapter 6 (null safety)
 
-Decided on 20.11.2026; details in "R++ Null Safety".
+Decided on 20.11.2026; details in "Cres Null Safety".
 
 - [E] Full flow analysis for the narrowing: right side of `&&` and `||`, `!`, `? :`, `else` branches, `while` and `for` conditions and any branch that does not end normally (`return`, `throw`, `break`, `continue`).
 - [E] `assert(c, text)` is active in both modes and then constricts like a fulfilled condition.
@@ -305,7 +305,7 @@ Decided on 20.11.2026; details in "R++ Null Safety".
 
 ## 20. Determinations from Chapter 7 (classes, mixins, type parameters)
 
-Decides on 21.11.2026; details in "R++ Classes and Generics".
+Decides on 21.11.2026; details in "Cres Classes and Generics".
 
 - [E] Methods and constructors may be overloaded. Variants may differ not only in return type or only in ownership and borrow markings; a static and an instance method may not be the same.
 - [E] Resolution by order of precedence per argument: exactly the same type, then literal and number adjustment, then upcast, then `T` → `T?`. The variant is chosen which is nowhere worse and at least once better; non-generic variants beat generic; otherwise ambiguity errors.
@@ -321,7 +321,7 @@ Decides on 21.11.2026; details in "R++ Classes and Generics".
 
 ## 21. Determinations from Chapter 8 (Statements and expressions)
 
-Decides on 21.11.2026; details in "R++ Statements and Expressions".
+Decides on 21.11.2026; details in "Cres Statements and Expressions".
 
 - [E] Assignments and compound assignments are only statements (and in the `for` head); `x = y = 0;` and `if ((x = f()) != null)` do not exist. `++` and `--` may be expressed in terms: `i++` delivers the old value, `++i` the new value.
 - [E] evaluation from left to right; receiver before arguments; in assignments first the parts of the target, then the right side.
@@ -340,10 +340,10 @@ Decides on 21.11.2026; details in "R++ Statements and Expressions".
 
 ## 22. Chapter 9 (Exceptions)
 
-Decide on 21.11.2026; details in "R++ Exceptions".
+Decide on 21.11.2026; details in "Cres Exceptions".
 
 - [E] Two types: Exceptions (triggered with `throw` and catchable with `catch`) and program errors (index, overflow, division by 0, invalid `cast`, `assert`, `BorrowError`, exception from a destructor, `fail`). Program errors are not catchable: destructors and `finally` still run, then the program ends.
-- [E] Only `own` objects of subclasses of `rpp.core.Exception` (fields `message`, `cause`, `suppressed`) are thrown.
+- [E] Only `own` objects of subclasses of `cres.core.Exception` (fields `message`, `cause`, `suppressed`) are thrown.
 - [E] A `finally` block must not be left with `return`, `break` or `continue`; a direct `throw` in it is an error.
 - [E] shall make a call in the `finally` while an exception is already underway, the new one replaces the old one; the old one becomes `suppressed` The new ones are stored.
 - [E] The first fitting `catch` catches; a `catch` behind a `catch` of its upper class produces a warning (unreachable).
@@ -357,7 +357,7 @@ Decide on 21.11.2026; details in "R++ Exceptions".
 
 ## 23. Determinations from Chapter 10 (Lambdas)
 
-Decide on 21.11.2026; details in "R++ Lambdas".
+Decide on 21.11.2026; details in "Cres Lambdas".
 
 - [E] Recorded values of a `own` Lambda are immutable; a call never changes the lambda. `shared`-object that remains changeable via the reference (such as V-8).
 - [E] In `Func` parameters bear the markings of method parameters: `Func<Foo, …>` Reading, `Func<mut Foo, …>` modifiable, `Func<own Foo, …>` adopted. `mut` is allowed only there.
@@ -373,53 +373,53 @@ Decide on 21.11.2026; details in "R++ Lambdas".
 
 ## 24. Determinations from Chapter 13 (Standard Library, First Section)
 
-Decided on 21.11.2026; details in "R++ Standard Library".
+Decided on 21.11.2026; details in "Cres Standard Library".
 
-- [E] The first section covers exactly what a self-translating compiler written in R++ needs, until then the libraries under `rpp` remain on version 0.x and are allowed to change.
-- [E] Modules: `rpp.core` (Exceptions, `Equatable`, `Comparable`, `Hashable`, `Iterable`), `rpp.text` (String methods, `StringBuilder`, character classes), `rpp.fmt` (Numbers ↔ Text), `rpp.collections` (Vector methods, `Map`, `Set`, sorting), `rpp.io` (files, directories, paths, console), `rpp.env` (Ambient variables, platform).
+- [E] The first section covers exactly what a self-translating compiler written in Cres needs, until then the libraries under `cres` remain on version 0.x and are allowed to change.
+- [E] Modules: `cres.core` (Exceptions, `Equatable`, `Comparable`, `Hashable`, `Iterable`), `cres.text` (String methods, `StringBuilder`, character classes), `cres.fmt` (Numbers ↔ Text), `cres.collections` (Vector methods, `Map`, `Set`, sorting), `cres.io` (files, directories, paths, console), `cres.env` (Ambient variables, platform).
 - [E] iteration of own classes via a cursor protocol: `Iterable<T, C>` with `begin`, `done`, `next` and `ref T at(C)`. The cursor is an ordinary value; the loop borrows the collection. Iterator objects do not exist because they would need borrows in fields.
 - [E] Primitive types and `string` have built-in methods and static members: `n.toString()`, `s.substring(1, 3)`, `i32::parse(s)`, `i64::MAX`.
 - [E] `N::parse(s)` Throws one `FormatException`; `N::tryParse(s)` delivers `N?`.
-- [E] V-13.1: Several libraries at `rpp`, shipped with the compiler, without entry in `rpp.yaml`; `rpp.core` is visible without `using`.
+- [E] V-13.1: Several libraries at `cres`, shipped with the compiler, without entry in `cres.yaml`; `cres.core` is visible without `using`.
 - [E] V-13.2: Deterministic iteration: `Map` and `Set` in insertion order, `Dir::list` sorted.
 - [E] V-13.3: None `exit`; provides the exit code `main`.
 - [E] V-13.4: `print(text)` writes with a break of lines; without a break of lines `Console::write`.
 - [E] V-13.5: `get(k)` provides `ref V?`; `at(k)` requires an existing key, otherwise program error.
-- [E] V-13.6: A Borrow method may also return via `ref` variables, loop elements and other Borrow calls originating from `this` (not yet shown in the FR++ model).
+- [E] V-13.6: A Borrow method may also return via `ref` variables, loop elements and other Borrow calls originating from `this` (not yet shown in the FCres model).
 - [E] V-13.7: `<`, `<=`, `>`, `>=` for types with `Comparable` call `compareTo`.
 
-## 24a. Expansion of the standard library and rpp.random
+## 24a. Expansion of the standard library and cres.random
 
-Decide on 23.11.2026; details in “R++ Standard Library”, sections 9 and 10.
+Decide on 23.11.2026; details in “Cres Standard Library”, sections 9 and 10.
 
-- [E] V-13.9: New packages under `rpp` add to the library without changing the first cut; they remain on 0.x until self-translation. When porting from other languages: no `Optional`/`Result` (`T?`, `try…`, Exceptions do this), borrowing before consuming, determinism, same behavior in both modes (no reliance on the overflow behavior of the release mode). New packages are written in R++ itself where possible and serve as a load test for M6.
-- [E] The expansion follows a roadmap in three phases (working status): A next to M6 (vector algorithms, `Deque`, `rpp.math`, `rpp.random`, text and IO expansion), B after self-translation (`rpp.iter`, `rpp.regex` according to RE2-Art, `rpp.json`, `rpp.time`, `rpp.encoding`, `rpp.hash` with SHA-256 for `rpp.lock`), C with the threads (`rpp.sync` with channels per `own`, `rpp.process`, `rpp.net`).
-- [E] R-13.23: `rpp.random.Random` is a seedable generator with a fixed algorithm: Seeding by SplitMix64, step by `xoshiro256**`; same seed delivers the same sequence on each platform and in both modes. The arithmetic modulo 264 is calculated without overflow.
+- [E] V-13.9: New packages under `cres` add to the library without changing the first cut; they remain on 0.x until self-translation. When porting from other languages: no `Optional`/`Result` (`T?`, `try…`, Exceptions do this), borrowing before consuming, determinism, same behavior in both modes (no reliance on the overflow behavior of the release mode). New packages are written in Cres itself where possible and serve as a load test for M6.
+- [E] The expansion follows a roadmap in three phases (working status): A next to M6 (vector algorithms, `Deque`, `cres.math`, `cres.random`, text and IO expansion), B after self-translation (`cres.iter`, `cres.regex` according to RE2-Art, `cres.json`, `cres.time`, `cres.encoding`, `cres.hash` with SHA-256 for `cres.lock`), C with the threads (`cres.sync` with channels per `own`, `cres.process`, `cres.net`).
+- [E] R-13.23: `cres.random.Random` is a seedable generator with a fixed algorithm: Seeding by SplitMix64, step by `xoshiro256**`; same seed delivers the same sequence on each platform and in both modes. The arithmetic modulo 264 is calculated without overflow.
 - [E] R-13.24: `nextUi64()`, `nextInt(bound)` (uniformly distributed without modulo-bias by discard; `bound ≤ 0` is a `FailError`), `nextFloat()` in `[0, 1)` with 53 bits, `nextBool()` as the uppermost bit.
 - [E] R-13.25: `shuffle<T>(mut T[] v)` mixes with Fisher-Yates over `remove`/`insert`; an exchange of two indices is not possible (V-3, overlap of unknown indices).
-- [E] V-13.10: Vector algorithms that can be written in R++ come up as static generic methods of the auxiliary class `Vectors`, not as built-in methods `T[]` (built-in methods produce a divergence in M6 until redrawing). Built-in methods remain what R++ cannot efficiently express (`sort`). Shiftable algorithms use `remove`/`insert` and are quadratic; this is sufficient for the reference.
+- [E] V-13.10: Vector algorithms that can be written in Cres come up as static generic methods of the auxiliary class `Vectors`, not as built-in methods `T[]` (built-in methods produce a divergence in M6 until redrawing). Built-in methods remain what Cres cannot efficiently express (`sort`). Shiftable algorithms use `remove`/`insert` and are quadratic; this is sufficient for the reference.
 - [E] R-13.26: `Vectors.binarySearch` (Comparable, ascending sorted slice, position or `null`) and `Vectors.equals` (Equatable, elemental comparison; fill the gap that arrays do not have `==`).
 - [E] R-13.27: `Vectors.reverse`, `retain` (predicate) and `dedup` (consecutive duplicates) modify `mut T[]` via `remove`/`insert`; work for any element type, including `own` objects.
-- [E] R-7.26 also enforced for method calls: so far `rppc` Constraints only checked for class instantiation, not generic methods; a call such as `binarySearch` with a type without `Comparable` was accepted and failed only at runtime. When writing to `Vectors` noticed and in `rppc` (`body.rs`) and in the compiler in R++ (`Checker.rpp`) Resolved; new test `n08_vectors_ohne_comparable` The specification ()R-7.26) already demanded the exam.
-- [E] V-13.11: `rpp.math` provides `f64` functions. Rounds and `clamp` are pure R++ source text; `sqrt` is built-in (correctly rounded to IEEE 754, sample `fail("eingebaut")` without M6 divergence).
+- [E] R-7.26 also enforced for method calls: so far `cresc` Constraints only checked for class instantiation, not generic methods; a call such as `binarySearch` with a type without `Comparable` was accepted and failed only at runtime. When writing to `Vectors` noticed and in `cresc` (`body.rs`) and in the compiler in Cres (`Checker.cres`) Resolved; new test `n08_vectors_ohne_comparable` The specification ()R-7.26) already demanded the exam.
+- [E] V-13.11: `cres.math` provides `f64` functions. Rounds and `clamp` are pure Cres source text; `sqrt` is built-in (correctly rounded to IEEE 754, sample `fail("eingebaut")` without M6 divergence).
 - [E] R-13.28: `Math.PI`/`Math.E`, `sqrt` (correctly rounded, `x < 0` → NaN), `floor`/`ceil`/`trunc`/`round` (exact integer, `round` at .5 away from zero); NaN/±∞/±0 are retained.
 - [E] R-13.29: `Math.clamp(x, lo, hi)` Limited to `[lo, hi]`; `lo > hi` is a `FailError`, NaN remains NaN.
-- [E] R-13.30: `rpp.text.Text` (pure R++ source text following the pattern of `Fmt`) supplements the string methods with `lines` (CRLF-capable, not a final blank line element), `removePrefix`/`removeSuffix`, `repeat` (`n < 0` → `FailError`) and `splitLimit` (maximum limit parts, last part is the remainder; `limit < 1` or empty sep → `FailError`).
-- [E] R-13.31: `File` receives `appendText`, `copyFile`, `moveFile`, `delete`, `size` (built-in, file system access; `IOException` in case of errors). `copy` is a keyword, therefore `copyFile`/`moveFile`. `copyFile`/`moveFile` replace an existing target. Mtime and buffered reading follow later (Mtime needs `rpp.time`).
-- [E] R-13.32: `Deque<T>` (pure R++ source text, vector-based, `Iterable<T, i64>`) with `pushFront`/`pushBack`, `popFront`/`popBack` (empty → `IndexError`), `front`/`back` (`ref T?`), `length`/`isEmpty`/`clear`. Operations at the beginning are linear; a ring buffer would be a later built-in variant.
-- [E] R-13.33: `Map.getOrPut(own K key, Func<V> factory)` delivers `ref mut V`; if the key is missing, it is inserted `factory()` (only called then). Built-in so that `own` keys can also be used (a pure R++ version would have to reuse the moved key after `put`).
+- [E] R-13.30: `cres.text.Text` (pure Cres source text following the pattern of `Fmt`) supplements the string methods with `lines` (CRLF-capable, not a final blank line element), `removePrefix`/`removeSuffix`, `repeat` (`n < 0` → `FailError`) and `splitLimit` (maximum limit parts, last part is the remainder; `limit < 1` or empty sep → `FailError`).
+- [E] R-13.31: `File` receives `appendText`, `copyFile`, `moveFile`, `delete`, `size` (built-in, file system access; `IOException` in case of errors). `copy` is a keyword, therefore `copyFile`/`moveFile`. `copyFile`/`moveFile` replace an existing target. Mtime and buffered reading follow later (Mtime needs `cres.time`).
+- [E] R-13.32: `Deque<T>` (pure Cres source text, vector-based, `Iterable<T, i64>`) with `pushFront`/`pushBack`, `popFront`/`popBack` (empty → `IndexError`), `front`/`back` (`ref T?`), `length`/`isEmpty`/`clear`. Operations at the beginning are linear; a ring buffer would be a later built-in variant.
+- [E] R-13.33: `Map.getOrPut(own K key, Func<V> factory)` delivers `ref mut V`; if the key is missing, it is inserted `factory()` (only called then). Built-in so that `own` keys can also be used (a pure Cres version would have to reuse the moved key after `put`).
 
 - [E] V-13.37 (adopted on 26.11.2026): `Math.pow`, `Math.exp`, `Math.log`, `Math.sin`, `Math.cos`, and `Math.tan` as incorporated (`fail("eingebaut")`, Dispatch in `stdlib.rs`); results platform-dependent, not bit-equal; within a platform deterministic, both modes equal.
 - [E] V-13.38 (adopted on 26.11.2026): `Vectors.count<T : Equatable<T>>(Slice<T> s, T x)` as a static generic method of auxiliary class `Vectors`; counts the occurrences of `x`, yielding empty slice `0`.
 - [E] V-13.39 (adopted 26.11.2026): `Vectors.any<T>(Slice<T> s, Func<T, bool> predicate)`, `Vectors.all<T>(…)` and `Vectors.none<T>(…)` as static generic methods; predicates on the slice, empty slice: `any` → `false`, `all` → `true`, `none` → `true`.
-- [E] V-13.40 (adopted on 26.11.2026): `rpp.text.Text` adds `isBlank` (about `trim`), `substringBefore`/`substringAfter` (about `splitLimit` with `limit = 2`) and `capitalize`, `toUpperCase` and `toLowerCase` (about `substring` and the Builtins `toUpper`/`toLower`); pure R++ source text, V-13.10, sample `Fmt`.
-- [E] V-13.41 (adopted on 26.11.2026): `rpp.math.Math` supplemented by the transcendents `log10`, `hypot`, `atan2`, `sinh`, `cosh` and `tanh` (built-in, dispatch in `stdlib.rs`, platform-dependent, not bit-like, V-13.11) and the conversions `toDegrees`/`toRadians` (pure R++ source text, arithmetic about `Math::PI`).
-- [E] V-13.42 (adopted on 26.11.2026): `rpp.iter.Iter` (pure R++ source text, V-13.10, pattern of `Vectors`) supplemented `rpp.iter` with the lazy operations `map`, `filter`, `take`, `flatMap` and `chain` over `Slice<shared T>` with result `shared T[]` (elements divided instead of shifted, R-5.3); Porte: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
+- [E] V-13.40 (adopted on 26.11.2026): `cres.text.Text` adds `isBlank` (about `trim`), `substringBefore`/`substringAfter` (about `splitLimit` with `limit = 2`) and `capitalize`, `toUpperCase` and `toLowerCase` (about `substring` and the Builtins `toUpper`/`toLower`); pure Cres source text, V-13.10, sample `Fmt`.
+- [E] V-13.41 (adopted on 26.11.2026): `cres.math.Math` supplemented by the transcendents `log10`, `hypot`, `atan2`, `sinh`, `cosh` and `tanh` (built-in, dispatch in `stdlib.rs`, platform-dependent, not bit-like, V-13.11) and the conversions `toDegrees`/`toRadians` (pure Cres source text, arithmetic about `Math::PI`).
+- [E] V-13.42 (adopted on 26.11.2026): `cres.iter.Iter` (pure Cres source text, V-13.10, pattern of `Vectors`) supplemented `cres.iter` with the lazy operations `map`, `filter`, `take`, `flatMap` and `chain` over `Slice<shared T>` with result `shared T[]` (elements divided instead of shifted, R-5.3); Porte: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
 - [E] Standard library phase B as milestone M13 (decided on 28.11.2026; the rules follow as new sections in the Standard Library chapter):
-  - `rpp.time`: `Duration` in nanoseconds, monotonic `Instant`, `SystemTime` since 1970 in UTC, `DateTime` in UTC and in the local time zone of the system (only its offset, no time zone database), ISO 8601. Only the clocks and the local offset are built in; programs whose output depends on the clock or the time zone have several permitted behaviors.
-  - `rpp.regex`: RE2 subset (classes, greedy and lazy quantifiers, `{m,n}`, alternatives, numbered and named groups, anchors, `\d` `\w` `\s`, Unicode), no backreferences and no lookaround; Pike VM in R++ with running time linear in the length of the input.
-  - `rpp.encoding`: Base64 (standard and URL, with and without padding), hex and UTF-16 in R++.
-  - In addition `chunked`, `windowed`, `zip` (by V-13.53 in `rpp.iter.Iter` instead of `Vectors`) and the modification time of files.
+  - `cres.time`: `Duration` in nanoseconds, monotonic `Instant`, `SystemTime` since 1970 in UTC, `DateTime` in UTC and in the local time zone of the system (only its offset, no time zone database), ISO 8601. Only the clocks and the local offset are built in; programs whose output depends on the clock or the time zone have several permitted behaviors.
+  - `cres.regex`: RE2 subset (classes, greedy and lazy quantifiers, `{m,n}`, alternatives, numbered and named groups, anchors, `\d` `\w` `\s`, Unicode), no backreferences and no lookaround; Pike VM in Cres with running time linear in the length of the input.
+  - `cres.encoding`: Base64 (standard and URL, with and without padding), hex and UTF-16 in Cres.
+  - In addition `chunked`, `windowed`, `zip` (by V-13.53 in `cres.iter.Iter` instead of `Vectors`) and the modification time of files.
 - [E] V-13.43 (adopted on 28.11.2026): `Duration`, `Instant`, `SystemTime` and `DateTime` are immutable classes; every operation returns a new `own` value. `Duration`, `Instant` and `SystemTime` import `Comparable` and `Hashable`, so they can be keys of a `Map` and be sorted. Version 1 has no value types, so these are ordinary classes with one `i64` field.
 - [E] V-13.44 (adopted on 28.11.2026): The resolution is one nanosecond in an `i64`. That covers about ±292 years: a `SystemTime` lies between 1677-09-21 and 2262-04-11 (UTC). Arithmetic beyond that is an overflow (R-4.14), as for `i64`.
 - [E] V-13.45 (adopted on 28.11.2026): `DateTime` uses the proleptic Gregorian calendar and a fixed offset from UTC in whole minutes. The local time zone is read only as its offset at a given instant (`SystemTime.toLocal()`), including daylight saving time; there is no time zone database and no zone name.
@@ -430,7 +430,7 @@ Decide on 23.11.2026; details in “R++ Standard Library”, sections 9 and 10.
 - [E] V-13.50 (adopted on 28.11.2026): Limits instead of slow cases: a repetition count above 1000 and a program of more than 100,000 instructions are errors of the pattern.
 - [E] V-13.51 (adopted on 28.11.2026): Errors are an `EncodingException : FormatException` with the position of the first invalid character (for UTF-16: the byte offset). White space, line breaks and non-zero padding bits are invalid (RFC 4648, section 3.5: canonical encoding).
 - [E] V-13.52 (adopted on 28.11.2026): `Base64::encode` uses the standard alphabet with padding, `encodeUrl` the URL alphabet without padding; `decode` requires the padding, `decodeUrl` accepts the URL alphabet with and without it. A byte order mark is neither written nor removed by `Utf16`.
-- [E] V-13.53 (adopted on 28.11.2026): The views go into `rpp.iter.Iter`, not into `Vectors` as the decision for M13 said: like `map` and `chain` (V-13.42) they return new arrays whose elements are shared with the source, so they work for every element type without moving out of the source (R-5.3).
+- [E] V-13.53 (adopted on 28.11.2026): The views go into `cres.iter.Iter`, not into `Vectors` as the decision for M13 said: like `map` and `chain` (V-13.42) they return new arrays whose elements are shared with the source, so they work for every element type without moving out of the source (R-5.3).
 - [E] V-13.54 (adopted on 28.11.2026): The ends of a `Child` are separate `own` values taken out once (`takeInput`, `takeOutput`, `takeErrorOutput`), not fields and not borrows; this lets two threads read standard and error output at the same time, and an end may outlive its `Child`.
 - [E] V-13.55 (adopted on 28.11.2026): An end not taken is closed at `wait`, `waitWithin` or the release; an output is then read and discarded. A process thus cannot hang on a full pipe that nobody reads. Passing the outputs through to the caller's console remains reserved for `call`.
 - [E] V-13.56 (adopted on 28.11.2026): Writing to a closed standard input returns `false` like `send` instead of throwing an exception; on POSIX, `SIGPIPE` is disabled for the program.
@@ -444,12 +444,12 @@ Decide on 23.11.2026; details in “R++ Standard Library”, sections 9 and 10.
 
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
-Decide on 21/11/2026; details in “R++ Introduction”, “R++ Packages and Projects”, “R++ Execution Model” and “R++ Conformance Tests”.
+Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
 
 - [E] `using` binds individual types (`using a.b.C;`) or under other names (`using X = a.b.C;`); no wildcards.
 - [E] A file can contain any number of types, its name is free; only the directory must fit the package. Files directly in the source folder belong to the root packet without `package` line.
 - [E] Packages of a project may use each other; the dependency graph between projects is cycle-free.
-- [E] Name resolution: local names → Members → Type parameters → own package → `using` → `rpp.core` Two of the same names `using` They are a mistake when used.
+- [E] Name resolution: local names → Members → Type parameters → own package → `using` → `cres.core` Two of the same names `using` They are a mistake when used.
 - [E] Stack overflow and memory deficiency are program errors (exit code 2).
 - [E] floating point bitaccurate according to IEEE 754 in both modes, without FMA summary and advanced accuracy.
 - [E] Version 1 is simple-threaded; the thread rules remain normative, a thread library comes later.
@@ -462,9 +462,9 @@ Decide on 21/11/2026; details in “R++ Introduction”, “R++ Packages and Pro
 
 ## 26. Rule coverage of conformance tests
 
-On 21.11.2026 when closing the gaps in rule coverage; details in "R++ Conformance Tests".
+On 21.11.2026 when closing the gaps in rule coverage; details in "Cres Conformance Tests".
 
-- [E] Tests that require multiple files or projects are directories with `rpp.yaml` (project tests); in YAML `# FEHLER` marks the error line.
+- [E] Tests that require multiple files or projects are directories with `cres.yaml` (project tests); in YAML `# FEHLER` marks the error line.
 - [E] A rejected test may fail due to a syntax error or directive if the first error is in the marked line.
 - [E] Rules that cannot be tested with a test program are listed in Chapter 14 with justification and do not count as a gap.
 - [E] After a directive, there may be a line commentary (`#if debug // …`).
@@ -474,12 +474,12 @@ On 21.11.2026 when closing the gaps in rule coverage; details in "R++ Conformanc
 
 ## 27. First implementation
 
-Decided on 21.11.2026; details in "R++ Implementation Plan".
+Decided on 21.11.2026; details in "Cres Implementation Plan".
 
-- [E] The first implementation (frontend, debug interpreter as reference, later JIT and release mode) is written in Rust. It remains the bootstrap compiler until R++ translates itself.
-- [E] Construction and milestones according to “R++ Implementation Plan” (adopted on 21.11.2026 with the start of M1): Cargo-Workspace `rppc/`, Parser by hand (recursive descent and precedence parser), joint interim representation, interpreter with test mode for the invariants from chapter 5, milestones M1 to M6.
-- [E] The negative grammar tests and readings are files in `rpp-grammar/tests/neg` and `tests/parse_probes`; the ANTLR test run and the Rust parser read the same files.
-- [E] Milestone M1 is completed: The Rust parser recognizes the same language as `RPP.g4` tested with all grammar and conformance tests and a differential test on mutated programs.
+- [E] The first implementation (frontend, debug interpreter as reference, later JIT and release mode) is written in Rust. It remains the bootstrap compiler until Cres translates itself.
+- [E] Construction and milestones according to “Cres Implementation Plan” (adopted on 21.11.2026 with the start of M1): Cargo-Workspace `cresc/`, Parser by hand (recursive descent and precedence parser), joint interim representation, interpreter with test mode for the invariants from chapter 5, milestones M1 to M6.
+- [E] The negative grammar tests and readings are files in `cres-grammar/tests/neg` and `tests/parse_probes`; the ANTLR test run and the Rust parser read the same files.
+- [E] Milestone M1 is completed: The Rust parser recognizes the same language as `Cres.g4` tested with all grammar and conformance tests and a differential test on mutated programs.
 - [E] Milestone M2 is completed: Projects, name resolution and type testing; pass all conformance tests except those for M3.
 - [E] V-4.13 (adopted on 21.11.2026): Clarification on R-4.12 that for two integers only integer types can be of common type (otherwise would have been `i32`, `ui32` none).
 - [E] V-8.3 (adopted on 21.11.2026): A class method meeting a `nodiscard` requirement need not be repeated `nodiscard`; its result remains `nodiscard`.
@@ -487,32 +487,33 @@ Decided on 21.11.2026; details in "R++ Implementation Plan".
 - [E] V-12 (Chapter 5, adopted on 21.11.2026): A branch that does not end normally contributes nothing to the condition after `if`, `switch`, loop or `try`, as in the case of narrowing (R-6.8).
 - [E] V-6.1 (Chapter 6, adopted on 21.11.2026): For R-6.3, R-6.16 and R-6.18 variables count the declared type; a narrowing does not make `v?.m()`, `v ?? w` and `v == null` an error.
 - [E] V-14.2 (Chapter 14, adopted on 21.11.2026): A message may state reasons besides the violated rule; a rejected test is satisfied if one of them is the expected one.
-- [E] Milestone M3 is completed: Flow analysis in `rppc`, pass all conformance tests, and `rppc` assessed translated FR++ programs as the model (5000 random programs without deviation).
+- [E] Milestone M3 is completed: Flow analysis in `cresc`, pass all conformance tests, and `cresc` assessed translated FCres programs as the model (5000 random programs without deviation).
 - [E] V-13 (Chapter 5, adopted on 21.11.2026): A `own` value at a `weak` target is an error (R-4.41); `weak` arises only from `shared` or `weak`.
-- [E] Milestone M4 has begun: debug interpreters `rpp-interp`, `rppc run`; all runtime tests except two that require built-in parts of the library (M5) pass in both modes.
+- [E] Milestone M4 has begun: debug interpreters `cres-interp`, `cresc run`; all runtime tests except two that require built-in parts of the library (M5) pass in both modes.
 - [E] V-14 (Chapter 5, adopted on 22.11.2026): Reading of V-7 in case of inheritance – first all destructors (class to base), then all fields in reverse order; also when cleaning up for a throwing constructor.
 - [E] Implementation plan (accepted on 22.11.2026): The interim representation comes only with JIT or release mode; until then, the interpreter executes the tested AST.
-- [E] Milestone M4 is completed: Debug interpreter with test mode for the invariants from Chapter 5; all runtime tests with `print` and `rpp.core` pass in both modes; execution the same as in the FR++ model except for one explained case.
+- [E] Milestone M4 is completed: Debug interpreter with test mode for the invariants from Chapter 5; all runtime tests with `print` and `cres.core` pass in both modes; execution the same as in the FCres model except for one explained case.
 - [E] Milestone M5, first part: built-in parts of the standard library in the interpreter; all 245 conformance tests pass in both modes.
 - [E] V-15 (Chapter 5, adopted on 22.11.2026): `own`-Object of a class without a destructor can be `(K k, V v) = e;` cut down into its fields (separated)R-5.25); Moves from individual fields remain prohibited (V-3).
 - [E] Milestone M5 is completed: built-in standard library, type arguments at runtime, hash index; all 255 conformance tests pass in both modes.
 - [E] V-14.3 (Chapter 14, adopted on 22.11.2026): Runtime tests run in a fresh, empty working directory that they may describe.
-- [E] Milestone M6 has begun: The compiler in R++ is created in `rpp-compiler/`, step by step and compared against `rppc`; the first part is the Lexer.
-- [E] M6: The parser in R++ builds a uniform syntax tree (type, text, position, children) instead of one class per node type; it is compared via a common text form.
-- [E] M6: The loading of projects is transferred to R++ and equivalent to `rppc`; incorrect forms in `rpp.yaml` (no list, no text) are errors after R-11.13.
-- [E] V-13.8 (Chapter 13, adopted on 22.11.2026): `File::exists(path)` and `Path::absolute(p)` in `rpp.io`.
-- [E] M6: The declaration phase is transferred to R++; types are there immutable, divided values (`shared Ty`).
-- [E] M6: The test of the hulls is carried over to R++; the inspector owns the program and borrows the syntax trees.
+- [E] Milestone M6 has begun: The compiler in Cres is created in `cres-compiler/`, step by step and compared against `cresc`; the first part is the Lexer.
+- [E] M6: The parser in Cres builds a uniform syntax tree (type, text, position, children) instead of one class per node type; it is compared via a common text form.
+- [E] M6: The loading of projects is transferred to Cres and equivalent to `cresc`; incorrect forms in `cres.yaml` (no list, no text) are errors after R-11.13.
+- [E] V-13.8 (Chapter 13, adopted on 22.11.2026): `File::exists(path)` and `Path::absolute(p)` in `cres.io`.
+- [E] M6: The declaration phase is transferred to Cres; types are there immutable, divided values (`shared Ty`).
+- [E] M6: The test of the hulls is carried over to Cres; the inspector owns the program and borrows the syntax trees.
 - [E] Keyword `mut` (adopted on 22.11.2026): variability is marked `mut` as in Rust instead of `&`, which was at the same time bitwise and constraints. `mut` It precedes the type (`mut Foo f`, `Func<mut Foo, void>`, `ref mut Foo g`, `ref mut V at(K k)`), before the expression (`rename(mut foo)`, `= mut x`, `return mut …;`, `for (mut Foo f : mut list)`) and after the parameter list of modifying methods (`void clear() mut`). `mut` is a reserved word. `&` means only bitwise And and connects constraints (`T : A & B`).
-- [E] Milestone M7 (adopted on 24.11.2026): The speed of the translated code is created by removing the C code generator from M6; it becomes the release mode after R-12.1, instead of its own intermediate representation or LLVM. Each step keeps the fixed point of self-translation and all comparisons with `rppc`.
+- [E] Milestone M7 (adopted on 24.11.2026): The speed of the translated code is created by removing the C code generator from M6; it becomes the release mode after R-12.1, instead of its own intermediate representation or LLVM. Each step keeps the fixed point of self-translation and all comparisons with `cresc`.
 
 ## 28. Name of the language
 
-Decided on 28.11.2026; procedure in [Renaming R++ to Cres](R%2B%2B%20Rename%20to%20Cres.md).
+Decided on 28.11.2026; procedure in [Renaming R++ to Cres](Cres%20Renaming.md).
 
 - [E] The language will be called **Cres** (pronounced "kress"), for *Corrosion-Resistant Steel*: a nod to Rust, whose ownership and borrowing the language adopts without lifetime annotations. The C points to the C-family syntax. Reasons: "R++" is taken several times over, suggests an extension of the statistics language R and is hard to search for; the extension `.rpp` belongs to REAPER project files.
 - [E] Spelling: "Cres" for the language, lowercase for tools, files and packages.
 - [E] New names: extension `.cres`, manifest `cres.yaml`, lock file `cres.lock`, standard library `cres.*`, tools `cresc` (Rust reference) and `crescc` (self-hosting compiler), directories `cresc/`, `cres-compiler/` and `cres-grammar/`, grammar `Cres.g4`, environment variables and macros `CRES_*`, C runtime `cres_rt.c` with symbols `cres_*`. FR++ becomes FCres, the repository `cres-lang`.
 - [E] The identifiers `R-…` and `V-…` stay; "R" stands for rule.
-- [E] The old names are removed without a transition period. The README and the design decisions mention "formerly R++".
+- [E] The old names are removed without a transition period. The README and the design decisions mention "formerly Cres".
 - [E] Carried out as milestone M16 before further features, in three stages, after each of which the bootstrap from the checked-in seed keeps working.
+- [E] Deviating from this, carried out in a single pass (28.11.2026): `cresc` runs the renamed compiler and so generates the new seed, as the `bootstrap.yml` workflow does. The transition stage with both names and the cleanup after it are dropped; every commit has a matching seed.

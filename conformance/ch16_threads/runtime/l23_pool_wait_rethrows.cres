@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.26
 // Erwartet: Ausgabe "caught first\nsubmitted kept\nafter 3"; Exit-Code 0
-using rpp.sync.Thread;
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
 
 class Work {
 public:

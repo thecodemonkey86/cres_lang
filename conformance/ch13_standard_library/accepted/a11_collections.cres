@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.32, R-13.33
-using rpp.collections.Deque;
-using rpp.collections.Map;
+using cres.collections.Deque;
+using cres.collections.Map;
 
 i32 main(string[] args) {
     Deque<i32> d = new Deque<i32>();

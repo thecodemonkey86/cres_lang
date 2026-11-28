@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
 // Regel: R-16.25 (ein Task darf seinen Pool überdauern), R-16.27
 // Erwartet: Ausgabe "42"; Exit-Code 0
-using rpp.sync.ThreadPool;
-using rpp.sync.Task;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
 
 class Make {
 public:

@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit im leeren Arbeitsverzeichnis.
 // Regel: R-13.19
 // Erwartet: Ausgabe "alt\nalt\nexplizit verworfen\nalt\nalt\nneu!\ngeschlossen\nfalse\ntrue\nCommit fehlgeschlagen\nblockiert,neu.txt,ziel.txt"; Exit-Code 0
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.SaveFile;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.SaveFile;
 
 i32 main(string[] args) {
     Dir::create("daten");

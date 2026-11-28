@@ -1,10 +1,10 @@
-// Standardbibliothek: rpp.encoding (Kapitel 13, R-13.58 bis R-13.60)
-// Base64 nach RFC 4648, Hex und UTF-16, reiner R++-Quelltext (V-13.10). Die Decoder
+// Standardbibliothek: cres.encoding (Kapitel 13, R-13.58 bis R-13.60)
+// Base64 nach RFC 4648, Hex und UTF-16, reiner Cres-Quelltext (V-13.10). Die Decoder
 // sind streng: nur was der passende Encoder erzeugt, wird angenommen (V-13.51, V-13.52).
-package rpp.encoding;
+package cres.encoding;
 
-using rpp.core.FormatException;
-using rpp.text.StringBuilder;
+using cres.core.FormatException;
+using cres.text.StringBuilder;
 
 export class EncodingException : FormatException {
 public:

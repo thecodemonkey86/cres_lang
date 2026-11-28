@@ -1,11 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.73, R-13.79, R-16.7, R-16.11
 // Erwartet: Ausgabe "clients 16\nlines 80"; Exit-Code 0
-using rpp.net.TcpListener;
-using rpp.net.TcpStream;
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.sync.Scope;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Scope;
 
 class Echo {
 public:

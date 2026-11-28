@@ -1,10 +1,10 @@
-# R++ Threads (Chapter 16)
+# Cres Threads (Chapter 16)
 
-[Deutsch](R%2B%2B%20Threads.de.md)
+[Deutsch](Cres%20Threads.de.md)
 
-Status: 28.11.2026, draft 0.4. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
+Status: 28.11.2026, draft 0.4. This document fills Chapter 16 of the "Cres Specification Outline". It specifies how an Cres program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
 
-The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones M11, M12 and M14 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
+The fundamentals are decided (see "Cres Design Decisions", Section 12, milestones M11, M12 and M14 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
 
 ## 0. Amendments from writing out the rules (adopted on 27.11.2026 and 28.11.2026)
 
@@ -14,7 +14,7 @@ The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones
 | V-16.2 | An `own` lambda cannot change its captures (R-10.11). For mutable working data, `Thread::spawnWith(own D input, own Func<own D, …> body)` hands `input` to the body as a parameter it owns. |
 | V-16.3 | `Channel<T>::open(capacity)` returns a tuple `(own Sender<T>, own Receiver<T>)`. There is one receiver; a sender can be duplicated with `clone()`. `send`, `receive` and `clone` are not `mut` methods: the ends are synchronized internally, so a borrowed end can be used too. |
 | V-16.4 | The element type of a channel is not nullable. `receive()` returns `T?`: `null` means the channel is empty and every sender has been released. `send` returns `false` if the receiver has been released; the value is then released. |
-| V-16.5 | Whether a type may cross to another thread is expressed by the built-in constraint `Transferable` in `rpp.sync`. Every type that satisfies R-16.7 has it automatically; a class cannot import it. Generic code that starts threads with values of a type parameter writes `T : Transferable`. |
+| V-16.5 | Whether a type may cross to another thread is expressed by the built-in constraint `Transferable` in `cres.sync`. Every type that satisfies R-16.7 has it automatically; a class cannot import it. Generic code that starts threads with values of a type parameter writes `T : Transferable`. |
 | V-16.6 | An exception crosses to the joining thread (R-16.5). Therefore every class derived from `Exception` must be transferable; a `shared` or `weak` field in its tree is an error, in programs with and without threads. |
 | V-16.7 | New kind of program error `ThreadError` (R-9.2): a second `join`, a thread that waits for itself, a handle released while its thread ended with an exception nobody retrieved, a deadlock (R-16.19), a channel capacity below 1, a thread that cannot be started. |
 | V-16.8 | With several threads, a program has a set of permitted behaviors instead of exactly one (amendment to R-12.6): every interleaving that respects the order of R-16.18 is permitted. A single output call is never interleaved with another. |
@@ -25,7 +25,7 @@ The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones
 | V-16.13 | `submit` returns an ordinary `own Task<T>` (R-16.3 to R-16.5); a task may outlive its pool. The pool keeps the exceptions of tasks accepted with `start`: `wait()` throws the first again, like the end of a scope (V-16.11). Accepted tasks are never discarded. |
 | V-16.14 | A task that has not started because its pool or bounded scope is full counts as a thread that cannot continue (R-16.19); a pool does not grow by itself. |
 | V-16.15 | `Thread::cores()` returns the number of processor cores. The value depends on the machine; programs whose output depends on it have several permitted behaviors (V-16.8). |
-| V-16.16 | A timeout is a borrowed `rpp.time.Duration` (R-13.47), measured on the monotonic clock (R-13.48). A duration of zero or a negative duration only checks, without waiting. After expiry a call does not return before the timeout, but may return later; how precisely the system keeps it is unspecified. Whether a timeout expires is part of the permitted behaviors (V-16.8). |
+| V-16.16 | A timeout is a borrowed `cres.time.Duration` (R-13.47), measured on the monotonic clock (R-13.48). A duration of zero or a negative duration only checks, without waiting. After expiry a call does not return before the timeout, but may return later; how precisely the system keeps it is unspecified. Whether a timeout expires is part of the permitted behaviors (V-16.8). |
 | V-16.17 | No separate result type (`Result` is not ported, Standard Library Section 9): `tryReceive()` and `receiveWithin(d)` return `T?` like `receive()`. Whether `null` means "closed" or "nothing there yet" is then told by `isClosed()`. This is unambiguous because only the one receiver takes values and a closed channel never gets a value again. |
 | V-16.18 | `waitWithin(d)` on `Thread` and `Task` does not consume the handle and throws no exception of the thread; that comes with `join()`, which then returns immediately. `ThreadPool.waitWithin(d)` acts like `wait()` when it returns `true`, so it rethrows the exception of a task accepted with `start`; on `false` the pool keeps the exceptions. |
 | V-16.19 | Waiting with a timeout does not count as waiting for R-16.19, like `Thread::sleep` (V-16.10): it ends by itself. The same holds for waiting for a process and for reading and writing its ends, because another process ends them. |
@@ -35,7 +35,7 @@ The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones
 
 ## 1. Threads
 
-**R-16.1 (rpp.sync).** The package `rpp.sync` of the standard library provides threads and channels:
+**R-16.1 (cres.sync).** The package `cres.sync` of the standard library provides threads and channels:
 
 ```
 export class Thread {
@@ -99,7 +99,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 - `T?`, `T[]` and tuples are transferable if their element types are;
 - a class type is transferable if no field of the class, of its base classes and of any subclass in the program has a type with `shared` or `weak` or a non-transferable type; for generic classes, with the type arguments substituted;
 - a mixin type is transferable if every class in the program that imports the mixin is;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` and `Select` as well as `Child`, `ProcessWriter` and `ProcessReader` from `rpp.process` are transferable; `Scope` and `Func<…>` are not.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` and `Select` as well as `Child`, `ProcessWriter` and `ProcessReader` from `cres.process` are transferable; `Scope` and `Func<…>` are not.
 
 Strings are shared internally; implementations count their references atomically (R-12.12).
 
@@ -147,11 +147,11 @@ Effects that are not ordered by these rules may happen in any order (V-16.8). A 
 
 **R-16.22 (Destructors).** A destructor runs in the thread that releases the object. An object therefore never runs code in two threads at the same time.
 
-**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep` and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `rppcc` run their threads in parallel and reuse an operating system thread whose thread has ended for later threads and tasks; the `rppc` interpreter lets only one thread at a time run R++ code and hands over at waits and regularly at the cancellation points of R-16.6.
+**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep` and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `crescc` run their threads in parallel and reuse an operating system thread whose thread has ended for later threads and tasks; the `cresc` interpreter lets only one thread at a time run Cres code and hands over at waits and regularly at the cancellation points of R-16.6.
 
 ## 6. Thread pools and bounded scopes
 
-**R-16.24 (Thread pools).** `rpp.sync` also provides a pool, a bounded scope and the number of processor cores:
+**R-16.24 (Thread pools).** `cres.sync` also provides a pool, a bounded scope and the number of processor cores:
 
 ```
 export class ThreadPool {
@@ -186,7 +186,7 @@ As for the classes of R-16.1, `ThreadPool` cannot be constructed with `new` or d
 
 ## 7. Timeouts and selection
 
-**R-16.31 (Timeouts).** `rpp.sync` gets methods with a timeout; `Duration` is `rpp.time.Duration` (R-13.47):
+**R-16.31 (Timeouts).** `cres.sync` gets methods with a timeout; `Duration` is `cres.time.Duration` (R-13.47):
 
 ```
 export class Thread {
@@ -222,7 +222,7 @@ public:
 
 **R-16.35 (Waiting for a pool with a timeout).** `ThreadPool.waitWithin(timeout)` waits like `wait()` (R-16.26), for at most `timeout`. If it returns `true`, it has the same effect as `wait()`, including the rethrow; if it returns `false`, it does not throw, and the pool keeps the exceptions for a later `wait()` or `waitWithin` (V-16.18). From a task of the same pool it is a program error `ThreadError`.
 
-**R-16.36 (Selection).** `rpp.sync` also provides `Select`:
+**R-16.36 (Selection).** `cres.sync` also provides `Select`:
 
 ```
 export class Select {
@@ -234,19 +234,19 @@ public:
 }
 ```
 
-Like the other classes of `rpp.sync`, `Select` exists only as an `own` value; `new`, deriving and `copy` are errors. `add(receiver)` registers the channel of `receiver` and returns its index, starting at 0 in the order of the calls. The borrow of `receiver` ends with the call (V-16.20). A channel may be registered several times and then has several indices.
+Like the other classes of `cres.sync`, `Select` exists only as an `own` value; `new`, deriving and `copy` are errors. `add(receiver)` registers the channel of `receiver` and returns its index, starting at 0 in the order of the calls. The borrow of `receiver` ends with the call (V-16.20). A channel may be registered several times and then has several indices.
 
 **R-16.37 (Waiting for readiness).** A registered channel is ready if it contains a value or is closed (R-16.33); a channel whose receiver has been released is never ready (V-16.21, V-16.22). `wait()` waits until a registered channel is ready and returns its index; `waitWithin(timeout)` does the same, but returns `null` on expiry (R-16.32). If several are ready, which index is reported is unspecified. `wait()` and `waitWithin` take no value; `tryReceive()` on the receiver fetches it. `wait()` on a `Select` without a registered channel is a program error `ThreadError`.
 
 ## 8. Example
 
 ```
-using rpp.sync.Thread;
-using rpp.sync.Task;
-using rpp.sync.Scope;
-using rpp.sync.Channel;
-using rpp.sync.Sender;
-using rpp.sync.Receiver;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 
 class Squares {
 public:
@@ -297,11 +297,11 @@ With this chapter, the following places have changed (entered on 27.11.2026):
 | R-9.4 | classes derived from `Exception` must be transferable (V-16.6, R-16.10) |
 | R-12.4, R-12.6 | several permitted behaviors with threads; output calls are not interleaved (V-16.8) |
 | R-12.12 | refers to this chapter instead of "version 1 has no threads" |
-| Standard library | new section `rpp.sync` with the interface of R-16.1 and R-16.24 (the latter on 28.11.2026); roadmap phase C |
+| Standard library | new section `cres.sync` with the interface of R-16.1 and R-16.24 (the latter on 28.11.2026); roadmap phase C |
 | Standard library, Section 24 | concurrent processes (R-13.62 to R-13.69); R-16.6, R-16.7 and R-16.19 name their waiting and their ends (entered on 28.11.2026) |
 | Ownership core calculus, Section 7 | reference to R-16.7 and R-16.12 |
 
-No change to `RPP.g4`: threads, scopes, pools, channels and selection are classes of the standard library.
+No change to `Cres.g4`: threads, scopes, pools, channels and selection are classes of the standard library.
 
 ## 10. Conformance tests
 

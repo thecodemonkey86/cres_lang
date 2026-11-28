@@ -1,9 +1,9 @@
-extern("rpptest") class A {
+extern("crestest") class A {
 public:
     static i32 tl_add_i32(i32 a, i32 b);
 }
 
-extern("rpptest") class B {
+extern("crestest") class B {
 public:
     static i64 tl_add_i32(i64 a, i64 b); // FEHLER
 }

@@ -2,12 +2,12 @@
 // Regel: R-13.53, R-13.55, R-13.56, R-16.7
 package conformance.ch13;
 
-using rpp.regex.Regex;
-using rpp.regex.Match;
-using rpp.regex.RegexException;
-using rpp.core.FormatException;
-using rpp.sync.Thread;
-using rpp.sync.Task;
+using cres.regex.Regex;
+using cres.regex.Match;
+using cres.regex.RegexException;
+using cres.core.FormatException;
+using cres.sync.Thread;
+using cres.sync.Task;
 
 class Use {
 public:

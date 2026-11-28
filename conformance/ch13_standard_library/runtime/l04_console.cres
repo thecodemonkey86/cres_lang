@@ -2,7 +2,7 @@
 // Regel: R-13.21
 // Eingabe: "a\nb\n"
 // Erwartet: Ausgabe "[a][b]"; Exit-Code 0; Fehlerausgabe enthält "fertig"
-using rpp.io.Console;
+using cres.io.Console;
 
 i32 main(string[] args) {
     string? line = Console::readLine();

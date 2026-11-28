@@ -1,18 +1,18 @@
-// Projekte und Quelldateien laden (Kapitel 11): rpp.yaml, Quellordner, Abhängigkeiten,
+// Projekte und Quelldateien laden (Kapitel 11): cres.yaml, Quellordner, Abhängigkeiten,
 // die Standardbibliothek. Prüft R-11.13, R-11.15 bis R-11.20 und R-11.26 bis R-11.30
-// (Abhängigkeiten aus dem Verzeichnis, rpp.lock). Gleichwertig zu
-// rppc/crates/rpp-sema/src/project.rs. Pfade sind absolut und verwenden / (V-13.8).
+// (Abhängigkeiten aus dem Verzeichnis, cres.lock). Gleichwertig zu
+// cresc/crates/cres-sema/src/project.rs. Pfade sind absolut und verwenden / (V-13.8).
 package compiler.project;
 
-using rpp.io.File;
-using rpp.io.Dir;
-using rpp.io.DirEntry;
-using rpp.io.FileType;
-using rpp.io.Path;
-using rpp.env.Env;
-using rpp.env.Os;
-using rpp.collections.Set;
-using rpp.collections.Map;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.FileType;
+using cres.io.Path;
+using cres.env.Env;
+using cres.env.Os;
+using cres.collections.Set;
+using cres.collections.Map;
 using compiler.lexer.Lexer;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
@@ -31,9 +31,9 @@ public:
     // direkte Abhängigkeiten (Indizes in Workspace.projects); die Standardbibliothek zählt nicht
     i64[] deps = [];
     bool isStd = false;
-    // Einzeldatei-Test ohne rpp.yaml
+    // Einzeldatei-Test ohne cres.yaml
     bool singleFile = false;
-    // Datei mit main laut rpp.yaml
+    // Datei mit main laut cres.yaml
     string? mainFile = null;
     string? yaml = null;
     // gewählte Version einer Bibliothek aus dem Verzeichnis (R-11.19)
@@ -98,7 +98,7 @@ public:
     }
 }
 
-// Eine Meldung: Fehler oder Warnung mit Regelnummer (wie Diag in rppc)
+// Eine Meldung: Fehler oder Warnung mit Regelnummer (wie Diag in cresc)
 export class Diag {
 public:
     string file;
@@ -169,18 +169,18 @@ public:
     // native je gewählter Bibliothek (R-15.15)
     bool[] resolvedNative = [];
 
-    // Lädt eine einzelne .rpp-Datei oder ein Verzeichnis mit rpp.yaml; die
+    // Lädt eine einzelne .cres-Datei oder ein Verzeichnis mit cres.yaml; die
     // Standardbibliothek kommt aus stdDir.
     static Workspace load(string input, string stdDir, bool release) {
         return loadWith(input, stdDir, release, false);
     }
 
-    // Für den Befehl lock: löst ohne die vorhandene rpp.lock auf (R-11.30)
+    // Für den Befehl lock: löst ohne die vorhandene cres.lock auf (R-11.30)
     static Workspace loadForLock(string input, string stdDir) {
         return loadWith(input, stdDir, false, true);
     }
 
-    // Für publish: mit einem vorgegebenen Verzeichnis statt registry und RPP_REGISTRY
+    // Für publish: mit einem vorgegebenen Verzeichnis statt registry und CRES_REGISTRY
     static Workspace loadIn(string input, string stdDir, string registry) {
         Workspace ws = new Workspace();
         ws.registryOverride = registry;
@@ -195,7 +195,7 @@ private:
     // Anforderungen version aus dem Programm und seinen lokalen Abhängigkeiten
     Req[] reqs = [];
     Link[] links = [];
-    // registry aus der rpp.yaml des Programms: Datei, Zeile, Pfad (null: kein Text)
+    // registry aus der cres.yaml des Programms: Datei, Zeile, Pfad (null: kein Text)
     bool hasRegistryEntry = false;
     string registryYaml = "";
     i32 registryLine = 0;
@@ -268,7 +268,7 @@ private:
 
     void loadStd(string stdDir) mut {
         i64 idx = projects.length;
-        Project p = new Project("rpp", ProjectKind::Library, Path::absolute(stdDir));
+        Project p = new Project("cres", ProjectKind::Library, Path::absolute(stdDir));
         p.isStd = true;
         projects.push(p);
         string[] none = [];
@@ -303,8 +303,8 @@ private:
         }
     }
 
-    // Alle .rpp-Dateien unter dir, sortiert; Unterordner mit eigener rpp.yaml gehören nicht dazu
-    static void collectRpp(string dir, mut string[] out) {
+    // Alle .cres-Dateien unter dir, sortiert; Unterordner mit eigener cres.yaml gehören nicht dazu
+    static void collectCres(string dir, mut string[] out) {
         DirEntry[] entries = [];
         try {
             entries = Dir::entries(dir);
@@ -314,10 +314,10 @@ private:
         for (DirEntry entry : entries) {
             string p = entry.path;
             if (entry.kind == FileType::Directory || (entry.kind == FileType::Symlink && Dir::exists(p))) {
-                if (!File::exists(Path::join(p, "rpp.yaml"))) {
-                    collectRpp(p, mut out);
+                if (!File::exists(Path::join(p, "cres.yaml"))) {
+                    collectCres(p, mut out);
                 }
-            } else if ((entry.kind == FileType::File || entry.kind == FileType::Symlink) && Path::extension(entry.name) == "rpp") {
+            } else if ((entry.kind == FileType::File || entry.kind == FileType::Symlink) && Path::extension(entry.name) == "cres") {
                 out.push(p);
             }
         }
@@ -325,7 +325,7 @@ private:
 
     void loadSources(string src, i64 project, string[] symbols) mut {
         string[] found = [];
-        collectRpp(src, mut found);
+        collectCres(src, mut found);
         Path sourceRoot = new Path(src);
         for (string f : found) {
             Path file = new Path(f);
@@ -341,7 +341,7 @@ private:
     // Lädt ein Projekt mit seinen lokalen Abhängigkeiten; -1, wenn es nicht geladen werden
     // kann. stack enthält die Projekte, deren Abhängigkeiten gerade geladen werden (R-11.16).
     // Bei einer Abhängigkeit (expected) ist want der erwartete Name und wantFile:wantLine
-    // die Stelle in der rpp.yaml, die sie einträgt.
+    // die Stelle in der cres.yaml, die sie einträgt.
     i64 loadProject(string dirIn, mut Set<string> stack, bool expected, string want, string wantFile, i32 wantLine) mut {
         string dir = Path::absolute(dirIn);
         for (i64 i = 0; i < projects.length; i++) {
@@ -349,14 +349,14 @@ private:
                 return i;
             }
         }
-        string yamlPath = Path::join(dir, "rpp.yaml");
+        string yamlPath = Path::join(dir, "cres.yaml");
         string text = "";
         try {
             File f = File::open(yamlPath);
             text = f.readAllText();
         } catch (Exception e) {
             if (expected) {
-                diag(wantFile, wantLine, "R-11.15", dir + " does not contain rpp.yaml");
+                diag(wantFile, wantLine, "R-11.15", dir + " does not contain cres.yaml");
             }
             return -1;
         }
@@ -391,8 +391,8 @@ private:
         }
         string name = doc.strOf("name");
         i32 nameLine = doc.lineOf("name");
-        if (name == "rpp" || name.startsWith("rpp.")) {
-            diag(yamlPath, nameLine, "R-11.17", "The owner name rpp is reserved for the standard library");
+        if (name == "cres" || name.startsWith("cres.")) {
+            diag(yamlPath, nameLine, "R-11.17", "The owner name cres is reserved for the standard library");
         } else {
             Lexer words = new Lexer("");
             bool bad = false;
@@ -596,26 +596,26 @@ private:
             diag(ry, rl, "R-11.26", "Registry directory " + d + " does not exist");
             return null;
         }
-        string? env = Env::get("RPP_REGISTRY");
+        string? env = Env::get("CRES_REGISTRY");
         if (env != null && env.length > 0) {
             string d = Path::absolute(env);
             if (Dir::exists(d)) {
                 return d;
             }
-            diag(reqYaml, reqLine, "R-11.26", "Registry directory " + d + " (RPP_REGISTRY) does not exist");
+            diag(reqYaml, reqLine, "R-11.26", "Registry directory " + d + " (CRES_REGISTRY) does not exist");
             return null;
         }
-        diag(reqYaml, reqLine, "R-11.26", "No registry: set registry in rpp.yaml or the environment variable RPP_REGISTRY");
+        diag(reqYaml, reqLine, "R-11.26", "No registry: set registry in cres.yaml or the environment variable CRES_REGISTRY");
         return null;
     }
 
-    // Wählt die Bibliotheken aus dem Verzeichnis (R-11.19, R-11.28), prüft rpp.lock
+    // Wählt die Bibliotheken aus dem Verzeichnis (R-11.19, R-11.28), prüft cres.lock
     // (R-11.20, R-11.30), lädt die gewählten Versionen und verknüpft die Abhängigkeiten.
     void resolve() mut {
         if (projects.length < 2) {
             return;
         }
-        string lockPath = Path::join(projects[1].dir, "rpp.lock");
+        string lockPath = Path::join(projects[1].dir, "cres.lock");
         bool hasLock = false;
         LockEntry[] lock = [];
         if (!ignoreLock && File::exists(lockPath)) {
@@ -628,7 +628,7 @@ private:
                 dropPending();
                 return;
             } catch (Exception e) {
-                diag(lockPath, 1, "R-11.20", "Could not read rpp.lock: " + e.message);
+                diag(lockPath, 1, "R-11.20", "Could not read cres.lock: " + e.message);
                 dropPending();
                 return;
             }
@@ -667,8 +667,8 @@ private:
                 }
             }
             string regDir = reg ?? "";
-            if (name == "rpp" || name.startsWith("rpp.")) {
-                diag(reqYaml, reqLine, "R-11.17", "The owner name rpp is reserved for the standard library");
+            if (name == "cres" || name.startsWith("cres.")) {
+                diag(reqYaml, reqLine, "R-11.17", "The owner name cres is reserved for the standard library");
                 continue;
             }
             if (!Registry::validName(name)) {
@@ -699,12 +699,12 @@ private:
                     }
                 }
                 if (found < 0) {
-                    diag(reqYaml, reqLine, "R-11.20", "rpp.lock does not list '" + name + "'; run the lock command");
+                    diag(reqYaml, reqLine, "R-11.20", "cres.lock does not list '" + name + "'; run the lock command");
                     continue;
                 }
                 string v = lock[found].version;
                 if (Registry::major(v) != Registry::major(min) || Registry::compare(v, min) < 0) {
-                    diag(reqYaml, reqLine, "R-11.20", "rpp.lock is out of date: '" + name + "' " + v + " does not satisfy "
+                    diag(reqYaml, reqLine, "R-11.20", "cres.lock is out of date: '" + name + "' " + v + " does not satisfy "
                         + min + "; run the lock command");
                     continue;
                 }
@@ -745,13 +745,13 @@ private:
             }
             visited.add(key);
             string nodeDir = Path::absolute(Path::join(libDir, node));
-            string yamlPath = Path::join(nodeDir, "rpp.yaml");
+            string yamlPath = Path::join(nodeDir, "cres.yaml");
             string text = "";
             try {
                 File f = File::open(yamlPath);
                 text = f.readAllText();
             } catch (Exception e) {
-                diag(reqYaml, reqLine, "R-11.26", nodeDir + " does not contain rpp.yaml");
+                diag(reqYaml, reqLine, "R-11.26", nodeDir + " does not contain cres.yaml");
                 failed.add(key);
                 continue;
             }
@@ -784,7 +784,7 @@ private:
         if (hasLock && !regFailed) {
             for (LockEntry e : lock) {
                 if (!requested.contains(e.name)) {
-                    diag(lockPath, e.line, "R-11.20", "rpp.lock lists '" + e.name + "', which is not needed; run the lock command");
+                    diag(lockPath, e.line, "R-11.20", "cres.lock lists '" + e.name + "', which is not needed; run the lock command");
                 }
             }
         }
@@ -820,9 +820,9 @@ private:
                 for (LockEntry e : lock) {
                     if (e.name == name && e.checksum != sum) {
                         diag(lockPath, e.checksumLine, "R-11.20", "The checksum of '" + name + "' " + v
-                            + " does not match rpp.lock: the library has changed");
+                            + " does not match cres.lock: the library has changed");
                     } else if (e.name == name && e.native != native) {
-                        diag(lockPath, e.line, "R-15.15", "rpp.lock and '" + name + "' " + v
+                        diag(lockPath, e.line, "R-15.15", "cres.lock and '" + name + "' " + v
                             + " disagree about native; run the lock command");
                     }
                 }
@@ -830,7 +830,7 @@ private:
                 natives.put(name, native);
                 resolvedNames.push(name);
             } catch (Exception e) {
-                diag(Path::join(pdir, "rpp.yaml"), 1, "R-11.29", "Could not compute the checksum: " + e.message);
+                diag(Path::join(pdir, "cres.yaml"), 1, "R-11.29", "Could not compute the checksum: " + e.message);
             }
         }
         resolvedNames.sort();

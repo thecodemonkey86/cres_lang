@@ -1,8 +1,8 @@
-// Standardbibliothek: rpp.hash (Kapitel 13, R-13.46)
+// Standardbibliothek: cres.hash (Kapitel 13, R-13.46)
 // SHA-256 nach FIPS 180-4. Die 32-Bit-Wörter liegen in ui64 und werden nach jeder
 // Operation auf 32 Bit maskiert; so gibt es keinen Überlauf (R-4.14), und Debug- und
 // Releasemodus rechnen gleich.
-package rpp.hash;
+package cres.hash;
 
 export class Sha256 {
 private:

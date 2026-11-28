@@ -1,9 +1,9 @@
-// Standardbibliothek: rpp.math (Kapitel 13, R-13.28, R-13.29, R-13.37, R-13.41)
-// Reiner R++-Quelltext für Runden und clamp (V-13.9); sqrt ist eingebaut
+// Standardbibliothek: cres.math (Kapitel 13, R-13.28, R-13.29, R-13.37, R-13.41)
+// Reiner Cres-Quelltext für Runden und clamp (V-13.9); sqrt ist eingebaut
 // (korrekt gerundet nach IEEE 754, wie Fmt::fixed). Transzendente folgen dem
 // Muster von sqrt: eingebaut, da sie plattformabhängig sind und nicht
 // bitgleich (V-13.11); beide Modi laufen gleich. Beide Modi laufen gleich.
-package rpp.math;
+package cres.math;
 
 export class Math {
 public:

@@ -1,4 +1,4 @@
-"""Parser für die Textform von FR++.
+"""Parser für die Textform von FCres.
 
     Programm   ::= Klasse* 'main' Block
     Klasse     ::= 'class' C (':' D)? '{' (Feld | Methode | Destruktor)* '}'
