@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein TcpStream entsteht nur über connect oder accept).
+package conformance.ch13;
+
+using rpp.net.TcpStream;
+
+class Use {
+public:
+    static void make() {
+        TcpStream s = new TcpStream(1); // FEHLER
+    }
+}

@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71, R-13.72, R-13.73, R-13.78
+// Erwartet: Ausgabe "NetException true\nIOException\nNetException name.invalid\nArgumentException\nArgumentException"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.UdpSocket;
+using rpp.net.Dns;
+using rpp.net.IpAddress;
+using rpp.net.NetException;
+using rpp.core.IOException;
+using rpp.core.ArgumentException;
+
+class Try {
+public:
+    static i32 freePort() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        return l.localAddress().port();
+    }
+}
+
+i32 main(string[] args) {
+    // niemand hört auf dem Port: NetException mit dem Ziel als path
+    i32 port = Try::freePort();
+    try {
+        TcpStream s = TcpStream::connect("127.0.0.1", port);
+        print("connected");
+    } catch (NetException e) {
+        print("NetException " + (e.path == "127.0.0.1:" + port.toString()).toString());
+    }
+    // NetException ist eine IOException
+    try {
+        TcpListener first = TcpListener::bind("127.0.0.1", 0);
+        i32 used = first.localAddress().port();
+        TcpListener second = TcpListener::bind("127.0.0.1", used);
+        print("bound twice");
+    } catch (IOException e) {
+        print("IOException");
+    }
+    try {
+        IpAddress[] found = Dns::resolve("name.invalid");
+        print("resolved " + found.length.toString());
+    } catch (NetException e) {
+        print("NetException " + e.path);
+    }
+    try {
+        UdpSocket u = UdpSocket::bind("127.0.0.1", 70000);
+        print("bound");
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    try {
+        TcpStream s = TcpStream::connect("127.0.0.1", -1);
+        print("connected");
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    return 0;
+}

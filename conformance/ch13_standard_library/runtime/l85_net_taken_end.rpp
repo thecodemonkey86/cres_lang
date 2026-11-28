@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74, R-9.2
+// Erwartet: Ausgabe "taken true true"; Exit-Code 2; Fehlerausgabe enthält "taken"
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.TcpWriter;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream s = listener.accept();
+    TcpWriter? w = c.takeWriter();
+    print("taken " + (w != null).toString() + " " + (c.takeWriter() == null).toString());
+    // nach dem Herausnehmen schreibt der TcpStream selbst nicht mehr: ein Programmfehler
+    discard c.writeLine("x");
+    print("not reached");
+    return 0;
+}

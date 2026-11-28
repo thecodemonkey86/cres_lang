@@ -41,13 +41,14 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("rpp.process", "Child"),
     ("rpp.process", "ProcessWriter"),
     ("rpp.process", "ProcessReader"),
+    ("rpp.net", "Sockets"),
 ];
 
 fn str_value(s: impl AsRef<str>) -> Value {
     Value::Str(Rc::from(s.as_ref()))
 }
 
-fn file_data(value: &Value) -> Vec<u8> {
+pub(crate) fn file_data(value: &Value) -> Vec<u8> {
     let bytes = |xs: &[Value]| xs.iter().map(|x| if let Value::Byte(b) = x { *b } else { 0 }).collect();
     match value {
         Value::Str(s) => s.as_bytes().to_vec(),
@@ -132,7 +133,7 @@ impl Interp {
         body_is_native.then(|| format!("{}.{}.{}", def.package, def.name, m.name))
     }
 
-    fn std_throw(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
+    pub(crate) fn std_throw(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
         let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, args)?;
@@ -316,6 +317,9 @@ impl Interp {
         }
         if let Some(method) = name.strip_prefix("rpp.sync.") {
             return self.native_sync(method, m, o, args);
+        }
+        if let Some(method) = name.strip_prefix("rpp.net.Sockets.") {
+            return self.native_net(method, args);
         }
         match name {
             // ---------------------------------------------------------------- rpp.io

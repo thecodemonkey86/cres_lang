@@ -831,19 +831,22 @@ impl Program {
         def.kind == DefKind::Mixin && def.name == "Transferable" && def.package == "rpp.sync"
     }
 
-    /// Klasse aus rpp.sync (R-16.1) oder Ende eines Prozesses aus rpp.process (R-13.62): nicht mit
-    /// `new` zu erzeugen, nicht ableitbar, nicht kopierbar
+    /// Klasse aus rpp.sync (R-16.1), Ende eines Prozesses aus rpp.process (R-13.62) oder Socket
+    /// aus rpp.net (R-13.70): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
     pub fn is_sync_class(&self, d: DefId) -> bool {
         let def = &self.defs[d];
         def.kind == DefKind::Class
             && self.ws.projects[def.project].is_std
-            && (def.package == "rpp.sync" || def.package == "rpp.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader"))
+            && (def.package == "rpp.sync"
+                || def.package == "rpp.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader")
+                || def.package == "rpp.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket"))
     }
 
     /// Regel, die `new`, Ableiten und `copy` für eine Klasse nach `is_sync_class` verbietet
     pub fn sync_class_rule(&self, d: DefId) -> &'static str {
         match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
             ("rpp.process", _) => "R-13.62",
+            ("rpp.net", _) => "R-13.70",
             (_, "Select") => "R-16.36",
             _ => "R-16.1",
         }

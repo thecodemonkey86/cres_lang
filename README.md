@@ -186,6 +186,33 @@ i32 main(string[] args) {
 
 Releasing a `Child` waits for the program to end; after a program error it is terminated first. [Process rules](R%2B%2B%20Standard%20Library.md)
 
+`rpp.net` speaks TCP and UDP over IPv4 and IPv6. Sockets block, so a server gives each connection a thread of its own:
+
+```cpp
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    Task<string> server = Thread::spawnWith(listener, own (own TcpListener l) => {
+        TcpStream s = l.accept();
+        string line = s.readLine() ?? "";
+        discard s.writeLine(line.toUpper());
+        return line;
+    });
+    TcpStream c = TcpStream::connect("localhost", port);
+    discard c.writeLine("hello");
+    print(c.readLine() ?? "closed");      // HELLO
+    print("server got " + server.join());
+    return 0;
+}
+```
+
+`takeReader()` and `takeWriter()` hand out the two directions of a connection, so that one thread reads while another writes ([example](conformance/ch13_standard_library/runtime/l80_net_both_directions.rpp)); `readLineWithin`, `acceptWithin` and `receiveWithin` take a `Duration`. [Network rules](R%2B%2B%20Standard%20Library.md)
+
 ## Build a native executable
 
 `rppcc` builds native executables through C. You do not need Rust for this: the repository contains the compiler's own generated C code as a seed in [`rpp-compiler/bootstrap/rppcc.c`](rpp-compiler/bootstrap/). The bootstrap script compiles the seed with a C17 toolchain, lets the result compile `rppcc` from source twice, and checks that both generations produce the same C code.

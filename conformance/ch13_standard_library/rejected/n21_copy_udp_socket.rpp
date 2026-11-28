@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Socket lässt sich nicht kopieren).
+package conformance.ch13;
+
+using rpp.net.UdpSocket;
+
+class Use {
+public:
+    static void twice(UdpSocket u) {
+        UdpSocket other = copy(u); // FEHLER
+    }
+}

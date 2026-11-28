@@ -86,6 +86,8 @@ pub(crate) struct State {
     pub selects: HashMap<i64, (Vec<i64>, usize)>,
     /// laufende Prozesse und ihre Enden (Standardbibliothek, Abschnitt 24)
     pub procs: crate::child::Procs,
+    /// Sockets (Standardbibliothek, Abschnitt 25)
+    pub net: crate::net::Nets,
     pub next_id: i64,
     /// laufende Threads einschließlich main
     pub alive: usize,
@@ -126,7 +128,7 @@ impl World {
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
                 console, save_files: HashMap::new(), text_readers: HashMap::new(), natives: None, literals,
-                threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), procs: Default::default(), next_id: 1, alive: 1,
+                threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, sync_used: false,
             }),
         }))

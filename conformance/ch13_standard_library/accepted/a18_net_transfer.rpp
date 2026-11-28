@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.70, R-13.74, R-16.7 (Sockets und ihre Enden sind übertragbar)
+package conformance.ch13;
+
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.TcpReader;
+using rpp.net.TcpWriter;
+using rpp.net.UdpSocket;
+using rpp.net.Datagram;
+using rpp.net.SocketAddress;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.time.Duration;
+
+class Network {
+public:
+    static own Task<string> serve(own TcpListener listener) {
+        return Thread::spawnWith(listener, own (own TcpListener l) => l.accept().readAll());
+    }
+
+    static own Thread send(mut TcpStream s, string text) {
+        TcpWriter? w = s.takeWriter();
+        return Thread::spawnWith(w, own (own TcpWriter? out) => {
+            if (out != null) {
+                discard out.writeText(text);
+            }
+        });
+    }
+
+    static own Task<string> lines(mut TcpStream s) {
+        TcpReader? r = s.takeReader();
+        return Thread::spawnWith(r, own (own TcpReader? in) => in?.readLine() ?? "");
+    }
+
+    static own Task<i64> receive(own UdpSocket u) {
+        return Thread::spawnWith(u, own (own UdpSocket x) => {
+            Datagram? d = x.receiveWithin(Duration::ofSeconds(1));
+            return d == null ? -1 : d.data.length;
+        });
+    }
+
+    static own Task<string> where(own SocketAddress a) {
+        return Thread::spawnWith(a, own (own SocketAddress x) => x.toString());
+    }
+}

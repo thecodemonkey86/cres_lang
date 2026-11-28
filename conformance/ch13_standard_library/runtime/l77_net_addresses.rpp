@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Erwartet: Ausgabe "127.0.0.1 v4 loopback\n192.168.0.255 v4\nnull null null null\n::1 v6 loopback\n2001:db8::1 v6\n2001:db8::1:0:0:1 v6\n:: v6 fe80::1:0:0:0 v6\n::ffff:c000:201 v6\nnull null null null\ntrue true\n10.0.0.1:80 10.0.0.1 80\n[::1]:65535 ::1 65535\nnull null null null\n127.0.0.1:8080\ntrue\n1 127.0.0.1"; Exit-Code 0
+using rpp.net.IpAddress;
+using rpp.net.SocketAddress;
+using rpp.net.Dns;
+
+class Show {
+public:
+    static string ip(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) {
+            return "null";
+        }
+        return a.toString() + (a.isV4() ? " v4" : " v6") + (a.isLoopback() ? " loopback" : "");
+    }
+
+    static string sa(string text) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            return "null";
+        }
+        return a.toString() + " " + a.address().toString() + " " + a.port().toString();
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::ip("127.0.0.1"));
+    print(Show::ip("192.168.0.255"));
+    print(Show::ip("256.1.1.1") + " " + Show::ip("1.2.3") + " " + Show::ip("01.2.3.4") + " " + Show::ip("1.2.3.4.5"));
+    print(Show::ip("::1"));
+    print(Show::ip("2001:DB8:0:0:0:0:0:1"));
+    print(Show::ip("2001:db8:0:0:1:0:0:1"));
+    print(Show::ip("0:0:0:0:0:0:0:0") + " " + Show::ip("fe80::1:0:0:0"));
+    print(Show::ip("::ffff:192.0.2.1"));
+    print(Show::ip("1::2::3") + " " + Show::ip("12345::") + " " + Show::ip("1:2:3:4:5:6:7:8:9") + " " + Show::ip("localhost"));
+    IpAddress? a = IpAddress::parse("2001:db8::1");
+    IpAddress? b = IpAddress::parse("2001:0db8:0:0:0:0:0:0001");
+    if (a != null && b != null) {
+        print(a.equals(b).toString() + " " + (a.hash() == b.hash()).toString());
+    }
+    print(Show::sa("10.0.0.1:80"));
+    print(Show::sa("[::1]:65535"));
+    print(Show::sa("::1:80") + " " + Show::sa("1.2.3.4:65536") + " " + Show::sa("1.2.3.4") + " " + Show::sa("[1.2.3.4]:5"));
+    IpAddress? lo = IpAddress::parse("127.0.0.1");
+    if (lo != null) {
+        SocketAddress s = SocketAddress::of(lo, 8080);
+        print(s.toString());
+    }
+    // localhost hat mindestens eine Adresse, und jede ist eine Loopback-Adresse
+    IpAddress[] found = Dns::resolve("localhost");
+    bool all = found.length > 0;
+    for (IpAddress f : found) {
+        all = all && f.isLoopback();
+    }
+    print(all.toString());
+    IpAddress[] literal = Dns::resolve("127.0.0.1");
+    print(literal.length.toString() + " " + literal[0].toString());
+    return 0;
+}

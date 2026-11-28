@@ -1,0 +1,556 @@
+// Standardbibliothek: rpp.net (Kapitel 13, Abschnitt 25, R-13.70 bis R-13.79)
+// TCP, UDP und Namensauflösung über IPv4 und IPv6, blockierend; nebenläufige Verbindungen
+// laufen in eigenen Threads (Kapitel 16). Eingebaut sind nur Sockets, die Auflösung sowie
+// Lesen und Schreiben mit Frist (Klasse Sockets); Adressen, Zeitgrenzen und die Klassen
+// darüber sind R++-Quelltext (V-13.10).
+package rpp.net;
+
+using rpp.core.IOException;
+using rpp.core.ArgumentException;
+using rpp.time.Duration;
+using rpp.text.StringBuilder;
+
+// Fehler im Netz (R-13.78): path ist das Ziel, etwa "localhost:80"
+export class NetException : IOException {
+public:
+    constructor(string message, string path) : base(message, path) { }
+}
+
+// Eingebaut. Ein Socket ist eine Nummer im Feld id der Objekte, die diese Klasse anlegt;
+// null heißt „Zeitgrenze abgelaufen“, nanos < 0 wartet ohne Grenze. Adressen kommen als
+// Text wie bei SocketAddress.toString().
+class Sockets {
+public:
+    static string[] resolve(string host) { fail("eingebaut"); }
+    static own TcpStream? connect(string host, i32 port, i64 nanos) { fail("eingebaut"); }
+    static own TcpListener listen(string host, i32 port) { fail("eingebaut"); }
+    static own TcpStream? accept(i64 id, i64 nanos) { fail("eingebaut"); }
+    static own TcpReader reader(i64 id) { fail("eingebaut"); }
+    static own TcpWriter writer(i64 id, bool closed) { fail("eingebaut"); }
+    static string address(i64 id, bool peer) { fail("eingebaut"); }
+    // Bytes, leer am Ende, null nach Ablauf
+    static byte[]? read(i64 id, i64 max, i64 nanos) { fail("eingebaut"); }
+    // Zeile ohne LF und CR davor, null am Ende oder nach Ablauf
+    static string? readLine(i64 id, i64 nanos) { fail("eingebaut"); }
+    static string readAll(i64 id) { fail("eingebaut"); }
+    static bool atEnd(i64 id) { fail("eingebaut"); }
+    static bool write(i64 id, Slice<byte> data) { fail("eingebaut"); }
+    static bool writeText(i64 id, string text) { fail("eingebaut"); }
+    // schließt das Lese- oder Schreibende; sind beide zu, wird der Socket geschlossen
+    static void closeEnd(i64 id, bool writer) { fail("eingebaut"); }
+    static own UdpSocket bindUdp(string host, i32 port) { fail("eingebaut"); }
+    static void sendTo(i64 id, string ip, i32 port, Slice<byte> data) { fail("eingebaut"); }
+    // Daten des nächsten Datagramms, null nach Ablauf; den Absender nennt sender
+    static byte[]? receive(i64 id, i64 nanos) { fail("eingebaut"); }
+    static string sender(i64 id) { fail("eingebaut"); }
+    static void close(i64 id) { fail("eingebaut"); }
+}
+
+// Hilfen für Zahlen, Ports und Zeitgrenzen
+class NetText {
+public:
+    static const string HEX = "0123456789abcdef";
+
+    // Wert einer Hex-Ziffer oder -1
+    static i64 hexDigit(char c) {
+        i64 v = cast<i64>(c);
+        if (v >= 48 && v <= 57) { return v - 48; }
+        if (v >= 97 && v <= 102) { return v - 87; }
+        if (v >= 65 && v <= 70) { return v - 55; }
+        return -1;
+    }
+
+    // Dezimalzahl aus 1 bis max Ziffern ohne führende Null, sonst -1
+    static i64 decimal(string s, i64 max) {
+        if (s.length == 0 || s.length > max) { return -1; }
+        if (s.length > 1 && s[0] == '0') { return -1; }
+        i64 v = 0;
+        for (char c : s) {
+            i64 d = cast<i64>(c) - 48;
+            if (d < 0 || d > 9) { return -1; }
+            v = v * 10 + d;
+        }
+        return v;
+    }
+
+    // Gruppe aus 1 bis 4 Hex-Ziffern, sonst -1
+    static i64 group(string s) {
+        if (s.length == 0 || s.length > 4) { return -1; }
+        i64 v = 0;
+        for (char c : s) {
+            i64 d = hexDigit(c);
+            if (d < 0) { return -1; }
+            v = v * 16 + d;
+        }
+        return v;
+    }
+
+    static string hex(i64 v) {
+        if (v == 0) { return "0"; }
+        string s = "";
+        i64 n = v;
+        while (n > 0) {
+            i64 d = n % 16;
+            s = HEX.substring(d, d + 1) + s;
+            n = n / 16;
+        }
+        return s;
+    }
+
+    // R-13.79: null oder negativ heißt nur prüfen
+    static i64 nanos(Duration timeout) {
+        i64 n = timeout.nanos();
+        return n < 0 ? 0 : n;
+    }
+
+    // Adresse aus dem Text eines eingebauten Aufrufs
+    static own SocketAddress address(string text) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            throw new NetException("Unexpected address " + text, text);
+        }
+        return a;
+    }
+
+    // R-13.71: Port von 0 bis 65535
+    static void checkPort(i32 port) {
+        if (port < 0 || port > 65535) {
+            throw new ArgumentException("Port out of range: " + port.toString());
+        }
+    }
+}
+
+// IPv4- oder IPv6-Adresse als Wert (R-13.71)
+export class IpAddress {
+    import Equatable<IpAddress>;
+    import Hashable;
+private:
+    bool four;
+    // vier Bytes oder acht Gruppen zu 16 Bit
+    i64[] parts;
+    constructor(bool four, own i64[] parts) {
+        this.four = four;
+        this.parts = parts;
+    }
+
+    static i64[]? parseV4(string text) {
+        string[] s = text.split(".");
+        if (s.length != 4) { return null; }
+        i64[] parts = [];
+        for (string p : s) {
+            i64 v = NetText::decimal(p, 3);
+            if (v < 0 || v > 255) { return null; }
+            parts.push(v);
+        }
+        return parts;
+    }
+
+    // Gruppen eines Teils ohne "::"; eine IPv4-Adresse am Ende zählt als zwei Gruppen
+    static bool groups(string text, bool last, mut i64[] out) {
+        if (text.length == 0) { return true; }
+        string[] s = text.split(":");
+        for (i64 i = 0; i < s.length; i++) {
+            if (last && i == s.length - 1 && s[i].contains(".")) {
+                i64[]? v4 = parseV4(s[i]);
+                if (v4 == null) { return false; }
+                out.push(v4[0] * 256 + v4[1]);
+                out.push(v4[2] * 256 + v4[3]);
+            } else {
+                i64 g = NetText::group(s[i]);
+                if (g < 0) { return false; }
+                out.push(g);
+            }
+        }
+        return true;
+    }
+
+    static i64[]? parseV6(string text) {
+        i64? gap = text.indexOf("::");
+        i64[] head = [];
+        i64[] tail = [];
+        if (gap == null) {
+            if (!groups(text, true, mut head) || head.length != 8) { return null; }
+            return head;
+        }
+        string before = text.substring(0, gap);
+        string after = text.substring(gap + 2, text.length);
+        if (after.contains("::")) { return null; }
+        if (!groups(before, false, mut head) || !groups(after, true, mut tail)) { return null; }
+        if (head.length + tail.length > 7) { return null; }
+        i64 zeros = 8 - head.length - tail.length;
+        for (i64 i = 0; i < zeros; i++) { head.push(0); }
+        for (i64 g : tail) { head.push(g); }
+        return head;
+    }
+
+public:
+    // R-13.71: null, wenn text keine Adresse ist
+    static own IpAddress? parse(string text) {
+        if (text.contains(":")) {
+            i64[]? v6 = parseV6(text);
+            if (v6 == null) { return null; }
+            return new IpAddress(false, v6);
+        }
+        i64[]? v4 = parseV4(text);
+        if (v4 == null) { return null; }
+        return new IpAddress(true, v4);
+    }
+
+    nodiscard bool isV4() { return four; }
+
+    nodiscard bool isLoopback() {
+        if (four) { return parts[0] == 127; }
+        for (i64 i = 0; i < 7; i++) {
+            if (parts[i] != 0) { return false; }
+        }
+        return parts[7] == 1;
+    }
+
+    // R-13.71: IPv4 dezimal mit Punkten, IPv6 nach RFC 5952
+    nodiscard string toString() {
+        StringBuilder sb = new StringBuilder();
+        if (four) {
+            for (i64 i = 0; i < 4; i++) {
+                if (i > 0) { sb.append("."); }
+                sb.append(parts[i].toString());
+            }
+            return sb.toString();
+        }
+        // längste Folge von mindestens zwei Nullgruppen, bei Gleichstand die erste
+        i64 best = -1;
+        i64 bestLen = 1;
+        i64 i = 0;
+        while (i < 8) {
+            if (parts[i] == 0) {
+                i64 j = i;
+                while (j < 8 && parts[j] == 0) { j++; }
+                if (j - i > bestLen) {
+                    best = i;
+                    bestLen = j - i;
+                }
+                i = j;
+            } else {
+                i++;
+            }
+        }
+        i = 0;
+        while (i < 8) {
+            if (i == best) {
+                sb.append("::");
+                i = i + bestLen;
+            } else {
+                if (i > 0 && i != best + bestLen) { sb.append(":"); }
+                sb.append(NetText::hex(parts[i]));
+                i++;
+            }
+        }
+        return sb.toString();
+    }
+
+    bool equals(IpAddress other) {
+        if (four != other.four) { return false; }
+        for (i64 i = 0; i < parts.length; i++) {
+            if (parts[i] != other.parts[i]) { return false; }
+        }
+        return true;
+    }
+
+    i64 hash() {
+        i64 h = four ? 4 : 6;
+        for (i64 p : parts) { h = (h * 31 + p) & 0xFFFFFFFFFFFF; }
+        return h;
+    }
+}
+
+// Adresse und Port (R-13.71)
+export class SocketAddress {
+    import Equatable<SocketAddress>;
+private:
+    IpAddress ip;
+    i32 portNumber;
+    constructor(own IpAddress ip, i32 port) {
+        this.ip = ip;
+        this.portNumber = port;
+    }
+public:
+    static own SocketAddress of(own IpAddress address, i32 port) {
+        NetText::checkPort(port);
+        return new SocketAddress(address, port);
+    }
+
+    // "1.2.3.4:80" oder "[::1]:80"; null, wenn text keine solche Adresse ist
+    static own SocketAddress? parse(string text) {
+        string host = "";
+        string rest = "";
+        if (text.startsWith("[")) {
+            i64? close = text.indexOf("]:");
+            if (close == null) { return null; }
+            host = text.substring(1, close);
+            if (!host.contains(":")) { return null; }
+            rest = text.substring(close + 2, text.length);
+        } else {
+            i64? colon = text.indexOf(":");
+            if (colon == null) { return null; }
+            host = text.substring(0, colon);
+            rest = text.substring(colon + 1, text.length);
+            if (host.contains(":")) { return null; }
+        }
+        i64 port = NetText::decimal(rest, 5);
+        if (port < 0 || port > 65535) { return null; }
+        IpAddress? ip = IpAddress::parse(host);
+        if (ip == null) { return null; }
+        return new SocketAddress(ip, cast<i32>(port));
+    }
+
+    ref IpAddress address() { return this.ip; }
+    nodiscard i32 port() { return portNumber; }
+
+    nodiscard string toString() {
+        string host = ip.toString();
+        if (!ip.isV4()) { host = "[" + host + "]"; }
+        return host + ":" + portNumber.toString();
+    }
+
+    bool equals(SocketAddress other) { return portNumber == other.portNumber && ip.equals(other.ip); }
+}
+
+// Namensauflösung (R-13.71)
+export class Dns {
+public:
+    static IpAddress[] resolve(string host) {
+        string[] found = Sockets::resolve(host);
+        IpAddress[] result = [];
+        for (string text : found) {
+            IpAddress? a = IpAddress::parse(text);
+            if (a != null) { result.push(a); }
+        }
+        if (result.length == 0) {
+            throw new NetException(host + ": no address", host);
+        }
+        return result;
+    }
+}
+
+// Verbindung über TCP (R-13.72, R-13.74 bis R-13.76)
+export class TcpStream {
+private:
+    i64 id;
+    bool readerTaken;
+    bool writerTaken;
+    bool writeClosed;
+    constructor(i64 id) {
+        this.id = id;
+        this.readerTaken = false;
+        this.writerTaken = false;
+        this.writeClosed = false;
+    }
+    void requireReader() {
+        if (readerTaken) { fail("The reading end of this TcpStream has been taken"); }
+    }
+    void requireWriter() {
+        if (writerTaken) { fail("The writing end of this TcpStream has been taken"); }
+    }
+public:
+    static own TcpStream connect(string host, i32 port) {
+        NetText::checkPort(port);
+        TcpStream? s = Sockets::connect(host, port, -1);
+        if (s == null) { fail("connect without a time limit returned null"); }
+        return s;
+    }
+
+    static own TcpStream? connectWithin(string host, i32 port, Duration timeout) {
+        NetText::checkPort(port);
+        return Sockets::connect(host, port, NetText::nanos(timeout));
+    }
+
+    // R-13.74: beim ersten Aufruf das Ende, danach null
+    own TcpReader? takeReader() mut {
+        if (readerTaken) { return null; }
+        readerTaken = true;
+        return Sockets::reader(id);
+    }
+
+    own TcpWriter? takeWriter() mut {
+        if (writerTaken) { return null; }
+        writerTaken = true;
+        return Sockets::writer(id, writeClosed);
+    }
+
+    nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }
+    nodiscard own SocketAddress peerAddress() { return NetText::address(Sockets::address(id, true)); }
+
+    nodiscard byte[] read(i64 max) {
+        requireReader();
+        return TcpReader::readBytes(id, max, -1);
+    }
+    nodiscard byte[]? readWithin(i64 max, Duration timeout) {
+        requireReader();
+        return TcpReader::readBytesWithin(id, max, NetText::nanos(timeout));
+    }
+    nodiscard string? readLine() {
+        requireReader();
+        return Sockets::readLine(id, -1);
+    }
+    nodiscard string? readLineWithin(Duration timeout) {
+        requireReader();
+        return Sockets::readLine(id, NetText::nanos(timeout));
+    }
+    nodiscard string readAll() {
+        requireReader();
+        return Sockets::readAll(id);
+    }
+    nodiscard bool atEnd() {
+        requireReader();
+        return Sockets::atEnd(id);
+    }
+
+    bool write(Slice<byte> data) {
+        requireWriter();
+        if (writeClosed) { return false; }
+        return Sockets::write(id, data);
+    }
+    bool writeText(string text) {
+        requireWriter();
+        if (writeClosed) { return false; }
+        return Sockets::writeText(id, text);
+    }
+    bool writeLine(string line) { return writeText(line + "\n"); }
+
+    // R-13.75: meldet der Gegenseite das Ende; weiteres Schreiben liefert false
+    void shutdownWrite() mut {
+        requireWriter();
+        if (!writeClosed) {
+            writeClosed = true;
+            Sockets::closeEnd(id, true);
+        }
+    }
+
+    destructor() {
+        if (!readerTaken) { Sockets::closeEnd(id, false); }
+        if (!writerTaken && !writeClosed) { Sockets::closeEnd(id, true); }
+    }
+}
+
+// Leseende einer Verbindung (R-13.74, R-13.76)
+export class TcpReader {
+private:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+public:
+    static byte[] readBytes(i64 id, i64 max, i64 nanos) {
+        byte[]? b = readBytesWithin(id, max, nanos);
+        if (b == null) { fail("read without a time limit returned null"); }
+        return b;
+    }
+
+    static byte[]? readBytesWithin(i64 id, i64 max, i64 nanos) {
+        if (max < 1) {
+            throw new ArgumentException("max must be at least 1: " + max.toString());
+        }
+        return Sockets::read(id, max, nanos);
+    }
+
+    nodiscard byte[] read(i64 max) { return readBytes(id, max, -1); }
+    nodiscard byte[]? readWithin(i64 max, Duration timeout) { return readBytesWithin(id, max, NetText::nanos(timeout)); }
+    nodiscard string? readLine() { return Sockets::readLine(id, -1); }
+    nodiscard string? readLineWithin(Duration timeout) { return Sockets::readLine(id, NetText::nanos(timeout)); }
+    nodiscard string readAll() { return Sockets::readAll(id); }
+    nodiscard bool atEnd() { return Sockets::atEnd(id); }
+    destructor() { Sockets::closeEnd(id, false); }
+}
+
+// Schreibende einer Verbindung (R-13.74, R-13.75)
+export class TcpWriter {
+private:
+    i64 id;
+    bool closed;
+    constructor(i64 id, bool closed) {
+        this.id = id;
+        this.closed = closed;
+    }
+public:
+    bool write(Slice<byte> data) {
+        if (closed) { return false; }
+        return Sockets::write(id, data);
+    }
+    bool writeText(string text) {
+        if (closed) { return false; }
+        return Sockets::writeText(id, text);
+    }
+    bool writeLine(string line) { return writeText(line + "\n"); }
+    destructor() {
+        if (!closed) { Sockets::closeEnd(id, true); }
+    }
+}
+
+// Wartende Verbindungen annehmen (R-13.73)
+export class TcpListener {
+private:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+public:
+    static own TcpListener bind(string host, i32 port) {
+        NetText::checkPort(port);
+        return Sockets::listen(host, port);
+    }
+
+    nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }
+
+    own TcpStream accept() {
+        TcpStream? s = Sockets::accept(id, -1);
+        if (s == null) { fail("accept without a time limit returned null"); }
+        return s;
+    }
+
+    own TcpStream? acceptWithin(Duration timeout) { return Sockets::accept(id, NetText::nanos(timeout)); }
+
+    destructor() { Sockets::close(id); }
+}
+
+// Empfangenes Datagramm (R-13.77)
+export class Datagram {
+public:
+    byte[] data;
+    SocketAddress sender;
+    constructor(own byte[] data, own SocketAddress sender) {
+        this.data = data;
+        this.sender = sender;
+    }
+}
+
+// Socket für UDP (R-13.77)
+export class UdpSocket {
+private:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+public:
+    static const i64 MAX_DATAGRAM = 65507;
+
+    static own UdpSocket bind(string host, i32 port) {
+        NetText::checkPort(port);
+        return Sockets::bindUdp(host, port);
+    }
+
+    nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }
+
+    void sendTo(SocketAddress target, Slice<byte> data) {
+        if (data.length > UdpSocket::MAX_DATAGRAM) {
+            throw new ArgumentException("Datagram too long: " + data.length.toString() + " bytes");
+        }
+        Sockets::sendTo(id, target.address().toString(), target.port(), data);
+    }
+
+    own Datagram receive() {
+        byte[]? data = Sockets::receive(id, -1);
+        if (data == null) { fail("receive without a time limit returned null"); }
+        return new Datagram(data, NetText::address(Sockets::sender(id)));
+    }
+
+    own Datagram? receiveWithin(Duration timeout) {
+        byte[]? data = Sockets::receive(id, NetText::nanos(timeout));
+        if (data == null) { return null; }
+        return new Datagram(data, NetText::address(Sockets::sender(id)));
+    }
+
+    destructor() { Sockets::close(id); }
+}

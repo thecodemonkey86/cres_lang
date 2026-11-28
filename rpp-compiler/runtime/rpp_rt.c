@@ -15,6 +15,10 @@
 #include <time.h>
 
 #ifdef _WIN32
+/* vor windows.h, damit nicht winsock.h hineinkommt (rpp.net) */
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "ws2_32.lib")
 #include <windows.h>
 #include <timeapi.h>
 #pragma comment(lib, "winmm.lib")
@@ -32,6 +36,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <poll.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -107,6 +117,7 @@ static void sync_input(int entering);
 static int native_sync(rv* out, const char* name, RObj* o, rv* args);
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
 static int native_child(rv* out, const char* name, RObj* o, rv* args);
+static int native_net(rv* out, const char* name, rv* args);
 
 /* ---------------------------------------------------------------- Speicher (M7)
  * Kleine Blöcke (bis 1024 Byte) kommen aus Freilisten je Größenklasse, die aus großen Stücken
@@ -3887,6 +3898,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (name[4] == 's' && !strncmp(name, "rpp.sync.", 9)) return native_sync(out, name + 9, o, args);
     if (name[4] == 'p' && !strncmp(name, "rpp.process.", 12) && (strncmp(name + 12, "Process.", 8) || !strcmp(name + 12, "Process.start")))
         return native_child(out, name + 12, o, args);
+    if (name[4] == 'n' && !strncmp(name, "rpp.net.Sockets.", 16)) return native_net(out, name + 16, args);
     if (IS("rpp.io.File.openTextReader")) {
         const char* path = rt_s(args[0])->data;
         if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
@@ -6341,6 +6353,805 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
     }
 #undef PR
     return rt_internal("rpp.process");
+}
+
+/* ================================================================ rpp.net (Standardbibliothek, Abschnitt 25)
+ * Die eingebaute Klasse Sockets legt TcpStream, TcpReader, TcpWriter, TcpListener und
+ * UdpSocket an; ihr Feld id ist die Nummer eines Eintrags in rt_nets. Gewartet wird mit poll
+ * (WSAPoll) in Stücken von höchstens 20 ms, danach ist jeweils eine Abbruchstelle; wer wartet,
+ * zählt als extern (R-13.79). Ein Socket entsteht unter spawn_mu und wird nicht vererbt. */
+
+#ifdef _WIN32
+typedef SOCKET RtSock;
+#define RT_NO_SOCK INVALID_SOCKET
+#else
+typedef int RtSock;
+#define RT_NO_SOCK (-1)
+#endif
+
+typedef struct RtNet {
+    int64_t id;
+    int kind;                       /* 0 Verbindung, 1 Listener, 2 UDP */
+    RtSock s;
+    unsigned char* buf;             /* gelesen, aber noch nicht abgeholt */
+    int64_t nbuf, cap;
+    int eof, read_open, write_open;
+    char* target;
+    char sender[80];
+    struct RtNet* next;
+} RtNet;
+
+static RtNet* rt_nets = NULL;
+static int64_t net_next = 1;
+static RtMutex net_mu = RT_MUTEX_INIT;
+static int net_ready = 0;
+
+static void net_init(void) {
+    mu_lock(&net_mu);
+    if (!net_ready) {
+#ifdef _WIN32
+        WSADATA wsa;
+        WSAStartup(MAKEWORD(2, 2), &wsa);
+#else
+        /* R-13.75: Schreiben auf eine geschlossene Verbindung liefert false, kein Signal */
+        signal(SIGPIPE, SIG_IGN);
+#endif
+        net_ready = 1;
+    }
+    mu_unlock(&net_mu);
+}
+
+static int net_errno(void) {
+#ifdef _WIN32
+    return WSAGetLastError();
+#else
+    return errno;
+#endif
+}
+
+static int net_is_reset(int e) {
+#ifdef _WIN32
+    return e == WSAECONNRESET || e == WSAECONNABORTED || e == WSAESHUTDOWN || e == WSAENETRESET;
+#else
+    return e == ECONNRESET || e == ECONNABORTED || e == EPIPE;
+#endif
+}
+
+static int net_is_again(int e) {
+#ifdef _WIN32
+    return e == WSAEWOULDBLOCK || e == WSAEINTR;
+#else
+    return e == EAGAIN || e == EWOULDBLOCK || e == EINTR;
+#endif
+}
+
+static void net_close_sock(RtSock s) {
+    if (s == RT_NO_SOCK) return;
+#ifdef _WIN32
+    closesocket(s);
+#else
+    close(s);
+#endif
+}
+
+static void net_blocking(RtSock s, int blocking) {
+#ifdef _WIN32
+    u_long nb = blocking ? 0 : 1;
+    ioctlsocket(s, FIONBIO, &nb);
+#else
+    int fl = fcntl(s, F_GETFL, 0);
+    fcntl(s, F_SETFL, blocking ? (fl & ~O_NONBLOCK) : (fl | O_NONBLOCK));
+#endif
+}
+
+/* Socket, den kein Kindprozess erbt (unter spawn_mu, wie Pipes) */
+static RtSock net_socket(int family, int type, int proto) {
+    mu_lock(&spawn_mu);
+#ifdef _WIN32
+    RtSock s = WSASocketW(family, type, proto, NULL, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+#else
+    RtSock s = socket(family, type, proto);
+    if (s != RT_NO_SOCK) fcntl(s, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+    if (s != RT_NO_SOCK) {
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+    }
+#endif
+#endif
+    mu_unlock(&spawn_mu);
+    return s;
+}
+
+static void net_target(Buf* b, const char* host, int64_t port) {
+    if (strchr(host, ':')) buf_fmt(b, "[%s]:%lld", host, (long long)port);
+    else buf_fmt(b, "%s:%lld", host, (long long)port);
+}
+
+static int net_throw(const char* target, const char* what, int code) {
+    Buf m = { 0 };
+    if (code) buf_fmt(&m, "%s: %s (os error %d)", target, what, code);
+    else buf_fmt(&m, "%s: %s", target, what);
+    rv a[2];
+    a[0] = rt_str_c(m.p);
+    a[1] = rt_str_c(target);
+    xfree(m.p);
+    rv ex;
+    int st = rt_std_new(&ex, "rpp.net.NetException", 2, a);
+    if (st) return st;
+    return rt_throw(ex);
+}
+
+static const char* net_what(int code) {
+#ifdef _WIN32
+    (void)code;
+    return "socket error";
+#else
+    return strerror(code);
+#endif
+}
+
+/* Text einer Adresse wie SocketAddress.toString(): 1.2.3.4:80 oder [::1]:80 */
+static void net_addr_text(char* out, size_t n, const struct sockaddr* sa) {
+    char ip[64] = "";
+    if (sa->sa_family == AF_INET6) {
+        const struct sockaddr_in6* a = (const struct sockaddr_in6*)sa;
+        inet_ntop(AF_INET6, (void*)&a->sin6_addr, ip, sizeof ip);
+        snprintf(out, n, "[%s]:%u", ip, (unsigned)ntohs(a->sin6_port));
+    } else {
+        const struct sockaddr_in* a = (const struct sockaddr_in*)sa;
+        inet_ntop(AF_INET, (void*)&a->sin_addr, ip, sizeof ip);
+        snprintf(out, n, "%s:%u", ip, (unsigned)ntohs(a->sin_port));
+    }
+}
+
+static RtNet* net_find(int64_t id) {
+    mu_lock(&net_mu);
+    RtNet* p = rt_nets;
+    while (p && p->id != id) p = p->next;
+    mu_unlock(&net_mu);
+    return p;
+}
+
+static int64_t net_add(int kind, RtSock s, const char* target) {
+    RtNet* p = (RtNet*)calloc(1, sizeof(RtNet));
+    if (!p) mem_oom();
+    p->kind = kind;
+    p->s = s;
+    p->read_open = 1;
+    p->write_open = 1;
+    p->target = proc_strdup(target);
+    mu_lock(&net_mu);
+    p->id = net_next++;
+    p->next = rt_nets;
+    rt_nets = p;
+    int64_t id = p->id;
+    mu_unlock(&net_mu);
+    return id;
+}
+
+static void net_free(int64_t id) {
+    RtNet* q = NULL;
+    mu_lock(&net_mu);
+    for (RtNet** pp = &rt_nets; *pp; pp = &(*pp)->next) {
+        if ((*pp)->id == id) {
+            q = *pp;
+            *pp = q->next;
+            break;
+        }
+    }
+    mu_unlock(&net_mu);
+    if (!q) return;
+    net_close_sock(q->s);
+    free(q->buf);
+    xfree(q->target);
+    free(q);
+}
+
+/* Ende einer Zeitgrenze; nanos < 0: ohne Grenze */
+static int64_t net_deadline(int64_t nanos) {
+    return nanos < 0 ? INT64_MAX : sync_deadline(nanos);
+}
+
+/* höchstens ms Millisekunden warten, bis s lesbar (write: schreibbar) ist; > 0 bereit */
+static int net_poll(RtSock s, int write, int ms) {
+#ifdef _WIN32
+    if (write) {
+        /* WSAPoll meldet einen gescheiterten Verbindungsaufbau nicht überall: select */
+        fd_set w, e;
+        FD_ZERO(&w);
+        FD_ZERO(&e);
+        FD_SET(s, &w);
+        FD_SET(s, &e);
+        struct timeval tv;
+        tv.tv_sec = ms / 1000;
+        tv.tv_usec = (ms % 1000) * 1000;
+        return select(0, NULL, &w, &e, &tv);
+    }
+    WSAPOLLFD p;
+    p.fd = s;
+    p.events = POLLRDNORM;
+    p.revents = 0;
+    return WSAPoll(&p, 1, ms);
+#else
+    struct pollfd p;
+    p.fd = s;
+    p.events = write ? POLLOUT : POLLIN;
+    p.revents = 0;
+    int r = poll(&p, 1, ms);
+    if (r < 0 && errno == EINTR) r = 0;
+    return r;
+#endif
+}
+
+/* wartet in Stücken von 20 ms, bis s bereit ist oder end erreicht; Abbruchstelle */
+static int net_wait(RtSock s, int write, int64_t end, int* ready) {
+    for (;;) {
+        int64_t ms = 20;
+        if (end != INT64_MAX) {
+            int64_t rest = end - mono_nanos();
+            ms = rest <= 0 ? 0 : (rest + 999999) / 1000000;
+            if (ms > 20) ms = 20;
+        }
+        if (rt_mt) sync_input(1);
+        int r = net_poll(s, write, (int)ms);
+        if (rt_mt) {
+            sync_input(0);
+            int st = rt_cancel_point();
+            if (st) return st;
+        }
+        if (r != 0) {
+            *ready = 1;
+            return ST_OK;
+        }
+        if (end != INT64_MAX && mono_nanos() >= end) {
+            *ready = 0;
+            return ST_OK;
+        }
+    }
+}
+
+static int net_lookup(const char* host, int64_t port, int socktype, int flags, struct addrinfo** res) {
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = socktype;
+    hints.ai_flags = flags;
+    char ps[16];
+    snprintf(ps, sizeof ps, "%lld", (long long)port);
+    if (rt_mt) sync_input(1);
+    int r = getaddrinfo(host, ps, &hints, res);
+    if (rt_mt) sync_input(0);
+    return r;
+}
+
+static int net_conn_object(rv* out, RtSock s, const char* target) {
+    int one = 1;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&one, sizeof one);
+    int64_t id = net_add(0, s, target);
+    rv a[1];
+    a[0] = rv_i64(id);
+    return rt_std_new(out, "rpp.net.TcpStream", 1, a);
+}
+
+/* Sockets.connect: die Adressen des Namens der Reihe nach (R-13.72) */
+static int net_connect(rv* out, const char* host, int64_t port, int64_t nanos) {
+    net_init();
+    Buf target = { 0 };
+    net_target(&target, host, port);
+    struct addrinfo* res = NULL;
+    int gai = net_lookup(host, port, SOCK_STREAM, 0, &res);
+    if (gai != 0 || !res) {
+        int st = net_throw(target.p, "no address", 0);
+        xfree(target.p);
+        return st;
+    }
+    int64_t end = net_deadline(nanos);
+    int last = 0, timed_out = 0, st = ST_OK;
+    RtSock ok = RT_NO_SOCK;
+    for (struct addrinfo* ai = res; ai && ok == RT_NO_SOCK; ai = ai->ai_next) {
+        RtSock s = net_socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s == RT_NO_SOCK) {
+            last = net_errno();
+            continue;
+        }
+        net_blocking(s, 0);
+        int r = connect(s, ai->ai_addr, (int)ai->ai_addrlen);
+        if (r != 0) {
+            int e = net_errno();
+#ifdef _WIN32
+            int pending = e == WSAEWOULDBLOCK;
+#else
+            int pending = e == EINPROGRESS || e == EINTR;
+#endif
+            if (!pending) {
+                last = e;
+                net_close_sock(s);
+                continue;
+            }
+            int ready = 0;
+            st = net_wait(s, 1, end, &ready);
+            if (st) {
+                net_close_sock(s);
+                break;
+            }
+            if (!ready) {
+                net_close_sock(s);
+                timed_out = 1;
+                break;
+            }
+            int err = 0;
+            socklen_t len = sizeof err;
+            getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&err, &len);
+            if (err != 0) {
+                last = err;
+                net_close_sock(s);
+                if (end != INT64_MAX && mono_nanos() >= end) break;
+                continue;
+            }
+        }
+        net_blocking(s, 1);
+        ok = s;
+    }
+    freeaddrinfo(res);
+    if (st) {
+        xfree(target.p);
+        return st;
+    }
+    if (ok == RT_NO_SOCK) {
+        if (timed_out) {
+            xfree(target.p);
+            *out = rv_null();
+            return ST_OK;
+        }
+        st = net_throw(target.p, last ? net_what(last) : "no address", last);
+        xfree(target.p);
+        return st;
+    }
+    st = net_conn_object(out, ok, target.p);
+    xfree(target.p);
+    return st;
+}
+
+/* Sockets.listen und Sockets.bindUdp: die erste Adresse, an die sich binden lässt */
+static int net_bind(rv* out, const char* host, int64_t port, int udp) {
+    net_init();
+    Buf target = { 0 };
+    net_target(&target, host, port);
+    struct addrinfo* res = NULL;
+    int gai = net_lookup(host, port, udp ? SOCK_DGRAM : SOCK_STREAM, AI_PASSIVE, &res);
+    if (gai != 0 || !res) {
+        int st = net_throw(target.p, "no address", 0);
+        xfree(target.p);
+        return st;
+    }
+    int last = 0;
+    RtSock ok = RT_NO_SOCK;
+    for (struct addrinfo* ai = res; ai && ok == RT_NO_SOCK; ai = ai->ai_next) {
+        RtSock s = net_socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s == RT_NO_SOCK) {
+            last = net_errno();
+            continue;
+        }
+#ifndef _WIN32
+        if (!udp) {
+            int one = 1;
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        }
+#endif
+        if (bind(s, ai->ai_addr, (int)ai->ai_addrlen) != 0 || (!udp && listen(s, 128) != 0)) {
+            last = net_errno();
+            net_close_sock(s);
+            continue;
+        }
+        ok = s;
+    }
+    freeaddrinfo(res);
+    if (ok == RT_NO_SOCK) {
+        int st = net_throw(target.p, last ? net_what(last) : "no address", last);
+        xfree(target.p);
+        return st;
+    }
+    if (!udp) net_blocking(ok, 0);
+    int64_t id = net_add(udp ? 2 : 1, ok, target.p);
+    xfree(target.p);
+    rv a[1];
+    a[0] = rv_i64(id);
+    return rt_std_new(out, udp ? "rpp.net.UdpSocket" : "rpp.net.TcpListener", 1, a);
+}
+
+static int net_accept(rv* out, int64_t id, int64_t nanos) {
+    RtNet* l = net_find(id);
+    if (!l) return rt_internal("Socket fehlt");
+    int64_t end = net_deadline(nanos);
+    for (;;) {
+        int ready = 0;
+        int st = net_wait(l->s, 0, end, &ready);
+        if (st) return st;
+        if (!ready) {
+            *out = rv_null();
+            return ST_OK;
+        }
+        struct sockaddr_storage peer;
+        socklen_t len = sizeof peer;
+        mu_lock(&spawn_mu);
+        RtSock s = accept(l->s, (struct sockaddr*)&peer, &len);
+        int e = net_errno();
+        if (s != RT_NO_SOCK) {
+#ifdef _WIN32
+            SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0);
+#else
+            fcntl(s, F_SETFD, FD_CLOEXEC);
+#endif
+        }
+        mu_unlock(&spawn_mu);
+        if (s == RT_NO_SOCK) {
+            if (net_is_again(e) || net_is_reset(e)) continue;
+            return net_throw(l->target, net_what(e), e);
+        }
+        net_blocking(s, 1);
+#ifdef SO_NOSIGPIPE
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+        char text[80];
+        net_addr_text(text, sizeof text, (struct sockaddr*)&peer);
+        return net_conn_object(out, s, text);
+    }
+}
+
+/* mehr Bytes in den Puffer lesen; *timeout nach Ablauf von end */
+static int net_fill(RtNet* c, int64_t want, int64_t end, int* timeout) {
+    if (c->eof) return ST_OK;
+    int ready = 0;
+    int st = net_wait(c->s, 0, end, &ready);
+    if (st) return st;
+    if (!ready) {
+        *timeout = 1;
+        return ST_OK;
+    }
+    if (want < 1) want = 1;
+    if (want > 65536) want = 65536;
+    if (c->nbuf + want > c->cap) {
+        int64_t cap = c->cap ? c->cap : 4096;
+        while (cap < c->nbuf + want) cap *= 2;
+        unsigned char* nb = (unsigned char*)realloc(c->buf, (size_t)cap);
+        if (!nb) mem_oom();
+        c->buf = nb;
+        c->cap = cap;
+    }
+    if (rt_mt) sync_input(1);
+    int got = (int)recv(c->s, (char*)c->buf + c->nbuf, (int)want, 0);
+    int e = net_errno();
+    if (rt_mt) {
+        sync_input(0);
+        st = rt_cancel_point();
+        if (st) return st;
+    }
+    if (got > 0) {
+        c->nbuf += got;
+        return ST_OK;
+    }
+    if (got == 0 || net_is_reset(e)) {
+        c->eof = 1;
+        return ST_OK;
+    }
+    if (net_is_again(e)) return ST_OK;
+    return net_throw(c->target, net_what(e), e);
+}
+
+static void net_consume(RtNet* c, int64_t n) {
+    memmove(c->buf, c->buf + n, (size_t)(c->nbuf - n));
+    c->nbuf -= n;
+}
+
+static rv net_byte_vec(const unsigned char* p, int64_t n) {
+    RObj* v = rt_vec_new(n);
+    for (int64_t i = 0; i < n; i++) rt_vec_push(v, rv_byte(p[i]));
+    return rv_obj(v, F_OWN);
+}
+
+/* Bytes eines Arguments vom Typ Slice<byte> */
+static void net_arg_bytes(Buf* b, rv d) {
+    buf_str(b, "");
+    if (d.tag == RT_OBJ || d.tag == RT_SLICE) {
+        RObj* v = (RObj*)d.v.p;
+        int64_t a = d.tag == RT_SLICE ? d.x : 0, e = d.tag == RT_SLICE ? d.y : v->len;
+        for (int64_t i = a; i < e; i++) {
+            char ch = v->slots[i].tag == RT_BYTE ? (char)(uint8_t)v->slots[i].v.u : 0;
+            buf_add(b, &ch, 1);
+        }
+    }
+}
+
+static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
+    RtNet* c = net_find(id);
+    if (!c) return rt_internal("Socket fehlt");
+    int64_t end = net_deadline(nanos);
+    for (;;) {
+        if (c->nbuf > 0) {
+            int64_t n = max < c->nbuf ? max : c->nbuf;
+            *out = net_byte_vec(c->buf, n);
+            net_consume(c, n);
+            return ST_OK;
+        }
+        if (c->eof) {
+            *out = net_byte_vec(NULL, 0);
+            return ST_OK;
+        }
+        int timeout = 0;
+        int st = net_fill(c, max, end, &timeout);
+        if (st) return st;
+        if (timeout) {
+            *out = rv_null();
+            return ST_OK;
+        }
+    }
+}
+
+static int net_read_line(rv* out, int64_t id, int64_t nanos) {
+    RtNet* c = net_find(id);
+    if (!c) return rt_internal("Socket fehlt");
+    int64_t end = net_deadline(nanos);
+    int64_t searched = 0;
+    for (;;) {
+        unsigned char* lf = c->nbuf > searched ? (unsigned char*)memchr(c->buf + searched, '\n', (size_t)(c->nbuf - searched)) : NULL;
+        if (lf) {
+            int64_t pos = lf - c->buf;
+            int64_t n = pos > 0 && c->buf[pos - 1] == '\r' ? pos - 1 : pos;
+            Buf b = { 0 };
+            buf_str(&b, "");
+            utf8_lossy(&b, c->buf, n);
+            net_consume(c, pos + 1);
+            *out = buf_take(&b);
+            return ST_OK;
+        }
+        searched = c->nbuf;
+        if (c->eof) {
+            if (c->nbuf == 0) {
+                *out = rv_null();
+                return ST_OK;
+            }
+            Buf b = { 0 };
+            buf_str(&b, "");
+            utf8_lossy(&b, c->buf, c->nbuf);
+            c->nbuf = 0;
+            *out = buf_take(&b);
+            return ST_OK;
+        }
+        int timeout = 0;
+        int st = net_fill(c, 65536, end, &timeout);
+        if (st) return st;
+        if (timeout) {
+            *out = rv_null();
+            return ST_OK;
+        }
+    }
+}
+
+static int net_write(RtNet* c, const char* p, int64_t n) {
+    if (!c->write_open) return 0;
+    if (rt_mt) sync_input(1);
+    int ok = 1;
+    while (n > 0) {
+        int chunk = n > (1 << 30) ? (1 << 30) : (int)n;
+#ifdef MSG_NOSIGNAL
+        int w = (int)send(c->s, p, chunk, MSG_NOSIGNAL);
+#else
+        int w = (int)send(c->s, p, chunk, 0);
+#endif
+        if (w < 0) {
+#ifndef _WIN32
+            if (errno == EINTR) continue;
+#endif
+            ok = 0;
+            break;
+        }
+        p += w;
+        n -= w;
+    }
+    if (rt_mt) sync_input(0);
+    return ok;
+}
+
+static int native_net(rv* out, const char* name, rv* args) {
+#define NN(x) (!strcmp(name, x))
+    if (NN("resolve")) {
+        net_init();
+        const char* host = rt_s(args[0])->data;
+        struct addrinfo hints;
+        memset(&hints, 0, sizeof hints);
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        struct addrinfo* res = NULL;
+        if (rt_mt) sync_input(1);
+        int gai = getaddrinfo(host, NULL, &hints, &res);
+        if (rt_mt) sync_input(0);
+        if (gai != 0) return net_throw(host, "no address", 0);
+        RObj* v = rt_vec_new(4);
+        char seen[16][64];
+        int nseen = 0;
+        for (struct addrinfo* ai = res; ai; ai = ai->ai_next) {
+            char ip[64] = "";
+            if (ai->ai_family == AF_INET6) inet_ntop(AF_INET6, (void*)&((struct sockaddr_in6*)ai->ai_addr)->sin6_addr, ip, sizeof ip);
+            else if (ai->ai_family == AF_INET) inet_ntop(AF_INET, (void*)&((struct sockaddr_in*)ai->ai_addr)->sin_addr, ip, sizeof ip);
+            else continue;
+            int dup = 0;
+            for (int i = 0; i < nseen; i++)
+                if (!strcmp(seen[i], ip)) dup = 1;
+            if (dup) continue;
+            if (nseen < 16) strcpy(seen[nseen++], ip);
+            rt_vec_push(v, rt_str_c(ip));
+        }
+        freeaddrinfo(res);
+        *out = rv_obj(v, F_OWN);
+        return ST_OK;
+    }
+    if (NN("connect")) return net_connect(out, rt_s(args[0])->data, args[1].v.i, args[2].v.i);
+    if (NN("listen")) return net_bind(out, rt_s(args[0])->data, args[1].v.i, 0);
+    if (NN("bindUdp")) return net_bind(out, rt_s(args[0])->data, args[1].v.i, 1);
+    if (NN("accept")) return net_accept(out, args[0].v.i, args[1].v.i);
+    if (NN("reader")) {
+        rv a[1];
+        a[0] = rv_i64(args[0].v.i);
+        return rt_std_new(out, "rpp.net.TcpReader", 1, a);
+    }
+    if (NN("writer")) {
+        rv a[2];
+        a[0] = rv_i64(args[0].v.i);
+        a[1] = rv_bool(args[1].v.i != 0);
+        return rt_std_new(out, "rpp.net.TcpWriter", 2, a);
+    }
+    if (NN("address")) {
+        RtNet* c = net_find(args[0].v.i);
+        if (!c) return rt_internal("Socket fehlt");
+        struct sockaddr_storage sa;
+        socklen_t len = sizeof sa;
+        int r = args[1].v.i ? getpeername(c->s, (struct sockaddr*)&sa, &len) : getsockname(c->s, (struct sockaddr*)&sa, &len);
+        if (r != 0) {
+            int e = net_errno();
+            return net_throw(c->target, net_what(e), e);
+        }
+        char text[80];
+        net_addr_text(text, sizeof text, (struct sockaddr*)&sa);
+        *out = rt_str_c(text);
+        return ST_OK;
+    }
+    if (NN("read")) return net_read(out, args[0].v.i, args[1].v.i, args[2].v.i);
+    if (NN("readLine")) return net_read_line(out, args[0].v.i, args[1].v.i);
+    if (NN("readAll")) {
+        RtNet* c = net_find(args[0].v.i);
+        if (!c) return rt_internal("Socket fehlt");
+        while (!c->eof) {
+            int timeout = 0;
+            int st = net_fill(c, 65536, INT64_MAX, &timeout);
+            if (st) return st;
+        }
+        Buf b = { 0 };
+        buf_str(&b, "");
+        utf8_lossy(&b, c->buf, c->nbuf);
+        c->nbuf = 0;
+        *out = buf_take(&b);
+        return ST_OK;
+    }
+    if (NN("atEnd")) {
+        RtNet* c = net_find(args[0].v.i);
+        *out = rv_bool(!c || (c->eof && c->nbuf == 0));
+        return ST_OK;
+    }
+    if (NN("write") || NN("writeText")) {
+        RtNet* c = net_find(args[0].v.i);
+        if (!c) {
+            *out = rv_bool(0);
+            return ST_OK;
+        }
+        int ok;
+        rv d = args[1];
+        if (d.tag == RT_STR) {
+            ok = net_write(c, rt_s(d)->data, rt_s(d)->len);
+        } else {
+            Buf b = { 0 };
+            net_arg_bytes(&b, d);
+            ok = net_write(c, b.p, b.n);
+            xfree(b.p);
+        }
+        if (rt_mt) {
+            int st = rt_cancel_point();
+            if (st) return st;
+        }
+        *out = rv_bool(ok);
+        return ST_OK;
+    }
+    if (NN("closeEnd")) {
+        RtNet* c = net_find(args[0].v.i);
+        if (!c) return ST_OK;
+        mu_lock(&net_mu);
+        if (args[1].v.i) {
+            if (c->write_open) {
+                c->write_open = 0;
+#ifdef _WIN32
+                shutdown(c->s, SD_SEND);
+#else
+                shutdown(c->s, SHUT_WR);
+#endif
+            }
+        } else {
+            c->read_open = 0;
+        }
+        int done = !c->read_open && !c->write_open;
+        mu_unlock(&net_mu);
+        if (done) net_free(c->id);
+        return ST_OK;
+    }
+    if (NN("sendTo")) {
+        RtNet* u = net_find(args[0].v.i);
+        if (!u) return rt_internal("Socket fehlt");
+        const char* ip = rt_s(args[1])->data;
+        int64_t port = args[2].v.i;
+        Buf target = { 0 };
+        net_target(&target, ip, port);
+        struct addrinfo* res = NULL;
+        int gai = net_lookup(ip, port, SOCK_DGRAM, AI_NUMERICHOST, &res);
+        if (gai != 0 || !res) {
+            int st = net_throw(target.p, "no address", 0);
+            xfree(target.p);
+            return st;
+        }
+        Buf b = { 0 };
+        net_arg_bytes(&b, args[3]);
+        int w = (int)sendto(u->s, b.p, (int)b.n, 0, res->ai_addr, (int)res->ai_addrlen);
+        int e = net_errno();
+        freeaddrinfo(res);
+        xfree(b.p);
+        int st = ST_OK;
+        if (w < 0) st = net_throw(target.p, net_what(e), e);
+        xfree(target.p);
+        return st;
+    }
+    if (NN("receive")) {
+        RtNet* u = net_find(args[0].v.i);
+        if (!u) return rt_internal("Socket fehlt");
+        int64_t end = net_deadline(args[1].v.i);
+        unsigned char* data = (unsigned char*)xmalloc(65536);
+        for (;;) {
+            int ready = 0;
+            int st = net_wait(u->s, 0, end, &ready);
+            if (st) {
+                xfree(data);
+                return st;
+            }
+            if (!ready) {
+                xfree(data);
+                *out = rv_null();
+                return ST_OK;
+            }
+            struct sockaddr_storage from;
+            socklen_t len = sizeof from;
+            int got = (int)recvfrom(u->s, (char*)data, 65536, 0, (struct sockaddr*)&from, &len);
+            if (got < 0) {
+                int e = net_errno();
+                /* ein früheres Datagramm kam nicht an (Windows meldet das hier): weiter warten */
+                if (net_is_again(e) || net_is_reset(e)) continue;
+                xfree(data);
+                return net_throw(u->target, net_what(e), e);
+            }
+            net_addr_text(u->sender, sizeof u->sender, (struct sockaddr*)&from);
+            *out = net_byte_vec(data, got);
+            xfree(data);
+            return ST_OK;
+        }
+    }
+    if (NN("sender")) {
+        RtNet* u = net_find(args[0].v.i);
+        *out = rt_str_c(u ? u->sender : "");
+        return ST_OK;
+    }
+    if (NN("close")) {
+        net_free(args[0].v.i);
+        return ST_OK;
+    }
+#undef NN
+    return rt_internal("rpp.net");
 }
 
 /* Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben. Nach

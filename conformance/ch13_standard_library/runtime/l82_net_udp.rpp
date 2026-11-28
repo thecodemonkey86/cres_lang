@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77, R-13.79
+// Erwartet: Ausgabe "true\nping true\npong true\n0\n65507 6\ntoo long"; Exit-Code 0
+using rpp.net.UdpSocket;
+using rpp.net.Datagram;
+using rpp.net.SocketAddress;
+using rpp.core.ArgumentException;
+using rpp.time.Duration;
+
+i32 main(string[] args) {
+    UdpSocket a = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket b = UdpSocket::bind("127.0.0.1", 0);
+    SocketAddress toB = b.localAddress();
+    SocketAddress fromA = a.localAddress();
+    // nichts gesendet: null nach Ablauf
+    print((b.receiveWithin(Duration::ofMillis(30)) == null).toString());
+    a.sendTo(toB, "ping".bytes());
+    Datagram d = b.receive();
+    print(string::fromUtf8(d.data) + " " + d.sender.equals(fromA).toString());
+    // Antwort an den Absender; ein leeres Datagramm ist erlaubt
+    b.sendTo(d.sender, "pong".bytes());
+    byte[] empty = [];
+    b.sendTo(d.sender, empty);
+    Datagram? r = a.receiveWithin(Duration::ofSeconds(10));
+    print(r == null ? "null" : string::fromUtf8(r.data) + " " + r.sender.equals(toB).toString());
+    Datagram? e = a.receiveWithin(Duration::ofSeconds(10));
+    print(e == null ? "null" : e.data.length.toString());
+    // das größte Datagramm kommt ganz an, ein größeres wird abgelehnt
+    byte[] big = [];
+    for (i64 i = 0; i < UdpSocket::MAX_DATAGRAM; i++) {
+        big.push(cast<byte>(cast<ui8>(i % 100)));
+    }
+    a.sendTo(toB, big);
+    Datagram? got = b.receiveWithin(Duration::ofSeconds(10));
+    print(got == null ? "null" : got.data.length.toString() + " " + got.data[65506].toString());
+    byte extra = big[0];
+    big.push(extra);
+    try {
+        a.sendTo(toB, big);
+        print("sent");
+    } catch (ArgumentException x) {
+        print("too long");
+    }
+    return 0;
+}

@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.79, R-16.7, R-16.11
+// Erwartet: Ausgabe "clients 16\nlines 80"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.sync.Scope;
+
+class Echo {
+public:
+    static i64 handle(own TcpStream s) {
+        i64 n = 0;
+        string? line = s.readLine();
+        while (line != null) {
+            n++;
+            discard s.writeLine(line + "!");
+            line = s.readLine();
+        }
+        return n;
+    }
+
+    // nimmt count Verbindungen an, jede in einem eigenen Thread
+    static i64 serve(own TcpListener listener, i64 count) {
+        Task<i64>[] handlers = [];
+        for (i64 i = 0; i < count; i++) {
+            TcpStream s = listener.accept();
+            handlers.push(Thread::spawnWith(s, own (own TcpStream x) => Echo::handle(x)));
+        }
+        i64 total = 0;
+        for (i64 i = 0; i < handlers.length; i++) {
+            total += handlers[i].join();
+        }
+        return total;
+    }
+
+    static bool client(i32 port, i64 k) {
+        TcpStream c = TcpStream::connect("127.0.0.1", port);
+        bool ok = true;
+        for (i64 j = 0; j < 5; j++) {
+            string msg = k.toString() + "-" + j.toString();
+            discard c.writeLine(msg);
+            ok = ok && (c.readLine() ?? "") == msg + "!";
+        }
+        return ok;
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    i64 clients = 16;
+    Task<i64> server = Thread::spawnWith(listener, own (own TcpListener l) => Echo::serve(l, 16));
+    Task<bool>[] all = [];
+    for (i64 k = 0; k < clients; k++) {
+        all.push(Thread::spawn(own () => Echo::client(port, k)));
+    }
+    i64 good = 0;
+    for (i64 k = 0; k < all.length; k++) {
+        if (all[k].join()) {
+            good++;
+        }
+    }
+    print("clients " + good.toString());
+    print("lines " + server.join().toString());
+    return 0;
+}

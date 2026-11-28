@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72, R-13.73, R-13.76, R-13.79
+// Erwartet: Ausgabe "true\ntrue\ntrue false\ntrue\ntrue\nhallo\n2\nlt\ntrue true\n0"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.time.Duration;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    // niemand verbindet sich: null nach Ablauf, auch bei einer negativen Dauer
+    print((listener.acceptWithin(Duration::ofMillis(30)) == null).toString());
+    print((listener.acceptWithin(Duration::ofMillis(-5)) == null).toString());
+    // eine Verbindung wartet in der Warteschlange, bis sie angenommen wird
+    TcpStream? c = TcpStream::connectWithin("127.0.0.1", port, Duration::ofSeconds(10));
+    TcpStream? s = listener.acceptWithin(Duration::ofSeconds(10));
+    if (c == null || s == null) {
+        print("missing");
+        return 1;
+    }
+    // nichts gesendet: null, und die Verbindung ist nicht zu Ende
+    print((s.readLineWithin(Duration::ofMillis(30)) == null).toString() + " " + s.atEnd().toString());
+    print((s.readWithin(4, Duration::ofNanos(0)) == null).toString());
+    // eine angefangene Zeile bleibt liegen, bis sie vollständig ist
+    discard c.writeText("hal");
+    print((s.readLineWithin(Duration::ofMillis(30)) == null).toString());
+    discard c.writeText("lo\nwelt");
+    print(s.readLineWithin(Duration::ofSeconds(10)) ?? "null");
+    byte[]? part = s.readWithin(2, Duration::ofSeconds(10));
+    print(part == null ? "null" : part.length.toString());
+    c.shutdownWrite();
+    print(s.readLineWithin(Duration::ofSeconds(10)) ?? "null");
+    // jetzt ist das Ende gesehen
+    print((s.readLineWithin(Duration::ofSeconds(10)) == null).toString() + " " + s.atEnd().toString());
+    byte[]? none = s.readWithin(4, Duration::ofSeconds(10));
+    print(none == null ? "null" : none.length.toString());
+    return 0;
+}

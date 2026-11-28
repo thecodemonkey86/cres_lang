@@ -15,6 +15,7 @@
 //!   einem Programmfehler.
 
 mod child;
+mod net;
 mod console;
 pub mod ffi;
 mod literals;

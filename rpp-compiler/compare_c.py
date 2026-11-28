@@ -122,7 +122,7 @@ class Compiler:
                 shutil.copyfile(lib_dir / (name + ".dll"), exe.parent / (name + ".dll"))
         if self.gcc:
             linked = [f"-L{lib_dir}"] + [f"-l{n}" for n in libs] if lib_dir is not None else []
-            cmd = [GCC, "-std=c17", "-O1", "-w", *self.cflags.split(), "-I", str(RUNTIME), str(c_file), str(RUNTIME / "rpp_rt.c"), "-o", str(exe), *linked, "-lm", "-lwinmm", "-Wl,--stack,16777216"]
+            cmd = [GCC, "-std=c17", "-O1", "-w", *self.cflags.split(), "-I", str(RUNTIME), str(c_file), str(RUNTIME / "rpp_rt.c"), "-o", str(exe), *linked, "-lm", "-lwinmm", "-lws2_32", "-Wl,--stack,16777216"]
             p = subprocess.run(cmd, capture_output=True)
             return p.returncode == 0, (p.stdout + p.stderr).decode("utf-8", errors="replace")
         if self.rt_obj is None:

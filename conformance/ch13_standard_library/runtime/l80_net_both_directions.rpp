@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74, R-13.75, R-13.76, R-13.79, R-16.7
+// Erwartet: Ausgabe "client true 2950000\nserver true 2950000\n2950000"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.TcpReader;
+using rpp.net.TcpWriter;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.text.Text;
+
+class Pump {
+public:
+    // je etwa 3 MB: weit mehr, als die Puffer einer Verbindung fassen
+    static string payload() {
+        string block = Text::repeat("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV\n", 500);
+        return Text::repeat(block, 100);
+    }
+
+    static i64 count(own TcpReader r) {
+        i64 n = 0;
+        byte[] b = r.read(65536);
+        while (b.length > 0) {
+            n += b.length;
+            b = r.read(65536);
+        }
+        return n;
+    }
+
+    // liest in einem eigenen Thread, während dieser Thread schreibt
+    static string exchange(own TcpStream s) {
+        TcpReader? r = s.takeReader();
+        TcpWriter? w = s.takeWriter();
+        if (r == null || w == null) {
+            return "missing";
+        }
+        Task<i64> reading = Thread::spawnWith(r, own (own TcpReader x) => Pump::count(x));
+        bool ok = w.writeText(Pump::payload());
+        // die Freigabe des Schreibendes meldet der Gegenseite das Ende
+        w = null;
+        return ok.toString() + " " + reading.join().toString();
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    Task<string> server = Thread::spawnWith(listener, own (own TcpListener l) => Pump::exchange(l.accept()));
+    string client = Pump::exchange(TcpStream::connect("127.0.0.1", port));
+    print("client " + client);
+    print("server " + server.join());
+    print(Pump::payload().length.toString());
+    return 0;
+}

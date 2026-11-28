@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74, R-13.75, R-13.76
+// Erwartet: Ausgabe "false\ntrue true\ntrue\nstill there"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.TcpReader;
+using rpp.text.Text;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream? s = listener.accept();
+    discard c.writeLine("unread");
+    // die Gegenseite gibt die Verbindung frei, ohne zu lesen
+    s = null;
+    // Schreiben liefert irgendwann false statt einer Ausnahme
+    string chunk = Text::repeat("x", 65536);
+    bool ok = true;
+    i64 tries = 0;
+    while (ok && tries < 2000) {
+        ok = c.writeText(chunk);
+        tries++;
+    }
+    print(ok.toString());
+    // ein Abbruch durch die Gegenseite gilt beim Lesen als Ende
+    print((c.readLine() == null).toString() + " " + c.atEnd().toString());
+    // ein herausgenommenes Ende bleibt gültig, wenn der TcpStream freigegeben wird
+    TcpStream d = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream e = listener.accept();
+    TcpReader? r = d.takeReader();
+    print((d.takeReader() == null).toString());
+    discard e.writeLine("still there");
+    e.shutdownWrite();
+    TcpStream? gone = d;
+    gone = null;
+    print(r == null ? "null" : r.readLine() ?? "null");
+    return 0;
+}

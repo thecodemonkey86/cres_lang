@@ -170,6 +170,10 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 
 `Process::start`, `Child`, `ProcessWriter` and `ProcessReader` are in `native_child`: three pipes (`CreatePipe` with non-inheritable ends of the caller on Windows, `pipe` with `FD_CLOEXEC` and `fork` on POSIX), started under a lock that `Process.run` takes too, so that no child inherits the pipe ends of another one. `SIGPIPE` is ignored, so writing to a closed pipe returns `false`. The first `wait` closes the ends nobody took and reads the untaken outputs in a thread of their own until they end (R-13.64); `waitWithin` polls. `readChunk` keeps an incomplete UTF-8 character for the next piece; `readLine` and `readAll` are R++ source. `kill` uses `TerminateProcess` with exit code 137 or `SIGKILL`. Releasing a `Child` waits for its end and terminates it after a program error (R-13.68).
 
+## Networking (M15)
+
+`rpp.net` is R++ source over the built-in class `Sockets` (`native_net` in `rpp_rt.c`): sockets, name resolution with `getaddrinfo`, and reading and writing bytes with a deadline; addresses, ports and timeouts are R++ source. Winsock 2 is started on first use (`ws2_32` is linked on Windows: `#pragma comment` for MSVC, `-lws2_32` for gcc), POSIX uses BSD sockets. Every wait polls (`poll`, `WSAPoll`; `select` for connecting on Windows) in steps of at most 20 ms and is then a cancellation point; a waiting thread counts as external for the deadlock check (R-13.79). Sockets are created under the lock that `Process.start` takes and are not inherited by child processes. A connection keeps one buffer for its reading end, so lines and bytes can be read alternately; `send` uses `MSG_NOSIGNAL`, a reset connection counts as its end. The built-in functions create the objects themselves (`rt_std_new`), because R++ has no package visibility for constructors.
+
 ## Bootstrap without Rust
 
 `bootstrap/rppcc.c` is the C code of the compiler itself, generated with `rppcc c --release rppc/std rpp-compiler bootstrap/rppcc.c` (start point, checked in without line conversion).

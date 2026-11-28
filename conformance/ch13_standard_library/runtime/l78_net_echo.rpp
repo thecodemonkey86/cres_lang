@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72, R-13.73, R-13.75, R-13.76, R-16.7
+// Erwartet: Ausgabe "127.0.0.1 true\ntrue true\n[eins]\n[zwei]\n[ä€]\ntrue\n[hi]\nfalse\nfalse\nbye\ntrue true 0\nloopback 4 true"; Exit-Code 0
+using rpp.net.TcpListener;
+using rpp.net.TcpStream;
+using rpp.net.SocketAddress;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+
+class Server {
+public:
+    // beantwortet jede Zeile, bis der Client das Schreiben beendet
+    static string serve(own TcpListener listener) {
+        TcpStream s = listener.accept();
+        string peer = s.peerAddress().address().isLoopback() ? "loopback" : "remote";
+        i64 lines = 0;
+        string? line = s.readLine();
+        while (line != null) {
+            lines++;
+            discard s.writeLine("[" + line + "]");
+            line = s.readLine();
+        }
+        discard s.writeText("bye");
+        return peer + " " + lines.toString() + " " + s.atEnd().toString();
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    SocketAddress local = listener.localAddress();
+    i32 port = local.port();
+    print(local.address().toString() + " " + (port > 0).toString());
+    Task<string> server = Thread::spawnWith(listener, own (own TcpListener l) => Server::serve(l));
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    print((c.peerAddress().port() == port).toString() + " " + (c.localAddress().port() != port).toString());
+    discard c.writeLine("eins");
+    print(c.readLine() ?? "null");
+    // Text mit CR LF, UTF-8 und ohne Zeilenende in einem Stück
+    discard c.writeText("zwei\r\nä€\n");
+    print(c.readLine() ?? "null");
+    print(c.readLine() ?? "null");
+    byte[] raw = "hi\n".bytes();
+    print(c.write(raw).toString());
+    print(c.readLine() ?? "null");
+    c.shutdownWrite();
+    print(c.writeLine("zu spät").toString());
+    print(c.atEnd().toString());
+    print(c.readAll());
+    print(c.atEnd().toString() + " " + (c.readLine() == null).toString() + " " + c.read(10).length.toString());
+    print(server.join());
+    return 0;
+}
