@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.36
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Select entsteht nur mit Select::open).
+package conformance.ch16;
+
+using rpp.sync.Select;
+
+class Use {
+public:
+    static void make() {
+        Select s = new Select(); // FEHLER
+    }
+}

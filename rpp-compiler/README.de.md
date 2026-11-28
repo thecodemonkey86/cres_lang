@@ -164,6 +164,12 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 `rpp.regex` übersetzt ein Muster in ein Programm aus höchstens 100.000 Anweisungen (`Program.emit`); eine Pike-VM (`Program.run`) führt es über die Skalarwerte des Textes aus und hält ihre Fäden in Vorrangsreihenfolge, das ergibt Leftmost-first-Ergebnisse ohne Zurücksetzen.
 `rppcc c` übersetzt nur die Dateien der Standardbibliothek, deren Namen im Programm oder in schon übersetzten Dateien vorkommen (`CGen.markLive`); `rpp.core` ist immer dabei. Die Laufzeit von `rpp.regex` wächst linear mit dem Text: `(a*)*b` auf 80.000 `a` braucht im Releasemodus 89 ms, auf 40.000 halb so lange.
 
+## Zeitgrenzen, Auswahl und Prozesse (M14)
+
+`tryReceive`, `receiveWithin`, `isClosed`, `waitWithin` an `Thread`, `Task` und `ThreadPool`, `Thread::sleep(Duration)` und `Select` sind in `native_sync` eingebaut (`native_sync_more` in `rpp_rt.c`). Ein Warten mit Zeitgrenze wartet an der Bedingung des Registers mit Frist und zählt bei der Prüfung auf Verklemmung nicht als Warten (V-16.19); `Select.wait()` ohne Zeitgrenze zählt. `Select` merkt sich die Nummern seiner Kanäle und beginnt jede Suche hinter dem zuletzt gemeldeten Empfänger (V-16.21).
+
+`Process::start`, `Child`, `ProcessWriter` und `ProcessReader` stehen in `native_child`: drei Pipes (unter Windows `CreatePipe` mit nicht vererbbaren Enden des Aufrufers, unter POSIX `pipe` mit `FD_CLOEXEC` und `fork`), gestartet unter einer Sperre, die auch `Process.run` nimmt, damit kein Kindprozess die Pipe-Enden eines anderen erbt. `SIGPIPE` wird ignoriert, Schreiben in eine geschlossene Pipe liefert also `false`. Das erste `wait` schließt die Enden, die niemand genommen hat, und liest die nicht genommenen Ausgaben in einem eigenen Thread bis zum Ende (R-13.64); `waitWithin` fragt regelmäßig nach. `readChunk` hebt ein angefangenes UTF-8-Zeichen für das nächste Stück auf; `readLine` und `readAll` sind R++-Quelltext. `kill` beendet mit `TerminateProcess` und Exit-Code 137 bzw. `SIGKILL`. Die Freigabe eines `Child` wartet auf sein Ende und beendet es nach einem Programmfehler (R-13.68).
+
 ## Bootstrap ohne Rust
 
 `bootstrap/rppcc.c` ist der C-Code des Compilers selbst, erzeugt mit `rppcc c --release rppc/std rpp-compiler bootstrap/rppcc.c` (Startpunkt, ohne Zeilenumwandlung eingecheckt). Die Skripte bauen daraus den Compiler:

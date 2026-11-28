@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.67, R-16.32
+// Erwartet: Ausgabe "null\n137\n137\n4\n4\n4"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.time.Duration;
+using rpp.env.Env;
+using rpp.env.Os;
+
+class Show {
+public:
+    static string code(i32? c) {
+        return c == null ? "null" : c.toString();
+    }
+}
+
+i32 main(string[] args) {
+    // ein Prozess, der lange läuft
+    Child c = Env::os() == Os::Windows
+        ? Process::start("ping", ["-n", "60", "127.0.0.1"], null)
+        : Process::start("sleep", ["60"], null);
+    print(Show::code(c.waitWithin(Duration::ofMillis(30))));
+    c.kill();
+    // nach kill ist der Exit-Code auf allen Systemen 137
+    print(c.wait().toString());
+    c.kill();
+    print(Show::code(c.waitWithin(Duration::ofSeconds(30))));
+    // hat der Prozess schon geendet, tut kill nichts
+    Child e = Env::os() == Os::Windows
+        ? Process::start("cmd", ["/d", "/c", "exit 4"], null)
+        : Process::start("sh", ["-c", "exit 4"], null);
+    print(e.wait().toString());
+    e.kill();
+    print(e.wait().toString());
+    print(Show::code(e.waitWithin(Duration::ofSeconds(-1))));
+    return 0;
+}

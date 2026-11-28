@@ -592,7 +592,8 @@ impl Program {
                     if self.defs[*bd].kind != DefKind::Class {
                         self.error(file, b.name.span(), "R-7.12", format!("{} is not a class", self.defs[*bd].name));
                     } else if self.is_sync_class(*bd) {
-                        self.error(file, b.name.span(), "R-16.1", format!("{} cannot be a base class", self.defs[*bd].name));
+                        let rule = self.sync_class_rule(*bd);
+                        self.error(file, b.name.span(), rule, format!("{} cannot be a base class", self.defs[*bd].name));
                     } else {
                         self.defs[def].base = Some(t);
                     }
@@ -830,10 +831,22 @@ impl Program {
         def.kind == DefKind::Mixin && def.name == "Transferable" && def.package == "rpp.sync"
     }
 
-    /// Klasse aus rpp.sync (R-16.1): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
+    /// Klasse aus rpp.sync (R-16.1) oder Ende eines Prozesses aus rpp.process (R-13.62): nicht mit
+    /// `new` zu erzeugen, nicht ableitbar, nicht kopierbar
     pub fn is_sync_class(&self, d: DefId) -> bool {
         let def = &self.defs[d];
-        def.kind == DefKind::Class && def.package == "rpp.sync" && self.ws.projects[def.project].is_std
+        def.kind == DefKind::Class
+            && self.ws.projects[def.project].is_std
+            && (def.package == "rpp.sync" || def.package == "rpp.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader"))
+    }
+
+    /// Regel, die `new`, Ableiten und `copy` für eine Klasse nach `is_sync_class` verbietet
+    pub fn sync_class_rule(&self, d: DefId) -> &'static str {
+        match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
+            ("rpp.process", _) => "R-13.62",
+            (_, "Select") => "R-16.36",
+            _ => "R-16.1",
+        }
     }
 
     /// R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
@@ -856,7 +869,7 @@ impl Program {
                 seen.push(t.clone());
                 let def = &self.defs[*d];
                 if def.package == "rpp.sync" && self.ws.projects[def.project].is_std {
-                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool");
+                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select");
                 }
                 if def.ext.is_some() {
                     return true;

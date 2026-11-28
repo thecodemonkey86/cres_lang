@@ -1902,7 +1902,8 @@ impl<'p> Checker<'p> {
                         if !has {
                             let name = self.p.defs[*d].name.clone();
                             if self.p.is_sync_class(*d) {
-                                self.err_also(e.span, "R-16.1", vec!["R-7.11"], format!("{name} cannot be copied"));
+                                let rule = self.p.sync_class_rule(*d);
+                                self.err_also(e.span, rule, vec!["R-7.11"], format!("{name} cannot be copied"));
                             } else {
                                 self.err(e.span, "R-7.11", format!("{name} has no copy"));
                             }
@@ -3362,7 +3363,8 @@ impl<'p> Checker<'p> {
                     for a in args {
                         self.probe(|c| c.expr(&a.expr, None));
                     }
-                    self.err(span, "R-16.1", format!("{} cannot be created with new", def.name));
+                    let rule = self.p.sync_class_rule(*d);
+                    self.err(span, rule, format!("{} cannot be created with new", def.name));
                     return Ty::Error;
                 }
                 match def.kind {

@@ -22,6 +22,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("rpp.sync", "Channel"),
     ("rpp.sync", "Sender"),
     ("rpp.sync", "Receiver"),
+    ("rpp.sync", "Select"),
     ("rpp.io", "File"),
     ("rpp.io", "TextReader"),
     ("rpp.io", "SaveFile"),
@@ -37,6 +38,9 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("rpp.env", "ElapsedTimer"),
     ("rpp.time", "Clock"),
     ("rpp.process", "Process"),
+    ("rpp.process", "Child"),
+    ("rpp.process", "ProcessWriter"),
+    ("rpp.process", "ProcessReader"),
 ];
 
 fn str_value(s: impl AsRef<str>) -> Value {
@@ -135,7 +139,7 @@ impl Interp {
         Err(Flow::Throw(Value::Obj(o, Form::Own), self.trace()))
     }
 
-    fn io_error(&mut self, msg: String, path: &str) -> R<Value> {
+    pub(crate) fn io_error(&mut self, msg: String, path: &str) -> R<Value> {
         self.std_throw("rpp.core.IOException", &mut [str_value(msg), str_value(path)])
     }
 
@@ -147,7 +151,7 @@ impl Interp {
     }
 
     /// Programm und Argumente für `Process::run` und `Process::call` (R-13.43).
-    fn process_command(&mut self, args: &[Value], work_index: usize) -> R<Result<std::process::Command, Value>> {
+    pub(crate) fn process_command(&mut self, args: &[Value], work_index: usize) -> R<Result<std::process::Command, Value>> {
         let program = args.first().map(to_text).unwrap_or_default();
         let list: Vec<String> = match args.get(1) {
             Some(Value::Obj(v, _)) => v.slots.borrow().iter().map(to_text).collect(),
@@ -171,7 +175,7 @@ impl Interp {
         Ok(Ok(command))
     }
 
-    fn exit_code(status: std::process::ExitStatus) -> i32 {
+    pub(crate) fn exit_code(status: std::process::ExitStatus) -> i32 {
         match status.code() {
             Some(code) => code,
             None => {
@@ -306,6 +310,9 @@ impl Interp {
         let int = |args: &[Value], i: usize| args.get(i).and_then(Value::as_i128).unwrap_or(0);
         if let Some(method) = name.strip_prefix("rpp.text.StringView.") {
             return self.string_view(method, m.owner, &o.unwrap(), args);
+        }
+        if let Some(method) = name.strip_prefix("rpp.process.").filter(|m| !m.starts_with("Process.") || *m == "Process.start") {
+            return self.native_child(method, o, args);
         }
         if let Some(method) = name.strip_prefix("rpp.sync.") {
             return self.native_sync(method, m, o, args);

@@ -1,5 +1,7 @@
 package rpp.process;
 
+using rpp.time.Duration;
+
 // Ergebnis eines beendeten Prozesses (R-13.43)
 export class ProcessResult {
 public:
@@ -18,4 +20,130 @@ export class Process {
 public:
     static own ProcessResult run(string program, string[] args, string input, string? workDir) { fail("eingebaut"); }
     static i32 call(string program, string[] args, string? workDir) { fail("eingebaut"); }
+    // Nebenläufiger Prozess mit Strömen (R-13.62, R-13.63)
+    static own Child start(string program, string[] args, string? workDir) { fail("eingebaut"); }
+}
+
+// Laufender Prozess (R-13.62 bis R-13.68). Eingebaut sind Start, Pipes, Warten und Beenden.
+export class Child {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void release() mut { fail("eingebaut"); }
+    // Exit-Code oder TIMEOUT nach Ablauf
+    i64 waitNanos(i64 nanos) { fail("eingebaut"); }
+    static const i64 TIMEOUT = 4294967296;
+public:
+    // R-13.64: beim ersten Aufruf das Ende, danach null
+    own ProcessWriter? takeInput() mut { fail("eingebaut"); }
+    own ProcessReader? takeOutput() mut { fail("eingebaut"); }
+    own ProcessReader? takeErrorOutput() mut { fail("eingebaut"); }
+    // R-13.67: Exit-Code wie bei run; weitere Aufrufe liefern denselben Wert
+    i32 wait() { fail("eingebaut"); }
+    nodiscard i32? waitWithin(Duration timeout) {
+        i64 n = timeout.nanos();
+        if (n < 0) {
+            n = 0;
+        }
+        i64 code = waitNanos(n);
+        if (code == Child::TIMEOUT) {
+            return null;
+        }
+        return cast<i32>(code);
+    }
+    void kill() { fail("eingebaut"); }
+    // R-13.68: schließt die nicht herausgenommenen Enden und wartet auf das Ende
+    destructor() { release(); }
+}
+
+// Standardeingabe eines Prozesses (R-13.65)
+export class ProcessWriter {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void close() mut { fail("eingebaut"); }
+public:
+    bool write(string text) { fail("eingebaut"); }
+    bool writeLine(string line) { return write(line + "\n"); }
+    destructor() { close(); }
+}
+
+// Standard- oder Fehlerausgabe eines Prozesses (R-13.66). Eingebaut ist nur das Lesen eines
+// Stücks Text; das Zerlegen in Zeilen ist R++-Quelltext: Jedes Stück wird einmal an LF
+// zerlegt, die vollständigen Zeilen warten in lines, der Rest in partial.
+export class ProcessReader {
+private:
+    i64 id;
+    string[] lines;
+    i64 next;
+    i64 limit;
+    string partial;
+    bool ended;
+    constructor() {
+        this.id = 0;
+        this.lines = [];
+        this.next = 0;
+        this.limit = 0;
+        this.partial = "";
+        this.ended = false;
+    }
+    void close() mut { fail("eingebaut"); }
+    // nächstes Stück Text, mindestens ein Zeichen; null am Ende der Ausgabe
+    string? readChunk() { fail("eingebaut"); }
+    // ein weiteres Stück lesen; false am Ende der Ausgabe
+    bool fill() mut {
+        string? chunk = readChunk();
+        if (chunk == null) {
+            ended = true;
+            return false;
+        }
+        string[] parts = (partial + chunk).split(NL);
+        partial = parts[parts.length - 1];
+        limit = parts.length - 1;
+        next = 0;
+        lines = parts;
+        return true;
+    }
+    static const string NL = "\n";
+    static const string CR = "\r";
+public:
+    nodiscard string? readLine() mut {
+        while (next >= limit) {
+            if (ended || !fill()) {
+                if (partial.length == 0) {
+                    return null;
+                }
+                string rest = partial;
+                partial = "";
+                return rest;
+            }
+        }
+        string line = lines[next];
+        next++;
+        if (line.endsWith(CR)) {
+            line = line.substring(0, line.length - 1);
+        }
+        return line;
+    }
+    nodiscard string readAll() mut {
+        string all = "";
+        for (i64 i = next; i < limit; i++) {
+            all += lines[i] + NL;
+        }
+        all += partial;
+        lines = [];
+        next = 0;
+        limit = 0;
+        partial = "";
+        while (!ended) {
+            string? chunk = readChunk();
+            if (chunk == null) {
+                ended = true;
+            } else {
+                all += chunk;
+            }
+        }
+        return all;
+    }
+    destructor() { close(); }
 }

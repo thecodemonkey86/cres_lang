@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66
+// Erwartet: Ausgabe "[äö€]\n[zwei<CR>drei]\n[]\n[letzte]\nnull\n22 22\n[]"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessReader;
+using rpp.io.File;
+using rpp.env.Env;
+using rpp.env.Os;
+
+class Shell {
+public:
+    static own Child type(string file) {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd", ["/d", "/c", "type " + file], null);
+        }
+        return Process::start("cat", [file], null);
+    }
+}
+
+i32 main(string[] args) {
+    // CR vor LF entfällt, ein anderes CR bleibt; kein LF am Ende
+    string text = "äö€\r\nzwei\rdrei\n\nletzte";
+    File::writeText("text.txt", text);
+    Child c = Shell::type("text.txt");
+    ProcessReader? r = c.takeOutput();
+    if (r != null) {
+        string? line = r.readLine();
+        while (line != null) {
+            print("[" + line.replace("\r", "<CR>") + "]");
+            line = r.readLine();
+        }
+        print(line == null ? "null" : "line");
+    }
+    discard c.wait();
+    // readAll liest alles bis zum Ende, danach ""
+    Child d = Shell::type("text.txt");
+    ProcessReader? all = d.takeOutput();
+    if (all != null) {
+        string got = all.readAll();
+        print(got.length.toString() + " " + text.length.toString());
+        print("[" + all.readAll() + "]");
+    }
+    discard d.wait();
+    return 0;
+}

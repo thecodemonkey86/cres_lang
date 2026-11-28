@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68
+// Erwartet: Ausgabe "started\ntrue"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.io.File;
+using rpp.env.Env;
+using rpp.env.Os;
+
+i32 main(string[] args) {
+    {
+        // der Prozess schreibt die Datei erst nach einer Weile
+        Child c = Env::os() == Os::Windows
+            ? Process::start("cmd", ["/d", "/c", "ping -n 2 127.0.0.1 >nul & echo done> marker.txt"], null)
+            : Process::start("sh", ["-c", "sleep 1; echo done > marker.txt"], null);
+        print("started");
+        // die Freigabe von c wartet auf das Ende des Prozesses
+    }
+    print(File::exists("marker.txt").toString());
+    return 0;
+}

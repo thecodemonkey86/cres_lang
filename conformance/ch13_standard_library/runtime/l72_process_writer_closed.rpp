@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65, R-13.67
+// Erwartet: Ausgabe "0\nfalse\nfalse"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessWriter;
+using rpp.env.Env;
+using rpp.env.Os;
+using rpp.text.Text;
+
+i32 main(string[] args) {
+    // der Prozess endet, ohne seine Standardeingabe zu lesen
+    Child c = Env::os() == Os::Windows
+        ? Process::start("cmd", ["/d", "/c", "exit 0"], null)
+        : Process::start("sh", ["-c", "exit 0"], null);
+    ProcessWriter? w = c.takeInput();
+    print(c.wait().toString());
+    if (w != null) {
+        // mehr, als eine Pipe fasst: niemand liest, das Programm erhält kein Signal
+        print(w.write(Text::repeat("0123456789abcdef\n", 20000)).toString());
+        print(w.writeLine("again").toString());
+    }
+    return 0;
+}

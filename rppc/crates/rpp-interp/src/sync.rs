@@ -405,8 +405,97 @@ impl Interp {
         }
     }
 
+    /// Wartet höchstens `nanos`, bis `ready` gilt (R-16.32). Das zählt bei R-16.19 nicht als
+    /// Warten (V-16.19); eine Abbruchstelle ist es (R-16.6).
+    fn wait_timed(&mut self, nanos: i64, ready: impl Fn(&State) -> bool) -> R<bool> {
+        let deadline = Instant::now().checked_add(Duration::from_nanos(nanos.max(0) as u64));
+        loop {
+            if ready(self.w.st()) {
+                return Ok(true);
+            }
+            if self.w.cancelled() && self.fatals.get() == 0 {
+                return Err(self.cancelled());
+            }
+            let rest = match deadline {
+                Some(d) => match d.checked_duration_since(Instant::now()) {
+                    Some(r) if !r.is_zero() => Some(r),
+                    _ => return Ok(false),
+                },
+                None => None,
+            };
+            if !self.w.is_active() {
+                // ohne andere Threads ändert sich nichts außer der Zeit
+                std::thread::sleep(rest.unwrap_or(Duration::from_secs(86400)));
+                continue;
+            }
+            let seen = self.w.generation();
+            self.w.wait_change(seen, rest);
+        }
+    }
+
+    /// Ist der Kanal für `Select` bereit (R-16.37)?
+    fn chan_ready(st: &State, id: i64) -> bool {
+        st.channels.get(&id).is_some_and(|c| c.receiver && (!c.queue.is_empty() || c.senders == 0))
+    }
+
+    /// Index eines bereiten Kanals, beginnend nach dem zuletzt gemeldeten (V-16.21)
+    fn select_ready(st: &State, sid: i64) -> Option<usize> {
+        let (chans, start) = st.selects.get(&sid)?;
+        let n = chans.len();
+        (0..n).map(|k| (start + k) % n).find(|i| Self::chan_ready(st, chans[*i]))
+    }
+
+    /// `Select.wait()` (nanos < 0) und `Select.waitWithin` (R-16.37); -1 nach Ablauf
+    fn select_wait(&mut self, sid: i64, nanos: i64) -> R<Value> {
+        let n = self.w.st().selects.get(&sid).map_or(0, |s| s.0.len());
+        if nanos < 0 {
+            if n == 0 {
+                return Err(self.thread_error("Select.wait() without a registered channel would wait forever"));
+            }
+            self.wait_until(|st| Self::select_ready(st, sid).is_some())?;
+        } else if !self.wait_timed(nanos, |st| Self::select_ready(st, sid).is_some())? {
+            return Ok(Value::I64(-1));
+        }
+        let st = self.w.st();
+        let Some(i) = Self::select_ready(st, sid) else { return Ok(Value::I64(-1)) };
+        if let Some(s) = st.selects.get_mut(&sid) {
+            s.1 = (i + 1) % n;
+        }
+        Ok(Value::I64(i as i64))
+    }
+
+    /// `Thread.waitWithin` und `Task.waitWithin` (R-16.34)
+    fn wait_thread_timed(&mut self, id: i64, nanos: i64) -> R<Value> {
+        match self.w.st().threads.get(&id) {
+            Some(t) if !t.joined => {}
+            None if id != self.tid => return Ok(Value::Bool(true)),
+            _ => return Err(self.thread_error("The thread has already been joined")),
+        }
+        if id == self.tid {
+            return Err(self.thread_error("A thread cannot wait for itself"));
+        }
+        let done = self.wait_timed(nanos, |st| Self::thread_done(st, id, false))?;
+        Ok(Value::Bool(done))
+    }
+
+    /// `ThreadPool.waitWithin` (R-16.35): bei `true` wie `wait()`
+    fn pool_wait_timed(&mut self, gid: i64, nanos: i64) -> R<Value> {
+        if self.in_group(gid) {
+            return Err(self.thread_error("A task of a pool cannot wait for its own pool"));
+        }
+        if !self.wait_timed(nanos, |st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0))? {
+            return Ok(Value::Bool(false));
+        }
+        self.pool_wait(gid, false)?;
+        Ok(Value::Bool(true))
+    }
+
     fn sleep(&mut self, millis: i64) -> R<Value> {
-        let total = Duration::from_millis(millis.max(0) as u64);
+        self.sleep_nanos(millis.max(0).saturating_mul(1_000_000))
+    }
+
+    fn sleep_nanos(&mut self, nanos: i64) -> R<Value> {
+        let total = Duration::from_nanos(nanos.max(0) as u64);
         if !self.w.is_active() {
             std::thread::sleep(total);
             return Ok(Value::Void);
@@ -512,6 +601,9 @@ impl Interp {
             "ThreadPool.wait" => self.pool_wait(id, false),
             "ThreadPool.release" => self.pool_wait(id, true),
             "Thread.sleep" => self.sleep(args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
+            "Thread.sleepNanos" => self.sleep_nanos(args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
+            "Thread.waitNanos" | "Task.waitNanos" => self.wait_thread_timed(id, args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
+            "ThreadPool.waitNanos" => self.pool_wait_timed(id, args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
             "Thread.join" | "Task.join" => self.join(id),
             "Thread.release" | "Task.release" => self.release_handle(id),
             "Scope.spawn" => {
@@ -553,6 +645,39 @@ impl Interp {
                 Ok(Value::Void)
             }
             "Receiver.receive" => self.receive(id),
+            "Receiver.tryReceive" | "Receiver.receiveNanos" => {
+                let nanos = if name == "Receiver.tryReceive" { 0 } else { args.first().and_then(Value::as_i128).unwrap_or(0) as i64 };
+                if name == "Receiver.receiveNanos" {
+                    self.wait_timed(nanos, |st| st.channels.get(&id).is_none_or(|c| !c.queue.is_empty() || c.senders == 0))?;
+                }
+                let Some(c) = self.channel(id) else { return Ok(Value::Null) };
+                match c.queue.pop_front() {
+                    Some(v) => {
+                        self.w.bump();
+                        Ok(v)
+                    }
+                    None => Ok(Value::Null),
+                }
+            }
+            "Receiver.isClosed" => Ok(Value::Bool(self.channel(id).is_none_or(|c| c.queue.is_empty() && c.senders == 0))),
+            "Select.open" => {
+                let st = self.w.st();
+                let sid = st.next_id;
+                st.next_id += 1;
+                st.selects.insert(sid, (Vec::new(), 0));
+                self.sync_object("rpp.sync.Select", sid)
+            }
+            "Select.add" => {
+                let cid = args.first().and_then(|v| v.obj().map(obj_id)).unwrap_or(0);
+                let Some(s) = self.w.st().selects.get_mut(&id) else { return Err(self.internal("Select fehlt")) };
+                s.0.push(cid);
+                Ok(Value::I64(s.0.len() as i64 - 1))
+            }
+            "Select.waitNanos" => self.select_wait(id, args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
+            "Select.release" => {
+                self.w.st().selects.remove(&id);
+                Ok(Value::Void)
+            }
             "Receiver.close" => {
                 let mut left = VecDeque::new();
                 if let Some(c) = self.channel(id) {

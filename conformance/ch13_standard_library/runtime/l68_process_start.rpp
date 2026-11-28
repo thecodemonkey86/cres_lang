@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.62, R-13.63, R-13.64, R-13.65, R-13.66, R-13.67
+// Erwartet: Ausgabe "true\ntrue\n> eins\n> zwei\n> drei\nend\n0 0\n3"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessWriter;
+using rpp.process.ProcessReader;
+using rpp.env.Env;
+using rpp.env.Os;
+
+class Shell {
+public:
+    // Kommandozeile der Plattform-Shell (cmd unter Windows, sonst sh)
+    static own Child start(string windows, string posix) {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd", ["/d", "/c", windows], null);
+        }
+        return Process::start("sh", ["-c", posix], null);
+    }
+
+    static void feed(own ProcessWriter w) {
+        print(w.writeLine("eins").toString());
+        discard w.write("zwei\ndrei\n");
+        // die Freigabe schließt die Standardeingabe
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("findstr .", "cat");
+    ProcessWriter? w = c.takeInput();
+    if (w != null) {
+        Shell::feed(w);
+    }
+    // jedes Ende nur einmal
+    print((c.takeInput() == null).toString());
+    ProcessReader? r = c.takeOutput();
+    if (r != null) {
+        string? line = r.readLine();
+        while (line != null) {
+            print("> " + line);
+            line = r.readLine();
+        }
+        print(r.readLine() == null ? "end" : "more");
+    }
+    // weitere Aufrufe von wait liefern denselben Wert
+    i32 first = c.wait();
+    print(first.toString() + " " + c.wait().toString());
+    Child e = Shell::start("exit 3", "exit 3");
+    print(e.wait().toString());
+    return 0;
+}

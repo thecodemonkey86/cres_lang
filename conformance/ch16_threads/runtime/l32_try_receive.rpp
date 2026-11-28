@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.31, R-16.33, V-16.17
+// Erwartet: Ausgabe "null open\n7\n8\nnull open\nnull closed\nnull closed"; Exit-Code 0
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+
+class Probe {
+public:
+    // Ergebnis von tryReceive und danach isClosed (V-16.17)
+    static void show(Receiver<i64> rx) {
+        i64? v = rx.tryReceive();
+        if (v == null) {
+            print("null " + (rx.isClosed() ? "closed" : "open"));
+        } else {
+            print(v.toString());
+        }
+    }
+
+    static void sendAndRelease(own Sender<i64> tx, i64 n) {
+        discard tx.send(n);
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(4);
+    Probe::show(rx);
+    discard tx.send(7);
+    Probe::show(rx);
+    Sender<i64> second = tx.clone();
+    Probe::sendAndRelease(tx, 8);
+    Probe::show(rx);
+    // ein Sender lebt noch: leer, aber nicht geschlossen
+    Probe::show(rx);
+    Probe::sendAndRelease(second, 9);
+    // der Wert vor der Freigabe des letzten Senders kommt zuerst
+    i64? last = rx.tryReceive();
+    if ((last ?? -1) != 9) {
+        print("wrong " + (last ?? -1).toString());
+    }
+    Probe::show(rx);
+    // einmal geschlossen, immer geschlossen
+    Probe::show(rx);
+    return 0;
+}

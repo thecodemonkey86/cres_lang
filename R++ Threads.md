@@ -330,7 +330,13 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.28 | `l27_bounded_scope`, `l31_scope_limit_zero` (runtime: `ThreadError`) | – |
 | R-16.29 | `l25_pool_deadlock` (runtime: `ThreadError`) | – |
 | R-16.30 | `l28_cores` | – |
+| R-16.31, R-16.33 | `l32_try_receive`, `a03_select_add_borrow` | `n20_wait_within_unused` (R-8.15) |
+| R-16.32 | `l33_receive_within` | – |
+| R-16.34 | `l34_wait_within_thread`, `l35_wait_within_after_join` (runtime: `ThreadError`) | – |
+| R-16.35 | `l36_pool_wait_within` | – |
+| R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (runtime: `ThreadError`) | `n19_new_select` |
+| R-16.19 with R-16.32 and R-16.37 | `l40_select_deadlock` (runtime: `ThreadError`), `l41_timeout_no_deadlock` | – |
 
 R-16.21 and R-16.23 cannot be checked by individual programs: R-16.21 repeats R-12.10 for every thread, and R-16.23 is covered by running all runtime tests of this chapter in both modes.
 
-The tests for Section 7 (R-16.31 to R-16.37) are written with the implementation of M14. They check timeouts only through relations, for example: `receiveWithin` on an empty, open channel returns `null`, and `isClosed()` is `false` afterwards.
+The tests for Section 7 check timeouts only through relations, for example: `receiveWithin` on an empty, open channel returns `null`, and `isClosed()` is `false` afterwards. The tests for concurrent processes (R-13.62 to R-13.69) are in `conformance/ch13_standard_library/` (`l68` to `l76`, `a17`, `n18`, `n19`).

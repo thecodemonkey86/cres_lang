@@ -330,7 +330,13 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.28 | `l27_bounded_scope`, `l31_scope_limit_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.29 | `l25_pool_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.30 | `l28_cores` | – |
+| R-16.31, R-16.33 | `l32_try_receive`, `a03_select_add_borrow` | `n20_wait_within_unused` (R-8.15) |
+| R-16.32 | `l33_receive_within` | – |
+| R-16.34 | `l34_wait_within_thread`, `l35_wait_within_after_join` (Laufzeit: `ThreadError`) | – |
+| R-16.35 | `l36_pool_wait_within` | – |
+| R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |
+| R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
 
 R-16.21 und R-16.23 lassen sich nicht mit einzelnen Programmen prüfen: R-16.21 wiederholt R-12.10 für jeden Thread, und R-16.23 ist dadurch abgedeckt, dass alle Laufzeittests dieses Kapitels in beiden Modi laufen.
 
-Die Tests für Abschnitt 7 (R-16.31 bis R-16.37) entstehen mit der Umsetzung von M14. Sie prüfen Zeitgrenzen nur über Beziehungen, etwa: `receiveWithin` auf einem leeren, offenen Kanal liefert `null`, und `isClosed()` ist danach `false`.
+Die Tests für Abschnitt 7 prüfen Zeitgrenzen nur über Beziehungen, etwa: `receiveWithin` auf einem leeren, offenen Kanal liefert `null`, und `isClosed()` ist danach `false`. Die Tests für nebenläufige Prozesse (R-13.62 bis R-13.69) liegen in `conformance/ch13_standard_library/` (`l68` bis `l76`, `a17`, `n18`, `n19`).

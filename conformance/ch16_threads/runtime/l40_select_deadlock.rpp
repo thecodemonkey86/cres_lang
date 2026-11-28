@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.19, R-16.37, R-9.2
+// Erwartet: Ausgabe "waiting"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+using rpp.sync.Thread;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.sync.Select;
+
+class Steps {
+public:
+    static void receiveOne(own Receiver<i64> rx) {
+        discard rx.receive();
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+    (Sender<i64> tx2, Receiver<i64> rx2) = Channel<i64>::open(1);
+    Select s = Select::open();
+    discard s.add(rx);
+    // der andere Thread wartet auf einen Wert, den main nie sendet; main wartet auf Select
+    Thread t = Thread::spawnWith(rx2, own (own Receiver<i64> r) => { Steps::receiveOne(r); });
+    print("waiting");
+    i64 i = s.wait();
+    print("not reached " + i.toString());
+    discard tx.send(1);
+    discard tx2.send(1);
+    return 0;
+}

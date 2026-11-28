@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64, R-13.67
+// Erwartet: Ausgabe "0\ntrue true true"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.io.File;
+using rpp.env.Env;
+using rpp.env.Os;
+using rpp.text.Text;
+
+i32 main(string[] args) {
+    File::writeText("big.txt", Text::repeat("0123456789abcdefghijklmnopq\n", 8000));
+    // niemand liest die Ausgaben: wait schließt die Enden und verwirft, was kommt
+    Child c = Env::os() == Os::Windows
+        ? Process::start("cmd", ["/d", "/c", "type big.txt & type big.txt 1>&2"], null)
+        : Process::start("sh", ["-c", "cat big.txt; cat big.txt >&2"], null);
+    print(c.wait().toString());
+    // nach dem ersten wait sind die nicht herausgenommenen Enden geschlossen
+    print((c.takeInput() == null).toString() + " " + (c.takeOutput() == null).toString() + " " + (c.takeErrorOutput() == null).toString());
+    return 0;
+}

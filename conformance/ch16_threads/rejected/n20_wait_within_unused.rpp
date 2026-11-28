@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-8.15, R-16.31
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (waitWithin ist nodiscard: das Ergebnis sagt, ob der Thread geendet hat).
+package conformance.ch16;
+
+using rpp.sync.Thread;
+using rpp.time.Duration;
+
+class Use {
+public:
+    static void check(Thread t) {
+        discard t.waitWithin(Duration::ofMillis(5)); // FEHLER
+    }
+}

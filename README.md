@@ -160,6 +160,32 @@ i32 main(string[] args) {
 
 [Example with a pool](conformance/ch16_threads/runtime/l21_pool_start_wait.rpp)
 
+Waiting can have a time limit: `receiveWithin`, `tryReceive` and `waitWithin` take an `rpp.time.Duration` and return `null` or `false` when nothing came in time. `Select` waits for the first of several receivers ([example](conformance/ch16_threads/runtime/l37_select.rpp)). `Process::start` runs a program alongside the caller and hands out its input and outputs as streams:
+
+```cpp
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessReader;
+using rpp.time.Duration;
+
+i32 main(string[] args) {
+    Child git = Process::start("git", ["log", "--oneline", "-3"], null);
+    ProcessReader? out = git.takeOutput();
+    if (out != null) {
+        string? line = out.readLine();
+        while (line != null) {
+            print("> " + line);
+            line = out.readLine();
+        }
+    }
+    i32? code = git.waitWithin(Duration::ofSeconds(10));
+    print(code == null ? "still running" : "exit " + code.toString());
+    return 0;
+}
+```
+
+Releasing a `Child` waits for the program to end; after a program error it is terminated first. [Process rules](R%2B%2B%20Standard%20Library.md)
+
 ## Build a native executable
 
 `rppcc` builds native executables through C. You do not need Rust for this: the repository contains the compiler's own generated C code as a seed in [`rpp-compiler/bootstrap/rppcc.c`](rpp-compiler/bootstrap/). The bootstrap script compiles the seed with a C17 toolchain, lets the result compile `rppcc` from source twice, and checks that both generations produce the same C code.

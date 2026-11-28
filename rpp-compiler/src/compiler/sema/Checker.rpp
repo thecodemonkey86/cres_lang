@@ -2853,7 +2853,8 @@ private:
                 string nm = p.defs[c.id].name;
                 if (p.isSyncClass(c.id)) {
                     string[] also = ["R-7.11"];
-                    errAlso(e.line, e.col, "R-16.1", also, nm + " cannot be copied");
+                    string rule = p.syncClassRule(c.id);
+                    errAlso(e.line, e.col, rule, also, nm + " cannot be copied");
                 } else {
                     err(e.line, e.col, "R-7.11", nm + " has no copy");
                 }
@@ -4923,7 +4924,8 @@ private:
         }
         if (p.isSyncClass(d) && cls != d) {
             probeArgs(args);
-            err(line, col, "R-16.1", dn + " cannot be created with new");
+            string rule = p.syncClassRule(d);
+            err(line, col, rule, dn + " cannot be created with new");
             return Ty::error();
         }
         if (p.defs[d].kind != DefKind::Class) {

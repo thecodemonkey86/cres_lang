@@ -765,7 +765,7 @@ private:
                         error(file, bf.line, bf.col, "R-7.12", msg);
                     } else if (isSyncClass(t.id)) {
                         string msg = defs[t.id].name + " cannot be a base class";
-                        error(file, bf.line, bf.col, "R-16.1", msg);
+                        error(file, bf.line, bf.col, syncClassRule(t.id), msg);
                     } else {
                         defs[def].baseType = t;
                     }
@@ -1092,9 +1092,25 @@ public:
         return defs[d].pkg == "rpp.sync" && projStd[defs[d].project];
     }
 
-    // Klasse aus rpp.sync (R-16.1): nicht mit new zu erzeugen, nicht ableitbar, nicht kopierbar
+    // Klasse aus rpp.sync (R-16.1) oder Ende eines Prozesses aus rpp.process (R-13.62): nicht mit
+    // new zu erzeugen, nicht ableitbar, nicht kopierbar
     bool isSyncClass(i64 d) {
-        return defs[d].kind == DefKind::Class && defs[d].pkg == "rpp.sync" && projStd[defs[d].project];
+        if (defs[d].kind != DefKind::Class || !projStd[defs[d].project]) {
+            return false;
+        }
+        string n = defs[d].name;
+        return defs[d].pkg == "rpp.sync" || (defs[d].pkg == "rpp.process" && (n == "Child" || n == "ProcessWriter" || n == "ProcessReader"));
+    }
+
+    // Regel, die new, Ableiten und copy für eine Klasse nach isSyncClass verbietet
+    string syncClassRule(i64 d) {
+        if (defs[d].pkg == "rpp.process") {
+            return "R-13.62";
+        }
+        if (defs[d].name == "Select") {
+            return "R-16.36";
+        }
+        return "R-16.1";
     }
 
     // R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
@@ -1145,7 +1161,7 @@ public:
         i64 d = t.id;
         if (defs[d].pkg == "rpp.sync" && projStd[defs[d].project]) {
             string n = defs[d].name;
-            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool";
+            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select";
         }
         if (defs[d].isExtern) {
             return true;

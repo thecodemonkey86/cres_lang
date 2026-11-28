@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64, R-13.66, R-13.69, R-16.7
+// Erwartet: Ausgabe "out 8000\nerr 8000\n0"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessReader;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.io.File;
+using rpp.env.Env;
+using rpp.env.Os;
+using rpp.text.Text;
+
+class Count {
+public:
+    static i64 lines(own ProcessReader r) {
+        i64 n = 0;
+        string? line = r.readLine();
+        while (line != null) {
+            n++;
+            line = r.readLine();
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    // je etwa 220 KB auf Standard- und Fehlerausgabe: weit mehr, als eine Pipe fasst
+    File::writeText("big.txt", Text::repeat("0123456789abcdefghijklmnopq\n", 8000));
+    Child c = Env::os() == Os::Windows
+        ? Process::start("cmd", ["/d", "/c", "type big.txt & type big.txt 1>&2"], null)
+        : Process::start("sh", ["-c", "cat big.txt; cat big.txt >&2"], null);
+    ProcessReader? out = c.takeOutput();
+    ProcessReader? err = c.takeErrorOutput();
+    if (out == null || err == null) {
+        print("missing");
+        return 1;
+    }
+    // die Fehlerausgabe liest ein anderer Thread, gleichzeitig mit der Ausgabe
+    Task<i64> t = Thread::spawnWith(err, own (own ProcessReader r) => Count::lines(r));
+    print("out " + Count::lines(out).toString());
+    print("err " + t.join().toString());
+    print(c.wait().toString());
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ende eines Prozesses lässt sich nicht kopieren).
+package conformance.ch13;
+
+using rpp.process.ProcessReader;
+
+class Use {
+public:
+    static void twice(ProcessReader r) {
+        ProcessReader other = copy(r); // FEHLER
+    }
+}

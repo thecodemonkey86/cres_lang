@@ -164,6 +164,12 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 `rpp.regex` compiles a pattern into a program of at most 100,000 instructions (`Program.emit`); a Pike VM (`Program.run`) runs it over the scalar values of the text and keeps its threads in priority order, which gives leftmost-first results without backtracking.
 `rppcc c` translates only the files of the standard library whose names occur in the program or in files already translated (`CGen.markLive`); `rpp.core` is always included. The running time of `rpp.regex` grows linearly with the text: `(a*)*b` on 80,000 `a` takes 89 ms in release mode, half as long on 40,000.
 
+## Timeouts, selection and processes (M14)
+
+`tryReceive`, `receiveWithin`, `isClosed`, `waitWithin` on `Thread`, `Task` and `ThreadPool`, `Thread::sleep(Duration)` and `Select` are built into `native_sync` (`native_sync_more` in `rpp_rt.c`). A wait with a timeout waits on the condition of the registry with a time limit and does not count as waiting for the deadlock check (V-16.19); `Select.wait()` without a time limit does. `Select` keeps the numbers of its channels and starts each search after the receiver it reported last (V-16.21).
+
+`Process::start`, `Child`, `ProcessWriter` and `ProcessReader` are in `native_child`: three pipes (`CreatePipe` with non-inheritable ends of the caller on Windows, `pipe` with `FD_CLOEXEC` and `fork` on POSIX), started under a lock that `Process.run` takes too, so that no child inherits the pipe ends of another one. `SIGPIPE` is ignored, so writing to a closed pipe returns `false`. The first `wait` closes the ends nobody took and reads the untaken outputs in a thread of their own until they end (R-13.64); `waitWithin` polls. `readChunk` keeps an incomplete UTF-8 character for the next piece; `readLine` and `readAll` are R++ source. `kill` uses `TerminateProcess` with exit code 137 or `SIGKILL`. Releasing a `Child` waits for its end and terminates it after a program error (R-13.68).
+
 ## Bootstrap without Rust
 
 `bootstrap/rppcc.c` is the C code of the compiler itself, generated with `rppcc c --release rppc/std rpp-compiler bootstrap/rppcc.c` (start point, checked in without line conversion).

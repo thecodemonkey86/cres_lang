@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.36, R-16.37, R-16.33, V-16.21
+// Erwartet: Ausgabe "0 1\nsum 6\nwords abc"; Exit-Code 0
+using rpp.sync.Thread;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.sync.Select;
+
+class Produce {
+public:
+    static void numbers(own Sender<i64> tx) {
+        for (i64 i = 1; i <= 3; i++) {
+            discard tx.send(i);
+        }
+    }
+
+    static void words(own Sender<string> tx) {
+        discard tx.send("a");
+        discard tx.send("b");
+        discard tx.send("c");
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<i64> ntx, Receiver<i64> nrx) = Channel<i64>::open(1);
+    (Sender<string> wtx, Receiver<string> wrx) = Channel<string>::open(1);
+    Select s = Select::open();
+    i64 n = s.add(nrx);
+    i64 w = s.add(wrx);
+    print(n.toString() + " " + w.toString());
+    Thread a = Thread::spawnWith(ntx, own (own Sender<i64> tx) => { Produce::numbers(tx); });
+    Thread b = Thread::spawnWith(wtx, own (own Sender<string> tx) => { Produce::words(tx); });
+    i64 sum = 0;
+    string text = "";
+    bool numbersDone = false;
+    bool wordsDone = false;
+    while (!numbersDone || !wordsDone) {
+        i64 i = s.wait();
+        // ein gemeldeter Kanal hat einen Wert oder ist geschlossen
+        if (i == n) {
+            i64? v = nrx.tryReceive();
+            if (v != null) {
+                sum += v;
+            } else if (nrx.isClosed()) {
+                numbersDone = true;
+            } else {
+                print("not ready");
+            }
+        } else {
+            string? v = wrx.tryReceive();
+            if (v != null) {
+                text += v;
+            } else if (wrx.isClosed()) {
+                wordsDone = true;
+            } else {
+                print("not ready");
+            }
+        }
+    }
+    a.join();
+    b.join();
+    print("sum " + sum.toString());
+    print("words " + text);
+    return 0;
+}

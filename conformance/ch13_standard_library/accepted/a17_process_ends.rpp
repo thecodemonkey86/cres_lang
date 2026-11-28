@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.62, R-13.64, R-16.7 (die Enden eines Prozesses sind übertragbar)
+package conformance.ch13;
+
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.process.ProcessWriter;
+using rpp.process.ProcessReader;
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.time.Duration;
+
+class Pipeline {
+public:
+    static own Task<string> collect(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        if (r == null) {
+            return Thread::spawn(own () => "");
+        }
+        return Thread::spawnWith(r, own (own ProcessReader out) => out.readAll());
+    }
+
+    static own Thread feed(mut Child c, string text) {
+        ProcessWriter? w = c.takeInput();
+        return Thread::spawnWith(w, own (own ProcessWriter? in) => {
+            if (in != null) {
+                discard in.write(text);
+            }
+        });
+    }
+
+    static i32? run(string program) {
+        Child c = Process::start(program, [], null);
+        Thread f = Pipeline::feed(mut c, "x");
+        Task<string> t = Pipeline::collect(mut c);
+        // ein Child wandert in einen anderen Thread
+        Task<i32> w = Thread::spawnWith(c, own (own Child child) => child.wait());
+        i32? done = w.waitWithin(Duration::ofSeconds(1)) ? w.join() : null;
+        return done;
+    }
+}

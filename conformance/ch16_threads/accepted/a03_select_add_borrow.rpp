@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.36, V-16.20 (add leiht den Empfänger nur für den Aufruf), R-16.7, R-16.31
+package conformance.ch16;
+
+using rpp.sync.Thread;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.sync.Select;
+using rpp.time.Duration;
+
+class Watch {
+public:
+    static void drain(own Receiver<i64> rx) {
+        i64? v = rx.receiveWithin(Duration::ofSeconds(1));
+        while (v != null) {
+            v = rx.receiveWithin(Duration::ofSeconds(1));
+        }
+    }
+
+    static own Select watch(own Sender<i64> tx) {
+        (Sender<i64> mine, Receiver<i64> rx) = Channel<i64>::open(1);
+        Select s = Select::open();
+        discard s.add(rx);
+        // nach add darf der Empfänger in einen anderen Thread wandern
+        Thread t = Thread::spawnWith(rx, own (own Receiver<i64> r) => { Watch::drain(r); });
+        // Select ist übertragbar
+        Thread u = Thread::spawnWith(Select::open(), own (own Select other) => {
+            i64? none = other.waitWithin(Duration::ofMillis(1));
+        });
+        discard mine.send(1);
+        discard tx.send(2);
+        return s;
+    }
+}

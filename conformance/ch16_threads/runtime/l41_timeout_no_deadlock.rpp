@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.19, R-16.32, V-16.19, R-16.31
+// Erwartet: Ausgabe "null\nfalse\nnull\ndone"; Exit-Code 0
+using rpp.sync.Thread;
+using rpp.sync.Task;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.sync.Select;
+using rpp.time.Duration;
+
+class Steps {
+public:
+    static i64 receiveOne(own Receiver<i64> rx) {
+        return rx.receive() ?? -1;
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+    // main ist der einzige Thread und hält den Sender: mit Zeitgrenze keine Verklemmung
+    i64? v = rx.receiveWithin(Duration::ofMillis(20));
+    print(v == null ? "null" : "value");
+    // der andere Thread wartet auf main, main wartet mit Zeitgrenze auf ihn
+    (Sender<i64> tx2, Receiver<i64> rx2) = Channel<i64>::open(1);
+    Task<i64> t = Thread::spawnWith(rx2, own (own Receiver<i64> r) => Steps::receiveOne(r));
+    print(t.waitWithin(Duration::ofMillis(20)).toString());
+    Select s = Select::open();
+    discard s.add(rx);
+    i64? i = s.waitWithin(Duration::ofMillis(20));
+    print(i == null ? "null" : "ready");
+    Thread::sleep(Duration::ofMillis(-1));
+    Thread::sleep(Duration::ofMillis(1));
+    discard tx2.send(1);
+    discard t.join();
+    discard tx.send(1);
+    print("done");
+    return 0;
+}

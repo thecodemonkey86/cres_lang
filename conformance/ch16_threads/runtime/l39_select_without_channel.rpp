@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.37, R-9.2
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+using rpp.sync.Select;
+
+i32 main(string[] args) {
+    Select s = Select::open();
+    print("start");
+    i64 i = s.wait();
+    print("not reached " + i.toString());
+    return 0;
+}

@@ -1,5 +1,7 @@
-// Standardbibliothek: rpp.sync (Kapitel 16, R-16.1)
+// Standardbibliothek: rpp.sync (Kapitel 16, R-16.1; Zeitgrenzen und Select R-16.31 bis R-16.37)
 package rpp.sync;
+
+using rpp.time.Duration;
 
 // Eingebaute Einschränkung (R-16.8): Jeder übertragbare Typ (R-16.7) erfüllt sie von selbst;
 // importieren lässt sie sich nicht.
@@ -21,8 +23,24 @@ public:
     static void scope(i64 limit, Func<mut Scope, void> body) { fail("eingebaut"); }
     static i64 cores() { fail("eingebaut"); }
     static void sleep(i64 millis) { fail("eingebaut"); }
+    // R-16.32: so genau das System es erlaubt; null oder negativ wartet nicht
+    static void sleep(Duration time) { Thread::sleepNanos(time.nanos()); }
     void join() mut { fail("eingebaut"); }
+    // R-16.34: verbraucht das Handle nicht und wirft keine Ausnahme des Threads
+    nodiscard bool waitWithin(Duration timeout) { return waitNanos(Timeouts::nanos(timeout)); }
     destructor() { release(); }
+private:
+    bool waitNanos(i64 nanos) { fail("eingebaut"); }
+    static void sleepNanos(i64 nanos) { fail("eingebaut"); }
+}
+
+// Zeitgrenze in Nanosekunden; null oder negativ heißt nur prüfen (R-16.32)
+class Timeouts {
+public:
+    static i64 nanos(Duration timeout) {
+        i64 n = timeout.nanos();
+        return n < 0 ? 0 : n;
+    }
 }
 
 // Thread mit Ergebnis (V-16.1)
@@ -31,8 +49,10 @@ private:
     i64 id;
     constructor() { this.id = 0; }
     void release() mut { fail("eingebaut"); }
+    bool waitNanos(i64 nanos) { fail("eingebaut"); }
 public:
     own T join() mut { fail("eingebaut"); }
+    nodiscard bool waitWithin(Duration timeout) { return waitNanos(Timeouts::nanos(timeout)); }
     destructor() { release(); }
 }
 
@@ -56,7 +76,11 @@ public:
     void start(own Func<void> body) { fail("eingebaut"); }
     own Task<T> submit<T : Transferable>(own Func<T> body) { fail("eingebaut"); }
     void wait() { fail("eingebaut"); }
+    // R-16.35: bei true wie wait(), bei false behält der Pool die Ausnahmen
+    nodiscard bool waitWithin(Duration timeout) { return waitNanos(Timeouts::nanos(timeout)); }
     destructor() { release(); }
+private:
+    bool waitNanos(i64 nanos) { fail("eingebaut"); }
 }
 
 // Kanal mit fester Kapazität (R-16.14)
@@ -83,7 +107,35 @@ private:
     i64 id;
     constructor() { this.id = 0; }
     void close() mut { fail("eingebaut"); }
+    T? receiveNanos(i64 nanos) { fail("eingebaut"); }
 public:
     T? receive() { fail("eingebaut"); }
+    // R-16.33: null, wenn nichts da ist; isClosed() unterscheidet danach (V-16.17)
+    T? tryReceive() { fail("eingebaut"); }
+    T? receiveWithin(Duration timeout) { return receiveNanos(Timeouts::nanos(timeout)); }
+    nodiscard bool isClosed() { fail("eingebaut"); }
     destructor() { close(); }
+}
+
+// Auswahl über mehrere Kanäle (R-16.36, R-16.37). Select hält keine Leihe: add merkt sich den
+// Kanal des Empfängers (V-16.20).
+export class Select {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void release() mut { fail("eingebaut"); }
+    i64 waitNanos(i64 nanos) { fail("eingebaut"); }
+public:
+    static own Select open() { fail("eingebaut"); }
+    i64 add<T : Transferable>(Receiver<T> receiver) mut { fail("eingebaut"); }
+    // ohne Zeitgrenze: zählt bei R-16.19 als Warten
+    nodiscard i64 wait() { return waitNanos(-1); }
+    nodiscard i64? waitWithin(Duration timeout) {
+        i64 r = waitNanos(Timeouts::nanos(timeout));
+        if (r < 0) {
+            return null;
+        }
+        return r;
+    }
+    destructor() { release(); }
 }

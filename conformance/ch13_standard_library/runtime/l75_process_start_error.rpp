@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.63, R-13.43
+// Erwartet: Ausgabe "IOException rpp-gibt-es-nicht-4711\nIOException"; Exit-Code 0
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.env.Env;
+using rpp.env.Os;
+
+i32 main(string[] args) {
+    // unbekanntes Programm
+    try {
+        Child c = Process::start("rpp-gibt-es-nicht-4711", [], null);
+        print("started");
+    } catch (IOException x) {
+        print("IOException " + x.path);
+    }
+    // fehlendes Arbeitsverzeichnis
+    try {
+        Child d = Env::os() == Os::Windows
+            ? Process::start("cmd", ["/d", "/c", "cd"], "fehlt")
+            : Process::start("sh", ["-c", "pwd"], "fehlt");
+        print("started");
+    } catch (IOException x) {
+        print("IOException");
+    }
+    return 0;
+}

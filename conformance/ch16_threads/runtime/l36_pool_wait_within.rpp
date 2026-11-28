@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.35, R-16.31, R-16.26, V-16.18
+// Erwartet: Ausgabe "false\n1\ntrue\nfalse\ntrue\ncaught pool"; Exit-Code 0
+using rpp.sync.ThreadPool;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.time.Duration;
+
+class Steps {
+public:
+    static void receiveOne(Receiver<i64> rx) {
+        print((rx.receive() ?? -1).toString());
+    }
+
+    static void failAfter(Receiver<i64> rx) {
+        discard rx.receive();
+        throw new Exception("pool");
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(2);
+    {
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+        pool.start(own () => { Steps::receiveOne(rx); });
+        print(pool.waitWithin(Duration::ofMillis(20)).toString());
+        discard tx.send(1);
+        // die Ausgabe der Aufgabe geschieht vor der Rückkehr (R-16.18)
+        bool done = pool.waitWithin(Duration::ofSeconds(30));
+        print(done.toString());
+    }
+    (Sender<i64> tx2, Receiver<i64> rx2) = Channel<i64>::open(1);
+    pool.start(own () => { Steps::failAfter(rx2); });
+    // false: keine Ausnahme, der Pool behält sie
+    print(pool.waitWithin(Duration::ofMillis(20)).toString());
+    discard tx2.send(1);
+    try {
+        print(pool.waitWithin(Duration::ofSeconds(30)).toString());
+    } catch (Exception e) {
+        print("true");
+        print("caught " + e.message);
+    }
+    return 0;
+}

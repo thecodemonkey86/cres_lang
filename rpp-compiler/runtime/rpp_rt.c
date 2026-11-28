@@ -27,6 +27,7 @@
 #else
 #include <pthread.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -99,9 +100,13 @@ static int64_t now_ms(void) {
 /* Tabellen, die alle Threads teilen (Literale, Laufzeittypen), und die Eingabe */
 static RtMutex tab_mu = RT_MUTEX_INIT;
 static RtMutex in_mu = RT_MUTEX_INIT;
+/* um das Starten von Prozessen: kein Prozess erbt die Enden der Pipes eines anderen (R-13.63) */
+static RtMutex spawn_mu = RT_MUTEX_INIT;
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace);
 static void sync_input(int entering);
 static int native_sync(rv* out, const char* name, RObj* o, rv* args);
+static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
+static int native_child(rv* out, const char* name, RObj* o, rv* args);
 
 /* ---------------------------------------------------------------- Speicher (M7)
  * Kleine Blöcke (bis 1024 Byte) kommen aus Freilisten je Größenklasse, die aus großen Stücken
@@ -3077,8 +3082,10 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
     PROCESS_INFORMATION pi;
     wchar_t* wcmd = u8w(cmd.p);
     wchar_t* wwork = work ? u8w(work) : NULL;
+    mu_lock(&spawn_mu);
     BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, 0, NULL, wwork, &si, &pi);
     DWORD last = GetLastError();
+    mu_unlock(&spawn_mu);
     xfree(wcmd);
     if (wwork) xfree(wwork);
     xfree(cmd.p);
@@ -3119,7 +3126,13 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
 #else
     int fd[3] = { -1, -1, -1 };
     int report[2] = { -1, -1 };
+    mu_lock(&spawn_mu);
     int ready = pipe(report) == 0;
+    if (ready) {
+        fcntl(report[0], F_SETFD, FD_CLOEXEC);
+        fcntl(report[1], F_SETFD, FD_CLOEXEC);
+    }
+    mu_unlock(&spawn_mu);
     if (!inherit)
         for (int i = 0; i < 3; i++) {
             fd[i] = posix_temp();
@@ -3147,6 +3160,7 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
     av[0] = (char*)program;
     for (int64_t i = 0; i < argc; i++) av[i + 1] = (char*)argv[i];
     av[argc + 1] = NULL;
+    mu_lock(&spawn_mu);
     pid_t pid = fork();
     if (pid == 0) {
         int e = 0;
@@ -3160,6 +3174,7 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
         (void)w;
         _exit(127);
     }
+    mu_unlock(&spawn_mu);
     xfree((void*)av);
     close(report[1]);
     int failed = 0;
@@ -3870,6 +3885,8 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return st;
     }
     if (name[4] == 's' && !strncmp(name, "rpp.sync.", 9)) return native_sync(out, name + 9, o, args);
+    if (name[4] == 'p' && !strncmp(name, "rpp.process.", 12) && (strncmp(name + 12, "Process.", 8) || !strcmp(name + 12, "Process.start")))
+        return native_child(out, name + 12, o, args);
     if (IS("rpp.io.File.openTextReader")) {
         const char* path = rt_s(args[0])->data;
         if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
@@ -5472,7 +5489,858 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         return st;
     }
 #undef SY
+    return native_sync_more(out, name, id, args);
+}
+
+/* ---------------------------------------------------------------- Zeitgrenzen und Auswahl (R-16.31 bis R-16.37)
+ *
+ * Warten mit Zeitgrenze zählt bei R-16.19 nicht als Warten (V-16.19): Es wartet an sync_cv mit
+ * Zeitgrenze, ohne sync_waiting zu erhöhen. Select merkt sich die Nummern der Kanäle (V-16.20).
+ */
+
+typedef struct SyncSel {
+    int64_t id;
+    int64_t* ch;
+    int64_t n, cap, start;      /* start: dort beginnt die nächste Suche (V-16.21) */
+    struct SyncSel* next;
+} SyncSel;
+
+static SyncSel* sync_sels = NULL;
+
+/* Ende einer Zeitgrenze auf der monotonen Uhr */
+static int64_t sync_deadline(int64_t nanos) {
+    int64_t now = mono_nanos();
+    if (nanos < 0) nanos = 0;
+    return nanos > INT64_MAX - now ? INT64_MAX : now + nanos;
+}
+
+/* mit gehaltener Sperre: wartet höchstens bis end auf eine Änderung; *expired nach Ablauf.
+ * Eine Abbruchstelle (R-16.6), aber kein Warten im Sinne von R-16.19. */
+static int sync_wait_timed(int64_t end, int* expired) {
+    if (rt_cancel && !fatal_pending) return rt_cancel_point();
+    int64_t rest = end - mono_nanos();
+    if (rest <= 0) {
+        *expired = 1;
+        return ST_OK;
+    }
+    cv_wait(&sync_cv, &sync_mu, rest / 1000000 + 1);
+    return ST_OK;
+}
+
+static int sync_sleep_ns(int64_t ns) {
+    if (ns <= 0) return ST_OK;
+    if (!rt_mt) {
+#ifdef _WIN32
+        Sleep((DWORD)((ns + 999999) / 1000000));
+#else
+        struct timespec ts;
+        ts.tv_sec = (time_t)(ns / 1000000000LL);
+        ts.tv_nsec = (long)(ns % 1000000000LL);
+        nanosleep(&ts, NULL);
+#endif
+        return ST_OK;
+    }
+    int64_t end = sync_deadline(ns);
+    int expired = 0;
+    mu_lock(&sync_mu);
+    while (!expired) {
+        int st = sync_wait_timed(end, &expired);
+        if (st) {
+            mu_unlock(&sync_mu);
+            return st;
+        }
+    }
+    mu_unlock(&sync_mu);
+    return ST_OK;
+}
+
+/* tryReceive (nanos < 0) und receiveWithin (R-16.33) */
+static int sync_receive_timed(rv* out, int64_t id, int64_t nanos) {
+    int64_t end = sync_deadline(nanos);
+    mu_lock(&sync_mu);
+    for (;;) {
+        SyncChan* c = sync_find_chan(id);
+        if (!c) break;
+        if (c->n > 0) {
+            *out = c->q[c->head];
+            c->head = (c->head + 1) % c->cap;
+            c->n--;
+            sync_bump();
+            mu_unlock(&sync_mu);
+            return ST_OK;
+        }
+        if (c->senders == 0 || nanos < 0) break;
+        int expired = 0;
+        int st = sync_wait_timed(end, &expired);
+        if (st) {
+            mu_unlock(&sync_mu);
+            return st;
+        }
+        if (expired) break;
+    }
+    mu_unlock(&sync_mu);
+    *out = rv_null();
+    return ST_OK;
+}
+
+/* Thread.waitWithin und Task.waitWithin (R-16.34) */
+static int sync_wait_thread_timed(rv* out, int64_t id, int64_t nanos) {
+    mu_lock(&sync_mu);
+    SyncThread* t = sync_find_thread(id);
+    if (!t || t->joined) {
+        mu_unlock(&sync_mu);
+        return rt_fatal("ThreadError", "The thread has already been joined");
+    }
+    if (id == sync_tid) {
+        mu_unlock(&sync_mu);
+        return rt_fatal("ThreadError", "A thread cannot wait for itself");
+    }
+    int64_t end = sync_deadline(nanos);
+    int expired = 0;
+    while (!sync_done(t) && !expired) {
+        int st = sync_wait_timed(end, &expired);
+        if (st) {
+            mu_unlock(&sync_mu);
+            return st;
+        }
+    }
+    *out = rv_bool(t->done);
+    mu_unlock(&sync_mu);
+    return ST_OK;
+}
+
+/* ThreadPool.waitWithin (R-16.35): bei true wie wait() */
+static int sync_pool_wait_timed(rv* out, int64_t gid, int64_t nanos) {
+    mu_lock(&sync_mu);
+    SyncGroup* g = sync_find_group(gid);
+    if (g && sync_self && sync_self->group == g) {
+        mu_unlock(&sync_mu);
+        return rt_fatal("ThreadError", "A task of a pool cannot wait for its own pool");
+    }
+    int64_t end = sync_deadline(nanos);
+    int expired = 0;
+    while (g && g->unfinished > 0 && !expired) {
+        int st = sync_wait_timed(end, &expired);
+        if (st) {
+            mu_unlock(&sync_mu);
+            return st;
+        }
+        g = sync_find_group(gid);
+    }
+    mu_unlock(&sync_mu);
+    if (expired && g && g->unfinished > 0) {
+        *out = rv_bool(0);
+        return ST_OK;
+    }
+    int st = sync_pool_wait(gid, 0);
+    if (st) return st;
+    *out = rv_bool(1);
+    return ST_OK;
+}
+
+static SyncSel* sync_find_sel(int64_t id) {
+    for (SyncSel* s = sync_sels; s; s = s->next)
+        if (s->id == id) return s;
+    return NULL;
+}
+
+/* bereit: ein Wert liegt an oder der Kanal ist geschlossen; ohne Empfänger nie (R-16.37) */
+static int sync_chan_ready(int64_t cid) {
+    SyncChan* c = sync_find_chan(cid);
+    return c && c->receiver && (c->n > 0 || c->senders == 0);
+}
+
+static int64_t sync_sel_ready(SyncSel* s) {
+    for (int64_t k = 0; k < s->n; k++) {
+        int64_t i = (s->start + k) % s->n;
+        if (sync_chan_ready(s->ch[i])) return i;
+    }
+    return -1;
+}
+
+/* Select.wait (nanos < 0, zählt als Warten) und Select.waitWithin; -1 nach Ablauf */
+static int sync_select_wait(rv* out, int64_t sid, int64_t nanos) {
+    mu_lock(&sync_mu);
+    SyncSel* s = sync_find_sel(sid);
+    if (!s) {
+        mu_unlock(&sync_mu);
+        return rt_internal("Select fehlt");
+    }
+    if (nanos < 0 && s->n == 0) {
+        mu_unlock(&sync_mu);
+        return rt_fatal("ThreadError", "Select.wait() without a registered channel would wait forever");
+    }
+    int64_t end = sync_deadline(nanos);
+    for (;;) {
+        int64_t i = sync_sel_ready(s);
+        if (i >= 0) {
+            s->start = (i + 1) % s->n;
+            mu_unlock(&sync_mu);
+            *out = rv_i64(i);
+            return ST_OK;
+        }
+        int expired = 0;
+        int st = nanos < 0 ? sync_wait_change() : sync_wait_timed(end, &expired);
+        if (st) {
+            mu_unlock(&sync_mu);
+            return st;
+        }
+        if (expired) {
+            mu_unlock(&sync_mu);
+            *out = rv_i64(-1);
+            return ST_OK;
+        }
+    }
+}
+
+static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
+#define SY(x) (!strcmp(name, x))
+    if (SY("Thread.sleepNanos")) return sync_sleep_ns(args[0].v.i);
+    if (SY("Thread.waitNanos") || SY("Task.waitNanos")) return sync_wait_thread_timed(out, id, args[0].v.i);
+    if (SY("ThreadPool.waitNanos")) return sync_pool_wait_timed(out, id, args[0].v.i);
+    if (SY("Receiver.tryReceive")) return sync_receive_timed(out, id, -1);
+    if (SY("Receiver.receiveNanos")) return sync_receive_timed(out, id, args[0].v.i < 0 ? 0 : args[0].v.i);
+    if (SY("Receiver.isClosed")) {
+        mu_lock(&sync_mu);
+        SyncChan* c = sync_find_chan(id);
+        *out = rv_bool(!c || (c->n == 0 && c->senders == 0));
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    if (SY("Select.open")) {
+        SyncSel* s = (SyncSel*)calloc(1, sizeof(SyncSel));
+        if (!s) mem_oom();
+        mu_lock(&sync_mu);
+        s->id = sync_next++;
+        s->next = sync_sels;
+        sync_sels = s;
+        int64_t sid = s->id;
+        mu_unlock(&sync_mu);
+        return sync_object(out, "rpp.sync.Select", sid);
+    }
+    if (SY("Select.add")) {
+        RObj* r = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
+        int64_t cid = (r && r->len > 0) ? r->slots[0].v.i : 0;
+        mu_lock(&sync_mu);
+        SyncSel* s = sync_find_sel(id);
+        if (!s) {
+            mu_unlock(&sync_mu);
+            return rt_internal("Select fehlt");
+        }
+        if (s->n == s->cap) {
+            int64_t cap = s->cap ? s->cap * 2 : 4;
+            int64_t* ch = (int64_t*)realloc(s->ch, sizeof(int64_t) * (size_t)cap);
+            if (!ch) mem_oom();
+            s->ch = ch;
+            s->cap = cap;
+        }
+        s->ch[s->n] = cid;
+        *out = rv_i64(s->n);
+        s->n++;
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    if (SY("Select.waitNanos")) return sync_select_wait(out, id, args[0].v.i);
+    if (SY("Select.release")) {
+        mu_lock(&sync_mu);
+        for (SyncSel** p = &sync_sels; *p; p = &(*p)->next) {
+            if ((*p)->id == id) {
+                SyncSel* s = *p;
+                *p = s->next;
+                free(s->ch);
+                free(s);
+                break;
+            }
+        }
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+#undef SY
     return rt_internal("rpp.sync");
+}
+
+/* ---------------------------------------------------------------- Nebenläufige Prozesse (R-13.62 bis R-13.69)
+ *
+ * Process::start startet einen Prozess mit drei Pipes. Child, ProcessWriter und ProcessReader
+ * tragen in ihrem Feld id die Nummer ihres Eintrags; benutzt wird ein Eintrag nur von dem
+ * Thread, dem sein Objekt gehört, das Register schützt proc_mu. Gestartet wird unter spawn_mu,
+ * damit kein anderer Prozess die vererbbaren Enden der Pipes erbt.
+ */
+
+#ifdef _WIN32
+typedef HANDLE RtFd;
+#define RT_NO_FD INVALID_HANDLE_VALUE
+#else
+typedef int RtFd;
+#define RT_NO_FD (-1)
+#endif
+
+typedef struct RtProc {
+    int64_t id;
+#ifdef _WIN32
+    HANDLE h;
+#else
+    pid_t pid;
+#endif
+    RtFd in, out, err;      /* nicht herausgenommene Enden */
+    int settled;            /* die nicht herausgenommenen Enden sind geschlossen (R-13.64) */
+    int exited;
+    int code;
+    char* program;
+    struct RtProc* next;
+} RtProc;
+
+typedef struct RtPipe {
+    int64_t id;
+    RtFd fd;
+    int eof;
+    unsigned char carry[4]; /* Bytes eines angefangenen UTF-8-Zeichens */
+    int ncarry;
+    char* program;
+    struct RtPipe* next;
+} RtPipe;
+
+static RtMutex proc_mu = RT_MUTEX_INIT;
+static RtProc* rt_procs = NULL;
+static RtPipe* rt_pipes = NULL;
+static int64_t proc_next = 1;
+
+static char* proc_strdup(const char* s) {
+    size_t n = strlen(s);
+    char* d = (char*)xmalloc(n + 1);
+    memcpy(d, s, n + 1);
+    return d;
+}
+
+static void fd_close(RtFd* f) {
+    if (*f == RT_NO_FD) return;
+#ifdef _WIN32
+    CloseHandle(*f);
+#else
+    close(*f);
+#endif
+    *f = RT_NO_FD;
+}
+
+/* liest höchstens n Bytes; 0 am Ende, -1 bei einem Fehler */
+static int64_t fd_read(RtFd f, unsigned char* buf, int64_t n) {
+#ifdef _WIN32
+    DWORD got = 0;
+    if (!ReadFile(f, buf, (DWORD)n, &got, NULL)) {
+        DWORD e = GetLastError();
+        return (e == ERROR_BROKEN_PIPE || e == ERROR_HANDLE_EOF) ? 0 : -1;
+    }
+    return (int64_t)got;
+#else
+    for (;;) {
+        ssize_t got = read(f, buf, (size_t)n);
+        if (got >= 0) return (int64_t)got;
+        if (errno != EINTR) return -1;
+    }
+#endif
+}
+
+/* schreibt alles; 0 bei Erfolg */
+static int fd_write_all(RtFd f, const char* p, int64_t n) {
+    while (n > 0) {
+#ifdef _WIN32
+        DWORD put = 0;
+        DWORD k = (DWORD)(n > (1 << 30) ? (1 << 30) : n);
+        if (!WriteFile(f, p, k, &put, NULL) || put == 0) return -1;
+#else
+        ssize_t put = write(f, p, (size_t)n);
+        if (put < 0 && errno == EINTR) continue;
+        if (put <= 0) return -1;
+#endif
+        p += put;
+        n -= (int64_t)put;
+    }
+    return 0;
+}
+
+/* liest eine Ausgabe bis zum Ende und verwirft sie (R-13.64) */
+#ifdef _WIN32
+static DWORD WINAPI proc_drain(LPVOID p) {
+#else
+static void* proc_drain(void* p) {
+#endif
+    RtFd* f = (RtFd*)p;
+    unsigned char buf[16384];
+    while (fd_read(*f, buf, sizeof buf) > 0) {}
+    fd_close(f);
+    free(f);
+    return 0;
+}
+
+static void proc_drain_start(RtFd* end) {
+    if (*end == RT_NO_FD) return;
+    RtFd* f = (RtFd*)malloc(sizeof(RtFd));
+    if (!f) mem_oom();
+    *f = *end;
+    *end = RT_NO_FD;
+#ifdef _WIN32
+    HANDLE t = CreateThread(NULL, 64 * 1024, proc_drain, f, 0, NULL);
+    if (t) CloseHandle(t);
+    else proc_drain(f);
+#else
+    /* Standardgröße: Die threadlokalen Daten der Laufzeit liegen unter POSIX auf dem Stack. */
+    pthread_t t;
+    if (pthread_create(&t, NULL, proc_drain, f) == 0) pthread_detach(t);
+    else proc_drain(f);
+#endif
+}
+
+/* Prozess mit drei Pipes starten (R-13.63); 0 bei Erfolg, sonst steht der Fehler in err */
+static int proc_spawn(const char* program, const char** argv, int64_t argc, const char* work, RtProc* p, Buf* err) {
+    fflush(stdout);
+    fflush(stderr);
+#ifdef _WIN32
+    Buf cmd = { 0 };
+    win_quote(&cmd, program);
+    for (int64_t i = 0; i < argc; i++) { buf_str(&cmd, " "); win_quote(&cmd, argv[i]); }
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    HANDLE r0 = NULL, w0 = NULL, r1 = NULL, w1 = NULL, r2 = NULL, w2 = NULL;
+    mu_lock(&spawn_mu);
+    if (!CreatePipe(&r0, &w0, &sa, 0) || !CreatePipe(&r1, &w1, &sa, 0) || !CreatePipe(&r2, &w2, &sa, 0)) {
+        DWORD last = GetLastError();
+        mu_unlock(&spawn_mu);
+        HANDLE all[6] = { r0, w0, r1, w1, r2, w2 };
+        for (int i = 0; i < 6; i++)
+            if (all[i]) CloseHandle(all[i]);
+        buf_fmt(err, "%s: no pipe (os error %lu)", program, (unsigned long)last);
+        xfree(cmd.p);
+        return -1;
+    }
+    /* die Enden des Aufrufers erbt niemand */
+    SetHandleInformation(w0, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(r1, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(r2, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = r0;
+    si.hStdOutput = w1;
+    si.hStdError = w2;
+    PROCESS_INFORMATION pi;
+    wchar_t* wcmd = u8w(cmd.p);
+    wchar_t* wwork = work ? u8w(work) : NULL;
+    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, 0, NULL, wwork, &si, &pi);
+    DWORD last = GetLastError();
+    CloseHandle(r0);
+    CloseHandle(w1);
+    CloseHandle(w2);
+    mu_unlock(&spawn_mu);
+    xfree(wcmd);
+    if (wwork) xfree(wwork);
+    xfree(cmd.p);
+    if (!ok) {
+        CloseHandle(w0);
+        CloseHandle(r1);
+        CloseHandle(r2);
+        wchar_t* msg = NULL;
+        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                       NULL, last, 0, (LPWSTR)&msg, 0, NULL);
+        char* u = msg ? w2u8(msg) : NULL;
+        if (msg) LocalFree(msg);
+        if (u) {
+            size_t k = strlen(u);
+            while (k > 0 && (u[k - 1] == '\n' || u[k - 1] == '\r' || u[k - 1] == ' ' || u[k - 1] == '.')) u[--k] = 0;
+        }
+        buf_fmt(err, "%s: %s (os error %lu)", program, u ? u : "cannot start", (unsigned long)last);
+        if (u) xfree(u);
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    p->h = pi.hProcess;
+    p->in = w0;
+    p->out = r1;
+    p->err = r2;
+    return 0;
+#else
+    static int sigpipe_ignored = 0;
+    int in[2] = { -1, -1 }, out[2] = { -1, -1 }, er[2] = { -1, -1 }, report[2] = { -1, -1 };
+    mu_lock(&spawn_mu);
+    if (!sigpipe_ignored) {
+        /* R-13.65: Schreiben in eine geschlossene Pipe liefert false, kein Signal */
+        signal(SIGPIPE, SIG_IGN);
+        sigpipe_ignored = 1;
+    }
+    int ready = pipe(in) == 0 && pipe(out) == 0 && pipe(er) == 0 && pipe(report) == 0;
+    int all[8] = { in[0], in[1], out[0], out[1], er[0], er[1], report[0], report[1] };
+    if (!ready) {
+        mu_unlock(&spawn_mu);
+        buf_fmt(err, "%s: %s", program, sys_err());
+        for (int i = 0; i < 8; i++)
+            if (all[i] >= 0) close(all[i]);
+        return -1;
+    }
+    for (int i = 0; i < 8; i++) fcntl(all[i], F_SETFD, FD_CLOEXEC);
+    char** av = (char**)xmalloc(sizeof(char*) * (size_t)(argc + 2));
+    av[0] = (char*)program;
+    for (int64_t i = 0; i < argc; i++) av[i + 1] = (char*)argv[i];
+    av[argc + 1] = NULL;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int e = 0;
+        signal(SIGPIPE, SIG_DFL);
+        if (work && chdir(work) != 0) e = errno;
+        if (!e && (dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 || dup2(er[1], 2) < 0)) e = errno;
+        if (!e) {
+            execvp(program, av);
+            e = errno;
+        }
+        ssize_t w = write(report[1], &e, sizeof e);
+        (void)w;
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+    close(er[1]);
+    close(report[1]);
+    mu_unlock(&spawn_mu);
+    xfree((void*)av);
+    if (pid < 0) {
+        buf_fmt(err, "%s: %s", program, sys_err());
+        close(in[1]);
+        close(out[0]);
+        close(er[0]);
+        close(report[0]);
+        return -1;
+    }
+    int child_errno = 0;
+    ssize_t got;
+    do {
+        got = read(report[0], &child_errno, sizeof child_errno);
+    } while (got < 0 && errno == EINTR);
+    close(report[0]);
+    if (got == (ssize_t)sizeof child_errno) {
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        errno = child_errno;
+        buf_fmt(err, "%s: %s", program, sys_err());
+        close(in[1]);
+        close(out[0]);
+        close(er[0]);
+        return -1;
+    }
+    p->pid = pid;
+    p->in = in[1];
+    p->out = out[0];
+    p->err = er[0];
+    return 0;
+#endif
+}
+
+static RtProc* proc_find(int64_t id) {
+    mu_lock(&proc_mu);
+    RtProc* p = rt_procs;
+    while (p && p->id != id) p = p->next;
+    mu_unlock(&proc_mu);
+    return p;
+}
+
+static RtPipe* pipe_find(int64_t id) {
+    mu_lock(&proc_mu);
+    RtPipe* p = rt_pipes;
+    while (p && p->id != id) p = p->next;
+    mu_unlock(&proc_mu);
+    return p;
+}
+
+static int64_t proc_new_pipe(RtFd* end, const char* program) {
+    RtPipe* q = (RtPipe*)calloc(1, sizeof(RtPipe));
+    if (!q) mem_oom();
+    q->fd = *end;
+    *end = RT_NO_FD;
+    q->program = proc_strdup(program);
+    mu_lock(&proc_mu);
+    q->id = proc_next++;
+    q->next = rt_pipes;
+    rt_pipes = q;
+    int64_t id = q->id;
+    mu_unlock(&proc_mu);
+    return id;
+}
+
+static void pipe_free(int64_t id) {
+    RtPipe* q = NULL;
+    mu_lock(&proc_mu);
+    for (RtPipe** pp = &rt_pipes; *pp; pp = &(*pp)->next) {
+        if ((*pp)->id == id) {
+            q = *pp;
+            *pp = q->next;
+            break;
+        }
+    }
+    mu_unlock(&proc_mu);
+    if (!q) return;
+    fd_close(&q->fd);
+    xfree(q->program);
+    free(q);
+}
+
+/* Nicht herausgenommene Enden schließen; Ausgaben liest dann ein Thread und verwirft sie (R-13.64). */
+static void proc_settle(RtProc* p) {
+    if (p->settled) return;
+    p->settled = 1;
+    fd_close(&p->in);
+    proc_drain_start(&p->out);
+    proc_drain_start(&p->err);
+}
+
+/* Hat der Prozess geendet? Merkt sich den Exit-Code (R-13.43). */
+static int proc_poll(RtProc* p, int64_t wait_ms) {
+    if (p->exited) return 1;
+#ifdef _WIN32
+    if (WaitForSingleObject(p->h, wait_ms < 0 ? 0 : (DWORD)wait_ms) == WAIT_OBJECT_0) {
+        DWORD ec = 0;
+        GetExitCodeProcess(p->h, &ec);
+        p->code = (int)ec;
+        p->exited = 1;
+    }
+#else
+    int status = 0;
+    pid_t r;
+    do {
+        r = waitpid(p->pid, &status, WNOHANG);
+    } while (r < 0 && errno == EINTR);
+    if (r == p->pid) {
+        p->code = WIFEXITED(status) ? WEXITSTATUS(status) : WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
+        p->exited = 1;
+    } else if (r < 0) {
+        p->code = -1;
+        p->exited = 1;
+    } else if (wait_ms > 0) {
+        struct timespec ts;
+        ts.tv_sec = 0;
+        ts.tv_nsec = (long)wait_ms * 1000000L;
+        nanosleep(&ts, NULL);
+    }
+#endif
+    return p->exited;
+}
+
+static void proc_kill(RtProc* p) {
+    if (proc_poll(p, 0)) return;
+#ifdef _WIN32
+    TerminateProcess(p->h, 137);     /* V-13.58: Exit-Code 137 wie nach SIGKILL */
+#else
+    kill(p->pid, SIGKILL);
+#endif
+}
+
+/* Warten auf das Ende (R-13.67). nanos < 0: ohne Grenze. *timeout nach Ablauf. Mit
+ * cancellable eine Abbruchstelle; sonst (Freigabe) wird der Prozess nach einem Programmfehler
+ * beendet und weiter gewartet (R-13.68). */
+static int proc_wait(RtProc* p, int64_t nanos, int cancellable, int* timeout) {
+    proc_settle(p);
+    int64_t end = nanos < 0 ? INT64_MAX : sync_deadline(nanos);
+    int64_t step = 1;
+    for (;;) {
+        if (proc_poll(p, 0)) return ST_OK;
+        if (cancellable) {
+            if (rt_cancel && !fatal_pending) return rt_cancel_point();
+        } else if (rt_cancel || fatal_pending) {
+            proc_kill(p);
+        }
+        int64_t rest = end - mono_nanos();
+        if (rest <= 0) {
+            *timeout = 1;
+            return ST_OK;
+        }
+        int64_t ms = step;
+        if (end != INT64_MAX && ms > rest / 1000000 + 1) ms = rest / 1000000 + 1;
+        if (proc_poll(p, ms)) return ST_OK;
+        step = step * 2 > 20 ? 20 : step * 2;
+    }
+}
+
+/* nächstes Stück Text oder null am Ende (R-13.66) */
+static int pipe_read_chunk(rv* out, int64_t id) {
+    RtPipe* q = pipe_find(id);
+    if (!q) {
+        *out = rv_null();
+        return ST_OK;
+    }
+    unsigned char* buf = (unsigned char*)xmalloc(65536 + 4);
+    for (;;) {
+        if (q->eof) {
+            if (q->ncarry == 0) {
+                xfree(buf);
+                *out = rv_null();
+                return ST_OK;
+            }
+            Buf b = { 0 };
+            utf8_lossy(&b, q->carry, q->ncarry);
+            q->ncarry = 0;
+            xfree(buf);
+            *out = buf_take(&b);
+            return ST_OK;
+        }
+        memcpy(buf, q->carry, (size_t)q->ncarry);
+        int64_t have = q->ncarry;
+        if (rt_mt) sync_input(1);
+        int64_t got = fd_read(q->fd, buf + have, 65536);
+        if (rt_mt) {
+            sync_input(0);
+            int st = rt_cancel_point();
+            if (st) {
+                xfree(buf);
+                return st;
+            }
+        }
+        if (got < 0) {
+            xfree(buf);
+            Buf e = { 0 };
+            buf_fmt(&e, "%s: %s", q->program, "cannot read the output");
+            int st = io_error(e.p, q->program);
+            xfree(e.p);
+            return st;
+        }
+        if (got == 0) {
+            q->eof = 1;
+            continue;
+        }
+        int64_t n = have + got;
+        /* ein angefangenes Zeichen am Ende bleibt liegen */
+        int64_t tail = 0;
+        for (int64_t back = 1; back <= 3 && back <= n; back++) {
+            unsigned char c = buf[n - back];
+            if ((c & 0xc0) == 0x80) continue;
+            int k = (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 1;
+            if (k > back) tail = back;
+            break;
+        }
+        memcpy(q->carry, buf + n - tail, (size_t)tail);
+        q->ncarry = (int)tail;
+        if (n - tail > 0) {
+            Buf b = { 0 };
+            utf8_lossy(&b, buf, n - tail);
+            xfree(buf);
+            *out = buf_take(&b);
+            return ST_OK;
+        }
+    }
+}
+
+static int native_child(rv* out, const char* name, RObj* o, rv* args) {
+    int64_t id = (o && o->len > 0) ? o->slots[0].v.i : 0;
+#define PR(x) (!strcmp(name, x))
+    if (PR("Process.start")) {
+        RStr* prog = rt_s(args[0]);
+        RObj* list = args[1].tag == RT_OBJ ? (RObj*)args[1].v.p : NULL;
+        int64_t argc = list ? list->len : 0;
+        const char** argv = (const char**)xmalloc(sizeof(char*) * (size_t)(argc + 1));
+        for (int64_t i = 0; i < argc; i++) argv[i] = rt_s(list->slots[i])->data;
+        const char* work = args[2].tag == RT_NULL ? NULL : rt_s(args[2])->data;
+        /* ein Programmpfad mit Trenner gilt relativ zum Arbeitsverzeichnis des Aufrufers */
+        Buf exe = { 0 };
+        if (strchr(prog->data, '/') || strchr(prog->data, '\\')) normalize_path(prog->data, &exe);
+        else buf_str(&exe, prog->data);
+        Buf err = { 0 };
+        RtProc* p = (RtProc*)calloc(1, sizeof(RtProc));
+        if (!p) mem_oom();
+        int r;
+        if (work && !is_dir(work)) {
+            buf_fmt(&err, "%s: working directory %s does not exist", prog->data, work);
+            r = -1;
+        } else {
+            r = proc_spawn(exe.p, argv, argc, work, p, &err);
+        }
+        xfree((void*)argv);
+        xfree(exe.p);
+        if (r != 0) {
+            free(p);
+            int st = io_error(err.p, prog->data);
+            xfree(err.p);
+            return st;
+        }
+        xfree(err.p);
+        p->program = proc_strdup(prog->data);
+        mu_lock(&proc_mu);
+        p->id = proc_next++;
+        p->next = rt_procs;
+        rt_procs = p;
+        int64_t pid = p->id;
+        mu_unlock(&proc_mu);
+        return sync_object(out, "rpp.process.Child", pid);
+    }
+    if (PR("Child.takeInput") || PR("Child.takeOutput") || PR("Child.takeErrorOutput")) {
+        RtProc* p = proc_find(id);
+        RtFd* end = !p ? NULL : name[10] == 'I' ? &p->in : name[10] == 'O' ? &p->out : &p->err;
+        if (!end || *end == RT_NO_FD) {
+            *out = rv_null();
+            return ST_OK;
+        }
+        int64_t qid = proc_new_pipe(end, p->program);
+        return sync_object(out, name[10] == 'I' ? "rpp.process.ProcessWriter" : "rpp.process.ProcessReader", qid);
+    }
+    if (PR("Child.wait") || PR("Child.waitNanos")) {
+        RtProc* p = proc_find(id);
+        if (!p) return rt_internal("Child fehlt");
+        int timeout = 0;
+        int st = proc_wait(p, PR("Child.wait") ? -1 : (args[0].v.i < 0 ? 0 : args[0].v.i), 1, &timeout);
+        if (st) return st;
+        if (PR("Child.wait")) *out = rv_i32(p->code);
+        else *out = rv_i64(timeout ? ((int64_t)1 << 32) : (int64_t)p->code);
+        return ST_OK;
+    }
+    if (PR("Child.kill")) {
+        RtProc* p = proc_find(id);
+        if (p) proc_kill(p);
+        return ST_OK;
+    }
+    if (PR("Child.release")) {
+        RtProc* p = NULL;
+        mu_lock(&proc_mu);
+        for (RtProc** pp = &rt_procs; *pp; pp = &(*pp)->next) {
+            if ((*pp)->id == id) {
+                p = *pp;
+                *pp = p->next;
+                break;
+            }
+        }
+        mu_unlock(&proc_mu);
+        if (!p) return ST_OK;
+        if (fatal_pending) proc_kill(p);
+        int timeout = 0;
+        proc_wait(p, -1, 0, &timeout);
+#ifdef _WIN32
+        CloseHandle(p->h);
+#endif
+        fd_close(&p->in);
+        fd_close(&p->out);
+        fd_close(&p->err);
+        xfree(p->program);
+        free(p);
+        return ST_OK;
+    }
+    if (PR("ProcessWriter.write")) {
+        RtPipe* q = pipe_find(id);
+        RStr* s = rt_s(args[0]);
+        if (!q || q->fd == RT_NO_FD) {
+            *out = rv_bool(0);
+            return ST_OK;
+        }
+        if (rt_mt) sync_input(1);
+        int ok = fd_write_all(q->fd, s->data, s->len) == 0;
+        if (rt_mt) {
+            sync_input(0);
+            int st = rt_cancel_point();
+            if (st) return st;
+        }
+        if (!ok) fd_close(&q->fd);
+        *out = rv_bool(ok);
+        return ST_OK;
+    }
+    if (PR("ProcessReader.readChunk")) return pipe_read_chunk(out, id);
+    if (PR("ProcessWriter.close") || PR("ProcessReader.close")) {
+        pipe_free(id);
+        return ST_OK;
+    }
+#undef PR
+    return rt_internal("rpp.process");
 }
 
 /* Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben. Nach

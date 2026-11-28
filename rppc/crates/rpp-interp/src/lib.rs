@@ -14,6 +14,7 @@
 //! - Programmende nach R-12.9: Rückgabewert von `main`, 1 bei einer Exception, 2 bei
 //!   einem Programmfehler.
 
+mod child;
 mod console;
 pub mod ffi;
 mod literals;

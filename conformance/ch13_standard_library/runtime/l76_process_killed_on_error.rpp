@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68, R-16.6, R-9.2
+// Erwartet: Ausgabe "started"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+using rpp.process.Process;
+using rpp.process.Child;
+using rpp.env.Env;
+using rpp.env.Os;
+
+i32 main(string[] args) {
+    // ein Prozess, der eine Minute liefe; nach dem Programmfehler beendet ihn die Freigabe
+    Child c = Env::os() == Os::Windows
+        ? Process::start("ping", ["-n", "60", "127.0.0.1"], null)
+        : Process::start("sleep", ["60"], null);
+    print("started");
+    i64[] none = [];
+    print(none[3].toString());
+    return 0;
+}

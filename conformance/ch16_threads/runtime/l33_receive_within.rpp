@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.31, R-16.32, R-16.33, R-16.18
+// Erwartet: Ausgabe "true false\nwaited\nnull\n3\n5\ntrue true"; Exit-Code 0
+using rpp.sync.Thread;
+using rpp.sync.Channel;
+using rpp.sync.Sender;
+using rpp.sync.Receiver;
+using rpp.time.Duration;
+using rpp.time.Instant;
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(4);
+    // leerer, offener Kanal: null nach Ablauf, frühestens nach der Zeitgrenze
+    Instant start = Instant::now();
+    i64? none = rx.receiveWithin(Duration::ofMillis(30));
+    print((none == null).toString() + " " + rx.isClosed().toString());
+    if (start.elapsed().millis() >= 30) {
+        print("waited");
+    }
+    // null oder negativ prüft nur
+    print(rx.receiveWithin(Duration::ofMillis(-5)) == null ? "null" : "value");
+    discard tx.send(3);
+    print((rx.receiveWithin(Duration::ofNanos(0)) ?? -1).toString());
+    // ein anderer Thread sendet nach einer Weile
+    Thread t = Thread::spawnWith(tx, own (own Sender<i64> s) => {
+        Thread::sleep(Duration::ofMillis(20));
+        discard s.send(5);
+    });
+    print((rx.receiveWithin(Duration::ofSeconds(30)) ?? -1).toString());
+    t.join();
+    // alle Sender sind freigegeben
+    i64? closed = rx.receiveWithin(Duration::ofSeconds(30));
+    print((closed == null).toString() + " " + rx.isClosed().toString());
+    return 0;
+}

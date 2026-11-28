@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Child entsteht nur mit Process::start).
+package conformance.ch13;
+
+using rpp.process.Child;
+
+class Use {
+public:
+    static void make() {
+        Child c = new Child(); // FEHLER
+    }
+}
