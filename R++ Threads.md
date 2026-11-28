@@ -2,7 +2,7 @@
 
 [Deutsch](R%2B%2B%20Threads.de.md)
 
-Status: 28.11.2026, draft 0.3. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
+Status: 28.11.2026, draft 0.4. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
 
 The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones M11, M12 and M14 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
 
@@ -139,7 +139,7 @@ Strings are shared internally; implementations count their references atomically
 
 Effects that are not ordered by these rules may happen in any order (V-16.8). A single call that writes to standard output or standard error, or reads from standard input, is not interleaved with another such call.
 
-**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` or in `Select.wait()`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep`, reading input, methods with a timeout (R-16.31) as well as waiting for a process and reading and writing its ends (R-13.69) do not count as waiting (V-16.10, V-16.19). `Select.wait()` can continue as soon as one of its channels can become ready (R-16.37).
+**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` or in `Select.wait()`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep`, reading input, methods with a timeout (R-16.31) as well as waiting for a process and reading and writing its ends (R-13.69) and waiting on the network (R-13.79) do not count as waiting (V-16.10, V-16.19). `Select.wait()` can continue as soon as one of its channels can become ready (R-16.37).
 
 **R-16.20 (End of the program).** R-12.9 applies unchanged. Because every thread belongs to a handle, a scope or a pool, and releasing the handles and pools of `main` waits for their threads (R-16.4, R-16.27), the program ends only after all threads have ended, except after a program error (R-16.6).
 

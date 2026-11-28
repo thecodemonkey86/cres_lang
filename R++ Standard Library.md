@@ -2,7 +2,7 @@
 
 [Deutsch](R%2B%2B%20Standard%20Library.de.md)
 
-As of 28.11.2026, Draft 0.12. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13).
+As of 28.11.2026, Draft 0.13. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `rpp.net` (adopted on 28.11.2026, implemented in M15).
 
 Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `rpp` remain on version 0.x until completion of the self-translation and may change.
 
@@ -333,7 +333,7 @@ The first cut remains unchanged until the compiler translates itself, and the li
 | B | `rpp.hash` | SHA-256 for the checksums in `rpp.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
 | A | `rpp.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `rppcc build` and `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |
-| C | `rpp.process` (upgrading), `rpp.net` | concurrent subprocesses with streams (section 24, **specified**, M14); HTTP client (for the central directory) | Go `os/exec`, Rust `reqwest` |
+| C | `rpp.process` (upgrading), `rpp.net` | concurrent subprocesses with streams (section 24, **specified**, M14); TCP, UDP and name resolution (section 25, **specified**, M15); open: HTTP client (for the central directory), TLS | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
 
 Consciously not ported `Optional`/`Result` types, reflection, expression trees and `exit` (V-13.3). Transcendent functions in `rpp.math` are not bit-like across platforms; the determinism promise (V-13.2) applies to them only within one platform.
 
@@ -1037,3 +1037,108 @@ public:
 **R-13.68 (Release).** Releasing a `Child` closes the ends not taken (R-13.64) and waits like `wait()` until the process has ended, like releasing a thread handle (R-16.4); there is no process that outlives its `Child`. Whoever does not want to wait calls `kill()` first. During the unwinding after a program error (R-16.6), the release itself calls `kill()` before it waits (V-13.58).
 
 **R-13.69 (Processes and threads).** Waiting in `wait()` and `waitWithin` as well as reading and writing at the ends do not count as waiting for R-16.19 (V-16.19). `wait()` and `waitWithin` are cancellation points (R-16.6); a thread that reads or writes at an end is cancelled like when reading input, as soon as the call returns. What a process outputs is ordered with the program only through its streams and `wait`; programs whose output depends on the interleaving have several permitted behaviors (V-16.8).
+
+## 25. rpp.net: TCP, UDP and name resolution (extension)
+
+This section specifies networking over IPv4 and IPv6 (milestone M15). Sockets block; concurrent connections run in threads of their own (chapter 16), there is no selection over sockets and no new syntax. Built in (`fail("eingebaut")`) are only sockets, name resolution and reading and writing bytes with a deadline; addresses, lines, UTF-8 and the classes on top are R++ source (V-13.10). `Duration` is `rpp.time.Duration` (R-13.47); `IOException` and `ArgumentException` are those of `rpp.core`.
+
+**R-13.70 (Interface).** `rpp.net` contains:
+
+```
+export class NetException : IOException { constructor(string message, string path); }
+
+export class IpAddress {                     // Equatable<IpAddress>, Hashable
+public:
+    static own IpAddress? parse(string text);
+    bool isV4();
+    bool isLoopback();
+    string toString();
+}
+
+export class SocketAddress {                 // Equatable<SocketAddress>
+public:
+    static own SocketAddress of(own IpAddress address, i32 port);
+    static own SocketAddress? parse(string text);
+    ref IpAddress address();
+    i32 port();
+    string toString();
+}
+
+export class Dns {
+public:
+    static IpAddress[] resolve(string host);
+}
+
+export class TcpStream {
+public:
+    static own TcpStream connect(string host, i32 port);
+    static own TcpStream? connectWithin(string host, i32 port, Duration timeout);
+    own TcpReader? takeReader() mut;
+    own TcpWriter? takeWriter() mut;
+    own SocketAddress localAddress();
+    own SocketAddress peerAddress();
+    // the members of TcpReader and TcpWriter, and:
+    void shutdownWrite() mut;
+}
+
+export class TcpReader {
+public:
+    byte[] read(i64 max);
+    byte[]? readWithin(i64 max, Duration timeout);
+    string? readLine();
+    string? readLineWithin(Duration timeout);
+    string readAll();
+    bool atEnd();
+}
+
+export class TcpWriter {
+public:
+    bool write(Slice<byte> data);
+    bool writeText(string text);
+    bool writeLine(string line);
+}
+
+export class TcpListener {
+public:
+    static own TcpListener bind(string host, i32 port);
+    own SocketAddress localAddress();
+    own TcpStream accept();
+    own TcpStream? acceptWithin(Duration timeout);
+}
+
+export class UdpSocket {
+public:
+    static const i64 MAX_DATAGRAM = 65507;
+    static own UdpSocket bind(string host, i32 port);
+    own SocketAddress localAddress();
+    void sendTo(SocketAddress target, Slice<byte> data);
+    own Datagram receive();
+    own Datagram? receiveWithin(Duration timeout);
+}
+
+export class Datagram {
+public:
+    byte[] data;
+    SocketAddress sender;
+}
+```
+
+`TcpStream`, `TcpReader`, `TcpWriter`, `TcpListener` and `UdpSocket` cannot be created with `new` or derived from, `copy` is an error, and they exist only as `own` values. They are transferable (R-16.7) and synchronized internally like the ends of a `Child` (R-13.62). Releasing a `TcpListener` or `UdpSocket` closes its socket.
+
+**R-13.71 (Addresses).** `IpAddress::parse` accepts IPv4 in dotted decimal notation (four numbers from 0 to 255 without leading zeros) and IPv6 in the notation of RFC 4291 (eight groups of one to four hex digits, at most one `::`, optionally an IPv4 address in the last two groups); anything else, including a zone index, returns `null`. `toString()` gives the canonical form: IPv4 as read, IPv6 according to RFC 5952 (lowercase, no leading zeros, the longest run of at least two zero groups as `::`, the first one on a tie, no embedded IPv4) (V-13.59). `isLoopback()` is true for `127.0.0.0/8` and `::1`. Two addresses are equal when they have the same family and the same bytes. `SocketAddress::of` combines an address with a port from 0 to 65535; a port outside this range throws an `ArgumentException` here and in every function of this section that takes a port. `SocketAddress::parse` reads `1.2.3.4:80` and `[::1]:80`, `toString()` writes this form. `Dns::resolve(host)` returns the addresses of `host` in the order of the system without duplicates; an address literal returns itself. A name without an address is a `NetException` with `host` as the path.
+
+**R-13.72 (Connecting).** `TcpStream::connect(host, port)` resolves `host` like `Dns::resolve` and tries its addresses in this order until a connection is established; if none succeeds, it throws a `NetException` (R-13.78). `connectWithin` does the same but waits at most `timeout` in total and returns `null` when the time has run out while waiting for an address. `localAddress()` and `peerAddress()` return the addresses of both sides of the connection.
+
+**R-13.73 (Listening).** `TcpListener::bind(host, port)` binds to the first address of `host` that can be bound and listens for connections; port 0 chooses a free port, which `localAddress()` reports. Connections wait in a queue of the system until `accept()` takes the next one; `accept()` waits until one arrives, `acceptWithin(timeout)` returns `null` on expiry. A port that is already in use is a `NetException`.
+
+**R-13.74 (Ends).** `takeReader` and `takeWriter` return the reading and writing end of a connection as a separate `own` value on the first call, `null` afterwards, so that one thread can read while another writes (V-13.60). As long as it keeps an end, a `TcpStream` reads or writes itself with the same members; after `takeReader` its reading members, after `takeWriter` its writing members and `shutdownWrite` are a program error. A taken end stays valid when its `TcpStream` has been released. Releasing a `TcpWriter`, or a `TcpStream` that still has its writing end, ends the writing direction like `shutdownWrite`; when both ends are released, the connection is closed.
+
+**R-13.75 (Writing).** `write(data)` sends the bytes of `data`, `writeText(text)` the UTF-8 encoding of `text`, `writeLine(line)` `line` and an LF. All three wait until everything has been handed to the system, do not buffer and return `true`. If the writing direction has been ended or the connection has been closed or reset by the other side, they return `false` instead of throwing an exception; the program receives no signal (V-13.61). `shutdownWrite()` tells the other side that nothing more follows; the other side then reads to the end. Further writing returns `false`.
+
+**R-13.76 (Reading).** `read(max)` waits until at least one byte is available and returns at most `max` bytes; at the end of the connection it returns an empty vector. `max` below 1 throws an `ArgumentException`. `readLine()` reads the next line like `TextReader.readLine()` (R-13.31) and returns `null` at the end; `readAll()` reads everything up to the end. Lines and `readAll` are decoded as UTF-8, invalid bytes are replaced by U+FFFD as with processes (R-13.66). `readWithin` and `readLineWithin` wait at most `timeout` and return `null` on expiry; a line that has not been completed by then stays in the reader. `atEnd()` does not wait: it is `true` when a read has already seen the end of the connection and nothing unread is left (V-13.62). A connection reset by the other side counts as its end. Bytes and text may be read alternately; both take from the same buffer.
+
+**R-13.77 (UDP).** `UdpSocket::bind(host, port)` binds to the first address of `host` that can be bound; port 0 chooses a free port. `sendTo(target, data)` sends `data` as one datagram; more than `MAX_DATAGRAM` bytes throw an `ArgumentException`, an empty datagram is allowed. `receive()` waits for the next datagram and returns it with its sender, `receiveWithin(timeout)` returns `null` on expiry. A datagram arrives whole or not at all; datagrams can be lost, duplicated or arrive in a different order, and programs whose output depends on it have several permitted behaviors (V-16.8, V-13.63).
+
+**R-13.78 (Errors).** A failure to resolve, connect or bind and an unexpected error of the system throw a `NetException`. Its `path` is the target: `host:port` for connecting and binding (`[host]:port` when `host` contains `:`), `host` for resolving, the peer address for an accepted connection. The wording of `message` is not specified (V-13.12). Writing to a closed connection and reading a reset connection are not errors (R-13.75, R-13.76).
+
+**R-13.79 (Network and threads).** Waiting in `connect`, `accept`, when reading, when writing and in `receive` does not count as waiting for R-16.19, like reading input (V-16.19). Every wait is a cancellation point (R-16.6): a thread that waits on the network is cancelled within a short time once another thread has failed. A timeout is measured on the monotonic clock as for channels (R-16.32): zero or negative only checks what is available now. What another program sends is ordered with this program only through the connection; programs whose output depends on timing have several permitted behaviors (V-16.8).
