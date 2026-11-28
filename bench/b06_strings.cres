@@ -1,0 +1,42 @@
+// Benchmark M17: StringBuilder, Verkettung, Suchen und Zeichen.
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder sb = new StringBuilder();
+    for (i64 i = 0; i < 1000000; i++) {
+        sb.append(i.toString());
+        sb.append(",");
+    }
+    string text = sb.toString();
+    print("length " + text.length.toString());
+
+    i64 commas = 0;
+    i64 sevens = 0;
+    for (char c : text) {
+        if (c == ',') {
+            commas++;
+        } else if (c == '7') {
+            sevens++;
+        }
+    }
+    print("commas " + commas.toString());
+    print("sevens " + sevens.toString());
+
+    string[] parts = text.split(",");
+    i64 found = 0;
+    for (string p : parts) {
+        if (p.contains("99")) {
+            found++;
+        }
+    }
+    print("parts " + parts.length.toString());
+    print("found " + found.toString());
+
+    i64 total = 0;
+    for (i64 i = 0; i < 300000; i++) {
+        string s = "k" + i.toString() + "-" + (i * 3).toString();
+        total = total + s.length;
+    }
+    print("total " + total.toString());
+    return 0;
+}

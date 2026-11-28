@@ -99,34 +99,57 @@ public:
         return true;
     }
 
-    // Umkehren an Ort und Stelle. Tausch über remove/insert wie bei shuffle:
-    // Aus Elementen wird nicht herausbewegt (V-3), swap auf Indizes überlappt.
+    // Umkehren an Ort und Stelle. Aus Elementen wird nicht herausbewegt (V-3), swap auf
+    // Indizes überlappt; deshalb über pop und push in linearer Zeit (M17): zweimal umgelegt
+    // ergibt die alte Reihenfolge, das dritte Umlegen die umgekehrte.
     static void reverse<T>(mut T[] v) {
-        i64 n = v.length;
-        for (i64 i = 0; i < n / 2; i++) {
-            i64 j = n - 1 - i;
-            own T a = v.remove(i);
-            own T b = v.remove(j - 1);
-            v.insert(i, b);
-            v.insert(j, a);
-        }
+        T[] a = [];
+        while (v.length > 0) { a.push(v.pop()); }
+        T[] b = [];
+        while (a.length > 0) { b.push(a.pop()); }
+        while (b.length > 0) { v.push(b.pop()); }
     }
 
     // Behält nur die Elemente, für die keep wahr ist; die anderen werden
-    // freigegeben. Die Reihenfolge der behaltenen bleibt erhalten.
+    // freigegeben. Die Reihenfolge der behaltenen bleibt erhalten. Linear (M17): Die
+    // Elemente liegen umgekehrt in rest und kommen der Reihe nach zurück; keep sieht sie
+    // in derselben Folge, ein verworfenes wird sofort freigegeben. Wirft keep, steht v
+    // wieder vollständig da, wie bei einem Entfernen an Ort und Stelle.
     static void retain<T>(mut T[] v, Func<T, bool> keep) {
-        i64 i = 0;
-        while (i < v.length) {
-            if (keep(v[i])) { i++; } else { discard v.remove(i); }
+        T[] rest = [];
+        while (v.length > 0) { rest.push(v.pop()); }
+        while (rest.length > 0) {
+            own T x = rest.pop();
+            bool k = false;
+            try {
+                k = keep(x);
+            } catch (Exception e) {
+                v.push(x);
+                while (rest.length > 0) { v.push(rest.pop()); }
+                throw e;
+            }
+            if (k) { v.push(x); }
         }
     }
 
     // Entfernt aufeinanderfolgende Duplikate (Equatable); nicht aufeinander-
-    // folgende gleiche Elemente bleiben erhalten.
+    // folgende gleiche Elemente bleiben erhalten. Linear wie retain (M17): verglichen
+    // wird das nächste Element mit dem zuletzt behaltenen.
     static void dedup<T : Equatable<T>>(mut T[] v) {
-        i64 i = 1;
-        while (i < v.length) {
-            if (v[i] == v[i - 1]) { discard v.remove(i); } else { i++; }
+        if (v.length < 2) { return; }
+        T[] rest = [];
+        while (v.length > 1) { rest.push(v.pop()); }
+        while (rest.length > 0) {
+            own T x = rest.pop();
+            bool same = false;
+            try {
+                same = x == v[v.length - 1];
+            } catch (Exception e) {
+                v.push(x);
+                while (rest.length > 0) { v.push(rest.pop()); }
+                throw e;
+            }
+            if (!same) { v.push(x); }
         }
     }
 }

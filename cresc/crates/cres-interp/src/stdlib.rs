@@ -244,8 +244,17 @@ impl Interp {
         Ok(Value::Obj(self.raw_object(d, fields), Form::Own))
     }
 
+    /// Text eines `StringBuilder`: die angehängten Stücke stehen der Reihe nach in den Fächern
+    /// (M17, damit `append` nicht jedes Mal den ganzen Text kopiert).
     fn sb_text(o: &ORef) -> String {
-        o.slots.borrow().first().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+        let slots = o.slots.borrow();
+        let mut s = String::with_capacity(slots.iter().map(|v| v.as_str().map_or(0, str::len)).sum());
+        for v in slots.iter() {
+            if let Some(x) = v.as_str() {
+                s.push_str(x);
+            }
+        }
+        s
     }
 
     /// Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst `hash()` (R-13.8).
@@ -703,23 +712,36 @@ impl Interp {
             }
             // ---------------------------------------------------------------- cres.text
             "cres.text.StringBuilder.length" => Ok(Value::I64(o.as_ref().map(|o| Self::sb_text(o).chars().count()).unwrap_or(0) as i64)),
-            "cres.text.StringBuilder.toString" => Ok(str_value(o.as_ref().map(Self::sb_text).unwrap_or_default())),
+            "cres.text.StringBuilder.toString" => {
+                let Some(o) = o else { return Ok(str_value("")) };
+                // die Stücke zu einem zusammenfassen, damit wiederholtes toString linear bleibt
+                let v = str_value(Self::sb_text(&o));
+                let old = std::mem::replace(&mut *o.slots.borrow_mut(), vec![v.clone()]);
+                for x in old {
+                    self.drop_value(x)?;
+                }
+                Ok(v)
+            }
             "cres.text.StringBuilder.append" | "cres.text.StringBuilder.appendChar" | "cres.text.StringBuilder.appendLine" | "cres.text.StringBuilder.clear" => {
                 let Some(o) = o else { return Err(self.internal("StringBuilder ohne Objekt")) };
-                let mut s = Self::sb_text(&o);
+                let mut piece = String::new();
                 match name.rsplit('.').next().unwrap_or("") {
-                    "clear" => s.clear(),
-                    "appendLine" => {
-                        s.push_str(&text(args, 0));
-                        s.push('\n');
+                    "clear" => {
+                        let old = std::mem::take(&mut *o.slots.borrow_mut());
+                        for x in old {
+                            self.drop_value(x)?;
+                        }
+                        return Ok(Value::Void);
                     }
-                    _ => s.push_str(&text(args, 0)),
+                    "appendLine" => {
+                        piece.push_str(&text(args, 0));
+                        piece.push('\n');
+                    }
+                    _ => piece.push_str(&text(args, 0)),
                 }
-                let mut slots = o.slots.borrow_mut();
-                if slots.is_empty() {
-                    slots.push(str_value(s));
-                } else {
-                    slots[0] = str_value(s);
+                // Stück anhängen statt den ganzen Text neu zu bauen (M17)
+                if !piece.is_empty() {
+                    o.slots.borrow_mut().push(str_value(piece));
                 }
                 Ok(Value::Void)
             }

@@ -72,6 +72,11 @@ public:
     // je Name: Laufzeitart einer nativen C-Variablen (int64_t x…), "" für einen rv-Ort (M7)
     string[] ntags = [];
     i64 xvars = 0;
+    // je C-Variable x…: Laufzeitart (RT_F64: double, sonst int64_t; M17)
+    string[] xtags = [];
+    // native Zwischenwerte mit Gleitkomma (double dn0, dn1, …; M17)
+    i64 dnats = 0;
+    i64 maxDnats = 0;
     // Grundwert-Variablen dürfen C-Variablen werden; noNat: Namen, die einen rv-Ort brauchen
     bool natVars = false;
     string[] noNat = [];
@@ -124,6 +129,9 @@ private:
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
     i64[] ovKeys = [];
     bool[] ovVals = [];
+    // Ergebnisse von fastSig (Schlüssel owner * 1000000 + member; M17)
+    i64[] fastKeys = [];
+    string[] fastVals = [];
     // C-Anbindung (Kapitel 15): schon deklarierte C-Symbole (Releasemodus), Funktion zum
     // Laden der Bibliotheken (Debugmodus)
     string[] cSymbols = [];
@@ -719,7 +727,7 @@ private:
     void tempEmit(string v) mut {
         string l = f.lastLine;
         string h = v + " = ";
-        if (l.endsWith(");") && !l.contains("; ") && (l.startsWith(h + "rv_view(") || l.startsWith(h + "rt_lit(") || l.startsWith(h + "rv_enum(") || l.startsWith(h + "rv_null(") || l.startsWith(h + "rn_box("))) {
+        if (l.endsWith(");") && !l.contains("; ") && (l.startsWith(h + "rv_view(") || l.startsWith(h + "rt_lit(") || l.startsWith(h + "rv_enum(") || l.startsWith(h + "rv_null(") || l.startsWith(h + "rn_box(") || l.startsWith(h + "rv_f64("))) {
             return;
         }
         emit(v + " = rt_temp(" + v + ");");
@@ -748,6 +756,19 @@ private:
         f.nats++;
         if (f.nats > f.maxNats) {
             f.maxNats = f.nats;
+        }
+        return t;
+    }
+
+    // nativer Zwischenwert für einen Ausdruck der Art nk ("f": double, sonst int64_t; M17)
+    string natTmpOf(string nk) mut {
+        if (nk != "f") {
+            return natTmp();
+        }
+        string t = "dn" + f.dnats.toString();
+        f.dnats++;
+        if (f.dnats > f.maxDnats) {
+            f.maxDnats = f.dnats;
         }
         return t;
     }
@@ -836,6 +857,7 @@ private:
             f.xvars++;
             f.cvars.push(x);
             f.ntags.push(ctag(t.prim));
+            f.xtags.push(ctag(t.prim));
             return x;
         }
         i64 k = f.vars;
@@ -935,23 +957,39 @@ private:
     // rv-Wert v (Grundwert der Art tag) an einen C-Ort zuweisen
     string assignRv(string cv, string v, string tag) {
         if (cv.startsWith("x")) {
-            return cv + " = RN(" + v + ", " + tag + ");";
+            return cv + " = " + rnRead(v, tag) + ";";
         }
         return cv + " = " + v + ";";
     }
 
-    // nativen Wert x (int64_t) an einen Ort zuweisen: C-Variable oder rv-Ort
+    // nativen Wert x an einen Ort zuweisen: C-Variable oder rv-Ort
     static string natSet(string place, string x, string tag) {
         if (place.startsWith("x")) {
             return place + " = " + x + ";";
         }
-        return place + " = rn_box(" + x + ", " + tag + ");";
+        return place + " = " + rnBox(x, tag) + ";";
     }
 
     // nativer Wert eines Orts: C-Variable oder rv-Ort
     static string natGet(string place, string tag) {
         if (place.startsWith("x")) {
             return place;
+        }
+        return rnRead(place, tag);
+    }
+
+    // nativen Wert (int64_t bzw. double bei RT_F64) als rv (M17)
+    static string rnBox(string x, string tag) {
+        if (tag == "RT_F64") {
+            return "rv_f64(" + x + ")";
+        }
+        return "rn_box(" + x + ", " + tag + ")";
+    }
+
+    // Grundwert eines rv-Orts als nativer Wert (M17)
+    static string rnRead(string place, string tag) {
+        if (tag == "RT_F64") {
+            return "RNF(" + place + ")";
         }
         return "RN(" + place + ", " + tag + ")";
     }
@@ -999,17 +1037,32 @@ private:
         b.append("    int B[" + max1(f.maxInts).toString() + "];\n");
         b.append("    rv* P[" + max1(f.maxPtrs).toString() + "];\n");
         b.append("    RObj* K[" + max1(f.lockCount).toString() + "];\n");
-        if (f.xvars > 0) {
-            b.append("    int64_t x0 = 0");
-            for (i64 i = 1; i < f.xvars; i++) {
-                b.append(", x" + i.toString() + " = 0");
+        string[] ix = [];
+        string[] dx = [];
+        for (i64 i = 0; i < f.xvars; i++) {
+            if (f.xtags[i] == "RT_F64") {
+                dx.push("x" + i.toString() + " = 0");
+            } else {
+                ix.push("x" + i.toString() + " = 0");
             }
-            b.append(";\n");
+        }
+        if (ix.length > 0) {
+            b.append("    int64_t " + string::join(", ", ix) + ";\n");
+        }
+        if (dx.length > 0) {
+            b.append("    double " + string::join(", ", dx) + ";\n");
         }
         if (f.maxNats > 0) {
             b.append("    int64_t n0");
             for (i64 i = 1; i < f.maxNats; i++) {
                 b.append(", n" + i.toString());
+            }
+            b.append(";\n");
+        }
+        if (f.maxDnats > 0) {
+            b.append("    double dn0");
+            for (i64 i = 1; i < f.maxDnats; i++) {
+                b.append(", dn" + i.toString());
             }
             b.append(";\n");
         }
@@ -1137,6 +1190,11 @@ private:
         if (m.isStatic) {
             thisExpr = "";
         }
+        string sig = fastSig(d, m.member);
+        if (sig != "") {
+            genFastMethod(d, m, body, sig, header, label, thisExpr);
+            return;
+        }
         beginFn(d, thisExpr);
         if (m.tparams.length > 0) {
             emit("const RTy** MT = rt_take_mtargs(); (void)MT;");
@@ -1166,6 +1224,80 @@ private:
         }
         emit("XR: return st;");
         endFn(header);
+    }
+
+    // Methode mit nativen Parametern und Ergebnis (M17): N_… enthält den Rumpf und nimmt und
+    // liefert C-Werte; M_… bleibt als Hülle für Verteiler, Funktionswerte und Threads.
+    void genFastMethod(i64 d, MethodInfo m, Node body, string sig, string header, string label, string thisExpr) mut {
+        string suffix = d.toString() + "_" + m.member.toString();
+        string rk = sig.substring(sig.length - 1, sig.length);
+        string retTag = "";
+        if (rk != "v") {
+            retTag = ctag(primOf(m.ret.ty));
+        }
+        string[] ps = [];
+        if (rk != "v") {
+            ps.push(natCType(rk) + "* nret");
+        }
+        ps.push("rv self");
+        for (i64 i = 0; i < m.params.length; i++) {
+            ps.push(natCType(sig.substring(i, i + 1)) + " a" + i.toString());
+        }
+        string nheader = "static int N_" + suffix + "(" + string::join(", ", ps) + ")";
+        beginFn(d, thisExpr);
+        emit("rv RV = rv_void(); rv* ret = &RV;");
+        emit("if ((st = rt_enter(" + cstr(label) + ")) != 0) return st;");
+        pushScope();
+        enableNat(body);
+        for (i64 i = 0; i < m.params.length; i++) {
+            string tag = ctag(primOf(m.params[i].ty));
+            string v = declareTyped(m.params[i].name, m.params[i].ty);
+            if (v.startsWith("x")) {
+                emit(v + " = a" + i.toString() + ";");
+            } else {
+                emit(v + " = " + rnBox("a" + i.toString(), tag) + ";");
+            }
+        }
+        block(body);
+        popScope();
+        emit("XF: rt_leave();");
+        emit("if (st == ST_RET) st = ST_OK;");
+        if (rk != "v") {
+            f.targets.push("XR");
+            emit("if (st == ST_OK) {");
+            convert("(*ret)", m.ret.ty);
+            emit("*nret = " + rnRead("(*ret)", retTag) + ";");
+            emit("}");
+            discard f.targets.pop();
+        }
+        emit("XR: return st;");
+        endFn(nheader);
+        // Hülle mit der allgemeinen Aufrufkonvention
+        string[] unboxed = [];
+        for (i64 i = 0; i < m.params.length; i++) {
+            unboxed.push(rnRead("args[" + i.toString() + "]", ctag(primOf(m.params[i].ty))));
+        }
+        string list = "self";
+        if (unboxed.length > 0) {
+            list = list + ", " + string::join(", ", unboxed);
+        }
+        StringBuilder w = new StringBuilder();
+        w.append(header + " {\n");
+        if (m.params.length == 0) {
+            w.append("    (void)args;\n");
+        }
+        if (rk == "v") {
+            w.append("    *ret = rv_void();\n");
+            w.append("    return N_" + suffix + "(" + list + ");\n");
+        } else {
+            w.append("    " + natCType(rk) + " r = 0;\n");
+            w.append("    int st = N_" + suffix + "(&r, " + list + ");\n");
+            w.append("    *ret = st == ST_OK ? " + rnBox("r", retTag) + " : rv_void();\n");
+            w.append("    return st;\n");
+        }
+        w.append("}\n\n");
+        funcs.append(w.toString());
+        protos.append(header + ";\n");
     }
 
     // ================================================================ C-Anbindung (Kapitel 15)
@@ -1950,6 +2082,7 @@ private:
         i64 i0 = f.ints;
         i64 p0 = f.ptrs;
         i64 n0 = f.nats;
+        i64 dn0 = f.dnats;
         i64 a0 = f.arrs;
         // Anweisungen ohne eigene Zwischenwerte brauchen keine Marke (M7): Blöcke und
         // Verzweigungen (Bedingung und Rümpfe haben eigene Marken) und rein native Anweisungen
@@ -1960,6 +2093,7 @@ private:
             f.ints = i0;
             f.ptrs = p0;
             f.nats = n0;
+            f.dnats = dn0;
             f.arrs = a0;
             return;
         }
@@ -1976,6 +2110,7 @@ private:
         f.ints = i0;
         f.ptrs = p0;
         f.nats = n0;
+        f.dnats = dn0;
         f.arrs = a0;
     }
 
@@ -2081,7 +2216,7 @@ private:
             if (natReturnOk(s)) {
                 ref Node rv0 = s.kids[0];
                 string x = nat(rv0);
-                emit("*ret = rn_box(" + x + ", " + ctag(natTargetPrim(rv0)) + ");");
+                emit("*ret = " + rnBox(x, ctag(natTargetPrim(rv0))) + ";");
             } else if (s.kids.length > 0) {
                 string v = store(s.kids[0]);
                 emit("*ret = " + v + ";");
@@ -2635,16 +2770,16 @@ private:
     void natVarAssign(string nv, string tag, string op, Node value) mut {
         if (op == "=") {
             string v = store(value);
-            emit(nv + " = RN(" + v + ", " + tag + ");");
+            emit(nv + " = " + rnRead(v, tag) + ";");
             return;
         }
         string cur = tmp();
-        emit(cur + " = rn_box(" + nv + ", " + tag + ");");
+        emit(cur + " = " + rnBox(nv, tag) + ";");
         string rhs = eval(value);
         string res = tmp();
         call("rt_arith(&" + res + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
         call("rt_convert_exact(&" + res + ", " + tag + ")");
-        emit(nv + " = RN(" + res + ", " + tag + ");");
+        emit(nv + " = " + rnRead(res, tag) + ";");
     }
 
     static string arithOp(string op) {
@@ -2751,6 +2886,10 @@ private:
         }
         if (p == "bool") {
             return "b";
+        }
+        // Gleitkomma als double (M17); f32 bleibt auf dem rv-Pfad
+        if (p == "f64") {
+            return "f";
         }
         return "";
     }
@@ -2891,7 +3030,7 @@ private:
     }
 
     // lässt sich e ganz nativ auswerten?
-    bool natOk(Node e) {
+    bool natOk(Node e) mut {
         string nk = nkind(e);
         if (nk == "") {
             return false;
@@ -2899,6 +3038,9 @@ private:
         string k = e.kind;
         if (k == "int") {
             return nk == "i";
+        }
+        if (k == "float") {
+            return nk == "f";
         }
         if (k == "char" || k == "bool") {
             return true;
@@ -2918,7 +3060,13 @@ private:
         }
         if (k == "index") {
             ref Node ix = e.kids[1];
-            return natSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix);
+            return nk != "f" && natSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
+        }
+        if (k == "cast") {
+            return natCastOk(e);
+        }
+        if (k == "call") {
+            return natCallOk(e, false);
         }
         if (k == "unary") {
             ref Node x = e.kids[0];
@@ -2926,6 +3074,12 @@ private:
                 return nk == "b" && natOk(x);
             }
             if (e.text == "-") {
+                if (nk == "f") {
+                    if (x.kind == "float") {
+                        return true;
+                    }
+                    return nkind(x) == "f" && natOk(x);
+                }
                 if (nk != "i") {
                     return false;
                 }
@@ -2954,6 +3108,13 @@ private:
             if (isCmpOp(op)) {
                 return ka == kb && ka != "b";
             }
+            if (op == "<<" || op == ">>") {
+                // Schiebeweite in beliebiger Ganzzahl, Ergebnis im Typ des linken Operanden (R-4.16)
+                return nk == "i" && ka == "i" && kb == "i" && natPrim(a) == natPrim(e);
+            }
+            if (nk == "f") {
+                return isArithOp(op) && ka == "f" && kb == "f";
+            }
             if (isArithOp(op) || isBitOp(op)) {
                 if (nk != "i" || ka != "i" || kb != "i") {
                     return false;
@@ -2970,13 +3131,206 @@ private:
         return false;
     }
 
+    // enthält e einen Aufruf (dann müssen vorher gelesene Orte vorher feststehen; M17)
+    static bool natHasCall(Node e) {
+        if (e.kind == "call") {
+            return true;
+        }
+        for (Node k : e.kids) {
+            if (natHasCall(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // cast zwischen Ganzzahlen mit Vorzeichen und f64 (R-4.9, R-4.10; M17)
+    bool natCastOk(Node e) mut {
+        shared Ty? t = typeOf(e);
+        if (t == null || classOf(t) >= 0) {
+            return false;
+        }
+        string tk = nkindOf(t);
+        if (tk != "i" && tk != "f") {
+            return false;
+        }
+        ref Node x = e.kids[1];
+        string sk = nkind(x);
+        if (sk != "i" && sk != "f") {
+            return false;
+        }
+        return natOk(x);
+    }
+
+    // Fassung einer Methode mit nativen Parametern und nativem Ergebnis (N_…, M17): die Arten
+    // der Parameter und am Ende die des Ergebnisses ("v" für void); "" , wenn es keine gibt
+    string fastSig(i64 owner, i64 member) mut {
+        i64 key = owner * 1000000 + member;
+        i64 at = Program::indexOfInt(fastKeys, key);
+        if (at >= 0) {
+            return fastVals[at];
+        }
+        string r = computeFastSig(owner, member);
+        fastKeys.push(key);
+        fastVals.push(r);
+        return r;
+    }
+
+    string computeFastSig(i64 owner, i64 member) {
+        if (c.p.defs[owner].isExternClass() || c.p.defs[owner].isHandle() || c.p.defs[owner].kind == DefKind::Enum) {
+            return "";
+        }
+        if (isNative(owner, member)) {
+            return "";
+        }
+        MethodInfo? found = null;
+        for (MethodInfo x : c.p.defs[owner].methods) {
+            if (x.member == member) {
+                found = x.substituted(new Subst());
+            }
+        }
+        if (found == null || !found.hasBody || found.tparams.length > 0) {
+            return "";
+        }
+        string sig = "";
+        for (PInfo p : found.params) {
+            string k = nkindOf(p.ty);
+            if (k == "" || p.mode == Mode::Mut) {
+                return "";
+            }
+            sig = sig + k;
+        }
+        if (found.ret.kind == RetKind::Void) {
+            return sig + "v";
+        }
+        if (found.ret.kind != RetKind::Val) {
+            return "";
+        }
+        string rk = nkindOf(found.ret.ty);
+        if (rk == "") {
+            return "";
+        }
+        return sig + rk;
+    }
+
+    static string natCType(string k) {
+        if (k == "f") {
+            return "double";
+        }
+        return "int64_t";
+    }
+
+    // direkter Aufruf der nativen Fassung (M17): statische Methode oder Methode von this ohne
+    // Überschreibung, alle Argumente nativ; asStmt: als Anweisung (void erlaubt)
+    bool natCallOk(Node e, bool asStmt) mut {
+        Target? t = targetOf(e);
+        if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
+            return false;
+        }
+        ref MethodInfo? m = t.m;
+        if (m == null || m.targs.length > 0) {
+            return false;
+        }
+        ref Node callee = e.kids[0];
+        if (m.isStatic) {
+            if (!m.hasBody) {
+                return false;
+            }
+            if (callee.kind == "member" && rootVar(callee.kids[0]) != "") {
+                return false;
+            }
+        } else {
+            if (callee.kind != "name" || f.thisExpr == "") {
+                return false;
+            }
+            if (t.kind != TargetKind::Exact && !(recvIsClass(callee) && !overridden(m.owner, m.member))) {
+                return false;
+            }
+        }
+        string sig = fastSig(m.owner, m.member);
+        if (sig == "") {
+            return false;
+        }
+        string rk = sig.substring(sig.length - 1, sig.length);
+        if (asStmt) {
+            if (rk != "v") {
+                return false;
+            }
+        } else if (rk != nkind(e)) {
+            return false;
+        }
+        ref Node argsNode = e.kids[1];
+        if (argsNode.kids.length != m.params.length) {
+            return false;
+        }
+        for (i64 i = 0; i < argsNode.kids.length; i++) {
+            ref Node a = argsNode.kids[i].kids[0];
+            if (!natOk(a) || !natFits(a, m.params[i].ty)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Aufruf der nativen Fassung; liefert das Ergebnis ("" bei void); verlangt natCallOk
+    string natCall(Node e) mut {
+        Target? t = targetOf(e);
+        string r = "";
+        if (t == null) {
+            return r;
+        }
+        ref MethodInfo? m = t.m;
+        if (m == null) {
+            return r;
+        }
+        string sig = fastSig(m.owner, m.member);
+        string rk = sig.substring(sig.length - 1, sig.length);
+        ref Node argsNode = e.kids[1];
+        string[] xs = [];
+        for (i64 i = 0; i < argsNode.kids.length; i++) {
+            ref Node a = argsNode.kids[i].kids[0];
+            string x = nat(a);
+            // Argumente in ihrer Reihenfolge festhalten (R-8.2), ein späterer Aufruf kann Felder ändern
+            if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
+                string n = natTmpOf(nkindOf(m.params[i].ty));
+                emit(n + " = " + x + ";");
+                x = n;
+            }
+            xs.push(x);
+        }
+        string self0 = "rv_null()";
+        if (!m.isStatic) {
+            self0 = "rv_view(" + f.thisExpr + ")";
+        }
+        string fn = "N_" + m.owner.toString() + "_" + m.member.toString();
+        string list = self0;
+        for (string x : xs) {
+            list = list + ", " + x;
+        }
+        if (rk == "v") {
+            call(fn + "(" + list + ")");
+            return r;
+        }
+        r = natTmpOf(rk);
+        call(fn + "(&" + r + ", " + list + ")");
+        return r;
+    }
+
+    // Name der Rechenhilfe: im Releasemodus die Fassung mit Rechnung modulo 2ⁿ (R-12.5; M17)
+    string rnFn(string name) {
+        if (release) {
+            return name + "_rel";
+        }
+        return name;
+    }
+
     // nativer Ausdruck ohne eigene Anweisungen (nichts, was scheitern kann)
     bool natFlat(Node e) {
         string k = e.kind;
         if (k == "paren") {
             return natFlat(e.kids[0]);
         }
-        if (k == "int" || k == "char" || k == "bool" || k == "name") {
+        if (k == "int" || k == "float" || k == "char" || k == "bool" || k == "name") {
             return true;
         }
         if (k == "member") {
@@ -2987,10 +3341,10 @@ private:
             if (e.text == "!") {
                 return natFlat(x);
             }
-            return x.kind == "int";
+            return x.kind == "int" || x.kind == "float";
         }
         if (k == "binary") {
-            if (isArithOp(e.text)) {
+            if (isArithOp(e.text) || e.text == "<<" || e.text == ">>") {
                 return false;
             }
             return natFlat(e.kids[0]) && natFlat(e.kids[1]);
@@ -2998,7 +3352,7 @@ private:
         return false;
     }
 
-    // C-Ausdruck (int64_t) für e; verlangt natOk(e)
+    // C-Ausdruck (int64_t, bei Gleitkomma double) für e; verlangt natOk(e)
     string nat(Node e) mut {
         string k = e.kind;
         if (k == "paren") {
@@ -3007,6 +3361,9 @@ private:
         if (k == "int") {
             (bool ok, ui64 mag) = Num::value(e.text);
             return "((int64_t)" + mag.toString() + "ULL)";
+        }
+        if (k == "float") {
+            return "(" + floatC(e.text.replace("_", "")) + ")";
         }
         if (k == "char") {
             string u = unescape(e.text);
@@ -3031,7 +3388,7 @@ private:
         }
         string place = rvPlace(e);
         if ((k == "name" || k == "member") && place != "") {
-            return "RN(" + place + ", " + ctag(natPrim(e)) + ")";
+            return rnRead(place, ctag(natPrim(e)));
         }
         if (k == "member") {
             string bytes = "0";
@@ -3050,10 +3407,43 @@ private:
             call("rn_index(&" + n + ", " + obj + ", " + iv + ")");
             return n;
         }
+        if (k == "call") {
+            return natCall(e);
+        }
+        if (k == "cast") {
+            ref Node x = e.kids[1];
+            string xa = nat(x);
+            string sk = nkind(x);
+            string tk = nkind(e);
+            string tag = ctag(natPrim(e));
+            if (sk == "f" && tk == "f") {
+                return xa;
+            }
+            if (sk == "i" && tk == "f") {
+                return "rn_i2f(" + xa + ")";
+            }
+            if (sk == "f") {
+                string n = natTmp();
+                call("rn_f2i(&" + n + ", " + xa + ", " + tag + ")");
+                return n;
+            }
+            if (intRank(natPrim(e)) >= intRank(natPrim(x))) {
+                return xa;
+            }
+            string n = natTmp();
+            call("rn_cast_i(&" + n + ", " + xa + ", " + tag + ")");
+            return n;
+        }
         if (k == "unary") {
             ref Node x = e.kids[0];
             if (e.text == "!") {
                 return "(!" + nat(x) + ")";
+            }
+            if (nkind(e) == "f") {
+                if (x.kind == "float") {
+                    return "(-" + floatC(x.text.replace("_", "")) + ")";
+                }
+                return "(-" + nat(x) + ")";
             }
             if (x.kind == "int") {
                 (bool ok, ui64 mag) = Num::value(x.text);
@@ -3061,7 +3451,7 @@ private:
             }
             string a = nat(x);
             string n = natTmp();
-            call("rn_neg(&" + n + ", " + a + ", " + ctag(natPrim(e)) + ")");
+            call(rnFn("rn_neg") + "(&" + n + ", " + a + ", " + ctag(natPrim(e)) + ")");
             return n;
         }
         // binary
@@ -3085,10 +3475,31 @@ private:
             emit("}");
             return n;
         }
+        if (natHasCall(rhs) && !xa.startsWith("x") && !xa.startsWith("((int64_t)")) {
+            // R-8.2: der linke Operand steht fest, bevor rechts ein Aufruf läuft
+            string n = natTmpOf(nkind(lhs));
+            emit(n + " = " + xa + ";");
+            xa = n;
+        }
         string xb = nat(rhs);
+        if (nkind(lhs) == "f") {
+            if (op == "%") {
+                return "rn_fmod(" + xa + ", " + xb + ")";
+            }
+            if (op == "/") {
+                // über eine Funktion: MSVC lehnt konstante Division durch null ab (C2124)
+                return "rn_fdiv(" + xa + ", " + xb + ")";
+            }
+            return "(" + xa + " " + op + " " + xb + ")";
+        }
+        if (op == "<<" || op == ">>") {
+            string n = natTmp();
+            call("rn_shift(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(natPrim(e)) + ")");
+            return n;
+        }
         if (isArithOp(op)) {
             string n = natTmp();
-            call("rn_arith(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(natPrim(e)) + ")");
+            call(rnFn("rn_arith") + "(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(natPrim(e)) + ")");
             return n;
         }
         return "(" + xa + " " + op + " " + xb + ")";
@@ -3096,7 +3507,7 @@ private:
 
     // ---- Anweisungen
 
-    bool natLocalOk(Node d) {
+    bool natLocalOk(Node d) mut {
         if (d.kids.length < 3) {
             return false;
         }
@@ -3104,7 +3515,7 @@ private:
         return natOk(init) && natFits(init, declOf(d.kids[1]));
     }
 
-    bool natReturnOk(Node s) {
+    bool natReturnOk(Node s) mut {
         if (s.kids.length == 0) {
             return false;
         }
@@ -3120,7 +3531,7 @@ private:
     }
 
     // Zuweisung, Verbundzuweisung oder ++/-- auf einen nativen Ort
-    bool natExprOk(Node es) {
+    bool natExprOk(Node es) mut {
         if (es.kind == "assign") {
             ref Node t = es.kids[0];
             ref Node v = es.kids[1];
@@ -3128,16 +3539,21 @@ private:
                 return false;
             }
             string op = es.text;
+            bool hasCall = natHasCall(v);
             if (op == "=") {
-                return natFits(v, typeOf(t));
+                // mit einem Aufruf im Wert nur an eine lokale C-Variable (R-8.2: Ziel vor Wert; M17)
+                return natFits(v, typeOf(t)) && (!hasCall || natPlace(t).startsWith("x"));
+            }
+            if (hasCall || op.length != 2 || !op.endsWith("=")) {
+                return false;
+            }
+            string o1 = op.substring(0, 1);
+            if (nkind(t) == "f" && nkind(v) == "f") {
+                return isArithOp(o1);
             }
             if (nkind(t) != "i" || nkind(v) != "i") {
                 return false;
             }
-            if (op.length != 2 || !op.endsWith("=")) {
-                return false;
-            }
-            string o1 = op.substring(0, 1);
             if (!isArithOp(o1) && !isBitOp(o1)) {
                 return false;
             }
@@ -3147,6 +3563,9 @@ private:
             return false;
         }
         ref Node x = es.kids[0];
+        if (x.kind == "call") {
+            return natCallOk(x, true);
+        }
         if (x.kind == "postinc" || x.kind == "postdec" || (x.kind == "unary" && (x.text == "++" || x.text == "--"))) {
             ref Node t = x.kids[0];
             return nkind(t) == "i" && natPlace(t) != "";
@@ -3165,12 +3584,27 @@ private:
                 emit(natSet(place, x, tag));
                 return;
             }
+            string o1 = es.text.substring(0, 1);
+            if (nkind(t) == "f") {
+                if (o1 == "%") {
+                    emit(natSet(place, "rn_fmod(" + natGet(place, tag) + ", " + x + ")", tag));
+                } else if (o1 == "/") {
+                    emit(natSet(place, "rn_fdiv(" + natGet(place, tag) + ", " + x + ")", tag));
+                } else {
+                    emit(natSet(place, "(" + natGet(place, tag) + " " + o1 + " " + x + ")", tag));
+                }
+                return;
+            }
             string n = natTmp();
-            call("rn_arith(&" + n + ", " + arithOp(es.text.substring(0, 1)) + ", " + natGet(place, tag) + ", " + x + ", " + tag + ")");
+            call(rnFn("rn_arith") + "(&" + n + ", " + arithOp(es.text.substring(0, 1)) + ", " + natGet(place, tag) + ", " + x + ", " + tag + ")");
             emit(natSet(place, n, tag));
             return;
         }
         ref Node x0 = es.kids[0];
+        if (x0.kind == "call") {
+            discard natCall(x0);
+            return;
+        }
         ref Node t = x0.kids[0];
         string place = natPlace(t);
         string tag = ctag(natPrim(t));
@@ -3179,11 +3613,11 @@ private:
             d = "-1";
         }
         string n = natTmp();
-        call("rn_incdec(&" + n + ", " + natGet(place, tag) + ", " + d + ", " + tag + ")");
+        call(rnFn("rn_incdec") + "(&" + n + ", " + natGet(place, tag) + ", " + d + ", " + tag + ")");
         emit(natSet(place, n, tag));
     }
 
-    bool natStmtOk(Node s) {
+    bool natStmtOk(Node s) mut {
         string k = s.kind;
         if (k == "local") {
             return natLocalOk(s);
@@ -3312,7 +3746,7 @@ private:
             string cv = lookup(e.text);
             if (cv.startsWith("x")) {
                 string r = tmp();
-                emit(r + " = rn_box(" + cv + ", " + natVarTag(e.text) + ");");
+                emit(r + " = " + rnBox(cv, natVarTag(e.text)) + ";");
                 return r;
             }
             if (cv != "") {
@@ -3334,10 +3768,10 @@ private:
 
     string eval(Node e) mut {
         string k = e.kind;
-        if ((k == "binary" || k == "unary" || k == "index") && natOk(e)) {
+        if ((k == "binary" || k == "unary" || k == "index" || k == "cast" || k == "call") && natOk(e)) {
             string x = nat(e);
             string r = tmp();
-            emit(r + " = rn_box(" + x + ", " + ctag(natPrim(e)) + ");");
+            emit(r + " = " + rnBox(x, ctag(natPrim(e))) + ";");
             return r;
         }
         if (k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
@@ -3488,6 +3922,19 @@ private:
         }
         if (k == "postinc" || k == "postdec") {
             string xv = natVarOf(e.kids[0]);
+            if (xv != "" && natVarTag(unwrapName(e.kids[0])) == "RT_F64") {
+                // Gleitkomma über den rv-Pfad (M17)
+                string cur = tmp();
+                emit(cur + " = rv_f64(" + xv + ");");
+                string nx = tmp();
+                string d0 = "1";
+                if (k == "postdec") {
+                    d0 = "-1";
+                }
+                call("rt_incdec(&" + nx + ", " + cur + ", " + d0 + ")");
+                emit(xv + " = RNF(" + nx + ");");
+                return cur;
+            }
             if (xv != "") {
                 string tag = natVarTag(unwrapName(e.kids[0]));
                 string cur = tmp();
@@ -3497,7 +3944,7 @@ private:
                 if (k == "postdec") {
                     d = "-1";
                 }
-                call("rn_incdec(&" + n + ", " + xv + ", " + d + ", " + tag + ")");
+                call(rnFn("rn_incdec") + "(&" + n + ", " + xv + ", " + d + ", " + tag + ")");
                 emit(xv + " = " + n + ";");
                 return cur;
             }
@@ -3595,7 +4042,7 @@ private:
         string cv = lookup(n.text);
         string r = tmp();
         if (cv.startsWith("x")) {
-            emit(r + " = rn_box(" + cv + ", " + natVarTag(n.text) + ");");
+            emit(r + " = " + rnBox(cv, natVarTag(n.text)) + ";");
             return r;
         }
         if (cv != "") {
@@ -3674,6 +4121,18 @@ private:
         }
         // ++x, --x
         string nv = natVarOf(x);
+        if (nv != "" && natVarTag(unwrapName(x)) == "RT_F64") {
+            // Gleitkomma über den rv-Pfad (M17)
+            string cur = tmp();
+            emit(cur + " = rv_f64(" + nv + ");");
+            string d0 = "1";
+            if (op == "--") {
+                d0 = "-1";
+            }
+            call("rt_incdec(&" + r + ", " + cur + ", " + d0 + ")");
+            emit(nv + " = RNF(" + r + ");");
+            return r;
+        }
         if (nv != "") {
             string tag = natVarTag(unwrapName(x));
             string n = natTmp();
@@ -3681,7 +4140,7 @@ private:
             if (op == "--") {
                 d = "-1";
             }
-            call("rn_incdec(&" + n + ", " + nv + ", " + d + ", " + tag + ")");
+            call(rnFn("rn_incdec") + "(&" + n + ", " + nv + ", " + d + ", " + tag + ")");
             emit(nv + " = " + n + ";");
             emit(r + " = rn_box(" + n + ", " + tag + ");");
             return r;

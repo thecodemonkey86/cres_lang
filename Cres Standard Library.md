@@ -213,6 +213,8 @@ Vectors (`T[]`) are built in. Their methods and the collections `Map` and `Set` 
 
 `pop` and `remove` on an empty vector or with invalid index are program errors.
 
+`sort` and `sortBy` merge from the bottom up: first runs of length 1, then 2, 4 and so on, each time from left to right. Each comparison compares the next element of the left run (receiver of `compareTo`, first argument of `cmp`) with the next element of the right run; the right element is taken only if the result is greater than zero. Both compilers therefore call `compareTo` and `cmp` with the same arguments in the same order, and sorting needs time proportional to `n log n`. If a comparison throws an exception, the vector keeps its previous order.
+
 **R-13.17 (Map).**
 
 ```
@@ -434,7 +436,7 @@ Both limits are relative to the slice and require logarithmically many compariso
 | `retain(v, keep)` | retains only those elements for which `keep` is true; the others are released; the order of those retained remains. |
 | `dedup(v)` | removed **consecutive** duplicates (equatable); non-consecutive identical elements are preserved |
 
-All three are working on `remove`/`insert` (R-13.16): From elements is not moved (V-3), and `swap` on two indices is always considered to be overlapping (Chapter 5, Section 7); the elements are moved; the methods work for each element type, including for `own`Objects. Since each shift is linear, they need time proportional to the square of the length; this is sufficient for the reference interpreter. A slice must not change its length (sentence 5.2), therefore the methods take `mut T[]` and not `mut Slice<T>`; fixed arrays cannot be changed in this way.
+All three work with `pop`/`push` (R-13.16): elements are not moved out of (V-3), and `swap` on two indices is always considered to be overlapping (Chapter 5, Section 7); the elements are moved; the methods work for each element type, including for `own` objects. They take all elements out of the vector and put them back, so they need time proportional to the length. If `keep` throws an exception in `retain`, the vector afterwards holds the elements kept so far, followed by the current element and all elements not yet visited, in their previous order; the elements already discarded are released. A slice must not change its length (sentence 5.2), therefore the methods take `mut T[]` and not `mut Slice<T>`; fixed arrays cannot be changed in this way.
 
 The constraints are examined at the call (R-7.26). `binarySearch`, `lowerBound` and `upperBound` request `Comparable`, `equals` and `dedup` request `Equatable`.
 

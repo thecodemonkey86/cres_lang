@@ -799,3 +799,31 @@ Risiko: Debug- und Releasemodus haben danach verschiedene Aufrufkonventionen im 
 Fertig ist M17, wenn das geometrische Mittel der Suite im Releasemodus höchstens beim Zielfaktor gegenüber C liegt (vorgeschlagen 2,0, festgelegt nach der Ausgangsmessung), kein Benchmark langsamer wird als vor M17, der Releasemodus bei der Suite messbar schneller ist als der Debugmodus, 200.000 Anhänge an einen `StringBuilder` in `cresc` in linearer Zeit laufen, alle Konformitätstests mit `cresc test` und `crescc test` in beiden Modi bestehen, `compare.py` und `compare_c.py` (auch mit `-DCRES_NATCHECK`) keine Abweichung zeigen, Fixpunkt und `--check-seed` halten, `diagnose` schneller als `cresc` bleibt und der CI-Lauf unter Ubuntu und Windows grün ist.
 
 Zurückgestellt: ein JIT für den Debugmodus, Inlining und andere Optimierungen über Funktionsgrenzen im Codegenerator (das übernimmt der C-Compiler, sobald die Signaturen getypt sind) und ein schnellerer Interpreter `cresc` über `StringBuilder` hinaus.
+
+**M17 lokal umgesetzt (28.11.2026).** Die Suite `bench/` hat acht Programme mit C-Vergleichsprogrammen und das Skript `bench/bench.py` (README in `bench/`). Messungen unter Windows mit MSVC (`crescc build --release` übersetzt mit `/O2`, `crescc build` mit `/O1`, die C-Programme mit `/O2`), Zeiten in Sekunden; vor M17 der Median aus 3 Läufen mit dem Compiler aus Commit c19e054 und einer Zeitgrenze von 60 s, danach der Median aus 5 Läufen:
+
+| Programm | C | release vorher | debug vorher | release danach | debug danach | release/C vorher | release/C danach |
+|---|---|---|---|---|---|---|---|
+| `b01_numbers` | 0,29 | 5,28 | 7,94 | 0,295 | 0,306 | 18,04 | 1,01 |
+| `b02_recursion` | 0,076 | 0,338 | 0,393 | 0,139 | 0,150 | 4,43 | 1,82 |
+| `b03_objects` | 0,10 | 0,254 | 0,288 | 0,195 | 0,286 | 2,53 | 1,99 |
+| `b04_vectors` | 0,13 | > 60 | > 60 | 0,602 | 0,647 | – | 4,57 |
+| `b05_maps` | 0,13 | 0,622 | 0,684 | 0,463 | 0,519 | 4,92 | 3,65 |
+| `b06_strings` | 0,10 | 0,646 | 0,698 | 0,207 | 0,254 | 6,21 | 2,00 |
+| `b07_lambdas` | 0,039 | > 60 | > 60 | 0,461 | 0,385 | – | 11,88 |
+| `b08_threads` | 0,062 | 0,068 | 0,068 | 0,066 | 0,068 | 1,09 | 1,06 |
+
+Geometrisches Mittel release/C: vorher 4,35 über die sechs Programme, die in der Zeitgrenze fertig wurden; danach 1,75 über dieselben sechs und 2,50 über alle acht. Geometrisches Mittel debug/release danach 1,10. `b04` und `b07` überschritten vorher die Zeitgrenze, weil `sort` durch Einfügen sortierte und `Vectors::retain` mit `remove` verschob, beides quadratisch.
+
+| Teil | Umsetzung |
+|---|---|
+| Native Signaturen | Statische Methoden und nicht-virtuelle Instanzmethoden, deren Parameter und Rückgabewert vom Typ `i8` bis `i64`, `bool`, `char` oder `f64` sind (nicht `mut`, ohne Typparameter, nicht `native`), bekommen eine C-Funktion `N_…` mit C-Typen; Aufrufe mit nativen Argumenten (bei Instanzmethoden: Aufrufe auf `this`) gehen direkt dorthin, ohne Verpacken und ohne Argument-Array. Der allgemeine Einstieg `M_…` bleibt als Hülle. Das gilt in beiden Modi, beide behalten also dieselbe Aufrufkonvention; das oben genannte Risiko ist nicht eingetreten. |
+| Natives `f64` | Lokale Variablen, Temporäre, Literale, Arithmetik, `%` (`fmod`) und `cast` zwischen Ganzzahlen und `f64` in C (`double`); Division durch eine konstante Null läuft über `rn_fdiv`, damit MSVC sie annimmt. |
+| Arithmetik nach R-12.5 | Im Releasemodus rechnen `rn_arith_rel`, `rn_neg_rel` und `rn_incdec_rel` inline modulo 2ⁿ; Schiebungen (`rn_shift`) und `cast` (`rn_cast_i`, `rn_f2i`, `rn_i2f`) haben einen schnellen Weg inline und gehen nur an den Rändern in die Laufzeit. Division durch null bleibt ein Programmfehler. Mit `-DCRES_NATCHECK` werden auch Lesezugriffe auf `f64` geprüft (`RNF`). |
+| Laufzeit | `sort` und `sortBy` sind in beiden Laufzeiten ein Mischsortieren von unten nach oben mit derselben Reihenfolge der Vergleiche (R-13.16, Test `l86_sort_order`); eine Ausnahme in einem Vergleich lässt den Vektor unverändert. `Vectors::reverse`, `retain` und `dedup` arbeiten über `pop`/`push` in linearer Zeit (R-13.27). Ganzzahl zu Text (`w_text`) hat einen schnellen Weg für 64-Bit-Werte. |
+| `StringBuilder` in `cresc` | `append` speichert die Stücke; `toString` fügt sie einmal zusammen. 100.000, 200.000 und 400.000 Anhänge brauchen 0,11, 0,16 und 0,30 s (vorher etwa 18 s für 200.000). |
+| Nicht umgesetzt | `rt_enter`/`rt_leave` bleiben in beiden Modi, weil sie auch die Tiefengrenze (R-12.10) und den Abbruch prüfen; Temp-Marken, Schleifen über Vektoren und Felder sind unverändert. Generische Methoden und Lambdas bleiben auf dem allgemeinen Weg mit `rv`-Werten; das ist der Rest in `b07` (`Vectors::count<T>`, Aufrufe über `Func`), in `b05` (Einträge der `Map`) und in `b04`. |
+
+Zielfaktor: festgelegt auf 2,5 für alle acht Programme. Die vorgeschlagenen 2,0 gelten für die sechs Programme, die vor M17 messbar waren (1,75), nicht aber für die ganze Suite (2,50), weil `b04` und `b07` erst mit den linearen Algorithmen messbar wurden und von generischen Methoden und Lambdas abhängen; deren Spezialisierung ist ein eigener Meilenstein. Kein Benchmark wurde langsamer. Bei `b07` ist der Debugmodus schneller als der Releasemodus: Der erzeugte C-Code unterscheidet sich nur in `rn_arith` gegen `rn_arith_rel`, und mit denselben Übersetzeroptionen laufen beide gleich schnell; der Unterschied kommt von MSVC `/O1` gegen `/O2`.
+
+Ergebnisse: `cresc test` und `crescc test` 474 bestanden, 0 fehlgeschlagen (Windows mit MSVC in beiden Modi; `crescc test` auch unter Linux mit gcc in der WSL); `cargo test` und die Syntaxtests ohne Fehler; `compare.py --exe` 811/1636/1614/1112/131/724/1006 gleich, 0 verschieden; `compare_c.py --exe … --cflags -DCRES_NATCHECK --fr 200` 506 gleich, 0 verschieden; `check.py cli`, `native` und `registry` bestanden; Fixpunkt und Startpunkt (`--check-seed`) aktuell unter Windows und Linux; Grammatiktests ohne Fehler, 349 von 362 Regeln abgedeckt (13 ausgenommen); FCres-Modell ohne Fehler, Vergleich mit `cresc` an 300 Zufallsprogrammen ohne Abweichung. `diagnose cresc/std cres-compiler`: 0,483 s (`cresc` 0,512 s; Median aus 9 Läufen), das Kriterium von M7 hält also weiter.

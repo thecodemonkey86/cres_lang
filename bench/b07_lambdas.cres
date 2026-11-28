@@ -1,0 +1,36 @@
+// Benchmark M17: Lambdas als Werte, Aufrufe über Func, Vectors mit Prädikaten.
+using cres.collections.Vectors;
+
+class Apply {
+public:
+    static i64 twice(Func<i64, i64> f, i64 x) { return f(f(x)); }
+}
+
+i32 main(string[] args) {
+    Func<i64, i64> step = own (i64 x) => (x * 3 + 1) % 1000003;
+    i64 x = 1;
+    for (i64 i = 0; i < 5000000; i++) {
+        x = Apply::twice(step, x);
+    }
+    print("x " + x.toString());
+
+    i64 offset = 17;
+    Func<i64, bool> even = own (i64 v) => (v + offset) % 2 == 0;
+    i64[] v = [];
+    for (i64 i = 0; i < 1000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 hits = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for (i64 e : v) {
+            if (even(e)) {
+                hits++;
+            }
+        }
+        hits = hits + Vectors::count(v, round);
+    }
+    Vectors::retain(mut v, even);
+    print("hits " + hits.toString());
+    print("kept " + v.length.toString());
+    return 0;
+}

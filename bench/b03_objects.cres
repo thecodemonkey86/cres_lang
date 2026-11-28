@@ -1,0 +1,54 @@
+// Benchmark M17: Objekte anlegen, Felder, virtuelle und nicht-virtuelle Methoden.
+abstract class Shape {
+public:
+    abstract i64 area();
+}
+
+class Rect : Shape {
+public:
+    i64 w;
+    i64 h;
+    constructor(i64 w, i64 h) {
+        this.w = w;
+        this.h = h;
+    }
+    override i64 area() { return w * h; }
+}
+
+class Square : Shape {
+public:
+    i64 s;
+    constructor(i64 s) { this.s = s; }
+    override i64 area() { return s * s; }
+}
+
+class Counter {
+public:
+    i64 n = 0;
+    i64 total = 0;
+    constructor() {}
+    void add(i64 v) mut {
+        n++;
+        total = total + v;
+    }
+}
+
+i32 main(string[] args) {
+    Shape[] shapes = [];
+    for (i64 i = 0; i < 1000000; i++) {
+        if (i % 3 == 0) {
+            shapes.push(new Square(i % 100));
+        } else {
+            shapes.push(new Rect(i % 50, i % 70));
+        }
+    }
+    Counter c = new Counter();
+    for (i64 round = 0; round < 10; round++) {
+        for (Shape s : shapes) {
+            c.add(s.area());
+        }
+    }
+    print("n " + c.n.toString());
+    print("total " + c.total.toString());
+    return 0;
+}

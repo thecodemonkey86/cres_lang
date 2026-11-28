@@ -705,6 +705,96 @@ RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
     return rn_len_slow(out, obj, bytes);
 }
 
+/* ---------------------------------------------------------------- Weitere native Fälle (M17)
+ * f64 als double, Schiebungen, cast zwischen Ganzzahlen und f64 und im Releasemodus die Rechnung
+ * modulo 2ⁿ (R-12.5). Auch hier steht nur der schnelle Fall; alles andere geht über die rv-Pfade. */
+#ifdef CRES_NATCHECK
+double rn_checkf(const rv* x);
+#define RNF(x) rn_checkf(&(x))
+#else
+#define RNF(x) ((x).v.f)
+#endif
+int rn_shift_slow(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
+int rn_f2i_slow(int64_t* out, double x, uint8_t tag);
+int rn_cast_i_slow(int64_t* out, int64_t x, uint8_t tag);
+double rn_i2f_slow(int64_t x);
+double rn_fmod(double a, double b);
+RN_INLINE double rn_fdiv(double a, double b) { return a / b; }
+
+/* auf die Breite von tag gekürzt, mit Vorzeichen */
+RN_INLINE int64_t rn_trunc(int64_t r, uint8_t tag) {
+    switch (tag) {
+    case RT_I8: return (int8_t)r;
+    case RT_I16: return (int16_t)r;
+    case RT_I32: return (int32_t)r;
+    default: return r;
+    }
+}
+RN_INLINE int rn_bits(uint8_t tag) {
+    return tag == RT_I8 ? 8 : tag == RT_I16 ? 16 : tag == RT_I32 ? 32 : 64;
+}
+/* a << b bzw. a >> b im Typ tag (R-4.16): Bits, die links herausfallen, entfallen */
+RN_INLINE int rn_shift(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
+    if (b >= 0 && b < rn_bits(tag)) {
+        *out = op == OP_SHL ? rn_trunc((int64_t)((uint64_t)a << b), tag) : (a >> b);
+        return ST_OK;
+    }
+    return rn_shift_slow(out, op, a, b, tag);
+}
+/* Releasemodus: Überlauf rechnet modulo 2ⁿ (R-4.14); Division durch null bleibt ein Programmfehler */
+RN_INLINE int rn_arith_rel(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
+    switch (op) {
+    case OP_ADD: *out = rn_trunc((int64_t)((uint64_t)a + (uint64_t)b), tag); return ST_OK;
+    case OP_SUB: *out = rn_trunc((int64_t)((uint64_t)a - (uint64_t)b), tag); return ST_OK;
+    case OP_MUL: *out = rn_trunc((int64_t)((uint64_t)a * (uint64_t)b), tag); return ST_OK;
+    case OP_DIV:
+        if (b == 0) break;
+        *out = b == -1 ? rn_trunc((int64_t)(0ULL - (uint64_t)a), tag) : a / b;
+        return ST_OK;
+    case OP_REM:
+        if (b == 0) break;
+        *out = b == -1 ? 0 : a % b;
+        return ST_OK;
+    case OP_AND: *out = a & b; return ST_OK;
+    case OP_OR: *out = a | b; return ST_OK;
+    case OP_XOR: *out = a ^ b; return ST_OK;
+    default: break;
+    }
+    return rn_arith_slow(out, op, a, b, tag);
+}
+RN_INLINE int rn_neg_rel(int64_t* out, int64_t a, uint8_t tag) {
+    *out = rn_trunc((int64_t)(0ULL - (uint64_t)a), tag);
+    return ST_OK;
+}
+RN_INLINE int rn_incdec_rel(int64_t* out, int64_t a, int d, uint8_t tag) {
+    *out = rn_trunc((int64_t)((uint64_t)a + (uint64_t)(int64_t)d), tag);
+    return ST_OK;
+}
+/* cast<f64> einer Ganzzahl: exakt bis 2⁵³, sonst gerundet wie rt_cast_prim */
+RN_INLINE double rn_i2f(int64_t x) {
+    if (x >= -9007199254740992LL && x <= 9007199254740992LL) return (double)x;
+    return rn_i2f_slow(x);
+}
+/* cast<iN> eines f64: abgeschnitten zur Null hin; außerhalb des Bereichs und NaN über rt_cast_prim */
+RN_INLINE int rn_f2i(int64_t* out, double x, uint8_t tag) {
+    if (x > -9.0e18 && x < 9.0e18) {
+        int64_t t = (int64_t)x;
+        if (rn_fits(t, tag)) {
+            *out = t;
+            return ST_OK;
+        }
+    }
+    return rn_f2i_slow(out, x, tag);
+}
+/* cast<iN> einer breiteren Ganzzahl */
+RN_INLINE int rn_cast_i(int64_t* out, int64_t x, uint8_t tag) {
+    if (rn_fits(x, tag)) {
+        *out = x;
+        return ST_OK;
+    }
+    return rn_cast_i_slow(out, x, tag);
+}
+
 /* eingebaute Funktionen und Methoden */
 void rt_print(rv v);
 int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args);

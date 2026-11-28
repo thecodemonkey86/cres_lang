@@ -1,0 +1,15 @@
+// Benchmark M17: Ganzzahl- und Gleitkommarechnung in einer Schleife.
+i32 main(string[] args) {
+    i64 s = 0;
+    f64 x = 0.0;
+    i64 bits = 0;
+    for (i64 i = 0; i < 100000000; i++) {
+        s = (s * 31 + i) % 1000000007;
+        x = x + cast<f64>(i % 13) * 0.5;
+        bits = bits ^ ((i << 3) & 0xFFFF);
+    }
+    print("s " + s.toString());
+    print("x " + cast<i64>(x).toString());
+    print("bits " + bits.toString());
+    return 0;
+}

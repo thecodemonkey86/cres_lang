@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Erwartet: Ausgabe "cmp a b\ncmp c d\ncmp b d\ncmp a d\ncmp a c\ncmp b e\ncmp d e\ncmp c e\ncmp a e\nbdcae\ngefangen: abbruch\n54321\nsortiert true"; Exit-Code 0
+class Key {
+public:
+    import Comparable<Key>;
+    i64 k;
+    string tag;
+    constructor(i64 k, string tag) {
+        this.k = k;
+        this.tag = tag;
+    }
+    bool equals(Key other) { return k == other.k; }
+    i32 compareTo(Key other) {
+        print("cmp " + tag + " " + other.tag);
+        if (k < other.k) {
+            return -1;
+        }
+        if (k > other.k) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    Key[] keys = [new Key(3, "a"), new Key(1, "b"), new Key(2, "c"), new Key(1, "d"), new Key(3, "e")];
+    keys.sort();
+    string line = "";
+    for (Key k : keys) {
+        line += k.tag;
+    }
+    print(line);
+
+    i64[] v = [5, 4, 3, 2, 1];
+    i32 calls = 0;
+    try {
+        v.sortBy((i64 a, i64 b) => {
+            calls++;
+            if (calls == 3) {
+                throw new Exception("abbruch");
+            }
+            return cast<i32>(a - b);
+        });
+    } catch (Exception e) {
+        print("gefangen: " + e.message);
+    }
+    string after = "";
+    for (i64 x : v) {
+        after += x.toString();
+    }
+    print(after);
+
+    i64[] big = [];
+    i64 seed = 7;
+    for (i64 i = 0; i < 200000; i++) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        big.push(seed % 1000);
+    }
+    big.sort();
+    bool ordered = true;
+    for (i64 i = 1; i < big.length; i++) {
+        if (big[i - 1] > big[i]) {
+            ordered = false;
+        }
+    }
+    print("sortiert " + ordered.toString());
+    return 0;
+}

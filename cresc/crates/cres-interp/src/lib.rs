@@ -3032,30 +3032,50 @@ impl Interp {
                 Ok(if name == "contains" { Value::Bool(false) } else { Value::Null })
             }
             "sort" | "sortBy" => {
-                let mut elems = std::mem::take(&mut *o.slots.borrow_mut());
+                // stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
+                // von crescc vergleicht in derselben Folge. Erst am Ende werden die Elemente
+                // umgestellt, bei einer Exception bleibt der Vektor unverändert.
                 let f = args.first().cloned();
-                // stabiles Einfügesortieren mit Vergleichen über den Interpreter
-                let mut i = 1;
-                while i < elems.len() {
-                    let mut j = i;
-                    while j > 0 {
-                        let ord = match &f {
-                            Some(Value::Func(c)) => {
-                                let r = self.call_closure(c, &mut [elems[j - 1].view(), elems[j].view()])?;
-                                r.as_i128().unwrap_or(0).cmp(&0)
+                let views: Vec<Value> = o.slots.borrow().iter().map(Value::view).collect();
+                let n = views.len();
+                let mut idx: Vec<usize> = (0..n).collect();
+                let mut buf: Vec<usize> = vec![0; n];
+                let mut width = 1;
+                while width < n {
+                    let mut lo = 0;
+                    while lo + width < n {
+                        let mid = lo + width;
+                        let hi = (lo + 2 * width).min(n);
+                        let (mut i, mut j, mut k) = (lo, mid, lo);
+                        while i < mid && j < hi {
+                            let ord = match &f {
+                                Some(Value::Func(c)) => {
+                                    let r = self.call_closure(c, &mut [views[idx[i]].view(), views[idx[j]].view()])?;
+                                    r.as_i128().unwrap_or(0).cmp(&0)
+                                }
+                                _ => self.compare(&views[idx[i]], &views[idx[j]])?,
+                            };
+                            if ord == std::cmp::Ordering::Greater {
+                                buf[k] = idx[j];
+                                j += 1;
+                            } else {
+                                buf[k] = idx[i];
+                                i += 1;
                             }
-                            _ => self.compare(&elems[j - 1].view(), &elems[j].view())?,
-                        };
-                        if ord == std::cmp::Ordering::Greater {
-                            elems.swap(j - 1, j);
-                            j -= 1;
-                        } else {
-                            break;
+                            k += 1;
                         }
+                        buf[k..k + (mid - i)].copy_from_slice(&idx[i..mid]);
+                        k += mid - i;
+                        buf[k..k + (hi - j)].copy_from_slice(&idx[j..hi]);
+                        idx[lo..hi].copy_from_slice(&buf[lo..hi]);
+                        lo = hi;
                     }
-                    i += 1;
+                    width *= 2;
                 }
-                *o.slots.borrow_mut() = elems;
+                drop(views);
+                let mut slots = o.slots.borrow_mut();
+                let mut old: Vec<Option<Value>> = std::mem::take(&mut *slots).into_iter().map(Some).collect();
+                *slots = idx.iter().map(|&i| old[i].take().unwrap_or(Value::Moved)).collect();
                 Ok(Value::Void)
             }
             _ => Err(self.internal(format!("Vektor.{name}"))),

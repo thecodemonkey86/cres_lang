@@ -1,0 +1,35 @@
+// Benchmark M17: Map mit Zahlen, Set mit Strings.
+using cres.collections.Map;
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 1000000; i++) {
+        m.put((i * 7919) % 1000003, i);
+    }
+    i64 hits = 0;
+    i64 sum = 0;
+    for (i64 i = 0; i < 2000000; i++) {
+        i64? v = m.get(i % 1100000);
+        if (v != null) {
+            hits++;
+            sum = (sum + v) % 1000000007;
+        }
+    }
+    print("hits " + hits.toString());
+    print("sum " + sum.toString());
+
+    Set<string> words = new Set<string>();
+    for (i64 i = 0; i < 300000; i++) {
+        words.add("w" + (i % 150000).toString());
+    }
+    i64 found = 0;
+    for (i64 i = 0; i < 300000; i++) {
+        if (words.contains("w" + (i * 3).toString())) {
+            found++;
+        }
+    }
+    print("words " + words.length().toString());
+    print("found " + found.toString());
+    return 0;
+}

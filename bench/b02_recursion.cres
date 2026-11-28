@@ -1,0 +1,35 @@
+// Benchmark M17: rekursive statische Methoden mit Zahlen.
+class Rec {
+public:
+    static i64 fib(i64 n) {
+        if (n < 2) {
+            return n;
+        }
+        return fib(n - 1) + fib(n - 2);
+    }
+
+    static i32 tak(i32 x, i32 y, i32 z) {
+        if (y < x) {
+            return tak(tak(x - 1, y, z), tak(y - 1, z, x), tak(z - 1, x, y));
+        }
+        return z;
+    }
+
+    static i64 gcd(i64 a, i64 b) {
+        if (b == 0) {
+            return a;
+        }
+        return gcd(b, a % b);
+    }
+}
+
+i32 main(string[] args) {
+    print("fib " + Rec::fib(32).toString());
+    print("tak " + Rec::tak(24, 16, 8).toString());
+    i64 g = 0;
+    for (i64 i = 1; i < 2000000; i++) {
+        g = g + Rec::gcd(i * 7919, 1000003);
+    }
+    print("gcd " + g.toString());
+    return 0;
+}

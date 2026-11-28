@@ -213,6 +213,8 @@ Vektoren (`T[]`) sind eingebaut. Ihre Methoden und die Sammlungen `Map` und `Set
 
 `pop` und `remove` auf einem leeren Vektor bzw. mit ungültigem Index sind Programmfehler.
 
+`sort` und `sortBy` mischen von unten nach oben: zuerst Läufe der Länge 1, dann 2, 4 usw., jeweils von links nach rechts. Jeder Vergleich vergleicht das nächste Element des linken Laufs (Empfänger von `compareTo`, erstes Argument von `cmp`) mit dem nächsten Element des rechten Laufs; das rechte Element wird nur genommen, wenn das Ergebnis größer als null ist. Beide Compiler rufen `compareTo` und `cmp` deshalb mit denselben Argumenten in derselben Reihenfolge auf, und Sortieren braucht Zeit proportional zu `n log n`. Wirft ein Vergleich eine Ausnahme, behält der Vektor seine bisherige Reihenfolge.
+
 **R-13.17 (Map).**
 
 ```
@@ -434,7 +436,7 @@ Beide Grenzen sind relativ zum Slice und erfordern logarithmisch viele Vergleich
 | `retain(v, keep)` | behält nur die Elemente, für die `keep` wahr ist; die anderen werden freigegeben. Die Reihenfolge der behaltenen bleibt erhalten. |
 | `dedup(v)` | entfernt **aufeinanderfolgende** Duplikate (Equatable); nicht aufeinanderfolgende gleiche Elemente bleiben erhalten |
 
-Alle drei arbeiten über `remove`/`insert` (R-13.16): Aus Elementen wird nicht herausbewegt (V-3), und `swap` auf zwei Indizes gilt immer als überlappend (Kapitel 5, Abschnitt 7). Die Elemente werden verschoben; die Methoden funktionieren für jeden Elementtyp, auch für `own`-Objekte. Da jede Verschiebung linear ist, brauchen sie Zeit proportional zum Quadrat der Länge; für den Referenz-Interpreter genügt das. Ein Slice darf seine Länge nicht ändern (Satz 5.2), deshalb nehmen die Methoden `mut T[]` und nicht `mut Slice<T>`; feste Arrays lassen sich so nicht verändern.
+Alle drei arbeiten über `pop`/`push` (R-13.16): Aus Elementen wird nicht herausbewegt (V-3), und `swap` auf zwei Indizes gilt immer als überlappend (Kapitel 5, Abschnitt 7). Die Elemente werden verschoben; die Methoden funktionieren für jeden Elementtyp, auch für `own`-Objekte. Sie nehmen alle Elemente aus dem Vektor und setzen sie wieder ein und brauchen deshalb Zeit proportional zur Länge. Wirft `keep` in `retain` eine Ausnahme, enthält der Vektor danach die bis dahin behaltenen Elemente, dann das aktuelle Element und alle noch nicht besuchten, in ihrer bisherigen Reihenfolge; die schon verworfenen Elemente sind freigegeben. Ein Slice darf seine Länge nicht ändern (Satz 5.2), deshalb nehmen die Methoden `mut T[]` und nicht `mut Slice<T>`; feste Arrays lassen sich so nicht verändern.
 
 Die Constraints werden am Aufruf geprüft (R-7.26). `binarySearch`, `lowerBound` und `upperBound` verlangen `Comparable`, `equals` und `dedup` verlangen `Equatable`.
 

@@ -1,0 +1,29 @@
+// Benchmark M17: Rechenarbeit auf einem Thread-Pool verteilt.
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+class Work {
+public:
+    static i64 chunk(i64 part) {
+        i64 s = 0;
+        i64 start = part * 5000000;
+        for (i64 i = start; i < start + 5000000; i++) {
+            s = (s * 31 + i) % 1000000007;
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(4);
+    Task<i64>[] tasks = [];
+    for (i64 p = 0; p < 16; p++) {
+        tasks.push(pool.submit(own () => Work::chunk(p)));
+    }
+    i64 total = 0;
+    for (i64 i = 0; i < tasks.length; i++) {
+        total = (total + tasks[i].join()) % 1000000007;
+    }
+    print("total " + total.toString());
+    return 0;
+}

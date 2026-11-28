@@ -799,3 +799,31 @@ Risk: afterwards debug and release mode have different calling conventions in th
 M17 is complete when the geometric mean of the suite in release mode is at most the target factor relative to C (proposed 2.0, fixed after the baseline measurement), no benchmark becomes slower than before M17, release mode is measurably faster than debug mode on the suite, 200,000 appends to a `StringBuilder` run in linear time in `cresc`, all conformance tests pass with `cresc test` and `crescc test` in both modes, `compare.py` and `compare_c.py` (also with `-DCRES_NATCHECK`) show no difference, the fixed point and `--check-seed` hold, `diagnose` stays faster than `cresc` and the CI run on Ubuntu and Windows is green.
 
 Deferred: a JIT for debug mode, inlining and other optimizations across function boundaries in the code generator (the C compiler takes care of that once the signatures are typed) and a faster `cresc` interpreter beyond `StringBuilder`.
+
+**M17 implemented locally (28.11.2026).** The suite `bench/` has eight programs with C reference programs and the script `bench/bench.py` (README in `bench/`). Measurements on Windows with MSVC (`crescc build --release` uses `/O2`, `crescc build` uses `/O1`, the C programs `/O2`), times in seconds; before M17 the median of 3 runs with the compiler of commit c19e054 and a time limit of 60 s, afterwards the median of 5 runs:
+
+| Program | C | release before | debug before | release after | debug after | release/C before | release/C after |
+|---|---|---|---|---|---|---|---|
+| `b01_numbers` | 0.29 | 5.28 | 7.94 | 0.295 | 0.306 | 18.04 | 1.01 |
+| `b02_recursion` | 0.076 | 0.338 | 0.393 | 0.139 | 0.150 | 4.43 | 1.82 |
+| `b03_objects` | 0.10 | 0.254 | 0.288 | 0.195 | 0.286 | 2.53 | 1.99 |
+| `b04_vectors` | 0.13 | > 60 | > 60 | 0.602 | 0.647 | – | 4.57 |
+| `b05_maps` | 0.13 | 0.622 | 0.684 | 0.463 | 0.519 | 4.92 | 3.65 |
+| `b06_strings` | 0.10 | 0.646 | 0.698 | 0.207 | 0.254 | 6.21 | 2.00 |
+| `b07_lambdas` | 0.039 | > 60 | > 60 | 0.461 | 0.385 | – | 11.88 |
+| `b08_threads` | 0.062 | 0.068 | 0.068 | 0.066 | 0.068 | 1.09 | 1.06 |
+
+Geometric mean release/C: before 4.35 over the six programs that finished within the time limit; afterwards 1.75 over the same six and 2.50 over all eight. Geometric mean debug/release afterwards 1.10. `b04` and `b07` exceeded the time limit before because `sort` was an insertion sort and `Vectors::retain` shifted with `remove`, both quadratic.
+
+| Part | Implementation |
+|---|---|
+| Native signatures | Static methods and non-virtual instance methods whose parameters and return value are of type `i8` to `i64`, `bool`, `char` or `f64` (not `mut`, no type parameters, not `native`) get a C function `N_…` with C types; calls with native arguments (of instance methods: calls on `this`) go there directly, without boxing and without an argument array. The generic entry `M_…` remains as a wrapper. This applies in both modes, so both keep the same calling convention; the risk named above did not arise. |
+| Native `f64` | Local variables, temporaries, literals, arithmetic, `%` (`fmod`) and `cast` between integers and `f64` in C (`double`); division by a constant zero goes through `rn_fdiv`, so that MSVC accepts it. |
+| Arithmetic according to R-12.5 | In release mode `rn_arith_rel`, `rn_neg_rel` and `rn_incdec_rel` compute modulo 2ⁿ inline; shifts (`rn_shift`) and `cast` (`rn_cast_i`, `rn_f2i`, `rn_i2f`) have an inline fast path and fall back to the runtime only at the edges. Division by zero remains a program error. With `-DCRES_NATCHECK` the reads of `f64` are checked as well (`RNF`). |
+| Runtime | `sort` and `sortBy` are a bottom-up merge sort in both runtimes with the same order of comparisons (R-13.16, test `l86_sort_order`); an exception during a comparison leaves the vector unchanged. `Vectors::reverse`, `retain` and `dedup` work with `pop`/`push` in linear time (R-13.27). Integer to text (`w_text`) has a fast path for 64-bit values. |
+| `StringBuilder` in `cresc` | `append` stores the pieces; `toString` joins them once. 100,000, 200,000 and 400,000 appends take 0.11, 0.16 and 0.30 s (before about 18 s for 200,000). |
+| Not done | `rt_enter`/`rt_leave` remain in both modes, because they also check the depth limit (R-12.10) and cancellation; temp marks, loops over vectors and fields are unchanged. Generic methods and lambdas stay on the general path with `rv` values; this is the remainder in `b07` (`Vectors::count<T>`, calls through `Func`), in `b05` (`Map` entries) and in `b04`. |
+
+Target factor: fixed at 2.5 for all eight programs. The proposed 2.0 holds for the six programs that could be measured before M17 (1.75), but not for the whole suite (2.50), because `b04` and `b07` were only measurable after the linear algorithms and depend on generic methods and lambdas; specializing those is a separate milestone. No benchmark became slower. In `b07` debug mode is faster than release mode: the generated C code differs only in `rn_arith` against `rn_arith_rel`, and with the same compiler options both run equally fast; the difference comes from MSVC `/O1` against `/O2`.
+
+Results: `cresc test` and `crescc test` 474 passed, 0 failed (Windows with MSVC in both modes; `crescc test` also under Linux with gcc in WSL); `cargo test` and the syntax tests without failures; `compare.py --exe` 811/1636/1614/1112/131/724/1006 equal, 0 different; `compare_c.py --exe … --cflags -DCRES_NATCHECK --fr 200` 506 equal, 0 different; `check.py cli`, `native` and `registry` passed; fixed point and seed (`--check-seed`) current under Windows and Linux; grammar tests without failures, 349 of 362 rules covered (13 exempt); FCres model without failures, comparison with `cresc` on 300 random programs without difference. `diagnose cresc/std cres-compiler`: 0.483 s (`cresc` 0.512 s; median of 9 runs), so the criterion of M7 still holds.

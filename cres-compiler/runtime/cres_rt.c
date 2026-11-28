@@ -337,6 +337,11 @@ static void w_text(W v, char* out) {
     W u = neg ? w_negate(v) : v;
     uint64_t hi = (uint64_t)u.hi, lo = u.lo;
     if (hi == 0 && lo == 0) tmp[n++] = '0';
+    /* M17: was in 64 Bit passt, mit gewöhnlicher Division (dieselben Ziffern) */
+    while (hi == 0 && lo != 0) {
+        tmp[n++] = (char)('0' + lo % 10);
+        lo /= 10;
+    }
     while (hi != 0 || lo != 0) {
         /* (hi:lo) / 10 */
         uint64_t rh = hi % 10, qh = hi / 10;
@@ -584,6 +589,45 @@ int64_t rn_check(const rv* x, uint8_t tag) {
         abort();
     }
     return x->v.i;
+}
+
+double rn_checkf(const rv* x) {
+    if (x->tag != RT_F64) {
+        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)RT_F64);
+        fflush(stderr);
+        abort();
+    }
+    return x->v.f;
+}
+
+/* langsame Fälle der nativen Hilfen aus M17: über rt_arith und rt_cast_prim wie im Interpreter */
+int rn_shift_slow(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
+    rv v;
+    int st = rt_arith(&v, op, rn_box(a, tag), rv_i64(b));
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+int rn_f2i_slow(int64_t* out, double x, uint8_t tag) {
+    rv v;
+    int st = rt_cast_prim(&v, rv_f64(x), tag);
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+int rn_cast_i_slow(int64_t* out, int64_t x, uint8_t tag) {
+    rv v;
+    int st = rt_cast_prim(&v, rv_i64(x), tag);
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+double rn_i2f_slow(int64_t x) {
+    return rt_num_to(rv_i64(x), RT_F64).v.f;
+}
+
+double rn_fmod(double a, double b) {
+    return fmod(a, b);
 }
 
 int rt_combine(int st, int d) {
@@ -2437,36 +2481,54 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         return ST_OK;
     }
     if ((id == BM_sort) || (id == BM_sortBy)) {
-        /* stabiles Einfügesortieren wie im Interpreter (dieselben Vergleiche) */
+        /* stabiles Mergesort von unten über eine Reihenfolge der Indizes, mit denselben
+         * Vergleichen in derselben Folge wie im Interpreter (M17); erst am Ende werden die
+         * Elemente umgestellt, bei einer Exception bleibt der Vektor unverändert. */
         int by = (id == BM_sortBy);
-        for (int64_t i = 1; i < o->len; i++) {
-            int64_t j = i;
-            while (j > 0) {
-                int ord;
-                if (by) {
-                    rv a2[2];
-                    a2[0] = rv_view(o->slots[j - 1]);
-                    a2[1] = rv_view(o->slots[j]);
-                    rv r;
-                    int st = rt_call_value(&r, args[0], a2);
-                    if (st) return st;
-                    W w = w_of(r);
-                    ord = w_neg_p(w) ? -1 : (w.lo || w.hi) ? 1 : 0;
-                } else {
-                    int st = rt_compare(&ord, rv_view(o->slots[j - 1]), rv_view(o->slots[j]));
-                    if (st) return st;
+        int64_t n = o->len;
+        if (n < 2) return ST_OK;
+        int64_t* idx = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n * 2);
+        int64_t* buf = idx + n;
+        int st = ST_OK;
+        for (int64_t i = 0; i < n; i++) idx[i] = i;
+        for (int64_t width = 1; width < n && !st; width *= 2) {
+            for (int64_t lo = 0; lo + width < n && !st; ) {
+                int64_t mid = lo + width;
+                int64_t hi = lo + 2 * width < n ? lo + 2 * width : n;
+                int64_t i = lo, j = mid, k = lo;
+                while (i < mid && j < hi) {
+                    int ord;
+                    if (by) {
+                        rv a2[2];
+                        a2[0] = rv_view(o->slots[idx[i]]);
+                        a2[1] = rv_view(o->slots[idx[j]]);
+                        rv r;
+                        st = rt_call_value(&r, args[0], a2);
+                        if (st) break;
+                        W w = w_of(r);
+                        ord = w_neg_p(w) ? -1 : (w.lo || w.hi) ? 1 : 0;
+                    } else {
+                        st = rt_compare(&ord, rv_view(o->slots[idx[i]]), rv_view(o->slots[idx[j]]));
+                        if (st) break;
+                    }
+                    if (ord == 1) buf[k++] = idx[j++];
+                    else buf[k++] = idx[i++];
                 }
-                if (ord == 1) {
-                    rv t = o->slots[j - 1];
-                    o->slots[j - 1] = o->slots[j];
-                    o->slots[j] = t;
-                    j--;
-                } else {
-                    break;
-                }
+                if (st) break;
+                while (i < mid) buf[k++] = idx[i++];
+                while (j < hi) buf[k++] = idx[j++];
+                memcpy(idx + lo, buf + lo, sizeof(int64_t) * (size_t)(hi - lo));
+                lo = hi;
             }
         }
-        return ST_OK;
+        if (!st) {
+            rv* sorted = (rv*)xmalloc(sizeof(rv) * (size_t)n);
+            for (int64_t i = 0; i < n; i++) sorted[i] = o->slots[idx[i]];
+            memcpy(o->slots, sorted, sizeof(rv) * (size_t)n);
+            xfree(sorted);
+        }
+        xfree(idx);
+        return st;
     }
     return rt_fatal("InternalError", "Vektor.%s", name);
 }
