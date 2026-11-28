@@ -127,6 +127,8 @@ struct RFun {
     rv** cells;     /* erfasste Variablen */
     rv* vals;       /* own-Lambda: die erfassten Werte selbst */
     const struct RTy** mt;  /* Typargumente der generischen Methode, in der das Lambda steht */
+    void (*nfn)(void);      /* M17: Einstieg mit C-Werten (NL_…) oder NULL */
+    const char* nsig;       /* M17: Signatur von nfn (Symbol NSIG_k der erzeugten Datei) */
 };
 
 /* Laufzeittypen (für Typargumente und new T()) */
@@ -504,6 +506,12 @@ static inline int rt_enter(const char* label) {
     rt_frames[rt_fdepth++] = label;
     return ST_OK;
 }
+/* Releasemodus (M17): nur die Tiefe; den Stacktrace überlässt R-9.16 der Implementierung */
+static inline int rt_enter_rel(void) {
+    if (rt_fdepth >= rt_depth_limit) return rt_enter_slow("");
+    rt_fdepth++;
+    return ST_OK;
+}
 static inline void rt_leave(void) {
     if (rt_fdepth > 0) rt_fdepth--;
 }
@@ -694,12 +702,36 @@ RN_INLINE int rn_index(int64_t* out, rv obj, int64_t i) {
             *out = o->slots[i].v.i;
             return ST_OK;
         }
+    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        /* M17: Slice eines Vektors (x Anfang, y Ende) */
+        *out = ((RObj*)obj.v.p)->slots[obj.x + i].v.i;
+        return ST_OK;
     }
     return rn_index_slow(out, obj, i);
+}
+/* a[i] = v mit einem Grundwert v (M17); der alte Wert ist ein Grundwert und braucht keine Freigabe */
+int rn_set_index_slow(rv obj, int64_t i, rv val);
+RN_INLINE int rn_set_index(rv obj, int64_t i, rv val) {
+    rv* p = NULL;
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+        if (!o->cls && i >= 0 && i < o->len) p = &o->slots[i];
+    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        p = &((RObj*)obj.v.p)->slots[obj.x + i];
+    }
+    if (p && p->tag < RT_STR) {
+        *p = val;
+        return ST_OK;
+    }
+    return rn_set_index_slow(obj, i, val);
 }
 RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
     if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
         *out = ((RObj*)obj.v.p)->len;
+        return ST_OK;
+    }
+    if (obj.tag == RT_SLICE) {
+        *out = (int64_t)obj.y - obj.x;
         return ST_OK;
     }
     return rn_len_slow(out, obj, bytes);

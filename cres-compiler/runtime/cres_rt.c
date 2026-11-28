@@ -484,9 +484,10 @@ rv rt_num_to(rv v, uint8_t p) {
 
 RTrace rt_trace(void) {
     RTrace t;
-    t.n = rt_fdepth;
-    t.labels = (const char**)xmalloc(sizeof(char*) * (size_t)(rt_fdepth + 1));
-    for (int i = 0; i < rt_fdepth; i++) t.labels[i] = rt_frames[rt_fdepth - 1 - i];
+    /* im Releasemodus stehen keine Namen in rt_frames (rt_enter_rel) */
+    t.n = rt_release ? 0 : rt_fdepth;
+    t.labels = (const char**)xmalloc(sizeof(char*) * (size_t)(t.n + 1));
+    for (int i = 0; i < t.n; i++) t.labels[i] = rt_frames[rt_fdepth - 1 - i];
     return t;
 }
 
@@ -572,6 +573,15 @@ int rn_index_slow(int64_t* out, rv obj, int64_t i) {
     int st = rt_index_slow(&v, obj, rv_i64(i));
     if (st == ST_OK) *out = v.v.i;
     return st;
+}
+
+int rn_set_index_slow(rv obj, int64_t i, rv val) {
+    rv* p;
+    int st = rt_index_slot(&p, obj, rv_i64(i));
+    if (st) return st;
+    rv old = *p;
+    *p = val;
+    return rt_drop(old);
 }
 
 int rn_len_slow(int64_t* out, rv obj, int bytes) {
@@ -1719,6 +1729,8 @@ RFun* rt_fun_new(RFn fn, int own, int n) {
     f->fn = fn;
     f->self = rv_null();
     f->mt = NULL;
+    f->nfn = NULL;
+    f->nsig = NULL;
     f->n = n;
     f->cells = (rv**)xmalloc(sizeof(rv*) * (size_t)(n ? n : 1));
     f->vals = own ? (rv*)xmalloc(sizeof(rv) * (size_t)(n ? n : 1)) : NULL;
@@ -2420,6 +2432,38 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     return rt_fatal("InternalError", "Methode %s", name);
 }
 
+/* sort() über Grundwerte einer Art (bool bis u64, M17): Gleiche Schlüssel sind dann gleiche
+ * Werte, das Ergebnis ist dasselbe wie beim stabilen Mergesort mit rt_compare, und
+ * Vergleiche ohne Rumpf sind nicht beobachtbar. 0: nicht anwendbar, der Vektor bleibt. */
+static int sort_plain(RObj* o) {
+    int64_t n = o->len;
+    rv first = o->slots[0];
+    if (first.tag < RT_BOOL || first.tag > RT_U64) return 0;
+    for (int64_t i = 0; i < n; i++) {
+        rv s = o->slots[i];
+        if (s.meta != first.meta || s.x != first.x || s.y != first.y) return 0;
+    }
+    /* u64 vorzeichenlos: Vorzeichenbit umkehren, dann gilt die Ordnung von int64 */
+    uint64_t flip = first.tag == RT_U64 ? 0x8000000000000000ull : 0;
+    int64_t* a = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n * 2);
+    int64_t* b = a + n;
+    for (int64_t i = 0; i < n; i++) a[i] = (int64_t)(o->slots[i].v.u ^ flip);
+    for (int64_t width = 1; width < n; width *= 2) {
+        for (int64_t lo = 0; lo < n; lo += 2 * width) {
+            int64_t mid = lo + width < n ? lo + width : n;
+            int64_t hi = lo + 2 * width < n ? lo + 2 * width : n;
+            int64_t i = lo, j = mid, k = lo;
+            while (i < mid && j < hi) b[k++] = a[j] < a[i] ? a[j++] : a[i++];
+            while (i < mid) b[k++] = a[i++];
+            while (j < hi) b[k++] = a[j++];
+        }
+        int64_t* t = a; a = b; b = t;
+    }
+    for (int64_t i = 0; i < n; i++) o->slots[i].v.u = (uint64_t)a[i] ^ flip;
+    xfree(a < b ? a : b);
+    return 1;
+}
+
 static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     (void)n;
     const char* name = bm_names[id];
@@ -2487,6 +2531,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         int by = (id == BM_sortBy);
         int64_t n = o->len;
         if (n < 2) return ST_OK;
+        if (!by && sort_plain(o)) return ST_OK;
         int64_t* idx = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n * 2);
         int64_t* buf = idx + n;
         int st = ST_OK;
@@ -2722,11 +2767,18 @@ typedef struct SB {
     int64_t chars;
 } SB;
 
+/* je Position (M17 in einem Knoten, damit eine Suche nur eine Cache-Zeile je Kandidat liest) */
+typedef struct HNode {
+    int64_t hash;
+    int64_t next;       /* nächste Position im Fach oder -1 */
+    void* ent;          /* v.p des Elements (bei einer Map der Eintrag), ohne Umweg über slots */
+    uint8_t tag;        /* Laufzeitart des Schlüssels (Vergleich ohne key_at) */
+} HNode;
+
 typedef struct HIdx {
     int64_t nb;         /* Anzahl der Fächer */
     int64_t* head;      /* je Fach: erste Position oder -1 */
-    int64_t* next;      /* je Position: nächste im Fach */
-    int64_t* hashes;
+    HNode* nd;
     int64_t cap;
 } HIdx;
 
@@ -2761,28 +2813,29 @@ static void hidx_rebuild_buckets(HIdx* h, int64_t n) {
     for (int64_t i = 0; i < nb; i++) h->head[i] = -1;
     h->nb = nb;
     for (int64_t i = 0; i < n; i++) {
-        int64_t b = (int64_t)((uint64_t)h->hashes[i] & (uint64_t)(nb - 1));
-        h->next[i] = h->head[b];
+        int64_t b = (int64_t)((uint64_t)h->nd[i].hash & (uint64_t)(nb - 1));
+        h->nd[i].next = h->head[b];
         h->head[b] = i;
     }
 }
 
-static void hidx_add(RObj* o, int64_t hash, int64_t pos) {
+static void hidx_add(RObj* o, int64_t hash, int64_t pos, uint8_t tag) {
     HIdx* h = hidx(o);
     if (pos >= h->cap) {
         int64_t c = h->cap ? h->cap * 2 : 16;
         while (c <= pos) c *= 2;
-        h->next = (int64_t*)xrealloc(h->next, sizeof(int64_t) * (size_t)c);
-        h->hashes = (int64_t*)xrealloc(h->hashes, sizeof(int64_t) * (size_t)c);
+        h->nd = (HNode*)xrealloc(h->nd, sizeof(HNode) * (size_t)c);
         h->cap = c;
     }
-    h->hashes[pos] = hash;
+    h->nd[pos].hash = hash;
+    h->nd[pos].tag = tag;
+    h->nd[pos].ent = o->slots[pos].v.p;
     if (h->nb == 0 || pos + 1 > h->nb / 2) {
         hidx_rebuild_buckets(h, pos + 1);
         return;
     }
     int64_t b = (int64_t)((uint64_t)hash & (uint64_t)(h->nb - 1));
-    h->next[pos] = h->head[b];
+    h->nd[pos].next = h->head[b];
     h->head[b] = pos;
 }
 
@@ -2791,22 +2844,29 @@ static int reindex(RObj* o, int map) {
     if (o->len > h->cap) {
         int64_t c = 16;
         while (c < o->len) c *= 2;
-        h->next = (int64_t*)xrealloc(h->next, sizeof(int64_t) * (size_t)c);
-        h->hashes = (int64_t*)xrealloc(h->hashes, sizeof(int64_t) * (size_t)c);
+        h->nd = (HNode*)xrealloc(h->nd, sizeof(HNode) * (size_t)c);
         h->cap = c;
     }
     for (int64_t i = 0; i < o->len; i++) {
         int64_t hv;
-        int st = rt_hash(&hv, key_at(o, i, map));
+        rv k = key_at(o, i, map);
+        int st = rt_hash(&hv, k);
         if (st) return st;
-        h->hashes[i] = hv;
+        h->nd[i].hash = hv;
+        h->nd[i].tag = k.tag;
+        h->nd[i].ent = o->slots[i].v.p;
     }
     hidx_rebuild_buckets(h, o->len);
     return ST_OK;
 }
 
-/* Position des Schlüssels; Kandidaten in Einfügereihenfolge wie im Interpreter */
+/* Position des Schlüssels; Kandidaten in Einfügereihenfolge wie im Interpreter. ent (oder NULL)
+ * erhält bei einem Treffer einer Map den Eintrag. */
+static int find_key_ent(int64_t* pos, RObj** ent, RObj* o, rv key, int map);
 static int find_key(int64_t* pos, RObj* o, rv key, int map) {
+    return find_key_ent(pos, NULL, o, key, map);
+}
+static int find_key_ent(int64_t* pos, RObj** ent, RObj* o, rv key, int map) {
     int64_t hv;
     int st = rt_hash(&hv, key);
     if (st) return st;
@@ -2818,8 +2878,8 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
     int64_t cands[64];
     int64_t nc = 0;
     int64_t* many = NULL;
-    for (int64_t i = h->head[b]; i >= 0; i = h->next[i]) {
-        if (h->hashes[i] != hv) continue;
+    for (int64_t i = h->head[b]; i >= 0; i = h->nd[i].next) {
+        if (h->nd[i].hash != hv) continue;
         if (nc < 64) cands[nc] = i;
         else {
             if (nc == 64) {
@@ -2832,13 +2892,18 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
         nc++;
     }
     int64_t* list = many ? many : cands;
+    /* M17: Bei Grundwerten gleicher Art (bool bis u64) ist der Hash der Wert selbst (rt_hash),
+     * gleicher Hash heißt dann gleicher Schlüssel wie in rt_equal; der Eintrag bleibt ungelesen. */
+    int plain = key.tag >= RT_BOOL && key.tag <= RT_U64;
     for (int64_t k = nc - 1; k >= 0; k--) {
         int eq;
+        if (plain && h->nd[list[k]].tag == key.tag) { *pos = list[k]; break; }
         st = rt_equal(&eq, key_at(o, list[k], map), key);
         if (st) { xfree(many); return st; }
         if (eq) { *pos = list[k]; break; }
     }
     xfree(many);
+    if (ent) *ent = *pos >= 0 ? (RObj*)h->nd[*pos].ent : NULL;
     return ST_OK;
 }
 
@@ -3745,10 +3810,10 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     }
     if (!strcmp(m, "get") || !strcmp(m, "at")) {
         int64_t pos;
-        int st = find_key(&pos, o, args[0], 1);
+        RObj* e = NULL;
+        int st = find_key_ent(&pos, &e, o, args[0], 1);
         if (st) return st;
         if (pos >= 0) {
-            RObj* e = (RObj*)o->slots[pos].v.p;
             *out = rv_view(e->slots[1]);
             return ST_OK;
         }
@@ -3758,10 +3823,11 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     if (!strcmp(m, "put")) {
         rv key = args[0], value = args[1];
         int64_t pos;
-        int st = find_key(&pos, o, key, 1);
+        RObj* e0 = NULL;
+        int st = find_key_ent(&pos, &e0, o, key, 1);
         if (st) return st;
         if (pos >= 0) {
-            RObj* e = (RObj*)o->slots[pos].v.p;
+            RObj* e = e0;
             rv old = e->slots[1];
             e->slots[1] = value;
             st = rt_drop(old);
@@ -3775,7 +3841,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         e->slots[0] = key;
         e->slots[1] = value;
         rt_vec_push(o, rv_obj(e, F_OWN));
-        hidx_add(o, hv, o->len - 1);
+        hidx_add(o, hv, o->len - 1, key.tag);
         return ST_OK;
     }
     if (!strcmp(m, "add")) {
@@ -3788,7 +3854,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         st = rt_hash(&hv, x);
         if (st) return st;
         rt_vec_push(o, x);
-        hidx_add(o, hv, o->len - 1);
+        hidx_add(o, hv, o->len - 1, x.tag);
         return ST_OK;
     }
     if (!strcmp(m, "getOrPut")) {
@@ -3812,7 +3878,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
             e->slots[1] = value;
             rt_vec_push(o, rv_obj(e, F_OWN));
             pos = o->len - 1;
-            hidx_add(o, hv, pos);
+            hidx_add(o, hv, pos, key.tag);
         }
         RObj* e = (RObj*)o->slots[pos].v.p;
         *out = rv_view(e->slots[1]);
@@ -3829,7 +3895,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         int st = rt_hash(&hv, x);
         if (st) return st;
         rt_vec_push(o, x);
-        hidx_add(o, hv, o->len - 1);
+        hidx_add(o, hv, o->len - 1, x.tag);
         return ST_OK;
     }
     if (!strcmp(m, "remove")) {

@@ -97,6 +97,8 @@ public:
     // Typ-Parameter der generischen Methode und der C-Ausdruck ihrer Typargumente (R-7.26)
     i64[] mparams = [];
     string mtExpr = "";
+    // Spezialisierung (M17): Typ-Parameter der Methode → primitive Typargumente
+    Subst sub = new Subst();
     constructor() {
     }
 }
@@ -126,6 +128,15 @@ private:
     i64[] dispDefs = [];
     i64[] dispMembers = [];
     i64 dispDone = 0;
+    // Spezialisierungen generischer statischer Methoden für primitive Typargumente (M17)
+    i64[] specDefs = [];
+    i64[] specMembers = [];
+    string[] specNames = [];
+    i64[] specStart = [];
+    shared Ty[] specTys = [];
+    i64 specDone = 0;
+    // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
+    string[] nsigs = [];
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
     i64[] ovKeys = [];
     bool[] ovVals = [];
@@ -176,6 +187,11 @@ public:
                     genMain(m);
                 }
             }
+        }
+        while (specDone < specDefs.length) {
+            i64 sk = specDone;
+            specDone++;
+            genSpec(ws, sk);
         }
         while (dispDone < dispDefs.length) {
             i64 k = dispDone;
@@ -506,14 +522,23 @@ private:
         if (e.id < 0) {
             return null;
         }
-        return c.rt.types[e.id];
+        return substOf(c.rt.types[e.id]);
+    }
+
+    // Typ im Rumpf einer Spezialisierung (M17)
+    shared Ty? substOf(shared Ty? t) {
+        if (t == null || f.sub.keys.length == 0) {
+            return t;
+        }
+        shared Ty u = t;
+        return Ty::subst(u, f.sub);
     }
 
     shared Ty? storeOf(Node e) {
         if (e.id < 0) {
             return null;
         }
-        return c.rt.stores[e.id];
+        return substOf(c.rt.stores[e.id]);
     }
 
     bool consumes(Node e) {
@@ -524,7 +549,7 @@ private:
         if (name.id < 0) {
             return null;
         }
-        return c.rt.decls[name.id];
+        return substOf(c.rt.decls[name.id]);
     }
 
     // Kopie des Aufrufziels (damit kein Borrow auf this.c bleibt)
@@ -1128,7 +1153,7 @@ private:
             if (m.kind == "dtor") {
                 beginFn(d, "self");
                 emit("rv self = rv_obj(o, F_BORROW);");
-                emit("if ((st = rt_enter(" + cstr(dn + ".destructor") + ")) != 0) return st;");
+                emit("if ((st = " + enterCall(cstr(dn + ".destructor")) + ") != 0) return st;");
                 pushScope();
                 block(m.kids[0]);
                 popScope();
@@ -1140,7 +1165,7 @@ private:
                 ref Node param = m.kids[0];
                 beginFn(d, "self");
                 emit("rv self = rv_obj(n, F_BORROW);");
-                emit("if ((st = rt_enter(" + cstr(dn + ".copy") + ")) != 0) return st;");
+                emit("if ((st = " + enterCall(cstr(dn + ".copy")) + ") != 0) return st;");
                 pushScope();
                 i64 pv = declare(param.kids[1].text);
                 emit("V[" + pv.toString() + "] = rv_view(src);");
@@ -1195,7 +1220,13 @@ private:
             genFastMethod(d, m, body, sig, header, label, thisExpr);
             return;
         }
+        genPlain(d, m, body, header, label, thisExpr, new Subst());
+    }
+
+    // allgemeiner Rumpf über rv-Werte; sub ersetzt in einer Spezialisierung die Typ-Parameter
+    void genPlain(i64 d, MethodInfo m, Node body, string header, string label, string thisExpr, own Subst sub) mut {
         beginFn(d, thisExpr);
+        f.sub = sub;
         if (m.tparams.length > 0) {
             emit("const RTy** MT = rt_take_mtargs(); (void)MT;");
             for (i64 tp : m.tparams) {
@@ -1204,7 +1235,7 @@ private:
             f.mtExpr = "MT";
         }
         emit("*ret = rv_void();");
-        emit("if ((st = rt_enter(" + cstr(label) + ")) != 0) return st;");
+        emit("if ((st = " + enterCall(cstr(label)) + ") != 0) return st;");
         pushScope();
         enableNat(body);
         for (i64 i = 0; i < m.params.length; i++) {
@@ -1224,6 +1255,90 @@ private:
         }
         emit("XR: return st;");
         endFn(header);
+    }
+
+    // Spezialisierung einer generischen statischen Methode (M17): derselbe Rumpf, die
+    // Typ-Parameter durch primitive Typargumente ersetzt, damit die nativen Pfade greifen.
+    // Die Typargumente zur Laufzeit (rt_set_mtargs) bleiben wie beim allgemeinen Aufruf.
+    void genSpec(Workspace ws, i64 k) mut {
+        i64 d = specDefs[k];
+        i64 member = specMembers[k];
+        string name = specNames[k];
+        string header = "static int " + name + "(rv* ret, rv self, rv* args)";
+        string orig = "M_" + d.toString() + "_" + member.toString();
+        i64 fileIdx = c.p.defs[d].file;
+        i64 declIdx = c.p.defs[d].decl;
+        ref Node decl = ws.files[fileIdx].unit.kids[declIdx];
+        ref Node members = decl.kids[Program::kidIndex(decl, "members")];
+        ref Node md = members.kids[member];
+        i64 mi = -1;
+        for (i64 i = 0; i < c.p.defs[d].methods.length; i++) {
+            if (c.p.defs[d].methods[i].member == member) {
+                mi = i;
+            }
+        }
+        i64 n = 0;
+        if (mi >= 0) {
+            n = c.p.defs[d].methods[mi].tparams.length;
+        }
+        i64 end = specTys.length;
+        if (k + 1 < specStart.length) {
+            end = specStart[k + 1];
+        }
+        // Lambdas heißen nach ihrem Knoten (L_…) und dürfen nur einmal entstehen
+        if (mi < 0 || md.kids.length <= 4 || n != end - specStart[k] || hasLambda(md.kids[4])) {
+            funcs.append(header + " {\n    return " + orig + "(ret, self, args);\n}\n\n");
+            protos.append(header + ";\n");
+            return;
+        }
+        Subst s = new Subst();
+        for (i64 i = 0; i < n; i++) {
+            s.keys.push(c.p.defs[d].methods[mi].tparams[i]);
+            s.vals.push(specTys[specStart[k] + i]);
+        }
+        MethodInfo m = c.p.defs[d].methods[mi].substituted(s);
+        string label = c.p.defs[d].name + "." + m.name;
+        genPlain(d, m, md.kids[4], header, label, "", s);
+    }
+
+    static bool hasLambda(Node n) {
+        if (n.kind == "lambda") {
+            return true;
+        }
+        for (Node k : n.kids) {
+            if (hasLambda(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Name der Spezialisierung für einen Aufruf; "" , wenn ein Typargument nicht primitiv ist
+    string specFor(MethodInfo m) mut {
+        string key = "";
+        shared Ty[] tys = [];
+        for (shared Ty ta0 : m.targs) {
+            shared Ty ta = Ty::subst(ta0, f.sub);
+            if (ta.kind != TK::Prim || nkindOf(ta) == "") {
+                return "";
+            }
+            key = key + "_" + ta.prim;
+            tys.push(ta);
+        }
+        string name = "M_" + m.owner.toString() + "_" + m.member.toString() + "_S" + key;
+        for (string s : specNames) {
+            if (s == name) {
+                return name;
+            }
+        }
+        specDefs.push(m.owner);
+        specMembers.push(m.member);
+        specNames.push(name);
+        specStart.push(specTys.length);
+        for (shared Ty ta : tys) {
+            specTys.push(ta);
+        }
+        return name;
     }
 
     // Methode mit nativen Parametern und Ergebnis (M17): N_… enthält den Rumpf und nimmt und
@@ -1246,13 +1361,15 @@ private:
         string nheader = "static int N_" + suffix + "(" + string::join(", ", ps) + ")";
         beginFn(d, thisExpr);
         emit("rv RV = rv_void(); rv* ret = &RV;");
-        emit("if ((st = rt_enter(" + cstr(label) + ")) != 0) return st;");
+        emit("if ((st = " + enterCall(cstr(label)) + ") != 0) return st;");
         pushScope();
         enableNat(body);
         for (i64 i = 0; i < m.params.length; i++) {
             string tag = ctag(primOf(m.params[i].ty));
             string v = declareTyped(m.params[i].name, m.params[i].ty);
             if (v.startsWith("x")) {
+                emit(v + " = a" + i.toString() + ";");
+            } else if (sig.substring(i, i + 1) == "r") {
                 emit(v + " = a" + i.toString() + ";");
             } else {
                 emit(v + " = " + rnBox("a" + i.toString(), tag) + ";");
@@ -1275,7 +1392,11 @@ private:
         // Hülle mit der allgemeinen Aufrufkonvention
         string[] unboxed = [];
         for (i64 i = 0; i < m.params.length; i++) {
-            unboxed.push(rnRead("args[" + i.toString() + "]", ctag(primOf(m.params[i].ty))));
+            if (sig.substring(i, i + 1) == "r") {
+                unboxed.push("args[" + i.toString() + "]");
+            } else {
+                unboxed.push(rnRead("args[" + i.toString() + "]", ctag(primOf(m.params[i].ty))));
+            }
         }
         string list = "self";
         if (unboxed.length > 0) {
@@ -1567,7 +1688,7 @@ private:
             }
             if (m.kids.length > 2) {
                 string lab = newLabel();
-                emit("if ((st = rt_enter(" + cstr(dn + "." + fname) + ")) != 0) return st;");
+                emit("if ((st = " + enterCall(cstr(dn + "." + fname)) + ") != 0) return st;");
                 f.targets.push(lab);
                 string v = store(m.kids[2]);
                 discard f.targets.pop();
@@ -1596,7 +1717,7 @@ private:
         beginFn(d, "self");
         emit("rv self = rv_obj(o, F_BORROW);");
         emit("int base_done = 0; (void)base_done;");
-        emit("if ((st = rt_enter(" + cstr(dn + ".constructor") + ")) != 0) return st;");
+        emit("if ((st = " + enterCall(cstr(dn + ".constructor")) + ") != 0) return st;");
         pushScope();
         ref Node params = cd.kids[0];
         for (i64 i = 0; i < params.kids.length; i++) {
@@ -1674,7 +1795,7 @@ private:
         string dn = c.p.defs[d].name;
         beginFn(d, "self");
         emit("int base_done = 0; (void)base_done; (void)args;");
-        emit("if ((st = rt_enter(" + cstr(dn + ".constructor") + ")) != 0) return st;");
+        emit("if ((st = " + enterCall(cstr(dn + ".constructor")) + ") != 0) return st;");
         i64 b = baseOf(d);
         if (b >= 0) {
             call(defaultCtor(b) + "(o, NULL)");
@@ -1693,7 +1814,7 @@ private:
         beginFn(d, "");
         emit("if (SI_" + key + ") { *out = rv_view(SV_" + key + "); return ST_OK; }");
         string lbl = cstr(c.p.defs[d].name + "." + name);
-        emit("if ((st = rt_enter(" + lbl + ")) != 0) return st;");
+        emit("if ((st = " + enterCall(lbl) + ") != 0) return st;");
         string v = store(init);
         emit("rt_leave();");
         emit("SV_" + key + " = " + v + "; SI_" + key + " = 1;");
@@ -1706,7 +1827,7 @@ private:
     void genMain(Node m) mut {
         beginFn(-1, "");
         emit("*ret = rv_i32(0);");
-        emit("if ((st = rt_enter(\"main\")) != 0) return st;");
+        emit("if ((st = " + enterCall("\"main\"") + ") != 0) return st;");
         pushScope();
         i64 v = declare(m.kids[0].text);
         emit("V[" + v.toString() + "] = args;");
@@ -2430,8 +2551,39 @@ private:
             }
         }
         string end = newLabel();
+        string etag = "";
+        if (cd < 0 && !borrowMut && it != null && f.natVars && !hasStr(f.noNat, nameNode.text)) {
+            shared Ty itn = it;
+            etag = natElemTag(itn, declOf(nameNode));
+        }
         if (cd >= 0) {
             forIterable(cd, coll, nameNode.text, body, end);
+        } else if (etag != "" && it != null) {
+            // M17: Elemente eines Vektors, Arrays oder Slices primitiver Art direkt in eine
+            // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
+            string i = intTmp();
+            emit(i + " = 0;");
+            string head = newLabel();
+            emit(head + ":;");
+            pushScope();
+            shared Ty itn = it;
+            shared Ty ety = Tys::core(Tys::core(itn).args[0]);
+            string xv = declareTyped(nameNode.text, ety);
+            emit("if (" + coll + ".tag == RT_SLICE) {");
+            emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
+            emit("    " + xv + " = " + rnRead("rv_o(" + coll + ")->slots[" + coll + ".x + " + i + "]", etag) + ";");
+            emit("} else if (" + coll + ".tag == RT_OBJ) {");
+            emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
+            emit("    " + xv + " = " + rnRead("rv_o(" + coll + ")->slots[" + i + "]", etag) + ";");
+            emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
+            emit(i + "++;");
+            stmt(body);
+            popScope();
+            emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
+            emit("if (st == ST_CONT) st = ST_OK;");
+            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            chk();
+            emit("goto " + head + ";");
         } else {
             string i = intTmp();
             string pos = intTmp();
@@ -2464,6 +2616,26 @@ private:
         emit(end + ":;");
         popScope();
         chk();
+    }
+
+    // Laufzeitart der Elemente, wenn eine for-Schleife sie in eine C-Variable lesen kann (M17);
+    // "" sonst. Die Schleifenvariable muss denselben Grundtyp haben wie die Elemente.
+    string natElemTag(shared Ty it0, shared Ty? decl) {
+        shared Ty it = Tys::core(it0);
+        if ((it.kind != TK::Vector && it.kind != TK::Array && it.kind != TK::Slice) || it.args.length == 0) {
+            return "";
+        }
+        shared Ty et = it.args[0];
+        if (et.kind != TK::Prim || et.prim == "string" || nkindOf(et) == "") {
+            return "";
+        }
+        if (decl != null) {
+            shared Ty dt = decl;
+            if (dt.kind != TK::Prim || dt.prim != et.prim) {
+                return "";
+            }
+        }
+        return ctag(et.prim);
     }
 
     // R-13.10: for über eine Klasse mit Iterable (begin, done, at, next)
@@ -3195,6 +3367,10 @@ private:
         string sig = "";
         for (PInfo p : found.params) {
             string k = nkindOf(p.ty);
+            // r: geliehener Funktionswert, als rv durchgereicht (M17)
+            if (k == "" && p.mode == Mode::Read && p.ty.kind == TK::Func) {
+                k = "r";
+            }
             if (k == "" || p.mode == Mode::Mut) {
                 return "";
             }
@@ -3217,6 +3393,9 @@ private:
         if (k == "f") {
             return "double";
         }
+        if (k == "r") {
+            return "rv";
+        }
         return "int64_t";
     }
 
@@ -3224,6 +3403,9 @@ private:
     // Überschreibung, alle Argumente nativ; asStmt: als Anweisung (void erlaubt)
     bool natCallOk(Node e, bool asStmt) mut {
         Target? t = targetOf(e);
+        if (t != null && t.kind == TargetKind::FuncValue) {
+            return natValueCallOk(e, asStmt);
+        }
         if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
             return false;
         }
@@ -3263,13 +3445,115 @@ private:
         if (argsNode.kids.length != m.params.length) {
             return false;
         }
+        bool hasR = sig.contains("r");
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
-            if (!natOk(a) || !natFits(a, m.params[i].ty)) {
+            if (sig.substring(i, i + 1) == "r") {
+                // eine lokale Variable ohne Sperre; die übrigen Argumente ohne Aufruf, damit
+                // sie die Variable nicht vor dem Aufruf ändern (R-8.2)
+                if (a.kind != "name" || rvPlace(a) == "" || rootVar(a) != "" || natVar(a.text) != "") {
+                    return false;
+                }
+                continue;
+            }
+            if (!natOk(a) || !natFits(a, m.params[i].ty) || (hasR && natHasCall(a))) {
                 return false;
             }
         }
         return true;
+    }
+
+    // Aufruf eines Funktionswerts aus einer lokalen Variablen mit nativer Signatur (M17)
+    bool natValueCallOk(Node e, bool asStmt) mut {
+        ref Node callee = e.kids[0];
+        if (callee.kind != "name" || rvPlace(callee) == "") {
+            return false;
+        }
+        shared Ty? ct0 = typeOf(callee);
+        string sig = funcSig(ct0);
+        if (sig == "" || ct0 == null) {
+            return false;
+        }
+        string rt = sigRet(sig);
+        if (asStmt) {
+            if (rt != "v") {
+                return false;
+            }
+        } else if (rt == "v" || nkind(e) == "" || ctag(natPrim(e)) != rt) {
+            return false;
+        }
+        shared Ty ct1 = ct0;
+        shared Ty ft = Tys::core(ct1);
+        ref Node argsNode = e.kids[1];
+        if (argsNode.kids.length != ft.args.length - 1) {
+            return false;
+        }
+        for (i64 i = 0; i < argsNode.kids.length; i++) {
+            ref Node a = argsNode.kids[i].kids[0];
+            if (!natOk(a) || !natFits(a, ft.args[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Über nfn, wenn das Lambda dieselbe Signatur hat, sonst über rt_call_value mit
+    // verpackten Werten (eine Methode als Wert, ein Lambda ohne nativen Einstieg)
+    string natValueCall(Node e) mut {
+        ref Node callee = e.kids[0];
+        string fv = rvPlace(callee);
+        string sig = funcSig(typeOf(callee));
+        string rt = sigRet(sig);
+        string[] ptags = sigParams(sig);
+        ref Node argsNode = e.kids[1];
+        string[] xs = [];
+        for (i64 i = 0; i < argsNode.kids.length; i++) {
+            ref Node a = argsNode.kids[i].kids[0];
+            string x = nat(a);
+            if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
+                string n = natTmpOf(tagKind(ptags[i]));
+                emit(n + " = " + x + ";");
+                x = n;
+            }
+            xs.push(x);
+        }
+        string r = "";
+        string[] cts = [];
+        if (rt != "v") {
+            r = natTmpOf(tagKind(rt));
+            cts.push(natCType(tagKind(rt)) + "*");
+        }
+        cts.push("RFun*");
+        string list = "fc_";
+        if (rt != "v") {
+            list = "&" + r + ", fc_";
+        }
+        string boxed = "";
+        for (i64 i = 0; i < xs.length; i++) {
+            cts.push(natCType(tagKind(ptags[i])));
+            list = list + ", " + xs[i];
+            boxed = boxed + " a_[" + i.toString() + "] = " + rnBox(xs[i], ptags[i]) + ";";
+        }
+        string n = xs.length.toString();
+        if (xs.length == 0) {
+            n = "1";
+        }
+        emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p;");
+        string sym = nsigSym(sig);
+        emit("if ((" + fv + ").tag == RT_FUNC && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
+        emit("else { rv a_[" + n + "];" + boxed + " rv r_ = rv_void(); st = rt_call_value(&r_, " + fv + ", a_);");
+        if (rt != "v") {
+            if (rt == "RT_F64" || rt == "RT_BOOL" || rt == "RT_CHAR") {
+                emit("  if (!st) " + r + " = " + rnRead("r_", rt) + "; }");
+            } else {
+                emit("  if (!st) { r_ = rt_conv_num(r_, " + rt + "); " + r + " = " + rnRead("r_", rt) + "; } }");
+            }
+        } else {
+            emit("  if (!st) st = rt_drop(r_); }");
+        }
+        emit("}");
+        chk();
+        return r;
     }
 
     // Aufruf der nativen Fassung; liefert das Ergebnis ("" bei void); verlangt natCallOk
@@ -3278,6 +3562,9 @@ private:
         string r = "";
         if (t == null) {
             return r;
+        }
+        if (t.kind == TargetKind::FuncValue) {
+            return natValueCall(e);
         }
         ref MethodInfo? m = t.m;
         if (m == null) {
@@ -3289,6 +3576,10 @@ private:
         string[] xs = [];
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
+            if (sig.substring(i, i + 1) == "r") {
+                xs.push("rv_view(" + rvPlace(a) + ")");
+                continue;
+            }
             string x = nat(a);
             // Argumente in ihrer Reihenfolge festhalten (R-8.2), ein späterer Aufruf kann Felder ändern
             if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
@@ -3314,6 +3605,15 @@ private:
         r = natTmpOf(rk);
         call(fn + "(&" + r + ", " + list + ")");
         return r;
+    }
+
+    // Eintritt in einen Rumpf: im Releasemodus nur die Tiefenprüfung (R-12.10), ohne Eintrag für
+    // den Stacktrace, den R-9.16 dort der Implementierung überlässt (M17)
+    string enterCall(string label) {
+        if (release) {
+            return "rt_enter_rel()";
+        }
+        return "rt_enter(" + label + ")";
     }
 
     // Name der Rechenhilfe: im Releasemodus die Fassung mit Rechnung modulo 2ⁿ (R-12.5; M17)
@@ -3535,6 +3835,9 @@ private:
         if (es.kind == "assign") {
             ref Node t = es.kids[0];
             ref Node v = es.kids[1];
+            if (es.text == "=" && natIndexSetOk(t, v)) {
+                return true;
+            }
             if (natPlace(t) == "" || !natOk(v)) {
                 return false;
             }
@@ -3573,7 +3876,34 @@ private:
         return false;
     }
 
+    // a[i] = v auf einem Vektor, Array oder Bereich mit primitiven Elementen (M17): ohne
+    // Aufruf in Index und Wert, damit die Reihenfolge der Auswertung (R-8.2) nichts ändert
+    bool natIndexSetOk(Node t, Node v) mut {
+        if (t.kind != "index") {
+            return false;
+        }
+        ref Node o = t.kids[0];
+        ref Node ix = t.kids[1];
+        shared Ty? ot = typeOf(o);
+        if (ot == null || (ot.kind == TK::Prim && ot.prim == "string")) {
+            return false;
+        }
+        string nk = nkind(t);
+        if (nk == "" || !natSeq(o) || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
+            return false;
+        }
+        return natOk(v) && !natHasCall(v) && natFits(v, typeOf(t));
+    }
+
     void natExprStmt(Node es) mut {
+        if (es.kind == "assign" && es.text == "=" && es.kids[0].kind == "index") {
+            ref Node t = es.kids[0];
+            string ov = rvPlace(t.kids[0]);
+            string iv = nat(t.kids[1]);
+            string x = nat(es.kids[1]);
+            call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(natPrim(t))) + ")");
+            return;
+        }
         if (es.kind == "assign") {
             ref Node t = es.kids[0];
             ref Node v = es.kids[1];
@@ -4529,6 +4859,11 @@ private:
             fn = dispatchName(m);
         } else if (m.isStatic && !m.hasBody && !c.p.defs[m.owner].isExternClass()) {
             fn = dispatchName(m);
+        } else if (m.isStatic && m.hasBody && m.targs.length > 0 && !isNative(m.owner, m.member) && !c.p.defs[m.owner].isExternClass()) {
+            string sp = specFor(m);
+            if (sp != "") {
+                fn = sp;
+            }
         }
         string rview = recv;
         if (recv != "rv_null()") {
@@ -4697,6 +5032,11 @@ private:
                 emit("  c_->cells[" + i.toString() + "] = &" + outer[i] + ";");
             }
         }
+        string lsig = lambdaSig(e);
+        if (lsig != "") {
+            string lsym = nsigSym(lsig);
+            emit("  c_->nfn = (void (*)(void))NL_" + e.id.toString() + "; c_->nsig = " + lsym + ";");
+        }
         emit("  " + r + " = rv_fun(c_, F_OWN); }");
         // Rumpf als eigene Funktion
         Fn saved = replace(mut f, new Fn());
@@ -4714,8 +5054,13 @@ private:
         for (i64 i = 0; i < caps.length; i++) {
             bindName(caps[i], "(*C->cells[" + i.toString() + "])");
         }
+        if (lsig != "") {
+            natLambdaBody(e, fname);
+            f = saved;
+            return r;
+        }
         emit("*ret = rv_void();");
-        emit("if ((st = rt_enter(\"Lambda\")) != 0) return st;");
+        emit("if ((st = " + enterCall("\"Lambda\"") + ") != 0) return st;");
         enableNat(body);
         pushScope();
         for (i64 i = 0; i < params.kids.length; i++) {
@@ -4735,5 +5080,178 @@ private:
         endFn("static int " + fname + "(rv* ret, RFun* C, rv* args)");
         f = saved;
         return r;
+    }
+
+    // Signatur eines Funktionstyps mit primitiven Parametern (nicht mut) und primitivem oder
+    // leerem Ergebnis, etwa "RT_I64,RT_I64>RT_BOOL"; "" sonst (M17)
+    string funcSig(shared Ty? t0) {
+        if (t0 == null) {
+            return "";
+        }
+        shared Ty t1 = t0;
+        shared Ty t = Tys::core(t1);
+        if (t.kind != TK::Func || t.args.length == 0) {
+            return "";
+        }
+        i64 np = t.args.length - 1;
+        if (t.modes.length != np) {
+            return "";
+        }
+        string[] ps = [];
+        for (i64 i = 0; i < np; i++) {
+            shared Ty p = t.args[i];
+            if (p.kind != TK::Prim || nkindOf(p) == "" || t.modes[i] == Mode::Mut) {
+                return "";
+            }
+            ps.push(ctag(p.prim));
+        }
+        shared Ty rt = t.args[np];
+        string rs = "v";
+        if (rt.kind == TK::Prim && nkindOf(rt) != "") {
+            rs = ctag(rt.prim);
+        } else if (rt.kind != TK::Void) {
+            return "";
+        }
+        return string::join(",", ps) + ">" + rs;
+    }
+
+    // Signatur eines Lambdas, wenn es einen nativen Einstieg bekommt
+    string lambdaSig(Node e) {
+        shared Ty? t0 = typeOf(e);
+        string s = funcSig(t0);
+        if (s == "" || t0 == null) {
+            return "";
+        }
+        shared Ty t1 = t0;
+        shared Ty t = Tys::core(t1);
+        ref Node params = e.kids[0];
+        if (params.kids.length != t.args.length - 1) {
+            return "";
+        }
+        return s;
+    }
+
+    string nsigSym(string sig) mut {
+        for (i64 i = 0; i < nsigs.length; i++) {
+            if (nsigs[i] == sig) {
+                return "NSIG_" + i.toString();
+            }
+        }
+        string name = "NSIG_" + nsigs.length.toString();
+        nsigs.push(sig);
+        protos.append("static const char " + name + "[] = " + cstr(sig) + ";\n");
+        return name;
+    }
+
+    static string tagKind(string tag) {
+        if (tag == "RT_F64") {
+            return "f";
+        }
+        return "i";
+    }
+
+    static string[] sigParams(string sig) {
+        string[] ps = [];
+        i64 gt = sig.indexOf(">") ?? 0;
+        if (gt > 0) {
+            for (string p : sig.substring(0, gt).split(",")) {
+                ps.push(p);
+            }
+        }
+        return ps;
+    }
+
+    static string sigRet(string sig) {
+        i64 gt = sig.indexOf(">") ?? 0;
+        return sig.substring(gt + 1, sig.length);
+    }
+
+    // Rumpf eines Lambdas mit nativer Signatur: NL_… nimmt und liefert C-Werte, L_… bleibt als
+    // Hülle für rt_call_value (wie genFastMethod; M17)
+    void natLambdaBody(Node e, string fname) mut {
+        ref Node params = e.kids[0];
+        ref Node body = e.kids[1];
+        string sig = lambdaSig(e);
+        shared Ty? t0 = typeOf(e);
+        if (t0 == null) {
+            return;
+        }
+        shared Ty t1 = t0;
+        shared Ty ft = Tys::core(t1);
+        string retTag = sigRet(sig);
+        string[] ptags = sigParams(sig);
+        string id = e.id.toString();
+        string[] ps = [];
+        if (retTag != "v") {
+            ps.push(natCType(tagKind(retTag)) + "* nret");
+        }
+        ps.push("RFun* C");
+        for (i64 i = 0; i < ptags.length; i++) {
+            ps.push(natCType(tagKind(ptags[i])) + " a" + i.toString());
+        }
+        string nheader = "static int NL_" + id + "(" + string::join(", ", ps) + ")";
+        emit("rv RV = rv_void(); rv* ret = &RV;");
+        emit("if ((st = " + enterCall("\"Lambda\"") + ") != 0) return st;");
+        enableNat(body);
+        pushScope();
+        for (i64 i = 0; i < params.kids.length; i++) {
+            string v = declareTyped(params.kids[i].kids[1].text, ft.args[i]);
+            if (v.startsWith("x")) {
+                emit(v + " = a" + i.toString() + ";");
+            } else {
+                emit(v + " = " + rnBox("a" + i.toString(), ptags[i]) + ";");
+            }
+        }
+        bool direct = false;
+        if (body.kind == "block") {
+            block(body);
+        } else if (retTag == "v") {
+            string v = store(body);
+            call("rt_drop(" + v + ")");
+        } else if (natOk(body) && natFits(body, ft.args[ft.args.length - 1])) {
+            // Ausdruck ganz nativ: Ergebnis ohne Umweg über rv
+            direct = true;
+            string x = nat(body);
+            emit("*nret = " + x + ";");
+        } else {
+            string v = store(body);
+            emit("*ret = " + v + "; st = ST_RET;");
+        }
+        popScope();
+        emit("XF: rt_leave();");
+        emit("if (st == ST_RET) st = ST_OK;");
+        if (retTag != "v" && !direct) {
+            f.targets.push("XR");
+            emit("if (st == ST_OK) {");
+            convert("(*ret)", ft.args[ft.args.length - 1]);
+            emit("*nret = " + rnRead("(*ret)", retTag) + ";");
+            emit("}");
+            discard f.targets.pop();
+        }
+        emit("XR: return st;");
+        endFn(nheader);
+        // Hülle mit der allgemeinen Aufrufkonvention
+        string list = "C";
+        for (i64 i = 0; i < ptags.length; i++) {
+            list = list + ", " + rnRead("args[" + i.toString() + "]", ptags[i]);
+        }
+        StringBuilder w = new StringBuilder();
+        string header = "static int " + fname + "(rv* ret, RFun* C, rv* args)";
+        w.append(header + " {\n");
+        if (ptags.length == 0) {
+            w.append("    (void)args;\n");
+        }
+        if (retTag == "v") {
+            w.append("    *ret = rv_void();\n");
+            w.append("    return NL_" + id + "(" + list + ");\n");
+        } else {
+            w.append("    " + natCType(tagKind(retTag)) + " r = 0;\n");
+            w.append("    int st = NL_" + id + "(&r, " + list + ");\n");
+            w.append("    *ret = st == ST_OK ? " + rnBox("r", retTag) + " : rv_void();\n");
+            w.append("    return st;\n");
+        }
+        w.append("}\n\n");
+        funcs.append(w.toString());
+        protos.append(header + ";\n");
     }
 }

@@ -1,0 +1,146 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.17, R-13.27
+// Erwartet: Ausgabe "0 1 9223372036854775807 9223372036854775808 18446744073709551615 \n-128 -1 0 5 127 \nAamz\n-300 300\n2 a\n90\n81 abababab\n1 0\n203 -389\n10\ngefangen: zu groß 4\n2.5\n136\n29\n0.5\n2.5\n99 7 -1 20\n4 true false"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Vectors;
+
+class Gen {
+public:
+    static T pick<T>(bool first, own T a, own T b) {
+        if (first) {
+            return a;
+        }
+        return b;
+    }
+
+    static i64 total<T>(Slice<T> s, Func<T, i64> f) {
+        i64 n = 0;
+        for (T x : s) {
+            n = n + f(x);
+        }
+        return n;
+    }
+
+    static T twice<T>(T x, Func<T, T> f) {
+        return f(f(x));
+    }
+
+    static i64 countWith<T : Equatable<T>>(Slice<T> s, T x) {
+        Func<T, bool> keep = own (T y) => true;
+        i64 n = 0;
+        for (T y : s) {
+            if (keep(y) && y == x) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    static i64 apply(Func<i64, i64> f, i64 x) {
+        return f(x) + f(x + 1);
+    }
+}
+
+i32 main(string[] args) {
+    // sort über Grundwerte einer Art: u64 vorzeichenlos, i8 mit Vorzeichen, char, bool
+    ui64[] big = [cast<ui64>(1), ui64::MAX, ui64::MAX / 2 + 1, cast<ui64>(0), ui64::MAX / 2];
+    big.sort();
+    string line = "";
+    for (ui64 x : big) {
+        line += x.toString() + " ";
+    }
+    print(line);
+    i8[] small = [cast<i8>(5), cast<i8>(-128), cast<i8>(127), cast<i8>(-1), cast<i8>(0)];
+    small.sort();
+    line = "";
+    for (i8 x : small) {
+        line += x.toString() + " ";
+    }
+    print(line);
+    char[] cs = ['z', 'a', 'm', 'A'];
+    cs.sort();
+    line = "";
+    for (char ch : cs) {
+        line += ch.toString();
+    }
+    print(line);
+    i16[] mid = [cast<i16>(300), cast<i16>(-300), cast<i16>(7)];
+    mid.sort();
+    print(mid[0].toString() + " " + mid[2].toString());
+
+    // Spezialisierung generischer Methoden
+    print(Gen::pick(false, 1, 2).toString() + " " + Gen::pick(true, "a", "b"));
+    i64[] v = [1, 2, 3, 4, 5];
+    i64 three = 3;
+    print(Gen::total(v[1..4], (i64 x) => x * 10).toString());
+    print(Gen::twice(three, (i64 x) => x * x).toString() + " " + Gen::twice("ab", (string s) => s + s));
+    print(Gen::countWith(v, 3).toString() + " " + Gen::countWith(cs, 'q').toString());
+
+    // Lambdas mit nativer Signatur: Erfassung, Ausnahme, Aufruf über eine Methode
+    i64 offset = 100;
+    Func<i64, i64> add = own (i64 x) => x + offset;
+    offset = 200;
+    print(Gen::apply(add, 1).toString() + " " + Gen::apply((i64 x) => x - offset, 5).toString());
+    Func<i64, i64> check = own (i64 x) => {
+        if (x > 3) {
+            throw new Exception("zu groß " + x.toString());
+        }
+        return x * 2;
+    };
+    try {
+        print(Gen::apply(check, 2).toString());
+        print(Gen::apply(check, 3).toString());
+    } catch (Exception e) {
+        print("gefangen: " + e.message);
+    }
+    Func<f64, f64> half = own (f64 x) => x / 2.0;
+    print(half(5.0).toString());
+
+    // for über Vektor und Bereich mit break und continue; Zuweisung an Elemente
+    i64[] w = [];
+    for (i64 i = 0; i < 10; i++) {
+        w.push(i);
+    }
+    for (i64 i = 0; i < w.length; i++) {
+        w[i] = w[i] * w[i];
+    }
+    i64 sum = 0;
+    for (i64 x : w) {
+        if (x == 4) {
+            continue;
+        }
+        if (x > 50) {
+            break;
+        }
+        sum = sum + x;
+    }
+    print(sum.toString());
+    sum = 0;
+    for (i64 x : w[2..5]) {
+        sum = sum + x;
+    }
+    print(sum.toString());
+    f64[] fs = [0.5, 1.5];
+    fs[1] = fs[0] + 2.0;
+    for (f64 x : fs) {
+        print(x.toString());
+    }
+
+    // Map und Set mit Grundwerten, auch nach remove
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 20; i++) {
+        m.put(i * 3, i);
+    }
+    discard m.remove(9);
+    m.put(9, 99);
+    m.put(0, 7);
+    print((m.get(9) ?? -1).toString() + " " + (m.get(0) ?? -1).toString() + " " + (m.get(10) ?? -1).toString() + " " + m.length().toString());
+    Set<char> letters = new Set<char>();
+    for (char ch : cs) {
+        letters.add(ch);
+    }
+    letters.add('a');
+    print(letters.length().toString() + " " + letters.contains('m').toString() + " " + letters.contains('b').toString());
+    return 0;
+}
