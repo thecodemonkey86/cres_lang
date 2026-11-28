@@ -2,7 +2,7 @@
 
 [Deutsch](R%2B%2B%20Standard%20Library.de.md)
 
-As of 26.11.2026, Draft 0.10. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`).
+As of 28.11.2026, Draft 0.11. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13).
 
 Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `rpp` remain on version 0.x until completion of the self-translation and may change.
 
@@ -320,16 +320,16 @@ The first cut remains unchanged until the compiler translates itself, and the li
 
 | Phase phase | Package | Content | Models |
 |---|---|---|---|
-| A | `rpp.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; open: Views (`chunked`, `windowed`, `zip`) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
-| A | `rpp.math` | `sqrt` `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` (Section 12, **defined**); open: `pow`, `exp`, `log`, `sin`, `cos` (platform dependent) | Rust `f64`, Java `Math` |
+| A | `rpp.collections` (upgrading) | `Vectors` (Section 11), `Deque` and `Map.getOrPut` (Section 15), **defined**; views (`chunked`, `windowed`, `zip`) in `rpp.iter` (section 23, **specified**, M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
+| A | `rpp.math` | `sqrt` `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` and the transcendental functions (Section 12, **defined**; transcendental functions platform dependent) | Rust `f64`, Java `Math` |
 | A | `rpp.random` | Seedable random, `shuffle` (Section 10, **set**) | Rust `rand`, Go `math/rand` |
 | A | `rpp.text` (upgrading) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Section 13, **defined**) | Kotlin, Python, Java, C# |
-| A | `rpp.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**) Open is the change time (needs) `rpp.time`). | Java `BufferedReader`, Go `os` |
-| B | `rpp.iter` | `map` `filter`, `take` about `Slice<T>` (Section 13, **determined**); open: `flatMap`, `chain` | Rust Iterator, Kotlin Sequence, C++20 ranges |
-| B | `rpp.regex` | linear time, no catastrophic backtracking | RE2 (Go) |
+| A | `rpp.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, M13) | Java `BufferedReader`, Go `os` |
+| B | `rpp.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
+| B | `rpp.regex` | linear time, no catastrophic backtracking (section 21, **specified**, M13) | RE2 (Go) |
 | B | `rpp.json` | Typical tree, `parse` and `stringify`, parse error with row and column (section 16, **set**). | Go `encoding/json`, Rust `serde_json` |
-| B | `rpp.time` | `Duration` monotone `Instant` (upgrading of `ElapsedTimer`) | Rust `std::time`, Java `java.time` |
-| B | `rpp.encoding` | Base64, Hex, UTF-16 | Go, Rust |
+| B | `rpp.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, M13) | Rust `std::time`, Java `java.time` |
+| B | `rpp.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, M13) | Go, Rust |
 | B | `rpp.hash` | SHA-256 for the checksums in `rpp.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
 | A | `rpp.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `rppcc build` and `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |
@@ -612,7 +612,7 @@ static own TextReader openTextReader(string path);
 
 `rpp.io.TextReader` keeps the file open until the reader is destroyed. `nodiscard string? readLine() mut` Read the next line. `Text::lines` (R-13.30) LF separates the lines. One CR immediately before LF is omitted, every other CR remains, even at the end of the file. A blank line gives `""`. After the last line and an empty file, each one provides a further call `null`. A final LF does not generate an additional line. Invalid UTF-8 throws a `FormatException` when reading the affected line.
 
-The change time (Mtime) remains open until a time representation from `rpp.time` is available (Section 9, Phase B).
+The modification time follows with `rpp.time` as `File::modified` (R-13.52, section 20).
 
 ## 15. Rpp.collections: Deque and getOrPut (extension)
 
@@ -768,3 +768,220 @@ public:
 ## 19. rpp.sync: threads and channels (extension)
 
 The package `rpp.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("R++ Threads", R-16.1 to R-16.30; pools, bounded scopes and `Thread::cores()` in section 6); this section only lists it in the standard library.
+
+## 20. rpp.time: durations, clocks and calendar time (extension)
+
+`ElapsedTimer` (section 7) measures whole milliseconds. `rpp.time` adds durations with nanosecond resolution, a monotonic clock, the system clock and dates with time of day. Only reading the two clocks and the offset of the local time zone is built in (`fail("eingebaut")`); everything else is R++ source (V-13.10). The clocks and the local time zone depend on the machine and on the moment: a program whose output depends on them has several permitted behaviors (R-12.6).
+
+**R-13.47 (Duration).** `rpp.time.Duration` is a signed length of time in nanoseconds:
+
+```
+export class Duration {
+    import Comparable<Duration>;
+    import Hashable;
+public:
+    static own Duration ofNanos(i64 n);
+    static own Duration ofMillis(i64 n);
+    static own Duration ofSeconds(i64 n);
+    static own Duration ofMinutes(i64 n);
+    static own Duration ofHours(i64 n);
+    nodiscard i64 nanos();
+    nodiscard i64 millis();
+    nodiscard i64 seconds();
+    nodiscard own Duration plus(Duration other);
+    nodiscard own Duration minus(Duration other);
+    nodiscard own Duration times(i64 factor);
+    nodiscard own Duration negated();
+    nodiscard bool isNegative();
+    nodiscard string toString();
+}
+```
+
+`millis()` and `seconds()` truncate towards zero. A result outside `i64` nanoseconds is an overflow (V-13.44). `toString()` writes `PT` followed by hours `H`, minutes `M` and seconds `S`, leaving out parts that are zero; the seconds carry a fraction with at most nine digits and no trailing zeros. A zero duration is `PT0S`, a negative one starts with `-` (`-PT1M30S`); hours are not converted to days.
+
+**R-13.48 (Monotonic clock).** `rpp.time.Instant` is a point of the monotonic clock that `ElapsedTimer` also uses:
+
+```
+export class Instant {
+    import Comparable<Instant>;
+    import Hashable;
+public:
+    static own Instant now();
+    nodiscard own Duration since(Instant earlier);
+    nodiscard own Duration elapsed();
+    nodiscard own Instant plus(Duration d);
+}
+```
+
+A later `now()` is never smaller than an earlier one, also in another thread if the calls are ordered by R-16.18. Changes of date, time or time zone do not affect the clock. Its origin is unspecified; an `Instant` cannot be converted to calendar time. `since` returns `this − earlier`, `elapsed()` returns `now() − this`.
+
+**R-13.49 (System clock).** `rpp.time.SystemTime` is a point in time in UTC, counted in nanoseconds since 1970-01-01T00:00:00Z without leap seconds:
+
+```
+export class SystemTime {
+    import Comparable<SystemTime>;
+    import Hashable;
+public:
+    static own SystemTime now();
+    static own SystemTime ofEpochNanos(i64 n);
+    static own SystemTime ofEpochMillis(i64 n);
+    static own SystemTime ofEpochSeconds(i64 n);
+    static own SystemTime parse(string text);
+    nodiscard i64 epochNanos();
+    nodiscard i64 epochMillis();
+    nodiscard i64 epochSeconds();
+    nodiscard own SystemTime plus(Duration d);
+    nodiscard own SystemTime minus(Duration d);
+    nodiscard own Duration since(SystemTime earlier);
+    nodiscard own DateTime toUtc();
+    nodiscard own DateTime toLocal();
+    nodiscard own DateTime atOffset(i32 offsetMinutes);
+    nodiscard string toString();
+}
+```
+
+`now()` reads the system clock; it may jump when the clock is set, and its resolution depends on the system. `epochMillis()` and `epochSeconds()` round towards negative infinity, so that they agree with `toUtc()` for times before 1970. `toLocal()` uses the offset of the local time zone at this instant, truncated to whole minutes; if the system cannot tell it, the offset is 0. `atOffset` uses the given offset (−1439 to 1439 minutes, otherwise `ArgumentException`). `toString()` is `toUtc().toString()`, `parse(text)` is `DateTime::parse(text).toSystemTime()`.
+
+**R-13.50 (Date and time).** `rpp.time.DateTime` is a date and time of day with an offset from UTC:
+
+```
+export class DateTime {
+    import Equatable<DateTime>;
+public:
+    static own DateTime of(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano, i32 offsetMinutes);
+    static own DateTime parse(string text);
+    nodiscard i32 year();
+    nodiscard i32 month();
+    nodiscard i32 day();
+    nodiscard i32 hour();
+    nodiscard i32 minute();
+    nodiscard i32 second();
+    nodiscard i32 nano();
+    nodiscard i32 offsetMinutes();
+    nodiscard i32 dayOfWeek();
+    nodiscard i32 dayOfYear();
+    nodiscard own SystemTime toSystemTime();
+    nodiscard string toString();
+}
+```
+
+`of` checks every part: month 1 to 12, a day that exists in that month (leap years after the Gregorian rule), hour 0 to 23, minute and second 0 to 59, nano 0 to 999,999,999, offset −1439 to 1439; it also checks that the point in time lies in the range of `SystemTime` (V-13.44). A violation is an `ArgumentException`. `dayOfWeek()` counts from 1 (Monday) to 7 (Sunday), `dayOfYear()` from 1. `toSystemTime()` subtracts the offset. Two `DateTime` values are equal if all parts including the offset are equal; the same instant at different offsets is not equal (compare `toSystemTime()` for that).
+
+**R-13.51 (ISO 8601).** `DateTime.toString()` writes `YYYY-MM-DDThh:mm:ss`, then a fraction `.f` with at most nine digits and no trailing zeros if `nano()` is not 0, then `Z` for offset 0 and `±hh:mm` otherwise. `DateTime::parse` accepts exactly this form with a fraction of one to nine digits and `Z` or `±hh:mm` (`+00:00` and `-00:00` mean offset 0); anything else, including a missing second, a lowercase `t` or `z`, a space instead of `T` and a part outside the ranges of R-13.50, is a `FormatException`.
+
+**R-13.52 (Modification time).** `rpp.io.File` receives `static own SystemTime modified(string path)`: the last modification time of the file or directory `path`, as precise as the file system stores it. A missing `path` is an `IOException` (R-13.31). This closes the gap noted in section 14.
+
+## 21. rpp.regex: regular expressions (extension)
+
+`rpp.regex` matches regular expressions in time linear in the length of the text: the pattern is compiled into a program, and a Pike VM runs all alternatives side by side instead of backtracking. The package is R++ source (V-13.10); nothing is built in.
+
+**R-13.53 (Interface).** `rpp.regex` contains:
+
+```
+export class RegexException : FormatException {
+public:
+    i64 position;
+    constructor(string message, i64 position);
+}
+
+export class Regex {
+public:
+    static own Regex compile(string pattern);
+    static string escape(string text);
+    nodiscard string pattern();
+    nodiscard i64 groupCount();
+    nodiscard bool matches(string text);
+    nodiscard own Match? find(string text, i64 from);
+    nodiscard own Match[] findAll(string text);
+    nodiscard string replace(string text, string replacement);
+    nodiscard string replaceFirst(string text, string replacement);
+    nodiscard string[] split(string text);
+}
+
+export class Match {
+public:
+    nodiscard i64 start();
+    nodiscard i64 end();
+    nodiscard string text();
+    nodiscard i64 groupCount();
+    nodiscard string? group(i64 index);
+    nodiscard i64? groupStart(i64 index);
+    nodiscard i64? groupEnd(i64 index);
+    nodiscard string? named(string name);
+}
+```
+
+`compile` throws a `RegexException` whose `position` is the index in the pattern where the error was found. `escape(text)` returns a pattern that matches exactly `text`. A `Regex` does not change after `compile` and is transferable (R-16.7).
+
+**R-13.54 (Syntax).** A pattern consists of:
+
+| Form | Meaning |
+|---|---|
+| a character | itself; the metacharacters `\ . + * ? ( ) [ ] { } | ^ $` must be escaped with `\` |
+| `.` | any scalar value except LF |
+| `[abc]`, `[a-z]`, `[^…]` | a class: listed characters and ranges, `^` at the start negates; inside, `\` escapes and `\d`, `\w`, `\s`, `\D`, `\W`, `\S` are allowed; a `]` right after `[` or `[^` and a `-` at the start or end are literal |
+| `\d`, `\w`, `\s`, `\D`, `\W`, `\S` | digit, word character, white space and their complements (V-13.49) |
+| `\t`, `\n`, `\r`, `\f`, `\v`, `\xhh`, `\x{h…}` | tab, LF, CR, form feed, vertical tab, a scalar value in hex (at most `10FFFF`, no surrogate) |
+| `^`, `$` | start and end of the text |
+| `\b`, `\B` | word boundary and its complement (ASCII) |
+| `x*`, `x+`, `x?` | zero or more, one or more, zero or one |
+| `x{n}`, `x{n,}`, `x{n,m}` | exactly `n`, at least `n`, `n` to `m` repetitions (`n ≤ m ≤ 1000`, V-13.50) |
+| a quantifier followed by `?` | the lazy form of it |
+| `xy`, `x|y` | sequence, alternative (lowest precedence) |
+| `(x)` | numbered group, counted by its opening parenthesis from 1 |
+| `(?<name>x)`, `(?P<name>x)` | named group; it is numbered as well; names follow the rules for identifiers, at most once per pattern |
+| `(?:x)` | group without number |
+
+Every other use of `\` before a letter or digit, an unclosed parenthesis or class, a quantifier without operand, a reversed range or a repeated group name is an error of the pattern.
+
+**R-13.55 (Matching).** `matches(text)` is `true` if the whole text matches. `find(text, from)` returns the first match that starts at index `from` or later, chosen by V-13.47, or `null`; `from` outside `0` to `text.length` is an `IndexError`. `findAll(text)` returns the matches from left to right that do not overlap: the next search begins at the end of the previous match, and after an empty match one character later; an empty match directly at the end of the previous match is skipped. In a `Match`, group 0 is the whole match; a group that took no part is `null`; a group inside a repetition holds its last iteration. `group`, `groupStart` and `groupEnd` with an index outside `0` to `groupCount()` are an `IndexError`, `named` with an unknown name is a program error (`fail`).
+
+**R-13.56 (Replacing and splitting).** `replace` replaces every match of `findAll`, `replaceFirst` only the first. In `replacement`, `$n` (one or more digits) and `${n}` insert group `n`, `${name}` the named group, `$$` a `$`; a group that took no part inserts nothing. A `$` in any other form or a group that does not exist is an `ArgumentException`. `split(text)` returns the pieces before, between and after the matches of `findAll`; an empty match at the start or the end of the text adds no empty piece. The empty text gives `[""]`.
+
+**R-13.57 (Running time).** `matches`, `find` and every step of `findAll`, `replace` and `split` take time proportional to the length of the program times the length of the examined text, never more. `compile` takes time proportional to the length of the pattern times the repetition counts in it (bounded by V-13.50).
+
+## 22. rpp.encoding: Base64, hex and UTF-16 (extension)
+
+The classes of `rpp.encoding` are R++ source (V-13.10). Decoders are strict: anything that the matching encoder would not produce is rejected.
+
+**R-13.58 (Base64).** `rpp.encoding` contains:
+
+```
+export class EncodingException : FormatException {
+public:
+    i64 position;
+    constructor(string message, i64 position);
+}
+
+export class Base64 {
+public:
+    static string encode(Slice<byte> data);
+    static string encodeUrl(Slice<byte> data);
+    static byte[] decode(string text);
+    static byte[] decodeUrl(string text);
+}
+```
+
+The encoding follows RFC 4648 (sections 4 and 5) with the variants of V-13.52.
+
+**R-13.59 (Hex).** `Hex::encode(Slice<byte> data)` returns two lowercase hex digits per byte; `Hex::decode(string text)` accepts upper- and lowercase digits. An odd length is an `EncodingException` at position `text.length`.
+
+**R-13.60 (UTF-16).** `Utf16::encode(string text, bool bigEndian)` returns the UTF-16 code units of `text` as bytes in the given byte order; `Utf16::decode(Slice<byte> data, bool bigEndian)` reads them back. `Utf16::units(string text)` returns the code units as `ui16[]`, `Utf16::fromUnits(Slice<ui16> units)` reads them. An odd number of bytes, a high surrogate without a following low surrogate and a single low surrogate are an `EncodingException`.
+
+## 23. rpp.iter: views (extension)
+
+**R-13.61 (Views).** `Iter` receives:
+
+```
+static shared T[][] chunked<T>(Slice<shared T> source, i64 size);
+static shared T[][] windowed<T>(Slice<shared T> source, i64 size, i64 step);
+static (shared A, shared B)[] zip<A, B>(Slice<shared A> first, Slice<shared B> second);
+```
+
+| Method | Result |
+|---|---|
+| `chunked(source, size)` | consecutive pieces of `size` elements; the last one may be shorter; an empty source gives no piece |
+| `windowed(source, size, step)` | windows of exactly `size` elements, starting at 0, `step`, `2·step`, …; a source shorter than `size` gives no window |
+| `zip(first, second)` | pairs of elements at the same index, as many as the shorter source has |
+
+A `size` or `step` below 1 is a program error (`fail`).
