@@ -35,7 +35,7 @@ Decided on 28.11.2026 (Section 7).
 | C test library `rpptest.c` | `crestest.c` | |
 | FR++ (`fr-model/frpp`, `to_rpp.py`) | FCres (`fr-model/fcres`, `to_cres.py`) | 39 lines in 11 files |
 | Documents `R++ *.md`, `R++ *.de.md` | `Cres *.md`, `Cres *.de.md`; adjust links containing `R%2B%2B` | 34 files |
-| GitHub repository `rpp_lang` | `cres-lang` | GitHub redirects old addresses |
+| GitHub repository `rpp_lang` | `cres_lang` | GitHub redirects old addresses |
 
 **Unchanged:**
 
@@ -109,6 +109,6 @@ Every file is renamed with `git mv`. So that history follows the files, renames 
 2. **Tool names:** `cresc` for the Rust reference and `crescc` for the self-hosting compiler. This carries over the existing scheme directly, so documents, scripts and habits stay the same. The risk of mixing them up is the same as with `rppc` and `rppcc`.
 3. **FR++** will be called **FCres** (Featherweight Cres), the Python module `fr-model/fcres`.
 4. **Rule identifiers** `R-…` and `V-…` stay. "R" stands for rule.
-5. **Repository:** `cres-lang`, following the usual pattern as in `rust-lang`.
+5. **Repository:** `cres-lang`, following the usual pattern as in `rust-lang`. It was then renamed to `cres_lang`, with an underscore like the former `rpp_lang`; that name stays.
 6. **Old names** are removed completely in stage 3, without a transition period.
 7. **Timing:** directly as M16, before further features.

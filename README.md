@@ -11,8 +11,8 @@ Cres, pronounced "kress", was called R++ until milestone M16 (28.11.2026). The n
 Install Rust and Cargo. The Rust workspace has no third-party crate dependencies. Run the commands below from the repository root.
 
 ```sh
-git clone https://github.com/thecodemonkey86/cres-lang.git
-cd cres-lang
+git clone https://github.com/thecodemonkey86/cres_lang.git
+cd cres_lang
 cargo build --manifest-path cresc/Cargo.toml
 ```
 

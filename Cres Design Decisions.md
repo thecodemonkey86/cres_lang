@@ -512,7 +512,7 @@ Decided on 28.11.2026; procedure in [Renaming R++ to Cres](Cres%20Renaming.md).
 
 - [E] The language will be called **Cres** (pronounced "kress"), for *Corrosion-Resistant Steel*: a nod to Rust, whose ownership and borrowing the language adopts without lifetime annotations. The C points to the C-family syntax. Reasons: "R++" is taken several times over, suggests an extension of the statistics language R and is hard to search for; the extension `.rpp` belongs to REAPER project files.
 - [E] Spelling: "Cres" for the language, lowercase for tools, files and packages.
-- [E] New names: extension `.cres`, manifest `cres.yaml`, lock file `cres.lock`, standard library `cres.*`, tools `cresc` (Rust reference) and `crescc` (self-hosting compiler), directories `cresc/`, `cres-compiler/` and `cres-grammar/`, grammar `Cres.g4`, environment variables and macros `CRES_*`, C runtime `cres_rt.c` with symbols `cres_*`. FR++ becomes FCres, the repository `cres-lang`.
+- [E] New names: extension `.cres`, manifest `cres.yaml`, lock file `cres.lock`, standard library `cres.*`, tools `cresc` (Rust reference) and `crescc` (self-hosting compiler), directories `cresc/`, `cres-compiler/` and `cres-grammar/`, grammar `Cres.g4`, environment variables and macros `CRES_*`, C runtime `cres_rt.c` with symbols `cres_*`. FR++ becomes FCres, the repository `cres_lang`.
 - [E] The identifiers `R-…` and `V-…` stay; "R" stands for rule.
 - [E] The old names are removed without a transition period. The README and the design decisions mention "formerly Cres".
 - [E] Carried out as milestone M16 before further features, in three stages, after each of which the bootstrap from the checked-in seed keeps working.

@@ -512,7 +512,7 @@ Entschieden am 28.11.2026; Ablauf in [Umbenennung von R++ in Cres](Cres%20Renami
 
 - [E] Die Sprache heißt künftig **Cres** (ausgesprochen „Kress“), für *Corrosion-Resistant Steel*: eine Anspielung auf Rust, dessen Ownership und Borrowing die Sprache ohne Lifetime-Annotationen übernimmt. Das C verweist auf die Syntax der C-Familie. Gründe: „R++“ ist mehrfach vergeben, legt eine Erweiterung der Statistiksprache R nahe und ist schlecht zu suchen; die Endung `.rpp` gehört zu Projektdateien von REAPER.
 - [E] Schreibweise: „Cres“ für die Sprache, klein für Werkzeuge, Dateien und Pakete.
-- [E] Neue Namen: Endung `.cres`, Manifest `cres.yaml`, Sperrdatei `cres.lock`, Standardbibliothek `cres.*`, Werkzeuge `cresc` (Rust-Referenz) und `crescc` (selbst übersetzender Compiler), Ordner `cresc/`, `cres-compiler/` und `cres-grammar/`, Grammatik `Cres.g4`, Umgebungsvariablen und Makros `CRES_*`, C-Laufzeit `cres_rt.c` mit Symbolen `cres_*`. FR++ heißt FCres, das Repository `cres-lang`.
+- [E] Neue Namen: Endung `.cres`, Manifest `cres.yaml`, Sperrdatei `cres.lock`, Standardbibliothek `cres.*`, Werkzeuge `cresc` (Rust-Referenz) und `crescc` (selbst übersetzender Compiler), Ordner `cresc/`, `cres-compiler/` und `cres-grammar/`, Grammatik `Cres.g4`, Umgebungsvariablen und Makros `CRES_*`, C-Laufzeit `cres_rt.c` mit Symbolen `cres_*`. FR++ heißt FCres, das Repository `cres_lang`.
 - [E] Die Kennungen `R-…` und `V-…` bleiben; „R“ steht für Regel.
 - [E] Die alten Namen werden ohne Übergangsfrist entfernt. README und Designentscheidungen erwähnen „früher Cres“.
 - [E] Umgesetzt als Meilenstein M16 vor weiteren Funktionen, in drei Stufen, nach denen der Bootstrap aus dem eingecheckten Startpunkt jeweils weiter funktioniert.
