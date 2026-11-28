@@ -2,7 +2,7 @@
 
 [Deutsch](R%2B%2B%20Standard%20Library.de.md)
 
-As of 28.11.2026, Draft 0.11. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13).
+As of 28.11.2026, Draft 0.12. This document fills chapter 13 of the R++ Specification Outline with a **first cut**: exactly what a compiler for R++ needs, written in R++ and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `rpp.random`, the vector algorithms, `rpp.math`, the text and file aids, `Deque`, `getOrPut`, `rpp.json`, synchronous processes (`rpp.process`) and SHA-256 (`rpp.hash`); section 19 specifies threads (`rpp.sync`). Sections 20 to 23 specify `rpp.time`, `rpp.regex`, `rpp.encoding` and views in `rpp.iter` (adopted on 28.11.2026, implemented in M13).
 
 Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `rpp` remain on version 0.x until completion of the self-translation and may change.
 
@@ -333,7 +333,7 @@ The first cut remains unchanged until the compiler translates itself, and the li
 | B | `rpp.hash` | SHA-256 for the checksums in `rpp.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
 | A | `rpp.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `rppcc build` and `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |
-| C | `rpp.process` (upgrading), `rpp.net` | concurrent subprocesses with streams; HTTP client (for the central directory) | Go `os/exec`, Rust `reqwest` |
+| C | `rpp.process` (upgrading), `rpp.net` | concurrent subprocesses with streams (section 24, **specified**, M14); HTTP client (for the central directory) | Go `os/exec`, Rust `reqwest` |
 
 Consciously not ported `Optional`/`Result` types, reflection, expression trees and `exit` (V-13.3). Transcendent functions in `rpp.math` are not bit-like across platforms; the determinism promise (V-13.2) applies to them only within one platform.
 
@@ -709,7 +709,7 @@ Up to 128 simultaneously open arrays and objects are allowed. A container at the
 
 ## 17. Rpp.process: Processes (extension)
 
-A compiler that generates C and calls a C compiler must be able to start other programs and find its own files (implementation plan, M8). This section sets a **synchronous** form for this: the caller waits until the process ends. `run` collects the outputs, `call` passes through the console. Concurrent processes with streams follow only with the thread library (section 9, phase C). The methods are built-in (`fail("eingebaut")`, as `File` and `Dir`); as R++ classes, both compilers treat the signatures equally (V-13.10).
+A compiler that generates C and calls a C compiler must be able to start other programs and find its own files (implementation plan, M8). This section sets a **synchronous** form for this: the caller waits until the process ends. `run` collects the outputs, `call` passes through the console. Concurrent processes with streams are specified in section 24. The methods are built-in (`fail("eingebaut")`, as `File` and `Dir`); as R++ classes, both compilers treat the signatures equally (V-13.10).
 
 **R-13.43 (Processes).** `rpp.process` contains:
 
@@ -767,7 +767,7 @@ public:
 
 ## 19. rpp.sync: threads and channels (extension)
 
-The package `rpp.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("R++ Threads", R-16.1 to R-16.30; pools, bounded scopes and `Thread::cores()` in section 6); this section only lists it in the standard library.
+The package `rpp.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("R++ Threads", R-16.1 to R-16.37; pools, bounded scopes and `Thread::cores()` in section 6, timeouts and `Select` in section 7); this section only lists it in the standard library.
 
 ## 20. rpp.time: durations, clocks and calendar time (extension)
 
@@ -985,3 +985,55 @@ static (shared A, shared B)[] zip<A, B>(Slice<shared A> first, Slice<shared B> s
 | `zip(first, second)` | pairs of elements at the same index, as many as the shorter source has |
 
 A `size` or `step` below 1 is a program error (`fail`).
+
+## 24. rpp.process: concurrent processes (extension)
+
+Section 17 specifies a synchronous form. This section adds processes that run alongside the caller and are connected to it through streams (milestone M14). Built in (`fail("eingebaut")`) are starting, reading and writing the pipes, waiting and terminating; splitting into lines is R++ source (V-13.10). `Duration` is `rpp.time.Duration` (R-13.47).
+
+**R-13.62 (Concurrent processes).** `rpp.process` gets:
+
+```
+export class Process {
+public:
+    static own Child start(string program, string[] args, string? workDir);
+    // and the members of R-13.43
+}
+
+export class Child {
+public:
+    own ProcessWriter? takeInput() mut;
+    own ProcessReader? takeOutput() mut;
+    own ProcessReader? takeErrorOutput() mut;
+    i32 wait();
+    nodiscard i32? waitWithin(Duration timeout);
+    void kill();
+}
+
+export class ProcessWriter {
+public:
+    bool write(string text);
+    bool writeLine(string line);
+}
+
+export class ProcessReader {
+public:
+    nodiscard string? readLine() mut;
+    nodiscard string readAll() mut;
+}
+```
+
+`Child`, `ProcessWriter` and `ProcessReader` cannot be created with `new` or derived from, `copy` is an error, and they exist only as `own` values. They are transferable (R-16.7) and synchronized internally like the ends of a channel.
+
+**R-13.63 (Start).** `start` starts `program` like `run` (R-13.43: search for the program, arguments without a shell, working directory, inherited environment, `IOException` if the start fails) and returns as soon as the process runs. Its standard input, output and error output are pipes to the caller.
+
+**R-13.64 (Ends).** `takeInput`, `takeOutput` and `takeErrorOutput` return the respective end as a separate `own` value on the first call, `null` afterwards (V-13.54). A taken end stays valid even when its `Child` has been released. An end that has not been taken at the first `wait`, `waitWithin` or at the release of the `Child` is closed by the runtime: the standard input of the process reaches its end, an output is read and discarded from then on; the `take…` returns `null` afterwards (V-13.55).
+
+**R-13.65 (Writing).** `write(text)` writes `text` as UTF-8 to the standard input of the process, `writeLine(line)` writes `line` and an LF. Both wait until everything has been written, do not buffer and return `true`. If the process has closed its standard input or has ended, they return `false`, like `send` (R-16.15); the program receives no signal (V-13.56). Releasing the `ProcessWriter` closes the standard input.
+
+**R-13.66 (Reading).** `readLine()` reads the next line like `TextReader.readLine()` (R-13.31: LF separates the lines, a CR immediately before LF is dropped, a trailing LF produces no further line) and returns `null` when the process has closed the output and everything has been read. `readAll()` reads everything not yet read up to the end of the output; at the end it returns `""`. Both wait until data arrives or the output ends. Bytes that are not valid UTF-8 are replaced by U+FFFD as with `run` (V-13.57). An error while reading throws an `IOException` with `program` as the path. Releasing a `ProcessReader` closes its end; what happens to the process writing after that is up to its system.
+
+**R-13.67 (Waiting and terminating).** `wait()` waits until the process has ended and returns its exit code like `run` (R-13.43); further calls return the same value. `waitWithin(timeout)` waits at most `timeout` (R-16.32) and returns the exit code or `null` on expiry. `kill()` terminates the process immediately, without letting it clean up; its exit code is then 137 on all systems (V-13.58). If the process has already ended, `kill()` does nothing. Only this process is terminated, not the processes it started.
+
+**R-13.68 (Release).** Releasing a `Child` closes the ends not taken (R-13.64) and waits like `wait()` until the process has ended, like releasing a thread handle (R-16.4); there is no process that outlives its `Child`. Whoever does not want to wait calls `kill()` first. During the unwinding after a program error (R-16.6), the release itself calls `kill()` before it waits (V-13.58).
+
+**R-13.69 (Processes and threads).** Waiting in `wait()` and `waitWithin` as well as reading and writing at the ends do not count as waiting for R-16.19 (V-16.19). `wait()` and `waitWithin` are cancellation points (R-16.6); a thread that reads or writes at an end is cancelled like when reading input, as soon as the call returns. What a process outputs is ordered with the program only through its streams and `wait`; programs whose output depends on the interleaving have several permitted behaviors (V-16.8).

@@ -2,9 +2,9 @@
 
 [English](R%2B%2B%20Threads.md)
 
-Stand: 28.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 16 der „R++ Spezifikationsübersicht“. Es legt fest, wie ein R++-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche und was beobachtbar bleibt, wenn mehrere Threads laufen.
+Stand: 28.11.2026, Entwurf 0.3. Dieses Dokument füllt Kapitel 16 der „R++ Spezifikationsübersicht“. Es legt fest, wie ein R++-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche, Zeitgrenzen und die Auswahl über mehrere Kanäle und was beobachtbar bleibt, wenn mehrere Threads laufen.
 
-Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 12, Meilensteine M11 und M12 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
+Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt 12, Meilensteine M11, M12 und M14 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen, V-16.16 bis V-16.22 für Zeitgrenzen und Auswahl (Abschnitt 7) mit Meilenstein M14 am 28.11.2026; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
 
 ## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026 und 28.11.2026)
 
@@ -25,6 +25,13 @@ Die Grundzüge sind entschieden (siehe „R++ Designentscheidungen“, Abschnitt
 | V-16.13 | `submit` liefert ein gewöhnliches `own Task<T>` (R-16.3 bis R-16.5); ein Task darf seinen Pool überdauern. Die Ausnahmen der mit `start` angenommenen Aufgaben behält der Pool: `wait()` wirft die erste erneut, wie das Ende eines Bereichs (V-16.11). Angenommene Aufgaben werden nie verworfen. |
 | V-16.14 | Eine Aufgabe, die nicht angelaufen ist, weil ihr Pool oder begrenzter Bereich voll ist, zählt als Thread, der nicht weitermachen kann (R-16.19); ein Pool wächst nicht von selbst. |
 | V-16.15 | `Thread::cores()` liefert die Zahl der Prozessorkerne. Der Wert hängt vom Rechner ab; Programme, deren Ausgabe von ihm abhängt, haben mehrere erlaubte Verhalten (V-16.8). |
+| V-16.16 | Eine Zeitgrenze ist ein geliehenes `rpp.time.Duration` (R-13.47), gemessen auf der monotonen Uhr (R-13.48). Eine Dauer von null oder eine negative Dauer prüft nur, ohne zu warten. Ein Aufruf kehrt nach Ablauf nicht vor der Zeitgrenze zurück, darf aber später zurückkehren; wie genau das System sie einhält, ist nicht festgelegt. Ob eine Zeitgrenze abläuft, gehört zu den erlaubten Verhalten (V-16.8). |
+| V-16.17 | Ohne eigenen Ergebnistyp (`Result` wird nicht portiert, Standardbibliothek Abschnitt 9): `tryReceive()` und `receiveWithin(d)` liefern `T?` wie `receive()`. Ob `null` „geschlossen“ oder „noch nichts da“ heißt, sagt danach `isClosed()`. Das ist eindeutig, weil nur der eine Empfänger Werte nimmt und ein geschlossener Kanal nie wieder einen Wert bekommt. |
+| V-16.18 | `waitWithin(d)` an `Thread` und `Task` verbraucht das Handle nicht und wirft keine Ausnahme des Threads; die kommt mit `join()`, das danach sofort zurückkehrt. `ThreadPool.waitWithin(d)` wirkt bei `true` wie `wait()`, wirft also die Ausnahme einer mit `start` angenommenen Aufgabe erneut; bei `false` behält der Pool die Ausnahmen. |
+| V-16.19 | Warten mit Zeitgrenze zählt bei R-16.19 nicht als Warten, wie `Thread::sleep` (V-16.10): Es endet von selbst. Ebenso das Warten auf einen Prozess und das Lesen und Schreiben an seinen Enden, weil ein anderer Prozess sie beendet. |
+| V-16.20 | Borrows stehen nie in Feldern (Ownership-Kernkalkül, Grundsatz 2). `Select.add(r)` leiht den Empfänger deshalb nur für den Aufruf und merkt sich seinen Kanal, nicht den Empfänger; `Select` hält keine Leihe. Das ist die Lesart von `add` im Beschluss zu M14. |
+| V-16.21 | Bereit ist ein Kanal, wenn `tryReceive()` jetzt einen Wert liefern würde oder `isClosed()` `true` wäre. Die Bereitschaft bleibt, bis jemand empfängt; `wait()` gefolgt von `tryReceive()` ist deshalb ohne Wettlauf, solange der Thread, der `wait()` aufruft, den Empfänger besitzt oder leiht. Welcher von mehreren bereiten Kanälen gemeldet wird, ist nicht festgelegt; eine Implementierung soll keinen dauerhaft übergehen. |
+| V-16.22 | Ein Kanal, dessen Empfänger freigegeben ist, ist für `Select` nie bereit. Wird der Empfänger nach `add` in einen anderen Thread verschoben, bleibt `Select` sicher, die gemeldete Bereitschaft ist dann aber nur ein Hinweis. |
 
 ## 1. Threads
 
@@ -81,7 +88,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 
 **R-16.6 (Programmfehler).** Ein Programmfehler in einem beliebigen Thread bricht alle anderen Threads ab und beendet das Programm, nachdem jeder Thread abgewickelt ist (V-16.9):
 - der fehlerhafte Thread wird wie in R-9.14 abgewickelt;
-- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` oder `Thread::sleep`. Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
+- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` oder `Thread::sleep`, in einer Methode mit Zeitgrenze (R-16.31), in `Select.wait()` oder in `Child.wait()` (R-13.67). Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
 - ein Thread, der auf Eingabe wartet oder in einem C-Aufruf steckt, wird abgebrochen, wenn dieser Aufruf zurückkehrt; haben alle anderen Threads ihre Abwicklung beendet und steckt er noch in einem solchen Aufruf, hält er ohne Abwicklung an;
 - dann endet das Programm mit der Meldung des ersten Programmfehlers auf der Fehlerausgabe und Exit-Code 2. Weitere Programmfehler während der Abwicklung werden nicht gemeldet.
 
@@ -92,7 +99,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 - `T?`, `T[]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread` und `ThreadPool` sind übertragbar; `Scope` und `Func<…>` nicht.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` und `Select` sowie `Child`, `ProcessWriter` und `ProcessReader` aus `rpp.process` sind übertragbar; `Scope` und `Func<…>` nicht.
 
 Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar (R-12.12).
 
@@ -126,11 +133,13 @@ Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar 
 - alles vor `spawn`, `spawnWith` oder `Scope.spawn` geschieht vor allem im gestarteten Thread;
 - alles in einem Thread geschieht vor der Rückkehr seines `join()`, vor der Freigabe seines Handles (R-16.4) und vor dem Ende seines `Thread::scope`;
 - alles vor einem `send` geschieht vor allem nach dem `receive`, das diesen Wert nimmt;
-- alles vor der Freigabe des letzten Senders geschieht vor allem nach dem `receive`, das `null` liefert.
+- alles vor der Freigabe des letzten Senders geschieht vor allem nach dem `receive`, das `null` liefert;
+- `tryReceive` und `receiveWithin` ordnen wie `receive`; alles vor der Freigabe des letzten Senders geschieht auch vor allem nach einem `isClosed()`, das `true` liefert;
+- alles in einem Thread geschieht vor der Rückkehr eines `waitWithin` seines Handles, das `true` liefert, und alles in einer Aufgabe vor der Rückkehr eines `ThreadPool.waitWithin`, das `true` liefert (R-16.34, R-16.35).
 
 Wirkungen, die diese Regeln nicht ordnen, dürfen in jeder Reihenfolge geschehen (V-16.8). Ein einzelner Aufruf, der auf die Standard- oder Fehlerausgabe schreibt oder von der Standardeingabe liest, wird nicht mit einem anderen solchen Aufruf verzahnt.
 
-**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send` oder in `receive`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. Aufgaben, die noch nicht angelaufen sind, zählen als wartend (R-16.29). `Thread::sleep` und das Lesen von Eingabe zählen nicht als Warten (V-16.10).
+**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` oder in `Select.wait()`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. Aufgaben, die noch nicht angelaufen sind, zählen als wartend (R-16.29). `Thread::sleep`, das Lesen von Eingabe, Methoden mit Zeitgrenze (R-16.31) sowie das Warten auf einen Prozess und das Lesen und Schreiben an seinen Enden (R-13.69) zählen nicht als Warten (V-16.10, V-16.19). `Select.wait()` kann weitermachen, sobald einer seiner Kanäle bereit werden kann (R-16.37).
 
 **R-16.20 (Programmende).** R-12.9 gilt unverändert. Weil jeder Thread zu einem Handle, einem Bereich oder einem Pool gehört und die Freigabe der Handles und Pools von `main` auf ihre Threads wartet (R-16.4, R-16.27), endet das Programm erst, wenn alle Threads geendet haben, außer nach einem Programmfehler (R-16.6).
 
@@ -175,7 +184,61 @@ Wie die Klassen aus R-16.1 lässt sich `ThreadPool` nicht mit `new` erzeugen ode
 
 **R-16.30 (Zahl der Kerne).** `Thread::cores()` liefert die Zahl der Prozessorkerne, die das Programm nutzen kann, mindestens 1 (V-16.15).
 
-## 7. Beispiel
+## 7. Zeitgrenzen und Auswahl
+
+**R-16.31 (Zeitgrenzen).** `rpp.sync` erhält Methoden mit Zeitgrenze; `Duration` ist `rpp.time.Duration` (R-13.47):
+
+```
+export class Thread {
+public:
+    static void sleep(Duration time);
+    nodiscard bool waitWithin(Duration timeout);
+    // und die Mitglieder aus R-16.1 und R-16.24
+}
+
+export class Task<T : Transferable> {
+public:
+    nodiscard bool waitWithin(Duration timeout);
+}
+
+export class ThreadPool {
+public:
+    nodiscard bool waitWithin(Duration timeout);
+}
+
+export class Receiver<T : Transferable> {
+public:
+    T? tryReceive();
+    T? receiveWithin(Duration timeout);
+    nodiscard bool isClosed();
+}
+```
+
+**R-16.32 (Ablauf).** Eine Methode mit Zeitgrenze wartet, bis ihre Bedingung erfüllt ist oder `timeout` auf der monotonen Uhr (R-13.48) verstrichen ist, je nachdem, was zuerst eintritt. Ist die Bedingung beim Aufruf erfüllt, kehrt sie sofort zurück; ist `timeout` null oder negativ, prüft sie nur. Nach Ablauf kehrt sie nicht vor `timeout` zurück, aber möglichst bald danach (V-16.16). `Thread::sleep(time)` wartet `time`, so genau das System es erlaubt; eine Dauer von null oder eine negative wartet nicht.
+
+**R-16.33 (Empfangen ohne Warten und mit Zeitgrenze).** `tryReceive()` nimmt den ältesten Wert, wenn einer da ist, und liefert sonst sofort `null`. `receiveWithin(timeout)` wartet wie `receive()` (R-16.16), höchstens `timeout` lang, und liefert nach Ablauf `null`. `isClosed()` liefert `true`, wenn der Kanal leer und jeder Sender freigegeben ist; es wartet nicht. Liefert es einmal `true`, liefert es danach immer `true` (V-16.17).
+
+**R-16.34 (Warten auf einen Thread mit Zeitgrenze).** `Thread.waitWithin(timeout)` und `Task.waitWithin(timeout)` warten höchstens `timeout`, bis der Thread geendet hat, und liefern `true`, wenn er geendet hat. Sie verbrauchen das Handle nicht und werfen keine Ausnahme des Threads: Ein folgendes `join()` kehrt sofort zurück und liefert das Ergebnis oder wirft die Ausnahme (R-16.3, R-16.5, V-16.18). Nach `join()` ist `waitWithin` ein Programmfehler `ThreadError`, ebenso der Aufruf eines Threads auf sein eigenes Handle.
+
+**R-16.35 (Warten auf einen Pool mit Zeitgrenze).** `ThreadPool.waitWithin(timeout)` wartet wie `wait()` (R-16.26), höchstens `timeout` lang. Liefert es `true`, hat es dieselbe Wirkung wie `wait()`, einschließlich des erneuten Werfens; liefert es `false`, wirft es nicht, und der Pool behält die Ausnahmen für ein späteres `wait()` oder `waitWithin` (V-16.18). Aus einer Aufgabe desselben Pools ist es ein Programmfehler `ThreadError`.
+
+**R-16.36 (Auswahl).** `rpp.sync` stellt außerdem `Select` bereit:
+
+```
+export class Select {
+public:
+    static own Select open();
+    i64 add<T : Transferable>(Receiver<T> receiver) mut;
+    nodiscard i64 wait();
+    nodiscard i64? waitWithin(Duration timeout);
+}
+```
+
+Wie die übrigen Klassen von `rpp.sync` gibt es `Select` nur als `own`-Wert; `new`, Ableiten und `copy` sind Fehler. `add(receiver)` meldet den Kanal von `receiver` an und liefert seinen Index, beginnend bei 0 in der Reihenfolge der Aufrufe. Die Leihe von `receiver` endet mit dem Aufruf (V-16.20). Ein Kanal darf mehrmals angemeldet werden und hat dann mehrere Indizes.
+
+**R-16.37 (Warten auf Bereitschaft).** Ein angemeldeter Kanal ist bereit, wenn er einen Wert enthält oder geschlossen ist (R-16.33); ein Kanal, dessen Empfänger freigegeben ist, ist nie bereit (V-16.21, V-16.22). `wait()` wartet, bis ein angemeldeter Kanal bereit ist, und liefert seinen Index; `waitWithin(timeout)` ebenso, liefert aber nach Ablauf `null` (R-16.32). Sind mehrere bereit, ist nicht festgelegt, welcher Index gemeldet wird. `wait()` und `waitWithin` nehmen keinen Wert; den holt `tryReceive()` am Empfänger. `wait()` auf einem `Select` ohne angemeldeten Kanal ist ein Programmfehler `ThreadError`.
+
+## 8. Beispiel
 
 ```
 using rpp.sync.Thread;
@@ -222,7 +285,7 @@ i32 main(string[] args) {
 
 `sumTo` verschiebt den Empfänger mit `spawnWith` in den Thread, weil der Rumpf seine Arbeitsdaten ändert (V-16.2). `produce` besitzt den Sender; wenn es zurückkehrt, wird der Sender freigegeben, das letzte `receive()` liefert `null` (R-16.16), und das Ergebnis kommt über `join()`. In `main` leihen beide Threads des Bereichs `data` lesend; die beiden Zeilen dürfen in beliebiger Reihenfolge erscheinen (R-16.18), jede als Ganzes.
 
-## 8. Änderungen an anderen Kapiteln
+## 9. Änderungen an anderen Kapiteln
 
 Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27.11.2026):
 
@@ -235,11 +298,12 @@ Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27
 | R-12.4, R-12.6 | mehrere erlaubte Verhalten mit Threads; Ausgabeaufrufe werden nicht verzahnt (V-16.8) |
 | R-12.12 | verweist auf dieses Kapitel statt „Version 1 hat keine Threads“ |
 | Standardbibliothek | neuer Abschnitt `rpp.sync` mit der Schnittstelle aus R-16.1 und R-16.24 (diese am 28.11.2026); Fahrplan Phase C |
+| Standardbibliothek, Abschnitt 24 | nebenläufige Prozesse (R-13.62 bis R-13.69); R-16.6, R-16.7 und R-16.19 nennen ihr Warten und ihre Enden (eingetragen am 28.11.2026) |
 | Ownership-Kernkalkül, Abschnitt 7 | Verweis auf R-16.7 und R-16.12 |
 
-Keine Änderung an `RPP.g4`: Threads, Bereiche, Pools und Kanäle sind Klassen der Standardbibliothek.
+Keine Änderung an `RPP.g4`: Threads, Bereiche, Pools, Kanäle und die Auswahl sind Klassen der Standardbibliothek.
 
-## 9. Konformitätstests
+## 10. Konformitätstests
 
 Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnung abhängt: Entweder schreibt nur ein Thread, oder die Reihenfolge folgt aus R-16.18. Der Testlauf führt jeden Laufzeittest dieses Kapitels dreimal je Modus aus.
 
@@ -268,3 +332,5 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.30 | `l28_cores` | – |
 
 R-16.21 und R-16.23 lassen sich nicht mit einzelnen Programmen prüfen: R-16.21 wiederholt R-12.10 für jeden Thread, und R-16.23 ist dadurch abgedeckt, dass alle Laufzeittests dieses Kapitels in beiden Modi laufen.
+
+Die Tests für Abschnitt 7 (R-16.31 bis R-16.37) entstehen mit der Umsetzung von M14. Sie prüfen Zeitgrenzen nur über Beziehungen, etwa: `receiveWithin` auf einem leeren, offenen Kanal liefert `null`, und `isClosed()` ist danach `false`.

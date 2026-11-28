@@ -2,7 +2,7 @@
 
 [English](R%2B%2B%20Standard%20Library.md)
 
-Stand: 28.11.2026, Entwurf 0.11. Dieses Dokument füllt Kapitel 13 des „R++ Spezifikationsgerüsts“ mit einem **ersten Schnitt**: genau dem, was ein Compiler für R++ braucht, der in R++ geschrieben ist und sich selbst übersetzt (Abschnitte 2 bis 7). Abschnitt 9 beschreibt den weiteren Ausbau. Die Abschnitte 10 bis 18 legen `rpp.random`, die Vektor-Algorithmen, `rpp.math`, die Text- und Datei-Hilfen, `Deque`, `getOrPut`, `rpp.json`, synchrone Prozesse (`rpp.process`) und SHA-256 (`rpp.hash`) fest, Abschnitt 19 Threads (`rpp.sync`). Die Abschnitte 20 bis 23 legen `rpp.time`, `rpp.regex`, `rpp.encoding` und Sichten in `rpp.iter` fest (angenommen am 28.11.2026, umgesetzt in M13).
+Stand: 28.11.2026, Entwurf 0.12. Dieses Dokument füllt Kapitel 13 des „R++ Spezifikationsgerüsts“ mit einem **ersten Schnitt**: genau dem, was ein Compiler für R++ braucht, der in R++ geschrieben ist und sich selbst übersetzt (Abschnitte 2 bis 7). Abschnitt 9 beschreibt den weiteren Ausbau. Die Abschnitte 10 bis 18 legen `rpp.random`, die Vektor-Algorithmen, `rpp.math`, die Text- und Datei-Hilfen, `Deque`, `getOrPut`, `rpp.json`, synchrone Prozesse (`rpp.process`) und SHA-256 (`rpp.hash`) fest, Abschnitt 19 Threads (`rpp.sync`). Die Abschnitte 20 bis 23 legen `rpp.time`, `rpp.regex`, `rpp.encoding` und Sichten in `rpp.iter` fest (angenommen am 28.11.2026, umgesetzt in M13).
 
 Normativ sind in diesem Entwurf die Grundsätze (Abschnitt 1), die Teile, auf die sich andere Kapitel stützen (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), und die Ausbau-Pakete in den Abschnitten 10 bis 18. Die übrigen Schnittstellen sind ein Arbeitsstand: Die Bibliotheken unter `rpp` bleiben bis zum Abschluss der Selbstübersetzung auf Version 0.x und dürfen sich ändern.
 
@@ -333,7 +333,7 @@ Der erste Schnitt bleibt unverändert, bis der Compiler sich selbst übersetzt. 
 | B | `rpp.hash` | SHA-256 für die Prüfsummen in `rpp.lock` (Abschnitt 18, **festgelegt**, M9); offen: weitere Verfahren | Rust `sha2`, Go `crypto/sha256` |
 | C | `rpp.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal (Abschnitt 19, **festgelegt**, M11 und M12) | Go, Rust |
 | A | `rpp.process` | synchrones `Process::run` mit Ein- und Ausgabe als Text (Abschnitt 17, **festgelegt**, gebraucht für `rppcc build` und `rppcc test`, M8) | Go `os/exec`, Rust `std::process` |
-| C | `rpp.process` (Ausbau), `rpp.net` | nebenläufige Subprozesse mit Strömen; HTTP-Client (für das zentrale Verzeichnis) | Go `os/exec`, Rust `reqwest` |
+| C | `rpp.process` (Ausbau), `rpp.net` | nebenläufige Subprozesse mit Strömen (Abschnitt 24, **festgelegt**, M14); HTTP-Client (für das zentrale Verzeichnis) | Go `os/exec`, Rust `reqwest` |
 
 Bewusst nicht portiert werden `Optional`/`Result`-Typen, Reflection, Expression Trees und `exit` (V-13.3). Transzendente Funktionen in `rpp.math` sind plattformübergreifend nicht bitgleich; das Determinismusversprechen (V-13.2) gilt für sie nur innerhalb einer Plattform.
 
@@ -709,7 +709,7 @@ Es sind bis zu 128 gleichzeitig geöffnete Arrays und Objekte zulässig. Ein Con
 
 ## 17. rpp.process: Prozesse (Ausbau)
 
-Ein Compiler, der C erzeugt und einen C-Compiler aufruft, muss andere Programme starten und seine eigenen Dateien finden können (Implementierungsplan, M8). Dieser Abschnitt legt dafür eine **synchrone** Form fest: Der Aufrufer wartet, bis der Prozess endet. `run` sammelt die Ausgaben, `call` reicht die Konsole durch. Nebenläufige Prozesse mit Strömen folgen erst mit der Thread-Bibliothek (Abschnitt 9, Phase C). Die Methoden sind eingebaut (`fail("eingebaut")`, wie `File` und `Dir`); als R++-Klassen behandeln beide Compiler die Signaturen gleich (V-13.10).
+Ein Compiler, der C erzeugt und einen C-Compiler aufruft, muss andere Programme starten und seine eigenen Dateien finden können (Implementierungsplan, M8). Dieser Abschnitt legt dafür eine **synchrone** Form fest: Der Aufrufer wartet, bis der Prozess endet. `run` sammelt die Ausgaben, `call` reicht die Konsole durch. Nebenläufige Prozesse mit Strömen legt Abschnitt 24 fest. Die Methoden sind eingebaut (`fail("eingebaut")`, wie `File` und `Dir`); als R++-Klassen behandeln beide Compiler die Signaturen gleich (V-13.10).
 
 **R-13.43 (Prozesse).** `rpp.process` enthält:
 
@@ -767,7 +767,7 @@ public:
 
 ## 19. rpp.sync: Threads und Kanäle (Ausbau)
 
-Das Paket `rpp.sync` stellt `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` und die eingebaute Einschränkung `Transferable` bereit. Seine Schnittstelle und alle Regeln stehen in Kapitel 16 („R++ Threads“, R-16.1 bis R-16.30; Pools, begrenzte Bereiche und `Thread::cores()` in Abschnitt 6); dieser Abschnitt führt es nur in der Standardbibliothek auf.
+Das Paket `rpp.sync` stellt `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` und die eingebaute Einschränkung `Transferable` bereit. Seine Schnittstelle und alle Regeln stehen in Kapitel 16 („R++ Threads“, R-16.1 bis R-16.37; Pools, begrenzte Bereiche und `Thread::cores()` in Abschnitt 6, Zeitgrenzen und `Select` in Abschnitt 7); dieser Abschnitt führt es nur in der Standardbibliothek auf.
 
 ## 20. rpp.time: Dauern, Uhren und Kalenderzeit (Ausbau)
 
@@ -985,3 +985,55 @@ static (shared A, shared B)[] zip<A, B>(Slice<shared A> first, Slice<shared B> s
 | `zip(first, second)` | Paare der Elemente am selben Index, so viele, wie die kürzere Quelle hat |
 
 Ein `size` oder `step` unter 1 ist ein Programmfehler (`fail`).
+
+## 24. rpp.process: nebenläufige Prozesse (Ausbau)
+
+Abschnitt 17 legt eine synchrone Form fest. Dieser Abschnitt ergänzt Prozesse, die neben dem Aufrufer laufen und mit ihm über Ströme verbunden sind (Meilenstein M14). Eingebaut (`fail("eingebaut")`) sind Start, Lesen und Schreiben der Pipes, Warten und Beenden; das Zerlegen in Zeilen ist R++-Quelltext (V-13.10). `Duration` ist `rpp.time.Duration` (R-13.47).
+
+**R-13.62 (Nebenläufige Prozesse).** `rpp.process` erhält:
+
+```
+export class Process {
+public:
+    static own Child start(string program, string[] args, string? workDir);
+    // und die Mitglieder aus R-13.43
+}
+
+export class Child {
+public:
+    own ProcessWriter? takeInput() mut;
+    own ProcessReader? takeOutput() mut;
+    own ProcessReader? takeErrorOutput() mut;
+    i32 wait();
+    nodiscard i32? waitWithin(Duration timeout);
+    void kill();
+}
+
+export class ProcessWriter {
+public:
+    bool write(string text);
+    bool writeLine(string line);
+}
+
+export class ProcessReader {
+public:
+    nodiscard string? readLine() mut;
+    nodiscard string readAll() mut;
+}
+```
+
+`Child`, `ProcessWriter` und `ProcessReader` lassen sich nicht mit `new` erzeugen oder ableiten, `copy` ist ein Fehler, und es gibt sie nur als `own`-Werte. Sie sind übertragbar (R-16.7) und innen synchronisiert wie die Enden eines Kanals.
+
+**R-13.63 (Start).** `start` startet `program` wie `run` (R-13.43: Suche des Programms, Argumente ohne Shell, Arbeitsverzeichnis, geerbte Umgebung, `IOException`, wenn der Start misslingt) und kehrt zurück, sobald der Prozess läuft. Seine Standardeingabe, -ausgabe und Fehlerausgabe sind Pipes zum Aufrufer.
+
+**R-13.64 (Enden).** `takeInput`, `takeOutput` und `takeErrorOutput` liefern beim ersten Aufruf das jeweilige Ende als eigenen `own`-Wert, danach `null` (V-13.54). Ein herausgenommenes Ende bleibt gültig, auch wenn sein `Child` freigegeben ist. Ein Ende, das beim ersten `wait`, `waitWithin` oder bei der Freigabe des `Child` noch nicht herausgenommen ist, schließt die Laufzeit: Die Standardeingabe des Prozesses erreicht ihr Ende, eine Ausgabe wird von da an gelesen und verworfen; das `take…` liefert danach `null` (V-13.55).
+
+**R-13.65 (Schreiben).** `write(text)` schreibt `text` als UTF-8 auf die Standardeingabe des Prozesses, `writeLine(line)` schreibt `line` und ein LF. Beide warten, bis alles geschrieben ist, puffern nicht und liefern `true`. Hat der Prozess seine Standardeingabe geschlossen oder geendet, liefern sie `false`, wie `send` (R-16.15); das Programm erhält dabei kein Signal (V-13.56). Die Freigabe des `ProcessWriter` schließt die Standardeingabe.
+
+**R-13.66 (Lesen).** `readLine()` liest die nächste Zeile wie `TextReader.readLine()` (R-13.31: LF trennt die Zeilen, ein CR unmittelbar vor LF entfällt, ein abschließendes LF erzeugt keine weitere Zeile) und liefert `null`, wenn der Prozess die Ausgabe geschlossen hat und alles gelesen ist. `readAll()` liest alles noch Ungelesene bis zum Ende der Ausgabe; am Ende liefert es `""`. Beide warten, bis Daten kommen oder die Ausgabe endet. Bytes, die kein gültiges UTF-8 sind, werden wie bei `run` durch U+FFFD ersetzt (V-13.57). Ein Fehler beim Lesen wirft eine `IOException` mit `program` als Pfad. Die Freigabe eines `ProcessReader` schließt sein Ende; was der Prozess danach schreibt, regelt sein System.
+
+**R-13.67 (Warten und Beenden).** `wait()` wartet, bis der Prozess geendet hat, und liefert seinen Exit-Code wie `run` (R-13.43); weitere Aufrufe liefern denselben Wert. `waitWithin(timeout)` wartet höchstens `timeout` (R-16.32) und liefert den Exit-Code oder nach Ablauf `null`. `kill()` beendet den Prozess sofort, ohne dass er aufräumen kann; sein Exit-Code ist dann auf allen Systemen 137 (V-13.58). Hat der Prozess schon geendet, tut `kill()` nichts. Beendet wird nur dieser Prozess, nicht die Prozesse, die er gestartet hat.
+
+**R-13.68 (Freigabe).** Die Freigabe eines `Child` schließt die nicht herausgenommenen Enden (R-13.64) und wartet wie `wait()`, bis der Prozess geendet hat, wie die Freigabe eines Thread-Handles (R-16.4); einen Prozess, der sein `Child` überdauert, gibt es nicht. Wer nicht warten will, ruft vorher `kill()`. Während der Abwicklung nach einem Programmfehler (R-16.6) ruft die Freigabe selbst `kill()`, bevor sie wartet (V-13.58).
+
+**R-13.69 (Prozesse und Threads).** Das Warten in `wait()` und `waitWithin` sowie Lesen und Schreiben an den Enden zählen bei R-16.19 nicht als Warten (V-16.19). `wait()` und `waitWithin` sind Abbruchstellen (R-16.6); ein Thread, der an einem Ende liest oder schreibt, wird wie beim Lesen von Eingabe abgebrochen, sobald der Aufruf zurückkehrt. Was ein Prozess ausgibt, ist mit dem Programm nur über seine Ströme und `wait` geordnet; Programme, deren Ausgabe von der Verzahnung abhängt, haben mehrere erlaubte Verhalten (V-16.8).

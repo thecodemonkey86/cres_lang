@@ -2,9 +2,9 @@
 
 [Deutsch](R%2B%2B%20Threads.de.md)
 
-Status: 28.11.2026, draft 0.2. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, and what remains observable when several threads run.
+Status: 28.11.2026, draft 0.3. This document fills Chapter 16 of the "R++ Specification Outline". It specifies how an R++ program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
 
-The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones M11 and M12 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
+The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones M11, M12 and M14 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
 
 ## 0. Amendments from writing out the rules (adopted on 27.11.2026 and 28.11.2026)
 
@@ -25,6 +25,13 @@ The fundamentals are decided (see "R++ Design Decisions", Section 12, milestones
 | V-16.13 | `submit` returns an ordinary `own Task<T>` (R-16.3 to R-16.5); a task may outlive its pool. The pool keeps the exceptions of tasks accepted with `start`: `wait()` throws the first again, like the end of a scope (V-16.11). Accepted tasks are never discarded. |
 | V-16.14 | A task that has not started because its pool or bounded scope is full counts as a thread that cannot continue (R-16.19); a pool does not grow by itself. |
 | V-16.15 | `Thread::cores()` returns the number of processor cores. The value depends on the machine; programs whose output depends on it have several permitted behaviors (V-16.8). |
+| V-16.16 | A timeout is a borrowed `rpp.time.Duration` (R-13.47), measured on the monotonic clock (R-13.48). A duration of zero or a negative duration only checks, without waiting. After expiry a call does not return before the timeout, but may return later; how precisely the system keeps it is unspecified. Whether a timeout expires is part of the permitted behaviors (V-16.8). |
+| V-16.17 | No separate result type (`Result` is not ported, Standard Library Section 9): `tryReceive()` and `receiveWithin(d)` return `T?` like `receive()`. Whether `null` means "closed" or "nothing there yet" is then told by `isClosed()`. This is unambiguous because only the one receiver takes values and a closed channel never gets a value again. |
+| V-16.18 | `waitWithin(d)` on `Thread` and `Task` does not consume the handle and throws no exception of the thread; that comes with `join()`, which then returns immediately. `ThreadPool.waitWithin(d)` acts like `wait()` when it returns `true`, so it rethrows the exception of a task accepted with `start`; on `false` the pool keeps the exceptions. |
+| V-16.19 | Waiting with a timeout does not count as waiting for R-16.19, like `Thread::sleep` (V-16.10): it ends by itself. The same holds for waiting for a process and for reading and writing its ends, because another process ends them. |
+| V-16.20 | Borrows never live in fields (Ownership Core Calculus, principle 2). `Select.add(r)` therefore borrows the receiver only for the call and remembers its channel, not the receiver; `Select` holds no borrow. This is the reading of `add` in the decision on M14. |
+| V-16.21 | A channel is ready when `tryReceive()` would return a value now or `isClosed()` would be `true`. Readiness stays until someone receives; `wait()` followed by `tryReceive()` is therefore free of races as long as the thread calling `wait()` owns or borrows the receiver. Which of several ready channels is reported is unspecified; an implementation should not pass one over forever. |
+| V-16.22 | A channel whose receiver has been released is never ready for `Select`. If the receiver is moved to another thread after `add`, `Select` stays safe, but the reported readiness is then only a hint. |
 
 ## 1. Threads
 
@@ -81,7 +88,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 
 **R-16.6 (Program errors).** A program error in any thread cancels all other threads and ends the program after every thread has unwound (V-16.9):
 - the failing thread unwinds as in R-9.14;
-- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` or `Thread::sleep`. From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
+- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` or `Thread::sleep`, in a method with a timeout (R-16.31), in `Select.wait()` or in `Child.wait()` (R-13.67). From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
 - a thread that waits for input or is inside a C call is cancelled when that call returns; if all other threads have unwound and it is still inside such a call, it stops without unwinding;
 - then the program ends with the message of the first program error on standard error and exit code 2. Further program errors during the unwinding are not reported.
 
@@ -92,7 +99,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 - `T?`, `T[]` and tuples are transferable if their element types are;
 - a class type is transferable if no field of the class, of its base classes and of any subclass in the program has a type with `shared` or `weak` or a non-transferable type; for generic classes, with the type arguments substituted;
 - a mixin type is transferable if every class in the program that imports the mixin is;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread` and `ThreadPool` are transferable; `Scope` and `Func<…>` are not.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` and `Select` as well as `Child`, `ProcessWriter` and `ProcessReader` from `rpp.process` are transferable; `Scope` and `Func<…>` are not.
 
 Strings are shared internally; implementations count their references atomically (R-12.12).
 
@@ -126,11 +133,13 @@ Strings are shared internally; implementations count their references atomically
 - everything before `spawn`, `spawnWith` or `Scope.spawn` happens before everything in the started thread;
 - everything in a thread happens before the return of its `join()`, before the release of its handle (R-16.4) and before the end of its `Thread::scope`;
 - everything before a `send` happens before everything after the `receive` that takes this value;
-- everything before the release of the last sender happens before everything after the `receive` that returns `null`.
+- everything before the release of the last sender happens before everything after the `receive` that returns `null`;
+- `tryReceive` and `receiveWithin` order like `receive`; everything before the release of the last sender also happens before everything after an `isClosed()` that returns `true`;
+- everything in a thread happens before the return of a `waitWithin` of its handle that returns `true`, and everything in a task before the return of a `ThreadPool.waitWithin` that returns `true` (R-16.34, R-16.35).
 
 Effects that are not ordered by these rules may happen in any order (V-16.8). A single call that writes to standard output or standard error, or reads from standard input, is not interleaved with another such call.
 
-**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send` or in `receive`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep` and reading input do not count as waiting (V-16.10).
+**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` or in `Select.wait()`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep`, reading input, methods with a timeout (R-16.31) as well as waiting for a process and reading and writing its ends (R-13.69) do not count as waiting (V-16.10, V-16.19). `Select.wait()` can continue as soon as one of its channels can become ready (R-16.37).
 
 **R-16.20 (End of the program).** R-12.9 applies unchanged. Because every thread belongs to a handle, a scope or a pool, and releasing the handles and pools of `main` waits for their threads (R-16.4, R-16.27), the program ends only after all threads have ended, except after a program error (R-16.6).
 
@@ -175,7 +184,61 @@ As for the classes of R-16.1, `ThreadPool` cannot be constructed with `new` or d
 
 **R-16.30 (Number of cores).** `Thread::cores()` returns the number of processor cores the program can use, at least 1 (V-16.15).
 
-## 7. Example
+## 7. Timeouts and selection
+
+**R-16.31 (Timeouts).** `rpp.sync` gets methods with a timeout; `Duration` is `rpp.time.Duration` (R-13.47):
+
+```
+export class Thread {
+public:
+    static void sleep(Duration time);
+    nodiscard bool waitWithin(Duration timeout);
+    // and the members of R-16.1 and R-16.24
+}
+
+export class Task<T : Transferable> {
+public:
+    nodiscard bool waitWithin(Duration timeout);
+}
+
+export class ThreadPool {
+public:
+    nodiscard bool waitWithin(Duration timeout);
+}
+
+export class Receiver<T : Transferable> {
+public:
+    T? tryReceive();
+    T? receiveWithin(Duration timeout);
+    nodiscard bool isClosed();
+}
+```
+
+**R-16.32 (Expiry).** A method with a timeout waits until its condition holds or `timeout` has elapsed on the monotonic clock (R-13.48), whichever comes first. If the condition holds at the call, it returns immediately; if `timeout` is zero or negative, it only checks. After expiry it does not return before `timeout`, but as soon as possible afterwards (V-16.16). `Thread::sleep(time)` waits `time` as precisely as the system allows; a duration of zero or a negative one does not wait.
+
+**R-16.33 (Receiving without waiting and with a timeout).** `tryReceive()` takes the oldest value if there is one and otherwise returns `null` immediately. `receiveWithin(timeout)` waits like `receive()` (R-16.16), for at most `timeout`, and returns `null` on expiry. `isClosed()` returns `true` if the channel is empty and every sender has been released; it does not wait. Once it returns `true`, it always returns `true` afterwards (V-16.17).
+
+**R-16.34 (Waiting for a thread with a timeout).** `Thread.waitWithin(timeout)` and `Task.waitWithin(timeout)` wait at most `timeout` until the thread has ended and return `true` if it has ended. They do not consume the handle and throw no exception of the thread: a following `join()` returns immediately and returns the result or throws the exception (R-16.3, R-16.5, V-16.18). After `join()`, `waitWithin` is a program error `ThreadError`, as is a thread calling it on its own handle.
+
+**R-16.35 (Waiting for a pool with a timeout).** `ThreadPool.waitWithin(timeout)` waits like `wait()` (R-16.26), for at most `timeout`. If it returns `true`, it has the same effect as `wait()`, including the rethrow; if it returns `false`, it does not throw, and the pool keeps the exceptions for a later `wait()` or `waitWithin` (V-16.18). From a task of the same pool it is a program error `ThreadError`.
+
+**R-16.36 (Selection).** `rpp.sync` also provides `Select`:
+
+```
+export class Select {
+public:
+    static own Select open();
+    i64 add<T : Transferable>(Receiver<T> receiver) mut;
+    nodiscard i64 wait();
+    nodiscard i64? waitWithin(Duration timeout);
+}
+```
+
+Like the other classes of `rpp.sync`, `Select` exists only as an `own` value; `new`, deriving and `copy` are errors. `add(receiver)` registers the channel of `receiver` and returns its index, starting at 0 in the order of the calls. The borrow of `receiver` ends with the call (V-16.20). A channel may be registered several times and then has several indices.
+
+**R-16.37 (Waiting for readiness).** A registered channel is ready if it contains a value or is closed (R-16.33); a channel whose receiver has been released is never ready (V-16.21, V-16.22). `wait()` waits until a registered channel is ready and returns its index; `waitWithin(timeout)` does the same, but returns `null` on expiry (R-16.32). If several are ready, which index is reported is unspecified. `wait()` and `waitWithin` take no value; `tryReceive()` on the receiver fetches it. `wait()` on a `Select` without a registered channel is a program error `ThreadError`.
+
+## 8. Example
 
 ```
 using rpp.sync.Thread;
@@ -222,7 +285,7 @@ i32 main(string[] args) {
 
 `sumTo` moves the receiver into the thread with `spawnWith`, because the body changes its working data (V-16.2). `produce` owns the sender; when it returns, the sender is released, the last `receive()` returns `null` (R-16.16), and the result arrives through `join()`. In `main`, both threads of the scope borrow `data` read-only; the two lines may appear in either order (R-16.18), each as a whole.
 
-## 8. Changes to other chapters
+## 9. Changes to other chapters
 
 With this chapter, the following places have changed (entered on 27.11.2026):
 
@@ -235,11 +298,12 @@ With this chapter, the following places have changed (entered on 27.11.2026):
 | R-12.4, R-12.6 | several permitted behaviors with threads; output calls are not interleaved (V-16.8) |
 | R-12.12 | refers to this chapter instead of "version 1 has no threads" |
 | Standard library | new section `rpp.sync` with the interface of R-16.1 and R-16.24 (the latter on 28.11.2026); roadmap phase C |
+| Standard library, Section 24 | concurrent processes (R-13.62 to R-13.69); R-16.6, R-16.7 and R-16.19 name their waiting and their ends (entered on 28.11.2026) |
 | Ownership core calculus, Section 7 | reference to R-16.7 and R-16.12 |
 
-No change to `RPP.g4`: threads, scopes, pools and channels are classes of the standard library.
+No change to `RPP.g4`: threads, scopes, pools, channels and selection are classes of the standard library.
 
-## 9. Conformance tests
+## 10. Conformance tests
 
 The runtime tests are written so that their output does not depend on the interleaving: either only one thread writes, or the order follows from R-16.18. The test run executes every runtime test of this chapter three times in each mode.
 
@@ -268,3 +332,5 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.30 | `l28_cores` | – |
 
 R-16.21 and R-16.23 cannot be checked by individual programs: R-16.21 repeats R-12.10 for every thread, and R-16.23 is covered by running all runtime tests of this chapter in both modes.
+
+The tests for Section 7 (R-16.31 to R-16.37) are written with the implementation of M14. They check timeouts only through relations, for example: `receiveWithin` on an empty, open channel returns `null`, and `isClosed()` is `false` afterwards.
