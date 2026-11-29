@@ -19,14 +19,103 @@ function settings() {
   return {
     crescc: config.get("server.path") || "crescc",
     std: config.get("server.std") || "",
+    msvcAuto: config.get("msvc.autoDetect", true),
+    vcvars: config.get("msvc.vcvars") || "",
   };
 }
 
-// Environment for crescc build/run: cres.server.std (DIR/cresc/std) gives CRES_HOME = DIR.
-function cresEnv(std) {
-  const env = Object.assign({}, process.env);
-  if (std && !env.CRES_HOME) {
-    env.CRES_HOME = path.resolve(std, "..", "..");
+// Value of an environment variable, ignoring case of the name (Windows: "Path").
+function envKey(env, name) {
+  return Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
+}
+
+// Is cl.exe in one of the directories of PATH?
+function clOnPath(env) {
+  const key = envKey(env, "PATH");
+  if (!key) {
+    return false;
+  }
+  return env[key].split(";").some((dir) => dir && fs.existsSync(path.join(dir, "cl.exe")));
+}
+
+function execText(file, args, options) {
+  return new Promise((resolve, reject) => {
+    childProcess.execFile(file, args, Object.assign({ maxBuffer: 16 * 1024 * 1024 }, options),
+      (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(stdout)));
+  });
+}
+
+// vcvars64.bat of the newest Visual Studio with the C++ tools (vswhere), or undefined.
+async function findVcvars() {
+  const base = process.env["ProgramFiles(x86)"] || process.env.ProgramFiles || "C:\\Program Files (x86)";
+  const vswhere = path.join(base, "Microsoft Visual Studio", "Installer", "vswhere.exe");
+  if (!fs.existsSync(vswhere)) {
+    output.appendLine("vswhere not found: " + vswhere);
+    return undefined;
+  }
+  const out = await execText(vswhere, ["-latest", "-products", "*", "-requires",
+    "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"]);
+  const install = out.split(/\r?\n/).map((l) => l.trim()).find((l) => l);
+  if (!install) {
+    output.appendLine("vswhere found no Visual Studio with the C++ tools (VC.Tools.x86.x64).");
+    return undefined;
+  }
+  const vcvars = path.join(install, "VC", "Auxiliary", "Build", "vcvars64.bat");
+  return fs.existsSync(vcvars) ? vcvars : undefined;
+}
+
+// Runs vcvars64.bat in cmd and returns the resulting environment.
+async function vcvarsEnv(vcvars) {
+  const command = "\"chcp 65001 >nul & call \"" + vcvars + "\" >nul && set\"";
+  const out = await execText(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command],
+    { windowsVerbatimArguments: true });
+  const env = {};
+  for (const line of out.split(/\r?\n/)) {
+    const i = line.indexOf("=");
+    if (i > 0) {
+      env[line.slice(0, i)] = line.slice(i + 1);
+    }
+  }
+  if (!clOnPath(env)) {
+    throw new Error(vcvars + " did not put cl.exe on the PATH");
+  }
+  return env;
+}
+
+let msvcCache; // { key, promise }
+
+// Windows: environment with cl, INCLUDE and LIB from vcvars64.bat, unless cl is already on
+// the PATH, CRES_CC is set or cres.msvc.autoDetect is off. Computed once per setting.
+function msvcEnv(s) {
+  if (process.platform !== "win32" || !s.msvcAuto || process.env.CRES_CC || clOnPath(process.env)) {
+    return Promise.resolve(undefined);
+  }
+  const key = s.vcvars;
+  if (!msvcCache || msvcCache.key !== key) {
+    const promise = (async () => {
+      const vcvars = s.vcvars || (await findVcvars());
+      if (!vcvars) {
+        output.appendLine("No vcvars64.bat found; crescc uses the environment of VS Code.");
+        return undefined;
+      }
+      output.appendLine("MSVC environment from " + vcvars);
+      return vcvarsEnv(vcvars);
+    })().catch((e) => {
+      output.appendLine("MSVC environment: " + e.message);
+      msvcCache = undefined; // try again next time
+      return undefined;
+    });
+    msvcCache = { key, promise };
+  }
+  return msvcCache.promise;
+}
+
+// Environment for crescc build/run: MSVC (see msvcEnv), and cres.server.std (DIR/cresc/std)
+// gives CRES_HOME = DIR.
+async function cresEnv(s) {
+  const env = (await msvcEnv(s)) || Object.assign({}, process.env);
+  if (s.std && !envKey(env, "CRES_HOME")) {
+    env.CRES_HOME = path.resolve(s.std, "..", "..");
   }
   return env;
 }
@@ -77,7 +166,7 @@ async function runFile(uri) {
   if (!file) {
     return;
   }
-  const { crescc, std } = settings();
+  const s = settings();
   const target = buildTarget(file);
   const cwd = fs.statSync(target).isDirectory() ? target : path.dirname(target);
   const task = new vscode.Task(
@@ -85,7 +174,7 @@ async function runFile(uri) {
     vscode.TaskScope.Workspace,
     "run " + path.basename(target),
     "cres",
-    new vscode.ProcessExecution(crescc, ["run", target], { cwd, env: cresEnv(std) }),
+    new vscode.ProcessExecution(s.crescc, ["run", target], { cwd, env: await cresEnv(s) }),
     []
   );
   task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: true, clear: true };
@@ -93,14 +182,14 @@ async function runFile(uri) {
 }
 
 // crescc build -g -o EXE TARGET; resolves with the exit code, output goes to the "Cres" channel.
-function buildDebug(crescc, std, target, exe, release) {
+function buildDebug(crescc, env, target, exe, release) {
   const args = ["build", "-g", "-o", exe, target];
   if (release) {
     args.splice(1, 0, "--release");
   }
   output.appendLine("> " + crescc + " " + args.join(" "));
   return new Promise((resolve) => {
-    const proc = childProcess.spawn(crescc, args, { env: cresEnv(std), cwd: path.dirname(exe) });
+    const proc = childProcess.spawn(crescc, args, { env, cwd: path.dirname(exe) });
     proc.stdout.on("data", (d) => output.append(d.toString()));
     proc.stderr.on("data", (d) => output.append(d.toString()));
     proc.on("error", (e) => {
@@ -158,7 +247,7 @@ const debugProvider = {
     const target = fs.existsSync(program) && fs.statSync(program).isDirectory()
       ? program
       : buildTarget(program);
-    const { crescc, std } = settings();
+    const s = settings();
     const outDir = path.join(os.tmpdir(), "cres-debug");
     fs.mkdirSync(outDir, { recursive: true });
     const exe = path.join(outDir, stemOf(target) + (process.platform === "win32" ? ".exe" : ""));
@@ -166,7 +255,7 @@ const debugProvider = {
     output.clear();
     const code = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Window, title: "crescc build -g" },
-      () => buildDebug(crescc, std, target, exe, !!config.release)
+      async () => buildDebug(s.crescc, await cresEnv(s), target, exe, !!config.release)
     );
     if (code !== 0) {
       output.show(true);

@@ -29,4 +29,6 @@ code --install-extension cres-0.1.0.vsix
 
 F5 in a `.cres` file debugs it; a `launch.json` may contain configurations of type `cres` (`program`, `args`, `cwd`, `env`, `stopAtEntry`, `release`). The extension builds the program with `crescc build -g` into the temporary directory (`cres-debug`), shows the compiler output in the **Cres** output channel and starts the debugger of the C/C++ extension (`ms-vscode.cpptools`): `cppvsdbg` on Windows, `cppdbg` with gdb (lldb on macOS) otherwise. Breakpoints are set in `.cres` files; variables have the names of the generated C code. If `cres.server.std` is set and `CRES_HOME` is not, both commands set `CRES_HOME` to the directory two levels above it.
 
+On Windows `crescc` needs `cl` with the environment of `vcvars64.bat`. VS Code need not be started from a developer command prompt: if `cl` is not on the `PATH` and `CRES_CC` is not set, the extension finds the newest Visual Studio with the C++ tools with `vswhere`, runs its `vcvars64.bat` once and passes the environment to `crescc run` and `crescc build -g`. `cres.msvc.vcvars` names another batch file; `cres.msvc.autoDetect: false` turns this off. The **Cres** output channel shows which file was used.
+
 The extension is not published. What the server does, and what it leaves out, is described in [Cres Tools](../../Cres%20Tools.md).

@@ -65,6 +65,16 @@
           "type": "string",
           "default": "",
           "description": "Directory of the standard library (cresc/std). Empty: crescc finds it itself (CRES_HOME or the repository above crescc)."
+        },
+        "cres.msvc.autoDetect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Windows: if cl is not on the PATH and CRES_CC is not set, run vcvars64.bat of the newest Visual Studio with the C++ tools (found with vswhere) and give its environment to `crescc run` and `crescc build -g`."
+        },
+        "cres.msvc.vcvars": {
+          "type": "string",
+          "default": "",
+          "description": "Windows: full path of vcvars64.bat (or another vcvars*.bat) to use instead of searching with vswhere."
         }
       }
     },
