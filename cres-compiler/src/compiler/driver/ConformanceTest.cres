@@ -9,6 +9,7 @@
 // Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen.
 package compiler.driver;
 
+using cres.env.Env;
 using cres.io.File;
 using cres.io.Dir;
 using cres.io.DirEntry;
@@ -80,6 +81,10 @@ private:
     string runtimeObj = "";
 
 public:
+    // Laufzeittests im Interpreter statt nativ (crescc test --interp, M21)
+    bool interp = false;
+
+public:
     constructor(own Toolchain tc, bool verbose, bool runtime) {
         this.tc = tc;
         this.verbose = verbose;
@@ -93,7 +98,7 @@ public:
             print("No conformance tests in " + conformance);
             return 2;
         }
-        if (runtime) {
+        if (runtime && !interp) {
             try {
                 buildNativeLibs(conformance);
             } catch (ToolchainError x) {
@@ -523,7 +528,32 @@ private:
             string name = mode == 0 ? "debug" : "release";
             string exe = "";
             bool buildError = e.buildError;
+            string[] runArgs = [];
+            if (interp) {
+                // Der Interpreter prüft das Programm selbst; ein Fehler beim Bauen im
+                // Releasemodus (R-15.12) hat dort keine Entsprechung.
+                if (buildError) {
+                    continue;
+                }
+                if (work.length == 0) {
+                    work = tc.freshDir("crescc-test");
+                }
+                exe = Env::executablePath();
+                runArgs.push("run");
+                runArgs.push("--interp");
+                if (mode == 1) {
+                    runArgs.push("--release");
+                }
+                runArgs.push(u.path);
+                runArgs.push("--");
+            }
+            for (string a : args) {
+                runArgs.push(a);
+            }
             try {
+                if (interp) {
+                    buildError = false;
+                } else {
                 string? built = build(u.path, mode == 1);
                 if (built == null) {
                     if (buildError) {
@@ -532,6 +562,7 @@ private:
                     return new Outcome(1, name + ": compilation failed: " + lastError);
                 }
                 exe = built;
+                }
             } catch (ToolchainError x) {
                 if (buildError) {
                     continue;
@@ -545,7 +576,7 @@ private:
                 // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
                 string dir = Path::join(work, "run-" + name);
                 Dir::create(dir);
-                ProcessResult o = Process::run(exe, args, input, dir);
+                ProcessResult o = Process::run(exe, runArgs, input, dir);
                 Dir::removeAll(dir);
                 string problems = "";
                 string? want = e.stdout;

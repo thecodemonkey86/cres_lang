@@ -1,0 +1,996 @@
+// Eingebaute Teile der Standardbibliothek (Kapitel 13) im Interpreter, übertragen aus
+// cresc/crates/cres-interp/src/stdlib.rs. Die Klassen stehen als Cres-Quelltext in
+// std/cres/…; Methoden, deren Rumpf dort fail("eingebaut") ist, führt der Interpreter hier
+// aus. Wo es geht, ruft er dieselbe Methode der Standardbibliothek des Wirts auf, damit
+// Meldungen und Formate wie in übersetzten Programmen aussehen; eine Exception des Wirts
+// wird zur gleichnamigen Exception des Programms.
+//
+// Zustand eingebauter Objekte:
+// - Map: je Eintrag ein Entry-Objekt (besitzt Schlüssel und Wert) in den Fächern, in
+//   Einfügereihenfolge; Set: die Elemente; dazu ein Hash-Index im Wirtszustand (Obj.host);
+// - StringBuilder, TextReader, SaveFile: das gleichnamige Objekt des Wirts in Obj.host;
+// - File, TextReader, SaveFile: der Pfad im ersten Fach.
+package compiler.interp;
+
+using cres.io.Console;
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.Path;
+using cres.io.TextReader;
+using cres.io.SaveFile;
+using cres.env.Env;
+using cres.fmt.Fmt;
+using cres.math.Math;
+using cres.time.SystemTime;
+using cres.time.DateTime;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.StringBuilder;
+using compiler.syntax.Node;
+using compiler.sema.Checker;
+using compiler.sema.MethodInfo;
+using compiler.sema.CtorInfo;
+
+export class Natives {
+public:
+    // Ist der Rumpf der Methode fail("eingebaut")?
+    static bool isNative(Node md) {
+        if (md.kids.length <= 4) {
+            return false;
+        }
+        ref Node body = md.kids[4];
+        if (body.kids.length == 0 || body.kids[0].kind != "exprstmt") {
+            return false;
+        }
+        ref Node es = body.kids[0].kids[0];
+        if (es.kind != "eval" || es.kids[0].kind != "call") {
+            return false;
+        }
+        ref Node call = es.kids[0];
+        ref Node callee = call.kids[0];
+        if (callee.kind != "name" || callee.text != "fail") {
+            return false;
+        }
+        ref Node args = call.kids[1];
+        return args.kids.length == 1 && args.kids[0].kids[0].kind == "str" && args.kids[0].kids[0].text == "eingebaut";
+    }
+
+    // ------------------------------------------------------------ Hilfen
+
+    static string text(shared Val[] args, i64 i) {
+        if (i < args.length) {
+            return Ops::toText(args[i]);
+        }
+        return "";
+    }
+
+    static i64 intArg(shared Val[] args, i64 i) {
+        if (i < args.length && Tag::isInt(args[i].k)) {
+            return args[i].x;
+        }
+        return 0;
+    }
+
+    static f64 floatArg(shared Val[] args, i64 i) {
+        if (i < args.length) {
+            return Ops::asF64(args[i]);
+        }
+        return 0.0;
+    }
+
+    static string? optText(shared Val[] args, i64 i) {
+        if (i < args.length && args[i].k == Tag::STR) {
+            return args[i].s;
+        }
+        return null;
+    }
+
+    static shared Host hostOf(shared Obj o) {
+        shared Host? h = o.host;
+        if (h != null) {
+            return h;
+        }
+        shared Host n = new Host();
+        o.host = n;
+        return n;
+    }
+
+    // Exception einer Klasse der Standardbibliothek; der Aufrufer wirft das Ergebnis
+    static Unwind stdThrow(mut Interp it, string cls, shared Val[] args) {
+        shared Checker c = it.c;
+        i64 d = c.p.lookupFull(cls);
+        if (d < 0) {
+            return it.internal(cls + " fehlt");
+        }
+        i64 member = -1;
+        for (CtorInfo k : c.p.defs[d].ctors) {
+            if (k.params.length == args.length) {
+                member = k.member;
+                break;
+            }
+        }
+        shared Obj o = it.newObject(d, member, args);
+        return it.thrown(Val::ofObj(o, Tag::OWN));
+    }
+
+    static Unwind ioError(mut Interp it, string msg, string path) {
+        shared Val[] a = [Val::ofStr(msg), Val::ofStr(path)];
+        return stdThrow(mut it, "cres.core.IOException", a);
+    }
+
+    // Eine Exception des Wirts als Exception des Programms; der Aufrufer wirft das Ergebnis
+    static Unwind hostError(mut Interp it, Exception e) {
+        IOException? io = e as IOException;
+        if (io != null) {
+            return ioError(mut it, io.message, io.path);
+        }
+        shared Val[] a = [Val::ofStr(e.message)];
+        if ((e as FormatException) != null) {
+            return stdThrow(mut it, "cres.core.FormatException", a);
+        }
+        if ((e as ArgumentException) != null) {
+            return stdThrow(mut it, "cres.core.ArgumentException", a);
+        }
+        return stdThrow(mut it, "cres.core.Exception", a);
+    }
+
+    // Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte)
+    static shared Obj rawObject(mut Interp it, i64 d, shared Val[] slots) {
+        Obj ob = new Obj(d);
+        for (shared Val v : slots) {
+            ob.slots.push(v);
+        }
+        shared Obj o = ob;
+        it.register(o);
+        return o;
+    }
+
+    static i64 stdDef(mut Interp it, string full) {
+        shared Checker c = it.c;
+        i64 d = c.p.lookupFull(full);
+        if (d < 0) {
+            throw it.internal(full + " fehlt");
+        }
+        return d;
+    }
+
+    static shared Val strVec(mut Interp it, string[] items) {
+        shared Val[] vs = [];
+        for (string s : items) {
+            vs.push(Val::ofStr(s));
+        }
+        return Val::ofObj(it.newVec(vs), Tag::OWN);
+    }
+
+    static string[] strList(shared Val v) {
+        string[] out = [];
+        shared Obj? o = v.o;
+        if (o == null || (v.k != Tag::OBJ && v.k != Tag::SLICE)) {
+            return out;
+        }
+        i64 a = 0;
+        i64 b = o.slots.length;
+        if (v.k == Tag::SLICE) {
+            a = v.y;
+            b = v.z;
+        }
+        for (i64 i = a; i < b; i++) {
+            out.push(Ops::toText(o.slots[i]));
+        }
+        return out;
+    }
+
+    // Pfad eines File-, TextReader- oder SaveFile-Objekts (erstes Fach)
+    static string pathOf(shared Obj o) {
+        if (o.slots.length > 0 && o.slots[0].k == Tag::STR) {
+            return o.slots[0].s;
+        }
+        return "";
+    }
+
+    static shared Val bytesVal(mut Interp it, byte[] bytes) {
+        shared Val[] vs = [];
+        for (byte b : bytes) {
+            vs.push(Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(b))));
+        }
+        return Val::ofObj(it.newVec(vs), Tag::OWN);
+    }
+
+    // ------------------------------------------------------------ Verteiler
+
+    static shared Val call(mut Interp it, string full, MethodInfo m, shared Val? self, shared Val[] args) {
+        shared Obj? o = null;
+        if (self != null) {
+            o = self.o;
+        }
+        if (full.startsWith("cres.collections.")) {
+            if (o == null) {
+                throw it.internal(full + " ohne Objekt");
+            }
+            return Collections::call(mut it, full, m, o, args);
+        }
+        if (full.startsWith("cres.text.StringBuilder.")) {
+            if (o == null) {
+                throw it.internal("StringBuilder ohne Objekt");
+            }
+            return stringBuilder(mut it, full.substring(24, full.length), o, args);
+        }
+        if (full.startsWith("cres.text.StringView.")) {
+            if (o == null) {
+                throw it.internal("StringView ohne Objekt");
+            }
+            return StringViews::call(mut it, full.substring(21, full.length), m.owner, o, args);
+        }
+        if (full.startsWith("cres.math.Math.")) {
+            return math(mut it, full.substring(15, full.length), args);
+        }
+        if (full.startsWith("cres.io.")) {
+            try {
+                return io(mut it, full.substring(8, full.length), m, o, args);
+            } catch (Unwind u) {
+                throw u;
+            } catch (Exception e) {
+                throw hostError(mut it, e);
+            }
+        }
+        if (full.startsWith("cres.fmt.Fmt.")) {
+            string name = full.substring(13, full.length);
+            if (name == "padLeft") {
+                return Val::ofStr(Fmt::padLeft(text(args, 0), intArg(args, 1)));
+            }
+            if (name == "padRight") {
+                return Val::ofStr(Fmt::padRight(text(args, 0), intArg(args, 1)));
+            }
+            if (name == "hex") {
+                if (args.length > 0 && args[0].k == Tag::U64) {
+                    return Val::ofStr(Fmt::hex(Wide::bits(args[0].x)));
+                }
+                return Val::ofStr(Fmt::hex(intArg(args, 0)));
+            }
+            if (name == "fixed") {
+                i64 d = intArg(args, 1);
+                if (d < 0) {
+                    d = 0;
+                }
+                if (d > 300) {
+                    d = 300;
+                }
+                return Val::ofStr(Fmt::fixed(floatArg(args, 0), cast<i32>(d)));
+            }
+        }
+        if (full == "cres.env.Env.get") {
+            string? v = Env::get(text(args, 0));
+            if (v == null) {
+                return it.vNull;
+            }
+            return Val::ofStr(v);
+        }
+        if (full == "cres.env.Env.executablePath") {
+            return Val::ofStr(Env::executablePath());
+        }
+        if (full == "cres.env.Env.os") {
+            shared Val[] none = [];
+            return Val::variant(stdDef(mut it, "cres.env.Os"), cast<i64>(Env::os()), none);
+        }
+        if (full == "cres.env.ElapsedTimer.monotonicNanos" || full == "cres.time.Clock.monotonicNanos") {
+            return Val::ofInt(Tag::I64, it.clock.elapsed().nanos());
+        }
+        if (full == "cres.time.Clock.systemNanos") {
+            return Val::ofInt(Tag::I64, SystemTime::now().epochNanos());
+        }
+        if (full == "cres.time.Clock.localOffsetSeconds") {
+            DateTime dt = SystemTime::ofEpochSeconds(intArg(args, 0)).toLocal();
+            return Val::ofInt(Tag::I64, cast<i64>(dt.offsetMinutes()) * 60);
+        }
+        if (full == "cres.process.Process.run" || full == "cres.process.Process.call") {
+            try {
+                return process(mut it, full == "cres.process.Process.run", args);
+            } catch (Unwind u) {
+                throw u;
+            } catch (Exception e) {
+                throw hostError(mut it, e);
+            }
+        }
+        throw it.internal(full + " ist nicht eingebaut");
+    }
+
+    static shared Val math(mut Interp it, string name, shared Val[] args) {
+        f64 x = floatArg(args, 0);
+        f64 r = 0.0;
+        if (name == "sqrt") {
+            r = Math::sqrt(x);
+        } else if (name == "pow") {
+            r = Math::pow(x, floatArg(args, 1));
+        } else if (name == "exp") {
+            r = Math::exp(x);
+        } else if (name == "log") {
+            r = Math::log(x);
+        } else if (name == "sin") {
+            r = Math::sin(x);
+        } else if (name == "cos") {
+            r = Math::cos(x);
+        } else if (name == "tan") {
+            r = Math::tan(x);
+        } else if (name == "log10") {
+            r = Math::log10(x);
+        } else if (name == "hypot") {
+            r = Math::hypot(x, floatArg(args, 1));
+        } else if (name == "atan2") {
+            r = Math::atan2(x, floatArg(args, 1));
+        } else if (name == "sinh") {
+            r = Math::sinh(x);
+        } else if (name == "cosh") {
+            r = Math::cosh(x);
+        } else if (name == "tanh") {
+            r = Math::tanh(x);
+        } else {
+            throw it.internal("cres.math.Math." + name + " ist nicht eingebaut");
+        }
+        return Val::ofFloat(Tag::F64, r);
+    }
+
+    static shared Val stringBuilder(mut Interp it, string name, shared Obj o, shared Val[] args) {
+        shared Host h = hostOf(o);
+        if (name == "append" || name == "appendChar") {
+            h.sb.append(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "toString") {
+            return Val::ofStr(h.sb.toString());
+        }
+        if (name == "length") {
+            return Val::ofInt(Tag::I64, h.sb.length());
+        }
+        if (name == "appendLine") {
+            h.sb.appendLine(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "clear") {
+            h.sb.clear();
+            return it.vVoid;
+        }
+        throw it.internal("cres.text.StringBuilder." + name + " ist nicht eingebaut");
+    }
+
+    // cres.io: Exceptions des Wirts fängt der Aufrufer und wandelt sie um
+    static shared Val io(mut Interp it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
+        if (name == "Console.write") {
+            Console::write(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "Console.error") {
+            Console::error(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "Console.readLine") {
+            string? line = Console::readLine();
+            if (line == null) {
+                return it.vNull;
+            }
+            return Val::ofStr(line);
+        }
+        if (name == "Console.read") {
+            i64 count = intArg(args, 0);
+            if (count < 0) {
+                shared Val[] a = [Val::ofStr("Console::read needs a count of at least 0")];
+                throw stdThrow(mut it, "cres.core.ArgumentException", a);
+            }
+            return Val::ofStr(Console::read(count));
+        }
+        if (name == "File.open") {
+            string path = text(args, 0);
+            if (!File::exists(path)) {
+                throw ioError(mut it, "File not found: " + path, path);
+            }
+            shared Val[] slots = [Val::ofStr(path)];
+            return Val::ofObj(rawObject(mut it, m.owner, slots), Tag::OWN);
+        }
+        if (name == "File.readAllText") {
+            string path = o != null ? pathOf(o) : "";
+            return Val::ofStr(File::open(path).readAllText());
+        }
+        if (name == "File.readAllBytes") {
+            string path = o != null ? pathOf(o) : "";
+            return bytesVal(mut it, File::open(path).readAllBytes());
+        }
+        if (name == "File.writeText") {
+            File::writeText(text(args, 0), text(args, 1));
+            return it.vVoid;
+        }
+        if (name == "File.writeBytes") {
+            byte[] data = Builtins::bytesOf(args[1]);
+            File::writeBytes(text(args, 0), data[0..]);
+            return it.vVoid;
+        }
+        if (name == "File.exists") {
+            return it.ofBool(File::exists(text(args, 0)));
+        }
+        if (name == "File.appendText") {
+            File::appendText(text(args, 0), text(args, 1));
+            return it.vVoid;
+        }
+        if (name == "File.copyFile") {
+            return Val::ofInt(Tag::I64, File::copyFile(text(args, 0), text(args, 1)));
+        }
+        if (name == "File.moveFile") {
+            File::moveFile(text(args, 0), text(args, 1));
+            return it.vVoid;
+        }
+        if (name == "File.delete") {
+            File::delete(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "File.size") {
+            return Val::ofInt(Tag::I64, File::size(text(args, 0)));
+        }
+        if (name == "File.modifiedNanos") {
+            return Val::ofInt(Tag::I64, File::modified(text(args, 0)).epochNanos());
+        }
+        if (name == "File.openTextReader") {
+            string path = text(args, 0);
+            TextReader r = File::openTextReader(path);
+            shared Val[] slots = [Val::ofStr(path)];
+            i64 readerClass = stdDef(mut it, "cres.io.TextReader");
+            shared Obj obj = rawObject(mut it, readerClass, slots);
+            shared Host h = hostOf(obj);
+            h.reader = r;
+            return Val::ofObj(obj, Tag::OWN);
+        }
+        if (name == "TextReader.close") {
+            if (o != null) {
+                shared Host h = hostOf(o);
+                h.reader = null;
+            }
+            return it.vVoid;
+        }
+        if (name == "TextReader.readLine") {
+            if (o == null) {
+                throw it.internal("TextReader ohne Objekt");
+            }
+            shared Host h = hostOf(o);
+            string? line = null;
+            bool have = false;
+            {
+                ref mut TextReader? r = mut h.reader;
+                if (r != null) {
+                    line = r.readLine();
+                    have = true;
+                }
+            }
+            if (!have) {
+                throw it.internal("TextReader ohne Datei");
+            }
+            if (line == null) {
+                return it.vNull;
+            }
+            return Val::ofStr(line);
+        }
+        if (name == "SaveFile.open") {
+            string path = text(args, 0);
+            SaveFile s = SaveFile::open(path);
+            shared Val[] slots = [Val::ofStr(path)];
+            shared Obj obj = rawObject(mut it, m.owner, slots);
+            shared Host h = hostOf(obj);
+            h.save = s;
+            return Val::ofObj(obj, Tag::OWN);
+        }
+        if (name.startsWith("SaveFile.")) {
+            if (o == null) {
+                throw it.internal("SaveFile ohne Objekt");
+            }
+            return saveFile(mut it, name.substring(9, name.length), o, args);
+        }
+        if (name == "Dir.list") {
+            return strVec(mut it, Dir::list(text(args, 0)));
+        }
+        if (name == "Dir.entries") {
+            i64 entryClass = stdDef(mut it, "cres.io.DirEntry");
+            i64 kindEnum = stdDef(mut it, "cres.io.FileType");
+            shared Val[] values = [];
+            for (DirEntry e : Dir::entries(text(args, 0))) {
+                shared Val[] none = [];
+                shared Val[] fields = [Val::ofStr(e.name), Val::ofStr(e.path), Val::variant(kindEnum, cast<i64>(e.kind), none)];
+                values.push(Val::ofObj(rawObject(mut it, entryClass, fields), Tag::OWN));
+            }
+            return Val::ofObj(it.newVec(values), Tag::OWN);
+        }
+        if (name == "Dir.exists") {
+            return it.ofBool(Dir::exists(text(args, 0)));
+        }
+        if (name == "Dir.create") {
+            Dir::create(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "Dir.removeAll") {
+            Dir::removeAll(text(args, 0));
+            return it.vVoid;
+        }
+        if (name == "Path.join") {
+            return Val::ofStr(Path::join(text(args, 0), text(args, 1)));
+        }
+        if (name == "Path.fileName") {
+            return Val::ofStr(Path::fileName(text(args, 0)));
+        }
+        if (name == "Path.extension") {
+            return Val::ofStr(Path::extension(text(args, 0)));
+        }
+        if (name == "Path.parent") {
+            return Val::ofStr(Path::parent(text(args, 0)));
+        }
+        if (name == "Path.absolute") {
+            return Val::ofStr(Path::absolute(text(args, 0)));
+        }
+        if (name == "Path.normalizedText") {
+            Path p = new Path(text(args, 0));
+            return Val::ofStr(p.toString());
+        }
+        if (name == "Path.relativeText") {
+            Path target = new Path(text(args, 0));
+            Path baseDir = new Path(text(args, 1));
+            Path? rel = target.relativeTo(baseDir);
+            if (rel == null) {
+                return it.vNull;
+            }
+            return Val::ofStr(rel.toString());
+        }
+        throw it.internal("cres.io." + name + " ist nicht eingebaut");
+    }
+
+    static shared Val saveFile(mut Interp it, string name, shared Obj o, shared Val[] args) {
+        shared Host h = hostOf(o);
+        string path = pathOf(o);
+        if (name == "cancel") {
+            bool have = false;
+            {
+                ref mut SaveFile? s = mut h.save;
+                if (s != null) {
+                    s.cancel();
+                    have = true;
+                }
+            }
+            h.save = null;
+            return it.vVoid;
+        }
+        bool have = false;
+        try {
+            ref mut SaveFile? s = mut h.save;
+            if (s != null) {
+                have = true;
+                if (name == "commit") {
+                    s.commit();
+                } else if (name == "writeText") {
+                    s.writeText(text(args, 0));
+                } else {
+                    byte[] data = Builtins::bytesOf(args[0]);
+                    s.writeBytes(data[0..]);
+                }
+            }
+        } catch (Unwind u) {
+            throw u;
+        } catch (Exception e) {
+            h.save = null;
+            throw hostError(mut it, e);
+        }
+        if (!have) {
+            throw ioError(mut it, path + ": Schreibvorgang ist beendet", path);
+        }
+        if (name == "commit") {
+            h.save = null;
+        }
+        return it.vVoid;
+    }
+
+    static shared Val process(mut Interp it, bool run, shared Val[] args) {
+        string program = text(args, 0);
+        string[] list = [];
+        if (args.length > 1) {
+            list = strList(args[1]);
+        }
+        if (run) {
+            ProcessResult r = Process::run(program, list, text(args, 2), optText(args, 3));
+            shared Val[] fields = [Val::ofInt(Tag::I32, cast<i64>(r.exitCode)), Val::ofStr(r.output), Val::ofStr(r.errorOutput)];
+            i64 resultClass = stdDef(mut it, "cres.process.ProcessResult");
+            return Val::ofObj(rawObject(mut it, resultClass, fields), Tag::OWN);
+        }
+        return Val::ofInt(Tag::I32, cast<i64>(Process::call(program, list, optText(args, 2))));
+    }
+
+    // ------------------------------------------------------------ C-Anbindung (folgt)
+
+    // R-15.12: Bibliotheken laden; liefert die Meldung eines Fehlers
+    static string? load(mut Interp it) {
+        return null;
+    }
+
+    static shared Val callC(mut Interp it, MethodInfo m, shared Val[] args) {
+        throw it.internal("C-Aufruf " + m.name + " ist im Interpreter noch nicht umgesetzt");
+    }
+
+    static void freeHandle(mut Interp it, shared Obj o) {
+    }
+
+    // Eingebauter Zustand eines Objekts beim Freigeben
+    static void dropNative(mut Interp it, shared Obj o) {
+        shared Host? h = o.host;
+        if (h != null) {
+            h.reader = null;
+            h.save = null;
+            h.index.clear();
+        }
+    }
+
+    static void copyNative(mut Interp it, shared Obj from, shared Obj to) {
+        shared Host? h = from.host;
+        if (h != null) {
+            shared Host n = hostOf(to);
+            n.sb.append(h.sb.toString());
+        }
+    }
+}
+
+// Map und Set (R-13.17, R-13.18)
+export class Collections {
+public:
+    // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
+    static i64 hashValue(mut Interp it, shared Val v) {
+        if (v.k < Tag::OBJ) {
+            shared Val[] none = [];
+            shared Val? r = Builtins::primMixin(mut it, "hash", v, none);
+            if (r != null) {
+                return r.x;
+            }
+            return 0;
+        }
+        shared Obj? o = v.o;
+        if (o == null || o.cls < 0) {
+            return 0;
+        }
+        i64 code = Ops::findMethod(mut it, o.cls, "hash", 0);
+        if (code < 0) {
+            return 0;
+        }
+        shared Val[] none = [];
+        shared Val r = it.callCode(code, Val::view(v), none);
+        if (Tag::isInt(r.k)) {
+            return r.x;
+        }
+        return 0;
+    }
+
+    // Schlüssel des Eintrags an Position i (Map) bzw. das Element (Set)
+    static shared Val keyAt(mut Interp it, shared Obj o, i64 i, bool map) {
+        shared Val e = Val::view(o.slots[i]);
+        // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte besitzen
+        // den Schlüssel im ersten Feld. Einfache Set-Werte liegen direkt im Fach.
+        if (map || e.k == Tag::OBJ) {
+            shared Obj? eo = e.o;
+            if (eo != null && eo.slots.length > 0) {
+                return Val::view(eo.slots[0]);
+            }
+            return it.vNull;
+        }
+        return e;
+    }
+
+    static void addToIndex(mut Interp it, shared Obj o, shared Val key, i64 pos) {
+        i64 hv = hashValue(mut it, key);
+        shared Host h = Natives::hostOf(o);
+        h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
+    }
+
+    // Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen)
+    static void reindex(mut Interp it, shared Obj o, bool map) {
+        shared Host h = Natives::hostOf(o);
+        h.index.clear();
+        i64 n = o.slots.length;
+        for (i64 i = 0; i < n; i++) {
+            shared Val k = keyAt(mut it, o, i, map);
+            addToIndex(mut it, o, k, i);
+        }
+    }
+
+    // Position des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set); -1 ohne
+    static i64 find(mut Interp it, shared Obj o, shared Val key, bool map) {
+        i64 hv = hashValue(mut it, key);
+        shared Host h = Natives::hostOf(o);
+        i64[] cands = [];
+        {
+            ref Bucket? b = h.index.get(hv);
+            if (b != null) {
+                for (i64 p : b.pos) {
+                    cands.push(p);
+                }
+            }
+        }
+        for (i64 i : cands) {
+            if (i >= o.slots.length) {
+                continue;
+            }
+            shared Val k = keyAt(mut it, o, i, map);
+            if (Ops::equal(mut it, k, key)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static shared Val entryValue(mut Interp it, shared Obj o, i64 i) {
+        shared Obj? e = o.slots[i].o;
+        if (e != null && e.slots.length > 1) {
+            return Val::view(e.slots[1]);
+        }
+        return it.vNull;
+    }
+
+    static shared Val call(mut Interp it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
+        bool map = full.startsWith("cres.collections.Map.");
+        string method = m.name;
+        i64 len = o.slots.length;
+        if (method == "length") {
+            return Val::ofInt(Tag::I64, len);
+        }
+        if (method == "begin") {
+            return Val::ofInt(Tag::I64, 0);
+        }
+        if (method == "done") {
+            return it.ofBool(Natives::intArg(args, 0) >= len);
+        }
+        if (method == "next") {
+            return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
+        }
+        if (method == "at" && !m.mutThis && m.params.length > 0 && Interp::primOf(m.params[0].ty) == "i64") {
+            i64 i = Natives::intArg(args, 0);
+            if (i < 0 || i >= len) {
+                throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
+            }
+            if (map) {
+                return Val::view(o.slots[i]);
+            }
+            return keyAt(mut it, o, i, false);
+        }
+        if (method == "contains") {
+            i64 f = find(mut it, o, args[0], map);
+            return it.ofBool(f >= 0);
+        }
+        if (method == "get" || method == "at") {
+            i64 f = find(mut it, o, args[0], true);
+            if (f >= 0) {
+                return entryValue(mut it, o, f);
+            }
+            if (method == "get") {
+                return it.vNull;
+            }
+            throw it.fatal("IndexError", "The key is missing from the map");
+        }
+        if (method == "put") {
+            shared Val key = args[0];
+            shared Val value = args[1];
+            i64 f = find(mut it, o, key, true);
+            if (f >= 0) {
+                // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
+                shared Obj? e = o.slots[f].o;
+                if (e != null) {
+                    shared Val old = e.slots[1];
+                    e.slots[1] = value;
+                    it.dropValue(old);
+                }
+                it.dropValue(key);
+            } else {
+                i64 pos = o.slots.length;
+                addToIndex(mut it, o, key, pos);
+                shared Val[] fields = [key, value];
+                i64 entryClass = Natives::stdDef(mut it, "cres.collections.Entry");
+                shared Obj e = Natives::rawObject(mut it, entryClass, fields);
+                o.slots.push(Val::ofObj(e, Tag::OWN));
+            }
+            return it.vVoid;
+        }
+        if (method == "getOrPut") {
+            // R-13.33: Wert zum Schlüssel, sonst factory() einsetzen
+            shared Val key = args[0];
+            shared Val factory = args[1];
+            i64 f = find(mut it, o, key, true);
+            if (f >= 0) {
+                it.dropValue(key);
+            } else {
+                shared Closure? fc = factory.fn;
+                if (factory.k != Tag::FUNC || fc == null) {
+                    throw it.internal("getOrPut ohne Factory");
+                }
+                shared Val[] none = [];
+                shared Val value = it.callClosure(fc, none);
+                f = o.slots.length;
+                addToIndex(mut it, o, key, f);
+                shared Val[] fields = [key, value];
+                i64 entryClass = Natives::stdDef(mut it, "cres.collections.Entry");
+                shared Obj e = Natives::rawObject(mut it, entryClass, fields);
+                o.slots.push(Val::ofObj(e, Tag::OWN));
+            }
+            return entryValue(mut it, o, f);
+        }
+        if (method == "add") {
+            shared Val x = args[args.length - 1];
+            i64 f = find(mut it, o, x, false);
+            if (f >= 0) {
+                it.dropValue(x);
+            } else {
+                i64 pos = o.slots.length;
+                addToIndex(mut it, o, x, pos);
+                if (it.plainValue(x)) {
+                    o.slots.push(x);
+                } else {
+                    shared Val[] one = [x];
+                    shared Obj holder = it.newVec(one);
+                    holder.rc = 1;
+                    o.slots.push(Val::ofObj(holder, Tag::SHARED));
+                }
+            }
+            return it.vVoid;
+        }
+        if (method == "appendEntry") {
+            shared Obj? source = args[0].o;
+            if (source == null) {
+                throw it.internal("appendEntry ohne Quelle");
+            }
+            i64 i = Natives::intArg(args, 1);
+            shared Val key = keyAt(mut it, source, i, false);
+            addToIndex(mut it, o, key, len);
+            shared Val entry = it.ownCopy(source.slots[i]);
+            o.slots.push(entry);
+            return it.vVoid;
+        }
+        if (method == "remove") {
+            i64 f = find(mut it, o, args[0], map);
+            if (f < 0) {
+                if (map) {
+                    return it.vNull;
+                }
+                return it.vVoid;
+            }
+            shared Val item = o.slots.remove(f);
+            reindex(mut it, o, map);
+            if (!map) {
+                it.dropValue(item);
+                return it.vVoid;
+            }
+            // den Wert herausnehmen, den Eintrag (mit dem Schlüssel) freigeben
+            shared Val value = it.vNull;
+            shared Obj? e = item.o;
+            if (e != null && e.slots.length > 1) {
+                value = e.slots[1];
+                e.slots[1] = it.vMoved;
+            }
+            it.dropValue(item);
+            return value;
+        }
+        if (method == "clear") {
+            shared Host h = Natives::hostOf(o);
+            h.index.clear();
+            shared Val[] items = [];
+            for (shared Val x : o.slots) {
+                items.push(x);
+            }
+            o.slots.clear();
+            for (shared Val x : items) {
+                it.dropValue(x);
+            }
+            return it.vVoid;
+        }
+        throw it.internal(full + " ist nicht eingebaut");
+    }
+}
+
+// StringView (R-13.34): Felder source, byteStart, byteEnd
+export class StringViews {
+public:
+    static i64 bytesBefore(string text, i64 chars) {
+        return text.substring(0, chars).byteLength;
+    }
+
+    static shared Val view(mut Interp it, i64 cls, shared Val source, i64 start, i64 offset, i64 len) {
+        shared Val[] fields = [source, Val::ofInt(Tag::I64, start + offset), Val::ofInt(Tag::I64, start + offset + len)];
+        return Val::ofObj(Natives::rawObject(mut it, cls, fields), Tag::OWN);
+    }
+
+    static shared Val call(mut Interp it, string method, i64 cls, shared Obj o, shared Val[] args) {
+        if (o.slots.length < 3 || o.slots[0].k != Tag::STR) {
+            throw it.internal("ungültige StringView");
+        }
+        shared Val source = o.slots[0];
+        i64 start = o.slots[1].x;
+        i64 end = o.slots[2].x;
+        string text = source.s;
+        if (start != 0 || end != text.byteLength) {
+            byte[] all = source.s.bytes();
+            text = string::fromUtf8(all[start..end]);
+        }
+        i64 n = text.length;
+        if (method == "length") {
+            return Val::ofInt(Tag::I64, n);
+        }
+        if (method == "charAt") {
+            i64 i = Builtins::indexArg(args[0]);
+            if (i < 0 || i >= n) {
+                throw it.fatal("IndexError", "Index is outside the StringView");
+            }
+            return Val::ofInt(Tag::CHAR, cast<i64>(text[i]));
+        }
+        if (method == "slice") {
+            i64 a = Builtins::indexArg(args[0]);
+            i64 b = Builtins::indexArg(args[1]);
+            if (a < 0 || b < a || b > n) {
+                throw it.fatal("IndexError", "Range is outside the StringView");
+            }
+            i64 ba = bytesBefore(text, a);
+            i64 bb = bytesBefore(text, b);
+            return view(mut it, cls, source, start, ba, bb - ba);
+        }
+        if (method == "trim" || method == "trimEnd") {
+            char[] cs = [];
+            for (char ch : text) {
+                cs.push(ch);
+            }
+            i64 first = 0;
+            if (method == "trim") {
+                while (first < cs.length && cs[first].isWhitespace()) {
+                    first++;
+                }
+            }
+            i64 last = cs.length;
+            while (last > first && cs[last - 1].isWhitespace()) {
+                last--;
+            }
+            i64 ba = bytesBefore(text, first);
+            i64 bb = bytesBefore(text, last);
+            return view(mut it, cls, source, start, ba, bb - ba);
+        }
+        string part = Builtins::argStr(args, 0);
+        if (method == "startsWith") {
+            return it.ofBool(text.startsWith(part));
+        }
+        if (method == "endsWith") {
+            return it.ofBool(text.endsWith(part));
+        }
+        if (method == "indexOf") {
+            i64? i = text.indexOf(part);
+            if (i == null) {
+                return it.vNull;
+            }
+            return Val::ofInt(Tag::I64, i);
+        }
+        if (method == "splitOnce") {
+            i64? i = text.indexOf(part);
+            if (i == null) {
+                return it.vNull;
+            }
+            i64 left = bytesBefore(text, i);
+            i64 rest = left + part.byteLength;
+            shared Val[] pair = [view(mut it, cls, source, start, 0, left), view(mut it, cls, source, start, rest, text.byteLength - rest)];
+            return Val::tuple(pair);
+        }
+        if (method == "split") {
+            shared Val[] parts = [];
+            i64 begin = 0;
+            for (string piece : text.split(part)) {
+                parts.push(view(mut it, cls, source, start, begin, piece.byteLength));
+                begin = begin + piece.byteLength + part.byteLength;
+            }
+            return Val::ofObj(it.newVec(parts), Tag::OWN);
+        }
+        if (method == "toString") {
+            if (text.byteLength == source.s.byteLength) {
+                return source;
+            }
+            return Val::ofStr(text);
+        }
+        throw it.internal("StringView." + method);
+    }
+}
+
+// Invarianten aus Kapitel 5, Abschnitt 6.2 (Prüfmodus; folgt)
+export class Invariants {
+public:
+    static void check(mut Interp it) {
+    }
+}

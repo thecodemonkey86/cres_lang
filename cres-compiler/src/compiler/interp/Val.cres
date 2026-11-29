@@ -1,0 +1,662 @@
+// Laufzeitwerte des Interpreters (M21), gleichwertig zu cresc/crates/cres-interp/src/value.rs.
+//
+// Ein Wert ist nach seinem Aufbau unveränderlich und wird als shared Val geteilt. Ein Objekt
+// liegt in einem shared Obj; die Besitzform steht am Verweis (Val.y): Own (der einzige
+// Besitzer), Shared (ein gezählter Verweis), Weak und Borrow (nicht besitzend). Freigegeben
+// wird ausdrücklich durch den Interpreter, wenn der Besitzer den Wert aufgibt (V-7,
+// R-12.11). Obj.rc zählt die Shared-Verweise; alive ist falsch, sobald das Objekt
+// freigegeben ist.
+package compiler.interp;
+
+using cres.text.StringBuilder;
+using cres.io.TextReader;
+using cres.io.SaveFile;
+using cres.collections.Map;
+using compiler.sema.Ty;
+using compiler.sema.Mode;
+
+// Arten der Werte (Val.k). Die Ganzzahlarten stehen zusammen, danach die Gleitkommaarten.
+export class Tag {
+public:
+    static const i64 VOID = 0;
+    static const i64 NULL = 1;
+    // verschoben (Drop-Flag gelöscht, V-5)
+    static const i64 MOVED = 2;
+    // noch nicht gesetzt (Feld während der Konstruktion)
+    static const i64 UNINIT = 3;
+    static const i64 BOOL = 4;
+    static const i64 CHAR = 5;
+    static const i64 BYTE = 6;
+    static const i64 I8 = 7;
+    static const i64 I16 = 8;
+    static const i64 I32 = 9;
+    static const i64 I64 = 10;
+    static const i64 U8 = 11;
+    static const i64 U16 = 12;
+    static const i64 U32 = 13;
+    static const i64 U64 = 14;
+    static const i64 F32 = 15;
+    static const i64 F64 = 16;
+    static const i64 STR = 17;
+    static const i64 OBJ = 18;
+    static const i64 TUPLE = 19;
+    static const i64 ENUM = 20;
+    static const i64 FUNC = 21;
+    // Bereich eines Vektors (Borrow)
+    static const i64 SLICE = 22;
+
+    // Besitzformen (Val.y bei OBJ)
+    static const i64 OWN = 0;
+    static const i64 SHARED = 1;
+    static const i64 WEAK = 2;
+    static const i64 BORROW = 3;
+
+    static bool isInt(i64 k) {
+        return k >= 7 && k <= 14;
+    }
+
+    static bool isUnsigned(i64 k) {
+        return k >= 11 && k <= 14;
+    }
+
+    static bool isFloat(i64 k) {
+        return k == 15 || k == 16;
+    }
+
+    static bool isNum(i64 k) {
+        return k >= 7 && k <= 16;
+    }
+
+    // Art eines Grundtyps nach seinem Namen; -1, wenn es keiner ist
+    static i64 ofPrim(string p) {
+        if (p == "i32") { return 9; }
+        if (p == "i64") { return 10; }
+        if (p == "string") { return 17; }
+        if (p == "bool") { return 4; }
+        if (p == "char") { return 5; }
+        if (p == "byte") { return 6; }
+        if (p == "f64") { return 16; }
+        if (p == "i8") { return 7; }
+        if (p == "i16") { return 8; }
+        if (p == "ui8") { return 11; }
+        if (p == "ui16") { return 12; }
+        if (p == "ui32") { return 13; }
+        if (p == "ui64") { return 14; }
+        if (p == "f32") { return 15; }
+        return -1;
+    }
+
+    static string primName(i64 k) {
+        if (k == 9) { return "i32"; }
+        if (k == 10) { return "i64"; }
+        if (k == 17) { return "string"; }
+        if (k == 4) { return "bool"; }
+        if (k == 5) { return "char"; }
+        if (k == 6) { return "byte"; }
+        if (k == 16) { return "f64"; }
+        if (k == 7) { return "i8"; }
+        if (k == 8) { return "i16"; }
+        if (k == 11) { return "ui8"; }
+        if (k == 12) { return "ui16"; }
+        if (k == 13) { return "ui32"; }
+        if (k == 14) { return "ui64"; }
+        if (k == 15) { return "f32"; }
+        return "";
+    }
+
+    // Rang für den gemeinsamen Zahlentyp (R-4.6), wie Num::common
+    static i64 common(i64 a, i64 b) {
+        if (a == b) {
+            return a;
+        }
+        string c = compiler.sema.Num::common(primName(a), primName(b));
+        if (c == "") {
+            return -1;
+        }
+        return ofPrim(c);
+    }
+}
+
+export class Val {
+public:
+    i64 k;
+    // Ganzzahlen, bool, char, byte: der Wert (ui64 als Bitmuster); ENUM: der Typ
+    i64 x = 0;
+    // OBJ: Besitzform; ENUM: Nummer der Variante; SLICE: Anfang
+    i64 y = 0;
+    // SLICE: Ende
+    i64 z = 0;
+    f64 f = 0.0;
+    string s = "";
+    shared Obj? o = null;
+    shared Closure? fn = null;
+    // TUPLE: Elemente; ENUM: Daten der Variante
+    shared Items? items = null;
+
+    constructor(i64 k) {
+        this.k = k;
+    }
+
+    static shared Val simple(i64 k) {
+        shared Val r = new Val(k);
+        return r;
+    }
+
+    static shared Val ofInt(i64 k, i64 x) {
+        Val v = new Val(k);
+        v.x = x;
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val ofBool(bool b) {
+        Val v = new Val(Tag::BOOL);
+        if (b) {
+            v.x = 1;
+        }
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val ofFloat(i64 k, f64 f) {
+        Val v = new Val(k);
+        v.f = f;
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val ofStr(string s) {
+        Val v = new Val(Tag::STR);
+        v.s = s;
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val ofObj(shared Obj o, i64 form) {
+        Val v = new Val(Tag::OBJ);
+        v.o = o;
+        v.y = form;
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val slice(shared Obj o, i64 from, i64 to) {
+        Val v = new Val(Tag::SLICE);
+        v.o = o;
+        v.y = from;
+        v.z = to;
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val tuple(shared Val[] items) {
+        Val v = new Val(Tag::TUPLE);
+        v.items = Items::of(items);
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val variant(i64 def, i64 index, shared Val[] items) {
+        Val v = new Val(Tag::ENUM);
+        v.x = def;
+        v.y = index;
+        if (items.length > 0) {
+            v.items = Items::of(items);
+        }
+        shared Val r = v;
+        return r;
+    }
+
+    static shared Val func(shared Closure c) {
+        Val v = new Val(Tag::FUNC);
+        v.fn = c;
+        v.y = Tag::OWN;
+        shared Val r = v;
+        return r;
+    }
+
+    bool isNull() {
+        return k == Tag::NULL;
+    }
+
+    bool truthy() {
+        return k == Tag::BOOL && x != 0;
+    }
+
+    // Anzahl der Elemente (TUPLE, ENUM)
+    i64 count() {
+        shared Items? it = items;
+        if (it == null) {
+            return 0;
+        }
+        return it.list.length;
+    }
+
+    shared Val item(i64 i) {
+        shared Items? it = items;
+        if (it == null) {
+            return simple(Tag::NULL);
+        }
+        return it.list[i];
+    }
+
+    // Besitzt der Wert etwas, das freigegeben werden muss?
+    bool owning() {
+        if (k == Tag::OBJ) {
+            return y == Tag::OWN || y == Tag::SHARED;
+        }
+        if (k == Tag::TUPLE || k == Tag::ENUM) {
+            shared Items? it = items;
+            if (it != null) {
+                for (shared Val v : it.list) {
+                    if (v.owning()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if (k == Tag::FUNC) {
+            shared Closure? c = fn;
+            return c != null && c.isOwn;
+        }
+        return false;
+    }
+
+    // Nicht besitzende Sicht auf denselben Wert
+    static shared Val view(shared Val v) {
+        if (v.k == Tag::OBJ) {
+            if (v.y == Tag::OWN || v.y == Tag::SHARED) {
+                shared Obj? o = v.o;
+                if (o != null) {
+                    return ofObj(o, Tag::BORROW);
+                }
+            }
+            return v;
+        }
+        if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
+            if (!v.owning()) {
+                return v;
+            }
+            shared Val[] out = [];
+            i64 n = v.count();
+            for (i64 i = 0; i < n; i++) {
+                out.push(view(v.item(i)));
+            }
+            if (v.k == Tag::TUPLE) {
+                return tuple(out);
+            }
+            return variant(v.x, v.y, out);
+        }
+        if (v.k == Tag::FUNC && v.y == Tag::OWN) {
+            shared Closure? c = v.fn;
+            if (c != null) {
+                Val b = new Val(Tag::FUNC);
+                b.fn = c;
+                b.y = Tag::BORROW;
+                shared Val r = b;
+                return r;
+            }
+        }
+        return v;
+    }
+}
+
+// Elemente eines Tupels oder Daten einer Enum-Variante
+export class Items {
+public:
+    shared Val[] list = [];
+
+    static shared Items of(shared Val[] items) {
+        Items it = new Items();
+        for (shared Val x : items) {
+            it.list.push(x);
+        }
+        shared Items r = it;
+        return r;
+    }
+}
+
+// Positionen der Einträge mit demselben Hashwert (Map, Set)
+export class Bucket {
+public:
+    i64[] pos = [];
+}
+
+// Zustand eines eingebauten Objekts im Wirt
+export class Host {
+public:
+    StringBuilder sb = new StringBuilder();
+    TextReader? reader = null;
+    SaveFile? save = null;
+    Map<i64, Bucket> index = new Map<i64, Bucket>();
+}
+
+// Objekt oder Vektor
+export class Obj {
+public:
+    // Klasse; -1 bei einem Vektor
+    i64 cls;
+    // Felder (geerbte zuerst) bzw. Elemente
+    shared Val[] slots = [];
+    i64 rc = 0;
+    bool alive = true;
+    bool dying = false;
+    // Sperre eines shared-Objekts (V-1): 0 frei, n > 0 lesend, -1 schreibend
+    i64 lock = 0;
+    // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
+    shared Ty[] targs = [];
+    // Zustand eingebauter Klassen (Map, Set, StringBuilder, TextReader, SaveFile)
+    shared Host? host = null;
+
+    constructor(i64 cls) {
+        this.cls = cls;
+    }
+}
+
+// Variable: eine Zelle, die auch ein normales Lambda erfassen kann
+export class Cell {
+public:
+    shared Val v;
+    constructor(shared Val v) {
+        this.v = v;
+    }
+}
+
+export class Closure {
+public:
+    bool isOwn;
+    // Nummer des Lambda-Knotens (Schlüssel für den Rumpf)
+    i64 node;
+    string[] params = [];
+    i64 file;
+    i64 cls;
+    string[] envNames = [];
+    shared Cell[] envCells = [];
+    shared Val? self = null;
+    // Typargumente der generischen Methode, in der das Lambda steht
+    i64[] mtKeys = [];
+    shared Ty[] mtVals = [];
+    // Anzahl der besitzenden Verweise (Val mit Form OWN)
+    i64 rc = 1;
+
+    constructor(bool isOwn, i64 node, i64 file, i64 cls) {
+        this.isOwn = isOwn;
+        this.node = node;
+        this.file = file;
+        this.cls = cls;
+    }
+}
+
+// Abwickeln im Interpreter: eine Exception des Programms (exc: Nummer des Werts in
+// Interp.excVals) oder ein Programmfehler (fatal). Der Wert selbst kann nicht in der
+// Ausnahme stehen, weil Ausnahmen übertragbar sein müssen (R-16.10).
+export class Unwind : Exception {
+public:
+    bool fatal;
+    string name = "";
+    i64 exc = -1;
+    string[] trace = [];
+
+    constructor(bool fatal, string name, string message) : base(message) {
+        this.fatal = fatal;
+        this.name = name;
+    }
+}
+
+// Exakte Ganzzahl mit Vorzeichen und 128 Bit Betrag (für Ergebnisse wie i128 in cresc).
+// Alle Operationen kommen ohne Überlauf im Wirt aus, auch wenn crescc im Debugmodus gebaut ist.
+export class Wide {
+public:
+    bool neg = false;
+    ui64 hi = 0;
+    ui64 lo = 0;
+
+    static const ui64 MAXU = 18446744073709551615;
+    static const ui64 TOP = 9223372036854775808;
+    static const ui64 LOW32 = 4294967295;
+
+    constructor(bool neg, ui64 hi, ui64 lo) {
+        this.neg = neg && (hi != 0 || lo != 0);
+        this.hi = hi;
+        this.lo = lo;
+    }
+
+    // Bitmuster eines i64 als ui64
+    static ui64 bits(i64 x) {
+        if (x >= 0) {
+            return cast<ui64>(x);
+        }
+        return cast<ui64>(x & 9223372036854775807) | TOP;
+    }
+
+    // ui64 als i64 mit demselben Bitmuster
+    static i64 unbits(ui64 u) {
+        if (u < TOP) {
+            return cast<i64>(u);
+        }
+        return cast<i64>(u & 9223372036854775807) | i64::MIN;
+    }
+
+    // a + b modulo 2^64, mit Übertrag
+    static (ui64, bool) addc(ui64 a, ui64 b) {
+        ui64 room = MAXU - b;
+        if (a <= room) {
+            return (a + b, false);
+        }
+        return (a - room - 1, true);
+    }
+
+    // Wert eines Ganzzahlwerts (x: Bitmuster, unsigned: Art ohne Vorzeichen)
+    static Wide of(i64 x, bool unsigned) {
+        if (unsigned || x >= 0) {
+            return new Wide(false, 0, bits(x));
+        }
+        // -x = ~x + 1; ~x ist nicht negativ
+        ui64 m = cast<ui64>(~x) + 1;
+        return new Wide(true, 0, m);
+    }
+
+    static Wide ofVal(Val v) {
+        return of(v.x, Tag::isUnsigned(v.k) || v.k == Tag::BYTE || v.k == Tag::CHAR || v.k == Tag::BOOL);
+    }
+
+    bool isZero() {
+        return hi == 0 && lo == 0;
+    }
+
+    // Vergleich der Beträge
+    static i64 cmpMag(Wide a, Wide b) {
+        if (a.hi != b.hi) {
+            return a.hi < b.hi ? -1 : 1;
+        }
+        if (a.lo != b.lo) {
+            return a.lo < b.lo ? -1 : 1;
+        }
+        return 0;
+    }
+
+    static i64 cmp(Wide a, Wide b) {
+        if (a.neg != b.neg) {
+            return a.neg ? -1 : 1;
+        }
+        i64 c = cmpMag(a, b);
+        return a.neg ? -c : c;
+    }
+
+    static Wide addMag(Wide a, Wide b, bool neg) {
+        (ui64 lo, bool carry) = addc(a.lo, b.lo);
+        ui64 hi = a.hi + b.hi;
+        if (carry) {
+            hi = hi + 1;
+        }
+        return new Wide(neg, hi, lo);
+    }
+
+    // |a| - |b| für |a| >= |b|
+    static Wide subMag(Wide a, Wide b, bool neg) {
+        ui64 hi = a.hi - b.hi;
+        ui64 lo = 0;
+        if (a.lo >= b.lo) {
+            lo = a.lo - b.lo;
+        } else {
+            lo = MAXU - (b.lo - a.lo) + 1;
+            hi = hi - 1;
+        }
+        return new Wide(neg, hi, lo);
+    }
+
+    static Wide add(Wide a, Wide b) {
+        if (a.neg == b.neg) {
+            return addMag(a, b, a.neg);
+        }
+        if (cmpMag(a, b) >= 0) {
+            return subMag(a, b, a.neg);
+        }
+        return subMag(b, a, b.neg);
+    }
+
+    static Wide negate(Wide a) {
+        return new Wide(!a.neg, a.hi, a.lo);
+    }
+
+    static Wide sub(Wide a, Wide b) {
+        return add(a, negate(b));
+    }
+
+    // Produkt zweier Beträge unter 2^64 (hi der Operanden ist 0)
+    static Wide mul(Wide a, Wide b) {
+        ui64 a0 = a.lo & LOW32;
+        ui64 a1 = a.lo >> 32;
+        ui64 b0 = b.lo & LOW32;
+        ui64 b1 = b.lo >> 32;
+        ui64 p00 = a0 * b0;
+        ui64 p01 = a0 * b1;
+        ui64 p10 = a1 * b0;
+        ui64 p11 = a1 * b1;
+        ui64 mid = (p00 >> 32) + (p01 & LOW32) + (p10 & LOW32);
+        ui64 lo = (p00 & LOW32) | ((mid & LOW32) << 32);
+        ui64 hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+        return new Wide(a.neg != b.neg, hi, lo);
+    }
+
+    // Division mit Abschneiden gegen null; b ist nicht 0, beide Beträge unter 2^64
+    static Wide div(Wide a, Wide b) {
+        return new Wide(a.neg != b.neg, 0, a.lo / b.lo);
+    }
+
+    static Wide rem(Wide a, Wide b) {
+        return new Wide(a.neg, 0, a.lo % b.lo);
+    }
+
+    // Passt der Wert in den Grundtyp k?
+    bool fits(i64 k) {
+        if (Tag::isFloat(k)) {
+            return true;
+        }
+        if (hi != 0) {
+            return false;
+        }
+        if (k == Tag::U64) { return !neg; }
+        if (k == Tag::U32) { return !neg && lo <= 4294967295; }
+        if (k == Tag::U16) { return !neg && lo <= 65535; }
+        if (k == Tag::U8) { return !neg && lo <= 255; }
+        ui64 limit = 0;
+        if (k == Tag::I64) {
+            limit = TOP;
+        } else if (k == Tag::I32) {
+            limit = 2147483648;
+        } else if (k == Tag::I16) {
+            limit = 32768;
+        } else if (k == Tag::I8) {
+            limit = 128;
+        } else {
+            return false;
+        }
+        if (neg) {
+            return lo <= limit;
+        }
+        return lo < limit;
+    }
+
+    // Die unteren 64 Bit in Zweierkomplement
+    ui64 low() {
+        if (!neg || lo == 0) {
+            return lo;
+        }
+        return MAXU - lo + 1;
+    }
+
+    // Wert der Art k mit Abschneiden auf die Breite (wie make_int in cresc)
+    i64 truncated(i64 k) {
+        ui64 u = low();
+        if (k == Tag::I64 || k == Tag::U64) {
+            return unbits(u);
+        }
+        if (k == Tag::U32) { return cast<i64>(u & 4294967295); }
+        if (k == Tag::U16) { return cast<i64>(u & 65535); }
+        if (k == Tag::U8 || k == Tag::BYTE) { return cast<i64>(u & 255); }
+        if (k == Tag::I32) {
+            i64 v = cast<i64>(u & 4294967295);
+            return v >= 2147483648 ? v - 4294967296 : v;
+        }
+        if (k == Tag::I16) {
+            i64 v = cast<i64>(u & 65535);
+            return v >= 32768 ? v - 65536 : v;
+        }
+        if (k == Tag::I8) {
+            i64 v = cast<i64>(u & 255);
+            return v >= 128 ? v - 256 : v;
+        }
+        if (k == Tag::CHAR) {
+            i64 c = cast<i64>(u & 4294967295);
+            if (c > 1114111 || (c >= 55296 && c <= 57343)) {
+                return 0;
+            }
+            return c;
+        }
+        i64 v = cast<i64>(u & 4294967295);
+        return v >= 2147483648 ? v - 4294967296 : v;
+    }
+
+    f64 toF64() {
+        f64 m = cast<f64>(hi) * 18446744073709551616.0 + cast<f64>(lo);
+        return neg ? -m : m;
+    }
+
+    string text() {
+        string digits = "";
+        if (hi == 0) {
+            digits = lo.toString();
+        } else {
+            // (hi:lo) / 10 in Schritten
+            ui64 h = hi;
+            ui64 l = lo;
+            string[] parts = [];
+            while (h != 0 || l != 0) {
+                ui64 rh = h % 10;
+                ui64 qh = h / 10;
+                ui64 q = 0;
+                ui64 r = rh;
+                for (i64 i = 63; i >= 0; i--) {
+                    r = (r << 1) | ((l >> i) & 1);
+                    q = q << 1;
+                    if (r >= 10) {
+                        r = r - 10;
+                        q = q | 1;
+                    }
+                }
+                parts.push(r.toString());
+                h = qh;
+                l = q;
+            }
+            for (i64 i = parts.length - 1; i >= 0; i--) {
+                digits = digits + parts[i];
+            }
+        }
+        if (neg) {
+            return "-" + digits;
+        }
+        return digits;
+    }
+}

@@ -1,0 +1,652 @@
+// Operationen auf Werten: Arithmetik, Vergleich, Umwandlung, Text (R-4.4 bis R-4.16, R-12.5).
+// Übertragen aus cresc/crates/cres-interp/src/lib.rs und cres-compiler/runtime/cres_rt.c.
+package compiler.interp;
+
+using cres.text.StringBuilder;
+using compiler.sema.Ty;
+using compiler.sema.TK;
+using compiler.sema.MethodInfo;
+
+export class Ops {
+public:
+    static Wide wideOf(shared Val v) {
+        if (Tag::isInt(v.k) || v.k == Tag::BYTE || v.k == Tag::CHAR) {
+            return Wide::ofVal(v);
+        }
+        return new Wide(false, 0, 0);
+    }
+
+    static f64 asF64(shared Val v) {
+        if (Tag::isFloat(v.k)) {
+            return v.f;
+        }
+        if (Tag::isInt(v.k)) {
+            if (v.k != Tag::U64) {
+                return cast<f64>(v.x);
+            }
+            return Wide::ofVal(v).toF64();
+        }
+        return 0.0;
+    }
+
+    // Gleitkommawert; f32 wird auf seine Genauigkeit gerundet
+    static shared Val makeFloat(i64 k, f64 x) {
+        if (k == Tag::F32) {
+            return Val::ofFloat(Tag::F32, cast<f64>(cast<f32>(x)));
+        }
+        return Val::ofFloat(Tag::F64, x);
+    }
+
+    // Ganzzahl oder Gleitkommazahl der Art k aus einem exakten Wert (make_int)
+    static shared Val make(Wide w, i64 k) {
+        if (Tag::isFloat(k)) {
+            return makeFloat(k, w.toF64());
+        }
+        if (k == Tag::BYTE || k == Tag::CHAR || Tag::isInt(k)) {
+            return Val::ofInt(k, w.truncated(k));
+        }
+        return Val::ofInt(Tag::I32, w.truncated(Tag::I32));
+    }
+
+    static shared Val numTo(shared Val v, i64 k) {
+        if (k == Tag::F32) {
+            if (v.k == Tag::F32) {
+                return v;
+            }
+            return makeFloat(Tag::F32, asF64(v));
+        }
+        if (k == Tag::F64) {
+            return Val::ofFloat(Tag::F64, asF64(v));
+        }
+        if (Tag::isInt(v.k)) {
+            return make(Wide::ofVal(v), k);
+        }
+        return make(new Wide(false, 0, 0), k);
+    }
+
+    static shared Val intResult(mut Interp it, Wide w, i64 k) {
+        if (w.fits(k) || it.release) {
+            return make(w, k);
+        }
+        throw it.fatal("OverflowError", "Overflow: " + w.text() + " is outside the range of " + Tag::primName(k));
+    }
+
+    static Wide rangeLo(i64 k) {
+        if (k == Tag::I8) { return new Wide(true, 0, 128); }
+        if (k == Tag::I16) { return new Wide(true, 0, 32768); }
+        if (k == Tag::I32) { return new Wide(true, 0, 2147483648); }
+        if (k == Tag::I64) { return new Wide(true, 0, Wide::TOP); }
+        return new Wide(false, 0, 0);
+    }
+
+    static Wide rangeHi(i64 k) {
+        if (k == Tag::I8) { return new Wide(false, 0, 127); }
+        if (k == Tag::I16) { return new Wide(false, 0, 32767); }
+        if (k == Tag::I32) { return new Wide(false, 0, 2147483647); }
+        if (k == Tag::I64) { return new Wide(false, 0, 9223372036854775807); }
+        if (k == Tag::U8) { return new Wide(false, 0, 255); }
+        if (k == Tag::U16) { return new Wide(false, 0, 65535); }
+        if (k == Tag::U32) { return new Wide(false, 0, 4294967295); }
+        return new Wide(false, 0, Wide::MAXU);
+    }
+
+    static shared Val minMax(i64 k, bool max) {
+        if (max) {
+            return make(rangeHi(k), k);
+        }
+        return make(rangeLo(k), k);
+    }
+
+    // Arithmetik, Bitoperationen und Verschiebung
+    static shared Val arith(mut Interp it, string op, shared Val a, shared Val b) {
+        if (a.k == Tag::I32 && b.k == Tag::I32) {
+            i64 r = 0;
+            bool done = true;
+            if (op == "+") {
+                r = a.x + b.x;
+            } else if (op == "-") {
+                r = a.x - b.x;
+            } else if (op == "*") {
+                r = a.x * b.x;
+            } else if (op == "/" && b.x != 0) {
+                r = a.x / b.x;
+            } else if (op == "%" && b.x != 0) {
+                r = a.x % b.x;
+            } else {
+                done = false;
+            }
+            if (done && r >= -2147483648 && r <= 2147483647) {
+                return Val::ofInt(Tag::I32, r);
+            }
+        } else if (a.k == Tag::I64 && b.k == Tag::I64) {
+            i64? r = null;
+            if (op == "+") {
+                r = a.x.tryAdd(b.x);
+            } else if (op == "-") {
+                r = a.x.trySub(b.x);
+            } else if (op == "*") {
+                r = a.x.tryMul(b.x);
+            } else if (op == "/" && b.x != 0 && !(a.x == i64::MIN && b.x == -1)) {
+                r = a.x / b.x;
+            } else if (op == "%" && b.x != 0 && b.x != -1) {
+                r = a.x % b.x;
+            }
+            if (r != null) {
+                return Val::ofInt(Tag::I64, r);
+            }
+        }
+        if (a.k == Tag::STR && b.k == Tag::STR && op == "+") {
+            return Val::ofStr(a.s + b.s);
+        }
+        if (a.k == Tag::BYTE && b.k == Tag::BYTE) {
+            if (op == "&") {
+                return Val::ofInt(Tag::BYTE, a.x & b.x);
+            }
+            if (op == "|") {
+                return Val::ofInt(Tag::BYTE, a.x | b.x);
+            }
+            return Val::ofInt(Tag::BYTE, a.x ^ b.x);
+        }
+        if (op == "<<" || op == ">>") {
+            return shift(mut it, op == "<<", a, b);
+        }
+        if (!Tag::isNum(a.k) || !Tag::isNum(b.k)) {
+            throw it.internal("Arithmetik auf diesen Werten");
+        }
+        i64 p = Tag::common(a.k, b.k);
+        if (p < 0) {
+            p = a.k;
+        }
+        if (Tag::isFloat(p)) {
+            if (p == Tag::F32) {
+                f32 x = cast<f32>(asF64(a));
+                f32 y = cast<f32>(asF64(b));
+                f32 r = 0.0;
+                if (op == "+") {
+                    r = x + y;
+                } else if (op == "-") {
+                    r = x - y;
+                } else if (op == "*") {
+                    r = x * y;
+                } else if (op == "/") {
+                    r = x / y;
+                } else {
+                    r = x % y;
+                }
+                return Val::ofFloat(Tag::F32, cast<f64>(r));
+            }
+            f64 x = asF64(a);
+            f64 y = asF64(b);
+            f64 r = 0.0;
+            if (op == "+") {
+                r = x + y;
+            } else if (op == "-") {
+                r = x - y;
+            } else if (op == "*") {
+                r = x * y;
+            } else if (op == "/") {
+                r = x / y;
+            } else {
+                r = x % y;
+            }
+            return Val::ofFloat(Tag::F64, r);
+        }
+        Wide x = Wide::ofVal(a);
+        Wide y = Wide::ofVal(b);
+        if (op == "+") {
+            return intResult(mut it, Wide::add(x, y), p);
+        }
+        if (op == "-") {
+            return intResult(mut it, Wide::sub(x, y), p);
+        }
+        if (op == "*") {
+            return intResult(mut it, Wide::mul(x, y), p);
+        }
+        if (op == "/" || op == "%") {
+            if (y.isZero()) {
+                throw it.fatal("DivisionError", "Division by zero");
+            }
+            if (op == "/") {
+                return intResult(mut it, Wide::div(x, y), p);
+            }
+            return intResult(mut it, Wide::rem(x, y), p);
+        }
+        ui64 lx = x.low();
+        ui64 ly = y.low();
+        ui64 r = 0;
+        if (op == "&") {
+            r = lx & ly;
+        } else if (op == "|") {
+            r = lx | ly;
+        } else if (op == "^") {
+            r = lx ^ ly;
+        } else {
+            throw it.internal("Operator");
+        }
+        return make(new Wide(false, 0, r), p);
+    }
+
+    static shared Val shift(mut Interp it, bool left, shared Val a, shared Val b) {
+        i64 p = Tag::I32;
+        if (Tag::isInt(a.k) || a.k == Tag::BYTE) {
+            p = a.k;
+        }
+        i64 bits = 64;
+        if (p == Tag::I8 || p == Tag::U8 || p == Tag::BYTE) {
+            bits = 8;
+        } else if (p == Tag::I16 || p == Tag::U16) {
+            bits = 16;
+        } else if (p == Tag::I32 || p == Tag::U32) {
+            bits = 32;
+        }
+        Wide wn = wideOf(b);
+        i64 n = 0;
+        if (wn.neg || wn.hi != 0 || wn.lo >= cast<ui64>(bits)) {
+            if (!it.release) {
+                throw it.fatal("OverflowError", "Shift count " + wn.text() + " is outside 0.." + bits.toString());
+            }
+            // rem_euclid
+            i64 m = cast<i64>(wn.lo % cast<ui64>(bits));
+            if (wn.neg && m != 0) {
+                m = bits - m;
+            }
+            n = m;
+        } else {
+            n = cast<i64>(wn.lo);
+        }
+        Wide x = wideOf(a);
+        ui64 lo = x.low();
+        if (left) {
+            return make(new Wide(false, 0, lo << n), p);
+        }
+        if (Tag::isUnsigned(p) || p == Tag::BYTE) {
+            return make(new Wide(false, 0, lo >> n), p);
+        }
+        i64 s = Wide::unbits(lo) >> n;
+        return make(Wide::of(s, false), p);
+    }
+
+    static shared Val neg(mut Interp it, shared Val v) {
+        if (Tag::isFloat(v.k)) {
+            return Val::ofFloat(v.k, -v.f);
+        }
+        i64 p = Tag::I32;
+        if (Tag::isInt(v.k)) {
+            p = v.k;
+        }
+        return intResult(mut it, Wide::negate(wideOf(v)), p);
+    }
+
+    static shared Val bitNot(shared Val v) {
+        i64 p = Tag::I32;
+        if (Tag::isInt(v.k) || v.k == Tag::BYTE) {
+            p = v.k;
+        }
+        // ~x = -x - 1
+        Wide w = Wide::sub(Wide::negate(wideOf(v)), new Wide(false, 0, 1));
+        return make(w, p);
+    }
+
+    static shared Val incDec(mut Interp it, shared Val cur, i64 d) {
+        if (cur.k == Tag::I32) {
+            i64 r = cur.x + d;
+            if (r >= -2147483648 && r <= 2147483647) {
+                return Val::ofInt(Tag::I32, r);
+            }
+        }
+        i64 p = Tag::I32;
+        Wide w = new Wide(false, 0, 0);
+        if (Tag::isInt(cur.k)) {
+            p = cur.k;
+            w = Wide::ofVal(cur);
+        }
+        return intResult(mut it, Wide::add(w, Wide::of(d, false)), p);
+    }
+
+    // Wie convert, aber für Ergebnisse von Verbundzuweisungen (R-8.20): exakt in den Zieltyp
+    static shared Val convertExact(mut Interp it, shared Val v, shared Ty t) {
+        string pn = Interp::primOf(t);
+        if (pn == "") {
+            return v;
+        }
+        i64 p = Tag::ofPrim(pn);
+        if (Tag::isInt(p)) {
+            if (Tag::isInt(v.k)) {
+                return intResult(mut it, Wide::ofVal(v), p);
+            }
+            return v;
+        }
+        if (Tag::isFloat(p)) {
+            return numTo(v, p);
+        }
+        return v;
+    }
+
+    // Methode name mit nparams Parametern und Rumpf in der Klasse d; Stelle wie Interp.methodCode
+    static i64 findMethod(mut Interp it, i64 d, string name, i64 nparams) {
+        shared compiler.sema.Checker c = it.c;
+        shared Ty[] none = [];
+        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
+        for (MethodInfo m : ms) {
+            if (m.params.length == nparams && m.hasBody) {
+                return it.methodCode(m.owner, m.member);
+            }
+        }
+        return -1;
+    }
+
+    static bool equal(mut Interp it, shared Val a, shared Val b) {
+        if (a.k == Tag::NULL || b.k == Tag::NULL) {
+            return a.k == b.k;
+        }
+        if (a.k == b.k) {
+            if (Tag::isInt(a.k) || a.k == Tag::BOOL || a.k == Tag::CHAR || a.k == Tag::BYTE) {
+                return a.x == b.x;
+            }
+            if (a.k == Tag::STR) {
+                return a.s == b.s;
+            }
+            if (a.k == Tag::ENUM) {
+                return a.x == b.x && a.y == b.y;
+            }
+            if (a.k == Tag::OBJ) {
+                shared Obj? o = a.o;
+                shared Obj? q = b.o;
+                if (o == null || q == null) {
+                    return false;
+                }
+                if (o.cls < 0) {
+                    return same(o, q);
+                }
+                i64 code = findMethod(mut it, o.cls, "equals", 1);
+                if (code < 0) {
+                    return same(o, q);
+                }
+                shared Val[] args = [Val::view(b)];
+                return it.callCode(code, Val::view(a), args).truthy();
+            }
+        }
+        if (Tag::isNum(a.k) && Tag::isNum(b.k)) {
+            i64 p = Tag::common(a.k, b.k);
+            if (p < 0) {
+                p = a.k;
+            }
+            if (Tag::isFloat(p)) {
+                return asF64(a) == asF64(b);
+            }
+            return Wide::cmp(Wide::ofVal(a), Wide::ofVal(b)) == 0;
+        }
+        return false;
+    }
+
+    // -1, 0 oder 1
+    static i64 compare(mut Interp it, shared Val a, shared Val b) {
+        if (a.k == b.k) {
+            if (a.k == Tag::I32 || a.k == Tag::I64 || a.k == Tag::I8 || a.k == Tag::I16 || a.k == Tag::CHAR || a.k == Tag::BYTE) {
+                if (a.x < b.x) {
+                    return -1;
+                }
+                return a.x > b.x ? 1 : 0;
+            }
+            if (a.k == Tag::STR) {
+                if (a.s < b.s) {
+                    return -1;
+                }
+                return a.s == b.s ? 0 : 1;
+            }
+        }
+        if (a.k == Tag::OBJ) {
+            shared Obj? o = a.o;
+            if (o == null || o.cls < 0) {
+                throw it.internal("Vergleich von Vektoren");
+            }
+            i64 code = findMethod(mut it, o.cls, "compareTo", 1);
+            if (code < 0) {
+                throw it.internal("compareTo fehlt");
+            }
+            shared Val[] args = [Val::view(b)];
+            shared Val r = it.callCode(code, Val::view(a), args);
+            Wide w = wideOf(r);
+            if (w.neg) {
+                return -1;
+            }
+            return w.isZero() ? 0 : 1;
+        }
+        i64 pa = Tag::isNum(a.k) ? a.k : Tag::I32;
+        i64 pb = Tag::isNum(b.k) ? b.k : Tag::I32;
+        i64 p = Tag::common(pa, pb);
+        if (p < 0) {
+            p = pa;
+        }
+        if (Tag::isFloat(p)) {
+            f64 x = asF64(a);
+            f64 y = asF64(b);
+            if (x < y) {
+                return -1;
+            }
+            return x > y ? 1 : 0;
+        }
+        return Wide::cmp(wideOf(a), wideOf(b));
+    }
+
+    static i64 variantValue(mut Interp it, i64 def, i64 index) {
+        shared compiler.sema.Checker c = it.c;
+        if (c.p.defs[def].variants[index].hasValue) {
+            return c.p.defs[def].variants[index].value;
+        }
+        return index;
+    }
+
+    // cast<T>(e) (R-4.8 bis R-4.10, R-12.5)
+    static shared Val castTo(mut Interp it, shared Val v, shared Ty t) {
+        shared compiler.sema.Checker c = it.c;
+        i64 d = Interp::classOf(t);
+        if (d >= 0) {
+            // Ganzzahl → Enum ohne Daten
+            Wide n = new Wide(true, 0, 1);
+            if (Tag::isInt(v.k)) {
+                n = Wide::ofVal(v);
+            }
+            i64 count = c.p.defs[d].variants.length;
+            for (i64 i = 0; i < count; i++) {
+                if (Wide::cmp(Wide::of(variantValue(mut it, d, i), false), n) == 0) {
+                    shared Val[] none = [];
+                    return Val::variant(d, i, none);
+                }
+            }
+            throw it.fatal("CastError", n.text() + " is not a value of " + c.p.defs[d].name);
+        }
+        string pn = Interp::primOf(t);
+        if (pn == "") {
+            return v;
+        }
+        return castPrim(mut it, v, Tag::ofPrim(pn));
+    }
+
+    static shared Val castPrim(mut Interp it, shared Val v, i64 p) {
+        if (v.k == Tag::ENUM) {
+            i64 vv = variantValue(mut it, v.x, v.y);
+            return castPrim(mut it, Val::ofInt(Tag::I64, vv), p);
+        }
+        if (v.k == Tag::CHAR) {
+            return castPrim(mut it, Val::ofInt(Tag::U32, v.x), p);
+        }
+        if (v.k == Tag::BYTE) {
+            return make(Wide::ofVal(v), p);
+        }
+        if (p == Tag::CHAR) {
+            Wide n = new Wide(true, 0, 1);
+            if (Tag::isInt(v.k)) {
+                n = Wide::ofVal(v);
+            }
+            if (n.neg || n.hi != 0 || n.lo > 1114111 || (n.lo >= 55296 && n.lo <= 57343)) {
+                throw it.fatal("CastError", n.text() + " is not a Unicode character");
+            }
+            return Val::ofInt(Tag::CHAR, cast<i64>(n.lo));
+        }
+        if (p == Tag::BYTE) {
+            return Val::ofInt(Tag::BYTE, wideOf(v).truncated(Tag::BYTE));
+        }
+        if (Tag::isFloat(p)) {
+            return numTo(v, p);
+        }
+        if (!Tag::isInt(p)) {
+            return v;
+        }
+        if (Tag::isFloat(v.k)) {
+            f64 x = v.f;
+            bool nan = x != x;
+            // abgeschnitten; große Werte sind schon ganzzahlig
+            f64 t = x;
+            if (!nan && x > -9223372036854775808.0 && x < 9223372036854775808.0) {
+                t = cast<f64>(cast<i64>(x));
+            }
+            Wide lo = rangeLo(p);
+            Wide hi = rangeHi(p);
+            if (nan || t < lo.toF64() || t > hi.toF64() || (p == Tag::I64 && t >= 9223372036854775808.0) || (p == Tag::U64 && t >= 18446744073709551616.0)) {
+                if (!it.release) {
+                    throw it.fatal("CastError", x.toString() + " is outside the range of " + Tag::primName(p));
+                }
+                if (nan) {
+                    return make(new Wide(false, 0, 0), p);
+                }
+                if (x < 0.0) {
+                    return make(lo, p);
+                }
+                return make(hi, p);
+            }
+            if (t < 0.0) {
+                return make(Wide::of(cast<i64>(t), false), p);
+            }
+            return make(new Wide(false, 0, cast<ui64>(t)), p);
+        }
+        Wide n = wideOf(v);
+        if (!n.fits(p) && !it.release) {
+            throw it.fatal("CastError", n.text() + " is outside the range of " + Tag::primName(p));
+        }
+        return make(n, p);
+    }
+
+    static string toText(shared Val v) {
+        if (v.k == Tag::STR) {
+            return v.s;
+        }
+        if (v.k == Tag::I32 || v.k == Tag::I64 || v.k == Tag::I8 || v.k == Tag::I16 || v.k == Tag::U8 || v.k == Tag::U16 || v.k == Tag::U32 || v.k == Tag::BYTE) {
+            return v.x.toString();
+        }
+        if (v.k == Tag::U64) {
+            return Wide::bits(v.x).toString();
+        }
+        if (v.k == Tag::BOOL) {
+            return v.x != 0 ? "true" : "false";
+        }
+        if (v.k == Tag::CHAR) {
+            return cast<char>(v.x).toString();
+        }
+        if (v.k == Tag::F64) {
+            return v.f.toString();
+        }
+        if (v.k == Tag::F32) {
+            return cast<f32>(v.f).toString();
+        }
+        if (v.k == Tag::NULL) {
+            return "null";
+        }
+        return "";
+    }
+
+    static f64 parseFloat(string text) {
+        f64? x = f64::tryParse(text);
+        if (x == null) {
+            return 0.0;
+        }
+        return x;
+    }
+
+    static i64 hexDigit(char ch) {
+        i64 c = cast<i64>(ch);
+        if (c >= 48 && c <= 57) {
+            return c - 48;
+        }
+        if (c >= 97 && c <= 102) {
+            return c - 87;
+        }
+        if (c >= 65 && c <= 70) {
+            return c - 55;
+        }
+        return -1;
+    }
+
+    // Escape-Folgen eines String- oder Zeichenliterals auflösen
+    static string unescape(string s) {
+        if (!s.contains("\\")) {
+            return s;
+        }
+        char[] cs = [];
+        for (char ch : s) {
+            cs.push(ch);
+        }
+        StringBuilder out = new StringBuilder();
+        i64 i = 0;
+        while (i < cs.length) {
+            char ch = cs[i];
+            i++;
+            if (ch != '\\') {
+                out.appendChar(ch);
+                continue;
+            }
+            if (i >= cs.length) {
+                break;
+            }
+            char e = cs[i];
+            i++;
+            if (e == 'n') {
+                out.appendChar('\n');
+            } else if (e == 't') {
+                out.appendChar('\t');
+            } else if (e == 'r') {
+                out.appendChar('\r');
+            } else if (e == '0') {
+                out.appendChar(cast<char>(0));
+            } else if (e == 'u') {
+                i64 code = 0;
+                bool ok = true;
+                i64 digits = 0;
+                if (i < cs.length && cs[i] == '{') {
+                    i++;
+                    while (i < cs.length) {
+                        char h = cs[i];
+                        i++;
+                        if (h == '}') {
+                            break;
+                        }
+                        i64 hd = hexDigit(h);
+                        if (hd < 0 || digits >= 8) {
+                            ok = false;
+                        } else {
+                            code = code * 16 + hd;
+                            digits++;
+                        }
+                    }
+                } else {
+                    for (i64 k = 0; k < 4 && i < cs.length; k++) {
+                        i64 hd = hexDigit(cs[i]);
+                        i++;
+                        if (hd < 0) {
+                            ok = false;
+                        } else {
+                            code = code * 16 + hd;
+                            digits++;
+                        }
+                    }
+                }
+                if (ok && digits > 0 && code <= 1114111 && !(code >= 55296 && code <= 57343)) {
+                    out.appendChar(cast<char>(code));
+                }
+            } else {
+                out.appendChar(e);
+            }
+        }
+        return out.toString();
+    }
+}

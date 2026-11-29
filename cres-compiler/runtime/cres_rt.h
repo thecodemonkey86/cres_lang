@@ -37,6 +37,7 @@
 #endif
 extern int rt_mt;                   /* es gab je mehr als einen Thread */
 extern volatile int rt_cancel;      /* ein Programmfehler bricht alle Threads ab (R-16.6) */
+extern int rt_max_depth;
 extern int rt_depth_limit;          /* RT_MAX_DEPTH; 0, sobald rt_cancel gesetzt ist */
 int rt_cancel_point(void);          /* Abbruchstelle: ST_FATAL, wenn dieser Thread abgebrochen wird */
 /* Zähler eines geteilten Werts erhöhen bzw. senken (liefert den neuen Stand) */

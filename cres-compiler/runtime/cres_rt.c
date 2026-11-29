@@ -510,7 +510,10 @@ RTrace rt_trace(void) {
     /* im Releasemodus stehen keine Namen in rt_frames (rt_enter_rel) */
     t.n = rt_release ? 0 : rt_fdepth;
     t.labels = (const char**)xmalloc(sizeof(char*) * (size_t)(t.n + 1));
-    for (int i = 0; i < t.n; i++) t.labels[i] = rt_frames[rt_fdepth - 1 - i];
+    for (int i = 0; i < t.n; i++) {
+        int k = rt_fdepth - 1 - i;
+        t.labels[i] = k < RT_MAX_DEPTH ? rt_frames[k] : "";
+    }
     return t;
 }
 
@@ -715,10 +718,12 @@ static int io_error(const char* msg, const char* path) {
 /* Der seltene Weg von rt_enter: Stapel voll oder Abbruch (R-16.6). Ein Thread, der schon
  * abgewickelt wird, ruft weiter Destruktoren und finally-Blöcke auf. */
 int rt_enter_slow(const char* label) {
-    if (rt_fdepth >= RT_MAX_DEPTH) return rt_fatal("StackOverflowError", "More than %d nested calls", RT_MAX_DEPTH);
+    if (rt_fdepth >= rt_max_depth) return rt_fatal("StackOverflowError", "More than %d nested calls", rt_max_depth);
     int st = rt_cancel_point();
     if (st) return st;
-    rt_frames[rt_fdepth++] = label;
+    /* jenseits von RT_MAX_DEPTH (Native::callDepth, M21) ohne Namen */
+    if (rt_fdepth < RT_MAX_DEPTH) rt_frames[rt_fdepth] = label;
+    rt_fdepth++;
     return ST_OK;
 }
 
@@ -4570,6 +4575,17 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!strcmp(f, "cosh")) { *out = rv_f64(cosh(x)); return ST_OK; }
         if (!strcmp(f, "tanh")) { *out = rv_f64(tanh(x)); return ST_OK; }
     }
+    if (IS("cres.native.Native.callDepth")) {
+        /* M21: Der Interpreter in crescc braucht je Aufruf des Programms mehrere eigene
+         * Aufrufe. Im Releasemodus zählt rt_enter_rel nur; im Debugmodus trägt
+         * rt_enter_slow jenseits von RT_MAX_DEPTH keine Namen mehr ein. */
+        int64_t d = args[0].v.i;
+        if (d < RT_MAX_DEPTH) d = RT_MAX_DEPTH;
+        if (d > 2000000000) d = 2000000000;
+        rt_max_depth = (int)d;
+        if (rt_release && rt_depth_limit != 0) rt_depth_limit = rt_max_depth;
+        return ST_OK;
+    }
     if (IS("cres.env.Env.executablePath")) {
         Buf b = { 0 };
         executable_path(&b);
@@ -4844,6 +4860,8 @@ static void print_trace(RTrace t) {
 int rt_mt = 0;
 volatile int rt_cancel = 0;
 int rt_depth_limit = RT_MAX_DEPTH;
+/* erlaubte Tiefe; größer als RT_MAX_DEPTH nur nach Native::callDepth (M21) */
+int rt_max_depth = RT_MAX_DEPTH;
 
 typedef struct SyncThread {
     int64_t id;

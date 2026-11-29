@@ -280,7 +280,7 @@ private:
             bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
                 || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
                 || full == "cres.sync.Select" || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
-                || full == "cres.net.Sockets" || full == "cres.tls.TlsSockets";
+                || full == "cres.net.Sockets" || full == "cres.tls.TlsSockets" || full == "cres.native.Native";
             if (dk != DefKind::Enum) {
                 i64 fileIdx = c.p.defs[d].file;
                 i64 declIdx = c.p.defs[d].decl;

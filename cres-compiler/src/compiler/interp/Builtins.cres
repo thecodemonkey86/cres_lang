@@ -1,0 +1,495 @@
+// Eingebaute Methoden der Grundtypen, Strings und Vektoren. Der Wirt führt sie mit seiner
+// eigenen Standardbibliothek aus, damit Texte und Zahlen wie in übersetzten Programmen aussehen.
+// Übertragen aus builtin_method, vec_method, builtin_static und prim_mixin in cresc.
+package compiler.interp;
+
+using compiler.sema.Ty;
+
+export class Builtins {
+public:
+    static string argStr(shared Val[] args, i64 i) {
+        if (i < args.length && args[i].k == Tag::STR) {
+            return args[i].s;
+        }
+        return "";
+    }
+
+    static shared Val charAt(mut Interp it, string s, shared Val iv) {
+        Wide w = Ops::wideOf(iv);
+        i64 n = s.length;
+        if (!Tag::isInt(iv.k) || w.neg || w.hi != 0 || w.lo >= cast<ui64>(n)) {
+            string shown = Tag::isInt(iv.k) ? w.text() : "-1";
+            throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + n.toString());
+        }
+        return Val::ofInt(Tag::CHAR, cast<i64>(s[cast<i64>(w.lo)]));
+    }
+
+    // Index als i64; -1, wenn er nicht dargestellt werden kann
+    static i64 indexArg(shared Val v) {
+        if (!Tag::isInt(v.k)) {
+            return -1;
+        }
+        Wide w = Wide::ofVal(v);
+        if (w.neg || w.hi != 0 || w.lo >= Wide::TOP) {
+            return -1;
+        }
+        return cast<i64>(w.lo);
+    }
+
+    static shared Val method(mut Interp it, shared Val recv, string name, shared Val[] args) {
+        if (name == "partitionPoint") {
+            return partitionPoint(mut it, recv, args);
+        }
+        if (recv.k == Tag::STR) {
+            return stringMethod(mut it, recv, name, args);
+        }
+        if (recv.k == Tag::CHAR) {
+            char c = cast<char>(recv.x);
+            if (name == "toString") { return Val::ofStr(c.toString()); }
+            if (name == "isLetter") { return it.ofBool(c.isLetter()); }
+            if (name == "isDigit") { return it.ofBool(c.isDigit()); }
+            if (name == "isWhitespace") { return it.ofBool(c.isWhitespace()); }
+            if (name == "isUpper") { return it.ofBool(c.isUpper()); }
+            if (name == "isLower") { return it.ofBool(c.isLower()); }
+            if (name == "toUpper") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toUpper())); }
+            if (name == "toLower") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toLower())); }
+            throw it.internal("char." + name);
+        }
+        if (recv.k == Tag::OBJ) {
+            shared Obj? o = recv.o;
+            if (o != null && o.cls < 0) {
+                return vecMethod(mut it, o, name, args);
+            }
+        }
+        if (name == "toString") {
+            return Val::ofStr(Ops::toText(recv));
+        }
+        if (name == "tryAdd" || name == "trySub" || name == "tryMul") {
+            Wide a = Ops::wideOf(recv);
+            Wide b = Ops::wideOf(args[0]);
+            Wide r = new Wide(false, 0, 0);
+            if (name == "tryAdd") {
+                r = Wide::add(a, b);
+            } else if (name == "trySub") {
+                r = Wide::sub(a, b);
+            } else {
+                r = Wide::mul(a, b);
+            }
+            if (r.fits(recv.k)) {
+                return Ops::make(r, recv.k);
+            }
+            return it.vNull;
+        }
+        if (name == "abs") {
+            if (Tag::isFloat(recv.k)) {
+                return Val::ofFloat(recv.k, recv.f < 0.0 ? -recv.f : (recv.f == 0.0 ? 0.0 : recv.f));
+            }
+            i64 p = Tag::isInt(recv.k) ? recv.k : Tag::I32;
+            Wide w = Ops::wideOf(recv);
+            return Ops::intResult(mut it, new Wide(false, w.hi, w.lo), p);
+        }
+        if (name == "min" || name == "max") {
+            i64 o = Ops::compare(mut it, recv, args[0]);
+            bool takeRecv = (name == "min") == (o <= 0);
+            if (takeRecv) {
+                return recv;
+            }
+            return args[0];
+        }
+        throw it.internal("Methode " + name);
+    }
+
+    static shared Val stringMethod(mut Interp it, shared Val recv, string name, shared Val[] args) {
+        string st = recv.s;
+        if (name == "toString") { return recv; }
+        if (name == "trim") { return Val::ofStr(st.trim()); }
+        if (name == "toUpper") { return Val::ofStr(st.toUpper()); }
+        if (name == "toLower") { return Val::ofStr(st.toLower()); }
+        if (name == "startsWith") { return it.ofBool(st.startsWith(argStr(args, 0))); }
+        if (name == "endsWith") { return it.ofBool(st.endsWith(argStr(args, 0))); }
+        if (name == "contains") { return it.ofBool(st.contains(argStr(args, 0))); }
+        if (name == "indexOf") {
+            i64? i = st.indexOf(argStr(args, 0));
+            if (i == null) {
+                return it.vNull;
+            }
+            return Val::ofInt(Tag::I64, i);
+        }
+        if (name == "replace") { return Val::ofStr(st.replace(argStr(args, 0), argStr(args, 1))); }
+        if (name == "substring") {
+            Wide a = Ops::wideOf(args[0]);
+            Wide b = Ops::wideOf(args[1]);
+            i64 n = st.length;
+            Wide wn = new Wide(false, 0, Wide::bits(n));
+            if (a.neg || Wide::cmp(b, a) < 0 || Wide::cmp(b, wn) > 0) {
+                throw it.fatal("IndexError", "Range " + a.text() + ".." + b.text() + " is outside 0.." + n.toString());
+            }
+            return Val::ofStr(st.substring(cast<i64>(a.lo), cast<i64>(b.lo)));
+        }
+        if (name == "split") {
+            shared Val[] parts = [];
+            for (string x : st.split(argStr(args, 0))) {
+                parts.push(Val::ofStr(x));
+            }
+            return Val::ofObj(it.newVec(parts), Tag::OWN);
+        }
+        if (name == "bytes") {
+            shared Val[] bs = [];
+            for (byte b : st.bytes()) {
+                bs.push(Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(b))));
+            }
+            return Val::ofObj(it.newVec(bs), Tag::OWN);
+        }
+        if (name == "byteAt") {
+            i64 n = st.byteLength;
+            i64 i = indexArg(args[0]);
+            if (i < 0 || i >= n) {
+                string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
+                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + n.toString());
+            }
+            return Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(st.byteAt(i))));
+        }
+        throw it.internal("string." + name);
+    }
+
+    static shared Val partitionPoint(mut Interp it, shared Val recv, shared Val[] args) {
+        shared Obj? o = recv.o;
+        if (o == null || (recv.k != Tag::OBJ && recv.k != Tag::SLICE)) {
+            throw it.internal("partitionPoint braucht einen Vektor oder Slice");
+        }
+        i64 start = 0;
+        i64 end = o.slots.length;
+        if (recv.k == Tag::SLICE) {
+            start = recv.y;
+            end = recv.z;
+        }
+        if (args.length == 0 || args[0].k != Tag::FUNC) {
+            throw it.internal("Prädikat fehlt");
+        }
+        shared Closure? pred = args[0].fn;
+        if (pred == null) {
+            throw it.internal("Prädikat fehlt");
+        }
+        i64 lo = start;
+        i64 hi = end;
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (mid >= o.slots.length) {
+                throw it.fatal("IndexError", "Invalid range for partitionPoint");
+            }
+            shared Val[] a = [Val::view(o.slots[mid])];
+            if (it.callClosure(pred, a).truthy()) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return Val::ofInt(Tag::I64, lo - start);
+    }
+
+    static shared Val vecMethod(mut Interp it, shared Obj o, string name, shared Val[] args) {
+        i64 len = o.slots.length;
+        if (name == "push") {
+            o.slots.push(args[0]);
+            return it.vVoid;
+        }
+        if (name == "pop") {
+            if (len == 0) {
+                throw it.fatal("IndexError", "Cannot pop from an empty vector");
+            }
+            return o.slots.pop();
+        }
+        if (name == "insert") {
+            i64 i = indexArg(args[0]);
+            if (i < 0 || i > len) {
+                string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
+                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + (len + 1).toString());
+            }
+            o.slots.insert(i, args[1]);
+            return it.vVoid;
+        }
+        if (name == "remove") {
+            i64 i = indexArg(args[0]);
+            if (i < 0 || i >= len) {
+                string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
+                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + len.toString());
+            }
+            return o.slots.remove(i);
+        }
+        if (name == "clear") {
+            shared Val[] elems = [];
+            for (shared Val x : o.slots) {
+                elems.push(x);
+            }
+            o.slots.clear();
+            for (shared Val x : elems) {
+                it.dropValue(x);
+            }
+            return it.vVoid;
+        }
+        if (name == "first") {
+            if (len == 0) {
+                return it.vNull;
+            }
+            return Val::view(o.slots[0]);
+        }
+        if (name == "last") {
+            if (len == 0) {
+                return it.vNull;
+            }
+            return Val::view(o.slots[len - 1]);
+        }
+        if (name == "contains" || name == "indexOf") {
+            shared Val[] elems = [];
+            for (shared Val x : o.slots) {
+                elems.push(Val::view(x));
+            }
+            for (i64 i = 0; i < elems.length; i++) {
+                if (Ops::equal(mut it, elems[i], args[0])) {
+                    if (name == "contains") {
+                        return it.vTrue;
+                    }
+                    return Val::ofInt(Tag::I64, i);
+                }
+            }
+            if (name == "contains") {
+                return it.vFalse;
+            }
+            return it.vNull;
+        }
+        if (name == "sort" || name == "sortBy") {
+            sort(mut it, o, args);
+            return it.vVoid;
+        }
+        throw it.internal("Vektor." + name);
+    }
+
+    // Stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
+    // vergleicht in derselben Folge. Erst am Ende werden die Elemente umgestellt, bei einer
+    // Exception bleibt der Vektor unverändert.
+    static void sort(mut Interp it, shared Obj o, shared Val[] args) {
+        shared Closure? f = null;
+        if (args.length > 0 && args[0].k == Tag::FUNC) {
+            f = args[0].fn;
+        }
+        shared Val[] views = [];
+        for (shared Val x : o.slots) {
+            views.push(Val::view(x));
+        }
+        i64 n = views.length;
+        i64[] idx = [];
+        i64[] buf = [];
+        for (i64 i = 0; i < n; i++) {
+            idx.push(i);
+            buf.push(0);
+        }
+        i64 width = 1;
+        while (width < n) {
+            i64 lo = 0;
+            while (lo + width < n) {
+                i64 mid = lo + width;
+                i64 hi = lo + 2 * width;
+                if (hi > n) {
+                    hi = n;
+                }
+                i64 i = lo;
+                i64 j = mid;
+                i64 k = lo;
+                while (i < mid && j < hi) {
+                    i64 ord = 0;
+                    if (f != null) {
+                        shared Val[] a = [Val::view(views[idx[i]]), Val::view(views[idx[j]])];
+                        shared Val r = it.callClosure(f, a);
+                        Wide w = Ops::wideOf(r);
+                        ord = w.neg ? -1 : (w.isZero() ? 0 : 1);
+                    } else {
+                        ord = Ops::compare(mut it, views[idx[i]], views[idx[j]]);
+                    }
+                    if (ord > 0) {
+                        buf[k] = idx[j];
+                        j++;
+                    } else {
+                        buf[k] = idx[i];
+                        i++;
+                    }
+                    k++;
+                }
+                while (i < mid) {
+                    buf[k] = idx[i];
+                    i++;
+                    k++;
+                }
+                while (j < hi) {
+                    buf[k] = idx[j];
+                    j++;
+                    k++;
+                }
+                for (i64 x = lo; x < hi; x++) {
+                    idx[x] = buf[x];
+                }
+                lo = hi;
+            }
+            width = width * 2;
+        }
+        shared Val[] old = [];
+        for (shared Val x : o.slots) {
+            old.push(x);
+        }
+        for (i64 i = 0; i < n; i++) {
+            o.slots[i] = old[idx[i]];
+        }
+    }
+
+    // Bytes eines Vektors oder Slices von byte
+    static byte[] bytesOf(shared Val v) {
+        byte[] out = [];
+        shared Obj? o = v.o;
+        if (o == null) {
+            return out;
+        }
+        i64 a = 0;
+        i64 b = o.slots.length;
+        if (v.k == Tag::SLICE) {
+            a = v.y;
+            b = v.z;
+        } else if (v.k != Tag::OBJ) {
+            return out;
+        }
+        for (i64 i = a; i < b; i++) {
+            out.push(cast<byte>(cast<ui8>(o.slots[i].x & 255)));
+        }
+        return out;
+    }
+
+    static shared Val staticMethod(mut Interp it, i64 p, string name, shared Val[] args) {
+        if (name == "parse" || name == "tryParse") {
+            string text = argStr(args, 0);
+            shared Val? parsed = null;
+            string t = text.trim();
+            if (Tag::isInt(p)) {
+                parsed = parseInt(t, p);
+            } else {
+                f64? x = f64::tryParse(t);
+                if (x != null) {
+                    parsed = Ops::makeFloat(p, x);
+                }
+            }
+            if (parsed != null) {
+                return parsed;
+            }
+            if (name == "tryParse") {
+                return it.vNull;
+            }
+            throw it.stdException("cres.core.FormatException", "keine Zahl: " + text);
+        }
+        if (name == "join") {
+            string sep = argStr(args, 0);
+            string[] parts = [];
+            if (args.length > 1) {
+                shared Obj? o = args[1].o;
+                if (o != null) {
+                    i64 a = 0;
+                    i64 b = o.slots.length;
+                    if (args[1].k == Tag::SLICE) {
+                        a = args[1].y;
+                        b = args[1].z;
+                    }
+                    for (i64 i = a; i < b; i++) {
+                        parts.push(Ops::toText(o.slots[i]));
+                    }
+                }
+            }
+            return Val::ofStr(string::join(sep, parts));
+        }
+        if (name == "fromUtf8") {
+            byte[] bytes = [];
+            if (args.length > 0) {
+                bytes = bytesOf(args[0]);
+            }
+            string? s = null;
+            try {
+                s = string::fromUtf8(bytes);
+            } catch (FormatException e) {
+            }
+            if (s == null) {
+                throw it.stdException("cres.core.FormatException", "kein gültiges UTF-8");
+            }
+            return Val::ofStr(s);
+        }
+        throw it.internal(Tag::primName(p) + "::" + name);
+    }
+
+    // Ganzzahl in Dezimalschreibweise mit optionalem Vorzeichen (wie str::parse::<i128> in Rust)
+    static shared Val? parseInt(string t, i64 p) {
+        bool neg = false;
+        ui64 mag = 0;
+        i64 digits = 0;
+        i64 pos = 0;
+        for (char ch : t) {
+            i64 c = cast<i64>(ch);
+            if (pos == 0 && (ch == '-' || ch == '+')) {
+                neg = ch == '-';
+                pos++;
+                continue;
+            }
+            pos++;
+            if (c < 48 || c > 57) {
+                return null;
+            }
+            ui64? m10 = mag.tryMul(10);
+            if (m10 == null) {
+                return null;
+            }
+            ui64? next = m10.tryAdd(cast<ui64>(c - 48));
+            if (next == null) {
+                return null;
+            }
+            mag = next;
+            digits++;
+        }
+        if (digits == 0) {
+            return null;
+        }
+        Wide w = new Wide(neg, 0, mag);
+        if (!w.fits(p)) {
+            return null;
+        }
+        return Ops::make(w, p);
+    }
+
+    static i64 hashOf<T : Hashable>(T x) {
+        return x.hash();
+    }
+
+    // Methoden der Mixins Hashable, Equatable und Comparable auf Grundwerten
+    static shared Val? primMixin(mut Interp it, string name, shared Val v, shared Val[] args) {
+        if (name == "hash") {
+            i64 h = 0;
+            if (v.k == Tag::STR) {
+                h = hashOf(v.s);
+            } else if (v.k == Tag::F64) {
+                h = hashOf(v.f);
+            } else if (v.k == Tag::F32) {
+                h = hashOf(cast<f32>(v.f));
+            } else if (Tag::isInt(v.k) || v.k == Tag::BOOL || v.k == Tag::CHAR || v.k == Tag::BYTE) {
+                h = v.x;
+            }
+            return Val::ofInt(Tag::I64, h);
+        }
+        if (args.length == 0) {
+            return null;
+        }
+        if (name == "equals") {
+            bool eq = Ops::equal(mut it, v, args[0]);
+            return it.ofBool(eq);
+        }
+        if (name == "compareTo") {
+            return Val::ofInt(Tag::I32, Ops::compare(mut it, v, args[0]));
+        }
+        if (name == "less") {
+            bool lt = Ops::compare(mut it, v, args[0]) < 0;
+            return it.ofBool(lt);
+        }
+        return null;
+    }
+}
