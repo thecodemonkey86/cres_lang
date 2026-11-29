@@ -16,6 +16,7 @@
 
 mod child;
 mod net;
+mod tls;
 mod console;
 pub mod ffi;
 mod literals;

@@ -1,0 +1,131 @@
+// Standardbibliothek: cres.tls (Kapitel 13, Abschnitt 26, R-13.80 bis R-13.85)
+// Verschlüsselte Verbindungen über TCP mit TLS 1.2 oder neuer. Eine verschlüsselte Verbindung ist
+// ein TcpStream aus cres.net (V-13.64): Lesen, Schreiben, Enden und Zeitgrenzen bleiben gleich.
+// Eingebaut sind nur Handshake, Prüfung sowie Ver- und Entschlüsseln (Klasse TlsSockets); die
+// Laufzeit legt die Verschlüsselung unter die Sockets von cres.net.
+package cres.tls;
+
+using cres.core.ArgumentException;
+using cres.time.Duration;
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.net.SocketAddress;
+using cres.net.Sockets;
+using cres.net.NetText;
+
+// Fehler beim Handshake, bei der Prüfung oder in einer verschlüsselten Verbindung (R-13.84)
+export class TlsException : NetException {
+public:
+    constructor(string message, string path) : base(message, path) { }
+}
+
+// Eingebaut. trusted und die Schlüssel kommen als PEM-Text; null heißt „Zeitgrenze abgelaufen“,
+// nanos < 0 wartet ohne Grenze.
+class TlsSockets {
+public:
+    static own TcpStream? connect(string host, i32 port, i64 nanos, string trusted) { fail("eingebaut"); }
+    static own TlsListener listen(string host, i32 port, string cert, string key) { fail("eingebaut"); }
+    static own TcpStream? accept(i64 id, i64 nanos) { fail("eingebaut"); }
+}
+
+// Einstellungen einer Seite (R-13.81)
+export class TlsConfig {
+private:
+    bool server;
+    string trusted;
+    string cert;
+    string key;
+    constructor(bool server, string cert, string key) {
+        this.server = server;
+        this.trusted = "";
+        this.cert = cert;
+        this.key = key;
+    }
+public:
+    // Client: prüft gegen den Zertifikatsspeicher des Systems
+    static own TlsConfig client() { return new TlsConfig(false, "", ""); }
+
+    // Server: Zertifikatskette und privater Schlüssel (PKCS #8) als PEM-Text
+    static own TlsConfig server(string certPem, string keyPem) {
+        if (!TlsText::hasBlock(certPem, "CERTIFICATE")) {
+            throw new ArgumentException("certPem contains no certificate");
+        }
+        if (!TlsText::hasBlock(keyPem, "PRIVATE KEY")) {
+            throw new ArgumentException("keyPem contains no PKCS #8 private key");
+        }
+        return new TlsConfig(true, certPem, keyPem);
+    }
+
+    // weitere Zertifizierungsstellen als PEM-Text, zusätzlich zu denen des Systems
+    void trust(string pem) mut {
+        if (server) {
+            throw new ArgumentException("trust applies only to client configurations");
+        }
+        if (!TlsText::hasBlock(pem, "CERTIFICATE")) {
+            throw new ArgumentException("pem contains no certificate");
+        }
+        trusted = trusted + pem + "\n";
+    }
+
+    bool isServer() { return server; }
+    string trustedPem() { return trusted; }
+    string certPem() { return cert; }
+    string keyPem() { return key; }
+}
+
+class TlsText {
+public:
+    static bool hasBlock(string pem, string label) {
+        return pem.contains("-----BEGIN " + label + "-----") && pem.contains("-----END " + label + "-----");
+    }
+}
+
+// Verbindungen aufbauen (R-13.82)
+export class Tls {
+public:
+    static own TcpStream connect(string host, i32 port, TlsConfig config) {
+        Tls::check(port, config);
+        TcpStream? s = TlsSockets::connect(host, port, -1, config.trustedPem());
+        if (s == null) { fail("connect without a time limit returned null"); }
+        return s;
+    }
+
+    static own TcpStream? connectWithin(string host, i32 port, TlsConfig config, Duration timeout) {
+        Tls::check(port, config);
+        return TlsSockets::connect(host, port, NetText::nanos(timeout), config.trustedPem());
+    }
+
+    static void check(i32 port, TlsConfig config) {
+        NetText::checkPort(port);
+        if (config.isServer()) {
+            throw new ArgumentException("connect needs a client configuration");
+        }
+    }
+}
+
+// Verschlüsselte Verbindungen annehmen (R-13.83)
+export class TlsListener {
+private:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+public:
+    static own TlsListener bind(string host, i32 port, TlsConfig config) {
+        NetText::checkPort(port);
+        if (!config.isServer()) {
+            throw new ArgumentException("bind needs a server configuration");
+        }
+        return TlsSockets::listen(host, port, config.certPem(), config.keyPem());
+    }
+
+    nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }
+
+    own TcpStream accept() {
+        TcpStream? s = TlsSockets::accept(id, -1);
+        if (s == null) { fail("accept without a time limit returned null"); }
+        return s;
+    }
+
+    own TcpStream? acceptWithin(Duration timeout) { return TlsSockets::accept(id, NetText::nanos(timeout)); }
+
+    destructor() { Sockets::close(id); }
+}

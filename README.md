@@ -68,7 +68,7 @@ A reusable library uses `type: library` and omits `main`. Its package names star
 
 ### Use versioned libraries from a registry
 
-A dependency with `version` comes from a registry. Until the central registry service exists, a registry is a directory: version `1.4.0` of `acme.json` lives in `REGISTRY/acme.json/1.4.0/` as a library project. Name the directory with `registry`, relative to the project, or set `CRES_REGISTRY`.
+A dependency with `version` comes from a registry. A registry is a directory: version `1.4.0` of `acme.json` lives in `REGISTRY/acme.json/1.4.0/` as a library project. Name the directory with `registry`, relative to the project, or set `CRES_REGISTRY`. Both also accept an `https://` URL of a registry on the network (`http://` only on this machine).
 
 ```yaml
 registry: ../registry
@@ -86,6 +86,14 @@ cres-compiler/build/crescc withdraw --registry registry acme.json 1.4.0
 ```
 
 `publish` checks the library, refuses to overwrite a published version, and compares the exported interface with the previous version: removed or changed parts need a new major version, new parts a new minor version. [Registry rules](Cres%20Packages%20and%20Projects.md#5a-the-registry-in-the-file-system), [example with a lock file](conformance/ch11_projects/runtime/l02_registry)
+
+`crescc registry serve` offers a registry directory read-only over HTTP or, with a certificate, HTTPS:
+
+```sh
+cres-compiler/build/crescc registry serve --port 8443 --cert site.pem --key site.key registry
+```
+
+Compilers fetch libraries from it into a cache (`CRES_CACHE`) and check each file against the manifest and the registry's append-only checksum log; a log that has been rewritten is rejected. With `cres.lock` and everything in the cache, builds work without the network. `CRES_REGISTRY_TRUST` names a PEM file with further certificate authorities. [Network registry rules](Cres%20Packages%20and%20Projects.md#5b-the-registry-on-the-network)
 
 ### Call C libraries
 
@@ -215,6 +223,22 @@ i32 main(string[] args) {
 
 `takeReader()` and `takeWriter()` hand out the two directions of a connection, so that one thread reads while another writes ([example](conformance/ch13_standard_library/runtime/l80_net_both_directions.cres)); `readLineWithin`, `acceptWithin` and `receiveWithin` take a `Duration`. [Network rules](Cres%20Standard%20Library.md)
 
+`cres.tls` encrypts a connection with the system's TLS (SChannel on Windows, OpenSSL 3 on Linux); `Tls::connect` returns an ordinary `TcpStream`, and certificate verification cannot be switched off. `cres.http` is an HTTP/1.1 client and small server on top of it:
+
+```cpp
+using cres.http.HttpClient;
+using cres.http.Response;
+
+i32 main(string[] args) {
+    HttpClient client = new HttpClient();
+    Response r = client.get("https://example.org/");
+    print(r.status.toString() + " " + (r.headers.get("Content-Type") ?? ""));
+    return 0;
+}
+```
+
+[TLS and HTTP rules](Cres%20Standard%20Library.md), [server example](conformance/ch13_standard_library/runtime/l94_http_client_server.cres)
+
 ## Build a native executable
 
 `crescc` builds native executables through C. You do not need Rust for this: the repository contains the compiler's own generated C code as a seed in [`cres-compiler/bootstrap/crescc.c`](cres-compiler/bootstrap/). The bootstrap script compiles the seed with a C17 toolchain, lets the result compile `crescc` from source twice, and checks that both generations produce the same C code.
@@ -268,6 +292,7 @@ The self-hosting compiler `crescc` (built by the bootstrap script) accepts the i
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
 | `crescc withdraw [--registry DIR] NAME VERSION` | Mark a published version as withdrawn. |
+| `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` | Serve a registry directory over HTTP (loopback) or HTTPS. |
 
 Use `cresc --help` or `crescc --help` to list the commands. With `crescc diagnose --timings STD PATH`, the compiler also reports how long project loading and each checking phase took. Existing scripts can still use the legacy German spellings.
 

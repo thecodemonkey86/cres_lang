@@ -839,7 +839,8 @@ impl Program {
             && self.ws.projects[def.project].is_std
             && (def.package == "cres.sync"
                 || def.package == "cres.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader")
-                || def.package == "cres.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket"))
+                || def.package == "cres.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket")
+                || def.package == "cres.tls" && def.name == "TlsListener")
     }
 
     /// Regel, die `new`, Ableiten und `copy` für eine Klasse nach `is_sync_class` verbietet
@@ -847,6 +848,7 @@ impl Program {
         match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
             ("cres.process", _) => "R-13.62",
             ("cres.net", _) => "R-13.70",
+            ("cres.tls", _) => "R-13.80",
             (_, "Select") => "R-16.36",
             _ => "R-16.1",
         }

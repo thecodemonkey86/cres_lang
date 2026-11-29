@@ -2,7 +2,38 @@
 //! Abhängigkeiten, die Standardbibliothek. Prüft R-11.2, R-11.13, R-11.15 bis R-11.20
 //! und R-11.26 bis R-11.30 (Abhängigkeiten aus dem Verzeichnis, `cres.lock`).
 
+use crate::netreg::NetRegistry;
 use crate::registry::{self, LockEntry, Version};
+
+/// Das Verzeichnis eines Programms: ein Ordner (R-11.26) oder eine Adresse (R-11.32)
+enum Reg {
+    Dir(PathBuf),
+    Net(NetRegistry),
+}
+
+impl Reg {
+    /// Versionen einer Bibliothek; `None`, wenn das Verzeichnis sie nicht kennt
+    fn versions(&mut self, name: &str) -> Result<Option<Vec<(Version, bool)>>, String> {
+        match self {
+            Reg::Dir(d) => {
+                let lib = d.join(name);
+                Ok(lib.is_dir().then(|| registry::versions(&lib)))
+            }
+            Reg::Net(n) => n.versions(name),
+        }
+    }
+
+    /// Ordner einer Version; `None`, wenn sie fehlt
+    fn version_dir(&mut self, name: &str, v: Version) -> Result<Option<PathBuf>, String> {
+        match self {
+            Reg::Dir(d) => {
+                let dir = d.join(name).join(v.to_string());
+                Ok(dir.is_dir().then_some(dir))
+            }
+            Reg::Net(n) => n.version_dir(name, v),
+        }
+    }
+}
 use crate::yaml::{self, Node, Value};
 use crate::Diag;
 use cres_syntax::ast::CompilationUnit;
@@ -504,12 +535,19 @@ impl Workspace {
 
 impl Workspace {
     /// Das Verzeichnis des Programms (R-11.26); meldet einen Fehler, wenn es fehlt.
-    fn registry_dir(&mut self, req: &Req) -> Option<PathBuf> {
+    fn registry_dir(&mut self, req: &Req) -> Option<Reg> {
         match self.registry_entry.clone() {
+            Some((yaml, line, Some(text))) if crate::netreg::is_url(&text) => match NetRegistry::open(&text) {
+                Ok(n) => Some(Reg::Net(n)),
+                Err(e) => {
+                    self.diag(&yaml, line, "R-11.32", e);
+                    None
+                }
+            },
             Some((yaml, line, Some(text))) => {
                 let d = self.projects[1].dir.join(&text);
                 if d.is_dir() {
-                    return Some(canonical(&d));
+                    return Some(Reg::Dir(canonical(&d)));
                 }
                 self.diag(&yaml, line, "R-11.26", format!("Registry directory {} does not exist", slash_path(&canonical(&d))));
                 None
@@ -519,10 +557,17 @@ impl Workspace {
                 None
             }
             None => match std::env::var("CRES_REGISTRY") {
+                Ok(v) if crate::netreg::is_url(&v) => match NetRegistry::open(&v) {
+                    Ok(n) => Some(Reg::Net(n)),
+                    Err(e) => {
+                        self.diag(&req.yaml, req.line, "R-11.32", format!("{e} (CRES_REGISTRY)"));
+                        None
+                    }
+                },
                 Ok(v) if !v.is_empty() => {
                     let d = PathBuf::from(&v);
                     if d.is_dir() {
-                        return Some(canonical(&d));
+                        return Some(Reg::Dir(canonical(&d)));
                     }
                     self.diag(&req.yaml, req.line, "R-11.26", format!(
                         "Registry directory {} (CRES_REGISTRY) does not exist", slash_path(&canonical(&d))));
@@ -564,8 +609,10 @@ impl Workspace {
         }
         let mut queue = std::mem::take(&mut self.reqs);
         let local: HashSet<String> = self.projects.iter().filter(|p| !p.is_std).map(|p| p.name.clone()).collect();
-        let mut reg: Option<PathBuf> = None;
+        let mut reg: Option<Reg> = None;
         let mut reg_failed = false;
+        // Ordner der erreichten Versionen
+        let mut dirs: HashMap<(String, Version), PathBuf> = HashMap::new();
         let mut major: HashMap<String, u64> = HashMap::new();
         let mut first: HashMap<String, (PathBuf, u32)> = HashMap::new();
         let mut order: Vec<String> = Vec::new();
@@ -587,7 +634,6 @@ impl Workspace {
                     }
                 }
             }
-            let reg_dir = reg.clone().unwrap();
             let name = req.name.clone();
             if name == "cres" || name.starts_with("cres.") {
                 self.diag(&req.yaml, req.line, "R-11.17", "The owner name cres is reserved for the standard library");
@@ -612,7 +658,7 @@ impl Workspace {
                     major.insert(name.clone(), req.min.0);
                 }
             }
-            let lib_dir = reg_dir.join(&name);
+            let Some(source) = reg.as_mut() else { break };
             let node = if let Some(entries) = &lock {
                 let Some(e) = entries.iter().find(|e| e.name == name) else {
                     self.diag(&req.yaml, req.line, "R-11.20", format!("cres.lock does not list '{name}'; run the lock command"));
@@ -624,17 +670,34 @@ impl Workspace {
                         "cres.lock is out of date: '{name}' {v} does not satisfy {}; run the lock command", req.min));
                     continue;
                 }
-                if !lib_dir.join(v.to_string()).is_dir() {
-                    self.diag(&req.yaml, req.line, "R-11.26", format!("'{name}' {v} is not in the registry"));
-                    continue;
+                match source.version_dir(&name, v) {
+                    Ok(Some(d)) => {
+                        dirs.insert((name.clone(), v), d);
+                    }
+                    Ok(None) => {
+                        self.diag(&req.yaml, req.line, "R-11.26", format!("'{name}' {v} is not in the registry"));
+                        continue;
+                    }
+                    Err(e) => {
+                        self.diag(&req.yaml, req.line, "R-11.36", e);
+                        continue;
+                    }
                 }
                 v
             } else {
-                if !lib_dir.is_dir() {
-                    self.diag(&req.yaml, req.line, "R-11.26", format!("Library '{name}' is not in the registry"));
-                    continue;
-                }
-                let found = registry::versions(&lib_dir).into_iter().find(|(v, withdrawn)| !withdrawn && v.0 == req.min.0 && *v >= req.min);
+                let list = match source.versions(&name) {
+                    Ok(Some(l)) => l,
+                    Ok(None) => {
+                        self.diag(&req.yaml, req.line, "R-11.26", format!("Library '{name}' is not in the registry"));
+                        continue;
+                    }
+                    Err(e) => {
+                        self.diag(&req.yaml, req.line, "R-11.36", e);
+                        reg_failed = true;
+                        break;
+                    }
+                };
+                let found = list.into_iter().find(|(v, withdrawn)| !withdrawn && v.0 == req.min.0 && *v >= req.min);
                 let Some((v, _)) = found else {
                     self.diag(&req.yaml, req.line, "R-11.19", format!(
                         "No version of '{name}' satisfies {} (same major version, not withdrawn)", req.min));
@@ -653,7 +716,24 @@ impl Workspace {
             if !visited.insert((name.clone(), node)) {
                 continue;
             }
-            let node_dir = canonical(&lib_dir.join(node.to_string()));
+            let node_dir = match dirs.get(&(name.clone(), node)) {
+                Some(d) => d.clone(),
+                None => match source.version_dir(&name, node) {
+                    Ok(Some(d)) => d,
+                    Ok(None) => {
+                        self.diag(&req.yaml, req.line, "R-11.26", format!("'{name}' {node} is not in the registry"));
+                        failed.insert((name, node));
+                        continue;
+                    }
+                    Err(e) => {
+                        self.diag(&req.yaml, req.line, "R-11.36", e);
+                        failed.insert((name, node));
+                        continue;
+                    }
+                },
+            };
+            let node_dir = canonical(&node_dir);
+            dirs.insert((name.clone(), node), node_dir.clone());
             let yaml_path = node_dir.join("cres.yaml");
             let Ok(text) = std::fs::read_to_string(&yaml_path) else {
                 self.diag(&req.yaml, req.line, "R-11.26", format!("{} does not contain cres.yaml", slash_path(&node_dir)));
@@ -690,17 +770,17 @@ impl Workspace {
                 }
             }
         }
-        let Some(reg_dir) = reg else {
+        if reg.is_none() {
             self.drop_pending();
             return;
-        };
+        }
         let mut index: HashMap<String, usize> = HashMap::new();
         for name in &order {
             let v = selected[name];
             if failed.contains(&(name.clone(), v)) {
                 continue;
             }
-            let dir = reg_dir.join(name).join(v.to_string());
+            let Some(dir) = dirs.get(&(name.clone(), v)).cloned() else { continue };
             let (fy, fl) = first[name].clone();
             self.in_registry = true;
             self.expect_version = Some(v);

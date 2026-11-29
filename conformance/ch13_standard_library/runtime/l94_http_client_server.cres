@@ -1,0 +1,124 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.88 bis R-13.91
+// Erwartet: Ausgabe "get 200 OK hello /hello?name=cres\ntype text/plain\npost 201 POST 11 hello world\nhead 200 0\nmissing 404 Not Found\nthrows 500 Internal Server Error\nredirect 200 /target GET\nsee other 200 /target GET\ntemporary 200 /target POST data\nloop HttpException\nagent cres-http/1 x 1\nbad request 400\nserved 19"; Exit-Code 0
+using cres.net.TcpStream;
+using cres.http.Url;
+using cres.http.Headers;
+using cres.http.Request;
+using cres.http.Response;
+using cres.http.HttpClient;
+using cres.http.HttpServer;
+using cres.http.HttpException;
+using cres.core.ArgumentException;
+using cres.sync.Thread;
+using cres.sync.Task;
+
+class Routes {
+public:
+    static own Response route(Request r) {
+        string path = r.url.path();
+        if (path == "/hello") {
+            return Response::text(200, "hello " + r.url.target());
+        }
+        if (path == "/echo") {
+            Response e = Response::text(201, r.method + " " + r.body.length.toString() + " " + r.bodyText());
+            return e;
+        }
+        if (path == "/throws") {
+            throw new ArgumentException("handler failed");
+        }
+        if (path == "/moved") {
+            Response m = new Response(301);
+            m.headers.set("Location", "/target");
+            return m;
+        }
+        if (path == "/other") {
+            Response m = new Response(303);
+            m.headers.set("Location", "target");
+            return m;
+        }
+        if (path == "/temp") {
+            Response m = new Response(307);
+            m.headers.set("Location", "http://" + (r.headers.get("Host") ?? "") + "/target");
+            return m;
+        }
+        if (path == "/loop") {
+            Response m = new Response(302);
+            m.headers.set("Location", "/loop");
+            return m;
+        }
+        if (path == "/target") {
+            return Response::text(200, path + " " + r.method + (r.body.length > 0 ? " " + r.bodyText() : ""));
+        }
+        if (path == "/agent") {
+            return Response::text(200, (r.headers.get("User-Agent") ?? "-") + " " + (r.headers.get("X-Test") ?? "-"));
+        }
+        return Response::text(404, "no such page\n");
+    }
+
+    static i64 run(own HttpServer s, i64 count) {
+        s.serve(count, (Request r) => Routes::route(r));
+        return count;
+    }
+}
+
+i32 main(string[] args) {
+    HttpServer server = HttpServer::bind("127.0.0.1", 0);
+    i32 port = server.localAddress().port();
+    string root = "http://127.0.0.1:" + port.toString();
+    // 1 get, 1 post, 1 head, 1 missing, 1 throws, 2 redirect, 2 see other, 2 temporary, 6 loop, 1 agent, 1 bad
+    Task<i64> task = Thread::spawnWith(server, own (own HttpServer s) => Routes::run(s, 19));
+
+    HttpClient client = new HttpClient();
+    Response a = client.get(root + "/hello?name=cres");
+    print("get " + a.status.toString() + " " + a.reason + " " + a.bodyText());
+    print("type " + (a.headers.get("content-type") ?? "-").split(";")[0]);
+
+    Request post = new Request("POST", Url::parse(root + "/echo"));
+    post.setText("hello world");
+    Response b = client.send(post);
+    print("post " + b.status.toString() + " " + b.bodyText());
+
+    Request head = new Request("HEAD", Url::parse(root + "/hello"));
+    Response c = client.send(head);
+    print("head " + c.status.toString() + " " + c.body.length.toString());
+
+    Response d = client.get(root + "/nothing");
+    print("missing " + d.status.toString() + " " + d.reason);
+
+    Response e = client.get(root + "/throws");
+    print("throws " + e.status.toString() + " " + e.reason);
+
+    Response f = client.get(root + "/moved");
+    print("redirect " + f.status.toString() + " " + f.bodyText());
+
+    Request other = new Request("POST", Url::parse(root + "/other"));
+    other.setText("data");
+    Response g = client.send(other);
+    print("see other " + g.status.toString() + " " + g.bodyText());
+
+    Request temp = new Request("POST", Url::parse(root + "/temp"));
+    temp.setText("data");
+    Response t = client.send(temp);
+    print("temporary " + t.status.toString() + " " + t.bodyText());
+
+    try {
+        Response l = client.get(root + "/loop");
+        print("loop " + l.status.toString());
+    } catch (HttpException x) {
+        print("loop HttpException");
+    }
+
+    Request agent = new Request("GET", Url::parse(root + "/agent"));
+    agent.headers.add("X-Test", "x 1");
+    print("agent " + client.send(agent).bodyText());
+
+    // eine kaputte Anfragezeile beantwortet der Server mit 400, ohne den handler
+    TcpStream raw = TcpStream::connect("127.0.0.1", port);
+    discard raw.writeText("NONSENSE\r\n\r\n");
+    string reply = raw.readLine() ?? "";
+    print("bad request " + reply.substring(9, 12));
+
+    print("served " + task.join().toString());
+    return 0;
+}

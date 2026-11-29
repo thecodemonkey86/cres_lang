@@ -1,0 +1,105 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82, R-13.83, R-13.85
+// Erwartet: Ausgabe "untrusted TlsException true\nother ca TlsException\nname TlsException\nwrong certificate TlsException\nis NetException\naccepted ok"; Exit-Code 0
+using cres.net.TcpStream;
+using cres.net.NetException;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+using cres.tls.TlsException;
+using cres.time.Duration;
+using cres.sync.Thread;
+using cres.sync.Task;
+
+// BEGIN Testzertifikate (conformance/tls/embed.py)
+class TestCerts {
+public:
+    static const string CA = "-----BEGIN CERTIFICATE-----\nMIIC7TCCAdWgAwIBAgIBATANBgkqhkiG9w0BAQsFADAXMRUwEwYDVQQDDAxDcmVz\nIFRlc3QgQ0EwIBcNMjYxMTI5MDA1NTI0WhgPMjEyNjExMDUwMDU1MjRaMBcxFTAT\nBgNVBAMMDENyZXMgVGVzdCBDQTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoC\nggEBAMzUzifckKVWITJOz4Y5W3+5YJpMetX2tOurdk8DYCf/1xmyTdUWBaLkDzbK\nv7Dhmhl8qEtNpCSfjVhFbtTFZ7dhfSgogBfYhJvTfReNE12V2ykTuQX8LceBZ5xk\nwIaV+/ioqb79dMOW9Tys2Kj0ckYBGxv0cmYnDFj5XD00v7WCkk2cbXraSyXqSQy/\nubuykolil5hC/oceUm8LRt3PaSH2yW7I8w/RIavVKudIQWzZcYLi0wCNmHowZtb7\ngGMarK8Q4Bi/UnRC+dpGsFqs0NWnnOxSruwhHmv9Gg2370wBCYrkLM/GpOMKcfxJ\n3EnbDapzrLptTQJSd/mM1K1m7LECAwEAAaNCMEAwDwYDVR0TAQH/BAUwAwEB/zAO\nBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFDXaYX0PoIlxskBAns90ix1JzfQ2MA0G\nCSqGSIb3DQEBCwUAA4IBAQCiDVRMxfXTkAq2DxZxSSubURCjF58dM/5JS7HVoxJf\nlzk6YVGpJQ5QU+w1EIEHyEypO0CEVKcqxAa5JOvNJELK4ZNveaYvbIfmOnYiKMbp\nb0GWxTJvddR2mTGp0DoWBMEOm6NRZdfZw7/phqyyU3Zf6jHt6mcIGhZzD3gvTstm\npXE2hFhLk/Fz+Z4JlQcXnFNSjWMv73eKOhG31FHBeChG21y/FHHjnJca5idtL0Zy\n5P7y4D+5DWQK0+mdi8LslI//iuDclaTNL8DnkpncXW7yYCWGEmuJe8uaDbgz9WMh\nuI8Mu/mL9/pTDJ9Pmvkw67/9Cje+HPq89MDRYsIIKGeo\n-----END CERTIFICATE-----\n";
+    static const string OTHER_CA = "-----BEGIN CERTIFICATE-----\nMIIC+TCCAeGgAwIBAgIBAjANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDDBJDcmVz\nIE90aGVyIFRlc3QgQ0EwIBcNMjYxMTI5MDA1NTI0WhgPMjEyNjExMDUwMDU1MjRa\nMB0xGzAZBgNVBAMMEkNyZXMgT3RoZXIgVGVzdCBDQTCCASIwDQYJKoZIhvcNAQEB\nBQADggEPADCCAQoCggEBAKVF2CJlTwur3/Fry2hhZcP0MuYzE6Zrtwprw8KFoz2+\n5fOSWxZMcCDkhXPbgqlPgRdEY/xGckhY1gBcOPkvAgzKqVN9CJrpq8QasA0BuR3n\nw8yk+l5OoKy84vf/45n/06yuwMg7Upg0XC7Tlcorn+JnrjlJQhhB4bz+6yxDe9zS\n0Js9Mo2gCYPE6clh2yL8Dspi5UzfEtjh/JbzGQUanpiya4hdpmFnHBPbEvV85jOD\n4+b2tsWeJf/3y1VGpHeH4TxHi66eDm0atkLJcM90iIKErk1zk2bXX56M+Q1Rkqq3\npu0pYJlCbMBX4X/9t1LTC3AnR6T8B7Za6rMwaZs25VsCAwEAAaNCMEAwDwYDVR0T\nAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFHRX8j9tUYC9SStk\nSPWP9T1iSrKdMA0GCSqGSIb3DQEBCwUAA4IBAQB5e60iNzU3nwoUrCFNOZqSF76m\ngO1ZMErVb2odfI3+k1vMjsF3ojmH6V8NZowudF3146htMWEfgtYWNsk8bcM+ZnWF\nrAVsTAmzrW88c9XZTMZ2XVwbttWQIxq/dtidk0lU5Av+KltnhJ1VG95yXovp94Ar\nwwv31s8w8QmBfYm6v+vukwuNY48tNKlbY2jXGAC9NJJSvGSovjER0Pm17EZfl5bP\n5WRFFroIHvdgf2c364l11cJnqA9uQo69fO7BJFO10kdWTlhAuwT+BFn0gV/jntgP\n/xBZYm44J0mQRekcGEDic2hfUSoXDa8wAcrK0xZuT9VfD4XU201HbASr4mHy\n-----END CERTIFICATE-----\n";
+    static const string LOCALHOST = "-----BEGIN CERTIFICATE-----\nMIIDNTCCAh2gAwIBAgIBAzANBgkqhkiG9w0BAQsFADAXMRUwEwYDVQQDDAxDcmVz\nIFRlc3QgQ0EwIBcNMjYxMTI5MDA1NTI1WhgPMjEyNjExMDUwMDU1MjVaMBQxEjAQ\nBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEB\nALVT9aQnY/TW8Lm0C8GNHB9JHYq+7fBn/q7+XHX0aoQzj/L5CaC5W3FYlAf09h0p\n3vaPdk+AzWxOO9OfkHIMfQHeYbAyUWg7HGV7XCE2599VcKkgAnYjcPL6Yuvy+IRb\ne6t4GfqZJjyE5ke2kUcBzPt8D3vIPe/cENSVvrDf4RiJu8pKsiQl7OMFYmP8pdeT\n0799UT8SjMlnaLD1im4o8UFXPPg20OsjnRQO/hoN7bU99DaQBRds6Lk0IOi311ac\nS8RH2Gt2LMY24aBj3joPB+wBeK4ygTzsPoPOLcVgEONG50ylyht8tH2rbz4HKDt3\nEmxf2d+xiE87F0E2FFKMxF0CAwEAAaOBjDCBiTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAUBgNVHREEDTALgglsb2Nh\nbGhvc3QwHQYDVR0OBBYEFPxZy23WL6QO03cotpOVRe2AJfYjMB8GA1UdIwQYMBaA\nFDXaYX0PoIlxskBAns90ix1JzfQ2MA0GCSqGSIb3DQEBCwUAA4IBAQBhAvRC/GD1\nmFoc7CKfZVXf8gymuiMlAbdVpOFVOPMa/kHnpHQjqHbYTe6d2zEKXtQH78DujYtH\nB9Y6zu3yB630jxvgVCyH9Ot03RosZOMjl8M6mEL/Ex8Eqcdkeb2duWPoatLl4GQH\nvufdphHdgilUJBn1kxHXe+A2M4Sant3dsXRiRGaHi/amYncCihUikKa8J2DU6ZEn\npzD6AKQlpof35KbKjVsQDFRLHT43Tqm44onvHP973AgMZanTDAOMByYrhaC2bl6t\nl7VTk5qFBu9IiPHMMhV+jjXB5D2W6NeP5OviIhq/ulb/mrifrlCadEFPsth+VDZm\n68W4ZlmfC9W6\n-----END CERTIFICATE-----\n";
+    static const string LOCALHOST_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC1U/WkJ2P01vC5\ntAvBjRwfSR2Kvu3wZ/6u/lx19GqEM4/y+QmguVtxWJQH9PYdKd72j3ZPgM1sTjvT\nn5ByDH0B3mGwMlFoOxxle1whNuffVXCpIAJ2I3Dy+mLr8viEW3ureBn6mSY8hOZH\ntpFHAcz7fA97yD3v3BDUlb6w3+EYibvKSrIkJezjBWJj/KXXk9O/fVE/EozJZ2iw\n9YpuKPFBVzz4NtDrI50UDv4aDe21PfQ2kAUXbOi5NCDot9dWnEvER9hrdizGNuGg\nY946DwfsAXiuMoE87D6Dzi3FYBDjRudMpcobfLR9q28+Byg7dxJsX9nfsYhPOxdB\nNhRSjMRdAgMBAAECggEACABUVOAiUZK4Q/QwCQ71wipTACw432ujy7YexpRcHnO7\nISjSFEXdKMfNgU99jEbJDK6mX7osSCeE8PnCiEslclMbdmwnUzw5ZY3gTodX0m8q\nZriN37I5xkDKcch/CGrNBB3dKH584cfhSekJc9usmDrz/Un5u3gpRKES9H/Dpq8i\nFcqwYzdL9cL7qCVLDh/ASfSgTyvN+L9cTRyZyp3FqhjJIRk+AVRegSY35ILaMVEk\nG5DMbC1KoXV5SeCURfwfDr0YIn/LH+sTRmLcX5kT0oKC7/EnAZBGFluZ0p4yxeVh\n4QPooU+Djt4a7yLjWtk3HsYb77NuCMHXBHAknb/DFQKBgQDwhRD7JX6iCrvferH7\nkNjjihAG5rOj9/hSb4hvRtmqtGJNQcRdEOLMT/B0cVhVw/qZKpqUkEf/gkZsrmrm\nLqfKuZ5/RxItHhlUJm8MNSA5mLVZp3jvvnBYT33/Do5lwKelaKwMo+mVWF+xeG7H\nz2VMPTvSEzLwD6GtmtWusP2aSwKBgQDA/53oUg+JqW8MMKBWi5vZhgKsxY8r7dSU\nZicGE1oR/Ta/kPBzmu+EN1ytb8Wh9cmguJFwSMAoqKb5+Qp8pgvhXhifogqQcpSU\ndVnWS/AbP9yKxLK3n6fO6nuVE7o5bupicRnJmFXV8T6PG8OSa//RBjj8q+e3FlQ3\nlwIp9Mby9wKBgQCqcuKx2MSBOXIi0eTIDsJlnjX1bhDoppaIdRoPIfqniuYPMghi\nm9DeUdhp7NlZDmXNne+mUQl0/XHDG2gOcAnhFOJJ+Kfc6XOxuvr/f7aympIKUzDV\nVfRv4QW9dyda3Mjx49fprU+f0t0d++cmGsgC23JFUe3LSoidaxj7j9ppOQKBgAGv\n+nR2izY76gGkRzKag+FR/6H9FDRhHvOxNPQjpSz1Fs5z+PY5y5BPX5sQmBzDZmDm\nXDcsG6n/V35mBAZ0+TOeO/7hTtBWgCAQKpnqDg5e75GzCJD8b14qxKvYAU/RPXFg\n5cXSdCWrt01PA9W65gCw2jyzUBJUuqXFxzoQrtCfAoGBAL3wgA3Df2DjixLjbgIT\nMrcKCMWRxUpeMyILeTkXvIK4G9KaSEn65uQec44wDbr7ppEnxugu7K7iRAW9nL++\nHCFnIao/cGdHn6lImXOSWC4+1W6M/x5tN2FV+bFLU9emuGJwvyyHufrEpo9pwKQQ\neDcLfLOff9zYLH4cAyhoeaEN\n-----END PRIVATE KEY-----\n";
+    static const string LOCALHOST_OTHER = "-----BEGIN CERTIFICATE-----\nMIIDOzCCAiOgAwIBAgIBBDANBgkqhkiG9w0BAQsFADAdMRswGQYDVQQDDBJDcmVz\nIE90aGVyIFRlc3QgQ0EwIBcNMjYxMTI5MDA1NTI1WhgPMjEyNjExMDUwMDU1MjVa\nMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC\nAQoCggEBALVT9aQnY/TW8Lm0C8GNHB9JHYq+7fBn/q7+XHX0aoQzj/L5CaC5W3FY\nlAf09h0p3vaPdk+AzWxOO9OfkHIMfQHeYbAyUWg7HGV7XCE2599VcKkgAnYjcPL6\nYuvy+IRbe6t4GfqZJjyE5ke2kUcBzPt8D3vIPe/cENSVvrDf4RiJu8pKsiQl7OMF\nYmP8pdeT0799UT8SjMlnaLD1im4o8UFXPPg20OsjnRQO/hoN7bU99DaQBRds6Lk0\nIOi311acS8RH2Gt2LMY24aBj3joPB+wBeK4ygTzsPoPOLcVgEONG50ylyht8tH2r\nbz4HKDt3Emxf2d+xiE87F0E2FFKMxF0CAwEAAaOBjDCBiTAMBgNVHRMBAf8EAjAA\nMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAUBgNVHREEDTAL\ngglsb2NhbGhvc3QwHQYDVR0OBBYEFPxZy23WL6QO03cotpOVRe2AJfYjMB8GA1Ud\nIwQYMBaAFHRX8j9tUYC9SStkSPWP9T1iSrKdMA0GCSqGSIb3DQEBCwUAA4IBAQCQ\njQ8poKzvClJhB3g534+FANgx6qHeNAEmTZzsLXQR2jEE/v3kdHOIo6NQErvefMtB\njSaA8wH8e3X6EQdpyJTGyMyE1KDcQxCPyDIgHquLRq8T93b9VTE8XkxafElnj/19\nMowXbg6xiYu1FnJz0EGOx2Ulfhy2b/753/r3TQo3sFifyIztEADV7PxJvwN8PKMA\nNDdK+lOI1ZhkIIx3P1iURV6UXSs37aNfQ7DzuTf/LDUEd5m231tN7TdjXhmhx38d\nYV7zY13eWSIQob9UFXwxr02RwiM6dGiYtGAvsXRsXqWdg62BCBQuL/+qtpFsL7wP\np950FenM/atrZjPJMjS8\n-----END CERTIFICATE-----\n";
+}
+// END Testzertifikate
+
+class Check {
+public:
+    // liefert die erste Zeile eines Clients. Verbindungen, deren Handshake scheitert, übergeht accept
+    // (R-13.83); ein Client, der das Zertifikat erst nach dem Handshake verwirft, schließt nur wieder.
+    static string serve(own TlsListener l) {
+        i32 tries = 0;
+        while (tries < 10) {
+            tries = tries + 1;
+            TcpStream? s = l.acceptWithin(Duration::ofSeconds(60));
+            if (s == null) {
+                return "none";
+            }
+            try {
+                string? line = s.readLine();
+                if (line != null) {
+                    return line;
+                }
+            } catch (NetException e) {
+            }
+        }
+        return "none";
+    }
+
+    // nur für Verbindungen, deren Handshake scheitern muss
+    static string drop(own TlsListener l) {
+        TcpStream? s = l.acceptWithin(Duration::ofSeconds(3));
+        return s == null ? "none" : "accepted";
+    }
+
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream c = Tls::connect(host, port, config);
+            return "connected";
+        } catch (TlsException e) {
+            return "TlsException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener good = TlsListener::bind("127.0.0.1", 0, TlsConfig::server(TestCerts::LOCALHOST, TestCerts::LOCALHOST_KEY));
+    i32 port = good.localAddress().port();
+    Task<string> server = Thread::spawnWith(good, own (own TlsListener l) => Check::serve(l));
+
+    // die Test-Zertifizierungsstelle ist nicht im Speicher des Systems
+    TlsConfig plain = TlsConfig::client();
+    try {
+        TcpStream c = Tls::connect("localhost", port, plain);
+        print("untrusted connected");
+    } catch (TlsException e) {
+        print("untrusted TlsException " + (e.path == "localhost:" + port.toString()).toString());
+    }
+    TlsConfig other = TlsConfig::client();
+    other.trust(TestCerts::OTHER_CA);
+    print("other ca " + Check::attempt("localhost", port, other));
+
+    // das Zertifikat nennt localhost, nicht die Adresse
+    TlsConfig trusting = TlsConfig::client();
+    trusting.trust(TestCerts::CA);
+    print("name " + Check::attempt("127.0.0.1", port, trusting));
+
+    // ein Server, dessen Zertifikat eine andere Stelle ausgestellt hat
+    TlsListener wrong = TlsListener::bind("127.0.0.1", 0, TlsConfig::server(TestCerts::LOCALHOST_OTHER, TestCerts::LOCALHOST_KEY));
+    i32 wrongPort = wrong.localAddress().port();
+    Task<string> dropper = Thread::spawnWith(wrong, own (own TlsListener l) => Check::drop(l));
+    print("wrong certificate " + Check::attempt("localhost", wrongPort, trusting));
+    discard dropper.join();
+
+    // TlsException ist eine NetException
+    try {
+        TcpStream c = Tls::connect("localhost", port, plain);
+    } catch (NetException e) {
+        print("is NetException");
+    }
+
+    // die gescheiterten Versuche hat der Server übergangen
+    TcpStream ok = Tls::connect("localhost", port, trusting);
+    discard ok.writeLine("ok");
+    print("accepted " + server.join());
+    return 0;
+}

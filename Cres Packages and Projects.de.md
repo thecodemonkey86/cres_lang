@@ -56,7 +56,7 @@ Passen auf derselben Stufe 5 zwei Namen (zwei `using`-Zeilen mit demselben Namen
 | `main` | bei `executable` | Datei mit `main`, relativ zum Projektverzeichnis |
 | `sources` | ja | Liste der Quellordner |
 | `dependencies` | nein | Liste von Abhängigkeiten (R-11.15) |
-| `registry` | nein | Adresse eines eigenen oder gespiegelten Verzeichnisses statt des zentralen; bis es den Dienst gibt, ein Ordner im Dateisystem relativ zum Projektverzeichnis (R-11.26) |
+| `registry` | nein | Adresse eines eigenen oder gespiegelten Verzeichnisses statt des zentralen; ein Ordner im Dateisystem relativ zum Projektverzeichnis (R-11.26) oder eine Adresse (R-11.32) |
 | `symbols` | nein | eigene Symbole für die bedingte Kompilierung, je Modus: `debug: [ … ]`, `release: [ … ]` |
 | `native` | nein | `true`, wenn das Projekt `extern`-Klassen und Handle-Typen deklarieren darf (R-15.13); Standard `false` |
 | `nativePaths` | nein | Liste von Ordnern relativ zum Projektverzeichnis, in denen C-Bibliotheken zuerst gesucht werden (R-15.4) |
@@ -116,7 +116,34 @@ libraries:
 
 Der Befehl `lock` (`cresc lock PROJEKT`, `crescc lock PROJEKT`) wählt nach R-11.28, ohne eine vorhandene Sperrdatei zu lesen, und schreibt sie neu, die Einträge nach Namen sortiert; dieselbe Eingabe ergibt dieselbe Datei. Gibt es beim Übersetzen eine `cres.lock`, gehört zu jeder Anforderung die gesperrte Version, auch wenn sie inzwischen zurückgezogen ist (R-11.21); sie muss die Mindestversion erfüllen und dieselbe Hauptversion haben. Fehler sind dann: eine Anforderung ohne Eintrag oder mit einem Eintrag, der sie nicht erfüllt; ein Eintrag, den keine Anforderung nennt; eine Prüfsumme, die nicht zum Ordner passt (R-11.20); eine Sperrdatei, die nicht diese Form hat. Ohne `cres.lock` wird nach R-11.28 gewählt. Sperrdateien von Bibliotheken werden nicht gelesen. Der Eintrag einer Bibliothek mit `native: true` enthält zusätzlich die Zeile `native: true` nach `checksum` (R-15.15).
 
-**R-11.31 (Veröffentlichen und Zurückziehen).** `crescc publish [--registry VERZEICHNIS] PROJEKT` veröffentlicht eine Bibliothek in das angegebene Verzeichnis, sonst in das aus `registry` des Projekts, sonst in das aus `CRES_REGISTRY`. Verlangt sind der Typ `library`, ein Name `besitzer.name`, eine gültige Version, keine Abhängigkeit mit `path` und eine fehlerfreie Prüfung; eine schon vorhandene Version ist ein Fehler. Die exportierte Schnittstelle (exportierte Typen mit ihren `public`- und `protected`-Teilen, R-11.10) wird mit der nächstniedrigeren veröffentlichten Version verglichen. Entfallen oder ändern sich Teile, muss die Hauptversion steigen; kommen nur Teile hinzu, mindestens die Nebenversion (R-11.21). Kopiert werden `cres.yaml` und die Quelldateien, die der Compiler lädt. `crescc withdraw [--registry VERZEICHNIS] NAME VERSION` legt die Markierung aus R-11.26 an.
+**R-11.31 (Veröffentlichen und Zurückziehen).** `crescc publish [--registry VERZEICHNIS] PROJEKT` veröffentlicht eine Bibliothek in das angegebene Verzeichnis, sonst in das aus `registry` des Projekts, sonst in das aus `CRES_REGISTRY`. Verlangt sind der Typ `library`, ein Name `besitzer.name`, eine gültige Version, keine Abhängigkeit mit `path` und eine fehlerfreie Prüfung; eine schon vorhandene Version ist ein Fehler. Die exportierte Schnittstelle (exportierte Typen mit ihren `public`- und `protected`-Teilen, R-11.10) wird mit der nächstniedrigeren veröffentlichten Version verglichen. Entfallen oder ändern sich Teile, muss die Hauptversion steigen; kommen nur Teile hinzu, mindestens die Nebenversion (R-11.21). Kopiert werden `cres.yaml` und die Quelldateien, die der Compiler lädt. `crescc withdraw [--registry VERZEICHNIS] NAME VERSION` legt die Markierung aus R-11.26 an. Beide hängen ihr Ereignis an das Protokoll des Ordners an (R-11.34).
+
+## 5b. Das Verzeichnis im Netz
+
+Meilenstein M18 macht ein Verzeichnis über HTTP erreichbar (Umsetzungsplan, M18). R-11.26 bis R-11.31 gelten unverändert für den Ordner, den ein Server anbietet; R-11.32 bis R-11.38 regeln, wie ein Compiler ihn liest.
+
+**R-11.32 (Adresse).** `registry` in `cres.yaml` und `CRES_REGISTRY` nehmen außer einem Ordner eine Adresse `https://rechner[:port][/pfad]`. `http://` ist nur für ein Verzeichnis auf diesem Rechner erlaubt (`localhost`, `127.0.0.0/8`, `[::1]`). Benutzerangaben, eine Abfrage, ein Fragment und jedes andere Schema sind Fehler an der Zeile `registry` (bei `CRES_REGISTRY` an der Anforderung). Ein `/` am Ende entfällt. `publish` und `withdraw` arbeiten nur auf einem Ordner; ein Verzeichnis im Netz wird gefüllt, indem man in den Ordner veröffentlicht, den sein Server anbietet.
+
+**R-11.33 (Protokoll).** Ein Verzeichnis im Netz beantwortet `GET` unterhalb von `/v1/` seiner Adresse:
+
+| Pfad | Inhalt |
+|---|---|
+| `/v1/log` | das Protokoll (R-11.34) |
+| `/v1/NAME/versions` | die veröffentlichten Versionen, eine je Zeile, eine zurückgezogene gefolgt von ` withdrawn` |
+| `/v1/NAME/VERSION/manifest` | der Text aus R-11.29, dessen SHA-256-Prüfsumme die Prüfsumme der Version ist |
+| `/v1/NAME/VERSION/files/PFAD` | eine Datei, die im Manifest steht |
+
+Jeder andere Pfad wird mit 404 beantwortet, eine Anfrage mit einer anderen Methode als `GET` oder `HEAD` mit 405. Ein Compiler liest nur das Protokoll, das Manifest und die Dateien; Weiterleitungen folgt er wie in R-13.90.
+
+**R-11.34 (Protokoll der Ereignisse).** Das Protokoll ist UTF-8-Text mit einer Zeile je Ereignis, jede mit LF am Ende, aus sechs Feldern mit je einem Leerzeichen dazwischen: eine laufende Nummer ab 1, `publish` oder `withdraw`, die Bibliothek, die Version, die Prüfsumme (R-11.29) und die SHA-256-Prüfsumme der vorigen Zeile samt LF als 64 kleine Hex-Ziffern (64-mal `0` für die erste Zeile). Eine Version wird höchstens einmal veröffentlicht; ein `withdraw` nennt eine veröffentlichte Version mit ihrer Prüfsumme. Das Protokoll wächst nur: jedes neue beginnt mit dem vorigen. `publish` und `withdraw` auf einem Ordner hängen ihre Zeile an dessen Datei `log` an (R-11.31); `registry serve` ergänzt vorher fehlende Zeilen für Versionen, die im Ordner, aber nicht im Protokoll stehen, geordnet nach Bibliothek und Version.
+
+**R-11.35 (Zwischenspeicher).** Ein Compiler hält, was er liest, in einem Zwischenspeicher: dem Ordner in `CRES_CACHE`, sonst unter Windows `%LOCALAPPDATA%\cres\cache`, sonst `$XDG_CACHE_HOME/cres`, sonst `~/.cache/cres`. Jedes Verzeichnis hat einen Unterordner, dessen Name seine Adresse ist, in der jedes Zeichen außer `A`–`Z`, `a`–`z`, `0`–`9`, `.` und `-` durch `_` ersetzt ist; darin liegen das letzte Protokoll als `log` und jede geladene Version als `NAME/VERSION` im Aufbau aus R-11.26. Eine Version wird vollständig in einen vorläufigen Ordner geladen und erst dann an ihren Platz verschoben; eine Version, deren `cres.yaml` im Zwischenspeicher liegt, ist vollständig und wird nicht noch einmal geladen.
+
+**R-11.36 (Prüfungen).** Der Compiler lädt das Protokoll bei der ersten Anforderung an das Verzeichnis, höchstens einmal je Übersetzung. Ein Fehler an der Anforderung ist es, wenn das Protokoll nicht die Form aus R-11.34 hat, wenn es nicht mit dem gespeicherten Protokoll beginnt (das Protokoll wurde umgeschrieben), wenn das Manifest nicht zur Prüfsumme im Protokoll passt, wenn eine Datei nicht zu ihrer Zeile im Manifest passt oder wenn der geladene Ordner nicht zur Prüfsumme passt (R-11.20). Versionen und Rückzüge (R-11.28) kommen aus dem Protokoll; mit `cres.lock` gilt R-11.30 mit der Prüfsumme aus der Sperrdatei. Weitere Zertifizierungsstellen für `https` lassen sich als PEM-Datei in `CRES_REGISTRY_TRUST` angeben; die Prüfung folgt R-13.82 und lässt sich nicht abschalten.
+
+**R-11.37 (Ohne Netz).** Ist das Verzeichnis nicht erreichbar (keine Verbindung, ein TLS-Fehler, ein Status ab 500), nimmt der Compiler das gespeicherte Protokoll; mit `cres.lock` und allen gesperrten Versionen im Zwischenspeicher braucht er das Netz gar nicht. Fehlt beides, ist das ein Fehler an der Anforderung, der das Verzeichnis nennt. Ein Status 404 für `/v1/log` heißt, dass die Adresse kein Cres-Verzeichnis ist.
+
+**R-11.38 (Anbieten).** `crescc registry serve [--host RECHNER] [--port PORT] [--cert DATEI --key DATEI] ORDNER` bietet den Ordner `ORDNER` nur lesend nach R-11.33 an, ohne Angabe auf `127.0.0.1:8080`, mit `--cert` und `--key` (PEM, R-13.81) über HTTPS. Es gibt `Serving ORDNER at ADRESSE` aus und antwortet, bis es beendet wird. Acht Threads beantworten Anfragen; eine Verbindung, die binnen 10 Sekunden nichts sendet, wird geschlossen. Bei HTTPS läuft der Handshake beim Annehmen (R-13.83), sodass ein langsamer Client die nächsten Verbindungen höchstens um diese Zeit aufhalten kann. Dateien außerhalb des Manifests einer Version werden nicht ausgeliefert.
 
 ## 6. Bedingte Kompilierung
 
@@ -171,5 +198,6 @@ Die Testprogramme liegen in `conformance/ch11_projects/`. Weil Kapitel 11 vor al
 | R-11.26 | – | `n15_unknown_library` |
 | R-11.27 | – | `n20_incomplete_version`, `n21_path_in_registry` |
 | R-11.16 und R-11.12 im Verzeichnis | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
+| R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
 
-`publish` und `withdraw` (R-11.31) sind Befehle, keine Programme; sie prüft `.github/scripts/check.py registry`: Veröffentlichen mit den Regeln für Haupt- und Nebenversion, unveränderliche Versionen, Zurückziehen, eine reproduzierbare `cres.lock`, mit der eine zurückgezogene Version weiter baut, und das Erkennen einer veränderten Bibliothek.
+`publish` und `withdraw` (R-11.31) sind Befehle, keine Programme; sie prüft `.github/scripts/check.py registry`: Veröffentlichen mit den Regeln für Haupt- und Nebenversion, unveränderliche Versionen, Zurückziehen, eine reproduzierbare `cres.lock`, mit der eine zurückgezogene Version weiter baut, und das Erkennen einer veränderten Bibliothek. `.github/scripts/check.py registry-net` prüft R-11.33 bis R-11.38 mit beiden Compilern als Client: `registry serve` über HTTP und HTTPS, das Protokoll mit seiner Hash-Kette und seiner Wiederherstellung, den Zwischenspeicher, gleichzeitige Clients, Übersetzen ohne Netz und die Fehler für ein umgeschriebenes Protokoll, eine veränderte Datei, ein nicht vertrautes Zertifikat und `http` zu einem anderen Rechner.

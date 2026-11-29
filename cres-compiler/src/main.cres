@@ -21,6 +21,8 @@
 //                                 Bibliothek ins Verzeichnis im Dateisystem veröffentlichen (R-11.21, M9)
 //   crescc withdraw [--registry VERZEICHNIS] NAME VERSION
 //                                 veröffentlichte Version als zurückgezogen markieren (M9)
+//   crescc registry serve [--host HOST] [--port PORT] [--cert DATEI --key DATEI] VERZEICHNIS
+//                                 Verzeichnis im Netz lesend anbieten (R-11.38, M18)
 //                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `cresc defs`)
 //                                 geladene Projekte, Dateien und Meldungen (wie `cresc project`)
 using cres.io.File;
@@ -45,6 +47,19 @@ using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
 using compiler.project.Registry;
+using compiler.project.RegistryLog;
+using compiler.project.RegistryError;
+using compiler.project.RegistryServer;
+using compiler.project.NetRegistry;
+using compiler.project.ServeWorker;
+using cres.http.HttpServer;
+using cres.http.HttpConnection;
+using cres.http.Request;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.tls.TlsConfig;
 using compiler.project.Yaml;
 using compiler.project.YNode;
 using compiler.project.YKind;
@@ -563,6 +578,10 @@ public:
             Console::error("No registry: use --registry, registry in cres.yaml or the environment variable CRES_REGISTRY");
             return null;
         }
+        if (NetRegistry::isUrl(reg)) {
+            Console::error("publish and withdraw need a registry directory, not the URL " + reg);
+            return null;
+        }
         string full = Path::absolute(reg);
         if (!Dir::exists(full)) {
             Console::error("Registry directory " + full + " does not exist");
@@ -752,8 +771,98 @@ public:
             Dir::create(Path::parent(to));
             discard File::copyFile(Path::join(dir, rel), to);
         }
+        if (!syncLog(reg)) {
+            return 1;
+        }
         print("Published " + name + " " + version + " to " + target + " (" + Registry::checksum(target) + ")");
         return 0;
+    }
+
+    // Protokoll des Verzeichnisses nachführen (R-11.34)
+    static bool syncLog(string reg) {
+        try {
+            discard RegistryLog::sync(reg);
+            return true;
+        } catch (RegistryError e) {
+            Console::error(e.message);
+            return false;
+        }
+    }
+
+    // registry serve: ein Verzeichnis im Dateisystem lesend über HTTP(S) anbieten (R-11.38)
+    static i32 serveRegistry(string dir, string host, i32 port, string? cert, string? key) {
+        string reg = Path::absolute(dir);
+        if (!Dir::exists(reg)) {
+            Console::error("Registry directory " + reg + " does not exist");
+            return 1;
+        }
+        if (!syncLog(reg)) {
+            return 1;
+        }
+        HttpServer? server = null;
+        string scheme = "http";
+        try {
+            if (cert != null && key != null) {
+                File c = File::open(cert);
+                File k = File::open(key);
+                server = HttpServer::bindTls(host, port, TlsConfig::server(c.readAllText(), k.readAllText()));
+                scheme = "https";
+            } else {
+                server = HttpServer::bind(host, port);
+            }
+        } catch (Exception e) {
+            Console::error("registry serve: " + e.message);
+            return 1;
+        }
+        if (server == null) {
+            return 1;
+        }
+        // Arbeiter mit je einem Kanal; ein freier Arbeiter meldet sich über ready und bekommt
+        // die nächste Verbindung (R-11.38)
+        (Sender<i64> readyTx, Receiver<i64> ready) = Channel<i64>::open(SERVE_WORKERS);
+        Sender<HttpConnection>[] queues = [];
+        Thread[] workers = [];
+        for (i64 i = 0; i < SERVE_WORKERS; i++) {
+            (Sender<HttpConnection> tx, Receiver<HttpConnection> rx) = Channel<HttpConnection>::open(1);
+            queues.push(tx);
+            ServeWorker w = new ServeWorker(i, rx, readyTx.clone());
+            workers.push(Thread::spawnWith(w, own (own ServeWorker x) => Main::serveQueue(x, reg)));
+        }
+        string shown = host.contains(":") ? "[" + host + "]" : host;
+        print("Serving " + reg + " at " + scheme + "://" + shown + ":" + server.localAddress().port().toString() + "/");
+        while (true) {
+            try {
+                HttpConnection c = server.accept();
+                i64? free = ready.receive();
+                if (free == null) {
+                    return 1;
+                }
+                discard queues[free].send(c);
+            } catch (Exception e) {
+                Console::error("registry serve: " + e.message);
+            }
+        }
+    }
+
+    static const i64 SERVE_WORKERS = 8;
+
+    // ein Arbeiter von registry serve: meldet sich frei und beantwortet die Verbindung, die er bekommt
+    static void serveQueue(ServeWorker w, string reg) {
+        i64 index = w.index;
+        while (true) {
+            if (!w.ready.send(index)) {
+                return;
+            }
+            HttpConnection? c = w.queue.receive();
+            if (c == null) {
+                return;
+            }
+            try {
+                c.handle((Request r) => RegistryServer::route(reg, r));
+            } catch (Exception e) {
+                Console::error("registry serve: " + e.message);
+            }
+        }
     }
 
     // withdraw: markiert eine veröffentlichte Version als zurückgezogen (R-11.21, R-11.26)
@@ -773,6 +882,9 @@ public:
             return 0;
         }
         File::writeText(marker, "");
+        if (!syncLog(regOrNull)) {
+            return 1;
+        }
         print("Withdrew " + name + " " + version);
         return 0;
     }
@@ -869,6 +981,7 @@ i32 main(string[] args) {
         + "  crescc lock [--stdout] PROJECT\n"
         + "  crescc publish [--registry DIR] PROJECT\n"
         + "  crescc withdraw [--registry DIR] NAME VERSION\n"
+        + "  crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR\n"
         + "Use --help after tokens, project, or diagnose for command-specific help.";
     if (args.length == 1 && (args[0] == "--help" || args[0] == "-h")) {
         print(usage);
@@ -1012,6 +1125,47 @@ i32 main(string[] args) {
             return Main::publish(positional[0], registry);
         }
         return Main::withdraw(positional[0], positional[1], registry);
+    }
+    if (command == "registry" && args.length >= 2 && args[1] == "serve") {
+        string host = "127.0.0.1";
+        i32 port = 8080;
+        string? cert = null;
+        string? key = null;
+        string[] positional = [];
+        for (i64 i = 2; i < args.length; i++) {
+            string a = args[i];
+            if (a == "--host" && i + 1 < args.length) {
+                i++;
+                host = args[i];
+            } else if (a == "--port" && i + 1 < args.length) {
+                i++;
+                i32? p = i32::tryParse(args[i]);
+                if (p == null || p < 0 || p > 65535) {
+                    Console::error("invalid port " + args[i]);
+                    return 2;
+                }
+                port = p;
+            } else if (a == "--cert" && i + 1 < args.length) {
+                i++;
+                cert = args[i];
+            } else if (a == "--key" && i + 1 < args.length) {
+                i++;
+                key = args[i];
+            } else if (a == "-h" || a == "--help") {
+                print(usage);
+                return 0;
+            } else if (!a.startsWith("-")) {
+                positional.push(a);
+            } else {
+                Console::error("unexpected argument " + a + "\n" + usage);
+                return 2;
+            }
+        }
+        if (positional.length != 1 || (cert == null) != (key == null)) {
+            Console::error("registry serve needs one directory, and --cert and --key together\n" + usage);
+            return 2;
+        }
+        return Main::serveRegistry(positional[0], host, port, cert, key);
     }
     if (args.length == 3 && args[0] == "pre") {
         return Main::pre(args[1], args[2]);

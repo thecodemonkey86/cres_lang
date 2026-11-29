@@ -42,6 +42,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("cres.process", "ProcessWriter"),
     ("cres.process", "ProcessReader"),
     ("cres.net", "Sockets"),
+    ("cres.tls", "TlsSockets"),
 ];
 
 fn str_value(s: impl AsRef<str>) -> Value {
@@ -329,6 +330,9 @@ impl Interp {
         }
         if let Some(method) = name.strip_prefix("cres.net.Sockets.") {
             return self.native_net(method, args);
+        }
+        if let Some(method) = name.strip_prefix("cres.tls.TlsSockets.") {
+            return self.native_tls(method, args);
         }
         match name {
             // ---------------------------------------------------------------- cres.io

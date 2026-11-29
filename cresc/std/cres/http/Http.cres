@@ -1,0 +1,860 @@
+// Standardbibliothek: cres.http (Kapitel 13, Abschnitt 27, R-13.86 bis R-13.93)
+// HTTP/1.1 über cres.net und cres.tls: Adressen, Kopfzeilen, ein Client mit Weiterleitungen und
+// ein kleiner Server. Ganz in Cres geschrieben (V-13.67); jede Verbindung trägt eine Anfrage
+// (Connection: close).
+package cres.http;
+
+using cres.core.Exception;
+using cres.core.ArgumentException;
+using cres.time.Duration;
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.net.TcpListener;
+using cres.net.SocketAddress;
+using cres.net.NetText;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Fehler im Protokoll (R-13.92): path ist die Adresse der Anfrage
+export class HttpException : NetException {
+public:
+    constructor(string message, string path) : base(message, path) { }
+}
+
+// Adresse einer Anfrage mit http oder https (R-13.86)
+export class Url {
+private:
+    string schemeText;
+    string hostText;
+    i32 portNumber;
+    string pathText;
+    string queryText;
+    bool hasQuery;
+    constructor(string scheme, string host, i32 port, string path, string query, bool hasQuery) {
+        this.schemeText = scheme;
+        this.hostText = host;
+        this.portNumber = port;
+        this.pathText = path;
+        this.queryText = query;
+        this.hasQuery = hasQuery;
+    }
+public:
+    static own Url parse(string text) {
+        i64? sep = text.indexOf("://");
+        if (sep == null) {
+            throw new ArgumentException("URL without scheme: " + text);
+        }
+        string scheme = text.substring(0, sep).toLower();
+        if (scheme != "http" && scheme != "https") {
+            throw new ArgumentException("URL scheme must be http or https: " + text);
+        }
+        string rest = text.substring(sep + 3, text.length);
+        i64 end = rest.length;
+        i64 i = 0;
+        while (i < rest.length) {
+            char c = rest[i];
+            if (c == '/' || c == '?' || c == '#') {
+                end = i;
+                break;
+            }
+            i = i + 1;
+        }
+        string authority = rest.substring(0, end);
+        string tail = rest.substring(end, rest.length);
+        if (authority.contains("@")) {
+            throw new ArgumentException("URL must not contain user information: " + text);
+        }
+        string host = authority;
+        string portText = "";
+        if (authority.startsWith("[")) {
+            i64? close = authority.indexOf("]");
+            if (close == null) {
+                throw new ArgumentException("URL with unclosed IPv6 address: " + text);
+            }
+            host = authority.substring(1, close);
+            string after = authority.substring(close + 1, authority.length);
+            if (after.length > 0) {
+                if (!after.startsWith(":")) {
+                    throw new ArgumentException("URL with malformed authority: " + text);
+                }
+                portText = after.substring(1, after.length);
+            }
+        } else {
+            i64? colon = authority.indexOf(":");
+            if (colon != null) {
+                host = authority.substring(0, colon);
+                portText = authority.substring(colon + 1, authority.length);
+            }
+        }
+        if (host.length == 0) {
+            throw new ArgumentException("URL without host: " + text);
+        }
+        i64 port = scheme == "https" ? 443 : 80;
+        if (portText.length > 0) {
+            port = NetText::decimal(portText, 5);
+            if (port < 0 || port > 65535) {
+                throw new ArgumentException("URL with invalid port: " + text);
+            }
+        }
+        i64? hash = tail.indexOf("#");
+        if (hash != null) {
+            tail = tail.substring(0, hash);
+        }
+        string path = tail;
+        string query = "";
+        bool hasQuery = false;
+        i64? q = tail.indexOf("?");
+        if (q != null) {
+            path = tail.substring(0, q);
+            query = tail.substring(q + 1, tail.length);
+            hasQuery = true;
+        }
+        if (path.length == 0) {
+            path = "/";
+        }
+        if (!HttpText::urlSafe(host) || !HttpText::urlSafe(path) || !HttpText::urlSafe(query)) {
+            throw new ArgumentException("URL contains spaces or control characters: " + text);
+        }
+        return new Url(scheme, host.toLower(), cast<i32>(port), path, query, hasQuery);
+    }
+
+    nodiscard string scheme() { return schemeText; }
+    // ohne eckige Klammern einer IPv6-Adresse
+    nodiscard string host() { return hostText; }
+    nodiscard i32 port() { return portNumber; }
+    nodiscard string path() { return pathText; }
+    // ohne "?"; leer, wenn es keine gibt
+    nodiscard string query() { return queryText; }
+
+    // Pfad und Abfrage, wie in der Anfragezeile
+    nodiscard string target() {
+        return hasQuery ? pathText + "?" + queryText : pathText;
+    }
+
+    // Rechner und, wenn er nicht der übliche ist, Port, wie in der Kopfzeile Host
+    nodiscard string authority() {
+        string h = hostText.contains(":") ? "[" + hostText + "]" : hostText;
+        i32 standard = schemeText == "https" ? 443 : 80;
+        return portNumber == standard ? h : h + ":" + portNumber.toString();
+    }
+
+    nodiscard string toString() { return schemeText + "://" + authority() + target(); }
+
+    // eine Adresse relativ zu dieser auflösen, etwa aus der Kopfzeile Location (R-13.86)
+    nodiscard own Url resolve(string reference) {
+        if (reference.contains("://")) {
+            i64? sep = reference.indexOf("://");
+            i64? slash = reference.indexOf("/");
+            if (sep != null && slash != null && sep < slash) {
+                return Url::parse(reference);
+            }
+        }
+        string origin = schemeText + "://" + authority();
+        if (reference.startsWith("//")) {
+            return Url::parse(schemeText + ":" + reference);
+        }
+        if (reference.startsWith("/")) {
+            return Url::parse(origin + HttpText::removeDots(reference));
+        }
+        if (reference.length == 0) {
+            return Url::parse(toString());
+        }
+        if (reference.startsWith("?")) {
+            return Url::parse(origin + pathText + reference);
+        }
+        if (reference.startsWith("#")) {
+            return Url::parse(origin + target());
+        }
+        string dir = pathText;
+        i64 cut = 0;
+        i64 i = 0;
+        while (i < dir.length) {
+            if (dir[i] == '/') { cut = i + 1; }
+            i = i + 1;
+        }
+        return Url::parse(origin + HttpText::removeDots(dir.substring(0, cut) + reference));
+    }
+}
+
+// Kopfzeilen in ihrer Reihenfolge; Namen ohne Rücksicht auf Groß- und Kleinschreibung (R-13.87)
+export class Headers {
+private:
+    string[] names;
+    string[] values;
+    i64 find(string name) {
+        string key = name.toLower();
+        i64 i = 0;
+        while (i < names.length) {
+            if (names[i].toLower() == key) { return i; }
+            i = i + 1;
+        }
+        return -1;
+    }
+public:
+    constructor() {
+        this.names = [];
+        this.values = [];
+    }
+
+    void add(string name, string value) mut {
+        HttpText::checkHeader(name, value);
+        names.push(name);
+        values.push(value.trim());
+    }
+
+    // ersetzt alle Zeilen dieses Namens durch eine
+    void set(string name, string value) mut {
+        HttpText::checkHeader(name, value);
+        remove(name);
+        names.push(name);
+        values.push(value.trim());
+    }
+
+    void remove(string name) mut {
+        i64 i = find(name);
+        while (i >= 0) {
+            discard names.remove(i);
+            discard values.remove(i);
+            i = find(name);
+        }
+    }
+
+    // Wert der ersten Zeile dieses Namens
+    nodiscard string? get(string name) {
+        i64 i = find(name);
+        if (i < 0) { return null; }
+        return values[i];
+    }
+
+    nodiscard string[] getAll(string name) {
+        string key = name.toLower();
+        string[] found = [];
+        i64 i = 0;
+        while (i < names.length) {
+            if (names[i].toLower() == key) { found.push(values[i]); }
+            i = i + 1;
+        }
+        return found;
+    }
+
+    nodiscard bool has(string name) { return find(name) >= 0; }
+    nodiscard i64 length() { return names.length; }
+    nodiscard string name(i64 i) { return names[i]; }
+    nodiscard string value(i64 i) { return values[i]; }
+}
+
+// Anfrage (R-13.88)
+export class Request {
+public:
+    string method;
+    Url url;
+    Headers headers;
+    byte[] body;
+
+    constructor(string method, own Url url) {
+        this.method = method;
+        this.url = url;
+        this.headers = new Headers();
+        this.body = [];
+    }
+
+    // Text als Rumpf in UTF-8; setzt Content-Type, wenn er fehlt
+    void setText(string text) mut {
+        body = text.bytes();
+        if (!headers.has("Content-Type")) {
+            headers.add("Content-Type", "text/plain; charset=utf-8");
+        }
+    }
+
+    nodiscard string bodyText() { return string::fromUtf8(body); }
+}
+
+// Antwort (R-13.89)
+export class Response {
+public:
+    i32 status;
+    string reason;
+    Headers headers;
+    byte[] body;
+
+    constructor(i32 status) {
+        if (status < 100 || status > 999) {
+            throw new ArgumentException("HTTP status out of range: " + status.toString());
+        }
+        this.status = status;
+        this.reason = HttpText::reason(status);
+        this.headers = new Headers();
+        this.body = [];
+    }
+
+    // Antwort mit Text in UTF-8
+    static own Response text(i32 status, string text) {
+        Response r = new Response(status);
+        r.body = text.bytes();
+        r.headers.add("Content-Type", "text/plain; charset=utf-8");
+        return r;
+    }
+
+    // Antwort mit Bytes und ihrem Typ
+    static own Response bytes(i32 status, own byte[] body, string contentType) {
+        Response r = new Response(status);
+        r.body = body;
+        r.headers.add("Content-Type", contentType);
+        return r;
+    }
+
+    nodiscard string bodyText() { return string::fromUtf8(body); }
+}
+
+// Client (R-13.90)
+export class HttpClient {
+private:
+    TlsConfig tls;
+    Duration limit;
+public:
+    static const i32 MAX_REDIRECTS = 5;
+
+    constructor() {
+        this.tls = TlsConfig::client();
+        this.limit = Duration::ofSeconds(30);
+    }
+
+    // weitere Zertifizierungsstelle für https (R-13.82)
+    void trust(string pem) mut { tls.trust(pem); }
+
+    // gilt für den Aufbau der Verbindung und jedes Lesen
+    void setTimeout(own Duration timeout) mut { limit = timeout; }
+
+    own Response get(string url) {
+        Request r = new Request("GET", Url::parse(url));
+        return send(r);
+    }
+
+    own Response send(Request request) {
+        if (!HttpText::isToken(request.method)) {
+            throw new ArgumentException("Invalid HTTP method: " + request.method);
+        }
+        string method = request.method;
+        bool keepBody = true;
+        bool sameOrigin = true;
+        Url url = Url::parse(request.url.toString());
+        byte[] none = [];
+        i32 hops = 0;
+        while (true) {
+            Response? got = null;
+            if (keepBody) {
+                got = HttpWire::exchange(method, url, request.headers, request.body, sameOrigin, tls, limit);
+            } else {
+                got = HttpWire::exchange(method, url, request.headers, none, sameOrigin, tls, limit);
+            }
+            if (got == null) { fail("exchange returned null"); }
+            i32 status = got.status;
+            bool redirect = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+            string? location = got.headers.get("Location");
+            if (!redirect || location == null) {
+                return got;
+            }
+            if (hops >= MAX_REDIRECTS) {
+                throw new HttpException("too many redirects", request.url.toString());
+            }
+            hops = hops + 1;
+            Url next = url.resolve(location);
+            if (url.scheme() == "https" && next.scheme() == "http") {
+                throw new HttpException("refusing redirect from https to http: " + next.toString(), url.toString());
+            }
+            if (next.scheme() != url.scheme() || next.authority() != url.authority()) {
+                sameOrigin = false;
+            }
+            if (status == 303 || ((status == 301 || status == 302) && method == "POST")) {
+                if (method != "HEAD") { method = "GET"; }
+                keepBody = false;
+            }
+            url = next;
+        }
+    }
+}
+
+// Eine angenommene Verbindung; sie beantwortet genau eine Anfrage (R-13.91). Sie ist übertragbar:
+// ein Server, der mehrere Clients zugleich bedient, gibt sie an einen Thread weiter.
+export class HttpConnection {
+private:
+    TcpStream stream;
+    string schemeText;
+    Duration limit;
+    bool done;
+public:
+    // eine Verbindung, die schon angenommen ist; scheme ist http oder https
+    constructor(own TcpStream stream, string scheme, own Duration limit) {
+        this.stream = stream;
+        this.schemeText = scheme;
+        this.limit = limit;
+        this.done = false;
+    }
+
+    // die Adresse des Clients
+    nodiscard own SocketAddress peerAddress() { return stream.peerAddress(); }
+
+    // liest die Anfrage, gibt sie dem handler und schreibt seine Antwort; ein zweiter Aufruf
+    // ist ein Programmfehler
+    void handle(Func<Request, Response> handler) mut {
+        if (done) { fail("An HttpConnection answers one request"); }
+        done = true;
+        string scheme = schemeText;
+        Duration timeout = Duration::ofNanos(limit.nanos());
+        HttpWire::serveOne(mut stream, scheme, timeout, handler);
+    }
+}
+
+// Server: eine Anfrage je Verbindung (R-13.91)
+export class HttpServer {
+private:
+    TcpListener? plain;
+    TlsListener? secure;
+    string schemeText;
+    Duration limit;
+    constructor(own TcpListener? plain, own TlsListener? secure, string scheme) {
+        this.plain = plain;
+        this.secure = secure;
+        this.schemeText = scheme;
+        this.limit = Duration::ofSeconds(10);
+    }
+public:
+    static const i64 MAX_BODY = 16777216;
+
+    static own HttpServer bind(string host, i32 port) {
+        return new HttpServer(TcpListener::bind(host, port), null, "http");
+    }
+
+    static own HttpServer bindTls(string host, i32 port, TlsConfig config) {
+        return new HttpServer(null, TlsListener::bind(host, port, config), "https");
+    }
+
+    nodiscard own SocketAddress localAddress() {
+        ref TcpListener? p = this.plain;
+        if (p != null) { return p.localAddress(); }
+        ref TlsListener? s = this.secure;
+        if (s != null) { return s.localAddress(); }
+        fail("HttpServer without listener");
+    }
+
+    // gilt für jedes Lesen einer Anfrage
+    void setTimeout(own Duration timeout) mut { limit = timeout; }
+
+    // wartet auf die nächste Verbindung
+    own HttpConnection accept() {
+        TcpStream? s = acceptFor(-1);
+        if (s == null) { fail("accept without a time limit returned null"); }
+        return new HttpConnection(s, schemeText, Duration::ofNanos(limit.nanos()));
+    }
+
+    // null, wenn in timeout keine Verbindung kam
+    own HttpConnection? acceptWithin(Duration timeout) {
+        TcpStream? s = acceptFor(NetText::nanos(timeout));
+        if (s == null) { return null; }
+        return new HttpConnection(s, schemeText, Duration::ofNanos(limit.nanos()));
+    }
+
+    // wartet auf eine Verbindung und beantwortet ihre Anfrage
+    void handle(Func<Request, Response> handler) {
+        HttpConnection c = accept();
+        c.handle(handler);
+    }
+
+    // false, wenn in timeout keine Verbindung kam
+    bool handleWithin(Duration timeout, Func<Request, Response> handler) {
+        HttpConnection? c = acceptWithin(timeout);
+        if (c == null) { return false; }
+        c.handle(handler);
+        return true;
+    }
+
+    // count Verbindungen, bei count < 0 ohne Ende
+    void serve(i64 count, Func<Request, Response> handler) {
+        i64 n = 0;
+        while (count < 0 || n < count) {
+            handle(handler);
+            n = n + 1;
+        }
+    }
+
+private:
+    own TcpStream? acceptFor(i64 nanos) {
+        ref TcpListener? p = this.plain;
+        if (p != null) {
+            if (nanos < 0) { return p.accept(); }
+            return p.acceptWithin(Duration::ofNanos(nanos));
+        }
+        ref TlsListener? s = this.secure;
+        if (s != null) {
+            if (nanos < 0) { return s.accept(); }
+            return s.acceptWithin(Duration::ofNanos(nanos));
+        }
+        fail("HttpServer without listener");
+    }
+}
+
+// Texthilfen
+class HttpText {
+public:
+    static const string TCHARS = "!#$%&'*+-.^_`|~";
+
+    static bool isToken(string s) {
+        if (s.length == 0) { return false; }
+        for (char c : s) {
+            if (!(c.isLetter() && cast<i64>(c) < 128) && !(c.isDigit() && cast<i64>(c) < 128) && !TCHARS.contains(c.toString())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static void checkHeader(string name, string value) {
+        if (!isToken(name)) {
+            throw new ArgumentException("Invalid header name: " + name);
+        }
+        for (char c : value) {
+            i64 v = cast<i64>(c);
+            if (v == 10 || v == 13 || v == 0) {
+                throw new ArgumentException("Header value contains a line break: " + name);
+            }
+        }
+    }
+
+    static bool urlSafe(string s) {
+        for (char c : s) {
+            i64 v = cast<i64>(c);
+            if (v <= 32 || v == 127) { return false; }
+        }
+        return true;
+    }
+
+    // Punktsegmente aus einem Pfad entfernen (RFC 3986, 5.2.4)
+    static string removeDots(string path) {
+        string query = "";
+        string p = path;
+        i64? q = path.indexOf("?");
+        if (q != null) {
+            query = path.substring(q, path.length);
+            p = path.substring(0, q);
+        }
+        string[] parts = p.split("/");
+        string[] out = [];
+        i64 i = 0;
+        while (i < parts.length) {
+            string seg = parts[i];
+            bool last = i == parts.length - 1;
+            if (seg == ".") {
+                if (last) { out.push(""); }
+            } else if (seg == "..") {
+                if (out.length > 1) { discard out.pop(); }
+                if (last) { out.push(""); }
+            } else {
+                out.push(seg);
+            }
+            i = i + 1;
+        }
+        string result = string::join("/", out);
+        if (!result.startsWith("/")) { result = "/" + result; }
+        return result + query;
+    }
+
+    static string reason(i32 status) {
+        if (status == 100) { return "Continue"; }
+        if (status == 200) { return "OK"; }
+        if (status == 201) { return "Created"; }
+        if (status == 202) { return "Accepted"; }
+        if (status == 204) { return "No Content"; }
+        if (status == 206) { return "Partial Content"; }
+        if (status == 301) { return "Moved Permanently"; }
+        if (status == 302) { return "Found"; }
+        if (status == 303) { return "See Other"; }
+        if (status == 304) { return "Not Modified"; }
+        if (status == 307) { return "Temporary Redirect"; }
+        if (status == 308) { return "Permanent Redirect"; }
+        if (status == 400) { return "Bad Request"; }
+        if (status == 401) { return "Unauthorized"; }
+        if (status == 403) { return "Forbidden"; }
+        if (status == 404) { return "Not Found"; }
+        if (status == 405) { return "Method Not Allowed"; }
+        if (status == 408) { return "Request Timeout"; }
+        if (status == 409) { return "Conflict"; }
+        if (status == 410) { return "Gone"; }
+        if (status == 411) { return "Length Required"; }
+        if (status == 413) { return "Content Too Large"; }
+        if (status == 500) { return "Internal Server Error"; }
+        if (status == 501) { return "Not Implemented"; }
+        if (status == 502) { return "Bad Gateway"; }
+        if (status == 503) { return "Service Unavailable"; }
+        return "";
+    }
+
+    // Länge aus Content-Length, -1 ohne, -2 bei ungültigem Wert
+    static i64 contentLength(Headers h) {
+        string[] all = h.getAll("Content-Length");
+        if (all.length == 0) { return -1; }
+        i64 n = -1;
+        for (string v : all) {
+            i64 m = NetText::decimal(v, 18);
+            if (m < 0 && v == "0") { m = 0; }
+            if (m < 0 || (n >= 0 && m != n)) { return -2; }
+            n = m;
+        }
+        return n;
+    }
+
+    static bool chunked(Headers h) {
+        string? te = h.get("Transfer-Encoding");
+        if (te == null) { return false; }
+        string[] codings = te.split(",");
+        return codings[codings.length - 1].trim().toLower() == "chunked";
+    }
+}
+
+// Lesen und Schreiben auf der Leitung
+class HttpWire {
+public:
+    static const i64 MAX_HEADERS = 100;
+    static const i64 CHUNK = 65536;
+
+    static string line(TcpStream s, Duration timeout, string target) {
+        string? l = s.readLineWithin(timeout);
+        if (l == null) {
+            throw new HttpException("connection closed or timed out", target);
+        }
+        return l;
+    }
+
+    static void readHeaders(TcpStream s, mut Headers h, Duration timeout, string target) {
+        i64 n = 0;
+        while (true) {
+            string l = line(s, timeout, target);
+            if (l.length == 0) { return; }
+            n = n + 1;
+            if (n > MAX_HEADERS) {
+                throw new HttpException("too many header lines", target);
+            }
+            i64? colon = l.indexOf(":");
+            if (colon == null || colon == 0) {
+                throw new HttpException("malformed header line", target);
+            }
+            string name = l.substring(0, colon);
+            string value = l.substring(colon + 1, l.length);
+            if (!HttpText::isToken(name)) {
+                throw new HttpException("malformed header name", target);
+            }
+            h.add(name, value);
+        }
+    }
+
+    // genau n Bytes anhängen
+    static void readExact(TcpStream s, mut byte[] into, i64 n, Duration timeout, string target) {
+        i64 left = n;
+        while (left > 0) {
+            i64 want = left < CHUNK ? left : CHUNK;
+            byte[]? got = s.readWithin(want, timeout);
+            if (got == null) {
+                throw new HttpException("timed out reading the body", target);
+            }
+            if (got.length == 0) {
+                throw new HttpException("connection closed in the body", target);
+            }
+            for (byte b : got) { into.push(b); }
+            left = left - got.length;
+        }
+    }
+
+    static void readToEnd(TcpStream s, mut byte[] into, i64 limit, Duration timeout, string target) {
+        while (true) {
+            byte[]? got = s.readWithin(CHUNK, timeout);
+            if (got == null) {
+                throw new HttpException("timed out reading the body", target);
+            }
+            if (got.length == 0) { return; }
+            for (byte b : got) { into.push(b); }
+            if (limit >= 0 && into.length > limit) {
+                throw new HttpException("body too large", target);
+            }
+        }
+    }
+
+    static void readChunked(TcpStream s, mut byte[] into, i64 limit, Duration timeout, string target) {
+        while (true) {
+            string sizeLine = line(s, timeout, target);
+            i64? semi = sizeLine.indexOf(";");
+            string hex = (semi == null ? sizeLine : sizeLine.substring(0, semi)).trim();
+            if (hex.length == 0 || hex.length > 15) {
+                throw new HttpException("malformed chunk size", target);
+            }
+            i64 size = 0;
+            for (char c : hex) {
+                i64 d = NetText::hexDigit(c);
+                if (d < 0) {
+                    throw new HttpException("malformed chunk size", target);
+                }
+                size = size * 16 + d;
+            }
+            if (size == 0) {
+                Headers trailers = new Headers();
+                readHeaders(s, mut trailers, timeout, target);
+                return;
+            }
+            if (limit >= 0 && into.length + size > limit) {
+                throw new HttpException("body too large", target);
+            }
+            readExact(s, mut into, size, timeout, target);
+            if (line(s, timeout, target).length != 0) {
+                throw new HttpException("malformed chunk end", target);
+            }
+        }
+    }
+
+    // Rumpf nach den Kopfzeilen; untilEnd liest ohne Länge bis zum Ende der Verbindung
+    static own byte[] readBody(TcpStream s, Headers h, bool untilEnd, i64 limit, Duration timeout, string target) {
+        byte[] body = [];
+        if (HttpText::chunked(h)) {
+            readChunked(s, mut body, limit, timeout, target);
+            return body;
+        }
+        if (h.has("Transfer-Encoding")) {
+            throw new HttpException("unsupported transfer encoding", target);
+        }
+        i64 n = HttpText::contentLength(h);
+        if (n == -2) {
+            throw new HttpException("invalid Content-Length", target);
+        }
+        if (n >= 0) {
+            if (limit >= 0 && n > limit) {
+                throw new HttpException("body too large", target);
+            }
+            readExact(s, mut body, n, timeout, target);
+            return body;
+        }
+        if (untilEnd) {
+            readToEnd(s, mut body, limit, timeout, target);
+        }
+        return body;
+    }
+
+    static bool reserved(string name) {
+        string n = name.toLower();
+        return n == "host" || n == "content-length" || n == "connection" || n == "transfer-encoding";
+    }
+
+    // eine Anfrage senden und ihre Antwort lesen (R-13.90)
+    static own Response exchange(string method, Url url, Headers headers, Slice<byte> body, bool sameOrigin, TlsConfig tls, Duration timeout) {
+        string target = url.toString();
+        TcpStream? s = null;
+        if (url.scheme() == "https") {
+            s = Tls::connectWithin(url.host(), url.port(), tls, timeout);
+        } else {
+            s = TcpStream::connectWithin(url.host(), url.port(), timeout);
+        }
+        if (s == null) {
+            throw new HttpException("timed out connecting", target);
+        }
+        string head = method + " " + url.target() + " HTTP/1.1\r\nHost: " + url.authority() + "\r\n";
+        bool agent = false;
+        i64 i = 0;
+        while (i < headers.length()) {
+            string name = headers.name(i);
+            string lower = name.toLower();
+            bool skip = reserved(name) || (!sameOrigin && (lower == "authorization" || lower == "cookie"));
+            if (!skip) {
+                head = head + name + ": " + headers.value(i) + "\r\n";
+                if (lower == "user-agent") { agent = true; }
+            }
+            i = i + 1;
+        }
+        if (!agent) { head = head + "User-Agent: cres-http/1\r\n"; }
+        if (body.length > 0 || method == "POST" || method == "PUT" || method == "PATCH") {
+            head = head + "Content-Length: " + body.length.toString() + "\r\n";
+        }
+        head = head + "Connection: close\r\n\r\n";
+        if (!s.writeText(head)) {
+            throw new HttpException("connection closed while sending", target);
+        }
+        if (body.length > 0 && !s.write(body)) {
+            throw new HttpException("connection closed while sending", target);
+        }
+        while (true) {
+            string status = line(s, timeout, target);
+            if (!status.startsWith("HTTP/1.") || status.length < 12 || status[8] != ' ') {
+                throw new HttpException("malformed status line", target);
+            }
+            i64 code = NetText::decimal(status.substring(9, 12), 3);
+            if (code < 100 || (status.length > 12 && status[12] != ' ')) {
+                throw new HttpException("malformed status line", target);
+            }
+            Response r = new Response(cast<i32>(code));
+            r.reason = status.length > 13 ? status.substring(13, status.length) : "";
+            readHeaders(s, mut r.headers, timeout, target);
+            if (code >= 100 && code < 200) {
+                continue;
+            }
+            if (method != "HEAD" && code != 204 && code != 304) {
+                r.body = readBody(s, r.headers, true, -1, timeout, target);
+            }
+            return r;
+        }
+    }
+
+    static void respond(TcpStream s, Response r, bool head) {
+        string text = "HTTP/1.1 " + r.status.toString() + " " + r.reason + "\r\n";
+        i64 i = 0;
+        while (i < r.headers.length()) {
+            string name = r.headers.name(i);
+            if (!reserved(name)) {
+                text = text + name + ": " + r.headers.value(i) + "\r\n";
+            }
+            i = i + 1;
+        }
+        text = text + "Content-Length: " + r.body.length.toString() + "\r\nConnection: close\r\n\r\n";
+        if (s.writeText(text) && !head && r.body.length > 0) {
+            discard s.write(r.body);
+        }
+    }
+
+    // eine Anfrage lesen, dem handler geben und antworten (R-13.91)
+    static void serveOne(mut TcpStream s, string scheme, Duration timeout, Func<Request, Response> handler) {
+        string? first = s.readLineWithin(timeout);
+        if (first == null) {
+            return;
+        }
+        string[] parts = first.split(" ");
+        if (parts.length != 3 || !HttpText::isToken(parts[0]) || !parts[1].startsWith("/") || !parts[2].startsWith("HTTP/1.")) {
+            respond(s, Response::text(400, "Bad Request\n"), false);
+            s.shutdownWrite();
+            return;
+        }
+        string method = parts[0];
+        Request? request = null;
+        try {
+            Headers h = new Headers();
+            readHeaders(s, mut h, timeout, parts[1]);
+            string host = h.get("Host") ?? s.localAddress().toString();
+            Request r = new Request(method, Url::parse(scheme + "://" + host + parts[1]));
+            r.body = readBody(s, h, false, HttpServer::MAX_BODY, timeout, parts[1]);
+            r.headers = h;
+            request = r;
+        } catch (HttpException e) {
+            respond(s, Response::text(400, "Bad Request\n"), false);
+            s.shutdownWrite();
+            return;
+        } catch (ArgumentException e) {
+            respond(s, Response::text(400, "Bad Request\n"), false);
+            s.shutdownWrite();
+            return;
+        }
+        if (request == null) { fail("request missing"); }
+        Response? answer = null;
+        try {
+            answer = handler(request);
+        } catch (Exception e) {
+            answer = Response::text(500, "Internal Server Error\n");
+        }
+        if (answer == null) { fail("answer missing"); }
+        respond(s, answer, method == "HEAD");
+        s.shutdownWrite();
+    }
+}

@@ -175,12 +175,17 @@ public:
     // Prüfsumme einer Bibliothek im Ordner dir (R-11.29): cres.yaml und alle .cres-Dateien
     // darunter, je mit SHA-256 ihres Inhalts (CRLF als LF), sortiert nach dem relativen Pfad.
     static string checksum(string dir) {
+        return "sha256:" + Sha256::hexText(manifest(dir));
+    }
+
+    // Die Zeilen, über die checksum rechnet; im Netz das Manifest einer Version (R-11.33)
+    static string manifest(string dir) {
         string[] files = [];
         collect(dir, "", mut files);
         files.sort();
         byte cr = cast<byte>(cast<ui8>(13));
         byte lf = cast<byte>(cast<ui8>(10));
-        Sha256 summary = new Sha256();
+        string summary = "";
         for (string rel : files) {
             File f = File::open(Path::join(dir, rel));
             byte[] bytes = f.readAllBytes();
@@ -192,9 +197,9 @@ public:
                 }
                 text.push(bytes[i]);
             }
-            summary.updateText(Sha256::hex(text) + "  " + rel + "\n");
+            summary += Sha256::hex(text) + "  " + rel + "\n";
         }
-        return "sha256:" + summary.finishHex();
+        return summary;
     }
 
     // Liest cres.lock; wirft LockError mit Zeile und Meldung

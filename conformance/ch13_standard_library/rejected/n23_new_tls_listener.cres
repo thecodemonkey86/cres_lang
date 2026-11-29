@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.80
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (einen TlsListener legt nur TlsListener::bind an).
+package conformance.ch13;
+
+using cres.tls.TlsListener;
+
+class Make {
+public:
+    static void run() {
+        TlsListener l = new TlsListener(1); // FEHLER
+    }
+}

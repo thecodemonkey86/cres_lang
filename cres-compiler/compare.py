@@ -29,6 +29,7 @@ Standardbibliothek, cres-compiler selbst) und Grenzfälle je Teil. Die Ausgaben 
 sein; Abweichungen werden mit der ersten verschiedenen Zeile gemeldet.
 """
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -181,6 +182,14 @@ VERZEICHNIS_FAELLE = {
     "lock_falsche_pruefsumme": (REG_APP + deps(("acme.a", "1")), {**MAIN, **reg_lib("acme.a", "1.0.0"), "cres.lock": LOCK}),
     "lock_falsche_hauptversion": (REG_APP + deps(("acme.a", "2")), {**MAIN, **reg_lib("acme.a", "1.0.0"), **reg_lib("acme.a", "2.0.0"), "cres.lock": LOCK}),
     "lock_kein_verzeichnis": (APP + deps(("acme.a", "1")), {**MAIN, "cres.lock": LOCK}),
+    # Verzeichnis im Netz (M18), ohne Server: Prüfung der Adresse und ein nicht erreichbares Verzeichnis
+    "netz_http_fremd": (APP + "registry: http://example.org\n" + deps(("acme.a", "1")), MAIN),
+    "netz_mit_abfrage": (APP + "registry: https://example.org/?a=1\n" + deps(("acme.a", "1")), MAIN),
+    "netz_ohne_rechner": (APP + "registry: https://\n" + deps(("acme.a", "1")), MAIN),
+    "netz_mit_benutzer": (APP + "registry: https://me@example.org\n" + deps(("acme.a", "1")), MAIN),
+    "netz_unerreichbar": (APP + "registry: http://127.0.0.1:1/\n" + deps(("acme.a", "1")), MAIN),
+    "netz_unerreichbar_mit_lock": (APP + "registry: http://127.0.0.1:1\n" + deps(("acme.a", "1")),
+                                   {**MAIN, "cres.lock": LOCK.replace("sha256:00", "sha256:" + "0" * 64)}),
 }
 
 PROJEKT_FAELLE = {
@@ -443,6 +452,9 @@ def main():
         sys.exit(f"{CRESC} was not found. Run cargo build in cresc/ first.")
     total = {}
     with tempfile.TemporaryDirectory() as tmp:
+        # ein leerer Zwischenspeicher für das Verzeichnis im Netz (R-11.35)
+        os.environ["CRES_CACHE"] = str(pathlib.Path(tmp) / "cache")
+        os.environ.pop("CRES_REGISTRY_TRUST", None)
         cases = {"tokens": LEXER_FAELLE, "pre": PRE_FAELLE, "ast": AST_FAELLE}
         for part in parts:
             ok = bad = 0

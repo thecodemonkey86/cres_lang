@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.32
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Adresse eines Verzeichnisses hat keine Abfrage).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+registry: https://registry.example.org/?mirror=1   # FEHLER
+dependencies:
+  - name: acme.da
+    version: "1.0"

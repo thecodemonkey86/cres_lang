@@ -8,6 +8,7 @@
 pub mod body;
 pub mod defs;
 pub mod flow;
+pub mod netreg;
 pub mod project;
 pub mod registry;
 pub mod rt;

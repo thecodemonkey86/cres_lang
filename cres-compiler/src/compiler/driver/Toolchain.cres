@@ -221,6 +221,9 @@ public:
                 args.push("-lwinmm");
                 args.push("-lshell32");
                 args.push("-lws2_32");
+                args.push("-lsecur32");
+                args.push("-lcrypt32");
+                args.push("-lncrypt");
                 args.push("-Wl,--stack,16777216");
             } else {
                 args.push("-ldl");

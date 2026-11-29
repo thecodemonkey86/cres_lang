@@ -1100,13 +1100,17 @@ public:
         }
         string n = defs[d].name;
         return defs[d].pkg == "cres.sync" || (defs[d].pkg == "cres.process" && (n == "Child" || n == "ProcessWriter" || n == "ProcessReader"))
-            || (defs[d].pkg == "cres.net" && (n == "TcpStream" || n == "TcpReader" || n == "TcpWriter" || n == "TcpListener" || n == "UdpSocket"));
+            || (defs[d].pkg == "cres.net" && (n == "TcpStream" || n == "TcpReader" || n == "TcpWriter" || n == "TcpListener" || n == "UdpSocket"))
+            || (defs[d].pkg == "cres.tls" && n == "TlsListener");
     }
 
     // Regel, die new, Ableiten und copy für eine Klasse nach isSyncClass verbietet
     string syncClassRule(i64 d) {
         if (defs[d].pkg == "cres.process") {
             return "R-13.62";
+        }
+        if (defs[d].pkg == "cres.tls") {
+            return "R-13.80";
         }
         if (defs[d].pkg == "cres.net") {
             return "R-13.70";

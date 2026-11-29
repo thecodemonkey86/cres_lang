@@ -118,6 +118,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args);
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
 static int native_child(rv* out, const char* name, RObj* o, rv* args);
 static int native_net(rv* out, const char* name, rv* args);
+static int native_tls(rv* out, const char* name, rv* args);
 
 /* ---------------------------------------------------------------- Speicher (M7)
  * Kleine Blöcke (bis 1024 Byte) kommen aus Freilisten je Größenklasse, die aus großen Stücken
@@ -4027,6 +4028,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (name[5] == 'p' && !strncmp(name, "cres.process.", 13) && (strncmp(name + 13, "Process.", 8) || !strcmp(name + 13, "Process.start")))
         return native_child(out, name + 13, o, args);
     if (name[5] == 'n' && !strncmp(name, "cres.net.Sockets.", 17)) return native_net(out, name + 17, args);
+    if (name[5] == 't' && !strncmp(name, "cres.tls.TlsSockets.", 20)) return native_tls(out, name + 20, args);
     if (IS("cres.io.File.openTextReader")) {
         const char* path = rt_s(args[0])->data;
         if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
@@ -6497,6 +6499,9 @@ typedef int RtSock;
 #define RT_NO_SOCK (-1)
 #endif
 
+typedef struct RtTls RtTls;
+typedef struct RtTlsSrv RtTlsSrv;
+
 typedef struct RtNet {
     int64_t id;
     int kind;                       /* 0 Verbindung, 1 Listener, 2 UDP */
@@ -6506,8 +6511,17 @@ typedef struct RtNet {
     int eof, read_open, write_open;
     char* target;
     char sender[80];
+    RtTls* tls;                     /* Sitzung einer TLS-Verbindung (Abschnitt 26) */
+    RtTlsSrv* srv;                  /* Serverseite eines TlsListener */
+    RtMutex tmu, wmu;               /* Sitzung; Reihenfolge des Gesendeten */
     struct RtNet* next;
 } RtNet;
+
+static int tls_feed(RtNet* c, const unsigned char* raw, int64_t n);
+static int tls_write(RtNet* c, const char* p, int64_t n);
+static void tls_close_notify(RtNet* c);
+static void tls_free(RtTls* t);
+static void tls_srv_free(RtTlsSrv* s);
 
 static RtNet* rt_nets = NULL;
 static int64_t net_next = 1;
@@ -6644,6 +6658,13 @@ static RtNet* net_find(int64_t id) {
 static int64_t net_add(int kind, RtSock s, const char* target) {
     RtNet* p = (RtNet*)calloc(1, sizeof(RtNet));
     if (!p) mem_oom();
+#ifdef _WIN32
+    InitializeSRWLock(&p->tmu);
+    InitializeSRWLock(&p->wmu);
+#else
+    pthread_mutex_init(&p->tmu, NULL);
+    pthread_mutex_init(&p->wmu, NULL);
+#endif
     p->kind = kind;
     p->s = s;
     p->read_open = 1;
@@ -6671,9 +6692,40 @@ static void net_free(int64_t id) {
     mu_unlock(&net_mu);
     if (!q) return;
     net_close_sock(q->s);
+    if (q->tls) tls_free(q->tls);
+    if (q->srv) tls_srv_free(q->srv);
     free(q->buf);
     xfree(q->target);
+#ifndef _WIN32
+    pthread_mutex_destroy(&q->tmu);
+    pthread_mutex_destroy(&q->wmu);
+#endif
     free(q);
+}
+
+/* alle Bytes senden; 1 gut (R-13.75: kein Signal bei geschlossener Verbindung) */
+static int net_send_all(RtSock s, const char* p, int64_t n) {
+    if (rt_mt) sync_input(1);
+    int ok = 1;
+    while (n > 0) {
+        int chunk = n > (1 << 30) ? (1 << 30) : (int)n;
+#ifdef MSG_NOSIGNAL
+        int w = (int)send(s, p, chunk, MSG_NOSIGNAL);
+#else
+        int w = (int)send(s, p, chunk, 0);
+#endif
+        if (w < 0) {
+#ifndef _WIN32
+            if (errno == EINTR) continue;
+#endif
+            ok = 0;
+            break;
+        }
+        p += w;
+        n -= w;
+    }
+    if (rt_mt) sync_input(0);
+    return ok;
 }
 
 /* Ende einer Zeitgrenze; nanos < 0: ohne Grenze */
@@ -6753,28 +6805,37 @@ static int net_lookup(const char* host, int64_t port, int socktype, int flags, s
     return r;
 }
 
-static int net_conn_object(rv* out, RtSock s, const char* target) {
+/* Verbindung eintragen und ein TcpStream anlegen; tls liegt dann unter ihr (Abschnitt 26) */
+static int net_conn_object_tls(rv* out, RtSock s, const char* target, RtTls* tls) {
     int one = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&one, sizeof one);
     int64_t id = net_add(0, s, target);
+    if (tls) {
+        RtNet* c = net_find(id);
+        c->tls = tls;
+        /* Daten, die mit dem Ende des Handshakes kamen */
+        int st = tls_feed(c, NULL, 0);
+        if (st) {
+            net_free(id);
+            return st;
+        }
+    }
     rv a[1];
     a[0] = rv_i64(id);
     return rt_std_new(out, "cres.net.TcpStream", 1, a);
 }
 
+static int net_conn_object(rv* out, RtSock s, const char* target) {
+    return net_conn_object_tls(out, s, target, NULL);
+}
+
 /* Sockets.connect: die Adressen des Namens der Reihe nach (R-13.72) */
-static int net_connect(rv* out, const char* host, int64_t port, int64_t nanos) {
-    net_init();
-    Buf target = { 0 };
-    net_target(&target, host, port);
+/* Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf (R-13.72) */
+static int net_connect_raw(const char* host, int64_t port, int64_t end, const char* target, RtSock* result) {
+    *result = RT_NO_SOCK;
     struct addrinfo* res = NULL;
     int gai = net_lookup(host, port, SOCK_STREAM, 0, &res);
-    if (gai != 0 || !res) {
-        int st = net_throw(target.p, "no address", 0);
-        xfree(target.p);
-        return st;
-    }
-    int64_t end = net_deadline(nanos);
+    if (gai != 0 || !res) return net_throw(target, "no address", 0);
     int last = 0, timed_out = 0, st = ST_OK;
     RtSock ok = RT_NO_SOCK;
     for (struct addrinfo* ai = res; ai && ok == RT_NO_SOCK; ai = ai->ai_next) {
@@ -6822,37 +6883,34 @@ static int net_connect(rv* out, const char* host, int64_t port, int64_t nanos) {
         ok = s;
     }
     freeaddrinfo(res);
-    if (st) {
-        xfree(target.p);
-        return st;
-    }
+    if (st) return st;
     if (ok == RT_NO_SOCK) {
-        if (timed_out) {
-            xfree(target.p);
-            *out = rv_null();
-            return ST_OK;
-        }
-        st = net_throw(target.p, last ? net_what(last) : "no address", last);
-        xfree(target.p);
-        return st;
+        if (timed_out) return ST_OK;
+        return net_throw(target, last ? net_what(last) : "no address", last);
     }
-    st = net_conn_object(out, ok, target.p);
+    *result = ok;
+    return ST_OK;
+}
+
+static int net_connect(rv* out, const char* host, int64_t port, int64_t nanos) {
+    net_init();
+    Buf target = { 0 };
+    net_target(&target, host, port);
+    RtSock s = RT_NO_SOCK;
+    int st = net_connect_raw(host, port, net_deadline(nanos), target.p, &s);
+    if (st == ST_OK) {
+        if (s == RT_NO_SOCK) *out = rv_null();
+        else st = net_conn_object(out, s, target.p);
+    }
     xfree(target.p);
     return st;
 }
 
 /* Sockets.listen und Sockets.bindUdp: die erste Adresse, an die sich binden lässt */
-static int net_bind(rv* out, const char* host, int64_t port, int udp) {
-    net_init();
-    Buf target = { 0 };
-    net_target(&target, host, port);
+static int net_bind_id(const char* host, int64_t port, int udp, const char* target, int64_t* id_out) {
     struct addrinfo* res = NULL;
     int gai = net_lookup(host, port, udp ? SOCK_DGRAM : SOCK_STREAM, AI_PASSIVE, &res);
-    if (gai != 0 || !res) {
-        int st = net_throw(target.p, "no address", 0);
-        xfree(target.p);
-        return st;
-    }
+    if (gai != 0 || !res) return net_throw(target, "no address", 0);
     int last = 0;
     RtSock ok = RT_NO_SOCK;
     for (struct addrinfo* ai = res; ai && ok == RT_NO_SOCK; ai = ai->ai_next) {
@@ -6875,31 +6933,35 @@ static int net_bind(rv* out, const char* host, int64_t port, int udp) {
         ok = s;
     }
     freeaddrinfo(res);
-    if (ok == RT_NO_SOCK) {
-        int st = net_throw(target.p, last ? net_what(last) : "no address", last);
-        xfree(target.p);
-        return st;
-    }
+    if (ok == RT_NO_SOCK) return net_throw(target, last ? net_what(last) : "no address", last);
     if (!udp) net_blocking(ok, 0);
-    int64_t id = net_add(udp ? 2 : 1, ok, target.p);
+    *id_out = net_add(udp ? 2 : 1, ok, target);
+    return ST_OK;
+}
+
+static int net_bind(rv* out, const char* host, int64_t port, int udp) {
+    net_init();
+    Buf target = { 0 };
+    net_target(&target, host, port);
+    int64_t id = 0;
+    int st = net_bind_id(host, port, udp, target.p, &id);
     xfree(target.p);
+    if (st) return st;
     rv a[1];
     a[0] = rv_i64(id);
     return rt_std_new(out, udp ? "cres.net.UdpSocket" : "cres.net.TcpListener", 1, a);
 }
 
-static int net_accept(rv* out, int64_t id, int64_t nanos) {
-    RtNet* l = net_find(id);
-    if (!l) return rt_internal("Socket fehlt");
-    int64_t end = net_deadline(nanos);
+/* nächste Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf */
+static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text, size_t peer_n) {
+    *result = RT_NO_SOCK;
+    /* wer auf Verbindungen wartet, hat seine Ausgabe vorher geschrieben (etwa die Adresse eines Servers) */
+    fflush(stdout);
     for (;;) {
         int ready = 0;
         int st = net_wait(l->s, 0, end, &ready);
         if (st) return st;
-        if (!ready) {
-            *out = rv_null();
-            return ST_OK;
-        }
+        if (!ready) return ST_OK;
         struct sockaddr_storage peer;
         socklen_t len = sizeof peer;
         mu_lock(&spawn_mu);
@@ -6922,10 +6984,24 @@ static int net_accept(rv* out, int64_t id, int64_t nanos) {
         int one = 1;
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
-        char text[80];
-        net_addr_text(text, sizeof text, (struct sockaddr*)&peer);
-        return net_conn_object(out, s, text);
+        net_addr_text(peer_text, peer_n, (struct sockaddr*)&peer);
+        *result = s;
+        return ST_OK;
     }
+}
+
+static int net_accept(rv* out, int64_t id, int64_t nanos) {
+    RtNet* l = net_find(id);
+    if (!l) return rt_internal("Socket fehlt");
+    RtSock s = RT_NO_SOCK;
+    char text[80];
+    int st = net_accept_raw(l, net_deadline(nanos), &s, text, sizeof text);
+    if (st) return st;
+    if (s == RT_NO_SOCK) {
+        *out = rv_null();
+        return ST_OK;
+    }
+    return net_conn_object(out, s, text);
 }
 
 /* mehr Bytes in den Puffer lesen; *timeout nach Ablauf von end */
@@ -6937,6 +7013,25 @@ static int net_fill(RtNet* c, int64_t want, int64_t end, int* timeout) {
     if (!ready) {
         *timeout = 1;
         return ST_OK;
+    }
+    if (c->tls) {
+        unsigned char raw[16384];
+        if (rt_mt) sync_input(1);
+        int got = (int)recv(c->s, (char*)raw, (int)sizeof raw, 0);
+        int e = net_errno();
+        if (rt_mt) {
+            sync_input(0);
+            st = rt_cancel_point();
+            if (st) return st;
+        }
+        if (got > 0) return tls_feed(c, raw, got);
+        /* Ende ohne close_notify gilt ebenfalls als Ende (R-13.84) */
+        if (got == 0 || net_is_reset(e)) {
+            c->eof = 1;
+            return ST_OK;
+        }
+        if (net_is_again(e)) return ST_OK;
+        return net_throw(c->target, net_what(e), e);
     }
     if (want < 1) want = 1;
     if (want > 65536) want = 65536;
@@ -7059,28 +7154,14 @@ static int net_read_line(rv* out, int64_t id, int64_t nanos) {
 
 static int net_write(RtNet* c, const char* p, int64_t n) {
     if (!c->write_open) return 0;
-    if (rt_mt) sync_input(1);
-    int ok = 1;
-    while (n > 0) {
-        int chunk = n > (1 << 30) ? (1 << 30) : (int)n;
-#ifdef MSG_NOSIGNAL
-        int w = (int)send(c->s, p, chunk, MSG_NOSIGNAL);
-#else
-        int w = (int)send(c->s, p, chunk, 0);
-#endif
-        if (w < 0) {
-#ifndef _WIN32
-            if (errno == EINTR) continue;
-#endif
-            ok = 0;
-            break;
-        }
-        p += w;
-        n -= w;
-    }
-    if (rt_mt) sync_input(0);
+    if (c->tls) return tls_write(c, p, n);
+    mu_lock(&c->wmu);
+    int ok = net_send_all(c->s, p, n);
+    mu_unlock(&c->wmu);
     return ok;
 }
+
+#include "cres_tls.h"
 
 static int native_net(rv* out, const char* name, rv* args) {
 #define NN(x) (!strcmp(name, x))
@@ -7193,6 +7274,8 @@ static int native_net(rv* out, const char* name, rv* args) {
     if (NN("closeEnd")) {
         RtNet* c = net_find(args[0].v.i);
         if (!c) return ST_OK;
+        /* R-13.84: wer zuletzt das Schreibende schließt, meldet das Ende verschlüsselt */
+        if (args[1].v.i && c->tls && c->write_open && !c->read_open) tls_close_notify(c);
         mu_lock(&net_mu);
         if (args[1].v.i) {
             if (c->write_open) {

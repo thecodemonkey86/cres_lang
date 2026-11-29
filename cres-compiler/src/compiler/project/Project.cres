@@ -589,6 +589,9 @@ private:
                 diag(ry, rl, "R-11.26", "registry must be a directory path");
                 return null;
             }
+            if (NetRegistry::isUrl(text)) {
+                return text;
+            }
             string d = Path::absolute(Path::join(projects[1].dir, text));
             if (Dir::exists(d)) {
                 return d;
@@ -597,6 +600,9 @@ private:
             return null;
         }
         string? env = Env::get("CRES_REGISTRY");
+        if (env != null && NetRegistry::isUrl(env)) {
+            return env;
+        }
         if (env != null && env.length > 0) {
             string d = Path::absolute(env);
             if (Dir::exists(d)) {
@@ -643,6 +649,10 @@ private:
         }
         string? reg = null;
         bool regFailed = false;
+        // R-11.32: ein Verzeichnis unter einer Adresse
+        NetRegistry? net = null;
+        // Ordner der erreichten Versionen, nach name@version
+        Map<string, string> dirs = new Map<string, string>();
         Map<string, i64> major = new Map<string, i64>();
         Map<string, string> firstYaml = new Map<string, string>();
         Map<string, i32> firstLine = new Map<string, i32>();
@@ -664,6 +674,21 @@ private:
                 if (reg == null) {
                     regFailed = true;
                     break;
+                }
+                string r = reg ?? "";
+                if (NetRegistry::isUrl(r)) {
+                    try {
+                        net = NetRegistry::open(r);
+                    } catch (RegistryError e) {
+                        bool fromYaml = hasRegistryEntry;
+                        string where = fromYaml ? registryYaml : reqYaml;
+                        i32 line = fromYaml ? registryLine : reqLine;
+                        string message = e.message + (fromYaml ? "" : " (CRES_REGISTRY)");
+                        diag(where, line, "R-11.32", message);
+                        reg = null;
+                        regFailed = true;
+                        break;
+                    }
                 }
             }
             string regDir = reg ?? "";
@@ -708,21 +733,58 @@ private:
                         + min + "; run the lock command");
                     continue;
                 }
-                if (!Dir::exists(Path::join(libDir, v))) {
+                string vdir = "";
+                if (net != null) {
+                    try {
+                        vdir = net.versionDir(name, v) ?? "";
+                    } catch (RegistryError e) {
+                        diag(reqYaml, reqLine, "R-11.36", e.message);
+                        continue;
+                    }
+                } else if (Dir::exists(Path::join(libDir, v))) {
+                    vdir = Path::join(libDir, v);
+                }
+                if (vdir.length == 0) {
                     diag(reqYaml, reqLine, "R-11.26", "'" + name + "' " + v + " is not in the registry");
                     continue;
                 }
+                dirs.put(name + "@" + v, vdir);
                 node = v;
             } else {
-                if (!Dir::exists(libDir)) {
+                bool known = false;
+                bool netFailed = false;
+                if (net != null) {
+                    try {
+                        string[]? listed = net.versions(name);
+                        if (listed != null) {
+                            known = true;
+                            for (string v : listed) {
+                                if (node.length == 0 && !net.withdrawn(name, v) && Registry::major(v) == Registry::major(min)
+                                    && Registry::compare(v, min) >= 0) {
+                                    node = v;
+                                }
+                            }
+                        }
+                    } catch (RegistryError e) {
+                        diag(reqYaml, reqLine, "R-11.36", e.message);
+                        netFailed = true;
+                    }
+                } else if (Dir::exists(libDir)) {
+                    known = true;
+                    for (string v : Registry::versions(libDir)) {
+                        if (node.length == 0 && !Registry::withdrawn(libDir, v) && Registry::major(v) == Registry::major(min)
+                            && Registry::compare(v, min) >= 0) {
+                            node = v;
+                        }
+                    }
+                }
+                if (netFailed) {
+                    regFailed = true;
+                    break;
+                }
+                if (!known) {
                     diag(reqYaml, reqLine, "R-11.26", "Library '" + name + "' is not in the registry");
                     continue;
-                }
-                for (string v : Registry::versions(libDir)) {
-                    if (node.length == 0 && !Registry::withdrawn(libDir, v) && Registry::major(v) == Registry::major(min)
-                        && Registry::compare(v, min) >= 0) {
-                        node = v;
-                    }
                 }
                 if (node.length == 0) {
                     diag(reqYaml, reqLine, "R-11.19", "No version of '" + name + "' satisfies " + min
@@ -744,7 +806,27 @@ private:
                 continue;
             }
             visited.add(key);
-            string nodeDir = Path::absolute(Path::join(libDir, node));
+            string nodeDir = dirs.get(key) ?? "";
+            if (nodeDir.length == 0) {
+                if (net != null) {
+                    try {
+                        nodeDir = net.versionDir(name, node) ?? "";
+                    } catch (RegistryError e) {
+                        diag(reqYaml, reqLine, "R-11.36", e.message);
+                        failed.add(key);
+                        continue;
+                    }
+                } else {
+                    nodeDir = Path::join(libDir, node);
+                }
+                if (nodeDir.length == 0) {
+                    diag(reqYaml, reqLine, "R-11.26", "'" + name + "' " + node + " is not in the registry");
+                    failed.add(key);
+                    continue;
+                }
+            }
+            nodeDir = Path::absolute(nodeDir);
+            dirs.put(key, nodeDir);
             string yamlPath = Path::join(nodeDir, "cres.yaml");
             string text = "";
             try {
@@ -801,7 +883,10 @@ private:
             if (failed.contains(name + "@" + v)) {
                 continue;
             }
-            string dir = Path::join(Path::join(regDir, name), v);
+            string dir = dirs.get(name + "@" + v) ?? "";
+            if (dir.length == 0) {
+                continue;
+            }
             inRegistry = true;
             expectVersion = v;
             Set<string> stack = new Set<string>();

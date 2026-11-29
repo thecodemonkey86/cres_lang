@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.86, R-13.87
+// Erwartet: Ausgabe "https example.org 443 /a/b x=1\nhttps://example.org/a/b?x=1\nhttp ::1 8080 / \nhttp://[::1]:8080/\nhttp://example.org/\nhttp://example.org:81/p\nhttps://example.org/a/c\nhttps://example.org/c\nhttps://example.org/a/b?y=2\nhttp://other.org/z\nhttps://cdn.org/q\nhttps://example.org/x\nno scheme ArgumentException\nftp ArgumentException\nuser ArgumentException\nport ArgumentException\nspace ArgumentException\nheaders 3 a, b\nfirst a\nnone true\nafter set 2 c\nafter remove 1 false\nbad name ArgumentException\nbad value ArgumentException"; Exit-Code 0
+using cres.core.ArgumentException;
+using cres.http.Url;
+using cres.http.Headers;
+
+class Check {
+public:
+    static string parse(string text) {
+        try {
+            Url u = Url::parse(text);
+            return "ok " + u.toString();
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Url u = Url::parse("HTTPS://Example.ORG/a/b?x=1#frag");
+    print(u.scheme() + " " + u.host() + " " + u.port().toString() + " " + u.path() + " " + u.query());
+    print(u.toString());
+    Url v = Url::parse("http://[::1]:8080");
+    print(v.scheme() + " " + v.host() + " " + v.port().toString() + " " + v.target() + " " + v.query());
+    print(v.toString());
+    print(Url::parse("http://example.org:80").toString());
+    print(Url::parse("http://example.org:81/p").toString());
+
+    print(u.resolve("c").toString());
+    print(u.resolve("../c").toString());
+    print(u.resolve("?y=2").toString());
+    print(u.resolve("http://other.org/z").toString());
+    print(u.resolve("//cdn.org/q").toString());
+    print(u.resolve("/./x").toString());
+
+    print("no scheme " + Check::parse("example.org/a"));
+    print("ftp " + Check::parse("ftp://example.org/"));
+    print("user " + Check::parse("http://me@example.org/"));
+    print("port " + Check::parse("http://example.org:70000/"));
+    print("space " + Check::parse("http://example.org/a b"));
+
+    Headers h = new Headers();
+    h.add("Accept", "a");
+    h.add("X-Test", "  one ");
+    h.add("accept", "b");
+    print("headers " + h.length().toString() + " " + string::join(", ", h.getAll("ACCEPT")));
+    print("first " + (h.get("accept") ?? "-"));
+    print("none " + (h.get("Missing") == null).toString());
+    h.set("Accept", "c");
+    print("after set " + h.length().toString() + " " + (h.get("accept") ?? "-"));
+    h.remove("ACCEPT");
+    print("after remove " + h.length().toString() + " " + h.has("Accept").toString());
+    try {
+        h.add("Bad Name", "x");
+    } catch (ArgumentException e) {
+        print("bad name ArgumentException");
+    }
+    try {
+        h.add("X", "a\r\nInjected: 1");
+    } catch (ArgumentException e) {
+        print("bad value ArgumentException");
+    }
+    return 0;
+}

@@ -12,7 +12,7 @@ jobs:
   test:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -44,11 +44,26 @@ jobs:
             & ./.github/scripts/enter-msvc.ps1
           }
           python .github/scripts/check.py native
+      - name: Bootstrap crescc for the registry on the network
+        if: runner.os != 'Windows'
+        run: sh cres-compiler/bootstrap/bootstrap.sh
+      - name: Bootstrap crescc for the registry on the network
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: cres-compiler\bootstrap\bootstrap.cmd
+      - name: Check the registry on the network with crescc and cresc as clients
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py registry-net
+          exit $LASTEXITCODE
 
   self-hosted:
     name: Self-hosted compiler without Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -81,4 +96,12 @@ jobs:
             & ./.github/scripts/enter-msvc.ps1
           }
           python .github/scripts/check.py registry
+          exit $LASTEXITCODE
+      - name: Check the registry on the network over HTTP and HTTPS
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py registry-net
           exit $LASTEXITCODE

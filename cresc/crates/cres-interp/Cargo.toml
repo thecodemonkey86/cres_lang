@@ -11,3 +11,5 @@ cres-sema = { path = "../cres-sema" }
 # C-Anbindung (Kapitel 15): Bibliotheken laden und Funktionen beliebiger Signatur aufrufen
 libffi = "4.1"
 libloading = "0.8"
+# TLS (Standardbibliothek, Abschnitt 26): SChannel unter Windows, OpenSSL sonst
+native-tls = "0.2"

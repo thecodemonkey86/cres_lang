@@ -56,7 +56,7 @@ If two names (two `using` lines with the same name) fit on the same level 5, thi
 | `main` | at `executable` | File with `main`, relative to the project directory |
 | `sources` | Yes | List of source folders |
 | `dependencies` | No | List of dependencies (R-11.15) |
-| `registry` | No | Address of own or mirrored directory instead of the central; until the service exists, a directory in the file system relative to the project directory (R-11.26) |
+| `registry` | No | Address of own or mirrored directory instead of the central; a directory in the file system relative to the project directory (R-11.26) or a URL (R-11.32) |
 | `symbols` | No | Specific conditional compilation symbols, per mode: `debug: [ … ]` `release: [ … ]` |
 | `native` | No | `true` if the project may declare `extern` classes and handle types (R-15.13); default `false` |
 | `nativePaths` | No | List of folders relative to the project directory that are searched first for C libraries (R-15.4) |
@@ -116,7 +116,34 @@ libraries:
 
 The `lock` command (`cresc lock PROJECT`, `crescc lock PROJECT`) selects according to R-11.28 without reading an existing lock file and rewrites it with the entries sorted by name; the same input gives the same file. If an `cres.lock` exists when compiling, each requirement gets the locked version, even if it has been withdrawn since (R-11.21); it must satisfy the minimum version and have the same major version. Errors are then: a requirement without an entry or with an entry that does not satisfy it; an entry that no requirement names; a checksum that does not match the directory (R-11.20); a lock file that does not have this form. Without `cres.lock`, selection follows R-11.28. Lock files of libraries are not read. The entry of a library with `native: true` additionally contains the line `native: true` after `checksum` (R-15.15).
 
-**R-11.31 (Publishing and withdrawing).** `crescc publish [--registry DIR] PROJECT` publishes a library to the given registry, otherwise to the one from the project's `registry`, otherwise to the one from `CRES_REGISTRY`. It requires the type `library`, a name `owner.name`, a valid version, no dependency with `path`, and a check without errors; a version that already exists is an error. The exported interface (exported types with their `public` and `protected` parts, R-11.10) is compared with the next lower published version. If parts are removed or changed, the major version must increase; if parts are only added, at least the minor version (R-11.21). `cres.yaml` and the source files that the compiler loads are copied. `crescc withdraw [--registry DIR] NAME VERSION` creates the marker from R-11.26.
+**R-11.31 (Publishing and withdrawing).** `crescc publish [--registry DIR] PROJECT` publishes a library to the given registry, otherwise to the one from the project's `registry`, otherwise to the one from `CRES_REGISTRY`. It requires the type `library`, a name `owner.name`, a valid version, no dependency with `path`, and a check without errors; a version that already exists is an error. The exported interface (exported types with their `public` and `protected` parts, R-11.10) is compared with the next lower published version. If parts are removed or changed, the major version must increase; if parts are only added, at least the minor version (R-11.21). `cres.yaml` and the source files that the compiler loads are copied. `crescc withdraw [--registry DIR] NAME VERSION` creates the marker from R-11.26. Both append their event to the log of the directory (R-11.34).
+
+## 5b. The registry on the network
+
+Milestone M18 makes a registry reachable over HTTP (Implementation Plan, M18). R-11.26 to R-11.31 apply unchanged to the directory a server offers; R-11.32 to R-11.38 settle how a compiler reads it.
+
+**R-11.32 (Address).** `registry` in `cres.yaml` and `CRES_REGISTRY` accept, besides a directory, a URL `https://host[:port][/path]`. `http://` is allowed only for a registry on this machine (`localhost`, `127.0.0.0/8`, `[::1]`). User information, a query, a fragment and any other scheme are errors at the `registry` line (or at the requirement for `CRES_REGISTRY`). A trailing `/` is dropped. `publish` and `withdraw` work only on a directory; a registry on the network is filled by publishing into the directory its server offers.
+
+**R-11.33 (Protocol).** A registry on the network answers `GET` below `/v1/` of its address:
+
+| Path | Content |
+|---|---|
+| `/v1/log` | the log (R-11.34) |
+| `/v1/NAME/versions` | the published versions, one per line, a withdrawn one followed by ` withdrawn` |
+| `/v1/NAME/VERSION/manifest` | the text from R-11.29 whose SHA-256 checksum is the checksum of the version |
+| `/v1/NAME/VERSION/files/PATH` | a file listed in the manifest |
+
+Every other path is answered with 404, a request with another method than `GET` or `HEAD` with 405. A compiler reads only the log, the manifest and the files; redirects are followed as in R-13.90.
+
+**R-11.34 (Log).** The log is UTF-8 text with one line per event, each ending in LF, of six fields separated by single spaces: a sequence number starting at 1, `publish` or `withdraw`, the library, the version, the checksum (R-11.29) and the SHA-256 checksum, as 64 lowercase hex digits, of the previous line including its LF (`0` repeated 64 times for the first line). A version is published at most once; a `withdraw` names a published version with its checksum. The log only grows: each new log begins with the previous one. `publish` and `withdraw` on a directory append their line to the file `log` in it (R-11.31); `registry serve` first adds missing lines for versions that are in the directory but not in the log, in order of library and version.
+
+**R-11.35 (Cache).** A compiler keeps what it reads in a cache: the directory in `CRES_CACHE`, otherwise `%LOCALAPPDATA%\cres\cache` on Windows, otherwise `$XDG_CACHE_HOME/cres`, otherwise `~/.cache/cres`. Each registry has a subdirectory whose name is its address with every character other than `A`–`Z`, `a`–`z`, `0`–`9`, `.` and `-` replaced by `_`; it holds the last log as `log` and every loaded version as `NAME/VERSION` with the layout of R-11.26. A version is loaded completely into a temporary directory and only then moved into place; a version whose `cres.yaml` exists in the cache is complete and is not loaded again.
+
+**R-11.36 (Checks).** The compiler loads the log on the first requirement for the registry, at most once per compilation. It is an error, at the requirement, if the log does not have the form of R-11.34, if it does not begin with the cached log (the log has been rewritten), if the manifest does not match the checksum in the log, if a file does not match its line of the manifest, or if the loaded directory does not match the checksum (R-11.20). Versions and withdrawals (R-11.28) come from the log; with `cres.lock`, R-11.30 applies with the checksum from the lock file. Further certificate authorities for `https` can be given as a PEM file in `CRES_REGISTRY_TRUST`; verification follows R-13.82 and cannot be switched off.
+
+**R-11.37 (Offline).** If the registry cannot be reached (no connection, a TLS error, a status of 500 or above), the compiler uses the cached log; with `cres.lock` and all locked versions in the cache, it does not need the network at all. If neither is there, it is an error at the requirement that names the registry. A status of 404 for `/v1/log` means the address is not a Cres registry.
+
+**R-11.38 (Serving).** `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` offers the directory `DIR` read-only according to R-11.33, by default on `127.0.0.1:8080`, with `--cert` and `--key` (PEM, R-13.81) over HTTPS. It prints `Serving DIR at URL` and answers until it is stopped. Eight threads answer requests; a connection that sends nothing within 10 seconds is closed. With HTTPS, the handshake runs while accepting (R-13.83), so a slow client can delay the next connections by at most that time. Files outside the manifest of a version are not served.
 
 ## 6. Conditional Compilation
 
@@ -171,5 +198,6 @@ The test programs are in `conformance/ch11_projects/`. Because chapter 11 is mai
 | R-11.26 | – | `n15_unknown_library` |
 | R-11.27 | – | `n20_incomplete_version`, `n21_path_in_registry` |
 | R-11.16 and R-11.12 in the registry | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
+| R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
 
-`publish` and `withdraw` (R-11.31) are commands, not programs; `.github/scripts/check.py registry` checks them: publishing with the rules for major and minor versions, immutable versions, withdrawing, a reproducible `cres.lock` with which a withdrawn version still builds, and detecting a changed library.
+`publish` and `withdraw` (R-11.31) are commands, not programs; `.github/scripts/check.py registry` checks them: publishing with the rules for major and minor versions, immutable versions, withdrawing, a reproducible `cres.lock` with which a withdrawn version still builds, and detecting a changed library. `.github/scripts/check.py registry-net` checks R-11.33 to R-11.38 with both compilers as clients: `registry serve` over HTTP and HTTPS, the log with its hash chain and its reconstruction, the cache, concurrent clients, builds without the network, and the errors for a rewritten log, a changed file, an untrusted certificate and `http` to another machine.

@@ -7,3 +7,4 @@ license.workspace = true
 
 [dependencies]
 cres-syntax = { path = "../cres-syntax" }
+native-tls = "0.2"

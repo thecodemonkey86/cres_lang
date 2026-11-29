@@ -292,6 +292,203 @@ def check_registry(compiler):
     print("Registry check passed: publish, withdraw, lock and checksums.")
 
 
+TLS_DIR = CONFORMANCE / "tls"
+REGISTRY_ENV = ("CRES_REGISTRY", "CRES_CACHE", "CRES_REGISTRY_TRUST")
+
+
+def start_registry(crescc, directory, *extra):
+    """Start crescc registry serve on a free port; returns the process and its URL."""
+    command = [*crescc, "registry", "serve", "--port", "0", *[str(e) for e in extra], str(directory)]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               stdin=subprocess.DEVNULL, encoding="utf-8")
+    line = process.stdout.readline().strip()
+    match = re.search(r" at (https?://\S+?)/?$", line)
+    if not match:
+        process.kill()
+        _, err = process.communicate(timeout=30)
+        raise RuntimeError(f"registry serve did not start: {line!r} {err!r}")
+    return process, match.group(1)
+
+
+def stop_registry(process):
+    process.kill()
+    process.communicate(timeout=30)
+
+
+def log_chain_ok(text):
+    previous = "0" * 64
+    for number, line in enumerate(text.splitlines(), 1):
+        fields = line.split(" ")
+        if len(fields) != 6 or fields[0] != str(number) or fields[5] != previous:
+            return False
+        previous = hashlib.sha256((line + "\n").encode("utf-8")).hexdigest()
+    return True
+
+
+def concurrent_fetches(url, expected, count=40):
+    """Several idle connections hold workers; parallel requests are still answered quickly."""
+    import socket
+    import time
+    import urllib.request
+    host, port = url.rsplit("/", 1)[-1].rsplit(":", 1)
+    idle = [socket.create_connection((host, int(port)), timeout=30) for _ in range(3)]
+    try:
+        start = time.monotonic()
+        with ThreadPoolExecutor(16) as pool:
+            bodies = list(pool.map(lambda _: urllib.request.urlopen(f"{url}/v1/log", timeout=30).read(), range(count)))
+        elapsed = time.monotonic() - start
+    finally:
+        for s in idle:
+            s.close()
+    if any(b != expected for b in bodies):
+        raise RuntimeError("concurrent requests returned different logs")
+    if elapsed > 8:
+        raise RuntimeError(f"{count} concurrent requests took {elapsed:.1f} s")
+
+
+def check_registry_net(compiler):
+    """The registry on the network (M18): crescc registry serve, both compilers as clients,
+    the checksum log, the cache, offline builds, a rewritten log and HTTPS."""
+    crescc = [str(compiler)]
+    clients = [("crescc", crescc)]
+    for profile in ("release", "debug"):
+        if cresc(profile).exists():
+            clients.append(("cresc", [str(cresc(profile))]))
+            break
+    saved = {name: os.environ.pop(name, None) for name in REGISTRY_ENV}
+    servers = []
+
+    def serve(*extra):
+        process, url = start_registry(crescc, registry, *extra)
+        servers.append(process)
+        return process, url
+
+    def each(command_tail, code, message, cache=None):
+        """Run a command with every client, each with its own cache."""
+        outputs = []
+        for label, client in clients:
+            os.environ["CRES_CACHE"] = str(cache or work / f"cache-{label}")
+            c, out, err = run([*client, *[str(a) for a in command_tail]])
+            if c != code or message not in out + err:
+                raise RuntimeError(f"{label} {command_tail} returned {(c, out, err)!r}, "
+                                   f"expected exit {code} and {message!r}")
+            outputs.append(out)
+        return outputs
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="cres-registry-net-") as directory:
+            work = Path(directory)
+            registry = work / "registry"
+            registry.mkdir()
+            lib = work / "geo"
+
+            def publish(version, text):
+                write(lib / "cres.yaml", library_yaml(version))
+                write(lib / "src/acme/geo/Point.cres", text)
+                expect_any([*crescc, "publish", "--registry", registry, lib], 0, f"Published acme.geo {version}")
+
+            publish("1.0.0", GEO_V1)
+            added = GEO_V1.replace("private:", "    i32 half() {\n        return x / 2;\n    }\nprivate:")
+            publish("1.1.0", added)
+            expect_any([*crescc, "withdraw", "--registry", registry, "acme.geo", "1.0.0"], 0, "Withdrew acme.geo 1.0.0")
+            log = (registry / "log").read_text(encoding="utf-8")
+            events = [line.split(" ")[1:4] for line in log.splitlines()]
+            if events != [["publish", "acme.geo", "1.0.0"], ["publish", "acme.geo", "1.1.0"],
+                          ["withdraw", "acme.geo", "1.0.0"]] or not log_chain_ok(log):
+                raise RuntimeError(f"unexpected checksum log:\n{log}")
+            # serve legt ein fehlendes Protokoll neu an, nach Namen und Versionen geordnet
+            (registry / "log").unlink()
+            process, url = serve()
+            log = (registry / "log").read_text(encoding="utf-8")
+            events = [line.split(" ")[1:4] for line in log.splitlines()]
+            if events != [["publish", "acme.geo", "1.0.0"], ["withdraw", "acme.geo", "1.0.0"],
+                          ["publish", "acme.geo", "1.1.0"]] or not log_chain_ok(log):
+                raise RuntimeError(f"registry serve did not rebuild the log:\n{log}")
+
+            app = work / "app"
+            write(app / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
+                  f"sources:\n  - src\nregistry: {url}\ndependencies:\n  - name: acme.geo\n    version: \"1.0\"\n")
+            write(app / "src/main.cres", APP_MAIN)
+            locks = each(["lock", "--stdout", app], 0, "version: 1.1.0")
+            if len(set(locks)) != 1:
+                raise RuntimeError(f"the compilers write different cres.lock files: {locks!r}")
+            os.environ["CRES_CACHE"] = str(work / "cache-crescc")
+            expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
+            each(["run", app], 0, "42")
+            if not (work / "cache-crescc" / "http___127.0.0.1_" f"{url.rsplit(':', 1)[1]}" / "acme.geo/1.1.0/cres.yaml").is_file():
+                raise RuntimeError("the cache does not hold acme.geo 1.1.0")
+            concurrent_fetches(url, log.encode("utf-8"))
+            stop_registry(process)
+
+            # ohne Netz aus dem Zwischenspeicher, ohne ihn ein Fehler
+            each(["run", app], 0, "42")
+            each(["lock", "--stdout", app], 0, "version: 1.1.0")
+            each(["run", app], 1, "cannot be reached and nothing is cached", cache=work / "empty-cache")
+
+            # ein umgeschriebenes Protokoll wird abgelehnt
+            lines = log.splitlines(keepends=True)
+            sum_110 = lines[2].split(" ")[4]
+            second = f"2 publish acme.geo 1.1.0 {sum_110} {hashlib.sha256(lines[0].encode()).hexdigest()}\n"
+            (registry / "log").write_bytes((lines[0] + second).encode("utf-8"))
+            process, url2 = serve()
+            write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url, url2))
+            for label, _ in clients:
+                old = work / f"cache-{label}" / ("http___127.0.0.1_" + url.rsplit(":", 1)[1])
+                new = work / f"cache-{label}" / ("http___127.0.0.1_" + url2.rsplit(":", 1)[1])
+                if old != new:
+                    shutil.copytree(old, new)
+            each(["lock", "--stdout", app], 1, "has been rewritten")
+            stop_registry(process)
+            (registry / "log").write_bytes(log.encode("utf-8"))
+
+            # eine veränderte Datei passt nicht mehr zu Protokoll und Manifest
+            point = registry / "acme.geo/1.1.0/src/acme/geo/Point.cres"
+            original = point.read_bytes()
+            point.write_bytes(original.replace(b"x * 2", b"x * 3"))
+            process, url3 = serve()
+            write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url2, url3))
+            each(["lock", "--stdout", app], 1, "does not match", cache=work / "fresh-cache")
+            stop_registry(process)
+            point.write_bytes(original)
+
+            # HTTPS mit eigener Zertifizierungsstelle und einer Bibliothek von einigen MB
+            big = "package acme.geo;\n" + "".join(f"// Zeile {i:07d} " + "x" * 60 + "\n" for i in range(45000))
+            write(lib / "src/acme/geo/Data.cres", big)
+            publish("1.1.1", added)
+            (lib / "src/acme/geo/Data.cres").unlink()
+            if (registry / "acme.geo/1.1.1/src/acme/geo/Data.cres").stat().st_size < 3_000_000:
+                raise RuntimeError("the large library was not published")
+            process, url4 = serve("--cert", TLS_DIR / "localhost.pem", "--key", TLS_DIR / "localhost.key")
+            secure = url4.replace("127.0.0.1", "localhost")
+            if not secure.startswith("https://localhost:"):
+                raise RuntimeError(f"unexpected URL {url4}")
+            # die kleinste passende Version wird gewählt (R-11.28): 1.1.1 verlangen
+            write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url3, secure)
+                  .replace('version: "1.0"', 'version: "1.1.1"'))
+            (app / "cres.lock").unlink()
+            each(["lock", "--stdout", app], 1, "cannot be reached", cache=work / "tls-untrusted")
+            os.environ["CRES_REGISTRY_TRUST"] = str(TLS_DIR / "ca.pem")
+            each(["lock", "--stdout", app], 0, "version: 1.1.1", cache=work / "tls-cache")
+            each(["run", app], 0, "42", cache=work / "tls-cache")
+            stop_registry(process)
+            del os.environ["CRES_REGISTRY_TRUST"]
+
+            # http nur auf dieser Maschine
+            write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(secure, "http://example.org"))
+            each(["lock", "--stdout", app], 1, "only allowed for a registry on this machine")
+    finally:
+        for process in servers:
+            if process.poll() is None:
+                stop_registry(process)
+        for name, value in saved.items():
+            os.environ.pop(name, None)
+            if value is not None:
+                os.environ[name] = value
+    names = " and ".join(label for label, _ in clients)
+    print(f"Registry network check passed with {names}: serve, concurrent clients, log, cache, offline, "
+          "rewritten log, changed file and HTTPS with a library of several MB.")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -300,7 +497,8 @@ def expect_any(command, exit_code, message):
 
 
 if __name__ == "__main__":
-    checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None}
+    checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None,
+              "registry-net": None}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
     parser.add_argument("--compiler", default=str(COMPILER / "build" / f"crescc{EXE_SUFFIX}"),
@@ -308,5 +506,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if options.check == "registry":
         check_registry(Path(options.compiler))
+    elif options.check == "registry-net":
+        check_registry_net(Path(options.compiler))
     else:
         checks[options.check]()

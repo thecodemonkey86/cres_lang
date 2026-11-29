@@ -14,14 +14,17 @@ use std::time::{Duration, Instant};
 /// Verbindung: getrennte Handles für Lesen, Schreiben und Adressen, damit ein Thread lesen
 /// kann, während ein anderer schreibt.
 pub(crate) struct Conn {
-    read: Option<TcpStream>,
-    write: Option<TcpStream>,
-    info: TcpStream,
-    buf: Vec<u8>,
-    eof: bool,
-    read_open: bool,
-    write_open: bool,
-    target: String,
+    pub(crate) read: Option<TcpStream>,
+    pub(crate) write: Option<TcpStream>,
+    pub(crate) info: TcpStream,
+    pub(crate) buf: Vec<u8>,
+    pub(crate) eof: bool,
+    pub(crate) read_open: bool,
+    pub(crate) write_open: bool,
+    pub(crate) target: String,
+    /// Verschlüsselung (Standardbibliothek, Abschnitt 26) und ihre noch nicht gesendeten Bytes
+    pub(crate) tls: Option<crate::tls::Session>,
+    pub(crate) pending_out: Vec<u8>,
 }
 
 pub(crate) struct Udp {
@@ -33,22 +36,30 @@ pub(crate) struct Udp {
 
 #[derive(Default)]
 pub(crate) struct Nets {
-    conns: HashMap<i64, Conn>,
+    pub(crate) conns: HashMap<i64, Conn>,
     listeners: HashMap<i64, (Option<TcpListener>, String)>,
     udps: HashMap<i64, Udp>,
+    /// Listener mit TLS (Abschnitt 26): die Einstellungen der Serverseite
+    pub(crate) acceptors: HashMap<i64, native_tls::TlsAcceptor>,
+}
+
+impl Nets {
+    pub(crate) fn listeners_insert(&mut self, id: i64, l: TcpListener, target: String) {
+        self.listeners.insert(id, (Some(l), target));
+    }
 }
 
 /// längstes Stück, das ein Thread am Stück wartet, bevor er prüft, ob er abgebrochen wird
-const SLICE: Duration = Duration::from_millis(20);
+pub(crate) const SLICE: Duration = Duration::from_millis(20);
 
-fn addr_text(a: &SocketAddr) -> String {
+pub(crate) fn addr_text(a: &SocketAddr) -> String {
     match a {
         SocketAddr::V4(v) => format!("{}:{}", v.ip(), v.port()),
         SocketAddr::V6(v) => format!("[{}]:{}", v.ip(), v.port()),
     }
 }
 
-fn target_text(host: &str, port: i64) -> String {
+pub(crate) fn target_text(host: &str, port: i64) -> String {
     if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
 }
 
@@ -58,17 +69,17 @@ fn lossy(bytes: &[u8]) -> String {
 }
 
 /// Abbruch der Verbindung durch die Gegenseite gilt beim Lesen als Ende (R-13.76)
-fn is_reset(e: &std::io::Error) -> bool {
+pub(crate) fn is_reset(e: &std::io::Error) -> bool {
     matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe)
 }
 
-fn is_timeout(e: &std::io::Error) -> bool {
+pub(crate) fn is_timeout(e: &std::io::Error) -> bool {
     matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
 impl Interp {
     /// `f` ohne die Sperre der `World` ausführen; der Thread zählt solange als extern.
-    fn net_outside<T>(&mut self, f: impl FnOnce() -> T) -> T {
+    pub(crate) fn net_outside<T>(&mut self, f: impl FnOnce() -> T) -> T {
         let active = self.w.is_active();
         if active {
             self.w.st().external.insert(self.tid);
@@ -83,19 +94,19 @@ impl Interp {
         r
     }
 
-    fn net_cancel_point(&mut self) -> R<()> {
+    pub(crate) fn net_cancel_point(&mut self) -> R<()> {
         if self.w.is_active() && self.w.cancelled() && self.fatals.get() == 0 {
             return Err(self.cancelled());
         }
         Ok(())
     }
 
-    fn net_error(&mut self, msg: String, path: &str) -> R<Value> {
+    pub(crate) fn net_error(&mut self, msg: String, path: &str) -> R<Value> {
         self.std_throw("cres.net.NetException", &mut [Value::Str(Rc::from(msg.as_str())), Value::Str(Rc::from(path))])
     }
 
     /// Objekt einer Klasse aus cres.net über ihren Konstruktor mit `args.len()` Parametern
-    fn net_object(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
+    pub(crate) fn net_object(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
         let full = format!("cres.net.{class}");
         let Some(d) = self.p.std_def(&full) else { return Err(self.internal(format!("{full} fehlt"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
@@ -108,14 +119,19 @@ impl Interp {
         Value::Obj(self.new_vec(v), Form::Own)
     }
 
-    fn new_net_id(&mut self) -> i64 {
+    pub(crate) fn new_net_id(&mut self) -> i64 {
         let st = self.w.st();
         let id = st.next_id;
         st.next_id += 1;
         id
     }
 
-    fn add_conn(&mut self, s: TcpStream, target: String) -> R<Value> {
+    pub(crate) fn add_conn(&mut self, s: TcpStream, target: String) -> R<Value> {
+        self.add_conn_with(s, target, None)
+    }
+
+    /// Verbindung eintragen und ein `TcpStream` anlegen; `tls` liegt dann unter ihr.
+    pub(crate) fn add_conn_with(&mut self, s: TcpStream, target: String, tls: Option<crate::tls::Session>) -> R<Value> {
         let clones = s.try_clone().and_then(|r| s.try_clone().map(|w| (r, w)));
         let (r, w) = match clones {
             Ok(x) => x,
@@ -123,7 +139,12 @@ impl Interp {
         };
         let _ = s.set_nodelay(true);
         let id = self.new_net_id();
-        self.w.st().net.conns.insert(id, Conn { read: Some(r), write: Some(w), info: s, buf: Vec::new(), eof: false, read_open: true, write_open: true, target });
+        let has_tls = tls.is_some();
+        self.w.st().net.conns.insert(id, Conn { read: Some(r), write: Some(w), info: s, buf: Vec::new(), eof: false, read_open: true, write_open: true, target, tls, pending_out: Vec::new() });
+        if has_tls {
+            // Daten, die mit dem Ende des Handshakes kamen
+            self.tls_decrypt(id, &[])?;
+        }
         self.net_object("TcpStream", &mut [Value::I64(id)])
     }
 
@@ -197,6 +218,10 @@ impl Interp {
             match got {
                 Ok(b) if b.is_empty() => {
                     c.eof = true;
+                    return Ok(true);
+                }
+                Ok(b) if c.tls.is_some() => {
+                    self.tls_decrypt(id, &b)?;
                     return Ok(true);
                 }
                 Ok(b) => {
@@ -282,6 +307,16 @@ impl Interp {
         if !c.write_open {
             return Ok(Value::Bool(false));
         }
+        let data = if let Some(t) = c.tls.as_mut() {
+            let mut out = std::mem::take(&mut c.pending_out);
+            match t.encrypt(&data) {
+                Ok(b) => out.extend_from_slice(b.as_slice()),
+                Err(_) => return Ok(Value::Bool(false)),
+            }
+            out
+        } else {
+            data
+        };
         let Some(sock) = c.write.take() else { return Ok(Value::Bool(false)) };
         let (sock, ok) = self.net_outside(move || {
             let mut s = sock;
@@ -300,6 +335,15 @@ impl Interp {
         let Some(c) = nets.conns.get_mut(&id) else { return };
         if writer {
             if c.write_open {
+                // R-13.84: wer zuletzt das Schreibende schließt, meldet das Ende verschlüsselt
+                if !c.read_open {
+                    if let Some(t) = c.tls.as_mut() {
+                        let mut out = std::mem::take(&mut c.pending_out);
+                        out.extend_from_slice(&t.close());
+                        let _ = c.info.set_write_timeout(Some(Duration::from_millis(200)));
+                        let _ = c.info.write_all(&out);
+                    }
+                }
                 c.write_open = false;
                 let _ = c.info.shutdown(Shutdown::Write);
             }
@@ -313,10 +357,18 @@ impl Interp {
 
     fn net_accept(&mut self, id: i64, nanos: i64) -> R<Value> {
         let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
+        match self.accept_raw(id, deadline)? {
+            Some((s, peer)) => self.add_conn(s, peer),
+            None => Ok(Value::Null),
+        }
+    }
+
+    /// Nächste Verbindung eines Listeners; `None` nach Ablauf von `deadline`
+    pub(crate) fn accept_raw(&mut self, id: i64, deadline: Option<Instant>) -> R<Option<(TcpStream, String)>> {
         loop {
-            let Some((slot, target)) = self.w.st().net.listeners.get_mut(&id) else { return Ok(Value::Null) };
+            let Some((slot, target)) = self.w.st().net.listeners.get_mut(&id) else { return Ok(None) };
             let target = target.clone();
-            let Some(l) = slot.take() else { return Ok(Value::Null) };
+            let Some(l) = slot.take() else { return Ok(None) };
             let _ = l.set_nonblocking(true);
             let (l, got) = self.net_outside(move || {
                 let mut wait = Duration::from_micros(200);
@@ -341,14 +393,16 @@ impl Interp {
                 Ok((s, _)) => {
                     let _ = s.set_nonblocking(false);
                     let peer = s.peer_addr().map(|a| addr_text(&a)).unwrap_or(target);
-                    return self.add_conn(s, peer);
+                    return Ok(Some((s, peer)));
                 }
                 Err(e) if is_timeout(&e) || e.kind() == ErrorKind::Interrupted || is_reset(&e) => {}
-                Err(e) => return self.net_error(format!("{target}: {e}"), &target),
+                Err(e) => {
+                    self.net_error(format!("{target}: {e}"), &target)?;
+                }
             }
             self.net_cancel_point()?;
             if deadline.is_some_and(|d| Instant::now() >= d) {
-                return Ok(Value::Null);
+                return Ok(None);
             }
         }
     }
@@ -512,6 +566,7 @@ impl Interp {
                 let id = int(0);
                 let nets = &mut self.w.st().net;
                 nets.listeners.remove(&id);
+                nets.acceptors.remove(&id);
                 nets.udps.remove(&id);
                 Ok(Value::Void)
             }
