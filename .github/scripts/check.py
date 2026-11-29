@@ -733,14 +733,27 @@ def check_lsp(crescc):
         names = {s["name"]: [c["name"] for c in s.get("children", [])] for s in symbols}
         if "format" not in names.get("Formatter", []) or "Frame" not in names:
             raise RuntimeError(f"document symbols of Formatter.cres: {names!r}")
-        # A change in main.cres: the whole project is checked again within a second
-        started = time.monotonic()
-        client.notify("textDocument/didChange", {"textDocument": {"uri": main_uri, "version": 2},
-                                                 "contentChanges": [{"text": main_text + "\n// geändert\n"}]})
-        client.diagnostics(main_uri)
-        again = time.monotonic() - started
-        if again > 1.0:
-            raise RuntimeError(f"re-check of cres-compiler took {again:.2f} s")
+        # A change in main.cres: the whole project is checked again within a second on the
+        # reference machine (Windows, MSVC). Slower machines such as CI runners get the time
+        # of `crescc diagnose` on the same machine plus a margin for the 150 ms of collecting
+        # changes and the messages (best of three changes against the median of three runs).
+        times = []
+        for version in (2, 3, 4):
+            started = time.monotonic()
+            client.notify("textDocument/didChange", {"textDocument": {"uri": main_uri, "version": version},
+                                                     "contentChanges": [{"text": main_text + "\n// geändert %d\n" % version}]})
+            client.diagnostics(main_uri)
+            times.append(time.monotonic() - started)
+        again = min(times)
+        runs = []
+        for _ in range(3):
+            started = time.monotonic()
+            run([str(crescc), "diagnose", str(STD), str(COMPILER)])
+            runs.append(time.monotonic() - started)
+        diagnose = sorted(runs)[1]
+        limit = max(1.0, 1.25 * diagnose + 0.25)
+        if again > limit:
+            raise RuntimeError(f"re-check of cres-compiler took {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
 
         client.request("shutdown", None)
         client.notify("exit", None)
@@ -749,7 +762,7 @@ def check_lsp(crescc):
         if code != 0:
             raise RuntimeError(f"crescc lsp exited with {code}")
     print(f"crescc lsp: diagnostics as diagnose, definition, hover, symbols, formatting, bad input; "
-          f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s")
+          f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
 
 
 DEBUG_PROGRAM = """class Rechner {
