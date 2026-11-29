@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.24, R-16.25, R-16.3
+// Erwartet: Ausgabe "f0 f1 f2 f3 f4 f5 f6 f7\n16"; Exit-Code 0
+// M19: Ein own-Lambda erfasst einen String; die Variable bleibt danach gültig, und Lambda und
+// Variable geben ihren String je für sich frei.
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+class Work {
+public:
+    static i64 size(string path, string[] tags) {
+        return path.length + tags.length;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(4);
+    Task<i64>[] tasks = [];
+    string names = "";
+    for (i64 i = 0; i < 8; i++) {
+        string path = "f" + i.toString();
+        string[] tags = [];
+        tasks.push(pool.submit(own () => Work::size(path, tags)));
+        if (i > 0) {
+            names = names + " ";
+        }
+        names = names + path;
+    }
+    i64 n = 0;
+    for (i64 i = 0; i < tasks.length; i++) {
+        n += tasks[i].join();
+    }
+    print(names);
+    print(n.toString());
+    return 0;
+}

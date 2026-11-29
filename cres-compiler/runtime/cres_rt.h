@@ -477,6 +477,25 @@ static inline int rt_index_slot(rv** out, rv obj, rv idx) {
     return rt_index_slot_slow(out, obj, idx);
 }
 
+/* v[i] eines Vektors oder Arrays als Ort mit nativem Index, zum Lesen eines Felds oder
+ * Vergleichen des Elements (M19); die Grenze wird geprüft wie bei rt_index */
+#ifdef CRES_NATCHECK
+void rn_check_live(const RObj* o);
+#endif
+static inline int rn_index_ref(rv** out, rv obj, int64_t i) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+#ifdef CRES_NATCHECK
+        rn_check_live(o);
+#endif
+        if (!o->cls && i >= 0 && i < o->len) {
+            *out = &o->slots[i];
+            return ST_OK;
+        }
+    }
+    return rt_index_slot_slow(out, obj, rv_mk(i, 0, RT_I64, F_OWN));
+}
+
 /* length / byteLength */
 static inline int rt_member_len(rv* out, rv obj, int bytes) {
     if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {

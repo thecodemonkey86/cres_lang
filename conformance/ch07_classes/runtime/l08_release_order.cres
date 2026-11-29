@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.9, Kapitel 5 V-7, V-14
+// Erwartet: Ausgabe "d\ninner\nc\nb\na\nende"; Exit-Code 0
+// M19: Ein Objekt einer Klasse ohne Destruktor gibt seine Felder in umgekehrter Reihenfolge
+// frei, die geerbten zuletzt, auch wenn die Objekte in den Feldern Destruktoren haben.
+class Part {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print(name); }
+}
+
+class Holder {
+public:
+    Part a = new Part("a");
+    Part b = new Part("b");
+    i64 count = 2;
+}
+
+class Inner {
+public:
+    Part x = new Part("inner");
+}
+
+class More : Holder {
+public:
+    Part c = new Part("c");
+    Inner? nested = null;
+    Part d = new Part("d");
+    constructor() {
+        nested = new Inner();
+    }
+}
+
+i32 main(string[] args) {
+    {
+        More m = new More();
+        m.count = 3;
+    }
+    print("ende");
+    return 0;
+}

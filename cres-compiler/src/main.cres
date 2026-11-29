@@ -378,6 +378,9 @@ public:
 
     // wie genC; mit einer Werkzeugkette liefert es außerdem die C-Bibliotheken (Kapitel 15)
     static i32 genCWith(string stdDir, string input, string output, bool release, Toolchain? tc, mut string[] libs, mut string[] libDirs) {
+        // M19: Am Ende gibt ein eigener Thread die Syntaxbäume frei, während dieser den Prüfer
+        // und den Generator freigibt; vor ihnen vereinbart, wird das Handle zuletzt freigegeben.
+        Thread? cleanup = null;
         Workspace ws = Workspace::load(input, stdDir, release);
         Program p = Program::build(ws);
         Checker c = new Checker(p);
@@ -405,6 +408,7 @@ public:
                 libDirs.push(dirs[i]);
             }
         }
+        cleanup = Thread::spawnWith(ws, own (own Workspace w) => { });
         return 0;
     }
 

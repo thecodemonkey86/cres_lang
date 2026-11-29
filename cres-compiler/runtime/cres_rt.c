@@ -177,6 +177,15 @@ static void* xmalloc(size_t n) {
     return h + MEM_HDR;
 }
 
+#ifdef CRES_NATCHECK
+/* M19: Mit CRES_NATCHECK wird ein freigegebener Block mit 0xDD überschrieben und erst nach
+ * MEM_QUAR weiteren Freigaben wiederverwendet. Ein Zugriff über einen veralteten Ort trifft
+ * dann das Muster (Art 0xDD, alive 0xDD) statt eines neuen, gültig aussehenden Objekts. */
+#define MEM_QUAR 4096
+static RT_TLS char** mem_quar = NULL;
+static RT_TLS int mem_quar_at = 0;
+#endif
+
 static void xfree(void* p) {
     if (!p) return;
     char* h = (char*)p - MEM_HDR;
@@ -185,6 +194,19 @@ static void xfree(void* p) {
         free(h);
         return;
     }
+#ifdef CRES_NATCHECK
+    memset(p, 0xDD, (size_t)k << 4);
+    if (!mem_quar) {
+        mem_quar = (char**)calloc(MEM_QUAR, sizeof(char*));
+        if (!mem_quar) mem_oom();
+    }
+    char* old = mem_quar[mem_quar_at];
+    mem_quar[mem_quar_at] = h;
+    mem_quar_at = (mem_quar_at + 1) % MEM_QUAR;
+    if (!old) return;
+    h = old;
+    k = *(uint32_t*)h;
+#endif
     MemFree* f = (MemFree*)h;
     f->next = mem_free_list[k];
     mem_free_list[k] = f;
@@ -600,6 +622,16 @@ int64_t rn_check(const rv* x, uint8_t tag) {
         abort();
     }
     return x->v.i;
+}
+
+/* M19: Ein Ort über einen Index (rn_index_ref) gehört zu einem lebenden Vektor; ein
+ * freigegebener trägt alive 0 oder das Muster aus xfree */
+void rn_check_live(const RObj* o) {
+    if (o->alive != 1 || o->freed) {
+        fprintf(stderr, "CRES_NATCHECK: Vektor nicht lebendig (alive %d)\n", (int)o->alive);
+        fflush(stderr);
+        abort();
+    }
 }
 
 double rn_checkf(const rv* x) {
@@ -1776,6 +1808,13 @@ int rt_capture_own(rv* cell, rv* out) {
             return ST_OK;
         }
         *out = rt_own_copy(cur);
+        return ST_OK;
+    case RT_STR:
+        /* M19: Die Variable behält ihren String; das Lambda bekommt einen eigenen Verweis. Vorher
+         * teilten beide einen eigenen String ohne Verweis und gaben ihn zweimal frei. */
+        rt_str_ref((RStr*)cur.v.p);
+        cur.form = F_OWN;
+        *out = cur;
         return ST_OK;
     default:
         *out = rt_own_copy(cur);
@@ -7442,12 +7481,17 @@ static void run_main(MainArgs* m) {
 
 #ifdef _WIN32
 /* CRES_PROFILE=DATEI: Stichproben des Befehlszählers (1 ms) als Adressen relativ zum Modul; je Zeile
- * der Befehlszähler und bis zu sieben Aufrufer (aus den Abwicklungsdaten des Moduls) */
+ * der Befehlszähler und bis zu sieben Aufrufer (aus den Abwicklungsdaten des Moduls), mit
+ * CRES_PROFILE_DEPTH=N bis zu N (M19) */
 static volatile int prof_stop = 0;
 static HANDLE prof_target;
 static DWORD WINAPI prof_thread(LPVOID p) {
     FILE* f = u_fopen((const char*)p, "w");
     if (!f) return 0;
+    const char* dp = getenv("CRES_PROFILE_DEPTH");
+    int depth = dp ? atoi(dp) : 7;
+    if (depth < 0) depth = 0;
+    if (depth > 64) depth = 64;
     uintptr_t base = (uintptr_t)GetModuleHandleA(NULL);
     timeBeginPeriod(1);
     while (!prof_stop) {
@@ -7456,9 +7500,13 @@ static DWORD WINAPI prof_thread(LPVOID p) {
         CONTEXT c;
         memset(&c, 0, sizeof c);
         c.ContextFlags = CONTEXT_FULL;
+        /* erst nach ResumeThread schreiben: der angehaltene Thread kann eine Sperre der
+         * C-Bibliothek halten (M19) */
+        DWORD64 fr[65];
+        int nfr = 0;
         if (GetThreadContext(prof_target, &c)) {
-            fprintf(f, "%llx", (unsigned long long)(c.Rip - base));
-            for (int k = 0; k < 7; k++) {
+            fr[nfr++] = c.Rip - base;
+            for (int k = 0; k < depth; k++) {
                 DWORD64 ib = 0;
                 PRUNTIME_FUNCTION fe = RtlLookupFunctionEntry(c.Rip, &ib, NULL);
                 if (!fe) {
@@ -7470,11 +7518,12 @@ static DWORD WINAPI prof_thread(LPVOID p) {
                     RtlVirtualUnwind(UNW_FLAG_NHANDLER, ib, c.Rip, fe, &c, &hd, &ef, NULL);
                 }
                 if (c.Rip < base || c.Rip - base > 0x10000000) break;
-                fprintf(f, " %llx", (unsigned long long)(c.Rip - base));
+                fr[nfr++] = c.Rip - base;
             }
-            fputc('\n', f);
         }
         ResumeThread(prof_target);
+        for (int k = 0; k < nfr; k++) fprintf(f, k ? " %llx" : "%llx", (unsigned long long)fr[k]);
+        if (nfr) fputc('\n', f);
     }
     fclose(f);
     return 0;

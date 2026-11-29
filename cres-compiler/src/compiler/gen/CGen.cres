@@ -13,6 +13,7 @@ package compiler.gen;
 
 using cres.text.StringBuilder;
 using cres.collections.Set;
+using cres.collections.Map;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Program;
@@ -28,6 +29,7 @@ using compiler.sema.MethodInfo;
 using compiler.sema.RetKind;
 using compiler.sema.DefKind;
 using compiler.sema.FieldInfo;
+using compiler.sema.VariantInfo;
 using compiler.sema.CtorInfo;
 using compiler.sema.Num;
 using compiler.sema.Subst;
@@ -138,11 +140,12 @@ private:
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
-    i64[] ovKeys = [];
-    bool[] ovVals = [];
+    Map<i64, bool> ovVals = new Map<i64, bool>();
+    // je Klasse die lebenden Klassen, die von ihr erben (für overridden; M19), einmal berechnet
+    i64[][] subclasses = [];
+    bool subclassesDone = false;
     // Ergebnisse von fastSig (Schlüssel owner * 1000000 + member; M17)
-    i64[] fastKeys = [];
-    string[] fastVals = [];
+    Map<i64, string> fastVals = new Map<i64, string>();
     // C-Anbindung (Kapitel 15): schon deklarierte C-Symbole (Releasemodus), Funktion zum
     // Laden der Bibliotheken (Debugmodus)
     string[] cSymbols = [];
@@ -313,6 +316,14 @@ private:
     // alle Bezeichner im Text der Knoten (auch Teile qualifizierter Namen)
     static void collectWords(Node n, mut Set<string> words) {
         string t = n.text;
+        // M19: Meist ist der Text leer oder ein schon gesehener Bezeichner; die Menge enthält
+        // nur ganze Wörter, ein Treffer bringt also nichts Neues.
+        if (t.length == 0 || words.contains(t)) {
+            for (Node k : n.kids) {
+                collectWords(k, mut words);
+            }
+            return;
+        }
         i64 start = -1;
         i64 i = 0;
         for (char ch : t) {
@@ -1745,6 +1756,8 @@ private:
             emit("base_done = 1;");
         }
         call("I_" + d.toString() + "(o)");
+        // lokale Variablen des Rumpfs mit Grundtyp als C-Variablen wie in Methoden (M19)
+        enableNat(cd.kids[cd.kids.length - 1]);
         block(cd.kids[cd.kids.length - 1]);
         popScope();
         emit("XF: rt_leave();");
@@ -1899,17 +1912,37 @@ private:
     // ruft der Verteiler immer M_owner_member, der Aufruf kann direkt gehen (M7). Nur mit Rumpf.
     bool overridden(i64 owner, i64 member) mut {
         i64 key = owner * 1000000 + member;
-        i64 at = Program::indexOfInt(ovKeys, key);
-        if (at >= 0) {
-            return ovVals[at];
+        bool? known = ovVals.get(key);
+        if (known != null) {
+            return known;
         }
         bool r = computeOverridden(owner, member);
-        ovKeys.push(key);
-        ovVals.push(r);
+        ovVals.put(key, r);
         return r;
     }
 
-    bool computeOverridden(i64 owner, i64 member) {
+    // je Klasse die lebenden Klassen, die sie als Obertyp haben (M19: vorher je Methode neu)
+    void computeSubclasses() mut {
+        subclassesDone = true;
+        shared Ty[] none = [];
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            i64[] empty = [];
+            subclasses.push(empty);
+        }
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
+                continue;
+            }
+            shared Ty dt = Ty::named(d, none);
+            for (shared Ty s : c.p.supertypes(dt)) {
+                if (s.kind == TK::Named && s.id != d && (subclasses[s.id].length == 0 || subclasses[s.id][subclasses[s.id].length - 1] != d)) {
+                    subclasses[s.id].push(d);
+                }
+            }
+        }
+    }
+
+    bool computeOverridden(i64 owner, i64 member) mut {
         MethodInfo? found = null;
         for (MethodInfo x : c.p.defs[owner].methods) {
             if (x.member == member) {
@@ -1922,21 +1955,17 @@ private:
         if (!found.hasBody) {
             return true;
         }
-        shared Ty[] none = [];
-        for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
-                continue;
+        if (!subclassesDone) {
+            computeSubclasses();
+        }
+        // wie vorher alle lebenden Klassen d mit owner als Obertyp oder d == owner, aufsteigend
+        if (c.p.defs[owner].kind == DefKind::Class && live[owner]) {
+            (bool ok, i64 io, i64 im) = dispatch(owner, found);
+            if (ok && !(io == owner && im == member)) {
+                return true;
             }
-            shared Ty dt = Ty::named(d, none);
-            bool sub = d == owner;
-            for (shared Ty s : c.p.supertypes(dt)) {
-                if (s.kind == TK::Named && s.id == owner) {
-                    sub = true;
-                }
-            }
-            if (!sub) {
-                continue;
-            }
+        }
+        for (i64 d : subclasses[owner]) {
             (bool ok, i64 io, i64 im) = dispatch(d, found);
             if (ok && !(io == owner && im == member)) {
                 return true;
@@ -3189,6 +3218,136 @@ private:
         return rootVar(o) == "" && rvPlace(o) != "";
     }
 
+    // Vektor oder Array ohne Sperre mit Elementen einer Klasse oder eines Enums (nicht nullbar,
+    // nicht shared): v[i] ist dann ein Ort ohne Temporäre (M19)
+    bool refSeq(Node o) {
+        shared Ty? t = typeOf(o);
+        if (t == null || (t.kind != TK::Vector && t.kind != TK::Array)) {
+            return false;
+        }
+        if (t.args.length == 0 || t.args[0].kind != TK::Named) {
+            return false;
+        }
+        return rootVar(o) == "" && rvPlace(o) != "";
+    }
+
+    // Ort über einen Index (v[i], v[i].f, v[i].f.g), den placeEx mit Prüfung der Grenze
+    // ausgibt; ohne Aufruf im Index, damit der Ort bis zum Lesen gilt (M19)
+    bool idxPlaceOk(Node e) mut {
+        if (e.kind == "paren") {
+            return idxPlaceOk(e.kids[0]);
+        }
+        if (e.kind == "index") {
+            ref Node ix = e.kids[1];
+            return refSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
+        }
+        if (e.kind == "member" && e.text != "safe") {
+            ref Node object = e.kids[0];
+            shared Ty? ot = typeOf(object);
+            if (ot == null || ot.kind != TK::Named || rootVar(object) != "") {
+                return false;
+            }
+            if (c.p.defs[ot.id].kind == DefKind::Enum || fieldIndex(ot.id, e.kids[1].text) < 0) {
+                return false;
+            }
+            return rvPlace(object) != "" || idxPlaceOk(object);
+        }
+        return false;
+    }
+
+    // C-Ort für rvPlace oder idxPlaceOk; gibt die Prüfung der Grenze aus
+    string placeEx(Node e) mut {
+        string p = rvPlace(e);
+        if (p != "") {
+            return p;
+        }
+        if (e.kind == "paren") {
+            return placeEx(e.kids[0]);
+        }
+        if (e.kind == "index") {
+            string obj = rvPlace(e.kids[0]);
+            string iv = nat(e.kids[1]);
+            string pt = ptrTmp();
+            call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
+            return "(*" + pt + ")";
+        }
+        ref Node object = e.kids[0];
+        shared Ty? ot = typeOf(object);
+        i64 idx = -1;
+        if (ot != null) {
+            idx = fieldIndex(ot.id, e.kids[1].text);
+        }
+        return "rv_o(" + placeEx(object) + ")->slots[" + idx.toString() + "]";
+    }
+
+    // Enum, dessen Varianten keine Daten tragen: der Wert ist die Variante in v.i (M19)
+    bool plainEnumTy(shared Ty? t) {
+        if (t == null || t.kind != TK::Named) {
+            return false;
+        }
+        if (c.p.defs[t.id].kind != DefKind::Enum) {
+            return false;
+        }
+        for (VariantInfo v : c.p.defs[t.id].variants) {
+            if (v.fields.length > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Variante eines Enums als Konstante (Sym::Semi); -1 sonst
+    i64 variantConst(Node e) {
+        if (e.kind == "paren") {
+            return variantConst(e.kids[0]);
+        }
+        if (e.kind != "static") {
+            return -1;
+        }
+        Target? t = targetOf(e);
+        if (t == null || t.kind != TargetKind::Variant) {
+            return -1;
+        }
+        return t.index;
+    }
+
+    // Operand eines nativen Enum-Vergleichs: Konstante, Ort oder Ort über einen Index
+    bool enumOperandOk(Node e) mut {
+        if (variantConst(e) >= 0) {
+            return true;
+        }
+        if (natHasCall(e)) {
+            return false;
+        }
+        if (e.kind == "name" && natVar(e.text) != "") {
+            return false;
+        }
+        return rvPlace(e) != "" || idxPlaceOk(e);
+    }
+
+    // a == b bzw. a != b über zwei Werte desselben Enums ohne Daten (M19)
+    bool enumCmpOk(Node e) mut {
+        if (e.kind != "binary" || (e.text != "==" && e.text != "!=")) {
+            return false;
+        }
+        ref Node a = e.kids[0];
+        ref Node b = e.kids[1];
+        shared Ty? ta = typeOf(a);
+        shared Ty? tb = typeOf(b);
+        if (!plainEnumTy(ta) || !plainEnumTy(tb) || ta == null || tb == null || ta.id != tb.id) {
+            return false;
+        }
+        return enumOperandOk(a) && enumOperandOk(b);
+    }
+
+    string enumVal(Node e) mut {
+        i64 v = variantConst(e);
+        if (v >= 0) {
+            return "((int64_t)" + v.toString() + ")";
+        }
+        return rnRead(placeEx(e), "RT_ENUM");
+    }
+
     static bool isArithOp(string op) {
         return op == "+" || op == "-" || op == "*" || op == "/" || op == "%";
     }
@@ -3224,7 +3383,7 @@ private:
             return natVar(e.text) != "" || rvPlace(e) != "";
         }
         if (k == "member") {
-            if (rvPlace(e) != "") {
+            if (rvPlace(e) != "" || idxPlaceOk(e)) {
                 return true;
             }
             string fname = e.kids[1].text;
@@ -3263,6 +3422,9 @@ private:
             return false;
         }
         if (k == "binary") {
+            if (enumCmpOk(e)) {
+                return true;
+            }
             ref Node a = e.kids[0];
             ref Node b = e.kids[1];
             string op = e.text;
@@ -3338,13 +3500,12 @@ private:
     // der Parameter und am Ende die des Ergebnisses ("v" für void); "" , wenn es keine gibt
     string fastSig(i64 owner, i64 member) mut {
         i64 key = owner * 1000000 + member;
-        i64 at = Program::indexOfInt(fastKeys, key);
-        if (at >= 0) {
-            return fastVals[at];
+        string? known = fastVals.get(key);
+        if (known != null) {
+            return known;
         }
         string r = computeFastSig(owner, member);
-        fastKeys.push(key);
-        fastVals.push(r);
+        fastVals.put(key, r);
         return r;
     }
 
@@ -3367,8 +3528,9 @@ private:
         string sig = "";
         for (PInfo p : found.params) {
             string k = nkindOf(p.ty);
-            // r: geliehener Funktionswert, als rv durchgereicht (M17)
-            if (k == "" && p.mode == Mode::Read && p.ty.kind == TK::Func) {
+            // r: geliehener Wert, als rv durchgereicht: Funktionswert (M17), Objekt, Enum,
+            // string, Vektor oder Array, auch nullbar, nie shared oder weak (M19)
+            if (k == "" && p.mode == Mode::Read && borrowedRv(p.ty)) {
                 k = "r";
             }
             if (k == "" || p.mode == Mode::Mut) {
@@ -3387,6 +3549,42 @@ private:
             return "";
         }
         return sig + rk;
+    }
+
+    // Typ eines Parameters, den ein Aufruf als Sicht übergibt (M19)
+    static bool borrowedRv(shared Ty t) {
+        shared Ty u = t;
+        if (u.kind == TK::Nullable) {
+            u = u.args[0];
+        }
+        if (u.kind == TK::Func || u.kind == TK::Named || u.kind == TK::Vector || u.kind == TK::Array) {
+            return true;
+        }
+        return u.kind == TK::Prim && u.prim == "string";
+    }
+
+    // Argument für einen r-Parameter: lokale Variable oder Feld ohne Sperre, this, Variante
+    bool rArgOk(Node a) mut {
+        if (variantConst(a) >= 0) {
+            return true;
+        }
+        if (a.kind == "this") {
+            return f.thisExpr != "";
+        }
+        return a.kind == "name" && rvPlace(a) != "" && rootVar(a) == "" && natVar(a.text) == "" && !consumes(a);
+    }
+
+    string rArg(Node a) mut {
+        if (variantConst(a) >= 0) {
+            Target? t = targetOf(a);
+            if (t != null) {
+                return "rv_enum(" + t.def.toString() + ", " + t.index.toString() + ")";
+            }
+        }
+        if (a.kind == "this") {
+            return "rv_view(" + f.thisExpr + ")";
+        }
+        return "rv_view(" + rvPlace(a) + ")";
     }
 
     static string natCType(string k) {
@@ -3451,7 +3649,7 @@ private:
             if (sig.substring(i, i + 1) == "r") {
                 // eine lokale Variable ohne Sperre; die übrigen Argumente ohne Aufruf, damit
                 // sie die Variable nicht vor dem Aufruf ändern (R-8.2)
-                if (a.kind != "name" || rvPlace(a) == "" || rootVar(a) != "" || natVar(a.text) != "") {
+                if (!rArgOk(a)) {
                     return false;
                 }
                 continue;
@@ -3577,7 +3775,7 @@ private:
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
             if (sig.substring(i, i + 1) == "r") {
-                xs.push("rv_view(" + rvPlace(a) + ")");
+                xs.push(rArg(a));
                 continue;
             }
             string x = nat(a);
@@ -3690,6 +3888,9 @@ private:
         if ((k == "name" || k == "member") && place != "") {
             return rnRead(place, ctag(natPrim(e)));
         }
+        if (k == "member" && idxPlaceOk(e)) {
+            return rnRead(placeEx(e), ctag(natPrim(e)));
+        }
         if (k == "member") {
             string bytes = "0";
             if (e.kids[1].text == "byteLength") {
@@ -3758,6 +3959,10 @@ private:
         string op = e.text;
         ref Node lhs = e.kids[0];
         ref Node rhs = e.kids[1];
+        if (enumCmpOk(e)) {
+            string ea = enumVal(lhs);
+            return "(" + ea + " " + op + " " + enumVal(rhs) + ")";
+        }
         string xa = nat(lhs);
         if (op == "&&" || op == "||") {
             if (natFlat(rhs)) {

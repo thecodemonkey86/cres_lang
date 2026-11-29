@@ -23,3 +23,12 @@ python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only 
 Das Skript baut jedes Programm mit `crescc build --release` und `crescc build` und das Vergleichsprogramm mit `cl /O2` (Windows) bzw. `gcc -O2` (sonst, oder `CC`). Es prüft, dass alle dieselbe Ausgabe liefern, und meldet den Median mehrerer Läufe, das Verhältnis release/C, das Verhältnis debug/release und deren geometrische Mittel. Ein Programm über der Zeitgrenze erscheint als `> T` und zählt nicht zu den Mitteln. Unter Windows in einer Entwicklerumgebung starten (`vcvars64.bat`), wie bei `crescc build`. Mit `--cresc` wird auch der Referenz-Interpreter gemessen. Die Bauergebnisse liegen in `bench/out/` (von git ignoriert).
 
 Ohne Nebenlast messen und alten und neuen Stand abwechselnd vergleichen; die Ergebnisse schwanken von Lauf zu Lauf um einige Prozent.
+
+## Der Compiler selbst (M19)
+
+```
+python bench/compiler.py [--crescc EXE] [--cresc EXE] [--runs N] [--json DATEI]
+python bench/compiler.py --profile [--gen] [--reuse] [--samples] [--focus NAME] [--top N] [--depth N]
+```
+
+Misst `diagnose cresc/std cres-compiler` mit `crescc` und `cresc` abwechselnd (Median aus 15 Läufen, nach einem Aufwärmlauf), `crescc c --release cresc/std cres-compiler` und die Größe des Startpunkts `cres-compiler/bootstrap/crescc.c`. Mit `--profile` (nur Windows, in einer Entwicklerumgebung mit `cl`) übersetzt das Skript den C-Code des Compilers mit Map-Datei nach `bench/out/profile`, lässt `diagnose` (mit `--gen` `c --release`) mit `CRES_PROFILE` laufen und zeigt die Anteile je Methode allein und mit Aufrufern sowie die Aufteilung auf erzeugten Code, Laufzeit und System; die Namen stammen aus dem C-Code des Debugmodus. `--focus NAME` zeigt, aus welchem erzeugten Code eine Funktion erreicht wird, `--reuse` und `--samples` nehmen Programm und Stichproben des letzten Laufs.
