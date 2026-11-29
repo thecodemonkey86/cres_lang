@@ -540,35 +540,35 @@ private:
                 return new Outcome(1, name + ": expected a build error");
             }
             for (i64 round = 0; round < rounds; round++) {
-            // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
-            string dir = Path::join(work, "run-" + name);
-            Dir::create(dir);
-            ProcessResult o = Process::run(exe, args, input, dir);
-            Dir::removeAll(dir);
-            string problems = "";
-            string? want = e.stdout;
-            if (want != null) {
-                string got = o.output.endsWith("\n") ? o.output.substring(0, o.output.length - 1) : o.output;
-                if (got != want) {
-                    problems = problems + "; expected stdout " + quote(want) + ", got " + quote(got);
+                // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
+                string dir = Path::join(work, "run-" + name);
+                Dir::create(dir);
+                ProcessResult o = Process::run(exe, args, input, dir);
+                Dir::removeAll(dir);
+                string problems = "";
+                string? want = e.stdout;
+                if (want != null) {
+                    string got = o.output.endsWith("\n") ? o.output.substring(0, o.output.length - 1) : o.output;
+                    if (got != want) {
+                        problems = problems + "; expected stdout " + quote(want) + ", got " + quote(got);
+                    }
                 }
-            }
-            i32? x = e.exit;
-            if (x != null && o.exitCode != x) {
-                problems = problems + "; expected exit code " + x.toString() + ", got " + o.exitCode.toString();
-            }
-            for (string c : e.stderrContains) {
-                if (!o.errorOutput.contains(c)) {
-                    problems = problems + "; stderr does not contain " + quote(c);
+                i32? x = e.exit;
+                if (x != null && o.exitCode != x) {
+                    problems = problems + "; expected exit code " + x.toString() + ", got " + o.exitCode.toString();
                 }
-            }
-            if (problems.length > 0 && o.errorOutput.contains("FailError: eingebaut")) {
-                return new Outcome(2, name + ": requires standard library built-ins that are not available yet");
-            }
-            if (problems.length > 0) {
-                string first = Text::lines(o.errorOutput).length > 0 ? Text::lines(o.errorOutput)[0] : "";
-                return new Outcome(1, name + ": " + problems.substring(2, problems.length) + "; stderr: " + quote(first));
-            }
+                for (string c : e.stderrContains) {
+                    if (!o.errorOutput.contains(c)) {
+                        problems = problems + "; stderr does not contain " + quote(c);
+                    }
+                }
+                if (problems.length > 0 && o.errorOutput.contains("FailError: eingebaut")) {
+                    return new Outcome(2, name + ": requires standard library built-ins that are not available yet");
+                }
+                if (problems.length > 0) {
+                    string first = Text::lines(o.errorOutput).length > 0 ? Text::lines(o.errorOutput)[0] : "";
+                    return new Outcome(1, name + ": " + problems.substring(2, problems.length) + "; stderr: " + quote(first));
+                }
             }
         }
         return new Outcome(0, "");

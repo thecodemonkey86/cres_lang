@@ -199,7 +199,7 @@ public:
         string[] args = [];
         if (msvc) {
             args = ["/nologo", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir), native(cFile), native(runtime),
-                    "/Fe" + native(exe), "/Fo" + native(dir) + "\\"];
+                "/Fe" + native(exe), "/Fo" + native(dir) + "\\"];
             if (debugInfo) {
                 args.push("/Zi");
                 args.push("/Fd" + native(dir) + "\\");

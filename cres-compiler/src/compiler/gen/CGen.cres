@@ -2694,7 +2694,7 @@ private:
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
             emit("if (st == ST_CONT) st = ST_OK;");
-        emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            emit("if (rt_cancel && !st) st = rt_cancel_point();");
             chk();
             emit("goto " + head + ";");
         }
