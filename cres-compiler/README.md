@@ -26,7 +26,8 @@ As of 22 November 2026, the compiler covered lexical analysis, preprocessing, pa
 | `src/compiler/sema/Rt.cres` | Execution data per node (such as `rt.rs`): types, target types, moves, call targets, lambda captures, base constructors, declaration types |
 | `src/compiler/gen/CGen.cres` | C generator that follows the evaluation steps of the `cres-interp` interpreter |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Runtime for the generated code (C17, MSVC and gcc): values with ownership mode such as `value.rs`, release, exceptions and program errors, numbers of both modes, strings, vectors, built-in parts of the standard library |
-| `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c` |
+| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) and the language server `crescc lsp` (`LanguageServer.cres`), see [Cres Tools](../Cres%20Tools.md) |
+| `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` and the registry commands |
 | `compare.py` | Comparison with `cresc` |
 | `compare_c.py`, `tests_c/` | Comparison of translated programs with `cresc run` |
 
@@ -173,6 +174,10 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 ## Networking (M15)
 
 `cres.net` is Cres source over the built-in class `Sockets` (`native_net` in `cres_rt.c`): sockets, name resolution with `getaddrinfo`, and reading and writing bytes with a deadline; addresses, ports and timeouts are Cres source. Winsock 2 is started on first use (`ws2_32` is linked on Windows: `#pragma comment` for MSVC, `-lws2_32` for gcc), POSIX uses BSD sockets. Every wait polls (`poll`, `WSAPoll`; `select` for connecting on Windows) in steps of at most 20 ms and is then a cancellation point; a waiting thread counts as external for the deadlock check (R-13.79). Sockets are created under the lock that `Process.start` takes and are not inherited by child processes. A connection keeps one buffer for its reading end, so lines and bytes can be read alternately; `send` uses `MSG_NOSIGNAL`, a reset connection counts as its end. The built-in functions create the objects themselves (`rt_std_new`), because Cres has no package visibility for constructors.
+
+## Developer tools (M20)
+
+`crescc fmt` formats on the tokens of `Lexer.lexRaw`, which keeps comments and preprocessor lines; it changes only whitespace and compares the tokens before and after. `crescc lsp` checks the whole project again after each change, with the texts from the editor (`Workspace.loadEdited`); `Program.buildWith(ws, true)` records for each name node the declaration it refers to (file, position, text for hover). `crescc build -g` makes `CGen` put a `#line` before each statement and compiles with `/Od /Zi` or `-O0 -g`. The rules are in [Cres Tools](../Cres%20Tools.md); `python .github/scripts/check.py fmt`, `lsp` and `debug` check them.
 
 ## Bootstrap without Rust
 

@@ -57,7 +57,7 @@ Optionally, set two more headers to start the program (V-14.1):
 
 `Argumente` are words separated by spaces, which `main` is given in `args`; `Eingabe` is the full text of the standard input in the spelling of a string literal; if they are missing, there are no arguments and an empty input.
 
-Without mode, the expectation applies to both modes. `Ausgabe` is the full text of the standard output; lines are separated by `\n`, the last line break is missing. `Fehlerausgabe enthält` only checks if the text occurs, otherwise messages may differ per implementation. Missing `Ausgabe`, the standard output is not checked.
+Without mode, the expectation applies to both modes. `Ausgabe` is the full text of the standard output; lines are separated by `\n`, the last line break is missing. In the quoted texts of `Erwartet` and `Eingabe`, `\n`, `\r` and `\t` stand for line feed, carriage return and tab, a backslash before any other character for that character. `Fehlerausgabe enthält` only checks if the text occurs, otherwise messages may differ per implementation. Missing `Ausgabe`, the standard output is not checked.
 
 **R-14.6 (Rule coverage).** Refer to each rule `R-x.y` in at least one test header. Where applicable, include an accepted and a rejected case. The test runner compares rule definitions with the references in test headers and lists any gaps without failing the run. It excludes Chapters 1 and 14 because they concern the specification and test suite themselves. Section 5 explains the remaining rules that cannot be tested with a single program.
 

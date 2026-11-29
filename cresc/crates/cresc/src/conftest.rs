@@ -339,6 +339,7 @@ fn unquote(s: &str) -> String {
             match it.next() {
                 Some('n') => out.push('\n'),
                 Some('t') => out.push('\t'),
+                Some('r') => out.push('\r'),
                 Some(o) => out.push(o),
                 None => {}
             }

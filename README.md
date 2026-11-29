@@ -286,10 +286,12 @@ The self-hosting compiler `crescc` (built by the bootstrap script) accepts the i
 
 | Command | Purpose |
 | --- | --- |
-| `crescc build [--release] [-o OUTPUT] PATH` | Check a program, generate C, and compile it to a native executable. |
-| `crescc run [--release] PATH [-- ARGS…]` | Build into a temporary directory and run the executable with the console attached. |
+| `crescc build [--release] [-g] [-o OUTPUT] PATH` | Check a program, generate C, and compile it to a native executable. `-g` adds debug information that refers to `.cres` lines. |
+| `crescc run [--release] [-g] PATH [-- ARGS…]` | Build into a temporary directory and run the executable with the console attached. |
 | `crescc test [-v] [--check-only] [ROOT]` | Run the conformance suite like `cresc test`; runtime cases are built natively and run in debug and release mode. `--check-only` skips them. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
+| `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
+| `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
 | `crescc withdraw [--registry DIR] NAME VERSION` | Mark a published version as withdrawn. |
 | `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` | Serve a registry directory over HTTP (loopback) or HTTPS. |
@@ -316,7 +318,7 @@ After changing the compiler or the standard library, refresh the bootstrap seed 
 cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c
 ```
 
-The [CI workflow](.github/workflows/ci.yml) runs on Linux and Windows for pull requests and pushes to `master`. It also checks the English command-line output and compares native executables built with GCC or MSVC against the interpreter. A separate job uses no Rust: it bootstraps `crescc` from the C seed, checks the fixpoint and that the seed is current, and runs `crescc test`. The same job checks `publish`, `withdraw` and `cres.lock` with `python .github/scripts/check.py registry`. After a debug build, use `python .github/scripts/check.py cli` and `python .github/scripts/check.py native` to run those checks locally. Run the native check from a Developer Command Prompt on Windows.
+The [CI workflow](.github/workflows/ci.yml) runs on Linux and Windows for pull requests and pushes to `master`. It also checks the English command-line output and compares native executables built with GCC or MSVC against the interpreter. A separate job uses no Rust: it bootstraps `crescc` from the C seed, checks the fixpoint and that the seed is current, and runs `crescc test`. The same job checks `publish`, `withdraw` and `cres.lock` with `python .github/scripts/check.py registry`, and the developer tools with `check.py fmt`, `lsp` and `debug`. After a debug build, use `python .github/scripts/check.py cli` and `python .github/scripts/check.py native` to run those checks locally. Run the native check from a Developer Command Prompt on Windows.
 
 The separate [Compiler bootstrap workflow](.github/workflows/bootstrap.yml) is run manually from the Actions tab. It builds two native `crescc` generations and verifies that the second and third C output files are byte-for-byte identical. To run it locally, first build `cresc` with `cargo build --locked --release --manifest-path cresc/Cargo.toml`, then run `python .github/scripts/check.py bootstrap` with the same C compiler prerequisites.
 
@@ -330,7 +332,7 @@ The separate [Compiler bootstrap workflow](.github/workflows/bootstrap.yml) is r
 
 ## Documentation
 
-See the [language specification](Cres%20Specification%20Outline.md), the [conformance test rules](Cres%20Conformance%20Tests.md), and the [implementation plan](Cres%20Implementation%20Plan.md). Each translated document links to its German edition.
+See the [language specification](Cres%20Specification%20Outline.md), the [conformance test rules](Cres%20Conformance%20Tests.md), the [tools](Cres%20Tools.md) (formatting style, language server, debug information), and the [implementation plan](Cres%20Implementation%20Plan.md). Each translated document links to its German edition.
 
 Die deutschen Sprachreferenzen sind in der [Spezifikationsübersicht](Cres%20Specification%20Outline.de.md) verlinkt.
 

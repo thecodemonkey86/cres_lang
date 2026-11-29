@@ -26,7 +26,8 @@ Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, De
 | `src/compiler/sema/Rt.cres` | Angaben für die Ausführung je Knoten (wie `rt.rs`): Typen, Zieltypen, Moves, Aufrufziele, Erfassungen der Lambdas, Basiskonstruktoren, Typen der Deklarationen |
 | `src/compiler/gen/CGen.cres` | Codegenerator nach C: setzt die Auswertung des Debug-Interpreters von `cresc` (`cres-interp`) Stelle für Stelle in C um |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Laufzeit für den erzeugten Code (C17, MSVC und gcc): Werte mit Besitzform wie `value.rs`, Freigabe, Exceptions und Programmfehler, Zahlen beider Modi, Strings, Vektoren, eingebaute Teile der Standardbibliothek |
-| `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c` |
+| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
+| `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` und die Befehle für das Verzeichnis |
 | `compare.py` | Vergleich mit `cresc` |
 | `compare_c.py`, `tests_c/` | Vergleich der übersetzten Programme mit `cresc run` |
 
@@ -173,6 +174,10 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 ## Netzwerk (M15)
 
 `cres.net` ist Cres-Quelltext über der eingebauten Klasse `Sockets` (`native_net` in `cres_rt.c`): Sockets, Namensauflösung mit `getaddrinfo` sowie Lesen und Schreiben von Bytes mit Frist; Adressen, Ports und Zeitgrenzen sind Cres-Quelltext. Winsock 2 startet beim ersten Gebrauch (unter Windows wird `ws2_32` gebunden: `#pragma comment` für MSVC, `-lws2_32` für gcc), unter POSIX sind es BSD-Sockets. Jedes Warten fragt in Stücken von höchstens 20 ms nach (`poll`, `WSAPoll`; `select` beim Verbinden unter Windows) und ist danach eine Abbruchstelle; ein wartender Thread zählt bei der Prüfung auf Verklemmung als extern (R-13.79). Sockets entstehen unter der Sperre, die auch `Process.start` nimmt, und werden nicht an Kindprozesse vererbt. Eine Verbindung hat einen Puffer für ihr Leseende, deshalb lassen sich Zeilen und Bytes abwechselnd lesen; `send` benutzt `MSG_NOSIGNAL`, eine abgebrochene Verbindung gilt als zu Ende. Die eingebauten Funktionen legen die Objekte selbst an (`rt_std_new`), weil Cres keine Paketsichtbarkeit für Konstruktoren kennt.
+
+## Werkzeuge für Entwickler (M20)
+
+`crescc fmt` formatiert auf den Tokens von `Lexer.lexRaw`, die Kommentare und Präprozessorzeilen behalten; er ändert nur Leerraum und vergleicht die Tokens vorher und nachher. `crescc lsp` prüft nach jeder Änderung das ganze Projekt neu, mit den Texten aus dem Editor (`Workspace.loadEdited`); `Program.buildWith(ws, true)` hält für jeden Namensknoten die Deklaration fest, auf die er verweist (Datei, Position, Text für Hover). `crescc build -g` lässt `CGen` vor jede Anweisung ein `#line` setzen und übersetzt mit `/Od /Zi` oder `-O0 -g`. Die Regeln stehen in [Cres Werkzeuge](../Cres%20Tools.de.md); `python .github/scripts/check.py fmt`, `lsp` und `debug` prüfen sie.
 
 ## Bootstrap ohne Rust
 

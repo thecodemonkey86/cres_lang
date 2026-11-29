@@ -440,6 +440,8 @@ private:
                         out = out + "\n";
                     } else if (e == 't') {
                         out = out + "\t";
+                    } else if (e == 'r') {
+                        out = out + "\r";
                     } else {
                         out = out + e.toString();
                     }
