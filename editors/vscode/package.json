@@ -1,29 +1,57 @@
 {
   "name": "cres",
   "displayName": "Cres",
-  "description": "Cres language support: syntax highlighting and the crescc language server (diagnostics, go to definition, hover, outline, formatting).",
+  "description": "Cres language support: syntax highlighting, the crescc language server (diagnostics, go to definition, hover, outline, formatting), running and debugging .cres programs.",
   "version": "0.1.0",
   "publisher": "cres-lang",
   "license": "MIT",
   "private": true,
-  "engines": { "vscode": "^1.82.0" },
-  "categories": ["Programming Languages", "Formatters", "Linters"],
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters",
+    "Debuggers"
+  ],
   "main": "./extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onDebugResolve:cres",
+    "onDebugDynamicConfigurations:cres",
+    "onDebugInitialConfigurations"
+  ],
   "contributes": {
     "languages": [
       {
         "id": "cres",
-        "aliases": ["Cres", "cres"],
-        "extensions": [".cres"],
+        "aliases": [
+          "Cres",
+          "cres"
+        ],
+        "extensions": [
+          ".cres"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
-      { "language": "cres", "scopeName": "source.cres", "path": "./syntaxes/cres.tmLanguage.json" }
+      {
+        "language": "cres",
+        "scopeName": "source.cres",
+        "path": "./syntaxes/cres.tmLanguage.json"
+      }
     ],
     "commands": [
-      { "command": "cres.restartServer", "title": "Cres: Restart Language Server" }
+      {
+        "command": "cres.runFile",
+        "title": "Cres: Run File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "cres.restartServer",
+        "title": "Cres: Restart Language Server"
+      }
     ],
     "configuration": {
       "title": "Cres",
@@ -39,7 +67,111 @@
           "description": "Directory of the standard library (cresc/std). Empty: crescc finds it itself (CRES_HOME or the repository above crescc)."
         }
       }
-    }
+    },
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "cres.runFile",
+          "when": "resourceLangId == cres",
+          "group": "navigation@0"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cres.runFile",
+          "when": "editorLangId == cres"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "cres.runFile",
+        "key": "ctrl+f5",
+        "when": "editorLangId == cres && !inDebugMode"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "cres"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "cres",
+        "label": "Cres",
+        "languages": [
+          "cres"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "The .cres file or project directory to build with `crescc build -g`. A file inside a project (cres.yaml above it) builds the project."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Arguments for the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory of the program. Default: the project directory or the directory of the file."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Additional environment variables."
+              },
+              "stopAtEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop at the entry point of the program."
+              },
+              "release": {
+                "type": "boolean",
+                "default": false,
+                "description": "Build with --release semantics (still unoptimised C with debug information)."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "cres",
+            "request": "launch",
+            "name": "Debug Cres file",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Cres: Debug",
+            "description": "Build with crescc build -g and debug with the C/C++ debugger",
+            "body": {
+              "type": "cres",
+              "request": "launch",
+              "name": "Debug Cres file",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ]
   },
-  "dependencies": { "vscode-languageclient": "9.0.1" }
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thecodemonkey86/cres_lang",
+    "directory": "editors/vscode"
+  }
 }

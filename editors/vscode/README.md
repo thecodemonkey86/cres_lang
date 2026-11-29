@@ -1,6 +1,6 @@
 # Cres for Visual Studio Code
 
-Syntax highlighting for `.cres` files and the `crescc` language server: diagnostics while you type, go to definition, hover, the outline of a file and formatting (`crescc fmt`).
+Syntax highlighting for `.cres` files and the `crescc` language server: diagnostics while you type, go to definition, hover, the outline of a file and formatting (`crescc fmt`). It also runs and debugs Cres programs.
 
 ## Use it from the repository
 
@@ -13,5 +13,20 @@ code .
 ```
 
 Press F5 to start a VS Code window with the extension. If `crescc` is not on the `PATH`, set `cres.server.path` to its full path. `crescc lsp` finds the standard library like `crescc build` does; set `cres.server.std` to `cresc/std` if it cannot.
+
+## Install it
+
+```sh
+cd editors/vscode
+npm install
+npx @vscode/vsce package --skip-license
+code --install-extension cres-0.1.0.vsix
+```
+
+## Run and debug
+
+**Cres: Run File** (the run button in the editor title, or Ctrl+F5) saves the file and runs `crescc run` in a terminal. A file inside a project (a directory with `cres.yaml` above it) runs the project.
+
+F5 in a `.cres` file debugs it; a `launch.json` may contain configurations of type `cres` (`program`, `args`, `cwd`, `env`, `stopAtEntry`, `release`). The extension builds the program with `crescc build -g` into the temporary directory (`cres-debug`), shows the compiler output in the **Cres** output channel and starts the debugger of the C/C++ extension (`ms-vscode.cpptools`): `cppvsdbg` on Windows, `cppdbg` with gdb (lldb on macOS) otherwise. Breakpoints are set in `.cres` files; variables have the names of the generated C code. If `cres.server.std` is set and `CRES_HOME` is not, both commands set `CRES_HOME` to the directory two levels above it.
 
 The extension is not published. What the server does, and what it leaves out, is described in [Cres Tools](../../Cres%20Tools.md).
