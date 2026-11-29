@@ -347,6 +347,14 @@ impl Interp {
             "cres.io.Console.readLine" => {
                 Ok(self.read_line_threads()?.map_or(Value::Null, str_value))
             }
+            "cres.io.Console.read" => {
+                let Some(Value::I64(count)) = args.first() else { return Err(self.internal("Console.read ohne Anzahl")) };
+                if *count < 0 {
+                    return self.std_throw("cres.core.ArgumentException", &mut [str_value("Console::read needs a count of at least 0")]);
+                }
+                let count = *count as usize;
+                Ok(str_value(self.read_bytes_threads(count)?))
+            }
             "cres.io.File.open" => {
                 let path = text(args, 0);
                 if !std::path::Path::new(&path).is_file() {

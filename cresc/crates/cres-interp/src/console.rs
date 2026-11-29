@@ -36,6 +36,32 @@ impl Console {
         Some(line)
     }
 
+    /// Exactly `count` bytes, fewer at the end of the input, decoded as UTF-8 with U+FFFD
+    /// (R-13.21). Shares the buffer of `read_line`.
+    pub(crate) fn read_bytes(&mut self, count: usize) -> String {
+        let mut bytes = Vec::with_capacity(count);
+        let mut fill = |reader: &mut dyn BufRead| {
+            while bytes.len() < count {
+                let available = match reader.fill_buf() {
+                    Ok(available) => available,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                };
+                if available.is_empty() {
+                    break;
+                }
+                let take = available.len().min(count - bytes.len());
+                bytes.extend_from_slice(&available[..take]);
+                reader.consume(take);
+            }
+        };
+        match self {
+            Self::Captured { input, .. } => fill(input),
+            Self::Stdio => fill(&mut io::stdin().lock()),
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
     pub(crate) fn write_stdout(&mut self, text: &str) {
         match self {
             Self::Captured { stdout, .. } => stdout.push_str(text),

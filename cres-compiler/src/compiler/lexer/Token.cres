@@ -11,6 +11,9 @@ export enum Kind {
     Punct,
     Error,
     Eof,
+    // nur in Lexer.lexRaw (M20): Kommentar bzw. Direktivzeile mit ihrem Text
+    Comment,
+    Directive,
 }
 
 // Schlüsselwörter und Satzzeichen als Zahl (M7-Nachtrag): der Parser vergleicht ein Token
@@ -78,6 +81,8 @@ public:
             case Punct: return "punct";
             case Error: return "error";
             case Eof: return "eof";
+            case Comment: return "comment";
+            case Directive: return "directive";
         }
     }
 

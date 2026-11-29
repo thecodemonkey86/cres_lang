@@ -119,6 +119,8 @@ public:
 
 private:
     Fn f = new Fn();
+    // crescc build -g (M20): #line vor jeder Anweisung, damit der Debugger die .cres-Zeile zeigt
+    string lineFile = "";
     StringBuilder protos = new StringBuilder();
     StringBuilder funcs = new StringBuilder();
     StringBuilder data = new StringBuilder();
@@ -155,6 +157,10 @@ private:
     bool[] live = [];
 
 public:
+    bool lines = false;
+    // Name der erzeugten C-Datei für #line nach jeder Funktion
+    string cFile = "out.c";
+
     constructor(own Checker c, bool release) {
         this.c = c;
         this.release = release;
@@ -187,6 +193,7 @@ public:
             }
             for (Node m : ws.files[fi].unit.kids) {
                 if (m.kind == "main") {
+                    lineFile = ws.files[fi].path;
                     genMain(m);
                 }
             }
@@ -211,10 +218,50 @@ public:
         out.append(data.toString());
         out.append("\n");
         out.append(funcs.toString());
+        if (lines) {
+            return withLines(out.toString());
+        }
         return out.toString();
     }
 
 private:
+    // crescc build -g: stmt setzt vor jede Anweisung ein #line mit der .cres-Zeile. Damit
+    // der C-Compiler danach nicht weiterzählt (und Code ohne eigene Zeile einer falschen
+    // .cres-Zeile zuordnet), steht die Angabe vor jeder C-Zeile des Rumpfs; nach dem Ende
+    // einer Funktion gilt wieder die C-Datei.
+    string withLines(string text) {
+        StringBuilder b = new StringBuilder();
+        string file = cFile.replace("\\", "/").replace("\"", "\\\"");
+        string current = "";
+        i64 n = 0;
+        string[] all = text.split("\n");
+        i64 count = all.length;
+        if (count > 0 && all[count - 1].length == 0) {
+            count--;
+        }
+        for (i64 i = 0; i < count; i++) {
+            string line = all[i];
+            if (line.startsWith("#line ")) {
+                current = line;
+                continue;
+            }
+            if (current.length > 0 && !line.startsWith("#")) {
+                b.append(current);
+                b.append("\n");
+                n++;
+            }
+            b.append(line);
+            b.append("\n");
+            n++;
+            if (current.length > 0 && line == "}") {
+                current = "";
+                b.append("#line " + (n + 2).toString() + " \"" + file + "\"\n");
+                n++;
+            }
+        }
+        return b.toString();
+    }
+
     // ================================================================ Vorbereitung
 
     void prepare(Workspace ws) mut {
@@ -1122,6 +1169,9 @@ private:
 
     void genDef(Workspace ws, i64 d) mut {
         DefKind dk = c.p.defs[d].kind;
+        if (lines && c.p.defs[d].file >= 0 && c.p.defs[d].file < ws.files.length) {
+            lineFile = ws.files[c.p.defs[d].file].path;
+        }
         if (dk == DefKind::Enum) {
             return;
         }
@@ -1273,6 +1323,9 @@ private:
     // Die Typargumente zur Laufzeit (rt_set_mtargs) bleiben wie beim allgemeinen Aufruf.
     void genSpec(Workspace ws, i64 k) mut {
         i64 d = specDefs[k];
+        if (lines && c.p.defs[d].file >= 0 && c.p.defs[d].file < ws.files.length) {
+            lineFile = ws.files[c.p.defs[d].file].path;
+        }
         i64 member = specMembers[k];
         string name = specNames[k];
         string header = "static int " + name + "(rv* ret, rv self, rv* args)";
@@ -2228,6 +2281,9 @@ private:
 
     // Eine Anweisung; temporäre Werte werden an ihrem Ende freigegeben (stmt)
     void stmt(Node s) mut {
+        if (lines && s.line > 0 && lineFile.length > 0) {
+            f.code.append("#line " + s.line.toString() + " \"" + lineFile.replace("\\", "/").replace("\"", "\\\"") + "\"\n");
+        }
         i64 t0 = f.temps;
         i64 i0 = f.ints;
         i64 p0 = f.ptrs;

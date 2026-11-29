@@ -31,6 +31,8 @@ public:
     string cc;
     bool msvc;
     bool windows;
+    // crescc build -g (M20): Debuginformationen ohne Optimierung
+    bool debugInfo = false;
 
     constructor(string home) {
         this.home = home;
@@ -107,7 +109,10 @@ public:
         string obj = "";
         if (msvc) {
             obj = Path::join(dir, "cres_rt.obj");
-            args = ["/nologo", "/c", "/std:c17", "/utf-8", optimize ? "/O2" : "/O1", "/I", native(runtimeDir), source, "/Fo" + native(obj)];
+            args = ["/nologo", "/c", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir), source, "/Fo" + native(obj)];
+            if (debugInfo) {
+                args.push("/Zi");
+            }
         } else {
             obj = Path::join(dir, "cres_rt.o");
             args = gccFlags(optimize);
@@ -193,8 +198,17 @@ public:
         string runtime = runtimeObj.length > 0 ? runtimeObj : Path::join(runtimeDir, "cres_rt.c");
         string[] args = [];
         if (msvc) {
-            args = ["/nologo", "/std:c17", "/utf-8", optimize ? "/O2" : "/O1", "/I", native(runtimeDir), native(cFile), native(runtime),
-                    "/Fe" + native(exe), "/Fo" + native(dir) + "\\", "/link", "/STACK:16777216"];
+            args = ["/nologo", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir), native(cFile), native(runtime),
+                    "/Fe" + native(exe), "/Fo" + native(dir) + "\\"];
+            if (debugInfo) {
+                args.push("/Zi");
+                args.push("/Fd" + native(dir) + "\\");
+            }
+            args.push("/link");
+            args.push("/STACK:16777216");
+            if (debugInfo) {
+                args.push("/DEBUG");
+            }
             for (i64 i = 0; i < libs.length; i++) {
                 if (libDirs[i].length > 0) {
                     args.push("/LIBPATH:" + native(libDirs[i]));
@@ -255,8 +269,18 @@ public:
     }
 
 private:
+    string msvcOpt(bool optimize) {
+        if (debugInfo) {
+            return "/Od";
+        }
+        return optimize ? "/O2" : "/O1";
+    }
+
     string[] gccFlags(bool optimize) {
-        string[] args = ["-std=c17", optimize ? "-O2" : "-O1", "-I", runtimeDir];
+        string[] args = ["-std=c17", debugInfo ? "-O0" : (optimize ? "-O2" : "-O1"), "-I", runtimeDir];
+        if (debugInfo) {
+            args.push("-g");
+        }
         if (!windows) {
             args.push("-D_POSIX_C_SOURCE=200809L");
             args.push("-pthread");

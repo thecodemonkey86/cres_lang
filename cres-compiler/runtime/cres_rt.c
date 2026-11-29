@@ -2723,9 +2723,10 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         Buf b = { 0 };
         buf_str(&b, "");
         rv v = args[0];
-        if (v.tag == RT_OBJ) {
+        if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
             RObj* o = (RObj*)v.v.p;
-            for (int64_t i = 0; i < o->len; i++) {
+            int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : o->len;
+            for (int64_t i = from; i < to; i++) {
                 char c = (char)(uint8_t)o->slots[i].v.u;
                 buf_add(&b, &c, 1);
             }
@@ -3062,33 +3063,72 @@ static int make_dirs(const char* path) {
     return 0;
 }
 
+/* Puffer der Standardeingabe: gelesen wird schrittweise, was gerade da ist (M20), damit ein
+   Programm wie ein Sprachserver auf eine Nachricht antworten kann, bevor die Eingabe endet. */
 static char* in_buf = NULL;
-static int64_t in_len = -1, in_pos = 0;
+static int64_t in_len = 0, in_cap = 0, in_pos = 0;
+static int in_eof = 0;
 
-static void read_input(void) {
-    if (in_len >= 0) return;
-    Buf b = { 0 };
-    char tmp[4096];
-    size_t n;
+static void utf8_lossy(Buf* b, const unsigned char* s, int64_t n);
+
+/* Liest weitere Bytes an den Puffer an; 0 am Ende der Eingabe. Vorher wird die Standardausgabe
+   geschrieben, damit eine Frage vor dem Warten auf die Antwort sichtbar ist (R-13.21). */
+static int in_fill(void) {
+    if (in_eof) return 0;
+    fflush(stdout);
+    if (in_pos > 0) {
+        memmove(in_buf, in_buf + in_pos, (size_t)(in_len - in_pos));
+        in_len -= in_pos;
+        in_pos = 0;
+    }
+    if (in_cap - in_len < 4096) {
+        int64_t c = in_cap ? in_cap * 2 : 65536;
+        in_buf = (char*)xrealloc(in_buf, (size_t)c);
+        in_cap = c;
+    }
+    int64_t n;
     /* R-16.6: Ein Thread, der auf Eingabe wartet, hält das Programmende nicht auf. */
     if (rt_mt) sync_input(1);
-    while ((n = fread(tmp, 1, sizeof tmp, stdin)) > 0) buf_add(&b, tmp, (int64_t)n);
+#ifdef _WIN32
+    n = _read(_fileno(stdin), in_buf + in_len, (unsigned)(in_cap - in_len));
+#else
+    do { n = (int64_t)read(0, in_buf + in_len, (size_t)(in_cap - in_len)); } while (n < 0 && errno == EINTR);
+#endif
     if (rt_mt) sync_input(0);
-    in_buf = b.p ? b.p : (char*)"";
-    in_len = b.n;
+    if (n <= 0) { in_eof = 1; return 0; }
+    in_len += n;
+    return 1;
 }
 
 /* Console::readLine; mit mehreren Threads liest immer nur einer (R-16.18) */
 static int console_read_line(rv* out) {
-    read_input();
-    if (in_pos >= in_len) { *out = rv_null(); return ST_OK; }
     int64_t e = in_pos;
-    while (e < in_len && in_buf[e] != '\n') e++;
+    for (;;) {
+        while (e < in_len && in_buf[e] != '\n') e++;
+        if (e < in_len) break;
+        int64_t done = e - in_pos;
+        if (!in_fill()) break;
+        e = in_pos + done;
+    }
+    if (in_pos >= in_len) { *out = rv_null(); return ST_OK; }
     int64_t used = e < in_len ? e - in_pos + 1 : e - in_pos;
     int64_t l = e - in_pos;
     if (l > 0 && in_buf[in_pos + l - 1] == '\r') l--;
     *out = rt_str_from(in_buf + in_pos, l);
     in_pos += used;
+    return ST_OK;
+}
+
+/* Console::read(n): genau n Bytes, am Ende der Eingabe weniger, als Text mit U+FFFD (R-13.21) */
+static int console_read(rv* out, int64_t n) {
+    if (n < 0) return rt_throw_std("cres.core.ArgumentException", "Console::read needs a count of at least 0");
+    while (in_len - in_pos < n && in_fill()) {}
+    int64_t k = in_len - in_pos < n ? in_len - in_pos : n;
+    Buf b = { 0 };
+    utf8_lossy(&b, (const unsigned char*)(in_buf ? in_buf + in_pos : ""), k);
+    in_pos += k;
+    *out = rt_str_from(b.p, b.n);
+    xfree(b.p);
     return ST_OK;
 }
 
@@ -4041,6 +4081,8 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         Buf b = { 0 };
         text_of(&b, args[0]);
         if (b.n) fwrite(b.p, 1, (size_t)b.n, stdout);
+        /* R-13.21: Console::write ist sofort sichtbar, auch wenn ein anderer Thread auf Eingabe wartet */
+        fflush(stdout);
         xfree(b.p);
         return ST_OK;
     }
@@ -4056,6 +4098,18 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!rt_mt) return console_read_line(out);
         mu_lock(&in_mu);
         int st = console_read_line(out);
+        mu_unlock(&in_mu);
+        if (st == ST_OK) {
+            st = rt_cancel_point();
+            if (st) rt_drop(*out);
+        }
+        return st;
+    }
+    if (IS("cres.io.Console.read")) {
+        int64_t n = args[0].v.i;
+        if (!rt_mt) return console_read(out, n);
+        mu_lock(&in_mu);
+        int st = console_read(out, n);
         mu_unlock(&in_mu);
         if (st == ST_OK) {
             st = rt_cancel_point();

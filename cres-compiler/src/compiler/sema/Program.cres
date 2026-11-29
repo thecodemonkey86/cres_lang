@@ -28,6 +28,84 @@ public:
     ProjDeps[] projDeps = [];
     // je Projekt: native: true (R-15.13)
     bool[] projNative = [];
+    // Verweise für den Sprachserver (M20): je Knoten (Node.id) die Datei und Stelle der
+    // Definition, auf die ein Name zeigt, und ein Text für Hover; nur mit trackRefs
+    bool trackRefs = false;
+    i64[] refFile = [];
+    i32[] refLine = [];
+    i32[] refCol = [];
+    string[] refText = [];
+
+    void startRefs(i64 n) mut {
+        trackRefs = true;
+        refFile = [];
+        refLine = [];
+        refCol = [];
+        refText = [];
+        for (i64 i = 0; i < n; i++) {
+            refFile.push(-1);
+            refLine.push(0);
+            refCol.push(0);
+            refText.push("");
+        }
+    }
+
+    void setRef(i64 node, i64 file, i32 line, i32 col, string text) mut {
+        if (!trackRefs || node < 0 || node >= refFile.length) {
+            return;
+        }
+        refFile[node] = file;
+        refLine[node] = line;
+        refCol[node] = col;
+        refText[node] = text;
+    }
+
+    // Text für Hover über einem Typnamen
+    string defText(i64 def) {
+        string word = "class";
+        DefKind k = defs[def].kind;
+        if (k == DefKind::Enum) {
+            word = "enum";
+        } else if (k == DefKind::Mixin) {
+            word = "mixin";
+        } else if (defs[def].isHandle()) {
+            word = "handle";
+        }
+        return word + " " + defs[def].fullName();
+    }
+
+    string paramText(PInfo[] ps) {
+        string[] parts = [];
+        for (PInfo x : ps) {
+            string m = "";
+            if (x.mode == Mode::Mut) {
+                m = "mut ";
+            } else if (x.mode == Mode::Own) {
+                m = "own ";
+            }
+            parts.push(m + show(x.ty) + " " + x.name);
+        }
+        return string::join(", ", parts);
+    }
+
+    // Text für Hover über einem Methodennamen: Signatur mit Besitzer
+    string methodText(MethodInfo m) {
+        string ret = "void";
+        if (m.ret.kind == RetKind::Val) {
+            ret = show(m.ret.ty);
+        } else if (m.ret.kind == RetKind::Ref) {
+            ret = (m.ret.mutable ? "ref mut " : "ref ") + show(m.ret.ty);
+        }
+        string pre = m.isStatic ? "static " : "";
+        string owner = m.owner >= 0 ? defs[m.owner].name + "." : "";
+        return pre + ret + " " + owner + m.name + "(" + paramText(m.params) + ")";
+    }
+
+    string fieldText(FieldInfo f) {
+        string pre = f.isStatic ? "static " : "";
+        string owner = f.owner >= 0 ? defs[f.owner].name + "." : "";
+        return pre + show(f.ty) + " " + owner + f.name;
+    }
 
 private:
     Map<string, i64> byFull = new Map<string, i64>();
@@ -40,7 +118,15 @@ private:
 
 public:
     static Program build(Workspace ws) {
+        return buildWith(ws, false);
+    }
+
+    // refs: Verweise für den Sprachserver sammeln (M20)
+    static Program buildWith(Workspace ws, bool refs) {
         Program p = new Program();
+        if (refs) {
+            p.startRefs(ws.nodeCount);
+        }
         for (SourceFile f : ws.files) {
             p.paths.push(f.path);
             FileInfo fi = new FileInfo(f.project, f.packageName());
@@ -665,6 +751,14 @@ private:
                 error(file, first.line, first.col, "R-11.8", "Unknown type " + full);
             }
             return Ty::error();
+        }
+        if (trackRefs) {
+            i64 node = q.kids[q.kids.length - 1].id;
+            i64 df = defs[def].file;
+            i32 dl = defs[def].line;
+            i32 dc = defs[def].col;
+            string text = defText(def);
+            setRef(node, df, dl, dc, text);
         }
         shared Ty[] args = [];
         for (Node a : targs.kids) {

@@ -299,6 +299,23 @@ impl Interp {
         Ok(line)
     }
 
+    /// Console::read with threads: like read_line_threads (R-13.21, M20).
+    pub(crate) fn read_bytes_threads(&mut self, count: usize) -> R<String> {
+        if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {
+            return Ok(self.w.st().console.read_bytes(count));
+        }
+        self.w.st().external.insert(self.tid);
+        self.w.bump();
+        self.w.release();
+        let text = console::Console::Stdio.read_bytes(count);
+        self.w.acquire();
+        self.w.st().external.remove(&self.tid);
+        if self.w.cancelled() && self.fatals.get() == 0 {
+            return Err(self.cancelled());
+        }
+        Ok(text)
+    }
+
     fn sync_object(&mut self, class: &str, id: i64) -> R<Value> {
         let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
         Ok(Value::Obj(self.raw_object(d, vec![Value::I64(id)]), Form::Own))

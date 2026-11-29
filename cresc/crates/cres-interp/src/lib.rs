@@ -3108,11 +3108,15 @@ impl Interp {
                 Ok(Value::Str(Rc::from(parts.join(&sep).as_str())))
             }
             "fromUtf8" => {
-                let bytes: Vec<u8> = match &args[0] {
-                    Value::Obj(o, _) => o.slots.borrow().iter().map(|b| b.as_i128().unwrap_or(match b {
+                fn byte_of(b: &Value) -> u8 {
+                    b.as_i128().unwrap_or(match b {
                         Value::Byte(x) => *x as i128,
                         _ => 0,
-                    }) as u8).collect(),
+                    }) as u8
+                }
+                let bytes: Vec<u8> = match &args[0] {
+                    Value::Obj(o, _) => o.slots.borrow().iter().map(byte_of).collect(),
+                    Value::Slice(o, a, b) => o.slots.borrow()[*a..*b].iter().map(byte_of).collect(),
                     _ => Vec::new(),
                 };
                 match String::from_utf8(bytes) {

@@ -1,0 +1,885 @@
+// Sprachserver für crescc lsp (M20): Language Server Protocol 3.17 über Standardein- und
+// -ausgabe. Ein Thread liest die Nachrichten (Kopfzeilen und Rumpf mit Console::read) und gibt
+// sie über einen Kanal weiter (Kapitel 16); der Hauptthread beantwortet sie. Nach Änderungen
+// wartet er, bis 150 ms lang nichts mehr kommt, und prüft dann das Projekt der Datei neu, mit
+// den Texten aus dem Editor statt der Dateien. Diagnosen, Hover und Gehe-zu-Definition kommen
+// aus dieser Prüfung, Dokumentsymbole aus dem Syntaxbaum, Formatieren aus Formatter.
+package compiler.tools;
+
+using cres.io.Console;
+using cres.io.File;
+using cres.io.Path;
+using cres.env.Env;
+using cres.env.Os;
+using cres.json.Json;
+using cres.json.JsonKind;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+using cres.encoding.Hex;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.time.Duration;
+using cres.text.StringBuilder;
+using compiler.lexer.Lexer;
+using compiler.lexer.Token;
+using compiler.lexer.Kind;
+using compiler.lexer.Sym;
+using compiler.syntax.Node;
+using compiler.syntax.Source;
+using compiler.syntax.SyntaxError;
+using compiler.project.Workspace;
+using compiler.project.Diag;
+using compiler.sema.Program;
+using compiler.sema.Checker;
+using compiler.sema.Ty;
+
+// Ergebnis der letzten Prüfung: geladene Dateien, Deklarationen, Angaben je Knoten
+class Analysis {
+public:
+    string root;
+    Workspace ws;
+    Checker checker;
+
+    constructor(string root, own Workspace ws, own Checker checker) {
+        this.root = root;
+        this.ws = ws;
+        this.checker = checker;
+    }
+
+    // Nummer der Datei im Arbeitsbereich; -1, wenn sie nicht dazugehört
+    i64 fileIndex(string key) {
+        for (i64 i = 0; i < ws.files.length; i++) {
+            if (Workspace::pathKey(ws.files[i].path) == key) {
+                return i;
+            }
+        }
+        return -1;
+    }
+}
+
+export class LanguageServer {
+private:
+    string stdDir;
+    // offene Dokumente je Workspace::pathKey: Text und URI, wie der Client sie nennt
+    Map<string, string> texts = new Map<string, string>();
+    Map<string, string> uris = new Map<string, string>();
+    // Dateien mit veröffentlichten Meldungen (pathKey → Pfad)
+    Map<string, string> published = new Map<string, string>();
+    Analysis? last = null;
+    // Projekte (Ordner oder Datei), die neu zu prüfen sind
+    string[] dirty = [];
+    bool shutdownSeen = false;
+    i32 exitCode = 1;
+
+    // ------------------------------------------------------------ Übertragung
+
+    // Liest eine Nachricht: Kopfzeilen bis zur Leerzeile, dann Content-Length Bytes; null am
+    // Ende der Eingabe
+    static string? readMessage() {
+        i64 length = -1;
+        while (true) {
+            string? line = Console::readLine();
+            if (line == null) {
+                return null;
+            }
+            if (line.length == 0) {
+                if (length >= 0) {
+                    break;
+                }
+                continue;
+            }
+            if (line.toLower().startsWith("content-length:")) {
+                i64? n = i64::tryParse(line.substring(15, line.length).trim());
+                if (n != null) {
+                    length = n;
+                }
+            }
+        }
+        string body = Console::read(length);
+        return body;
+    }
+
+    static void readAll(own Sender<string> tx) {
+        while (true) {
+            string? m = readMessage();
+            if (m == null) {
+                return;
+            }
+            if (!tx.send(m)) {
+                return;
+            }
+        }
+    }
+
+    static void send(Json message) {
+        string body = Json::stringify(message);
+        Console::write("Content-Length: " + body.byteLength.toString() + "\r\n\r\n" + body);
+    }
+
+    static Json envelope() {
+        Json r = Json::newObject();
+        r.addMember("jsonrpc", Json::fromString("2.0"));
+        return r;
+    }
+
+    static void respond(own Json id, own Json result) {
+        Json r = envelope();
+        r.addMember("id", id);
+        r.addMember("result", result);
+        send(r);
+    }
+
+    static void respondError(own Json id, i64 code, string message) {
+        Json e = Json::newObject();
+        e.addMember("code", Json::fromNumber(code.toString()));
+        e.addMember("message", Json::fromString(message));
+        Json r = envelope();
+        r.addMember("id", id);
+        r.addMember("error", e);
+        send(r);
+    }
+
+    static void notify(string method, own Json params) {
+        Json r = envelope();
+        r.addMember("method", Json::fromString(method));
+        r.addMember("params", params);
+        send(r);
+    }
+
+    // ------------------------------------------------------------ JSON lesen
+
+    static string str(Json o, string key) {
+        if (o.kind() != JsonKind::Object) {
+            return "";
+        }
+        ref Json? v = o.get(key);
+        if (v != null && v.kind() == JsonKind::String) {
+            return v.asString();
+        }
+        return "";
+    }
+
+    static string str2(Json o, string a, string b) {
+        if (o.kind() != JsonKind::Object) {
+            return "";
+        }
+        ref Json? v = o.get(a);
+        if (v != null) {
+            return str(v, b);
+        }
+        return "";
+    }
+
+    static i64 num2(Json o, string a, string b) {
+        if (o.kind() != JsonKind::Object) {
+            return 0;
+        }
+        ref Json? v = o.get(a);
+        if (v != null && v.kind() == JsonKind::Object) {
+            ref Json? w = v.get(b);
+            if (w != null && w.kind() == JsonKind::Number) {
+                return i64::tryParse(w.asNumberText()) ?? 0;
+            }
+        }
+        return 0;
+    }
+
+    // Kopie der id einer Anfrage; null bei Benachrichtigungen
+    static Json? idOf(Json m) {
+        ref Json? v = m.get("id");
+        if (v == null) {
+            return null;
+        }
+        if (v.kind() == JsonKind::Number) {
+            return Json::fromNumber(v.asNumberText());
+        }
+        if (v.kind() == JsonKind::String) {
+            return Json::fromString(v.asString());
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ Pfade, Zeilen, Spalten
+
+    static string uriToPath(string uri) {
+        string s = uri.startsWith("file://") ? uri.substring(7, uri.length) : uri;
+        byte[] out = [];
+        i64 i = 0;
+        while (i < s.length) {
+            char c = s[i];
+            if (c == '%' && i + 2 < s.length) {
+                byte[] d = [];
+                try {
+                    d = Hex::decode(s.substring(i + 1, i + 3));
+                } catch (Exception e) {
+                    d = [];
+                }
+                if (d.length == 1) {
+                    out.push(d[0]);
+                    i = i + 3;
+                    continue;
+                }
+            }
+            for (byte b : c.toString().bytes()) {
+                out.push(b);
+            }
+            i++;
+        }
+        string path = s;
+        try {
+            path = string::fromUtf8(out);
+        } catch (Exception e) {
+            path = s;
+        }
+        if (path.length >= 3 && path[0] == '/' && path[2] == ':') {
+            path = path.substring(1, path.length);
+        }
+        return path;
+    }
+
+    static string pathToUri(string path) {
+        string p = path.replace("\\", "/");
+        StringBuilder b = new StringBuilder();
+        b.append("file://");
+        if (!p.startsWith("/")) {
+            b.append("/");
+        }
+        for (char c : p) {
+            if (c == ' ') {
+                b.append("%20");
+            } else if (c == '%') {
+                b.append("%25");
+            } else if (c == '#') {
+                b.append("%23");
+            } else if (c == '?') {
+                b.append("%3F");
+            } else {
+                b.appendChar(c);
+            }
+        }
+        return b.toString();
+    }
+
+    static bool wide(char c) {
+        return c.toString().byteLength == 4;
+    }
+
+    // Spalte in UTF-16-Einheiten (LSP) zu einer Spalte in Zeichen (Lexer)
+    static i64 utf16Col(string line, i64 chars) {
+        i64 n = 0;
+        i64 i = 0;
+        for (char c : line) {
+            if (i >= chars) {
+                break;
+            }
+            n = n + (wide(c) ? 2 : 1);
+            i++;
+        }
+        return n + (chars > i ? chars - i : 0);
+    }
+
+    static i64 charIndex(string line, i64 units) {
+        i64 n = 0;
+        i64 i = 0;
+        for (char c : line) {
+            if (n >= units) {
+                break;
+            }
+            n = n + (wide(c) ? 2 : 1);
+            i++;
+        }
+        return i;
+    }
+
+    static bool identChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c >= '0' && c <= '9');
+    }
+
+    static Json position(i64 line, i64 character) {
+        Json p = Json::newObject();
+        p.addMember("line", Json::fromNumber(line.toString()));
+        p.addMember("character", Json::fromNumber(character.toString()));
+        return p;
+    }
+
+    static Json range(i64 l1, i64 c1, i64 l2, i64 c2) {
+        Json r = Json::newObject();
+        r.addMember("start", position(l1, c1));
+        r.addMember("end", position(l2, c2));
+        return r;
+    }
+
+    static string hostOs() {
+        Os os = Env::os();
+        if (os == Os::Windows) {
+            return "windows";
+        }
+        if (os == Os::MacOS) {
+            return "macos";
+        }
+        return "linux";
+    }
+
+    // Ordner mit der nächsten cres.yaml über der Datei, sonst die Datei selbst
+    static string projectRoot(string path) {
+        string dir = Path::parent(path);
+        while (dir.length > 0) {
+            if (File::exists(Path::join(dir, "cres.yaml"))) {
+                return dir;
+            }
+            string up = Path::parent(dir);
+            if (up == dir) {
+                break;
+            }
+            dir = up;
+        }
+        return path;
+    }
+
+    // Text einer Datei: aus dem Editor, sonst von der Platte ("" ohne)
+    string textOf(string path) {
+        string? t = texts.get(Workspace::pathKey(path));
+        if (t != null) {
+            return t;
+        }
+        try {
+            File f = File::open(path);
+            return f.readAllText();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    string[] linesOf(string path) {
+        string[] out = [];
+        for (string l : textOf(path).split("\n")) {
+            out.push(l.endsWith("\r") ? l.substring(0, l.length - 1) : l);
+        }
+        return out;
+    }
+
+    string uriFor(string path) {
+        string? u = uris.get(Workspace::pathKey(path));
+        return u ?? pathToUri(path);
+    }
+
+    void markDirty(string path) mut {
+        string root = projectRoot(path);
+        for (string d : dirty) {
+            if (d == root) {
+                return;
+            }
+        }
+        dirty.push(root);
+    }
+
+    // ------------------------------------------------------------ Prüfen und Meldungen
+
+    void analyzeDirty() mut {
+        string[] none = [];
+        string[] roots = replace(mut dirty, none);
+        for (string r : roots) {
+            analyze(r);
+        }
+    }
+
+    void analyze(string root) mut {
+        Workspace ws = Workspace::loadEdited(root, stdDir, texts);
+        Program p = Program::buildWith(ws, true);
+        Checker c = new Checker(p);
+        c.run(ws);
+        publish(root, ws, c);
+        last = new Analysis(root, ws, c);
+    }
+
+    Json diagnostic(Diag d, string[] lines) {
+        i64 line = d.line > 0 ? cast<i64>(d.line) - 1 : 0;
+        string text = line < lines.length ? lines[line] : "";
+        i64 c1 = cast<i64>(d.col);
+        i64 c2 = c1;
+        while (c2 < text.length && identChar(text[c2])) {
+            c2++;
+        }
+        if (c2 == c1) {
+            c2 = c1 + 1;
+        }
+        Json o = Json::newObject();
+        o.addMember("range", range(line, utf16Col(text, c1), line, utf16Col(text, c2)));
+        o.addMember("severity", Json::fromNumber(d.warning ? "2" : "1"));
+        string code = d.rule;
+        for (string a : d.also) {
+            code = code + ", " + a;
+        }
+        o.addMember("code", Json::fromString(code));
+        o.addMember("source", Json::fromString("crescc"));
+        o.addMember("message", Json::fromString(d.message));
+        return o;
+    }
+
+    void publish(string root, Workspace ws, Checker c) mut {
+        // Meldungen je Datei, ohne doppelte
+        Map<string, i64> slot = new Map<string, i64>();
+        string[] paths = [];
+        Json[] lists = [];
+        Set<string> seen = new Set<string>();
+        for (Diag d : c.p.diags) {
+            string key = Workspace::pathKey(d.file);
+            string dup = key + ":" + d.line.toString() + ":" + d.col.toString() + ":" + d.rule + ":" + d.message;
+            if (seen.contains(dup)) {
+                continue;
+            }
+            seen.add(dup);
+            i64? at = slot.get(key);
+            i64 k = at ?? -1;
+            if (k < 0) {
+                k = paths.length;
+                slot.put(key, k);
+                paths.push(d.file);
+                lists.push(Json::newArray());
+            }
+            string[] lines = linesOf(d.file);
+            Json item = diagnostic(d, lines);
+            lists[k].append(item);
+        }
+        // Dateien des Projekts ohne Meldungen, die vorher welche hatten, und offene Dokumente
+        // ohne Meldungen bekommen eine leere Liste; so sieht der Client auch, dass die Prüfung
+        // fertig ist
+        string rootKey = Workspace::pathKey(root);
+        string[] clearKeys = [];
+        string[] clearUris = [];
+        for (Entry<string, string> e : published) {
+            if (e.key.startsWith(rootKey) && !slot.contains(e.key)) {
+                clearKeys.push(e.key);
+                clearUris.push(uriFor(e.value));
+            }
+        }
+        for (Entry<string, string> e : uris) {
+            if (e.key.startsWith(rootKey) && !slot.contains(e.key) && !published.contains(e.key)) {
+                clearKeys.push(e.key);
+                clearUris.push(e.value);
+            }
+        }
+        for (i64 i = 0; i < clearKeys.length; i++) {
+            Json params = Json::newObject();
+            params.addMember("uri", Json::fromString(clearUris[i]));
+            params.addMember("diagnostics", Json::newArray());
+            notify("textDocument/publishDiagnostics", params);
+            string? gone = published.remove(clearKeys[i]);
+        }
+        for (i64 i = 0; i < paths.length; i++) {
+            Json params = Json::newObject();
+            params.addMember("uri", Json::fromString(uriFor(paths[i])));
+            Json list = replace(mut lists[i], Json::newArray());
+            params.addMember("diagnostics", list);
+            notify("textDocument/publishDiagnostics", params);
+            published.put(Workspace::pathKey(paths[i]), paths[i]);
+        }
+    }
+
+    // ------------------------------------------------------------ Hover und Definition
+
+    // Prüfung, zu der die Datei gehört; prüft, falls nötig
+    void ensure(string path) mut {
+        if (dirty.length > 0) {
+            analyzeDirty();
+        }
+        string key = Workspace::pathKey(path);
+        Analysis? a = take(mut last);
+        bool found = a != null && a.fileIndex(key) >= 0;
+        last = a;
+        if (!found) {
+            analyze(projectRoot(path));
+        }
+    }
+
+    static void collect(Node n, i32 line, i32 col, mut i64[] out) {
+        if (n.line == line && n.col == col && n.id >= 0) {
+            out.push(n.id);
+        }
+        for (Node k : n.kids) {
+            collect(k, line, col, mut out);
+        }
+    }
+
+    // Knoten des Namens an der Position (LSP-Zeile und -Spalte); -1 ohne
+    i64 nodeAt(Analysis a, string path, i64 line0, i64 units) {
+        i64 fi = a.fileIndex(Workspace::pathKey(path));
+        if (fi < 0) {
+            return -1;
+        }
+        string[] lines = linesOf(path);
+        if (line0 < 0 || line0 >= lines.length) {
+            return -1;
+        }
+        string text = lines[line0];
+        i64 c = charIndex(text, units);
+        i64 s = c;
+        while (s > 0 && identChar(text[s - 1])) {
+            s--;
+        }
+        if (s == c && !(c < text.length && identChar(text[c]))) {
+            return -1;
+        }
+        i64[] found = [];
+        collect(a.ws.files[fi].unit, cast<i32>(line0 + 1), cast<i32>(s), mut found);
+        ref Program p = a.checker.p;
+        for (i64 id : found) {
+            if (id < p.refFile.length && p.refFile[id] >= 0) {
+                return id;
+            }
+        }
+        for (i64 id : found) {
+            if (id < a.checker.rt.decls.length && a.checker.rt.decls[id] != null) {
+                return id;
+            }
+        }
+        for (i64 id : found) {
+            if (id < a.checker.rt.types.length && a.checker.rt.types[id] != null) {
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    Json hover(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newNull();
+        if (a != null) {
+            i64 id = nodeAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            string text = "";
+            if (id >= 0) {
+                ref Program p = a.checker.p;
+                if (p.refFile[id] >= 0) {
+                    text = p.refText[id];
+                } else {
+                    shared Ty? d = a.checker.rt.decls[id];
+                    shared Ty? t = a.checker.rt.types[id];
+                    if (d != null) {
+                        text = p.show(d);
+                    } else if (t != null) {
+                        text = p.show(t);
+                    }
+                }
+            }
+            if (text.length > 0) {
+                Json contents = Json::newObject();
+                contents.addMember("kind", Json::fromString("markdown"));
+                contents.addMember("value", Json::fromString("```cres\n" + text + "\n```"));
+                result = Json::newObject();
+                result.addMember("contents", contents);
+            }
+        }
+        last = a;
+        return result;
+    }
+
+    Json definition(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newNull();
+        if (a != null) {
+            i64 id = nodeAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            if (id >= 0 && a.checker.p.refFile[id] >= 0) {
+                ref Program p = a.checker.p;
+                string target = p.paths[p.refFile[id]];
+                i64 line = cast<i64>(p.refLine[id]) - 1;
+                string[] lines = linesOf(target);
+                string text = line >= 0 && line < lines.length ? lines[line] : "";
+                i64 col = utf16Col(text, cast<i64>(p.refCol[id]));
+                result = Json::newObject();
+                result.addMember("uri", Json::fromString(uriFor(target)));
+                result.addMember("range", range(line, col, line, col));
+            }
+        }
+        last = a;
+        return result;
+    }
+
+    // ------------------------------------------------------------ Dokumentsymbole
+
+    // Ende einer Deklaration ab (line, col): die schließende Klammer ihres Rumpfs oder das
+    // Semikolon; als (Zeile, Spalte dahinter) in Zeichen
+    static (i32, i64) endOf(Token[] toks, i32 line, i32 col) {
+        i64 i = 0;
+        while (i < toks.length && (toks[i].line < line || (toks[i].line == line && toks[i].col < col))) {
+            i++;
+        }
+        i64 depth = 0;
+        while (i < toks.length && toks[i].kind != Kind::Eof) {
+            Sym s = toks[i].sym;
+            if (s == Sym::LBrace) {
+                depth++;
+            } else if (s == Sym::RBrace) {
+                depth--;
+                if (depth <= 0) {
+                    return (toks[i].line, cast<i64>(toks[i].col) + 1);
+                }
+            } else if (s == Sym::Semi && depth == 0) {
+                return (toks[i].line, cast<i64>(toks[i].col) + 1);
+            }
+            i++;
+        }
+        return (line, cast<i64>(col));
+    }
+
+    Json symbol(string name, i64 kind, i32 line, i32 col, Node nameNode, Token[] toks, string[] lines) {
+        (i32 el, i64 ec) = endOf(toks, line, col);
+        i64 l1 = cast<i64>(line) - 1;
+        i64 l2 = cast<i64>(el) - 1;
+        string t1 = l1 >= 0 && l1 < lines.length ? lines[l1] : "";
+        string t2 = l2 >= 0 && l2 < lines.length ? lines[l2] : "";
+        i64 nl = cast<i64>(nameNode.line) - 1;
+        string tn = nl >= 0 && nl < lines.length ? lines[nl] : "";
+        i64 nc = cast<i64>(nameNode.col);
+        Json s = Json::newObject();
+        s.addMember("name", Json::fromString(name));
+        s.addMember("kind", Json::fromNumber(kind.toString()));
+        s.addMember("range", range(l1, utf16Col(t1, cast<i64>(col)), l2, utf16Col(t2, ec)));
+        s.addMember("selectionRange", range(nl, utf16Col(tn, nc), nl, utf16Col(tn, nc + nameNode.text.length)));
+        return s;
+    }
+
+    Json symbols(Json params) {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        string text = textOf(path);
+        Json out = Json::newArray();
+        Set<string> syms = new Set<string>();
+        syms.add("debug");
+        syms.add(hostOs());
+        Node? unit = null;
+        try {
+            unit = Source::parse(text, syms);
+        } catch (SyntaxError e) {
+            return out;
+        }
+        if (unit == null) {
+            return out;
+        }
+        Lexer lx = new Lexer(text);
+        Token[] toks = lx.lexRaw();
+        string[] lines = linesOf(path);
+        for (Node d : unit.kids) {
+            string k = d.kind;
+            if (k == "main") {
+                out.append(symbol("main", 12, d.line, d.col, d, toks, lines));
+                continue;
+            }
+            if (k != "class" && k != "mixin" && k != "enum" && k != "handle") {
+                continue;
+            }
+            ref Node nameNode = d.kids[0];
+            i64 kind = k == "enum" ? 10 : (k == "mixin" ? 11 : 5);
+            Json s = symbol(nameNode.text, kind, d.line, d.col, nameNode, toks, lines);
+            Json children = Json::newArray();
+            for (Node part : d.kids) {
+                if (part.kind != "members" && part.kind != "variants") {
+                    continue;
+                }
+                for (Node m : part.kids) {
+                    if ((m.kind == "field" || m.kind == "method") && m.kids.length > 1) {
+                        ref Node id = m.kids[1];
+                        i64 mk = m.kind == "field" ? 8 : 6;
+                        children.append(symbol(id.text, mk, m.kids[0].line, m.kids[0].col, id, toks, lines));
+                    } else if (m.kind == "ctor" || m.kind == "dtor") {
+                        string n = m.kind == "ctor" ? "constructor" : "destructor";
+                        children.append(symbol(n, 9, m.line, m.col, m, toks, lines));
+                    } else if (m.kind == "variant" && m.kids.length > 0) {
+                        ref Node id = m.kids[0];
+                        children.append(symbol(id.text, 22, id.line, id.col, id, toks, lines));
+                    }
+                }
+            }
+            s.addMember("children", children);
+            out.append(s);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ Formatieren
+
+    Json formatting(Json params) {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        string text = textOf(path);
+        string formatted = Formatter::format(text);
+        Json edits = Json::newArray();
+        if (formatted != text) {
+            string[] lines = text.split("\n");
+            i64 last = lines.length - 1;
+            string tail = lines[last];
+            Json edit = Json::newObject();
+            edit.addMember("range", range(0, 0, last, utf16Col(tail, tail.length)));
+            edit.addMember("newText", Json::fromString(formatted));
+            edits.append(edit);
+        }
+        return edits;
+    }
+
+    // ------------------------------------------------------------ Nachrichten
+
+    static Json capabilities() {
+        Json caps = Json::newObject();
+        caps.addMember("textDocumentSync", Json::fromNumber("1"));
+        caps.addMember("hoverProvider", Json::fromBoolean(true));
+        caps.addMember("definitionProvider", Json::fromBoolean(true));
+        caps.addMember("documentSymbolProvider", Json::fromBoolean(true));
+        caps.addMember("documentFormattingProvider", Json::fromBoolean(true));
+        Json info = Json::newObject();
+        info.addMember("name", Json::fromString("crescc"));
+        Json r = Json::newObject();
+        r.addMember("capabilities", caps);
+        r.addMember("serverInfo", info);
+        return r;
+    }
+
+    void opened(Json params) mut {
+        string uri = str2(params, "textDocument", "uri");
+        string path = uriToPath(uri);
+        string key = Workspace::pathKey(path);
+        texts.put(key, str2(params, "textDocument", "text"));
+        uris.put(key, uri);
+        markDirty(path);
+    }
+
+    void changed(Json params) mut {
+        string uri = str2(params, "textDocument", "uri");
+        string path = uriToPath(uri);
+        ref Json? changes = params.get("contentChanges");
+        if (changes == null || changes.kind() != JsonKind::Array || changes.length() == 0) {
+            return;
+        }
+        string text = str(changes.at(changes.length() - 1), "text");
+        texts.put(Workspace::pathKey(path), text);
+        markDirty(path);
+    }
+
+    void closed(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        string key = Workspace::pathKey(path);
+        string? t = texts.remove(key);
+        string? u = uris.remove(key);
+        markDirty(path);
+    }
+
+    // Antwort auf eine Anfrage; null bei Benachrichtigungen ohne Antwort
+    Json? dispatch(string method, Json params, bool request) mut {
+        if (method == "initialize") {
+            return capabilities();
+        }
+        if (method == "shutdown") {
+            shutdownSeen = true;
+            return Json::newNull();
+        }
+        if (method == "textDocument/didOpen") {
+            opened(params);
+        } else if (method == "textDocument/didChange") {
+            changed(params);
+        } else if (method == "textDocument/didClose") {
+            closed(params);
+        } else if (method == "textDocument/hover") {
+            return hover(params);
+        } else if (method == "textDocument/definition") {
+            return definition(params);
+        } else if (method == "textDocument/documentSymbol") {
+            return symbols(params);
+        } else if (method == "textDocument/formatting") {
+            return formatting(params);
+        } else if (request) {
+            throw new UnsupportedException(method);
+        }
+        return null;
+    }
+
+    // Bearbeitet eine Nachricht; true nach exit
+    bool handle(string text) mut {
+        Json? msg = null;
+        try {
+            msg = Json::parse(text);
+        } catch (FormatException e) {
+            respondError(Json::newNull(), -32700, "Parse error: " + e.message);
+            return false;
+        }
+        if (msg == null || msg.kind() != JsonKind::Object) {
+            return false;
+        }
+        Json m = msg;
+        string method = str(m, "method");
+        if (method == "exit") {
+            exitCode = shutdownSeen ? 0 : 1;
+            return true;
+        }
+        Json? id = idOf(m);
+        bool request = id != null;
+        Json params = Json::newNull();
+        ref Json? pj = m.get("params");
+        if (pj != null) {
+            params = Json::parse(Json::stringify(pj));
+        }
+        try {
+            Json? result = dispatch(method, params, request);
+            if (id != null) {
+                respond(id, result ?? Json::newNull());
+            }
+        } catch (UnsupportedException e) {
+            Json? eid = idOf(m);
+            if (eid != null) {
+                respondError(eid, -32601, "Method not found: " + method);
+            }
+        } catch (Exception e) {
+            Console::error("crescc lsp: " + method + ": " + e.message);
+            Json? eid = idOf(m);
+            if (eid != null) {
+                respondError(eid, -32603, e.message);
+            }
+        }
+        return false;
+    }
+
+public:
+    constructor(string stdDir) {
+        this.stdDir = stdDir;
+    }
+
+    // Läuft, bis der Client exit schickt oder die Eingabe endet; liefert den Exit-Code
+    i32 run() mut {
+        (Sender<string> tx, Receiver<string> rx) = Channel<string>::open(64);
+        Thread reader = Thread::spawnWith(tx, own (own Sender<string> s) => LanguageServer::readAll(s));
+        while (true) {
+            string? first = rx.receive();
+            if (first == null) {
+                break;
+            }
+            bool stop = handle(first);
+            // Änderungen sammeln, solange schnell weitere Nachrichten kommen
+            while (!stop && dirty.length > 0) {
+                string? more = rx.receiveWithin(Duration::ofMillis(150));
+                if (more == null) {
+                    break;
+                }
+                stop = handle(more);
+            }
+            if (stop) {
+                break;
+            }
+            if (dirty.length > 0) {
+                try {
+                    analyzeDirty();
+                } catch (Exception e) {
+                    Console::error("crescc lsp: " + e.message);
+                }
+            }
+        }
+        return exitCode;
+    }
+}
+
+// Eine Anfrage, die der Server nicht kennt (Antwort -32601)
+class UnsupportedException : Exception {
+public:
+    constructor(string method) : base(method) { }
+}

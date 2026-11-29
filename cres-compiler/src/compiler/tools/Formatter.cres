@@ -1,0 +1,551 @@
+// Formatierer für crescc fmt (M20, Stil im Dokument „Cres Werkzeuge“). Er arbeitet auf den
+// Tokens aus Lexer.lexRaw statt auf dem Syntaxbaum, damit Kommentare und inaktive #if-Zweige
+// erhalten bleiben. Er ändert nur Leerraum: Einrückung, Abstände zwischen Tokens einer Zeile,
+// Leerzeilen und Leerzeichen am Zeilenende. Zeilenumbrüche zwischen Tokens bleiben, wie sie sind.
+package compiler.tools;
+
+using cres.text.StringBuilder;
+using compiler.lexer.Lexer;
+using compiler.lexer.Token;
+using compiler.lexer.Kind;
+using compiler.lexer.Sym;
+
+// Eine Datei lässt sich nicht formatieren (sie lässt sich nicht zerlegen)
+export class FormatError : Exception {
+public:
+    i32 line;
+    i32 col;
+
+    constructor(i32 line, i32 col, string message) : base(message) {
+        this.line = line;
+        this.col = col;
+    }
+}
+
+// Eine offene Klammer: Art und Einrückung der Zeile, zu der sie gehört
+class Frame {
+public:
+    Sym open;
+    i32 indent;
+    bool isSwitch = false;
+    bool caseSeen = false;
+
+    constructor(Sym open, i32 indent) {
+        this.open = open;
+        this.indent = indent;
+    }
+
+    Frame dup() {
+        Frame f = new Frame(open, indent);
+        f.isSwitch = isSwitch;
+        f.caseSeen = caseSeen;
+        return f;
+    }
+}
+
+// Stand der Einrückung; an #if gesichert, an #elif, #else und #endif zurückgesetzt
+class Indent {
+public:
+    Frame[] frames = [];
+    // Einrückung und erstes Token der Zeile, mit der die laufende Anweisung beginnt
+    i32 stmtLevel = 0;
+    Sym stmtFirst = Sym::None;
+    // letztes Token mit Code; Sym::None bei Namen und Literalen
+    Sym lastSym = Sym::None;
+    bool hasLast = false;
+    // die letzte Codezeile war eine Marke (case, default, public: …)
+    bool lastWasLabel = false;
+
+    void copyFrom(Indent o) mut {
+        frames = [];
+        for (Frame f : o.frames) {
+            frames.push(f.dup());
+        }
+        stmtLevel = o.stmtLevel;
+        stmtFirst = o.stmtFirst;
+        lastSym = o.lastSym;
+        hasLast = o.hasLast;
+        lastWasLabel = o.lastWasLabel;
+    }
+
+    Indent dup() {
+        Indent s = new Indent();
+        for (Frame f : frames) {
+            s.frames.push(f.dup());
+        }
+        s.stmtLevel = stmtLevel;
+        s.stmtFirst = stmtFirst;
+        s.lastSym = lastSym;
+        s.hasLast = hasLast;
+        s.lastWasLabel = lastWasLabel;
+        return s;
+    }
+}
+
+// Eine offene #if-Gruppe: der Stand am #if und der Stand am Ende des ersten Zweigs
+class Cond {
+public:
+    Indent atIf;
+    Indent? afterFirst = null;
+
+    constructor(own Indent atIf) {
+        this.atIf = atIf;
+    }
+}
+
+export class Formatter {
+private:
+    static const i32 WIDTH = 4;
+
+    static bool isCloser(Sym s) {
+        return s == Sym::RBrace || s == Sym::RParen || s == Sym::RBracket;
+    }
+
+    static bool isOpener(Sym s) {
+        return s == Sym::LBrace || s == Sym::LParen || s == Sym::LBracket;
+    }
+
+    static Sym openerOf(Sym s) {
+        if (s == Sym::RBrace) {
+            return Sym::LBrace;
+        }
+        if (s == Sym::RParen) {
+            return Sym::LParen;
+        }
+        return Sym::LBracket;
+    }
+
+    static bool isAccess(Sym s) {
+        return s == Sym::Public || s == Sym::Private || s == Sym::Protected;
+    }
+
+    static bool isWord(Token t) {
+        return t.kind == Kind::Ident || t.kind == Kind::Keyword || t.kind == Kind::Int
+            || t.kind == Kind::Float || t.kind == Kind::Str || t.kind == Kind::Char;
+    }
+
+    // Operatoren, die immer zweistellig sind: ein Leerzeichen auf jeder Seite
+    static bool isBinary(Sym s) {
+        return s == Sym::Assign || s == Sym::EqEq || s == Sym::NotEq || s == Sym::LtEq || s == Sym::GtEq
+            || s == Sym::AndAnd || s == Sym::OrOr || s == Sym::Coalesce || s == Sym::PlusEq
+            || s == Sym::MinusEq || s == Sym::StarEq || s == Sym::SlashEq || s == Sym::PercentEq
+            || s == Sym::Arrow || s == Sym::Slash || s == Sym::Percent || s == Sym::Pipe || s == Sym::Caret;
+    }
+
+    // Spalte hinter dem Token (bei mehrzeiligen Kommentaren in seiner letzten Zeile)
+    static i64 endCol(Token t) {
+        i64? nl = t.text.indexOf("\n");
+        if (nl == null) {
+            return cast<i64>(t.col) + t.text.length;
+        }
+        i64 last = 0;
+        for (i64 i = 0; i < t.text.length; i++) {
+            if (t.text[i] == '\n') {
+                last = i + 1;
+            }
+        }
+        return t.text.length - last;
+    }
+
+    static i32 endLine(Token t) {
+        i32 n = t.line;
+        if (t.kind == Kind::Comment) {
+            for (char c : t.text) {
+                if (c == '\n') {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    static string trimEnd(string s) {
+        i64 n = s.length;
+        while (n > 0 && s[n - 1].isWhitespace()) {
+            n--;
+        }
+        return s.substring(0, n);
+    }
+
+    // Text eines Kommentars oder einer Direktive in der Ausgabe: Zeilenenden als \n, ohne
+    // Leerraum am Ende jeder Zeile
+    static string cleanText(Token t) {
+        string text = t.text.replace("\r\n", "\n");
+        if (t.kind == Kind::Directive) {
+            text = text.trim();
+        }
+        if (t.kind != Kind::Comment && t.kind != Kind::Directive) {
+            return text;
+        }
+        string[] parts = [];
+        for (string p : text.split("\n")) {
+            parts.push(trimEnd(p));
+        }
+        return string::join("\n", parts);
+    }
+
+    // Steht zwischen a und b (in einer Zeile) ein Leerzeichen? had: stand dort Leerraum?
+    static bool space(Token a, Token b, bool had) {
+        Sym x = a.sym;
+        Sym y = b.sym;
+        if (b.kind == Kind::Comment || a.kind == Kind::Comment) {
+            return true;
+        }
+        if (x == Sym::LParen || x == Sym::LBracket || y == Sym::RParen || y == Sym::RBracket) {
+            return false;
+        }
+        if (x == Sym::Semi && y == Sym::Semi) {
+            return had;
+        }
+        if (y == Sym::Comma || y == Sym::Semi) {
+            return false;
+        }
+        if (x == Sym::Comma || x == Sym::Semi) {
+            return true;
+        }
+        if (x == Sym::Dot || x == Sym::SafeDot || x == Sym::ColonColon || y == Sym::Dot || y == Sym::SafeDot || y == Sym::ColonColon) {
+            return false;
+        }
+        if (x == Sym::LBrace && y == Sym::RBrace) {
+            return had;
+        }
+        if (y == Sym::LBrace || x == Sym::LBrace || y == Sym::RBrace || x == Sym::RBrace) {
+            return true;
+        }
+        // ??= und ähnliche Folgen ohne eigenes Token bleiben zusammen (ein Fehler, den der
+        // Prüfer meldet; das Formatieren soll ihn nicht verwischen)
+        if (!had && y == Sym::Assign && a.kind == Kind::Punct) {
+            return false;
+        }
+        if (isBinary(x) || isBinary(y)) {
+            return true;
+        }
+        if (y == Sym::LParen) {
+            if (a.kind == Kind::Ident || x == Sym::RParen || x == Sym::RBracket || x == Sym::This
+                || x == Sym::Base || x == Sym::Constructor || x == Sym::Destructor || x == Sym::Copy
+                || x == Sym::New) {
+                return false;
+            }
+            if (a.kind == Kind::Keyword) {
+                return true;
+            }
+            return had;
+        }
+        if (y == Sym::LBracket) {
+            if (a.kind == Kind::Ident || x == Sym::RBracket || x == Sym::RParen) {
+                return false;
+            }
+            return had;
+        }
+        if (isWord(a) && isWord(b)) {
+            return true;
+        }
+        return had;
+    }
+
+    static bool continues(Indent st) {
+        if (!st.hasLast) {
+            return false;
+        }
+        Sym s = st.lastSym;
+        if (s == Sym::Semi || s == Sym::LBrace || s == Sym::RBrace || s == Sym::Comma) {
+            return false;
+        }
+        return !(s == Sym::Colon && st.lastWasLabel);
+    }
+
+    // Einrückung einer Codezeile, deren erstes Token f ist; g: Sym des zweiten (None ohne)
+    static i32 levelOf(Indent st, Token f, Sym g) {
+        i64 n = st.frames.length;
+        if (isCloser(f.sym)) {
+            Sym want = openerOf(f.sym);
+            for (i64 i = n - 1; i >= 0; i--) {
+                if (st.frames[i].open == want) {
+                    return st.frames[i].indent;
+                }
+            }
+            return n > 0 ? st.frames[n - 1].indent : 0;
+        }
+        if (n == 0) {
+            return continues(st) && f.sym != Sym::LBrace ? 1 : 0;
+        }
+        ref Frame top = st.frames[n - 1];
+        if (top.open != Sym::LBrace) {
+            return top.indent + 1;
+        }
+        if (isAccess(f.sym) && g == Sym::Colon) {
+            return top.indent;
+        }
+        i32 level = top.indent + 1;
+        if (top.isSwitch) {
+            if (f.sym == Sym::Case || f.sym == Sym::Default) {
+                return level;
+            }
+            if (top.caseSeen) {
+                level++;
+            }
+        }
+        if (continues(st) && f.sym != Sym::LBrace) {
+            level++;
+        }
+        return level;
+    }
+
+    // Einrückung von Code, der in einem Block an der aktuellen Stelle stünde
+    static i32 innerLevel(Indent st) {
+        i64 n = st.frames.length;
+        if (n == 0) {
+            return 0;
+        }
+        ref Frame top = st.frames[n - 1];
+        i32 level = top.indent + 1;
+        if (top.isSwitch && top.caseSeen) {
+            level++;
+        }
+        return level;
+    }
+
+    // Übernimmt eine Codezeile toks[s..e) mit der Einrückung level in den Stand
+    static void enterLine(mut Indent st, Token[] toks, i64 s, i64 e, i32 level) {
+        ref Token f = toks[s];
+        i64 n = st.frames.length;
+        bool inBlock = n == 0 || st.frames[n - 1].open == Sym::LBrace;
+        if (inBlock && (f.sym == Sym::RBrace || !continues(st))) {
+            st.stmtLevel = level;
+            st.stmtFirst = f.sym;
+        }
+        bool label = f.sym == Sym::Case || f.sym == Sym::Default
+            || (isAccess(f.sym) && s + 1 < e && toks[s + 1].sym == Sym::Colon);
+        if (n > 0 && st.frames[n - 1].isSwitch && (f.sym == Sym::Case || f.sym == Sym::Default)) {
+            st.frames[n - 1].caseSeen = true;
+        }
+        for (i64 i = s; i < e; i++) {
+            ref Token t = toks[i];
+            if (t.kind == Kind::Comment) {
+                continue;
+            }
+            Sym y = t.sym;
+            if (isOpener(y)) {
+                i64 m = st.frames.length;
+                bool block = m == 0 || st.frames[m - 1].open == Sym::LBrace;
+                if (y == Sym::LBrace && block) {
+                    Frame fr = new Frame(y, st.stmtLevel);
+                    fr.isSwitch = st.stmtFirst == Sym::Switch;
+                    st.frames.push(fr);
+                } else {
+                    st.frames.push(new Frame(y, level));
+                }
+            } else if (isCloser(y)) {
+                Sym want = openerOf(y);
+                i64 m = st.frames.length;
+                i64 at = -1;
+                for (i64 k = m - 1; k >= 0; k--) {
+                    if (at < 0 && st.frames[k].open == want) {
+                        at = k;
+                    }
+                }
+                if (at >= 0) {
+                    while (st.frames.length > at) {
+                        Frame gone = st.frames.pop();
+                    }
+                }
+            }
+            st.lastSym = y;
+            st.hasLast = true;
+        }
+        st.lastWasLabel = label;
+    }
+
+    // Name einer Direktive: if, elif, else, endif (sonst "")
+    static string directiveName(string text) {
+        string t = text.trim();
+        i64 i = 1;
+        while (i < t.length && t[i].isWhitespace()) {
+            i++;
+        }
+        i64 j = i;
+        while (j < t.length && t[j].isLetter()) {
+            j++;
+        }
+        return t.substring(i, j);
+    }
+
+    static void applyDirective(mut Indent st, mut Cond[] conds, string name) {
+        if (name == "if") {
+            conds.push(new Cond(st.dup()));
+        } else if ((name == "elif" || name == "else") && conds.length > 0) {
+            i64 top = conds.length - 1;
+            if (conds[top].afterFirst == null) {
+                conds[top].afterFirst = st.dup();
+            }
+            st.copyFrom(conds[top].atIf);
+        } else if (name == "endif" && conds.length > 0) {
+            Cond c = conds.pop();
+            Indent? first = take(mut c.afterFirst);
+            if (first != null) {
+                st.copyFrom(first);
+            }
+        }
+    }
+
+    static bool hasError(Token[] toks, i64 s, i64 e) {
+        for (i64 i = s; i < e; i++) {
+            if (toks[i].kind == Kind::Error) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool commentLine(Token[] toks, i64 s, i64 e) {
+        for (i64 i = s; i < e; i++) {
+            if (toks[i].kind != Kind::Comment) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static string spaces(i32 level) {
+        StringBuilder b = new StringBuilder();
+        for (i32 i = 0; i < level * WIDTH; i++) {
+            b.appendChar(' ');
+        }
+        return b.toString();
+    }
+
+    // Tokens zum Vergleich: Art und Text, Kommentare und Direktiven wie in der Ausgabe
+    static string[] signature(Token[] toks) {
+        string[] out = [];
+        for (Token t : toks) {
+            out.push(t.kindName() + " " + cleanText(t));
+        }
+        return out;
+    }
+
+    static Token[] lexChecked(string source) {
+        Lexer lx = new Lexer(source);
+        Token[] toks = lx.lexRaw();
+        i64 n = toks.length - 1;
+        if (toks[n].kind == Kind::Error) {
+            throw new FormatError(toks[n].line, toks[n].col, toks[n].text);
+        }
+        return toks;
+    }
+
+public:
+    // Formatiert einen Quelltext; die Zeilenenden (CRLF oder LF) bleiben erhalten. Wirft
+    // FormatError, wenn sich der Text nicht zerlegen lässt.
+    static string format(string source) {
+        Token[] toks = lexChecked(source);
+        string eol = source.contains("\r\n") ? "\r\n" : "\n";
+        string[] srcLines = source.replace("\r\n", "\n").split("\n");
+        // Zeilen: Beginn jeder Zeile in toks; Eof gehört zu keiner
+        i64 count = toks.length - 1;
+        i64[] starts = [];
+        for (i64 i = 0; i < count; i++) {
+            if (i == 0 || toks[i].line > endLine(toks[i - 1])) {
+                starts.push(i);
+            }
+        }
+        starts.push(count);
+        string[] out = [];
+        Indent st = new Indent();
+        Cond[] conds = [];
+        i32 prevEnd = 0;
+        bool prevOpens = false;
+        for (i64 li = 0; li + 1 < starts.length; li++) {
+            i64 s = starts[li];
+            i64 e = starts[li + 1];
+            ref Token f = toks[s];
+            bool closes = f.sym == Sym::RBrace;
+            if (out.length > 0 && f.line > prevEnd + 1 && !prevOpens && !closes) {
+                out.push("");
+            }
+            prevEnd = endLine(toks[e - 1]);
+            if (f.kind == Kind::Directive) {
+                out.push(cleanText(f));
+                applyDirective(mut st, mut conds, directiveName(f.text));
+                prevOpens = false;
+                continue;
+            }
+            i32 level = 0;
+            bool onlyComments = commentLine(toks, s, e);
+            if (onlyComments) {
+                level = innerLevel(st);
+                // die Einrückung der nächsten Codezeile, wenn keine Direktive dazwischen steht
+                for (i64 lj = li + 1; lj + 1 < starts.length; lj++) {
+                    i64 ns = starts[lj];
+                    i64 ne = starts[lj + 1];
+                    if (toks[ns].kind == Kind::Directive) {
+                        break;
+                    }
+                    if (!commentLine(toks, ns, ne)) {
+                        Sym g = ns + 1 < ne ? toks[ns + 1].sym : Sym::None;
+                        level = levelOf(st, toks[ns], g);
+                        if (isCloser(toks[ns].sym)) {
+                            level++;
+                        }
+                        break;
+                    }
+                }
+            } else {
+                Sym g = s + 1 < e ? toks[s + 1].sym : Sym::None;
+                level = levelOf(st, f, g);
+            }
+            if (hasError(toks, s, e)) {
+                // eine Zeile, die sich nicht zerlegen lässt (etwa in einem inaktiven Zweig):
+                // unverändert bis auf Leerraum am Ende
+                string[] parts = [];
+                for (i32 ln = f.line; ln <= prevEnd; ln++) {
+                    parts.push(trimEnd(srcLines[ln - 1]));
+                }
+                out.push(string::join("\n", parts));
+                continue;
+            }
+            StringBuilder b = new StringBuilder();
+            b.append(spaces(level));
+            for (i64 i = s; i < e; i++) {
+                ref Token t = toks[i];
+                if (i > s) {
+                    ref Token a = toks[i - 1];
+                    i64 gap = cast<i64>(t.col) - endCol(a);
+                    if (t.kind == Kind::Comment && gap > 1) {
+                        // Kommentare am Zeilenende behalten ihren Abstand (Ausrichtung)
+                        for (i64 k = 0; k < gap; k++) {
+                            b.appendChar(' ');
+                        }
+                    } else if (space(a, t, gap > 0)) {
+                        b.appendChar(' ');
+                    }
+                }
+                b.append(cleanText(t));
+            }
+            out.push(b.toString());
+            if (!onlyComments) {
+                enterLine(mut st, toks, s, e, level);
+                prevOpens = toks[e - 1].sym == Sym::LBrace;
+            }
+        }
+        string result = string::join("\n", out) + "\n";
+        if (out.length == 0) {
+            result = "";
+        }
+        if (eol == "\r\n") {
+            result = result.replace("\n", "\r\n");
+        }
+        // Sicherung: Die Ausgabe hat dieselben Tokens wie die Eingabe.
+        string[] before = signature(toks);
+        string[] after = signature(lexChecked(result));
+        bool same = before.length == after.length;
+        for (i64 i = 0; same && i < before.length; i++) {
+            if (before[i] != after[i]) {
+                same = false;
+            }
+        }
+        if (!same) {
+            throw new FormatError(0, 0, "internal error: formatting would change the tokens");
+        }
+        return result;
+    }
+}

@@ -298,6 +298,79 @@ public:
         return keywords.contains(w);
     }
 
+    // Zerlegt den Text samt Kommentaren und Direktivzeilen (M20, für crescc fmt und den
+    // Sprachserver). Jedes Token trägt seinen Text wie im Quelltext, Literale also mit
+    // Anführungszeichen; Leerraum entfällt, Leerzeilen ergeben sich aus den Positionen. Eine
+    // Zeile, deren erstes Zeichen nach Leerraum # ist, wird ein Token Directive bis zum
+    // Zeilenende. Inaktive Zweige werden wie alle anderen Zeilen zerlegt; was sich dort nicht
+    // zerlegen lässt, wird bis zum Zeilenende ein Token Error mit dem Text der Zeile, und die
+    // Zerlegung geht in der nächsten Zeile weiter. Nur ein offener Blockkommentar beendet sie:
+    // Dann ist das letzte Token ein Fehler, sonst Eof.
+    Token[] lexRaw() mut {
+        Token[] tokens = [];
+        bool lineStart = true;
+        while (true) {
+            while (inside(0)) {
+                char c = at(0);
+                if (c == '\n') {
+                    lineStart = true;
+                } else if (c != ' ' && c != '\t' && c != '\r') {
+                    break;
+                }
+                advance();
+            }
+            i32 l = line;
+            i32 k = col;
+            if (!inside(0)) {
+                tokens.push(new Token(Kind::Eof, "", Sym::None, l, k));
+                return tokens;
+            }
+            char c = at(0);
+            if ((lineStart && c == '#') || (c == '/' && at(1) == '/')) {
+                Kind kind = c == '#' ? Kind::Directive : Kind::Comment;
+                i64 n = 0;
+                while (inside(n) && at(n) != '\n' && at(n) != '\r') {
+                    n++;
+                }
+                tokens.push(new Token(kind, take(n), Sym::None, l, k));
+                lineStart = false;
+                continue;
+            }
+            lineStart = false;
+            if (c == '/' && at(1) == '*') {
+                i64 n = 2;
+                while (inside(n) && !(at(n) == '*' && at(n + 1) == '/')) {
+                    n++;
+                }
+                if (!inside(n)) {
+                    tokens.push(new Token(Kind::Error, "unterminated block comment", Sym::None, l, k));
+                    return tokens;
+                }
+                tokens.push(new Token(Kind::Comment, take(n + 2), Sym::None, l, k));
+                continue;
+            }
+            i64 start = pos;
+            Token t = next(l, k);
+            if (t.kind == Kind::Error) {
+                pos = start;
+                line = l;
+                col = k;
+                i64 n = 0;
+                while (inside(n) && at(n) != '\n' && at(n) != '\r') {
+                    n++;
+                }
+                tokens.push(new Token(Kind::Error, take(n), Sym::None, l, k));
+                continue;
+            }
+            sb.clear();
+            for (i64 i = start; i < pos; i++) {
+                sb.appendChar(chars[i]);
+            }
+            t.text = sb.toString();
+            tokens.push(t);
+        }
+    }
+
     // Zerlegt den Text in Tokens; das letzte ist Eof oder ein Fehler.
     Token[] lex() mut {
         Token[] tokens = [];

@@ -86,4 +86,6 @@ public:
     static void write(string text) { fail("eingebaut"); }
     static void error(string text) { fail("eingebaut"); }
     static string? readLine() { fail("eingebaut"); }
+    // R-13.21 (M20): genau count Bytes, am Ende der Eingabe weniger, als Text mit U+FFFD
+    nodiscard static string read(i64 count) { fail("eingebaut"); }
 }

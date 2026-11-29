@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Erwartet: Ausgabe "hällo|äll|lo|ok"; Exit-Code 0
+// string::fromUtf8 nimmt jeden Slice<byte>, auch einen Teilbereich eines Vektors
+
+i32 main(string[] args) {
+    byte[] b = "hällo".bytes();
+    string all = string::fromUtf8(b[0..]);
+    string middle = string::fromUtf8(b[1..5]);
+    string tail = string::fromUtf8(b[4..]);
+    string bad = "ok";
+    try {
+        bad = string::fromUtf8(b[1..2]);
+    } catch (FormatException e) {
+        bad = "ok";
+    }
+    print(all + "|" + middle + "|" + tail + "|" + bad);
+    return 0;
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Cres",
+  "scopeName": "source.cres",
+  "fileTypes": ["cres"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#directives" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#calls" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.block.cres", "begin": "/\\*", "end": "\\*/" },
+        { "name": "comment.line.double-slash.cres", "match": "//.*$" }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        { "name": "meta.preprocessor.cres", "match": "^\\s*#\\s*(?:if|elif|else|endif)\\b.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.cres",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.cres", "match": "\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)" }
+          ]
+        },
+        { "name": "string.quoted.single.cres", "match": "'(?:\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)|[^'\\\\])'" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.cres",
+          "match": "\\b(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9]+)?)(?:i8|i16|i32|i64|ui8|ui16|ui32|ui64|f32|f64)?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.cres", "match": "\\b(?:if|else|for|while|do|switch|case|default|break|continue|return|try|catch|finally|throw)\\b" },
+        { "name": "storage.type.cres", "match": "\\b(?:class|mixin|enum|package|using|import|export|extern|constructor|destructor)\\b" },
+        { "name": "storage.modifier.cres", "match": "\\b(?:abstract|const|override|private|protected|public|static|virtual|nodiscard|discard|own|shared|weak|ref|mut|var|copy)\\b" },
+        { "name": "keyword.other.cres", "match": "\\b(?:as|cast|new|this|base)\\b" },
+        { "name": "constant.language.cres", "match": "\\b(?:true|false|null)\\b" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        { "name": "support.type.primitive.cres", "match": "\\b(?:bool|byte|char|f32|f64|i8|i16|i32|i64|ui8|ui16|ui32|ui64|string|void)\\b" },
+        { "name": "entity.name.type.cres", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        { "name": "entity.name.function.cres", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()" }
+      ]
+    }
+  }
+}

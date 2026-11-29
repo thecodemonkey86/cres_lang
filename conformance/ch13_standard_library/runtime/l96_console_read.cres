@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Eingabe: "Content-Length: 6\r\n\r\nhälloX\nrest"
+// Erwartet: Ausgabe "Content-Length: 6||hällo|X|rest||ArgumentException|"; Exit-Code 0
+using cres.io.Console;
+
+i32 main(string[] args) {
+    string header = Console::readLine() ?? "?";
+    string blank = Console::readLine() ?? "?";
+    // ä belegt zwei Bytes: sechs Bytes sind fünf Zeichen
+    string body = Console::read(6);
+    string line = Console::readLine() ?? "?";
+    string rest = Console::read(100);
+    string none = Console::read(0);
+    string error = "";
+    try {
+        string bad = Console::read(-1);
+        error = bad;
+    } catch (ArgumentException e) {
+        error = "ArgumentException";
+    }
+    string? end = Console::readLine();
+    string last = end ?? "";
+    print(header + "|" + blank + "|" + body + "|" + line + "|" + rest + "|" + none + "|" + error + "|" + last);
+    return 0;
+}

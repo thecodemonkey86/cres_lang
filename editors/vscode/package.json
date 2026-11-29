@@ -1,0 +1,45 @@
+{
+  "name": "cres",
+  "displayName": "Cres",
+  "description": "Cres language support: syntax highlighting and the crescc language server (diagnostics, go to definition, hover, outline, formatting).",
+  "version": "0.1.0",
+  "publisher": "cres-lang",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages", "Formatters", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "cres",
+        "aliases": ["Cres", "cres"],
+        "extensions": [".cres"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "cres", "scopeName": "source.cres", "path": "./syntaxes/cres.tmLanguage.json" }
+    ],
+    "commands": [
+      { "command": "cres.restartServer", "title": "Cres: Restart Language Server" }
+    ],
+    "configuration": {
+      "title": "Cres",
+      "properties": {
+        "cres.server.path": {
+          "type": "string",
+          "default": "crescc",
+          "description": "Path to crescc; the extension starts `crescc lsp`."
+        },
+        "cres.server.std": {
+          "type": "string",
+          "default": "",
+          "description": "Directory of the standard library (cresc/std). Empty: crescc finds it itself (CRES_HOME or the repository above crescc)."
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" }
+}

@@ -13,6 +13,7 @@ using cres.env.Env;
 using cres.env.Os;
 using cres.collections.Set;
 using cres.collections.Map;
+using cres.collections.Entry;
 using compiler.lexer.Lexer;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
@@ -193,6 +194,24 @@ public:
         return loadWith(input, stdDir, false, true);
     }
 
+    // Für den Sprachserver (M20): wie load, aber Quelldateien, die in edited stehen (Schlüssel
+    // nach pathKey), werden mit diesem Text statt aus der Datei gelesen
+    static Workspace loadEdited(string input, string stdDir, Map<string, string> edited) {
+        Workspace ws = new Workspace();
+        for (Entry<string, string> e : edited) {
+            ws.edits.put(e.key, e.value);
+        }
+        ws.loadAll(input, stdDir);
+        return ws;
+    }
+
+    // Schlüssel eines Pfads für den Vergleich: absolut, unter Windows ohne Unterschied der
+    // Groß- und Kleinschreibung
+    static string pathKey(string path) {
+        string a = Path::absolute(path);
+        return Env::os() == Os::Windows ? a.replace("/", "\\").toLower() : a;
+    }
+
     // Für publish: mit einem vorgegebenen Verzeichnis statt registry und CRES_REGISTRY
     static Workspace loadIn(string input, string stdDir, string registry) {
         Workspace ws = new Workspace();
@@ -218,6 +237,8 @@ private:
     string? expectVersion = null;
     bool ignoreLock = false;
     string? registryOverride = null;
+    // Texte aus dem Editor je pathKey (loadEdited)
+    Map<string, string> edits = new Map<string, string>();
 
     // Platzhalter in Project.deps, bis die Bibliothek aus dem Verzeichnis geladen ist
     static const i64 PENDING = -1;
@@ -226,16 +247,21 @@ private:
         Workspace ws = new Workspace();
         ws.release = release;
         ws.ignoreLock = ignoreLock;
-        ws.loadStd(stdDir);
+        ws.loadAll(input, stdDir);
+        return ws;
+    }
+
+    void loadAll(string input, string stdDir) mut {
+        loadStd(stdDir);
         string path = Path::absolute(input);
         if (Dir::exists(path)) {
             Set<string> stack = new Set<string>();
-            discard ws.loadProject(path, mut stack, false, "", "", 0);
-            ws.resolve();
-            ws.checkNative();
-            return ws;
+            discard loadProject(path, mut stack, false, "", "", 0);
+            resolve();
+            checkNative();
+            return;
         }
-        i64 idx = ws.projects.length;
+        i64 idx = projects.length;
         string name = Path::fileName(path);
         string ext = Path::extension(path);
         if (ext.length > 0) {
@@ -244,15 +270,22 @@ private:
         Path parent = new Path(Path::join(path, ".."));
         Project p = new Project(name, ProjectKind::Library, parent.toString());
         p.singleFile = true;
-        ws.projects.push(p);
+        projects.push(p);
         string[] none = [];
-        ws.parseFile(path, idx, null, none);
-        i64 n = ws.files.length;
-        if (n > 0 && ws.files[n - 1].project == idx && ws.files[n - 1].hasMain()) {
-            ws.projects[idx].kind = ProjectKind::Executable;
-            ws.projects[idx].mainFile = path;
+        parseFile(path, idx, null, none);
+        i64 n = files.length;
+        if (n > 0 && files[n - 1].project == idx && files[n - 1].hasMain()) {
+            projects[idx].kind = ProjectKind::Executable;
+            projects[idx].mainFile = path;
         }
-        return ws;
+    }
+
+    // Text aus dem Editor für path, sonst null
+    string? editedText(string path) {
+        if (edits.length() == 0) {
+            return null;
+        }
+        return edits.get(Workspace::pathKey(path));
     }
 
     void diag(string file, i32 line, string rule, string message) mut {
@@ -290,21 +323,24 @@ private:
 
     void parseFile(string path, i64 project, string? expected, string[] symbols) mut {
         bool rel = release;
-        ParsedFile r = Workspace::parseOne(path, symbols, rel);
+        string? text = editedText(path);
+        ParsedFile r = Workspace::parseOne(path, text, symbols, rel);
         addParsed(path, project, expected, r);
     }
 
     // Liest und parst eine Datei; läuft auch in einem Arbeitsthread (M19)
-    static ParsedFile parseOne(string path, string[] symbols, bool release) {
+    static ParsedFile parseOne(string path, string? edited, string[] symbols, bool release) {
         ParsedFile r = new ParsedFile();
-        string source = "";
-        try {
-            File f = File::open(path);
-            source = f.readAllText();
-        } catch (Exception e) {
-            r.readFailed = true;
-            r.message = e.message;
-            return r;
+        string source = edited ?? "";
+        if (edited == null) {
+            try {
+                File f = File::open(path);
+                source = f.readAllText();
+            } catch (Exception e) {
+                r.readFailed = true;
+                r.message = e.message;
+                return r;
+            }
         }
         Set<string> syms = new Set<string>();
         if (release) {
@@ -357,7 +393,8 @@ private:
         }
         if (n < 2) {
             for (string p : paths) {
-                out.push(Workspace::parseOne(p, symbols, release));
+                string? text = editedText(p);
+                out.push(Workspace::parseOne(p, text, symbols, release));
             }
             return out;
         }
@@ -370,7 +407,8 @@ private:
             for (string s : symbols) {
                 syms.push(s);
             }
-            tasks.push(pool.submit(own () => Workspace::parseOne(path, syms, rel)));
+            string? text = editedText(p);
+            tasks.push(pool.submit(own () => Workspace::parseOne(path, text, syms, rel)));
         }
         for (i64 i = 0; i < tasks.length; i++) {
             out.push(tasks[i].join());

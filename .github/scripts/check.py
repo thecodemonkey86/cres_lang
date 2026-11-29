@@ -489,6 +489,326 @@ def check_registry_net(compiler):
           "rewritten log, changed file and HTTPS with a library of several MB.")
 
 
+FMT_TREES = ["conformance", "cres-grammar/tests", "cres-compiler/src", "cresc/std"]
+FMT_SYMBOLS = ["debug,windows", "release,linux", "debug,TRACE,macos"]
+POSITION = re.compile(r" @\d+:\d+$|^Line \d+:\d+ | end=\d+:\d+", re.M)
+
+
+def syntax_dump(crescc, symbols, path):
+    """Syntax tree (or first error) without positions."""
+    code, out, err = run([str(crescc), "ast", symbols, str(path)])
+    return POSITION.sub("", out + err)
+
+
+def check_fmt(crescc):
+    """crescc fmt keeps every token and the syntax tree, is idempotent and keeps line endings (M20)."""
+    with tempfile.TemporaryDirectory(prefix="cres-fmt-") as tmp:
+        work = Path(tmp)
+        pairs = []
+        for tree in FMT_TREES:
+            source = ROOT / tree
+            target = work / tree
+            shutil.copytree(source, target)
+            pairs += [(p, target / p.relative_to(source)) for p in sorted(source.rglob("*.cres"))]
+        code, out, err = run([str(crescc), "fmt"] + [str(work / t) for t in FMT_TREES])
+        if code != 0 or err:
+            raise RuntimeError(f"crescc fmt failed: {(code, out, err)!r}")
+        changed = sum(1 for a, b in pairs if a.read_bytes() != b.read_bytes())
+
+        def compare(pair):
+            before, after = pair
+            for symbols in FMT_SYMBOLS:
+                if syntax_dump(crescc, symbols, before) != syntax_dump(crescc, symbols, after):
+                    return f"{before.relative_to(ROOT)} ({symbols})"
+            if (b"\r\n" in before.read_bytes()) != (b"\r\n" in after.read_bytes()):
+                return f"{before.relative_to(ROOT)}: line endings changed"
+            return None
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            problems = [p for p in pool.map(compare, pairs) if p]
+        if problems:
+            raise RuntimeError("crescc fmt changed the syntax tree of:\n  " + "\n  ".join(problems))
+        code, out, err = run([str(crescc), "fmt", "--check"] + [str(work / t) for t in FMT_TREES])
+        if code != 0 or out or err:
+            raise RuntimeError(f"crescc fmt is not idempotent: {(code, out, err)!r}")
+        # Zeilenenden, ein offener Kommentar, eine Datei mit Tab und doppelten Leerzeilen
+        samples = {
+            "lf.cres": b"class A {\n  i32 x;\n\n\n\tvoid f() {   }\n}\n",
+            "crlf.cres": b"class A {\r\n  i32 x;\r\n}\r\n",
+            "open.cres": b"class A { /* offen\n",
+        }
+        for name, data in samples.items():
+            (work / name).write_bytes(data)
+        code, out, err = run([str(crescc), "fmt", str(work / "lf.cres"), str(work / "crlf.cres")])
+        if code != 0:
+            raise RuntimeError(f"crescc fmt failed on the samples: {(code, out, err)!r}")
+        expect = {"lf.cres": b"class A {\n    i32 x;\n\n    void f() { }\n}\n",
+                  "crlf.cres": b"class A {\r\n    i32 x;\r\n}\r\n"}
+        for name, data in expect.items():
+            if (work / name).read_bytes() != data:
+                raise RuntimeError(f"{name}: got {(work / name).read_bytes()!r}, expected {data!r}")
+        code, out, err = run([str(crescc), "fmt", str(work / "open.cres")])
+        if code != 1 or "unterminated block comment" not in err or (work / "open.cres").read_bytes() != samples["open.cres"]:
+            raise RuntimeError(f"crescc fmt on an open comment returned {(code, out, err)!r}")
+    code, out, err = run([str(crescc), "fmt", "--check", str(COMPILER / "src")])
+    if code != 0 or out or err:
+        raise RuntimeError(f"cres-compiler/src is not formatted: {(code, out, err)!r}")
+    print(f"crescc fmt: {len(pairs)} files, {changed} changed, syntax trees and tokens unchanged, idempotent")
+
+
+class LspClient:
+    """A minimal client for crescc lsp: JSON-RPC with Content-Length over the pipes."""
+
+    def __init__(self, crescc):
+        import json, queue, threading
+        self.json = json
+        self.process = subprocess.Popen([str(crescc), "lsp", "--std", str(STD)], cwd=ROOT,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+        self.messages = queue.Queue()
+        self.next_id = 0
+        self.stderr = []
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=lambda: self.stderr.extend(self.process.stderr), daemon=True).start()
+
+    def _read(self):
+        stream = self.process.stdout
+        while True:
+            length = None
+            while True:
+                line = stream.readline()
+                if not line:
+                    self.messages.put(None)
+                    return
+                line = line.strip()
+                if not line:
+                    break
+                if line.lower().startswith(b"content-length:"):
+                    length = int(line.split(b":")[1])
+            self.messages.put(self.json.loads(stream.read(length).decode("utf-8")))
+
+    def raw(self, body):
+        data = body.encode("utf-8")
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n" % len(data) + data)
+        self.process.stdin.flush()
+
+    def notify(self, method, params):
+        self.raw(self.json.dumps({"jsonrpc": "2.0", "method": method, "params": params}))
+
+    def request(self, method, params):
+        self.next_id += 1
+        self.raw(self.json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}))
+        return self.wait(lambda m: m.get("id") == self.next_id)
+
+    def wait(self, accept, timeout=60):
+        """Next message that accept() takes; the ones before are dropped."""
+        import time
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise RuntimeError("crescc lsp: no answer in time; stderr: " + b"".join(self.stderr).decode(errors="replace"))
+            try:
+                message = self.messages.get(timeout=left)
+            except Exception:
+                continue
+            if message is None:
+                raise RuntimeError("crescc lsp ended early; stderr: " + b"".join(self.stderr).decode(errors="replace"))
+            if accept(message):
+                return message
+
+    def diagnostics(self, uri):
+        return self.wait(lambda m: m.get("method") == "textDocument/publishDiagnostics"
+                         and m["params"]["uri"] == uri)["params"]["diagnostics"]
+
+
+def file_uri(path):
+    return Path(path).resolve().as_uri()
+
+
+DIAGNOSTIC = re.compile(r"^(error|warning) (.+?):(\d+):(\d+) \[([^\]]+)\] (.*)$")
+
+
+def check_lsp(crescc):
+    """crescc lsp: diagnostics as diagnose, unsaved texts, definition, hover, symbols,
+    formatting, bad input, response time (M20)."""
+    import time
+    with tempfile.TemporaryDirectory(prefix="cres-lsp-") as tmp:
+        work = Path(tmp)
+        bad = work / "bad.cres"
+        good = "i32 main(string[] args) {\n    i32 x = 1;\n    print(x.toString());\n    return 0;\n}\n"
+        broken = ("class A {\n    i32 f() { return \"ä\"; }\n}\n\ni32 main(string[] args) {\n    i64 y = 1;\n"
+                  "    i32 z = y;\n    string s = 1;\n    print(unknown);\n    return 0;\n}\n")
+        bad.write_text(good, encoding="utf-8")
+        client = LspClient(crescc)
+        init = client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        caps = init["result"]["capabilities"]
+        for key in ("hoverProvider", "definitionProvider", "documentSymbolProvider", "documentFormattingProvider"):
+            if not caps.get(key):
+                raise RuntimeError(f"initialize: {key} missing in {caps!r}")
+        client.notify("initialized", {})
+
+        # Unsaved text with errors: the same messages as diagnose on that text
+        uri = file_uri(bad)
+        client.notify("textDocument/didOpen", {"textDocument": {"uri": uri, "languageId": "cres", "version": 1, "text": broken}})
+        got = client.diagnostics(uri)
+        copy = work / "copy" / "bad.cres"
+        copy.parent.mkdir()
+        copy.write_text(broken, encoding="utf-8")
+        code, out, err = run([str(crescc), "diagnose", str(STD), str(copy)])
+        expected = sorted({(int(m[3]) - 1, int(m[4]), m[5], m[6]) for m in
+                           (DIAGNOSTIC.match(line) for line in (out + err).splitlines()) if m})
+        actual = sorted({(d["range"]["start"]["line"], d["range"]["start"]["character"], d["code"], d["message"]) for d in got})
+        if not expected or actual != expected:
+            raise RuntimeError(f"diagnostics differ from diagnose:\n  lsp:      {actual!r}\n  diagnose: {expected!r}")
+        # Fixed in the editor: the list becomes empty
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2},
+                                                 "contentChanges": [{"text": good}]})
+        if client.diagnostics(uri):
+            raise RuntimeError("diagnostics not cleared after the fix")
+        # A syntax error: only that one message
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
+                                                 "contentChanges": [{"text": "i32 main(string[] args) {\n    i32 x = ;\n}\n"}]})
+        syntax = client.diagnostics(uri)
+        if len(syntax) != 1 or syntax[0]["range"]["start"]["line"] != 1:
+            raise RuntimeError(f"syntax error: {syntax!r}")
+        # Formatting of the unsaved text
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 4},
+                                                 "contentChanges": [{"text": "i32 main(string[] args) {\nprint(\"a\");\n}\n"}]})
+        edits = client.request("textDocument/formatting", {"textDocument": {"uri": uri}, "options": {"tabSize": 4, "insertSpaces": True}})["result"]
+        if len(edits) != 1 or edits[0]["newText"] != "i32 main(string[] args) {\n    print(\"a\");\n}\n":
+            raise RuntimeError(f"formatting: {edits!r}")
+
+        # Bad input: no JSON, an unknown request, a missing file, a position past the end
+        client.raw("{nicht json")
+        answer = client.wait(lambda m: "error" in m and m.get("id") is None)
+        if answer["error"]["code"] != -32700:
+            raise RuntimeError(f"bad JSON: {answer!r}")
+        answer = client.request("cres/unbekannt", {})
+        if answer.get("error", {}).get("code") != -32601:
+            raise RuntimeError(f"unknown request: {answer!r}")
+        missing = file_uri(work / "fehlt.cres")
+        for method in ("textDocument/hover", "textDocument/definition", "textDocument/documentSymbol"):
+            answer = client.request(method, {"textDocument": {"uri": missing}, "position": {"line": 0, "character": 0}})
+            if "result" not in answer and answer.get("error", {}).get("code") != -32603:
+                raise RuntimeError(f"{method} on a missing file: {answer!r}")
+        answer = client.request("textDocument/hover", {"textDocument": {"uri": uri}, "position": {"line": 999, "character": 5}})
+        if answer.get("result") is not None:
+            raise RuntimeError(f"hover past the end: {answer!r}")
+
+        # cres-compiler: definition, hover and symbols at fixed places, time of a re-check
+        main = COMPILER / "src" / "main.cres"
+        main_text = main.read_text(encoding="utf-8")
+        main_uri = file_uri(main)
+        started = time.monotonic()
+        client.notify("textDocument/didOpen", {"textDocument": {"uri": main_uri, "languageId": "cres", "version": 1, "text": main_text}})
+        if client.diagnostics(main_uri):
+            raise RuntimeError("cres-compiler has diagnostics in the language server")
+        first = time.monotonic() - started
+        lines = main_text.splitlines()
+
+        def place(needle, word):
+            for number, line in enumerate(lines):
+                if needle in line:
+                    return {"line": number, "character": line.index(needle) + needle.index(word)}
+            raise RuntimeError(f"{needle!r} not in main.cres")
+
+        target = client.request("textDocument/definition", {"textDocument": {"uri": main_uri},
+                                                            "position": place("Formatter::format(", "format(")})["result"]
+        formatter = COMPILER / "src" / "compiler" / "tools" / "Formatter.cres"
+        if not target or Path(target["uri"].replace("file:///", "").replace("file://", "")).name != "Formatter.cres":
+            raise RuntimeError(f"definition of Formatter::format: {target!r}")
+        line = formatter.read_text(encoding="utf-8").splitlines()[target["range"]["start"]["line"]]
+        if "format(" not in line:
+            raise RuntimeError(f"definition of Formatter::format points to {line!r}")
+        hover = client.request("textDocument/hover", {"textDocument": {"uri": main_uri},
+                                                      "position": place("server.run()", "server")})["result"]
+        if not hover or "LanguageServer server" not in hover["contents"]["value"]:
+            raise RuntimeError(f"hover on a local: {hover!r}")
+        hover = client.request("textDocument/hover", {"textDocument": {"uri": main_uri},
+                                                      "position": place("Formatter::format(", "format(")})["result"]
+        if not hover or "format(" not in hover["contents"]["value"]:
+            raise RuntimeError(f"hover on a method: {hover!r}")
+        symbols = client.request("textDocument/documentSymbol", {"textDocument": {"uri": file_uri(formatter)}})["result"]
+        names = {s["name"]: [c["name"] for c in s.get("children", [])] for s in symbols}
+        if "format" not in names.get("Formatter", []) or "Frame" not in names:
+            raise RuntimeError(f"document symbols of Formatter.cres: {names!r}")
+        # A change in main.cres: the whole project is checked again within a second
+        started = time.monotonic()
+        client.notify("textDocument/didChange", {"textDocument": {"uri": main_uri, "version": 2},
+                                                 "contentChanges": [{"text": main_text + "\n// geändert\n"}]})
+        client.diagnostics(main_uri)
+        again = time.monotonic() - started
+        if again > 1.0:
+            raise RuntimeError(f"re-check of cres-compiler took {again:.2f} s")
+
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        code = client.process.wait(timeout=10)
+        if code != 0:
+            raise RuntimeError(f"crescc lsp exited with {code}")
+    print(f"crescc lsp: diagnostics as diagnose, definition, hover, symbols, formatting, bad input; "
+          f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s")
+
+
+DEBUG_PROGRAM = """class Rechner {
+public:
+    static i64 summe(i64 n) {
+        i64 s = 0;
+        for (i64 i = 1; i <= n; i++) {
+            s = s + i;
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64 x = Rechner::summe(10);
+    print(x.toString());
+    return 0;
+}
+"""
+
+
+def check_debug(crescc):
+    """crescc build -g: the debugger shows .cres lines; without -g the C code has no #line (M20)."""
+    with tempfile.TemporaryDirectory(prefix="cres-debug-") as tmp:
+        work = Path(tmp)
+        source = work / "prog.cres"
+        source.write_text(DEBUG_PROGRAM, encoding="utf-8")
+        exe = work / f"prog{EXE_SUFFIX}"
+        env = dict(os.environ, CRES_HOME=str(ROOT))
+        result = subprocess.run([str(crescc), "build", "-g", "-o", str(exe), str(source)], cwd=work, env=env,
+                                capture_output=True, encoding="utf-8", timeout=300)
+        if result.returncode != 0:
+            raise RuntimeError(f"crescc build -g failed: {result.stdout}{result.stderr}")
+        out = subprocess.run([str(exe)], capture_output=True, encoding="utf-8", timeout=60).stdout
+        if out.strip() != "55":
+            raise RuntimeError(f"program built with -g printed {out!r}")
+        code, out, err = run([str(crescc), "c", str(STD), str(source), str(work / "plain.c")])
+        if code != 0 or "#line" in (work / "plain.c").read_text(encoding="utf-8"):
+            raise RuntimeError(f"crescc c without -g: {(code, out, err)!r} or #line in the C code")
+        if WINDOWS:
+            if not exe.with_suffix(".pdb").exists():
+                raise RuntimeError("crescc build -g wrote no .pdb")
+            print("crescc build -g: program runs, .pdb written, no #line without -g")
+            return
+        gdb = shutil.which("gdb")
+        if gdb is None:
+            if os.environ.get("CI"):
+                raise RuntimeError("gdb is missing")
+            print("crescc build -g: program runs; gdb not installed, breakpoint not checked")
+            return
+        result = subprocess.run([gdb, "-batch", "-nx", "-ex", "break prog.cres:6", "-ex", "run",
+                                 "-ex", "bt 1", "-ex", "print s", str(exe)],
+                                cwd=work, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+        text = result.stdout + result.stderr
+        if "Breakpoint 1" not in text or "prog.cres:6" not in text:
+            raise RuntimeError(f"gdb did not stop at prog.cres:6:\n{text}")
+        print("crescc build -g: gdb stops at prog.cres:6; no #line without -g")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -498,7 +818,7 @@ def expect_any(command, exit_code, message):
 
 if __name__ == "__main__":
     checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None,
-              "registry-net": None}
+              "registry-net": None, "fmt": None, "lsp": None, "debug": None}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
     parser.add_argument("--compiler", default=str(COMPILER / "build" / f"crescc{EXE_SUFFIX}"),
@@ -508,5 +828,11 @@ if __name__ == "__main__":
         check_registry(Path(options.compiler))
     elif options.check == "registry-net":
         check_registry_net(Path(options.compiler))
+    elif options.check == "fmt":
+        check_fmt(Path(options.compiler))
+    elif options.check == "lsp":
+        check_lsp(Path(options.compiler))
+    elif options.check == "debug":
+        check_debug(Path(options.compiler))
     else:
         checks[options.check]()

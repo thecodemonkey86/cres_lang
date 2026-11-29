@@ -281,7 +281,7 @@ public:
 
 `Path? relativeTo(Path baseDir)` provides the remaining path components for a path below `baseDir` and for the same path `.`.If the path is outside the base or if the roots are different, the result is `null`. The comparison does not require file access, so `new Path("app/src/main.cres").relativeTo(new Path("app"))` gives the path `src/main.cres`.
 
-**R-13.21 (Console).** `print(text)` writes `text` with line break to the standard output (V-13.4). `Console::write(text)` without line break, `Console::error(text)` to the error output, `Console::readLine()` delivers `string?` (`null` at the end of the input).
+**R-13.21 (Console).** `print(text)` writes `text` with line break to the standard output (V-13.4). `Console::write(text)` without line break, `Console::error(text)` to the error output, `Console::readLine()` delivers `string?` (`null` at the end of the input). `Console::read(count)` (added in M20) reads exactly `count` bytes, fewer only at the end of the input, and delivers them as text in UTF-8, with invalid bytes replaced by U+FFFD as in `cres.process`; at the end of the input it delivers `""`. A negative `count` throws `ArgumentException`. `readLine` and `read` share one buffer, so a program can read a header line by line and then a body of known length, as the Language Server Protocol requires. Before either waits for input, output written so far with `print` and `Console::write` is visible, and `Console::write` makes its text visible at once, even while another thread waits for input; a program may answer each line before the input ends.
 
 **R-13.22 (Environment).** `Env::get(string name)` delivers `string?`. `Env::os()` delivers `Os::Windows`, `Os::Linux` or `Os::MacOS`. There is no `exit` (V-13.3).
 

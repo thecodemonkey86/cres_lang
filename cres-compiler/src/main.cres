@@ -84,6 +84,11 @@ using compiler.driver.Toolchain;
 using compiler.driver.ToolchainError;
 using compiler.driver.ConformanceTest;
 using cres.process.Process;
+using cres.io.DirEntry;
+using cres.io.FileType;
+using compiler.tools.Formatter;
+using compiler.tools.FormatError;
+using compiler.tools.LanguageServer;
 
 class Main {
 public:
@@ -399,6 +404,8 @@ public:
             return 1;
         }
         CGen g = new CGen(c, release);
+        g.lines = tc != null && tc.debugInfo;
+        g.cFile = Path::absolute(output);
         string text = g.generate(ws);
         File::writeText(output, text);
         if (tc != null) {
@@ -926,9 +933,10 @@ public:
         return 0;
     }
 
-    static i32 build(string input, string? output, bool release) {
+    static i32 build(string input, string? output, bool release, bool debugInfo) {
         try {
             Toolchain tc = Toolchain::locate();
+            tc.debugInfo = debugInfo;
             string exe = Path::absolute(output ?? tc.exeName(programStem(input)));
             return buildTo(tc, input, exe, release);
         } catch (ToolchainError e) {
@@ -937,9 +945,10 @@ public:
         }
     }
 
-    static i32 runProgram(string input, string[] programArgs, bool release) {
+    static i32 runProgram(string input, string[] programArgs, bool release, bool debugInfo) {
         try {
             Toolchain tc = Toolchain::locate();
+            tc.debugInfo = debugInfo;
             string dir = tc.freshDir("crescc-run");
             try {
                 string exe = Path::join(dir, tc.exeName(programStem(input)));
@@ -955,6 +964,57 @@ public:
             Console::error(e.message);
             return 1;
         }
+    }
+
+    // Alle .cres-Dateien unter dir, sortiert wie Dir::entries
+    static void cresFiles(string dir, mut string[] out) {
+        for (DirEntry entry : Dir::entries(dir)) {
+            if (entry.kind == FileType::Directory) {
+                cresFiles(entry.path, mut out);
+            } else if (entry.kind == FileType::File && Path::extension(entry.name) == "cres") {
+                out.push(entry.path);
+            }
+        }
+    }
+
+    // crescc fmt (M20): formatiert Dateien nach dem Stil aus „Cres Werkzeuge“; mit --check
+    // werden nur die Dateien genannt, die sich ändern würden (Exit-Code 1)
+    static i32 fmt(string[] paths, bool check) {
+        string[] files = [];
+        for (string p : paths) {
+            if (Dir::exists(p)) {
+                cresFiles(p, mut files);
+            } else {
+                files.push(p);
+            }
+        }
+        i32 code = 0;
+        for (string f : files) {
+            string text = "";
+            try {
+                File file = File::open(f);
+                text = file.readAllText();
+            } catch (Exception e) {
+                Console::error("error " + f + ": " + e.message);
+                code = 1;
+                continue;
+            }
+            try {
+                string formatted = Formatter::format(text);
+                if (formatted != text) {
+                    if (check) {
+                        print(f);
+                        code = 1;
+                    } else {
+                        File::writeText(f, formatted);
+                    }
+                }
+            } catch (FormatError e) {
+                Console::error("error " + f + ":" + e.line.toString() + ":" + e.col.toString() + " " + e.message);
+                code = 1;
+            }
+        }
+        return code;
     }
 
     static i32 test(string? root, bool verbose, bool runtime) {
@@ -979,9 +1039,11 @@ i32 main(string[] args) {
         + "  crescc defs [--release] STD PATH\n"
         + "  crescc diagnose [--timings] STD PATH\n"
         + "  crescc c [--release] STD PATH OUTPUT.c\n"
-        + "  crescc build [--release] [-o OUTPUT] PATH\n"
-        + "  crescc run [--release] PATH [-- ARGS...]\n"
+        + "  crescc build [--release] [-g] [-o OUTPUT] PATH\n"
+        + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
         + "  crescc test [-v] [--check-only] [ROOT]\n"
+        + "  crescc fmt [--check] PATH...\n"
+        + "  crescc lsp [--std DIR]\n"
         + "  crescc lock [--stdout] PROJECT\n"
         + "  crescc publish [--registry DIR] PROJECT\n"
         + "  crescc withdraw [--registry DIR] NAME VERSION\n"
@@ -1042,6 +1104,7 @@ i32 main(string[] args) {
     }
     if (command == "build" || command == "run") {
         bool release = false;
+        bool debugInfo = false;
         string? input = null;
         string? output = null;
         string[] programArgs = [];
@@ -1052,6 +1115,8 @@ i32 main(string[] args) {
                 programArgs.push(a);
             } else if (a == "--release") {
                 release = true;
+            } else if (a == "-g") {
+                debugInfo = true;
             } else if (command == "build" && (a == "-o" || a == "--output") && i + 1 < args.length) {
                 i++;
                 output = args[i];
@@ -1074,9 +1139,9 @@ i32 main(string[] args) {
             return 2;
         }
         if (command == "build") {
-            return Main::build(input, output, release);
+            return Main::build(input, output, release, debugInfo);
         }
-        return Main::runProgram(input, programArgs, release);
+        return Main::runProgram(input, programArgs, release, debugInfo);
     }
     if (command == "test") {
         bool verbose = false;
@@ -1095,6 +1160,53 @@ i32 main(string[] args) {
             }
         }
         return Main::test(root, verbose, runtime);
+    }
+    if (command == "lsp") {
+        string stdDir = "";
+        i64 i = 1;
+        while (i < args.length) {
+            if (args[i] == "--std" && i + 1 < args.length) {
+                stdDir = args[i + 1];
+                i = i + 2;
+            } else if (args[i] == "--stdio") {
+                i++;
+            } else {
+                Console::error("unexpected argument " + args[i] + "\n" + usage);
+                return 2;
+            }
+        }
+        if (stdDir.length == 0) {
+            try {
+                stdDir = Toolchain::locate().stdDir;
+            } catch (ToolchainError e) {
+                Console::error(e.message);
+                return 1;
+            }
+        }
+        LanguageServer server = new LanguageServer(stdDir);
+        return server.run();
+    }
+    if (command == "fmt") {
+        bool check = false;
+        string[] paths = [];
+        for (string a : args[1..]) {
+            if (a == "--check") {
+                check = true;
+            } else if (a == "-h" || a == "--help") {
+                print(usage);
+                return 0;
+            } else if (!a.startsWith("-")) {
+                paths.push(a);
+            } else {
+                Console::error("unexpected argument " + a + "\n" + usage);
+                return 2;
+            }
+        }
+        if (paths.length == 0) {
+            Console::error("missing argument PATH\n" + usage);
+            return 2;
+        }
+        return Main::fmt(paths, check);
     }
     if (command == "lock" || command == "publish" || command == "withdraw") {
         bool toStdout = false;

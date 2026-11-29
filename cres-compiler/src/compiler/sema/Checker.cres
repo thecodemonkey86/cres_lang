@@ -36,6 +36,9 @@ public:
     i64 frame;
     // warum der Wert nullbar ist (für Meldungen)
     string[] origin = [];
+    // Stelle der Deklaration (für den Sprachserver, M20); 0: unbekannt
+    i32 line = 0;
+    i32 col = 0;
 
     constructor(string name, shared Ty ty, LK kind, i64 id, i64 frame) {
         this.name = name;
@@ -834,7 +837,11 @@ private:
         if (findLocal(name.text) >= 0) {
             err(name.line, name.col, "R-8.17", name.text + " shadows a visible variable");
         }
-        return newLocal(name.text, ty, kind, mode, mutFlag);
+        i64 id = newLocal(name.text, ty, kind, mode, mutFlag);
+        i64 last = locals.length - 1;
+        locals[last].line = name.line;
+        locals[last].col = name.col;
+        return id;
     }
 
     i64 top() {
@@ -2662,11 +2669,89 @@ private:
         return t;
     }
 
+    // Verweis eines Namens auf ein Feld (Sprachserver, M20)
+    void refField(i64 node, FieldInfo f) mut {
+        if (p.trackRefs && f.owner >= 0) {
+            string text = p.fieldText(f);
+            i64 df = p.defs[f.owner].file;
+            p.setRef(node, df, f.line, f.col, text);
+        }
+    }
+
+    // Knoten des Namens, den ein Aufruf, new oder T::x nennt; -1, wenn es keinen gibt
+    static i64 calleeName(Node e) {
+        if (e.kind == "static" && e.kids.length > 0 && e.kids[0].kids.length > 1) {
+            return e.kids[0].kids[1].id;
+        }
+        if (e.kind != "call" || e.kids.length == 0) {
+            return -1;
+        }
+        ref Node c = e.kids[0];
+        if (c.kind == "name") {
+            return c.id;
+        }
+        if (c.kind == "member" && c.kids.length > 1) {
+            return c.kids[1].id;
+        }
+        if (c.kind == "static" && c.kids.length > 0 && c.kids[0].kids.length > 1) {
+            return c.kids[0].kids[1].id;
+        }
+        if (c.kind == "sref" && c.kids.length > 1) {
+            return c.kids[1].id;
+        }
+        return -1;
+    }
+
+    // Verweis des Namens eines Aufrufs auf seine Definition (Sprachserver, M20)
+    void refCall(Node e, Target t) mut {
+        i64 node = calleeName(e);
+        if (node < 0) {
+            return;
+        }
+        bool method = t.kind == TargetKind::Method || t.kind == TargetKind::Exact;
+        i64 df = -1;
+        i32 dl = 0;
+        i32 dc = 0;
+        string text = "";
+        if (method && t.m != null) {
+            ref MethodInfo? m = t.m;
+            if (m != null && m.owner >= 0) {
+                df = p.defs[m.owner].file;
+                dl = m.line;
+                dc = m.col;
+                text = p.methodText(m);
+            }
+        } else if (t.kind == TargetKind::Variant && t.def >= 0) {
+            ref TypeDef d = p.defs[t.def];
+            string vname = t.index >= 0 && t.index < d.variants.length ? d.variants[t.index].name : "";
+            df = d.file;
+            dl = d.line;
+            dc = d.col;
+            text = d.name + "::" + vname;
+        } else if (t.kind == TargetKind::StaticField && t.def >= 0) {
+            ref TypeDef d = p.defs[t.def];
+            for (FieldInfo f : d.fields) {
+                if (f.name == t.name) {
+                    df = d.file;
+                    dl = f.line;
+                    dc = f.col;
+                    text = p.fieldText(f);
+                }
+            }
+        }
+        if (df >= 0) {
+            p.setRef(node, df, dl, dc, text);
+        }
+    }
+
     // Ziel des gerade geprüften Aufrufs für die Ausführung festhalten
     void recordCall(Node e) mut {
         Target? t = take(mut lastTarget);
         if (t == null || quiet > 0 || e.id < 0) {
             return;
+        }
+        if (p.trackRefs) {
+            refCall(e, t);
         }
         if (t.kind == TargetKind::Method || t.kind == TargetKind::Exact || t.kind == TargetKind::Ctor) {
             t.params = paramsOf(t.m);
@@ -3068,6 +3153,10 @@ private:
         if (li >= 0) {
             i64 id = locals[li].id;
             shared Ty lty = locals[li].ty;
+            if (p.trackRefs && locals[li].line > 0) {
+                i64 here = file;
+                p.setRef(n.id, here, locals[li].line, locals[li].col, show(lty) + " " + nm);
+            }
             LK kind = locals[li].kind;
             bool borrow = locals[li].isBorrow();
             if (!flow.dead) {
@@ -3129,6 +3218,7 @@ private:
                     return Ty::error();
                 }
                 checkAccess(f.access, f.owner, n.line, n.col);
+                refField(n.id, f);
                 return f.ty;
             }
         }
@@ -3667,6 +3757,7 @@ private:
                     err(line, col, "R-7.27", nm + " is static and requires ::");
                 }
                 checkAccess(f.access, f.owner, id.line, id.col);
+                refField(id.id, f);
                 return f.ty;
             }
         }

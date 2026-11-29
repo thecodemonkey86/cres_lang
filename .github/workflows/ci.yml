@@ -105,3 +105,18 @@ jobs:
           }
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
+      - name: Check crescc fmt (syntax trees unchanged, cres-compiler formatted)
+        run: python .github/scripts/check.py fmt
+      - name: Check the language server crescc lsp
+        run: python .github/scripts/check.py lsp
+      - name: Install gdb
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gdb
+      - name: Check crescc build -g (gdb stops at a .cres line on Linux)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py debug
+          exit $LASTEXITCODE
