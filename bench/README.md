@@ -20,15 +20,13 @@ python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only 
                       [--interp] [--json FILE] [--timeout SECONDS]
 ```
 
-The script builds each program with `crescc build --release` and `crescc build`, and the reference program with `cl /O2` (Windows) or `gcc -O2` (otherwise, or `CC`). It checks that all of them print the same output and reports the median of several runs, the ratio release/C, the ratio debug/release and their geometric means. A program that exceeds the time limit is shown as `> T` and left out of the means. On Windows, run it in a developer environment (`vcvars64.bat`), as for `crescc build`. With `--interp`, the script also measures the AST interpreter. Build outputs go to `bench/out/` (ignored by git).
+The script builds each program with `crescc build --release` and `crescc build`, and the reference program with `cl /O2` (Windows) or `gcc -O2` (otherwise, or `CC`). It checks that all of them print the same output and reports the median of several runs, the ratio release/C, the ratio debug/release and their geometric means. A program that exceeds the time limit is shown as `> T` and left out of the means. On Windows, run it in a developer environment (`vcvars64.bat`), as for `crescc build`. With `--interp`, the script also measures the general bytecode interpreter. Build outputs go to `bench/out/` (ignored by git).
 
 Measure without other load and compare old and new builds alternately; results vary by a few percent between runs.
 
 ## Numeric bytecode
 
-`crescc run --bytecode FILE` runs experimental numeric bytecode. This path
-supports single source files in debug mode, including `b01_numbers` and
-`b02_recursion`. `crescc run --interp` selects the AST interpreter.
+`crescc run --bytecode FILE` tries the numeric fast path for eligible single source files in debug mode, including `b01_numbers` and `b02_recursion`. Other inputs use the general bytecode runtime. `crescc run --interp` always uses the general runtime.
 
 `python bench/bytecode.py` compares standard output, standard error, exit
 status and elapsed time with the bytecode cache disabled. Use `--checks-only`

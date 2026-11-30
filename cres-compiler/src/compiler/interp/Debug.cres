@@ -233,7 +233,7 @@ public:
     }
 
     // Ausgabe des Programms als Ereignis
-    static void output(mut Interp it, string category, string text) {
+    static void output(mut ByteRuntime it, string category, string text) {
         shared Dbg? d = it.w.dbg;
         if (d == null || d.quit) {
             return;
@@ -244,7 +244,7 @@ public:
         event(d, "output", b);
     }
 
-    static string? readLine(mut Interp it) {
+    static string? readLine(mut ByteRuntime it) {
         shared Dbg? d = it.w.dbg;
         if (d == null || d.inputPos >= d.inputLines.length) {
             return null;
@@ -255,7 +255,7 @@ public:
     }
 
     // Console::read im Debugger: der Rest der laufenden Zeilen, höchstens count Zeichen
-    static string read(mut Interp it, i64 count) {
+    static string read(mut ByteRuntime it, i64 count) {
         shared Dbg? d = it.w.dbg;
         if (d == null || count <= 0) {
             return "";
@@ -374,7 +374,7 @@ public:
 
     // ------------------------------------------------------------ Haken des Interpreters
 
-    static Unwind quitting(mut Interp it) {
+    static Unwind quitting(mut ByteRuntime it) {
         shared World w = it.w;
         if (w.active) {
             w.cancel = true;
@@ -384,13 +384,13 @@ public:
     }
 
     // Vor jeder Anweisung: Stelle merken, Nachrichten abfragen, Schritt und Haltepunkt prüfen
-    static void onStmt(mut Interp it, Node s) {
+    static void onStmt(mut ByteRuntime it, i32 sourceLine, i64 nodeId, bool block) {
         i64 fi = it.frames.length - 1;
         if (fi < 0) {
             return;
         }
-        it.frames[fi].line = s.line;
-        if (it.evalDepth > 0 || s.line <= 0 || it.kindOf(s) == K::BLOCK) {
+        it.frames[fi].line = sourceLine;
+        if (it.evalDepth > 0 || sourceLine <= 0 || block) {
             return;
         }
         shared Dbg? dn = it.w.dbg;
@@ -408,7 +408,7 @@ public:
         }
         i64 file = it.frames[fi].file;
         i64 depth = it.frames.length;
-        i64 line = cast<i64>(s.line);
+        i64 line = cast<i64>(sourceLine);
         bool newPos = file != it.lastFile || line != it.lastLine || depth != it.lastDepth;
         it.lastFile = file;
         it.lastLine = line;
@@ -435,9 +435,9 @@ public:
             if (bi >= 0 && bi < d.all.length) {
                 shared Bp b = d.all[bi];
                 if (b.anchor < 0) {
-                    b.anchor = s.id;
+                    b.anchor = nodeId;
                 }
-                if (b.anchor == s.id && hit(mut it, d, b)) {
+                if (b.anchor == nodeId && hit(mut it, d, b)) {
                     reason = "breakpoint";
                 }
             }
@@ -452,7 +452,7 @@ public:
     }
 
     // Soll der Haltepunkt jetzt halten? Bedingung, Trefferzahl und Logmeldung (T-5.3)
-    static bool hit(mut Interp it, shared Dbg d, shared Bp b) {
+    static bool hit(mut ByteRuntime it, shared Dbg d, shared Bp b) {
         shared Snap snap = snapshot(mut it);
         if (snap.frames.length == 0) {
             return false;
@@ -481,7 +481,7 @@ public:
     }
 
     // Logmeldung: {Ausdruck} durch seinen Wert ersetzen
-    static string logText(mut Interp it, shared Dbg d, shared FrameView fv, string log) {
+    static string logText(mut ByteRuntime it, shared Dbg d, shared FrameView fv, string log) {
         string out = "";
         string rest = log;
         while (true) {
@@ -507,7 +507,7 @@ public:
     }
 
     // Eine Exception des Programms wird geworfen
-    static void onThrow(mut Interp it, shared Val v) {
+    static void onThrow(mut ByteRuntime it, shared Val v) {
         shared Dbg? dn = it.w.dbg;
         if (dn == null || !dn.started) {
             return;
@@ -535,7 +535,7 @@ public:
     }
 
     // Ein Programmfehler entsteht (vor dem Abwickeln)
-    static void onFatal(mut Interp it, string name, string msg) {
+    static void onFatal(mut ByteRuntime it, string name, string msg) {
         shared Dbg? dn = it.w.dbg;
         if (dn == null || !dn.started || !dn.breakFatal || dn.quit || it.fatals > 0) {
             return;
@@ -544,7 +544,7 @@ public:
     }
 
     // Zeitgrenze einer Auswertung
-    static void checkDeadline(mut Interp it) {
+    static void checkDeadline(mut ByteRuntime it) {
         if (it.evalDeadline > 0 && it.w.clock.elapsed().nanos() > it.evalDeadline) {
             it.evalDeadline = 0;
             throw new Unwind(true, "Timeout", "The evaluation took longer than 2 seconds and was stopped");
@@ -554,7 +554,7 @@ public:
     // ------------------------------------------------------------ Stapel und Variablen
 
     // Stapel dieses Threads mit den sichtbaren Variablen je Rahmen
-    static shared Snap snapshot(mut Interp it) {
+    static shared Snap snapshot(mut ByteRuntime it) {
         shared Checker c = it.c;
         Snap snap = new Snap();
         for (i64 i = it.frames.length - 1; i >= 0; i--) {
@@ -590,7 +590,7 @@ public:
     }
 
     // Vor dem Abgeben der Sperre: Stapel für die anderen Threads sichtbar machen
-    static void publish(mut Interp it) {
+    static void publish(mut ByteRuntime it) {
         shared Dbg? d = it.w.dbg;
         if (d == null) {
             return;
@@ -604,7 +604,7 @@ public:
     }
 
     // Wert als Text für den Editor
-    static string display(mut Interp it, shared Val v) {
+    static string display(mut ByteRuntime it, shared Val v) {
         shared Checker c = it.c;
         if (v.k == Tag::STR) {
             return quote(v.s);
@@ -672,7 +672,7 @@ public:
     }
 
     // Name des Typs eines Werts zur Laufzeit
-    static string typeName(mut Interp it, shared Val v) {
+    static string typeName(mut ByteRuntime it, shared Val v) {
         shared Checker c = it.c;
         if (v.k == Tag::OBJ) {
             shared Obj? o = v.o;
@@ -716,7 +716,7 @@ public:
         return d.refs.length;
     }
 
-    static Json variable(mut Interp it, shared Dbg d, string name, shared Val v) {
+    static Json variable(mut ByteRuntime it, shared Dbg d, string name, shared Val v) {
         Json o = Json::newObject();
         o.addMember("name", Json::fromString(name));
         string shown = display(mut it, v);
@@ -734,7 +734,7 @@ public:
     }
 
     // Teile eines Werts oder Variablen eines Rahmens
-    static Json variables(mut Interp it, shared Dbg d, i64 reference) {
+    static Json variables(mut ByteRuntime it, shared Dbg d, i64 reference) {
         Json list = Json::newArray();
         if (reference < 1 || reference > d.refs.length) {
             return list;
@@ -794,7 +794,7 @@ public:
     // ------------------------------------------------------------ Auswertung
 
     // Typ eines Werts zur Laufzeit; null, wenn die Variable nicht benutzbar ist
-    static shared Ty? tyOf(mut Interp it, shared Val v) {
+    static shared Ty? tyOf(mut ByteRuntime it, shared Val v) {
         if (v.k == Tag::MOVED || v.k == Tag::UNINIT || v.k == Tag::VOID) {
             return null;
         }
@@ -875,7 +875,7 @@ public:
     }
 
     // Wertet text im Rahmen fv aus: (true, Anzeige, Wert) oder (false, Meldung, null)
-    static (bool, string, shared Val) evaluate(mut Interp it, shared Dbg d, shared FrameView fv, string text) {
+    static (bool, string, shared Val) evaluate(mut ByteRuntime it, shared Dbg d, shared FrameView fv, string text) {
         shared Val none = it.vNull;
         string trimmed = text.trim();
         // eine verschobene Variable hat keinen Wert mehr
@@ -932,12 +932,8 @@ public:
         // Tabellen des Interpreters für die neuen Knoten
         while (it.lits.length < end) {
             it.lits.push(null);
-            it.kinds.push(0);
         }
         shared World w = it.w;
-        while (w.lambdaNodes.length < end) {
-            w.lambdaNodes.push(null);
-        }
         shared Checker saved = it.c;
         i64 savedFatals = it.fatals;
         i64 mark = it.temps.length;
@@ -956,7 +952,8 @@ public:
         try {
             it.enter(f);
             try {
-                result = it.eval(n);
+                shared ExprProgram watch = ExprMachine::compile(n, false);
+                result = ExprMachine::execute(mut it, watch);
             } catch (Unwind u) {
                 throw it.leaveFail(u);
             }
@@ -1002,7 +999,7 @@ public:
         return s.frames[i];
     }
 
-    static void threadsResponse(mut Interp it, shared Dbg d, Json req) {
+    static void threadsResponse(mut ByteRuntime it, shared Dbg d, Json req) {
         shared World w = it.w;
         i64[] ids = [0];
         for (cres.collections.Entry<i64, shared ThreadRec> e : w.threads) {
@@ -1023,7 +1020,7 @@ public:
         respond(d, req, true, body, "");
     }
 
-    static void stackResponse(mut Interp it, shared Dbg d, Json req) {
+    static void stackResponse(mut ByteRuntime it, shared Dbg d, Json req) {
         shared Workspace ws = it.ws;
         i64 tid = 0;
         ref Json? args = req.get("arguments");
@@ -1056,7 +1053,7 @@ public:
         respond(d, req, true, body, "");
     }
 
-    static void evaluateResponse(mut Interp it, shared Dbg d, Json req, bool stopped) {
+    static void evaluateResponse(mut ByteRuntime it, shared Dbg d, Json req, bool stopped) {
         ref Json? args = req.get("arguments");
         if (args == null || !stopped) {
             respond(d, req, false, Json::newObject(), "The program is running");
@@ -1087,7 +1084,7 @@ public:
     }
 
     // Eine Nachricht des Editors; true, wenn das Programm weiterlaufen soll
-    static bool handle(mut Interp it, shared Dbg d, string text, bool stopped) {
+    static bool handle(mut ByteRuntime it, shared Dbg d, string text, bool stopped) {
         Json? parsed = null;
         try {
             parsed = Json::parse(text);
@@ -1192,7 +1189,7 @@ public:
     }
 
     // Nachrichten abfragen, ohne zu warten
-    static void poll(mut Interp it, shared Dbg d) {
+    static void poll(mut ByteRuntime it, shared Dbg d) {
         while (!d.quit) {
             string? m = null;
             {
@@ -1209,7 +1206,7 @@ public:
     }
 
     // Hält das Programm an und bedient den Editor, bis er fortsetzen lässt
-    static void stop(mut Interp it, shared Dbg d, string reason, string text) {
+    static void stop(mut ByteRuntime it, shared Dbg d, string reason, string text) {
         if (d.quit) {
             return;
         }
@@ -1445,10 +1442,7 @@ public:
         shared World world = new World();
         world.dbg = d;
         i64 nodeCount = sw.nodeCount;
-        for (i64 i = 0; i < nodeCount; i++) {
-            world.lambdaNodes.push(null);
-        }
-        Interp it = new Interp(sc, sw, d.release, world, 0, nodeCount, sc.p.defs.length);
+        ByteRuntime it = new ByteRuntime(sc, sw, d.release, world, 0, nodeCount, sc.p.defs.length);
         it.debug = true;
         d.started = true;
         return it.run(programArgs);

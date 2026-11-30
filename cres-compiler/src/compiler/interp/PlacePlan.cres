@@ -1,0 +1,49 @@
+// Ein schreibbarer Ort mit Bytecode für Empfänger und Index.
+package compiler.interp;
+
+using compiler.syntax.Node;
+
+export enum PlaceKind { Name, Member, Index, Invalid, }
+
+export class PlacePlan {
+public:
+    PlaceKind kind = PlaceKind::Invalid;
+    string name = "";
+    string root;
+    i32 line;
+    i64 id;
+    bool bareName;
+    shared ExprProgram? receiver = null;
+    shared ExprProgram? index = null;
+
+    constructor(string root, i32 line, i64 id, bool bareName) {
+        this.root = root;
+        this.line = line;
+        this.id = id;
+        this.bareName = bareName;
+    }
+
+    static PlacePlan compile(Node node, shared ExprBuild build) {
+        PlacePlan place = new PlacePlan(ExprMachine::rootName(node), node.line, node.id, node.kind == "name");
+        place.lower(node, build);
+        return place;
+    }
+
+private:
+    void lower(Node node, shared ExprBuild build) mut {
+        if (node.kind == "paren") {
+            lower(node.kids[0], build);
+        } else if (node.kind == "name") {
+            kind = PlaceKind::Name;
+            name = node.text;
+        } else if (node.kind == "member") {
+            kind = PlaceKind::Member;
+            name = node.kids[1].text;
+            receiver = ExprMachine::lower(node.kids[0], false, build);
+        } else if (node.kind == "index") {
+            kind = PlaceKind::Index;
+            receiver = ExprMachine::lower(node.kids[0], false, build);
+            index = ExprMachine::lower(node.kids[1], false, build);
+        }
+    }
+}

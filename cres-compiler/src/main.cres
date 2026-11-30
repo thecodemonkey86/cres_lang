@@ -14,7 +14,7 @@
 //   crescc run [--release] PFAD [-- ARGUMENTE]
 //                                 bauen und ausführen (M8)
 //   crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE]
-//   crescc run --bytecode DATEI
+//   crescc run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //                                 im Interpreter ausführen (M21)
 //   crescc test [-v] [--check-only] [--interp] [WURZEL]
 //                                 Konformitätstests wie `cresc test`, Laufzeittests nativ in beiden Modi (M8),
@@ -93,7 +93,7 @@ using cres.io.FileType;
 using compiler.tools.Formatter;
 using compiler.tools.FormatError;
 using compiler.tools.LanguageServer;
-using compiler.interp.Interp;
+using compiler.interp.ByteRuntime;
 using compiler.interp.World;
 using compiler.interp.Debug;
 using compiler.interp.Bytecode;
@@ -976,12 +976,12 @@ public:
         }
     }
 
-    // Prüft das Programm und führt es im Interpreter aus (M21); Exit-Code des Programms,
+    // Prüft das Programm und führt den Bytecode aus (M22); Exit-Code des Programms,
     // 1 bei Fehlern der Prüfung
-    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool bytecode) {
+    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool numeric) {
         try {
             Toolchain tc = Toolchain::locate();
-            BytecodeCache? cache = bytecode ? BytecodeCache::open(input, tc.stdDir) : null;
+            BytecodeCache? cache = numeric ? BytecodeCache::open(input, tc.stdDir) : null;
             if (cache != null) {
                 ByteProgram? code = cache.load();
                 if (code != null) {
@@ -1008,15 +1008,15 @@ public:
             }
             shared Checker sc = c;
             shared Workspace sw = ws;
-            if (bytecode) {
-                return Bytecode::run(sc, sw, cache);
+            if (numeric) {
+                i32? exitCode = Bytecode::tryRun(sc, sw, cache);
+                if (exitCode != null) {
+                    return exitCode;
+                }
             }
             shared World world = new World();
             i64 nodeCount = sw.nodeCount;
-            for (i64 i = 0; i < nodeCount; i++) {
-                world.lambdaNodes.push(null);
-            }
-            Interp it = new Interp(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
+            ByteRuntime it = new ByteRuntime(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
             it.check = check;
             return it.run(programArgs);
         } catch (ToolchainError e) {
@@ -1102,7 +1102,7 @@ i32 main(string[] args) {
         + "  crescc build [--release] [-g] [-o OUTPUT] PATH\n"
         + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
         + "  crescc run --interp [--release] [--check-invariants] PATH [-- ARGS...]\n"
-        + "  crescc run --bytecode FILE\n"
+        + "  crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
         + "  crescc test [-v] [--check-only] [--interp] [ROOT]\n"
         + "  crescc fmt [--check] PATH...\n"
         + "  crescc lsp [--std DIR]\n"
@@ -1214,12 +1214,9 @@ i32 main(string[] args) {
         if (command == "build") {
             return Main::build(input, output, release, debugInfo);
         }
-        if (bytecode && (interp || release || debugInfo || programArgs.length > 0 || Dir::exists(input))) {
-            Console::error("--bytecode expects one source file in debug mode and no program arguments");
-            return 2;
-        }
         if (interp || bytecode) {
-            return Main::interpret(input, programArgs, release, checkInvariants, bytecode);
+            bool numeric = bytecode && !interp && !release && !debugInfo && programArgs.length == 0 && !Dir::exists(input);
+            return Main::interpret(input, programArgs, release, checkInvariants, numeric);
         }
         return Main::runProgram(input, programArgs, release, debugInfo);
     }

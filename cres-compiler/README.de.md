@@ -28,7 +28,7 @@ Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, De
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Laufzeit für den erzeugten Code (C17, MSVC und gcc): Werte mit Besitzform des Interpreters, Freigabe, Exceptions und Programmfehler, Zahlen beider Modi, Strings, Vektoren, eingebaute Teile der Standardbibliothek |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
 | `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` und die Befehle für das Verzeichnis |
-| `src/compiler/interp/` | AST-Interpreter, DAP-Debugger und experimenteller numerischer Bytecode |
+| `src/compiler/interp/` | Bytecode-Laufzeit, DAP-Debugger und numerischer Schnellpfad |
 | `compare.py` | Vergleicht die Ausgaben zweier Compiler-Builds |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
 
@@ -99,7 +99,7 @@ crescc test [-v] [--check-only] [WURZEL]
 
 Die Teile stehen in `src/compiler/driver/`: `Toolchain.cres` sucht die Wurzel (das Verzeichnis mit `cresc/std` und `cres-compiler/runtime`: `CRES_HOME`, sonst aufwärts vom Verzeichnis des laufenden `crescc`) und ruft den C-Compiler auf (`CRES_CC`, sonst `cl` unter Windows und `cc` sonst; für `cl` gelten die Schalter von MSVC, sonst die von gcc und clang). `build` ohne `-o` legt das Programm im aktuellen Verzeichnis ab, benannt nach der Datei bzw. dem Projektverzeichnis. `--release` wählt die Cres-Semantik des Releasemodus und übersetzt das C mit `/O2` bzw. `-O2`, sonst mit `/O1` bzw. `-O1`. `run` startet das Programm mit `Process::call`; es erbt die Konsole, und sein Exit-Code wird der von `crescc`.
 
-Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den AST-Interpreter.
+Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den Bytecode-Interpreter.
 
 Dafür kam die Standardbibliothek um `cres.process` (`Process::run`, `Process::call`), `Env::executablePath` und `Dir::removeAll` hinzu (R-13.43 bis R-13.45).
 
@@ -164,7 +164,7 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 
 ## Interpreter
 
-`crescc run --interp` führt Einzeldateien und Projekte im AST-Interpreter aus. `crescc dap` nutzt dieselbe Laufzeit für Haltepunkte, Schrittbetrieb und die Auswertung von Ausdrücken. Der numerische Bytecode in `Bytecode.cres`, `BytecodeVm.cres` und `BytecodeCache.cres` ist über `crescc run --bytecode DATEI` für einzelne Quelldateien im Debugmodus verfügbar. Die Rust-Implementierung `cresc` liegt in der Git-Historie. Die Standardbibliothek steht weiterhin unter `cresc/std`. [Bytecode-Funktionsumfang und Cache](../bench/README.de.md#numerischer-bytecode)
+`crescc run --interp`, `crescc test --interp` und `crescc dap` verwenden dieselbe Bytecode-Laufzeit in `ByteRuntime.cres`. `RuntimeImage.cres` übersetzt den Einstiegspunkt und jede Klasse bei ihrer ersten Verwendung. `FlowBytecode.cres` und `ExprBytecode.cres` erzeugen die Befehle für Anweisungen und Ausdrücke. DAP nutzt die Quellpositionen der Befehle und übersetzt Watch-Ausdrücke. `crescc run --bytecode PFAD` unterstützt auch Projekte, Releasemodus, Invariantenprüfung und Programmargumente. Geeignete Einzeldateien im Debugmodus verwenden den numerischen Schnellpfad mit Cache. [Schnellpfad und Cache](../bench/README.de.md#numerischer-bytecode)
 
 ## Bootstrap ohne Rust
 

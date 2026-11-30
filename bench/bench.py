@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--modes", default="release,debug")
     ap.add_argument("--only", default="")
-    ap.add_argument("--interp", action="store_true", help="zusätzlich den AST-Interpreter messen (ein Lauf)")
+    ap.add_argument("--interp", action="store_true", help="zusätzlich den Bytecode-Interpreter messen (ein Lauf)")
     ap.add_argument("--json", default="")
     ap.add_argument("--timeout", type=float, default=120.0, help="Zeitgrenze je Lauf in Sekunden")
     args = ap.parse_args()

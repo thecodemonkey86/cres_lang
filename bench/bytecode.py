@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the numeric bytecode interpreter with the AST interpreter."""
+"""Compare the numeric fast path with the general bytecode interpreter."""
 
 import argparse
 import os
@@ -47,15 +47,15 @@ def run(exe, option, source, timeout):
 
 
 def compare(exe, source, expected_exit, timeout):
-    ast, ast_seconds = run(exe, "--interp", source, timeout)
+    general, general_seconds = run(exe, "--interp", source, timeout)
     bytecode, bytecode_seconds = run(exe, "--bytecode", source, timeout)
-    if ast != bytecode or ast[0] != expected_exit:
+    if general != bytecode or general[0] != expected_exit:
         raise SystemExit(
             f"{source.name}: expected exit {expected_exit}, matching stdout and stderr\n"
-            f"AST      {ast[0]} {ast[1][:250]!r} {ast[2][:250]!r}\n"
+            f"General  {general[0]} {general[1][:250]!r} {general[2][:250]!r}\n"
             f"Bytecode {bytecode[0]} {bytecode[1][:250]!r} {bytecode[2][:250]!r}"
         )
-    return ast_seconds, bytecode_seconds
+    return general_seconds, bytecode_seconds
 
 
 def main():
@@ -75,8 +75,8 @@ def main():
     if not args.checks_only:
         for name in ("b01_numbers", "b02_recursion"):
             print(f"Running {name}", flush=True)
-            ast, bytecode = compare(exe, HERE / (name + ".cres"), 0, args.timeout)
-            print(f"{name}: AST {ast:.3f} s, bytecode {bytecode:.3f} s, factor {ast / bytecode:.2f}", flush=True)
+            general, bytecode = compare(exe, HERE / (name + ".cres"), 0, args.timeout)
+            print(f"{name}: general {general:.3f} s, bytecode {bytecode:.3f} s, factor {general / bytecode:.2f}", flush=True)
 
 
 if __name__ == "__main__":

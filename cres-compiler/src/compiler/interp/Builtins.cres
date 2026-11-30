@@ -14,7 +14,7 @@ public:
         return "";
     }
 
-    static shared Val charAt(mut Interp it, string s, shared Val iv) {
+    static shared Val charAt(mut ByteRuntime it, string s, shared Val iv) {
         Wide w = Ops::wideOf(iv);
         i64 n = s.length;
         if (!Tag::isInt(iv.k) || w.neg || w.hi != 0 || w.lo >= cast<ui64>(n)) {
@@ -36,7 +36,7 @@ public:
         return cast<i64>(w.lo);
     }
 
-    static shared Val method(mut Interp it, shared Val recv, string name, shared Val[] args) {
+    static shared Val method(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
         if (name == "partitionPoint") {
             return partitionPoint(mut it, recv, args);
         }
@@ -99,7 +99,7 @@ public:
         throw it.internal("Methode " + name);
     }
 
-    static shared Val stringMethod(mut Interp it, shared Val recv, string name, shared Val[] args) {
+    static shared Val stringMethod(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
         string st = recv.s;
         if (name == "toString") { return recv; }
         if (name == "trim") { return Val::ofStr(st.trim()); }
@@ -152,7 +152,7 @@ public:
         throw it.internal("string." + name);
     }
 
-    static shared Val partitionPoint(mut Interp it, shared Val recv, shared Val[] args) {
+    static shared Val partitionPoint(mut ByteRuntime it, shared Val recv, shared Val[] args) {
         shared Obj? o = recv.o;
         if (o == null || (recv.k != Tag::OBJ && recv.k != Tag::SLICE)) {
             throw it.internal("partitionPoint braucht einen Vektor oder Slice");
@@ -187,7 +187,7 @@ public:
         return Val::ofInt(Tag::I64, lo - start);
     }
 
-    static shared Val vecMethod(mut Interp it, shared Obj o, string name, shared Val[] args) {
+    static shared Val vecMethod(mut ByteRuntime it, shared Obj o, string name, shared Val[] args) {
         i64 len = o.slots.length;
         if (name == "push") {
             o.slots.push(args[0]);
@@ -267,7 +267,7 @@ public:
     // Stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
     // vergleicht in derselben Folge. Erst am Ende werden die Elemente umgestellt, bei einer
     // Exception bleibt der Vektor unverändert.
-    static void sort(mut Interp it, shared Obj o, shared Val[] args) {
+    static void sort(mut ByteRuntime it, shared Obj o, shared Val[] args) {
         shared Closure? f = null;
         if (args.length > 0 && args[0].k == Tag::FUNC) {
             f = args[0].fn;
@@ -361,7 +361,7 @@ public:
         return out;
     }
 
-    static shared Val staticMethod(mut Interp it, i64 p, string name, shared Val[] args) {
+    static shared Val staticMethod(mut ByteRuntime it, i64 p, string name, shared Val[] args) {
         if (name == "parse" || name == "tryParse") {
             string text = argStr(args, 0);
             shared Val? parsed = null;
@@ -462,7 +462,7 @@ public:
     }
 
     // Methoden der Mixins Hashable, Equatable und Comparable auf Grundwerten
-    static shared Val? primMixin(mut Interp it, string name, shared Val v, shared Val[] args) {
+    static shared Val? primMixin(mut ByteRuntime it, string name, shared Val v, shared Val[] args) {
         if (name == "hash") {
             i64 h = 0;
             if (v.k == Tag::STR) {

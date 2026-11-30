@@ -1,0 +1,663 @@
+// Anweisungs-Bytecode für die vollständige Laufzeit, einschließlich DAP.
+package compiler.interp;
+
+using compiler.syntax.Node;
+using compiler.sema.Num;
+using compiler.sema.Ty;
+
+export enum FlowOp {
+    Begin, BeginBlock, End, EnterScope, LeaveScope, Tick, Check,
+    Jump, JumpFalse, JumpControl, LoopControl,
+    Local, Tuple, Borrow, Effect, Advance, Discard, Return, ReturnVoid, Break, Continue,
+    Throw, Try, Switch, LeaveCase, EachOpen, EachRead, EachBind, EachAdvance, EachClose, Invalid,
+}
+
+export class FlowProgram {
+public:
+    FlowOp[] ops = [];
+    i64[] arg = [];
+    i64[] aux = [];
+    FlowDeclaration[] declarations = [];
+    FlowBorrow[] borrows = [];
+    FlowEffect[] effects = [];
+    string[] invalid = [];
+    shared ExprProgram[] expressions = [];
+    FlowTry[] handlers = [];
+    FlowSwitch[] switches = [];
+    FlowEach[] iterables = [];
+}
+
+class FlowLower {
+public:
+    shared FlowProgram code;
+    shared ExprBuild build;
+
+    constructor(shared FlowProgram code, shared ExprBuild build) {
+        this.code = code;
+        this.build = build;
+    }
+
+    void block(Node b) mut {
+        op(FlowOp::EnterScope);
+        sequence(b, true);
+        op(FlowOp::LeaveScope);
+    }
+
+private:
+    void sequence(Node b, bool check) mut {
+        i64[] exits = [];
+        for (Node child : b.kids) {
+            statement(child);
+            exits.push(emit(FlowOp::JumpControl, 0, 0));
+            if (check) {
+                op(FlowOp::Check);
+            }
+        }
+        for (i64 exit : exits) {
+            patch(exit);
+        }
+    }
+
+    void statement(Node s) mut {
+        bool isBlock = s.kind == "block";
+        discard emit(isBlock ? FlowOp::BeginBlock : FlowOp::Begin, s.line, s.id);
+        if (isBlock) {
+            block(s);
+        } else {
+            switch (s.kind) {
+                case "if": conditional(s); break;
+                case "while", "dowhile", "for": loop(s); break;
+                case "local", "tupledecl": declaration(s); break;
+                case "ref": borrow(s); break;
+                case "exprstmt": effect(FlowOp::Effect, s.kids[0]); break;
+                case "discard": expression(FlowOp::Discard, s.kids[0], false); break;
+                case "return": {
+                    if (s.kids.length == 0) {
+                        op(FlowOp::ReturnVoid);
+                    } else {
+                        expression(FlowOp::Return, s.kids[0], true);
+                    }
+                    break;
+                }
+                case "break": op(FlowOp::Break); break;
+                case "continue": op(FlowOp::Continue); break;
+                case "throw": expression(FlowOp::Throw, s.kids[0], true); break;
+                case "try": guarded(s); break;
+                case "switch": selection(s); break;
+                case "foreach": iteration(s); break;
+                default: {
+                    i64 index = code.invalid.length;
+                    code.invalid.push(s.kind);
+                    discard emit(FlowOp::Invalid, index, 0);
+                    break;
+                }
+            }
+        }
+        op(FlowOp::End);
+    }
+
+    i64 emit(FlowOp ins, i64 a, i64 b) mut {
+        i64 pc = code.ops.length;
+        code.ops.push(ins);
+        code.arg.push(a);
+        code.aux.push(b);
+        return pc;
+    }
+
+    void op(FlowOp ins) mut {
+        discard emit(ins, 0, 0);
+    }
+
+    i64 saveExpression(Node n, bool store) mut {
+        i64 index = code.expressions.length;
+        code.expressions.push(ExprMachine::lower(n, store, build));
+        return index;
+    }
+
+    void expression(FlowOp ins, Node n, bool store) mut {
+        i64 index = saveExpression(n, store);
+        discard emit(ins, index, 0);
+    }
+
+    void patch(i64 pc) mut {
+        code.arg[pc] = code.ops.length;
+    }
+
+    i64 branch(Node cond) mut {
+        i64 index = saveExpression(cond, false);
+        return emit(FlowOp::JumpFalse, 0, index);
+    }
+
+    void declaration(Node s) mut {
+        FlowDeclaration plan = new FlowDeclaration();
+        bool tuple = s.kind == "tupledecl";
+        if (tuple) {
+            for (Node part : s.kids[0].kids) {
+                plan.names.push(part.kids[1].text);
+                plan.ids.push(part.kids[1].id);
+            }
+            plan.value = ExprMachine::lower(s.kids[1], true, build);
+        } else {
+            plan.names.push(s.kids[1].text);
+            plan.ids.push(s.kids[1].id);
+            if (s.kids.length > 2) {
+                plan.value = ExprMachine::lower(s.kids[2], true, build);
+            }
+        }
+        i64 index = code.declarations.length;
+        code.declarations.push(plan);
+        discard emit(tuple ? FlowOp::Tuple : FlowOp::Local, index, 0);
+    }
+
+    static (string, i32) borrowRoot(Node value) {
+        if (value.kind == "paren" || value.kind == "as") {
+            return borrowRoot(value.kids[0]);
+        }
+        if (value.kind == "call") {
+            // R-5.24: Für eine Borrow-Rückgabe bleibt der Empfänger gesperrt.
+            ref Node callee = value.kids[0];
+            if (callee.kind == "member") {
+                return (ExprMachine::rootName(callee.kids[0]), callee.kids[0].line);
+            }
+            return ("", 0);
+        }
+        return (ExprMachine::rootName(value), value.line);
+    }
+
+    void borrow(Node s) mut {
+        ref Node init = s.kids[2];
+        (string name, i32 line) = borrowRoot(init);
+        shared ExprProgram value = ExprMachine::lower(init, false, build);
+        FlowBorrow plan = new FlowBorrow(s.kids[1].text, name, line, s.text == "mut", value);
+        i64 index = code.borrows.length;
+        code.borrows.push(plan);
+        discard emit(FlowOp::Borrow, index, 0);
+    }
+
+    void effect(FlowOp ins, Node e) mut {
+        FlowEffect plan;
+        if (e.kind == "assign") {
+            ref Node target = e.kids[0];
+            bool tuple = target.kind == "tuple";
+            i64 opCode = e.text == "=" ? 0 : Op::code(e.text.substring(0, e.text.length - 1));
+            shared ExprProgram value = ExprMachine::lower(e.kids[1], tuple || opCode == 0, build);
+            plan = new FlowEffect(opCode, tuple, value);
+            if (tuple) {
+                for (Node part : target.kids) {
+                    plan.targets.push(PlacePlan::compile(part, build));
+                }
+            } else {
+                plan.targets.push(PlacePlan::compile(target, build));
+            }
+        } else {
+            plan = new FlowEffect(0, false, ExprMachine::lower(e.kids[0], false, build));
+        }
+        i64 index = code.effects.length;
+        code.effects.push(plan);
+        discard emit(ins, index, 0);
+    }
+
+    void guarded(Node s) mut {
+        FlowTry plan = new FlowTry(FlowMachine::lower(s.kids[0], build));
+        for (i64 i = 1; i < s.kids.length; i++) {
+            ref Node part = s.kids[i];
+            if (part.kind == "catch") {
+                ref Node name = part.kids[1];
+                shared FlowProgram body = FlowMachine::lower(part.kids[2], build);
+                plan.catches.push(new FlowCatch(name.id, name.text, body));
+            } else {
+                plan.cleanup = FlowMachine::lower(part.kids[0], build);
+            }
+        }
+        i64 index = code.handlers.length;
+        code.handlers.push(plan);
+        discard emit(FlowOp::Try, index, 0);
+    }
+
+    static FlowPattern pattern(Node pat, i64 target) {
+        ref Node value = pat.kids[0];
+        if (pat.kind == "pname") {
+            FlowPattern p = new FlowPattern(FlowPatternKind::Variant, target);
+            p.text = value.kind == "sref" ? value.kids[1].text : value.text;
+            if (pat.kids.length > 1) {
+                for (Node name : pat.kids[1].kids) {
+                    p.bindings.push(name.text);
+                }
+            }
+            return p;
+        }
+        if (value.kind == "int") {
+            FlowPattern p = new FlowPattern(FlowPatternKind::Integer, target);
+            (bool parsed, ui64 magnitude) = Num::value(value.text);
+            p.magnitude = magnitude;
+            p.negative = pat.text == "-";
+            return p;
+        }
+        if (value.kind == "float") {
+            return new FlowPattern(FlowPatternKind::Null, target);
+        }
+        FlowPattern p = new FlowPattern(FlowPatternKind::Literal, target);
+        p.text = value.text;
+        p.literalKind = value.kind;
+        p.literalId = value.id;
+        return p;
+    }
+
+    void selection(Node s) mut {
+        FlowSwitch table = new FlowSwitch(ExprMachine::lower(s.kids[0], false, build));
+        i64 dispatch = emit(FlowOp::Switch, 0, 0);
+        i64[] exits = [];
+        for (i64 i = 1; i < s.kids.length; i++) {
+            ref Node branch = s.kids[i];
+            i64 target = code.ops.length;
+            if (branch.text == "default") {
+                table.fallback = target;
+            }
+            for (Node pat : branch.kids[0].kids) {
+                table.patterns.push(pattern(pat, target));
+            }
+            sequence(branch.kids[1], false);
+            exits.push(emit(FlowOp::Jump, 0, 0));
+        }
+        for (i64 exit : exits) {
+            patch(exit);
+        }
+        op(FlowOp::LeaveCase);
+        table.end = code.ops.length;
+        code.arg[dispatch] = code.switches.length;
+        code.switches.push(table);
+    }
+
+    void iteration(Node s) mut {
+        ref Node collection = s.kids[2];
+        shared ExprProgram value = ExprMachine::lower(collection, false, build);
+        FlowEach plan = new FlowEach(value, s.kids[1].text, ExprMachine::rootName(collection),
+            collection.line, s.text.contains("borrow"));
+        i64 index = code.iterables.length;
+        code.iterables.push(plan);
+        op(FlowOp::EnterScope);
+        discard emit(FlowOp::EachOpen, index, 0);
+        i64 start = code.ops.length;
+        i64 done = emit(FlowOp::EachRead, 0, 0);
+        op(FlowOp::EnterScope);
+        op(FlowOp::EachBind);
+        statement(s.kids[3]);
+        op(FlowOp::LeaveScope);
+        i64 exit = emit(FlowOp::LoopControl, 0, 0);
+        op(FlowOp::EachAdvance);
+        discard emit(FlowOp::Jump, start, 0);
+        patch(done);
+        patch(exit);
+        op(FlowOp::EachClose);
+        op(FlowOp::LeaveScope);
+    }
+
+    void scoped(Node s) mut {
+        op(FlowOp::Tick);
+        op(FlowOp::EnterScope);
+        statement(s);
+        op(FlowOp::LeaveScope);
+    }
+
+    void conditional(Node s) mut {
+        i64 no = branch(s.kids[0]);
+        scoped(s.kids[1]);
+        if (s.kids.length == 3) {
+            i64 end = emit(FlowOp::Jump, 0, 0);
+            patch(no);
+            scoped(s.kids[2]);
+            patch(end);
+        } else {
+            patch(no);
+        }
+    }
+
+    void forInit(Node init) mut {
+        if (init.kind == "local" || init.kind == "tupledecl") {
+            declaration(init);
+        } else if (init.kind == "exprs") {
+            for (Node e : init.kids) {
+                effect(FlowOp::Effect, e);
+            }
+        }
+    }
+
+    void loop(Node s) mut {
+        bool counting = s.kind == "for";
+        bool trailing = s.kind == "dowhile";
+        if (counting) {
+            op(FlowOp::EnterScope);
+            forInit(s.kids[0]);
+        }
+        i64 start = code.ops.length;
+        ref Node cond = s.kids[counting || trailing ? 1 : 0];
+        i64 exit = -1;
+        if (!trailing && cond.kind != "nocond") {
+            exit = branch(cond);
+        }
+        scoped(s.kids[counting ? 3 : (trailing ? 0 : 1)]);
+        i64 control = emit(FlowOp::LoopControl, 0, 0);
+        if (counting) {
+            for (Node e : s.kids[2].kids) {
+                effect(FlowOp::Advance, e);
+            }
+        }
+        if (trailing) {
+            exit = branch(cond);
+        }
+        discard emit(FlowOp::Jump, start, 0);
+        patch(control);
+        if (exit >= 0) {
+            patch(exit);
+        }
+        if (counting) {
+            op(FlowOp::LeaveScope);
+        }
+    }
+}
+
+class FlowMachine {
+public:
+    static shared FlowProgram compile(Node root) {
+        shared ExprBuild build = new ExprBuild();
+        return lower(root, build);
+    }
+
+    static shared FlowProgram lower(Node root, shared ExprBuild build) {
+        shared FlowProgram? cached = root.id < 0 ? null : build.blocks.get(root.id);
+        if (cached != null) {
+            return cached;
+        }
+        shared FlowProgram code = new FlowProgram();
+        FlowLower compiler = new FlowLower(code, build);
+        compiler.block(root);
+        if (root.id >= 0) {
+            build.blocks.put(root.id, code);
+        }
+        return code;
+    }
+
+    static i64 execute(mut ByteRuntime it, FlowProgram code) {
+        i64 pc = 0;
+        i64 state = 0;
+        // -1 steht für einen Gültigkeitsbereich, sonst für eine Marke temporärer Werte.
+        i64[] cleanup = [];
+        FlowIterator[] loops = [];
+        try {
+            while (pc < code.ops.length) {
+                FlowOp ins = code.ops[pc];
+                i64 a = code.arg[pc];
+                i64 b = code.aux[pc];
+                pc++;
+                switch (ins) {
+                    case FlowOp::Begin, FlowOp::BeginBlock: {
+                        if (it.debug) {
+                            Debug::onStmt(mut it, cast<i32>(a), b, ins == FlowOp::BeginBlock);
+                        }
+                        cleanup.push(it.temps.length);
+                        break;
+                    }
+                    case FlowOp::End: {
+                        i64 mark = cleanup.pop();
+                        if (it.temps.length > mark) {
+                            it.releaseTemps(mark);
+                        }
+                        break;
+                    }
+                    case FlowOp::EnterScope: it.pushScope(); cleanup.push(-1); break;
+                    case FlowOp::LeaveScope: discard cleanup.pop(); it.popScope(); break;
+                    case FlowOp::Tick: it.tick(); break;
+                    case FlowOp::Check: {
+                        if (it.check && it.tid == 0 && it.frames.length == 1 && it.scopes.length == 2
+                            && !it.w.syncUsed) {
+                            Invariants::check(mut it);
+                        }
+                        break;
+                    }
+                    case FlowOp::Jump: pc = a; break;
+                    case FlowOp::JumpFalse: if (!it.cond(code.expressions[b])) { pc = a; } break;
+                    case FlowOp::JumpControl: if (state != 0) { pc = a; } break;
+                    case FlowOp::LoopControl: {
+                        if (state == 1 || state == 2) {
+                            pc = a;
+                        }
+                        if (state != 1) {
+                            state = 0;
+                        }
+                        break;
+                    }
+                    case FlowOp::Local, FlowOp::Tuple: declare(mut it, code.declarations[a], ins == FlowOp::Tuple); break;
+                    case FlowOp::Borrow: borrow(mut it, code.borrows[a]); break;
+                    case FlowOp::Effect: effect(mut it, code.effects[a]); break;
+                    case FlowOp::Advance: advance(mut it, code.effects[a]); break;
+                    case FlowOp::Discard: {
+                        shared Val v = ExprMachine::execute(mut it, code.expressions[a]);
+                        it.dropValue(v);
+                        break;
+                    }
+                    case FlowOp::Return: it.retVal = ExprMachine::execute(mut it, code.expressions[a]); state = 1; break;
+                    case FlowOp::ReturnVoid: it.retVal = it.vVoid; state = 1; break;
+                    case FlowOp::Break: state = 2; break;
+                    case FlowOp::Continue: state = 3; break;
+                    case FlowOp::Throw: {
+                        shared Val v = ExprMachine::execute(mut it, code.expressions[a]);
+                        throw it.thrown(v);
+                    }
+                    case FlowOp::Try: state = protect(mut it, code.handlers[a]); break;
+                    case FlowOp::Switch: pc = selectCase(mut it, code.switches[a], mut cleanup); break;
+                    case FlowOp::LeaveCase: {
+                        discard cleanup.pop();
+                        it.popScope();
+                        if (state == 2) {
+                            state = 0;
+                        }
+                        break;
+                    }
+                    case FlowOp::EachOpen: {
+                        FlowIterator next = FlowIterator::open(mut it, code.iterables[a]);
+                        loops.push(next);
+                        break;
+                    }
+                    case FlowOp::EachRead: if (!loops[loops.length - 1].read(mut it)) { pc = a; } break;
+                    case FlowOp::EachBind: {
+                        ref FlowIterator iter = loops[loops.length - 1];
+                        it.declare(iter.name, iter.item);
+                        break;
+                    }
+                    case FlowOp::EachAdvance: loops[loops.length - 1].advance(mut it); break;
+                    case FlowOp::EachClose: discard loops.pop(); break;
+                    case FlowOp::Invalid: throw it.internal("Anweisung " + code.invalid[a]);
+                }
+            }
+        } catch (Unwind u) {
+            throw unwind(mut it, mut cleanup, u);
+        }
+        return state;
+    }
+
+private:
+    static bool matches(mut ByteRuntime it, FlowPattern p, shared Val v) {
+        switch (p.kind) {
+            case FlowPatternKind::Variant: return v.k == Tag::ENUM && it.variantIndexOf(p.text, v.x) == v.y;
+            case FlowPatternKind::Integer: {
+                if (!Tag::isInt(v.k)) {
+                    return false;
+                }
+                Wide n = new Wide(p.negative, 0, p.magnitude);
+                return Wide::cmp(Wide::ofVal(v), n) == 0;
+            }
+            case FlowPatternKind::Null: return v.k == Tag::NULL;
+            case FlowPatternKind::Literal: {
+                shared Val pattern = it.literal(p.literalId, p.literalKind, p.text, false);
+                return Ops::equal(mut it, v, pattern);
+            }
+        }
+    }
+
+    static i64 selectCase(mut ByteRuntime it, FlowSwitch table, mut i64[] cleanup) {
+        shared Val value = ExprMachine::execute(mut it, table.value);
+        shared Val v = it.temp(value);
+        for (FlowPattern pattern : table.patterns) {
+            if (matches(mut it, pattern, v)) {
+                it.pushScope();
+                cleanup.push(-1);
+                for (i64 i = 0; i < pattern.bindings.length && i < v.count(); i++) {
+                    it.declare(pattern.bindings[i], Val::view(v.item(i)));
+                }
+                return pattern.target;
+            }
+        }
+        if (table.fallback < 0) {
+            return table.end;
+        }
+        it.pushScope();
+        cleanup.push(-1);
+        return table.fallback;
+    }
+
+    static i64 protect(mut ByteRuntime it, FlowTry plan) {
+        i64 st = 0;
+        Unwind? pending = null;
+        i64 catchMark = it.catchClasses.length;
+        if (it.debug) {
+            for (FlowCatch handler : plan.catches) {
+                shared Ty? ct = it.declAt(handler.id);
+                if (ct != null) {
+                    it.catchClasses.push(ByteRuntime::classOf(ct));
+                }
+            }
+        }
+        try {
+            st = execute(mut it, plan.body);
+        } catch (Unwind u) {
+            pending = u;
+        }
+        while (it.catchClasses.length > catchMark) {
+            discard it.catchClasses.pop();
+        }
+        if (pending != null && !pending.fatal) {
+            shared Val exv = it.vNull;
+            shared Val? pv = it.excVals[pending.exc];
+            if (pv != null) {
+                exv = pv;
+            }
+            shared Obj? eo = exv.o;
+            i64 cls = -1;
+            if (eo != null) {
+                cls = eo.cls;
+            }
+            i64 chosen = -1;
+            for (i64 i = 0; i < plan.catches.length && chosen < 0; i++) {
+                shared Ty? ct = it.declAt(plan.catches[i].id);
+                if (ct != null && cls >= 0) {
+                    i64 cd = ByteRuntime::classOf(ct);
+                    if (cd >= 0 && it.isSubclass(cls, cd)) {
+                        chosen = i;
+                    }
+                }
+            }
+            if (chosen >= 0) {
+                discard it.takeExc(pending);
+                pending = null;
+                it.pushScope();
+                try {
+                    it.declare(plan.catches[chosen].name, exv);
+                    st = execute(mut it, plan.catches[chosen].body);
+                } catch (Unwind u) {
+                    pending = it.scopeFail(u);
+                }
+                if (pending == null) {
+                    try {
+                        it.popScope();
+                    } catch (Unwind u) {
+                        pending = u;
+                    }
+                }
+            }
+        }
+        shared FlowProgram? cleanup = plan.cleanup;
+        if (cleanup != null) {
+            i64 st2 = 0;
+            shared Val savedRet = it.retVal;
+            try {
+                st2 = execute(mut it, cleanup);
+            } catch (Unwind e2) {
+                // R-9.10: Eine neue Exception ersetzt die laufende.
+                if (pending != null && !pending.fatal) {
+                    shared Val old = it.takeExc(pending);
+                    it.dropValue(old);
+                }
+                throw e2;
+            }
+            if (st2 != 0) {
+                if (pending != null && !pending.fatal) {
+                    shared Val old = it.takeExc(pending);
+                    it.dropValue(old);
+                }
+                return st2;
+            }
+            it.retVal = savedRet;
+        }
+        if (pending != null) {
+            throw pending;
+        }
+        return st;
+    }
+
+    static void declare(mut ByteRuntime it, FlowDeclaration plan, bool tuple) {
+        shared ExprProgram? value = plan.value;
+        shared Val v = value == null ? it.vUninit : ExprMachine::execute(mut it, value);
+        if (tuple) {
+            it.bindTuple(plan.names, plan.ids, v);
+        } else {
+            shared Ty? target = it.declAt(plan.ids[0]);
+            if (value != null && target != null) {
+                v = it.convert(v, target);
+            }
+            it.declare(plan.names[0], v);
+        }
+    }
+
+    static void borrow(mut ByteRuntime it, FlowBorrow plan) {
+        shared Val v = ExprMachine::execute(mut it, plan.value);
+        it.lockScopeAt(plan.root, plan.line, plan.mutable);
+        shared Val view = it.temp(v);
+        it.declare(plan.name, view);
+    }
+
+    static void effect(mut ByteRuntime it, FlowEffect plan) {
+        if (plan.tuple || plan.targets.length > 0) {
+            it.assign(plan);
+        } else {
+            shared Val v = ExprMachine::execute(mut it, plan.value);
+            if (v.k >= Tag::OBJ) {
+                it.dropValue(v);
+            }
+        }
+    }
+
+    static void advance(mut ByteRuntime it, FlowEffect plan) {
+        i64 mark = it.temps.length;
+        try {
+            effect(mut it, plan);
+        } finally {
+            // Zwischenwerte der Fortschaltung werden verworfen (wie im bisherigen Interpreter).
+            while (it.temps.length > mark) {
+                discard it.temps.pop();
+            }
+        }
+    }
+
+    static Unwind unwind(mut ByteRuntime it, mut i64[] cleanup, own Unwind error) {
+        Unwind pending = error;
+        while (cleanup.length > 0) {
+            i64 mark = cleanup.pop();
+            if (mark < 0) {
+                pending = it.scopeFail(pending);
+            } else {
+                pending = it.tempsFail(mark, pending);
+            }
+        }
+        return pending;
+    }
+}

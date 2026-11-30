@@ -64,9 +64,9 @@ public:
                     case JumpFalse: if (ints[left] == 0) { pc = d; } break;
                     case JumpTrue: if (ints[left] != 0) { pc = d; } break;
                     case Call:
-                        if (depth + 1 >= Interp::MAX_DEPTH) {
+                        if (depth + 1 >= ByteRuntime::MAX_DEPTH) {
                             throw new Unwind(true, "StackOverflowError", "More than "
-                                + Interp::MAX_DEPTH.toString() + " nested calls");
+                                + ByteRuntime::MAX_DEPTH.toString() + " nested calls");
                         }
                         depth++;
                         i64 frame = depth;

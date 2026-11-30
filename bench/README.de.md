@@ -20,18 +20,16 @@ python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only 
                       [--interp] [--json DATEI] [--timeout SEKUNDEN]
 ```
 
-Das Skript baut jedes Programm mit `crescc build --release` und `crescc build` und das Vergleichsprogramm mit `cl /O2` (Windows) bzw. `gcc -O2` (sonst, oder `CC`). Es prüft, dass alle dieselbe Ausgabe liefern, und meldet den Median mehrerer Läufe, das Verhältnis release/C, das Verhältnis debug/release und deren geometrische Mittel. Ein Programm über der Zeitgrenze erscheint als `> T` und zählt nicht zu den Mitteln. Unter Windows in einer Entwicklerumgebung starten (`vcvars64.bat`), wie bei `crescc build`. Mit `--interp` wird auch der AST-Interpreter gemessen. Die Bauergebnisse liegen in `bench/out/` (von git ignoriert).
+Das Skript baut jedes Programm mit `crescc build --release` und `crescc build` und das Vergleichsprogramm mit `cl /O2` (Windows) bzw. `gcc -O2` (sonst, oder `CC`). Es prüft, dass alle dieselbe Ausgabe liefern, und meldet den Median mehrerer Läufe, das Verhältnis release/C, das Verhältnis debug/release und deren geometrische Mittel. Ein Programm über der Zeitgrenze erscheint als `> T` und zählt nicht zu den Mitteln. Unter Windows in einer Entwicklerumgebung starten (`vcvars64.bat`), wie bei `crescc build`. Mit `--interp` wird auch die allgemeine Bytecode-Laufzeit gemessen. Die Bauergebnisse liegen in `bench/out/` (von git ignoriert).
 
 Ohne Nebenlast messen und alten und neuen Stand abwechselnd vergleichen; die Ergebnisse schwanken von Lauf zu Lauf um einige Prozent.
 
 ## Numerischer Bytecode
 
-`crescc run --bytecode DATEI` führt den experimentellen numerischen Bytecode aus.
-Der Pfad unterstützt einzelne Quelldateien im Debugmodus, darunter `b01_numbers`
-und `b02_recursion`. `crescc run --interp` wählt den AST-Interpreter.
+`crescc run --bytecode DATEI` versucht für geeignete Einzeldateien im Debugmodus den numerischen Schnellpfad, darunter `b01_numbers` und `b02_recursion`. Andere Eingaben verwenden die allgemeine Bytecode-Laufzeit. `crescc run --interp` wählt immer die allgemeine Laufzeit.
 
 `python bench/bytecode.py` vergleicht Standardausgabe, Fehlerausgabe, Exit-Code
-und Laufzeit beider Interpreter ohne Bytecode-Cache. `--checks-only` führt die
+und Laufzeit beider Bytecode-Pfade ohne Bytecode-Cache. `--checks-only` führt die
 kurzen Vergleichsfälle aus.
 
 Der Bytecode für eine Quelldatei wird standardmäßig im Benutzer-Cache gespeichert.

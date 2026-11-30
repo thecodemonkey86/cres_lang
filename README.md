@@ -28,7 +28,7 @@ i32 main(string[] args) {
 }
 ```
 
-Run the program in the AST interpreter. `Console::readLine()` reads the next line from the terminal, a pipe, or a redirected file and returns `null` at EOF.
+Run the program in the interpreter. `Console::readLine()` reads the next line from the terminal, a pipe, or a redirected file and returns `null` at EOF.
 
 ```sh
 cres-compiler/build/crescc run --interp hello/src/main.cres -- Ada
@@ -269,7 +269,7 @@ To generate the C file yourself, use `crescc c [--release] cresc/std hello hello
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
 | `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter of `crescc`, without a C compiler. `crescc test --interp` runs the runtime cases this way. |
-| `crescc run --bytecode FILE` | Run the experimental numeric bytecode mode for a single file in debug mode. [Supported mode and cache settings](bench/README.md#numeric-bytecode) |
+| `crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS…]` | Run bytecode with the numeric fast path available for eligible single files in debug mode. [Fast path and cache settings](bench/README.md#numeric-bytecode) |
 | `crescc dap [--std DIR]` | Run the debugger for editors (Debug Adapter Protocol): breakpoints, stepping, variables and read-only evaluation of expressions. [Tools](Cres%20Tools.md) |
 | `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
@@ -299,12 +299,12 @@ cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/boo
 
 The CI workflow bootstraps `crescc` on Linux and Windows, verifies the seed, and runs grammar, conformance, CLI, registry, and editor-tool checks. Run `python .github/scripts/check.py --help` to see the local smoke checks. For checks that build native programs on Windows, use a Developer Command Prompt. The manual bootstrap workflow runs the same seed and fixpoint check. [CI workflow](.github/workflows/ci.yml) · [Bootstrap workflow](.github/workflows/bootstrap.yml)
 
-The original Rust implementation `cresc` is available in Git history. Its former `cresc/std` directory supplies the current standard library and keeps its path for existing toolchains. The AST interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. Bytecode currently covers a numeric subset of the language.
+The original Rust implementation `cresc` is available in Git history. Its former `cresc/std` directory supplies the current standard library and keeps its path for existing toolchains. The interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
 
 | Where to look | What you will find |
 | --- | --- |
 | [`cresc/std/`](cresc/std/) | Bundled standard library source. |
-| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare compiler builds and check native execution against the AST interpreter. |
+| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare compiler builds and check native execution against the bytecode interpreter. |
 | [`cres-grammar/`](cres-grammar/README.md) | Normative ANTLR grammar, parser tests, and differential testing against the `crescc` parser. |
 | [`conformance/`](conformance/) | Small Cres examples organized by specification chapter. Start with the `accepted` and `runtime` directories. |
 | [`fr-model/`](fr-model/README.md) | Executable model of the ownership rules, with its own tests and comparison tools. |

@@ -55,6 +55,10 @@ def check_cli(executable):
     message = "[R-6.18] The left operand of ?? must be nullable, got string"
     expect_output([*compiler, "run", "--interp", NULL_ERROR], 1, message)
     expect_output([*compiler, "diagnose", STD, NULL_ERROR], 0, message)
+    expect_output([*compiler, "run", "--bytecode", "--release", ARGUMENTS, "--", "Ada", "two words"],
+                  0, "2\nAda\ntwo words\n")
+    object_program = CONFORMANCE / "ch05_ownership/runtime/l03_copy_enum_and_tuple.cres"
+    expect_output([*compiler, "run", "--bytecode", object_program], 0, "privat 1\nprivat 2\nprivat 3\n3 x\n")
 
     code, out, err = run([*compiler, "diagnose", "--timings", STD, ARGUMENTS])
     timings = r"Project loading: \d+ ms\nDeclaration checking: \d+ ms\nBody checking: \d+ ms\n"

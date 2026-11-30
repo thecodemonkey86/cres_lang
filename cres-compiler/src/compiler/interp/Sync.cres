@@ -1,7 +1,7 @@
 // cres.sync (Kapitel 16) im Interpreter: Threads, Bereiche, Pools und Kanäle, übertragen aus
 // cresc/crates/cres-interp/src/sync.rs und world.rs.
 //
-// Jeder Cres-Thread läuft in einem eigenen Thread des Wirts mit einem eigenen Interp. Die Werte
+// Jeder Cres-Thread läuft in einem eigenen Thread des Wirts mit einem eigenen ByteRuntime. Die Werte
 // des Interpreters sind shared-Objekte des Wirts und nicht threadfest; deshalb führt immer nur
 // der Thread Cres-Code aus, der die Sperre der World hält. Abgegeben wird sie beim Warten
 // (join, send, receive, Bereichsende, sleep, Eingabe) und regelmäßig an den Abbruchstellen
@@ -23,7 +23,6 @@ using cres.sync.Receiver;
 using cres.time.Instant;
 using cres.time.Duration;
 using cres.io.Console;
-using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Checker;
 using compiler.sema.MethodInfo;
@@ -152,8 +151,7 @@ public:
     // Zustand des Debuggers (crescc dap); null ohne Debugger
     shared Dbg? dbg = null;
 
-    // Rümpfe der Lambdas je Knoten (Kopie des Knotens beim ersten Auswerten)
-    shared Node?[] lambdaNodes = [];
+    shared RuntimeImage image = new RuntimeImage();
     // C-Anbindung (Kapitel 15): Adressen der Funktionen (Klasse:Name) und der
     // Freigabefunktionen der Handle-Typen
     Map<string, i64> cFuncs = new Map<string, i64>();
@@ -252,7 +250,7 @@ public:
     }
 
     // Beim ersten Thread: Wächter starten, main anmelden und die Sperre nehmen
-    static void activate(mut Interp it) {
+    static void activate(mut ByteRuntime it) {
         shared World w = it.w;
         if (w.active) {
             return;
@@ -274,7 +272,7 @@ public:
         acquire(mut it);
     }
 
-    static void sendGil(mut Interp it, i64 kind) {
+    static void sendGil(mut ByteRuntime it, i64 kind) {
         ref Sender<GilMsg>? g = it.gil;
         if (g != null) {
             discard g.send(new GilMsg(kind, it.tid));
@@ -282,7 +280,7 @@ public:
     }
 
     // Nächste Nachricht des Weckkanals; 0 nach Ablauf von nanos (nanos < 0: ohne Grenze)
-    static i64 nextWake(mut Interp it, i64 nanos) {
+    static i64 nextWake(mut ByteRuntime it, i64 nanos) {
         ref Receiver<i64>? r = it.wake;
         if (r == null) {
             return 0;
@@ -294,14 +292,14 @@ public:
     }
 
     // Sperre nehmen (in der Reihenfolge der Bitten)
-    static void acquire(mut Interp it) {
+    static void acquire(mut ByteRuntime it) {
         sendGil(mut it, GilMsg::ACQUIRE);
         while (nextWake(mut it, -1) != World::GRANT) {
         }
         it.lastYield = it.w.clock.elapsed().nanos();
     }
 
-    static void release(mut Interp it) {
+    static void release(mut ByteRuntime it) {
         if (it.debug) {
             // andere Threads zeigen diesen Stapel, solange dieser Thread wartet
             Debug::publish(mut it);
@@ -310,7 +308,7 @@ public:
     }
 
     // Etwas hat sich geändert, worauf ein Thread warten kann
-    static void bump(mut Interp it) {
+    static void bump(mut ByteRuntime it) {
         shared World w = it.w;
         w.generation = w.generation + 1;
         if (w.waiters.length == 0) {
@@ -331,7 +329,7 @@ public:
 
     // Sperre abgeben, warten, bis sich seit seen etwas geändert hat (höchstens nanos; < 0:
     // ohne Grenze), und die Sperre wieder nehmen
-    static void waitChange(mut Interp it, i64 seen, i64 nanos) {
+    static void waitChange(mut ByteRuntime it, i64 seen, i64 nanos) {
         shared World w = it.w;
         if (w.generation != seen) {
             release(mut it);
@@ -365,7 +363,7 @@ public:
 
     // Abbruchstelle mit mehreren Threads (R-16.6): nach einem Programmfehler in einem anderen
     // Thread wird dieser abgewickelt; sonst gibt er regelmäßig die Sperre ab (R-16.23).
-    static void tickSlow(mut Interp it) {
+    static void tickSlow(mut ByteRuntime it) {
         shared World w = it.w;
         if (w.cancel && it.fatals == 0) {
             throw cancelled(mut it);
@@ -382,12 +380,12 @@ public:
     }
 
     // Dieser Thread wird wegen eines Programmfehlers in einem anderen abgewickelt (R-16.6).
-    static Unwind cancelled(mut Interp it) {
+    static Unwind cancelled(mut ByteRuntime it) {
         it.fatals++;
         return new Unwind(true, "Cancelled", "");
     }
 
-    static Unwind threadError(mut Interp it, string msg) {
+    static Unwind threadError(mut ByteRuntime it, string msg) {
         return it.fatal("ThreadError", msg);
     }
 
@@ -415,7 +413,7 @@ public:
     // und den Thread als außerhalb von Cres melden, danach die Sperre wieder nehmen.
     // Zwischen leave und comeBack darf der Thread kein shared-Objekt anfassen, auch keinen
     // Verweis darauf anlegen oder freigeben: Die Zähler der Laufzeit sind nicht atomar.
-    static void leave(mut Interp it) {
+    static void leave(mut ByteRuntime it) {
         if (!it.mt) {
             return;
         }
@@ -423,7 +421,7 @@ public:
         release(mut it);
     }
 
-    static void markExternal(mut Interp it, bool on) {
+    static void markExternal(mut ByteRuntime it, bool on) {
         shared World w = it.w;
         setExternal(w, it.tid, on);
         if (on) {
@@ -431,7 +429,7 @@ public:
         }
     }
 
-    static void comeBack(mut Interp it) {
+    static void comeBack(mut ByteRuntime it) {
         if (!it.mt) {
             return;
         }
@@ -440,7 +438,7 @@ public:
     }
 
     // Nach einem blockierenden Aufruf: Abbruch nach einem Programmfehler in einem anderen Thread
-    static void checkCancel(mut Interp it) {
+    static void checkCancel(mut ByteRuntime it) {
         if (!it.mt) {
             return;
         }
@@ -512,7 +510,7 @@ public:
     // Wartet mit abgegebener Sperre, bis die Bedingung gilt (R-16.19: Warten alle Threads, ohne
     // dass sich noch etwas ändern kann, ist das ein Programmfehler). Ein Thread, der schon wegen
     // eines Programmfehlers abgewickelt wird, wartet ohne weitere Fehler.
-    static void waitUntil(mut Interp it, i64 kind, i64 id, bool flag) {
+    static void waitUntil(mut ByteRuntime it, i64 kind, i64 id, bool flag) {
         shared World w = it.w;
         while (true) {
             if (ready(w, kind, id, flag)) {
@@ -562,7 +560,7 @@ public:
 
     // Wartet höchstens nanos, bis die Bedingung gilt (R-16.32). Das zählt bei R-16.19 nicht als
     // Warten (V-16.19); eine Abbruchstelle ist es (R-16.6).
-    static bool waitTimed(mut Interp it, i64 nanos, i64 kind, i64 id) {
+    static bool waitTimed(mut ByteRuntime it, i64 nanos, i64 kind, i64 id) {
         shared World w = it.w;
         i64 total = nanos < 0 ? 0 : nanos;
         i64 start = w.clock.elapsed().nanos();
@@ -590,7 +588,7 @@ public:
 
     // Nimmt einen Thread an, der body ausführt (R-16.2), und liefert seine Nummer. Gehört er
     // zu einem vollen Pool oder Bereich, wartet er, bis dort ein Platz frei wird (R-16.25, R-16.28).
-    static i64 startThread(mut Interp it, shared Closure body, shared Val? input, i64 group) {
+    static i64 startThread(mut ByteRuntime it, shared Closure body, shared Val? input, i64 group) {
         activate(mut it);
         shared World w = it.w;
         i64 id = w.nextId;
@@ -618,7 +616,7 @@ public:
 
     // Startet einen Thread des Wirts für job. Endet sein Thread und wartet in dessen Pool oder
     // Bereich ein weiterer, läuft dieser im selben Thread des Wirts.
-    static void launch(mut Interp it, own Pending job) {
+    static void launch(mut ByteRuntime it, own Pending job) {
         shared World w = it.w;
         i64 id = job.id;
         (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
@@ -647,7 +645,7 @@ public:
     }
 
     // Rumpf eines Threads des Wirts. Alles, was shared-Objekte des Interpreters anfasst (auch
-    // das Anlegen und Freigeben des Interp), läuft in runJobs mit gehaltener Sperre.
+    // das Anlegen und Freigeben des ByteRuntime), läuft in runJobs mit gehaltener Sperre.
     static void threadMain(own Parcel<Boot> p) {
         Boot boot = p.open();
         i64 tid = boot.tid;
@@ -666,7 +664,7 @@ public:
 
     static void runJobs(own Boot boot, own Sender<GilMsg> gil, own Receiver<i64> wake) {
         shared World w = boot.w;
-        Interp it = new Interp(boot.c, boot.ws, boot.release, w, boot.tid, boot.nodeCount, boot.defCount);
+        ByteRuntime it = new ByteRuntime(boot.c, boot.ws, boot.release, w, boot.tid, boot.nodeCount, boot.defCount);
         it.gil = gil;
         it.wake = wake;
         it.mt = true;
@@ -751,7 +749,7 @@ public:
         }
     }
 
-    static i64 newGroup(mut Interp it, i64 limit) {
+    static i64 newGroup(mut ByteRuntime it, i64 limit) {
         shared World w = it.w;
         i64 id = w.nextId;
         w.nextId = id + 1;
@@ -763,12 +761,12 @@ public:
     }
 
     // Gehört der laufende Thread zum Pool gid?
-    static bool inGroup(mut Interp it, i64 gid) {
+    static bool inGroup(mut ByteRuntime it, i64 gid) {
         shared ThreadRec? t = it.w.threads.get(it.tid);
         return t != null && t.group == gid;
     }
 
-    static string className(mut Interp it, shared Val ex) {
+    static string className(mut ByteRuntime it, shared Val ex) {
         shared Obj? o = ex.o;
         if (o != null && o.cls >= 0) {
             shared Checker c = it.c;
@@ -777,7 +775,7 @@ public:
         return "";
     }
 
-    static void dropQuiet(mut Interp it, shared Val v) {
+    static void dropQuiet(mut ByteRuntime it, shared Val v) {
         try {
             it.dropValue(v);
         } catch (Unwind u) {
@@ -788,7 +786,7 @@ public:
     }
 
     // ThreadPool.wait und die Freigabe eines Pools (R-16.26, R-16.27)
-    static shared Val poolWait(mut Interp it, i64 gid, bool releasing) {
+    static shared Val poolWait(mut ByteRuntime it, i64 gid, bool releasing) {
         shared World w = it.w;
         if (!w.groups.contains(gid)) {
             return it.vVoid;
@@ -890,7 +888,7 @@ public:
 
     // Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben; nach
     // einem Programmfehler in einem anderen Thread dessen Meldung und Exit-Code 2 (sonst -1).
-    static i32 endThreads(mut Interp it, bool mainFatal) {
+    static i32 endThreads(mut ByteRuntime it, bool mainFatal) {
         shared World w = it.w;
         while (true) {
             // Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet
@@ -932,7 +930,7 @@ public:
     }
 
     // Am Ende des Programms: Sperre abgeben, Wächter beenden, auf die Threads des Wirts warten
-    static void shutdown(mut Interp it) {
+    static void shutdown(mut ByteRuntime it) {
         shared World w = it.w;
         if (!w.active) {
             return;
@@ -957,14 +955,14 @@ public:
         }
     }
 
-    static shared Val syncObject(mut Interp it, string cls, i64 id) {
+    static shared Val syncObject(mut ByteRuntime it, string cls, i64 id) {
         i64 d = Natives::stdDef(mut it, cls);
         shared Val[] slots = [Val::ofInt(Tag::I64, id)];
         return Val::ofObj(Natives::rawObject(mut it, d, slots), Tag::OWN);
     }
 
     // Thread- oder Task-Handle freigeben (R-16.4)
-    static shared Val releaseHandle(mut Interp it, i64 id) {
+    static shared Val releaseHandle(mut ByteRuntime it, i64 id) {
         shared World w = it.w;
         shared ThreadRec? t = w.threads.get(id);
         if (t == null) {
@@ -1003,7 +1001,7 @@ public:
         return it.vVoid;
     }
 
-    static shared Val join(mut Interp it, i64 id) {
+    static shared Val join(mut ByteRuntime it, i64 id) {
         shared World w = it.w;
         shared ThreadRec? t = w.threads.get(id);
         if (t == null || t.joined) {
@@ -1030,7 +1028,7 @@ public:
     }
 
     // Thread::scope (R-16.11, R-16.13)
-    static shared Val scope(mut Interp it, shared Closure body, i64 limit) {
+    static shared Val scope(mut ByteRuntime it, shared Closure body, i64 limit) {
         shared World w = it.w;
         i64 sid = newGroup(mut it, limit);
         shared Val scopeObj = syncObject(mut it, "cres.sync.Scope", sid);
@@ -1125,7 +1123,7 @@ public:
     }
 
     // Select.wait() (nanos < 0) und Select.waitWithin (R-16.37); -1 nach Ablauf
-    static shared Val selectWait(mut Interp it, i64 sid, i64 nanos) {
+    static shared Val selectWait(mut ByteRuntime it, i64 sid, i64 nanos) {
         shared World w = it.w;
         i64 n = 0;
         shared Sel? s = w.selects.get(sid);
@@ -1150,7 +1148,7 @@ public:
         return Val::ofInt(Tag::I64, i);
     }
 
-    static shared Val sleepNanos(mut Interp it, i64 nanos) {
+    static shared Val sleepNanos(mut ByteRuntime it, i64 nanos) {
         shared World w = it.w;
         i64 total = nanos < 0 ? 0 : nanos;
         if (!w.active) {
@@ -1170,7 +1168,7 @@ public:
         }
     }
 
-    static shared Val send(mut Interp it, i64 id, shared Val value) {
+    static shared Val send(mut ByteRuntime it, i64 id, shared Val value) {
         shared World w = it.w;
         while (true) {
             shared Chan? c = w.channels.get(id);
@@ -1194,7 +1192,7 @@ public:
         return it.vFalse;
     }
 
-    static shared Val receive(mut Interp it, i64 id) {
+    static shared Val receive(mut ByteRuntime it, i64 id) {
         shared World w = it.w;
         while (true) {
             shared Chan? c = w.channels.get(id);
@@ -1220,7 +1218,7 @@ public:
         return 0;
     }
 
-    static shared Closure closureArg(mut Interp it, shared Val[] args, i64 i, string what) {
+    static shared Closure closureArg(mut ByteRuntime it, shared Val[] args, i64 i, string what) {
         if (i < args.length && args[i].k == Tag::FUNC) {
             shared Closure? f = args[i].fn;
             if (f != null) {
@@ -1230,7 +1228,7 @@ public:
         throw it.internal(what);
     }
 
-    static shared Val call(mut Interp it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
+    static shared Val call(mut ByteRuntime it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
         shared World w = it.w;
         i64 id = objId(o);
         w.syncUsed = true;
@@ -1243,7 +1241,7 @@ public:
             shared Closure body = closureArg(mut it, args, with ? 1 : 0, "Thread ohne Rumpf");
             i64 tid = startThread(mut it, body, input, -1);
             string cls = "cres.sync.Thread";
-            i64 rd = Interp::classOf(m.ret.ty);
+            i64 rd = ByteRuntime::classOf(m.ret.ty);
             if (rd >= 0) {
                 shared Checker c = it.c;
                 if (c.p.defs[rd].name == "Task") {

@@ -1,0 +1,171 @@
+// Übersetzt Deklarationen eines geprüften Arbeitsbereichs bei der ersten Benutzung.
+package compiler.interp;
+
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.Program;
+using compiler.syntax.Node;
+using cres.collections.Map;
+
+export class EntryPlan {
+public:
+    i64 file;
+    string args;
+    shared FlowProgram body;
+
+    constructor(i64 file, string args, shared FlowProgram body) {
+        this.file = file;
+        this.args = args;
+        this.body = body;
+    }
+}
+
+export class FieldPlan {
+public:
+    string name;
+    bool isStatic;
+    shared ExprProgram? value = null;
+
+    constructor(string name, bool isStatic) {
+        this.name = name;
+        this.isStatic = isStatic;
+    }
+}
+
+export class MethodPlan {
+public:
+    bool native;
+    shared FlowProgram? body = null;
+
+    constructor(bool native) {
+        this.native = native;
+    }
+}
+
+export class ConstructorPlan {
+public:
+    i64 id;
+    string[] params = [];
+    shared CallPlan? baseArgs = null;
+    shared FlowProgram body;
+
+    constructor(i64 id, shared FlowProgram body) {
+        this.id = id;
+        this.body = body;
+    }
+}
+
+export class ClassPlan {
+public:
+    FieldPlan[] fields = [];
+    Map<i64, shared MethodPlan> methods = new Map<i64, shared MethodPlan>();
+    Map<i64, shared ConstructorPlan> constructors = new Map<i64, shared ConstructorPlan>();
+    shared FlowProgram? destructorBody = null;
+    shared FlowProgram? copyBody = null;
+    string copyArgument = "";
+}
+
+export class RuntimeImage {
+private:
+    Map<i64, shared ClassPlan> classes = new Map<i64, shared ClassPlan>();
+
+public:
+    static EntryPlan? entry(Checker checker, Workspace workspace) {
+        for (i64 file = 0; file < workspace.files.length; file++) {
+            if (checker.p.projStd[workspace.files[file].project]) {
+                continue;
+            }
+            for (Node node : workspace.files[file].unit.kids) {
+                if (node.kind == "main") {
+                    return new EntryPlan(file, node.kids[0].text, FlowMachine::compile(node.kids[1]));
+                }
+            }
+        }
+        return null;
+    }
+
+    shared ClassPlan classAt(Checker checker, Workspace workspace, i64 id) mut {
+        shared ClassPlan? cached = classes.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        shared ClassPlan plan = new ClassPlan();
+        shared ExprBuild build = new ExprBuild();
+        ref Node node = workspace.files[checker.p.defs[id].file].unit.kids[checker.p.defs[id].decl];
+        i64 mi = Program::kidIndex(node, "members");
+        if (mi >= 0) {
+            ref Node members = node.kids[mi];
+            for (i64 i = 0; i < members.kids.length; i++) {
+                ref Node item = members.kids[i];
+                switch (item.kind) {
+                    case "field": plan.fields.push(field(item, build)); break;
+                    case "method": {
+                        if (item.kids.length > 4) {
+                            plan.methods.put(i, method(item, build));
+                        }
+                        break;
+                    }
+                    case "ctor": plan.constructors.put(i, constructorPlan(item, build)); break;
+                    case "dtor": plan.destructorBody = FlowMachine::lower(item.kids[0], build); break;
+                    case "copy": {
+                        plan.copyArgument = item.kids[0].kids[1].text;
+                        plan.copyBody = FlowMachine::lower(item.kids[1], build);
+                        break;
+                    }
+                    default: break;
+                }
+            }
+        }
+        classes.put(id, plan);
+        return plan;
+    }
+
+private:
+    static FieldPlan field(Node node, shared ExprBuild build) {
+        FieldPlan plan = new FieldPlan(node.kids[1].text, Program::flag(node, "static"));
+        if (node.kids.length > 2) {
+            plan.value = ExprMachine::lower(node.kids[2], true, build);
+        }
+        return plan;
+    }
+
+    static shared MethodPlan method(Node node, shared ExprBuild build) {
+        shared MethodPlan plan = new MethodPlan(isNative(node.kids[4]));
+        if (!plan.native) {
+            plan.body = FlowMachine::lower(node.kids[4], build);
+        }
+        return plan;
+    }
+
+    static bool isNative(Node body) {
+        if (body.kids.length == 0 || body.kids[0].kind != "exprstmt") {
+            return false;
+        }
+        ref Node statement = body.kids[0].kids[0];
+        if (statement.kind != "eval" || statement.kids[0].kind != "call") {
+            return false;
+        }
+        ref Node call = statement.kids[0];
+        ref Node callee = call.kids[0];
+        if (callee.kind != "name" || callee.text != "fail") {
+            return false;
+        }
+        ref Node args = call.kids[1];
+        return args.kids.length == 1 && args.kids[0].kids[0].kind == "str" && args.kids[0].kids[0].text == "eingebaut";
+    }
+
+    static shared ConstructorPlan constructorPlan(Node node, shared ExprBuild build) {
+        shared FlowProgram body = FlowMachine::lower(node.kids[node.kids.length - 1], build);
+        shared ConstructorPlan plan = new ConstructorPlan(node.id, body);
+        for (Node param : node.kids[0].kids) {
+            plan.params.push(param.kids[1].text);
+        }
+        i64 baseIndex = Program::kidIndex(node, "baseargs");
+        if (baseIndex >= 0) {
+            shared CallPlan args = new CallPlan(-1);
+            ExprMachine::lowerArgs(node.kids[baseIndex].kids[0], args, build);
+            plan.baseArgs = args;
+        }
+        return plan;
+    }
+}

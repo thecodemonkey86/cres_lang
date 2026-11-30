@@ -3,6 +3,7 @@ package compiler.interp;
 
 using compiler.project.Workspace;
 using compiler.sema.Checker;
+using compiler.sema.Program;
 using compiler.sema.MethodInfo;
 using compiler.sema.Mode;
 using compiler.sema.Num;
@@ -13,7 +14,6 @@ using compiler.sema.TypeDef;
 using compiler.sema.Ty;
 using compiler.syntax.Node;
 using cres.core.Exception;
-using cres.io.Console;
 
 export enum ByteOp {
     Int, Float, Text, MoveInt, MoveFloat, MoveText,
@@ -87,7 +87,7 @@ public:
         for (i64 i = 1; i < code.names.length; i++) {
             ref TypeDef decl = c.p.defs[code.owners[i]];
             ref Node node = w.files[decl.file].unit.kids[decl.decl];
-            ref Node methodNode = node.kids[Interp::membersIndex(node)].kids[code.members[i]];
+            ref Node methodNode = node.kids[Program::kidIndex(node, "members")].kids[code.members[i]];
             ref Node params = methodNode.kids[3];
             result = code.resultKinds[i];
             code.entries.push(code.ops.length);
@@ -152,7 +152,7 @@ private:
         if (ty == null) {
             throw unsupported(node);
         }
-        return Tag::ofPrim(Interp::primOf(ty));
+        return Tag::ofPrim(ByteRuntime::primOf(ty));
     }
 
     static bool integer(i64 k) {
@@ -227,7 +227,7 @@ private:
             if (ty == null) {
                 throw unsupported(node);
             }
-            i64 k = Tag::ofPrim(Interp::primOf(ty));
+            i64 k = Tag::ofPrim(ByteRuntime::primOf(ty));
             i64 src = expression(node.kids[2]);
             i64 dest = bind(id.text, k);
             i64 srcKind = typeOf(node.kids[2]);
@@ -461,7 +461,7 @@ private:
                 return i;
             }
         }
-        i64 k = Tag::ofPrim(Interp::primOf(m.ret.ty));
+        i64 k = Tag::ofPrim(ByteRuntime::primOf(m.ret.ty));
         ref TypeDef decl = checker.p.defs[m.owner];
         if (!m.isStatic || !m.hasBody || m.ret.kind != RetKind::Val
             || m.tparams.length != 0 || decl.tparams.length != 0
@@ -470,7 +470,7 @@ private:
         }
         i64[] params = [];
         for (compiler.sema.PInfo p : m.params) {
-            i64 paramKind = Tag::ofPrim(Interp::primOf(p.ty));
+            i64 paramKind = Tag::ofPrim(ByteRuntime::primOf(p.ty));
             if (!scalar(paramKind) || p.mode != Mode::Read) {
                 throw unsupported(origin);
             }
@@ -555,12 +555,11 @@ public:
         return machine.run(code);
     }
 
-    static i32 run(shared Checker checker, shared Workspace workspace, BytecodeCache? cache) {
+    static i32? tryRun(shared Checker checker, shared Workspace workspace, BytecodeCache? cache) {
         try {
             for (TypeDef decl : checker.p.defs) {
                 if (decl.isExtern) {
-                    Console::error("Unsupported by bytecode: external C declarations");
-                    return 2;
+                    return null;
                 }
             }
             for (i64 i = 0; i < workspace.files.length; i++) {
@@ -578,11 +577,9 @@ public:
                     }
                 }
             }
-            Console::error("Missing main");
-            return 2;
+            return null;
         } catch (BytecodeError e) {
-            Console::error("Unsupported by bytecode: " + e.message);
-            return 2;
+            return null;
         }
     }
 }

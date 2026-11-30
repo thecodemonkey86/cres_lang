@@ -48,35 +48,12 @@ using cres.net.UdpSocket;
 using cres.net.NetException;
 using cres.tls.TlsListener;
 using cres.tls.TlsException;
-using compiler.syntax.Node;
 using compiler.sema.Checker;
 using compiler.sema.MethodInfo;
 using compiler.sema.CtorInfo;
 
 export class Natives {
 public:
-    // Ist der Rumpf der Methode fail("eingebaut")?
-    static bool isNative(Node md) {
-        if (md.kids.length <= 4) {
-            return false;
-        }
-        ref Node body = md.kids[4];
-        if (body.kids.length == 0 || body.kids[0].kind != "exprstmt") {
-            return false;
-        }
-        ref Node es = body.kids[0].kids[0];
-        if (es.kind != "eval" || es.kids[0].kind != "call") {
-            return false;
-        }
-        ref Node call = es.kids[0];
-        ref Node callee = call.kids[0];
-        if (callee.kind != "name" || callee.text != "fail") {
-            return false;
-        }
-        ref Node args = call.kids[1];
-        return args.kids.length == 1 && args.kids[0].kids[0].kind == "str" && args.kids[0].kids[0].text == "eingebaut";
-    }
-
     // ------------------------------------------------------------ Hilfen
 
     static string text(shared Val[] args, i64 i) {
@@ -118,7 +95,7 @@ public:
     }
 
     // Exception einer Klasse der Standardbibliothek; der Aufrufer wirft das Ergebnis
-    static Unwind stdThrow(mut Interp it, string cls, shared Val[] args) {
+    static Unwind stdThrow(mut ByteRuntime it, string cls, shared Val[] args) {
         shared Checker c = it.c;
         i64 d = c.p.lookupFull(cls);
         if (d < 0) {
@@ -135,13 +112,13 @@ public:
         return it.thrown(Val::ofObj(o, Tag::OWN));
     }
 
-    static Unwind ioError(mut Interp it, string msg, string path) {
+    static Unwind ioError(mut ByteRuntime it, string msg, string path) {
         shared Val[] a = [Val::ofStr(msg), Val::ofStr(path)];
         return stdThrow(mut it, "cres.core.IOException", a);
     }
 
     // Eine Exception des Wirts als Exception des Programms; der Aufrufer wirft das Ergebnis
-    static Unwind hostError(mut Interp it, Exception e) {
+    static Unwind hostError(mut ByteRuntime it, Exception e) {
         Dyn d = Native::describe(e);
         shared Checker c = it.c;
         if (d.kind == Dyn::OBJ && c.p.lookupFull(d.s) >= 0) {
@@ -163,7 +140,7 @@ public:
     }
 
     // Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte)
-    static shared Obj rawObject(mut Interp it, i64 d, shared Val[] slots) {
+    static shared Obj rawObject(mut ByteRuntime it, i64 d, shared Val[] slots) {
         Obj ob = new Obj(d);
         for (shared Val v : slots) {
             ob.slots.push(v);
@@ -173,7 +150,7 @@ public:
         return o;
     }
 
-    static i64 stdDef(mut Interp it, string full) {
+    static i64 stdDef(mut ByteRuntime it, string full) {
         shared Checker c = it.c;
         i64 d = c.p.lookupFull(full);
         if (d < 0) {
@@ -182,7 +159,7 @@ public:
         return d;
     }
 
-    static shared Val strVec(mut Interp it, string[] items) {
+    static shared Val strVec(mut ByteRuntime it, string[] items) {
         shared Val[] vs = [];
         for (string s : items) {
             vs.push(Val::ofStr(s));
@@ -216,7 +193,7 @@ public:
         return "";
     }
 
-    static shared Val bytesVal(mut Interp it, byte[] bytes) {
+    static shared Val bytesVal(mut ByteRuntime it, byte[] bytes) {
         shared Val[] vs = [];
         for (byte b : bytes) {
             vs.push(Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(b))));
@@ -226,7 +203,7 @@ public:
 
     // ------------------------------------------------------------ Verteiler
 
-    static shared Val call(mut Interp it, string full, MethodInfo m, shared Val? self, shared Val[] args) {
+    static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Val? self, shared Val[] args) {
         shared Obj? o = null;
         if (self != null) {
             o = self.o;
@@ -276,8 +253,8 @@ public:
         }
         if (full == "cres.native.Native.callDepth") {
             i64 depth = intArg(args, 0);
-            if (depth < Interp::MAX_DEPTH) {
-                depth = Interp::MAX_DEPTH;
+            if (depth < ByteRuntime::MAX_DEPTH) {
+                depth = ByteRuntime::MAX_DEPTH;
             }
             if (depth > 1000000) {
                 depth = 1000000;
@@ -360,7 +337,7 @@ public:
         throw it.internal(full + " ist nicht eingebaut");
     }
 
-    static shared Val math(mut Interp it, string name, shared Val[] args) {
+    static shared Val math(mut ByteRuntime it, string name, shared Val[] args) {
         f64 x = floatArg(args, 0);
         f64 r = 0.0;
         if (name == "sqrt") {
@@ -395,7 +372,7 @@ public:
         return Val::ofFloat(Tag::F64, r);
     }
 
-    static shared Val stringBuilder(mut Interp it, string name, shared Obj o, shared Val[] args) {
+    static shared Val stringBuilder(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
         shared Host h = hostOf(o);
         if (name == "append" || name == "appendChar") {
             h.sb.append(text(args, 0));
@@ -419,7 +396,7 @@ public:
     }
 
     // cres.io: Exceptions des Wirts fängt der Aufrufer und wandelt sie um
-    static shared Val io(mut Interp it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
+    static shared Val io(mut ByteRuntime it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
         if (name == "Console.write") {
             it.out(text(args, 0));
             return it.vVoid;
@@ -628,7 +605,7 @@ public:
         throw it.internal("cres.io." + name + " ist nicht eingebaut");
     }
 
-    static shared Val saveFile(mut Interp it, string name, shared Obj o, shared Val[] args) {
+    static shared Val saveFile(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
         shared Host h = hostOf(o);
         string path = pathOf(o);
         if (name == "cancel") {
@@ -672,7 +649,7 @@ public:
         return it.vVoid;
     }
 
-    static shared Val process(mut Interp it, bool run, shared Val[] args) {
+    static shared Val process(mut ByteRuntime it, bool run, shared Val[] args) {
         string program = text(args, 0);
         string[] list = [];
         if (args.length > 1) {
@@ -702,7 +679,7 @@ public:
 
     // R-15.12: alle Bibliotheken laden und jedes deklarierte Symbol auflösen, auch wenn das
     // Programm es nie aufruft; liefert die Meldung eines Fehlers
-    static string? load(mut Interp it) {
+    static string? load(mut ByteRuntime it) {
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
         shared World w = it.w;
@@ -768,7 +745,7 @@ public:
     }
 
     // Aufruf einer Methode einer extern-Klasse (R-15.11)
-    static shared Val callC(mut Interp it, MethodInfo m, shared Val[] args) {
+    static shared Val callC(mut ByteRuntime it, MethodInfo m, shared Val[] args) {
         shared Checker c = it.c;
         shared World w = it.w;
         i64 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
@@ -817,8 +794,8 @@ public:
         } else if (rt.kind == TK::Prim) {
             ret = rt.prim == "string" ? "str" : rt.prim;
         }
-        bool nullable = Interp::isNullableTy(m.ret.ty);
-        i64 retClass = Interp::classOf(m.ret.ty);
+        bool nullable = ByteRuntime::isNullableTy(m.ret.ty);
+        i64 retClass = ByteRuntime::classOf(m.ret.ty);
         // 3. und 4. Ausgaben leeren (V-15.6) und aufrufen. Mit mehreren Threads ist die Sperre
         // während des Aufrufs abgegeben; der Thread gilt solange als außerhalb von Cres (R-16.6).
         Sync::leave(mut it);
@@ -876,7 +853,7 @@ public:
     }
 
     // R-15.10: Freigabefunktion eines Handles genau einmal
-    static void freeHandle(mut Interp it, shared Obj o) {
+    static void freeHandle(mut ByteRuntime it, shared Obj o) {
         if (o.slots.length == 0 || o.slots[0].k != Tag::U64 || o.slots[0].x == 0) {
             return;
         }
@@ -889,7 +866,7 @@ public:
     }
 
     // Eingebauter Zustand eines Objekts beim Freigeben
-    static void dropNative(mut Interp it, shared Obj o) {
+    static void dropNative(mut ByteRuntime it, shared Obj o) {
         shared Host? h = o.host;
         if (h != null) {
             h.reader = null;
@@ -898,7 +875,7 @@ public:
         }
     }
 
-    static void copyNative(mut Interp it, shared Obj from, shared Obj to) {
+    static void copyNative(mut ByteRuntime it, shared Obj from, shared Obj to) {
         shared Host? h = from.host;
         if (h != null) {
             shared Host n = hostOf(to);
@@ -957,7 +934,7 @@ public:
         return d;
     }
 
-    static shared Val toVal(mut Interp it, Dyn d) {
+    static shared Val toVal(mut ByteRuntime it, Dyn d) {
         if (d.kind == Dyn::NULL) {
             return it.vNull;
         }
@@ -999,7 +976,7 @@ public:
         throw it.internal("Ergebnis einer eingebauten Methode lässt sich nicht umwandeln");
     }
 
-    static shared Val call(mut Interp it, string full, shared Obj? o, shared Val[] args) {
+    static shared Val call(mut ByteRuntime it, string full, shared Obj? o, shared Val[] args) {
         shared Checker c = it.c;
         string selfClass = "";
         i64 selfId = 0;
@@ -1042,7 +1019,7 @@ public:
 export class Collections {
 public:
     // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
-    static i64 hashValue(mut Interp it, shared Val v) {
+    static i64 hashValue(mut ByteRuntime it, shared Val v) {
         if (v.k < Tag::OBJ) {
             shared Val[] none = [];
             shared Val? r = Builtins::primMixin(mut it, "hash", v, none);
@@ -1068,7 +1045,7 @@ public:
     }
 
     // Schlüssel des Eintrags an Position i (Map) bzw. das Element (Set)
-    static shared Val keyAt(mut Interp it, shared Obj o, i64 i, bool map) {
+    static shared Val keyAt(mut ByteRuntime it, shared Obj o, i64 i, bool map) {
         shared Val e = Val::view(o.slots[i]);
         // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte besitzen
         // den Schlüssel im ersten Feld. Einfache Set-Werte liegen direkt im Fach.
@@ -1082,14 +1059,14 @@ public:
         return e;
     }
 
-    static void addToIndex(mut Interp it, shared Obj o, shared Val key, i64 pos) {
+    static void addToIndex(mut ByteRuntime it, shared Obj o, shared Val key, i64 pos) {
         i64 hv = hashValue(mut it, key);
         shared Host h = Natives::hostOf(o);
         h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
     }
 
     // Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen)
-    static void reindex(mut Interp it, shared Obj o, bool map) {
+    static void reindex(mut ByteRuntime it, shared Obj o, bool map) {
         shared Host h = Natives::hostOf(o);
         h.index.clear();
         i64 n = o.slots.length;
@@ -1100,7 +1077,7 @@ public:
     }
 
     // Position des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set); -1 ohne
-    static i64 find(mut Interp it, shared Obj o, shared Val key, bool map) {
+    static i64 find(mut ByteRuntime it, shared Obj o, shared Val key, bool map) {
         i64 hv = hashValue(mut it, key);
         shared Host h = Natives::hostOf(o);
         i64[] cands = [];
@@ -1124,7 +1101,7 @@ public:
         return -1;
     }
 
-    static shared Val entryValue(mut Interp it, shared Obj o, i64 i) {
+    static shared Val entryValue(mut ByteRuntime it, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {
             return Val::view(e.slots[1]);
@@ -1132,7 +1109,7 @@ public:
         return it.vNull;
     }
 
-    static shared Val call(mut Interp it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
+    static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
         bool map = full.startsWith("cres.collections.Map.");
         string method = m.name;
         i64 len = o.slots.length;
@@ -1148,7 +1125,7 @@ public:
         if (method == "next") {
             return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
         }
-        if (method == "at" && !m.mutThis && m.params.length > 0 && Interp::primOf(m.params[0].ty) == "i64") {
+        if (method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(m.params[0].ty) == "i64") {
             i64 i = Natives::intArg(args, 0);
             if (i < 0 || i >= len) {
                 throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
@@ -1297,12 +1274,12 @@ public:
         return text.substring(0, chars).byteLength;
     }
 
-    static shared Val view(mut Interp it, i64 cls, shared Val source, i64 start, i64 offset, i64 len) {
+    static shared Val view(mut ByteRuntime it, i64 cls, shared Val source, i64 start, i64 offset, i64 len) {
         shared Val[] fields = [source, Val::ofInt(Tag::I64, start + offset), Val::ofInt(Tag::I64, start + offset + len)];
         return Val::ofObj(Natives::rawObject(mut it, cls, fields), Tag::OWN);
     }
 
-    static shared Val call(mut Interp it, string method, i64 cls, shared Obj o, shared Val[] args) {
+    static shared Val call(mut ByteRuntime it, string method, i64 cls, shared Obj o, shared Val[] args) {
         if (o.slots.length < 3 || o.slots[0].k != Tag::STR) {
             throw it.internal("ungültige StringView");
         }
@@ -1402,7 +1379,7 @@ public:
 // Zwischenwerten). Übertragen aus check_invariants in cresc.
 export class Invariants {
 public:
-    static void addCells(mut Interp it, shared Cell[] cells, string[] names, string suffix, mut shared Val[] stack, mut string[] where) {
+    static void addCells(mut ByteRuntime it, shared Cell[] cells, string[] names, string suffix, mut shared Val[] stack, mut string[] where) {
         for (i64 i = 0; i < cells.length; i++) {
             shared Cell c = cells[i];
             if (c.stamp != it.checkRound) {
@@ -1418,7 +1395,7 @@ public:
         counts.put(id, n + 1);
     }
 
-    static void check(mut Interp it) {
+    static void check(mut ByteRuntime it) {
         shared Checker c = it.c;
         shared World w = it.w;
         it.checkRound = it.checkRound + 1;

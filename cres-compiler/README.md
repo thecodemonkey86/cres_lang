@@ -28,7 +28,7 @@ As of 22 November 2026, the compiler covered lexical analysis, preprocessing, pa
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Runtime for the generated code (C17, MSVC and gcc): values with ownership mode, release, exceptions and program errors, numbers of both modes, strings, vectors, built-in parts of the standard library |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) and the language server `crescc lsp` (`LanguageServer.cres`), see [Cres Tools](../Cres%20Tools.md) |
 | `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` and the registry commands |
-| `src/compiler/interp/` | AST interpreter, DAP debugger, and experimental numeric bytecode |
+| `src/compiler/interp/` | Bytecode runtime, DAP debugger, and numeric fast path |
 | `compare.py` | Compares the inspection output of two compiler builds |
 | `compare_c.py`, `tests_c/` | Compares native programs with `crescc run --interp` |
 
@@ -99,7 +99,7 @@ crescc test [-v] [--check-only] [ROOT]           # Run the conformance suite
 
 The parts are in `src/compiler/driver/`: `Toolchain.cres` search the root (the directory with `cresc/std` and `cres-compiler/runtime`: `CRES_HOME`, otherwise up from the current `crescc` directory) and call the C compiler (`CRES_CC`, otherwise `cl` under Windows and `cc` otherwise; for `cl` apply the switches of MSVC, otherwise those of gcc and clang). `build` without `-o` places the program in the current directory, named after the file or the project directory. `--release` selects the Cres semantics of the release mode and translates the C with `/O2` or `-O2` otherwise with `/O1` or `-O1`. `run` the program starts with `Process::call`; it inherits the console, and its exit code becomes that of `crescc`.
 
-The conformance suite checks acceptance, error locations, rules, and warnings. It executes runtime cases in both language modes in fresh working directories. Use `crescc test --interp` to run those cases with the AST interpreter.
+The conformance suite checks acceptance, error locations, rules, and warnings. It executes runtime cases in both language modes in fresh working directories. Use `crescc test --interp` to run those cases with the bytecode interpreter.
 
 The standard library gained `cres.process` (`Process::run`, `Process::call`), `Env::executablePath`, and `Dir::removeAll` to support this workflow (R-13.43 through R-13.45).
 
@@ -164,7 +164,7 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 
 ## Interpreters
 
-`crescc run --interp` executes files and projects with the AST interpreter. `crescc dap` uses the same runtime for breakpoints, stepping, and expression evaluation. `crescc run --bytecode FILE` runs the experimental numeric bytecode from `Bytecode.cres`, `BytecodeVm.cres`, and `BytecodeCache.cres` for a single source file in debug mode. The Rust implementation `cresc` is available in Git history. The standard library lives at `cresc/std`. [Bytecode coverage and cache](../bench/README.md#numeric-bytecode)
+`crescc run --interp`, `crescc test --interp`, and `crescc dap` use the general bytecode runtime in `ByteRuntime.cres`. `RuntimeImage.cres` lowers the entry point and compiles each class on first use. `FlowBytecode.cres` and `ExprBytecode.cres` emit instruction streams for statements and expressions. DAP uses the source locations attached to instructions and compiles watch expressions. `crescc run --bytecode PATH` also supports projects, release mode, invariant checks, and program arguments. For eligible single source files in debug mode it uses the numeric fast path and its cache. [Fast path and cache](../bench/README.md#numeric-bytecode)
 
 ## Bootstrap without Rust
 

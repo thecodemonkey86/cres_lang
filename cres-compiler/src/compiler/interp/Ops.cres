@@ -64,7 +64,7 @@ public:
         return make(new Wide(false, 0, 0), k);
     }
 
-    static shared Val intResult(mut Interp it, Wide w, i64 k) {
+    static shared Val intResult(mut ByteRuntime it, Wide w, i64 k) {
         if (w.fits(k) || it.release) {
             return make(w, k);
         }
@@ -98,7 +98,7 @@ public:
     }
 
     // Arithmetik, Bitoperationen und Verschiebung
-    static shared Val arith(mut Interp it, i64 op, shared Val a, shared Val b) {
+    static shared Val arith(mut ByteRuntime it, i64 op, shared Val a, shared Val b) {
         if (a.k == Tag::I32 && b.k == Tag::I32) {
             i64 r = 0;
             bool done = true;
@@ -226,7 +226,7 @@ public:
         return make(new Wide(false, 0, r), p);
     }
 
-    static shared Val shift(mut Interp it, bool left, shared Val a, shared Val b) {
+    static shared Val shift(mut ByteRuntime it, bool left, shared Val a, shared Val b) {
         i64 p = Tag::I32;
         if (Tag::isInt(a.k) || a.k == Tag::BYTE) {
             p = a.k;
@@ -266,7 +266,7 @@ public:
         return make(Wide::of(s, false), p);
     }
 
-    static shared Val neg(mut Interp it, shared Val v) {
+    static shared Val neg(mut ByteRuntime it, shared Val v) {
         if (Tag::isFloat(v.k)) {
             return Val::ofFloat(v.k, -v.f);
         }
@@ -287,7 +287,7 @@ public:
         return make(w, p);
     }
 
-    static shared Val incDec(mut Interp it, shared Val cur, i64 d) {
+    static shared Val incDec(mut ByteRuntime it, shared Val cur, i64 d) {
         if (cur.k == Tag::I32) {
             i64 r = cur.x + d;
             if (r >= -2147483648 && r <= 2147483647) {
@@ -304,8 +304,8 @@ public:
     }
 
     // Wie convert, aber für Ergebnisse von Verbundzuweisungen (R-8.20): exakt in den Zieltyp
-    static shared Val convertExact(mut Interp it, shared Val v, shared Ty t) {
-        string pn = Interp::primOf(t);
+    static shared Val convertExact(mut ByteRuntime it, shared Val v, shared Ty t) {
+        string pn = ByteRuntime::primOf(t);
         if (pn == "") {
             return v;
         }
@@ -322,8 +322,8 @@ public:
         return v;
     }
 
-    // Methode name mit nparams Parametern und Rumpf in der Klasse d; Stelle wie Interp.methodCode
-    static i64 findMethod(mut Interp it, i64 d, string name, i64 nparams) {
+    // Methode name mit nparams Parametern und Rumpf in der Klasse d; Stelle wie ByteRuntime.methodCode
+    static i64 findMethod(mut ByteRuntime it, i64 d, string name, i64 nparams) {
         shared compiler.sema.Checker c = it.c;
         shared Ty[] none = [];
         MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
@@ -335,7 +335,7 @@ public:
         return -1;
     }
 
-    static bool equal(mut Interp it, shared Val a, shared Val b) {
+    static bool equal(mut ByteRuntime it, shared Val a, shared Val b) {
         if (a.k == Tag::NULL || b.k == Tag::NULL) {
             return a.k == b.k;
         }
@@ -380,7 +380,7 @@ public:
     }
 
     // -1, 0 oder 1
-    static i64 compare(mut Interp it, shared Val a, shared Val b) {
+    static i64 compare(mut ByteRuntime it, shared Val a, shared Val b) {
         if (a.k == b.k) {
             if (a.k == Tag::I32 || a.k == Tag::I64 || a.k == Tag::I8 || a.k == Tag::I16 || a.k == Tag::CHAR || a.k == Tag::BYTE) {
                 if (a.x < b.x) {
@@ -429,7 +429,7 @@ public:
         return Wide::cmp(wideOf(a), wideOf(b));
     }
 
-    static i64 variantValue(mut Interp it, i64 def, i64 index) {
+    static i64 variantValue(mut ByteRuntime it, i64 def, i64 index) {
         shared compiler.sema.Checker c = it.c;
         if (c.p.defs[def].variants[index].hasValue) {
             return c.p.defs[def].variants[index].value;
@@ -438,9 +438,9 @@ public:
     }
 
     // cast<T>(e) (R-4.8 bis R-4.10, R-12.5)
-    static shared Val castTo(mut Interp it, shared Val v, shared Ty t) {
+    static shared Val castTo(mut ByteRuntime it, shared Val v, shared Ty t) {
         shared compiler.sema.Checker c = it.c;
-        i64 d = Interp::classOf(t);
+        i64 d = ByteRuntime::classOf(t);
         if (d >= 0) {
             // Ganzzahl → Enum ohne Daten
             Wide n = new Wide(true, 0, 1);
@@ -456,14 +456,14 @@ public:
             }
             throw it.fatal("CastError", n.text() + " is not a value of " + c.p.defs[d].name);
         }
-        string pn = Interp::primOf(t);
+        string pn = ByteRuntime::primOf(t);
         if (pn == "") {
             return v;
         }
         return castPrim(mut it, v, Tag::ofPrim(pn));
     }
 
-    static shared Val castPrim(mut Interp it, shared Val v, i64 p) {
+    static shared Val castPrim(mut ByteRuntime it, shared Val v, i64 p) {
         if (v.k == Tag::ENUM) {
             i64 vv = variantValue(mut it, v.x, v.y);
             return castPrim(mut it, Val::ofInt(Tag::I64, vv), p);
