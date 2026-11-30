@@ -17,18 +17,41 @@ Eight Cres programs, each with a C reference program in `c/` that computes the s
 
 ```
 python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only b01,b04]
-                      [--cresc EXE] [--json FILE] [--timeout SECONDS]
+                      [--interp] [--json FILE] [--timeout SECONDS]
 ```
 
-The script builds each program with `crescc build --release` and `crescc build`, and the reference program with `cl /O2` (Windows) or `gcc -O2` (otherwise, or `CC`). It checks that all of them print the same output and reports the median of several runs, the ratio release/C, the ratio debug/release and their geometric means. A program that exceeds the time limit is shown as `> T` and left out of the means. On Windows, run it in a developer environment (`vcvars64.bat`), as for `crescc build`. With `--cresc`, the reference interpreter is measured as well. Build outputs go to `bench/out/` (ignored by git).
+The script builds each program with `crescc build --release` and `crescc build`, and the reference program with `cl /O2` (Windows) or `gcc -O2` (otherwise, or `CC`). It checks that all of them print the same output and reports the median of several runs, the ratio release/C, the ratio debug/release and their geometric means. A program that exceeds the time limit is shown as `> T` and left out of the means. On Windows, run it in a developer environment (`vcvars64.bat`), as for `crescc build`. With `--interp`, the script also measures the AST interpreter. Build outputs go to `bench/out/` (ignored by git).
 
 Measure without other load and compare old and new builds alternately; results vary by a few percent between runs.
+
+## Numeric bytecode
+
+`crescc run --bytecode FILE` runs experimental numeric bytecode. This path
+supports single source files in debug mode, including `b01_numbers` and
+`b02_recursion`. `crescc run --interp` selects the AST interpreter.
+
+`python bench/bytecode.py` compares standard output, standard error, exit
+status and elapsed time with the bytecode cache disabled. Use `--checks-only`
+to run the short comparison cases.
+
+Bytecode for a source file is saved in the user cache by default. Set
+`CRES_BYTECODE_CACHE` to a different directory or to `off` to disable the cache.
+With `CRES_BYTECODE_CACHE_TRACE=1`, `crescc` reports hits and misses on standard
+error. The key covers the source text, standard library contents and paths,
+the format version, the platform, and the compiler executable's metadata.
+Source files share a single snapshot of the standard library.
+
+`python bench/bytecode_cache.py` measures a cold start, an unchanged repeat
+start, and a start after a source edit using copies of `b01` and `b02` with
+minimal computation. Raw results go to `bench/out/bytecode-cache/`.
 
 ## The compiler itself (M19)
 
 ```
-python bench/compiler.py [--crescc EXE] [--cresc EXE] [--runs N] [--json FILE]
+python bench/compiler.py [--crescc EXE] [--baseline EXE] [--runs N] [--json FILE]
 python bench/compiler.py --profile [--gen] [--reuse] [--samples] [--focus NAME] [--top N] [--depth N]
 ```
 
-Measures `diagnose cresc/std cres-compiler` with `crescc` and `cresc` alternately (median of 15 runs, after one warm-up run), `crescc c --release cresc/std cres-compiler` and the size of the seed `cres-compiler/bootstrap/crescc.c`. With `--profile` (Windows only, in a developer environment with `cl`) the script compiles the compiler's C code with a map file into `bench/out/profile`, runs `diagnose` (with `--gen`, `c --release`) under `CRES_PROFILE` and shows the share of each method on its own and with callers, as well as the split between generated code, runtime and system; the names come from the debug-mode C code. `--focus NAME` shows from which generated code a function is reached; `--reuse` and `--samples` take the program and samples of the previous run.
+Measures `diagnose cresc/std cres-compiler` with `crescc` (median of 15 runs after one warm-up run), `crescc c --release cresc/std cres-compiler` and the size of the seed `cres-compiler/bootstrap/crescc.c`. With `--profile` (Windows only, in a developer environment with `cl`) the script compiles the compiler's C code with a map file into `bench/out/profile`, runs `diagnose` (with `--gen`, `c --release`) under `CRES_PROFILE` and shows the share of each method on its own and with callers, as well as the split between generated code, runtime and system; the names come from the debug-mode C code. `--focus NAME` shows from which generated code a function is reached; `--reuse` and `--samples` take the program and samples of the previous run.
+
+With `--baseline EXE`, the script alternates diagnostic runs with a second compiler build.

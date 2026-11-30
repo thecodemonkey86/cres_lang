@@ -115,7 +115,7 @@ Examples:
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch07_classes/`; they are tested with `cresc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch07_classes/`; they are tested with `crescc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

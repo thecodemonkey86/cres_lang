@@ -14,6 +14,7 @@
 //   crescc run [--release] PFAD [-- ARGUMENTE]
 //                                 bauen und ausführen (M8)
 //   crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE]
+//   crescc run --bytecode DATEI
 //                                 im Interpreter ausführen (M21)
 //   crescc test [-v] [--check-only] [--interp] [WURZEL]
 //                                 Konformitätstests wie `cresc test`, Laufzeittests nativ in beiden Modi (M8),
@@ -95,6 +96,9 @@ using compiler.tools.LanguageServer;
 using compiler.interp.Interp;
 using compiler.interp.World;
 using compiler.interp.Debug;
+using compiler.interp.Bytecode;
+using compiler.interp.BytecodeCache;
+using compiler.interp.ByteProgram;
 
 class Main {
 public:
@@ -974,10 +978,18 @@ public:
 
     // Prüft das Programm und führt es im Interpreter aus (M21); Exit-Code des Programms,
     // 1 bei Fehlern der Prüfung
-    static i32 interpret(string input, string[] programArgs, bool release, bool check) {
+    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool bytecode) {
         try {
             Toolchain tc = Toolchain::locate();
-            Workspace ws = Workspace::load(input, tc.stdDir, release);
+            BytecodeCache? cache = bytecode ? BytecodeCache::open(input, tc.stdDir) : null;
+            if (cache != null) {
+                ByteProgram? code = cache.load();
+                if (code != null) {
+                    return Bytecode::execute(code);
+                }
+            }
+            Workspace ws = cache == null ? Workspace::load(input, tc.stdDir, release)
+                : Workspace::loadEdited(input, tc.stdDir, cache.sources);
             Program p = Program::build(ws);
             Checker c = new Checker(p);
             c.withStd = true;
@@ -996,6 +1008,9 @@ public:
             }
             shared Checker sc = c;
             shared Workspace sw = ws;
+            if (bytecode) {
+                return Bytecode::run(sc, sw, cache);
+            }
             shared World world = new World();
             i64 nodeCount = sw.nodeCount;
             for (i64 i = 0; i < nodeCount; i++) {
@@ -1087,6 +1102,7 @@ i32 main(string[] args) {
         + "  crescc build [--release] [-g] [-o OUTPUT] PATH\n"
         + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
         + "  crescc run --interp [--release] [--check-invariants] PATH [-- ARGS...]\n"
+        + "  crescc run --bytecode FILE\n"
         + "  crescc test [-v] [--check-only] [--interp] [ROOT]\n"
         + "  crescc fmt [--check] PATH...\n"
         + "  crescc lsp [--std DIR]\n"
@@ -1154,6 +1170,7 @@ i32 main(string[] args) {
         bool debugInfo = false;
         bool interp = false;
         bool checkInvariants = false;
+        bool bytecode = false;
         string? input = null;
         string? output = null;
         string[] programArgs = [];
@@ -1168,6 +1185,8 @@ i32 main(string[] args) {
                 debugInfo = true;
             } else if (command == "run" && a == "--interp") {
                 interp = true;
+            } else if (command == "run" && a == "--bytecode") {
+                bytecode = true;
             } else if (command == "run" && a == "--check-invariants") {
                 interp = true;
                 checkInvariants = true;
@@ -1195,8 +1214,12 @@ i32 main(string[] args) {
         if (command == "build") {
             return Main::build(input, output, release, debugInfo);
         }
-        if (interp) {
-            return Main::interpret(input, programArgs, release, checkInvariants);
+        if (bytecode && (interp || release || debugInfo || programArgs.length > 0 || Dir::exists(input))) {
+            Console::error("--bytecode expects one source file in debug mode and no program arguments");
+            return 2;
+        }
+        if (interp || bytecode) {
+            return Main::interpret(input, programArgs, release, checkInvariants, bytecode);
         }
         return Main::runProgram(input, programArgs, release, debugInfo);
     }

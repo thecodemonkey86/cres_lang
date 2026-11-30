@@ -11,7 +11,7 @@ Ausführbare Grammatik der Sprache Cres mit Testprogrammen.
 | `Cres.g4` | Grammatik im ANTLR4-Format (normativ) |
 | `tools/preprocess.py` | Bedingte Kompilierung: löst `#if` / `#else` / `#endif` vor dem Parsen auf |
 | `tools/run_tests.py` | Testlauf mit dem ANTLR-Parser |
-| `tools/difftest.py` | Differenztest: mutierte Programme müssen von ANTLR und dem Rust-Parser `cresc` gleich beurteilt werden |
+| `tools/difftest.py` | Vergleicht ANTLR und `crescc ast` an mutierten Programmen |
 | `tests/pos/*.cres` | Beispielprogramme, die akzeptiert werden müssen |
 | `tests/neg/*.cres` | Programme, die abgelehnt werden müssen (erste Zeile `// Name: …`) |
 | `tests/parse_probes/*.cres` | Programme, deren erste Anweisung als eine bestimmte Regel gelesen werden muss (`// Lesart: …`) |
@@ -30,7 +30,7 @@ pip install antlr4-python3-runtime==4.13.2
 python3 tools/run_tests.py
 ```
 
-Dieselben Fälle prüft der Rust-Parser der ersten Implementierung: `cd ../cresc; cargo run -- syntaxtest ..`.
+Nach dem Bootstrap vergleicht `python tools/difftest.py [ANZAHL] [SEED]` die beiden Parser.
 
 ## Parser neu erzeugen
 

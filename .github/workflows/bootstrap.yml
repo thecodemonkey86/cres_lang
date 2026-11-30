@@ -19,12 +19,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the reference interpreter in release mode
-        run: cargo build --locked --release --manifest-path cresc/Cargo.toml
-      - name: Build two native compiler generations and compare their C output
-        shell: pwsh
-        run: |
-          if ($IsWindows) {
-            & ./.github/scripts/enter-msvc.ps1
-          }
-          python .github/scripts/check.py bootstrap
+      - name: Bootstrap crescc and verify the seed
+        if: runner.os != 'Windows'
+        run: sh cres-compiler/bootstrap/bootstrap.sh --check-seed
+      - name: Bootstrap crescc and verify the seed
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: cres-compiler\bootstrap\bootstrap.cmd --check-seed

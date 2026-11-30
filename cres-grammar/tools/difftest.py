@@ -1,7 +1,7 @@
-"""Differenztest: mutierte Programme müssen von ANTLR (Cres.g4) und cresc gleich beurteilt werden.
+"""Differenztest: mutierte Programme müssen von ANTLR (Cres.g4) und crescc gleich beurteilt werden.
 
 Aufruf (aus der Wurzel des Repositorys):  py cres-grammar/tools/difftest.py [ANZAHL] [SEED]
-Vorher cresc bauen:  cd cresc; cargo build
+Vorher crescc mit dem Bootstrap-Skript bauen.
 Mutiert werden die positiven Grammatiktests und die Konformitätstests (ohne Direktiven):
 ein Token löschen, verdoppeln, vertauschen, ersetzen oder einfügen. Gemeldet wird jeder
 Mutant, den nur einer der beiden Parser annimmt, und wie oft die erste Fehlerzeile übereinstimmt.
@@ -9,7 +9,6 @@ Mutant, den nur einer der beiden Parser annimmt, und wie oft die erste Fehlerzei
 import pathlib
 import random
 import re
-import shutil
 import tempfile
 import subprocess
 import sys
@@ -22,7 +21,9 @@ import run_tests as rt  # noqa: E402
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 600
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 random.seed(SEED)
-OUT = pathlib.Path(tempfile.mkdtemp(prefix="cres-mutanten-"))
+exe = R / "cres-compiler" / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
+if not exe.is_file():
+    sys.exit(f"{exe} was not found. Build crescc with the bootstrap script first.")
 
 TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)\'|//[^\n]*|[A-Za-z_][A-Za-z0-9_]*|\d[\d_]*(?:\.\d[\d_]*)?|\?\.|\?\?|::|\.\.|\+\+|--|&&|\|\||==|!=|<=|>=|\+=|-=|=>|\S')
 POOL = ["(", ")", "<", ">", "?", ";", ",", "&", "::", ".", "=", "as", "ref", "own", "x", "Foo", "[", "]",
@@ -53,39 +54,32 @@ while len(mutants) < N:
     if new != text:
         mutants.append(new)
 
-paths = []
 antlr = {}
-for k, m in enumerate(mutants):
-    p = OUT / f"m{k:05d}.cres"
-    p.write_text(m, encoding="utf-8")
-    paths.append(p)
-    _, c = rt.parse(m)
-    antlr[p.name] = c.errors[0] if c.errors else None
-
-rust = {}
-exe = R / "cresc" / "target" / "debug" / "cresc.exe"
-for b in range(0, len(paths), 80):
-    batch = [str(p) for p in paths[b:b + 80]]
-    res = subprocess.run([str(exe), "parse", *batch], capture_output=True, text=True, encoding="utf-8")
-    for line in res.stdout.splitlines():
-        m = re.match(r".*[\\/](m\d+\.cres)(?::(\d+):\d+: (.*)|: ok)$", line)
-        if m:
-            rust[m.group(1)] = (int(m.group(2)), m.group(3)) if m.group(2) else None
+cres = {}
+with tempfile.TemporaryDirectory(prefix="cres-mutanten-") as directory:
+    for k, source in enumerate(mutants):
+        path = pathlib.Path(directory) / f"m{k:05d}.cres"
+        path.write_text(source, encoding="utf-8")
+        _, collector = rt.parse(source)
+        antlr[path.name] = collector.errors[0] if collector.errors else None
+        result = subprocess.run([str(exe), "ast", "debug,linux", str(path)],
+                                capture_output=True, encoding="utf-8", check=True)
+        error = re.match(r"Line (\d+):\d+ ", result.stdout)
+        cres[path.name] = int(error.group(1)) if error else None
 
 diff = same_line = other_line = rejected = 0
 for name, a in antlr.items():
-    r = rust.get(name, "missing")
+    r = cres[name]
     if (a is None) != (r is None):
         diff += 1
         if diff <= 15:
-            print(f"MISMATCH {name}: ANTLR {'ok' if a is None else a!r} | cresc {'ok' if r is None else r}")
+            print(f"MISMATCH {name}: ANTLR {'ok' if a is None else a!r} | crescc {'ok' if r is None else r}")
     elif a is not None:
         rejected += 1
         line = int(re.search(r"Line (\d+)", a).group(1))
-        if line == r[0]:
+        if line == r:
             same_line += 1
         else:
             other_line += 1
 print(f"{N} mutants (seed {SEED}): both accepted {N - rejected - diff}, both rejected {rejected}, "
       f"{diff} mismatches. First error line matched in {same_line} of {rejected}")
-shutil.rmtree(OUT, ignore_errors=True)

@@ -9,59 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Test the Rust workspace
-        run: cargo test --locked --workspace --manifest-path cresc/Cargo.toml
-      - name: Build the reference interpreter
-        run: cargo build --locked --manifest-path cresc/Cargo.toml
-      - name: Run syntax tests
-        run: cargo run --locked --manifest-path cresc/Cargo.toml -- syntaxtest .
-      - name: Run language conformance tests
-        shell: pwsh
-        run: |
-          if ($IsWindows) {
-            & ./.github/scripts/enter-msvc.ps1
-          }
-          cargo run --locked --manifest-path cresc/Cargo.toml -- test .
-          exit $LASTEXITCODE
-      - name: Check English CLI output
-        run: python .github/scripts/check.py cli
-      - name: Build and run native smoke tests
-        shell: pwsh
-        run: |
-          if ($IsWindows) {
-            & ./.github/scripts/enter-msvc.ps1
-          }
-          python .github/scripts/check.py native
-      - name: Bootstrap crescc for the registry on the network
-        if: runner.os != 'Windows'
-        run: sh cres-compiler/bootstrap/bootstrap.sh
-      - name: Bootstrap crescc for the registry on the network
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: cres-compiler\bootstrap\bootstrap.cmd
-      - name: Check the registry on the network with crescc and cresc as clients
-        shell: pwsh
-        run: |
-          if ($IsWindows) {
-            & ./.github/scripts/enter-msvc.ps1
-          }
-          python .github/scripts/check.py registry-net
-          exit $LASTEXITCODE
-
   self-hosted:
-    name: Self-hosted compiler without Rust (${{ matrix.os }})
+    name: Self-hosted compiler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -79,6 +28,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: cres-compiler\bootstrap\bootstrap.cmd --check-seed
+      - name: Run the grammar tests
+        run: |
+          python -m pip install antlr4-python3-runtime==4.13.2
+          python -X utf8 cres-grammar/tools/run_tests.py
+      - name: Check English CLI output and interactive console I/O
+        run: python .github/scripts/check.py cli
+      - name: Compare native smoke tests with the interpreter
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py native
+          exit $LASTEXITCODE
       - name: Run the conformance tests natively in debug and release mode
         shell: pwsh
         run: |

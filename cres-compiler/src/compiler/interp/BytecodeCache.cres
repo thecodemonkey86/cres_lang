@@ -1,0 +1,393 @@
+package compiler.interp;
+
+using compiler.project.SourceFile;
+using compiler.project.Workspace;
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.core.Exception;
+using cres.env.Env;
+using cres.env.Os;
+using cres.hash.Sha256;
+using cres.io.Console;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.json.Json;
+using cres.json.JsonKind;
+using cres.text.StringBuilder;
+using cres.time.SystemTime;
+
+export class BytecodeCache {
+    // Ändern, wenn sich Format oder Bedeutung der gespeicherten Befehle ändern.
+    static const string VERSION = "cres-bytecode-2";
+    static const i64 MAX_SIZE = 4194304;
+    string dir;
+    string path;
+    string key;
+    bool trace;
+
+public:
+    Map<string, string> sources = new Map<string, string>();
+
+    constructor(string dir, string source, bool trace) {
+        this.dir = dir;
+        path = Path::join(dir, Sha256::hexText(source) + ".json");
+        key = "";
+        this.trace = trace;
+    }
+
+    static BytecodeCache? open(string input, string stdDir) {
+        string? dir = Env::get("CRES_BYTECODE_CACHE");
+        bool trace = (Env::get("CRES_BYTECODE_CACHE_TRACE") ?? "") == "1";
+        if (dir == null) {
+            dir = defaultDirectory();
+        }
+        if (dir == null || dir == "" || dir == "off") {
+            return null;
+        }
+        string source = Workspace::pathKey(input);
+        try {
+            BytecodeCache cache = new BytecodeCache(Path::absolute(dir), source, trace);
+            cache.snapshot(input, stdDir);
+            return cache;
+        } catch (Exception e) {
+            if (trace) {
+                Console::error("bytecode cache: unavailable");
+            }
+            return null;
+        }
+    }
+
+    ByteProgram? load() {
+        try {
+            if (File::exists(path) && File::size(path) <= MAX_SIZE) {
+                File file = File::open(path);
+                Json record = Json::parse(file.readAllText());
+                if (record.kind() == JsonKind::Array && record.length() == 3
+                    && record.at(0).kind() == JsonKind::String && record.at(0).asString() == key) {
+                    string payload = stringAt(record, 2);
+                    if (stringAt(record, 1) == Sha256::hexText(payload)) {
+                        ByteProgram code = decode(payload);
+                        report("hit");
+                        return code;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Ungültige oder nicht lesbare Einträge wie einen Cache-Miss behandeln.
+        }
+        report("miss");
+        return null;
+    }
+
+    void store(Workspace workspace, ByteProgram code) {
+        if (!matches(workspace)) {
+            return;
+        }
+        try {
+            string payload = encode(code);
+            Json record = Json::newArray();
+            record.append(Json::fromString(key));
+            record.append(Json::fromString(Sha256::hexText(payload)));
+            record.append(Json::fromString(payload));
+            string text = Json::stringify(record);
+            if (text.byteLength > MAX_SIZE) {
+                return;
+            }
+            Dir::create(dir);
+            SaveFile file = SaveFile::open(path);
+            file.writeText(text);
+            file.commit();
+        } catch (Exception e) {
+            report("write unavailable");
+        }
+    }
+
+private:
+    static string? defaultDirectory() {
+        string? root = Env::os() == Os::Windows ? Env::get("LOCALAPPDATA") : Env::get("XDG_CACHE_HOME");
+        if ((root == null || root == "") && Env::os() != Os::Windows) {
+            string? home = Env::get("HOME");
+            if (home != null && home != "") {
+                root = Path::join(home, ".cache");
+            }
+        }
+        if (root == null || root == "") {
+            return null;
+        }
+        return Path::join(root, "cres/bytecode");
+    }
+
+    void snapshot(string input, string stdDir) mut {
+        string exe = Env::executablePath();
+        SystemTime stamp = File::modified(exe);
+        Sha256 hash = new Sha256();
+        addPart(mut hash, VERSION);
+        addPart(mut hash, exe);
+        addPart(mut hash, File::size(exe).toString());
+        addPart(mut hash, stamp.epochNanos().toString());
+        addPart(mut hash, cast<i64>(Env::os()).toString());
+        addPart(mut hash, "debug");
+        string inputName = Workspace::pathKey(input);
+        string text = readSource(input);
+        addPart(mut hash, inputName);
+        addPart(mut hash, text);
+        StringBuilder library = new StringBuilder();
+        for (string source : Workspace::sourcePaths(stdDir)) {
+            string name = Workspace::pathKey(source);
+            string contents = readSource(source);
+            library.append(name.byteLength.toString() + ":");
+            library.append(name);
+            library.append(contents.byteLength.toString() + ":");
+            library.append(contents);
+        }
+        string digest = libraryKey(Workspace::pathKey(stdDir), library.toString());
+        addPart(mut hash, digest);
+        key = hash.finishHex();
+    }
+
+    string readSource(string path) mut {
+        string name = Workspace::pathKey(path);
+        File file = File::open(path);
+        string text = file.readAllText();
+        sources.put(name, text);
+        return text;
+    }
+
+    string libraryKey(string stdDir, string contents) {
+        // Eine gemeinsame Momentaufnahme pro Bibliothek. Der vollständige Text
+        // wird verglichen, und nur bei Änderungen erneut mit SHA-256 gehasht.
+        string stamp = Path::join(dir, "std-" + Sha256::hexText(stdDir) + ".stamp");
+        try {
+            if (File::exists(stamp) && File::size(stamp) == contents.byteLength + 64) {
+                File file = File::open(stamp);
+                string saved = file.readAllText();
+                if (saved.byteLength == contents.byteLength + 64 && saved.startsWith(contents)) {
+                    string digest = saved.substring(contents.length, saved.length);
+                    if (hexDigest(digest)) {
+                        return digest;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Falls der Vergleich scheitert, den Fingerabdruck neu berechnen.
+        }
+        string digest = Sha256::hexText(contents);
+        try {
+            Dir::create(dir);
+            SaveFile file = SaveFile::open(stamp);
+            file.writeText(contents + digest);
+            file.commit();
+        } catch (Exception e) {
+            // Der Fingerabdruck ist auch ohne gespeicherte Momentaufnahme gültig.
+        }
+        return digest;
+    }
+
+    static bool hexDigest(string digest) {
+        if (digest.byteLength != 64) {
+            return false;
+        }
+        for (char c : digest) {
+            if ((c < '0' || c > '9') && (c < 'a' || c > 'f')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static void addPart(mut Sha256 hash, string part) {
+        hash.updateText(part.byteLength.toString() + ":");
+        hash.updateText(part);
+    }
+
+    bool matches(Workspace workspace) {
+        // Falls sich zwischen Snapshot und Workspace-Aufbau die Dateiliste
+        // geändert hat, ist das Ergebnis unter dem Snapshot-Schlüssel nicht gültig.
+        if (sources.length() != workspace.files.length) {
+            return false;
+        }
+        for (SourceFile source : workspace.files) {
+            if (!sources.contains(Workspace::pathKey(source.path))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void report(string status) {
+        if (trace) {
+            Console::error("bytecode cache: " + status);
+        }
+    }
+
+    static Json number(i64 n) {
+        return Json::fromNumber(n.toString());
+    }
+
+    static string encode(ByteProgram code) {
+        Json instructions = Json::newArray();
+        for (i64 i = 0; i < code.ops.length; i++) {
+            Json row = Json::newArray();
+            row.append(number(cast<i64>(code.ops[i])));
+            row.append(number(code.dst[i]));
+            row.append(number(code.left[i]));
+            row.append(number(code.right[i]));
+            row.append(number(code.kind[i]));
+            row.append(number(code.lines[i]));
+            row.append(number(code.columns[i]));
+            instructions.append(row);
+        }
+        Json floats = Json::newArray();
+        for (f64 value : code.floats) {
+            floats.append(Json::fromString(value.toString()));
+        }
+        Json texts = Json::newArray();
+        for (string value : code.texts) {
+            texts.append(Json::fromString(value));
+        }
+        Json methods = Json::newArray();
+        for (i64 i = 0; i < code.entries.length; i++) {
+            Json row = Json::newArray();
+            row.append(number(code.entries[i]));
+            row.append(number(code.paramCounts[i]));
+            row.append(Json::fromString(code.names[i]));
+            methods.append(row);
+        }
+        Json data = Json::newArray();
+        data.append(number(code.stride));
+        data.append(instructions);
+        data.append(floats);
+        data.append(texts);
+        data.append(methods);
+        return Json::stringify(data);
+    }
+
+    static BytecodeError invalid() {
+        return new BytecodeError("invalid cache entry");
+    }
+
+    static i64 arraySize(Json array) {
+        if (array.kind() != JsonKind::Array) {
+            throw invalid();
+        }
+        return array.length();
+    }
+
+    static i64 integerAt(Json row, i64 index) {
+        ref Json field = row.at(index);
+        if (field.kind() != JsonKind::Number) {
+            throw invalid();
+        }
+        return i64::parse(field.asNumberText());
+    }
+
+    static string stringAt(Json row, i64 index) {
+        ref Json field = row.at(index);
+        if (field.kind() != JsonKind::String) {
+            throw invalid();
+        }
+        return field.asString();
+    }
+
+    static bool inRange(i64 value, i64 count) {
+        return value >= 0 && value < count;
+    }
+
+    static ByteProgram decode(string text) {
+        Json data = Json::parse(text);
+        if (arraySize(data) != 5) {
+            throw invalid();
+        }
+        ByteProgram code = new ByteProgram();
+        ref Json ops = data.at(1);
+        ref Json floats = data.at(2);
+        ref Json texts = data.at(3);
+        ref Json methods = data.at(4);
+        i64 count = arraySize(ops);
+        i64 methodCount = arraySize(methods);
+        i64 floatCount = arraySize(floats);
+        i64 textCount = arraySize(texts);
+        i64 stride = integerAt(data, 0);
+        if (count == 0 || methodCount == 0 || stride < 1 || stride > count * 4) {
+            throw invalid();
+        }
+        code.stride = stride;
+        for (i64 i = 0; i < floatCount; i++) {
+            code.floats.push(f64::parse(stringAt(floats, i)));
+        }
+        for (i64 i = 0; i < textCount; i++) {
+            code.texts.push(stringAt(texts, i));
+        }
+        i64 previous = -1;
+        for (i64 i = 0; i < methodCount; i++) {
+            ref Json row = methods.at(i);
+            if (arraySize(row) != 3) {
+                throw invalid();
+            }
+            i64 entry = integerAt(row, 0);
+            i64 params = integerAt(row, 1);
+            if (entry <= previous || entry >= count || params < 0 || params > stride
+                || (i == 0 && (entry != 0 || params != 0))) {
+                throw invalid();
+            }
+            code.entries.push(entry);
+            code.paramCounts.push(params);
+            code.names.push(stringAt(row, 2));
+            previous = entry;
+        }
+        for (i64 i = 0; i < count; i++) {
+            ref Json row = ops.at(i);
+            if (arraySize(row) != 7) {
+                throw invalid();
+            }
+            i64 number = integerAt(row, 0);
+            i64 d = integerAt(row, 1);
+            i64 a = integerAt(row, 2);
+            i64 b = integerAt(row, 3);
+            i64 k = integerAt(row, 4);
+            if (!inRange(number, cast<i64>(ByteOp::MissingReturn) + 1)) {
+                throw invalid();
+            }
+            ByteOp op = cast<ByteOp>(number);
+            if (!validOperands(code, count, op, d, a, b, k)) {
+                throw invalid();
+            }
+            i64 line = integerAt(row, 5);
+            i64 col = integerAt(row, 6);
+            if (line < 0 || line > i32::MAX || col < 0 || col > i32::MAX) {
+                throw invalid();
+            }
+            code.ops.push(op);
+            code.dst.push(d);
+            code.left.push(a);
+            code.right.push(b);
+            code.kind.push(k);
+            code.lines.push(cast<i32>(line));
+            code.columns.push(cast<i32>(col));
+        }
+        return code;
+    }
+
+    static bool validOperands(ByteProgram code, i64 count, ByteOp op, i64 d, i64 a, i64 b, i64 k) {
+        i64 stride = code.stride;
+        if (op == ByteOp::Jump || op == ByteOp::JumpFalse || op == ByteOp::JumpTrue) {
+            return inRange(d, count) && inRange(a, stride) && b == 0;
+        }
+        if (!inRange(d, stride)) {
+            return false;
+        }
+        switch (op) {
+            case Int: return b == 0;
+            case Float: return inRange(a, code.floats.length) && b == 0;
+            case Text: return inRange(a, code.texts.length) && b == 0;
+            case Call:
+                return a > 0 && a < code.entries.length && b >= 0 && b <= stride - code.paramCounts[a];
+            case ToInt:
+                return inRange(a, stride) && (b == Tag::F64 || b == Tag::I32 || b == Tag::I64)
+                    && (k == Tag::I32 || k == Tag::I64);
+            default: return inRange(a, stride) && inRange(b, stride);
+        }
+    }
+}

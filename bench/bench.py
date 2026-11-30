@@ -6,7 +6,7 @@ Vergleichsprogramm bench/c/bNN_*.c mit dem C-Compiler, prüft, dass alle dieselb
 liefern, und misst den Median der Laufzeit aus mehreren Läufen.
 
     python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only b01,b04]
-                          [--cresc EXE] [--json DATEI]
+                          [--interp] [--json DATEI]
 
 Unter Windows müssen cl und crescc in einer Entwicklerumgebung laufen (vcvars64.bat), wie bei
 crescc build. Unter Linux wird gcc verwendet (oder CC).
@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--modes", default="release,debug")
     ap.add_argument("--only", default="")
-    ap.add_argument("--cresc", default="", help="zusätzlich den Interpreter messen (ein Lauf)")
+    ap.add_argument("--interp", action="store_true", help="zusätzlich den AST-Interpreter messen (ein Lauf)")
     ap.add_argument("--json", default="")
     ap.add_argument("--timeout", type=float, default=120.0, help="Zeitgrenze je Lauf in Sekunden")
     args = ap.parse_args()
@@ -118,14 +118,14 @@ def main():
             row[mode], got = measure([exe], args.runs, args.timeout)
             if got is not None and got != expected:
                 sys.exit(name + " (" + mode + ") liefert eine andere Ausgabe als C:\n" + got + "\nerwartet:\n" + expected)
-        if args.cresc:
-            row["cresc"], got = measure([args.cresc, "run", src], 1, args.timeout)
+        if args.interp:
+            row["interp"], got = measure([args.crescc, "run", "--interp", src], 1, args.timeout)
             if got is not None and got != expected:
-                sys.exit(name + " (cresc) liefert eine andere Ausgabe als C")
+                sys.exit(name + " (interp) liefert eine andere Ausgabe als C")
         results[name] = row
         print(name + "  " + "  ".join(k + " " + fmt(v) + " s" for k, v in row.items()), flush=True)
 
-    cols = ["c"] + modes + (["cresc"] if args.cresc else [])
+    cols = ["c"] + modes + (["interp"] if args.interp else [])
     print()
     print("| Programm | " + " | ".join(cols) + (" | release/C" if "release" in modes else "")
           + (" | debug/release" if "release" in modes and "debug" in modes else "") + " |")

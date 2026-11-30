@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Geschwindigkeit des Compilers crescc selbst (Meilenstein M19).
 
-Misst `diagnose cresc/std cres-compiler` mit crescc und cresc abwechselnd (Median),
+Misst `diagnose cresc/std cres-compiler` mit crescc (Median),
 `crescc c --release cresc/std cres-compiler` (Median) und die Größe des Startpunkts.
 
-    python bench/compiler.py [--crescc EXE] [--cresc EXE] [--runs N] [--json DATEI]
+    python bench/compiler.py [--crescc EXE] [--baseline EXE] [--runs N] [--json DATEI]
     python bench/compiler.py --profile [--gen] [--reuse] [--crescc EXE] [--runs N] [--top N] [--depth N]
 
 --profile (nur Windows, in einer Entwicklerumgebung mit cl): übersetzt den C-Code des Compilers
@@ -35,10 +35,6 @@ def default_crescc():
     return os.path.join(ROOT, "cres-compiler", "build", "crescc" + EXE)
 
 
-def default_cresc():
-    return os.path.join(ROOT, "cresc", "target", "release", "cresc" + EXE)
-
-
 def timed(cmd, env=None):
     t0 = time.perf_counter()
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, env=env)
@@ -50,28 +46,31 @@ def timed(cmd, env=None):
 
 def measure(a):
     crescc = os.path.abspath(a.crescc)
-    cresc = os.path.abspath(a.cresc)
+    baseline = os.path.abspath(a.baseline) if a.baseline else None
     ta, tb, tc = [], [], []
     out = os.path.join(tempfile.gettempdir(), "cres_m19_gen.c")
     # ein Lauf zum Aufwärmen (Dateicache)
     timed([crescc, "diagnose"] + ARGS)
-    timed([cresc, "diagnose"] + ARGS)
+    if baseline:
+        timed([baseline, "diagnose"] + ARGS)
     for _ in range(a.runs):
         ta.append(timed([crescc, "diagnose"] + ARGS))
-        tb.append(timed([cresc, "diagnose"] + ARGS))
+        if baseline:
+            tb.append(timed([baseline, "diagnose"] + ARGS))
     for _ in range(max(3, a.runs // 2)):
         tc.append(timed([crescc, "c", "--release"] + ARGS + [out]))
     seed = os.path.join(ROOT, "cres-compiler", "bootstrap", "crescc.c")
     res = {
         "diagnose_crescc": statistics.median(ta),
-        "diagnose_cresc": statistics.median(tb),
-        "ratio": statistics.median(ta) / statistics.median(tb),
         "c_release": statistics.median(tc),
         "seed_bytes": os.path.getsize(seed),
         "runs": a.runs,
     }
-    print("diagnose:     crescc %.3f s   cresc %.3f s   Verhältnis %.3f" % (
-        res["diagnose_crescc"], res["diagnose_cresc"], res["ratio"]))
+    print("diagnose:     crescc %.3f s" % res["diagnose_crescc"])
+    if tb:
+        res["diagnose_baseline"] = statistics.median(tb)
+        res["ratio"] = res["diagnose_crescc"] / res["diagnose_baseline"]
+        print("baseline:    %.3f s   ratio %.3f" % (res["diagnose_baseline"], res["ratio"]))
     print("c --release:  %.3f s" % res["c_release"])
     print("Startpunkt:   %.2f MB" % (res["seed_bytes"] / 1e6))
     if a.json:
@@ -191,7 +190,7 @@ def profile(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--crescc", default=default_crescc())
-    ap.add_argument("--cresc", default=default_cresc())
+    ap.add_argument("--baseline", help="optional second crescc build for comparison")
     ap.add_argument("--runs", type=int, default=15)
     ap.add_argument("--json")
     ap.add_argument("--profile", action="store_true")

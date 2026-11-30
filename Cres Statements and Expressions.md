@@ -101,7 +101,7 @@ If there is no such type, the expression is an error; a common base class is not
 
 ## 5. Conformance tests
 
-The test programs are in `conformance/ch08_statements/`; they are checked with `cresc test` (first implementation, milestone M3). Programs with `// WARNUNG` must be translated and generate a warning at this point.
+The test programs are in `conformance/ch08_statements/`; they are checked with `crescc test`. Programs with `// WARNUNG` must be translated and generate a warning at this point.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

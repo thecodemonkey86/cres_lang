@@ -460,7 +460,7 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` must be translated, programs in `rejected/` must be rejected with exactly the error mentioned in the head comment. They are tested with `cresc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` must be translated, programs in `rejected/` must be rejected with exactly the error mentioned in the head comment. They are tested with `crescc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

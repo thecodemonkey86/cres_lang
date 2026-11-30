@@ -1,34 +1,11 @@
-"""Vergleich des Compilers in Cres (cres-compiler) mit der ersten Implementierung (cresc).
+"""Compare the inspection output of two crescc builds on the current sources.
 
-Aufruf (aus diesem Verzeichnis):  py -X utf8 compare.py [-v] [tokens|pre ...]
-
-Verglichen werden je Teil die Ausgaben beider Seiten:
-  tokens  Lexer: eine Zeile je Token (`cresc tokens DATEI` bzw. `crescc tokens DATEI`)
-  pre     Präprozessor: Text oder "Line N: message" (`cresc pre SYMBOLE DATEI`), mit den
-          Symbolsätzen debug,linux und release,windows
-  ast     Parser einschließlich Präprozessor, Lexer und Prüfung R-8.12: Syntaxbaum in
-          Textform oder der erste Fehler (`cresc ast SYMBOLE DATEI`), mit denselben Symbolsätzen
-  project Projekte laden (Kapitel 11): Projekte, Dateien mit Paketen, Meldungen
-          (`cresc project [--release] STD PATH`), im Debug- und Releasemodus. Eingaben sind
-          die Projektverzeichnisse und Einzeldateien der Konformitätstests, cres-compiler
-          selbst und Grenzfälle für cres.yaml
-  defs    Deklarationsphase (Typen sammeln, Namen auflösen, Membertabellen, Regeln auf Ebene
-          von Dateien und Klassen): Tabellen in Textform und Meldungen (`cresc defs STD PFAD`).
-          Eingaben wie bei project, dazu die Grammatiktests und Grenzfälle
-  lock    Abhängigkeiten aus dem Verzeichnis (M9): Text der Sperrdatei (`cresc lock --stdout
-          PROJEKT`) für alle Projektverzeichnisse von project; bei Fehlern nur, dass beide
-          scheitern (die Meldungen selbst vergleicht project)
-  diagnose ganze Prüfung einschließlich der Rümpfe (Typen der Ausdrücke, Null-Sicherheit,
-          Ownership, Flussanalyse): alle Meldungen mit Warnungen und Begründungsregeln
-          (`cresc diagnose STD PATH`). Eingaben wie bei defs ohne cres-compiler selbst, dazu
-          die nach Cres übersetzten FCres-Programme (fr-model: tests/ und Zufallsprogramme;
-          Anzahl mit --fr N, Voreinstellung 300)
-
-Eingaben sind alle .cres-Dateien des Projekts (Konformitätstests, Grammatiktests,
-Standardbibliothek, cres-compiler selbst) und Grenzfälle je Teil. Die Ausgaben müssen gleich
-sein; Abweichungen werden mit der ersten verschiedenen Zeile gemeldet.
+Run from the repository root:
+    python cres-compiler/compare.py --baseline EXE [--exe EXE] [-v]
+                                   [--fr N] [tokens pre ast project lock defs diagnose]
 """
 
+import argparse
 import os
 import pathlib
 import subprocess
@@ -36,7 +13,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
+DEFAULT_EXE = ROOT / "cres-compiler" / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
 
 LEXER_FAELLE = {
     "kommentar_offen": "class A { }\n/* nie zu",
@@ -293,15 +270,9 @@ def project_inputs():
     return outer + [ROOT / "cres-compiler"] + singles
 
 
-def seit_m21(p):
-    """Trägt der Test die Kopfzeile `Seit: M21`? cresc erhält seit M21 keine neuen Funktionen (R-14.5)."""
-    f = p / "cres.yaml" if p.is_dir() else p
-    return f.is_file() and "Seit: M21" in f.read_text(encoding="utf-8", errors="replace")[:2000]
-
-
 def defs_inputs():
     grammar = sorted((ROOT / "cres-grammar" / "tests").rglob("*.cres"))
-    return [p for p in project_inputs() if not seit_m21(p)] + grammar
+    return project_inputs() + grammar
 
 
 def files():
@@ -318,17 +289,9 @@ def run(cmd):
     return r.stdout
 
 
-# --exe PFAD: der mit dem Codegenerator übersetzte crescc statt des Interpreters
-EXE = None
-
-
-def both(part, args):
-    rust = run([str(CRESC), part, *args])
-    if EXE:
-        cres = run([EXE, part, *args])
-    else:
-        cres = run([str(CRESC), "run", str(ROOT / "cres-compiler"), "--", part, *args])
-    return rust, cres
+def both(compilers, part, args):
+    baseline, current = compilers
+    return run([str(baseline), part, *args]), run([str(current), part, *args])
 
 
 def report(name, a, b, verbose):
@@ -339,12 +302,12 @@ def report(name, a, b, verbose):
     la, lb = a.splitlines(), b.splitlines()
     i = next((k for k in range(max(len(la), len(lb))) if k >= len(la) or k >= len(lb) or la[k] != lb[k]), 0)
     print(f"  MISMATCH {name}: line {i + 1}")
-    print(f"         Rust: {la[i] if i < len(la) else '(<end>)'}")
-    print(f"         Cres:  {lb[i] if i < len(lb) else '(<end>)'}")
+    print(f"     Baseline: {la[i] if i < len(la) else '(<end>)'}")
+    print(f"      Current:  {lb[i] if i < len(lb) else '(<end>)'}")
     return False
 
 
-def projekt(tmp, verbose):
+def projekt(compilers, tmp, verbose):
     ok = bad = 0
     std = str(ROOT / "cresc" / "std")
     inputs = [(str(p.relative_to(ROOT)).replace("\\", "/"), p) for p in project_inputs()]
@@ -352,7 +315,7 @@ def projekt(tmp, verbose):
     for name, path in inputs:
         for mode in ([], ["--release"]):
             args = [*mode, std, str(path)]
-            a, b = both("project", args)
+            a, b = both(compilers, "project", args)
             if name == "Grenzfall unterordner_mit_projekt":
                 files = [line.split(" projekt=", 1)[0] for line in b.splitlines()
                          if line.startswith("datei ") and " projekt=1 " in line]
@@ -368,12 +331,12 @@ def projekt(tmp, verbose):
     return ok, bad
 
 
-def lock(tmp, verbose):
+def lock(compilers, tmp, verbose):
     ok = bad = 0
     inputs = [(str(p.relative_to(ROOT)).replace("\\", "/"), p) for p in project_inputs() if p.is_dir()]
     inputs += make_cases(tmp, "lock")
     for name, path in inputs:
-        a, b = both("lock", ["--stdout", str(path)])
+        a, b = both(compilers, "lock", ["--stdout", str(path)])
         # Bei Fehlern unterscheiden sich die Formen der Meldungen; verglichen wird nur das Scheitern.
         if a.startswith("Exit-Code") and b.startswith("Exit-Code"):
             a, b = a.splitlines()[0], b.splitlines()[0]
@@ -384,7 +347,7 @@ def lock(tmp, verbose):
     return ok, bad
 
 
-def defs(tmp, verbose):
+def defs(compilers, tmp, verbose):
     ok = bad = 0
     std = str(ROOT / "cresc" / "std")
     inputs = [(str(p.relative_to(ROOT)).replace("\\", "/"), p) for p in defs_inputs()]
@@ -393,7 +356,7 @@ def defs(tmp, verbose):
         f.write_bytes(text.encode("utf-8"))
         inputs.append((f"Grenzfall {name}", f))
     for name, path in inputs:
-        a, b = both("defs", [std, str(path)])
+        a, b = both(compilers, "defs", [std, str(path)])
         if report(name, a, b, verbose):
             ok += 1
         else:
@@ -427,14 +390,13 @@ def fr_programs(tmp, count):
     return out
 
 
-def pruefe(tmp, verbose, fr_count):
+def pruefe(compilers, tmp, verbose, fr_count):
     ok = bad = 0
     std = str(ROOT / "cresc" / "std")
-    # cres-compiler selbst ist im Interpreter zu langsam für diesen Vergleich (nur mit --exe)
-    inputs = [(str(p.relative_to(ROOT)).replace("\\", "/"), p) for p in defs_inputs() if p != ROOT / "cres-compiler" or EXE]
+    inputs = [(p.relative_to(ROOT).as_posix(), p) for p in defs_inputs()]
     inputs += fr_programs(tmp, fr_count)
     for name, path in inputs:
-        a, b = both("diagnose", [std, str(path)])
+        a, b = both(compilers, "diagnose", [std, str(path)])
         if report(name, a, b, verbose):
             ok += 1
         else:
@@ -443,19 +405,26 @@ def pruefe(tmp, verbose, fr_count):
 
 
 def main():
-    verbose = "-v" in sys.argv
-    fr_count = 300
-    if "--exe" in sys.argv:
-        global EXE
-        EXE = str(pathlib.Path(sys.argv[sys.argv.index("--exe") + 1]).resolve())
-    if "--fr" in sys.argv:
-        fr_count = int(sys.argv[sys.argv.index("--fr") + 1])
-    alle = ["tokens", "pre", "ast", "project", "lock", "defs", "diagnose"]
+    stages = ["tokens", "pre", "ast", "project", "lock", "defs", "diagnose"]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", required=True, type=pathlib.Path)
+    parser.add_argument("--exe", default=DEFAULT_EXE, type=pathlib.Path)
+    parser.add_argument("-v", action="store_true")
+    parser.add_argument("--fr", type=int, default=300)
+    parser.add_argument("parts", nargs="*", metavar="STAGE")
+    options = parser.parse_intermixed_args()
+    compilers = (options.baseline.resolve(), options.exe.resolve())
+    for compiler in compilers:
+        if not compiler.is_file():
+            parser.error(f"{compiler} was not found. Build crescc with the bootstrap script first.")
+    if compilers[0] == compilers[1]:
+        parser.error("--baseline and --exe must refer to different builds")
     aliases = {"projekt": "project", "pruefe": "diagnose"}
-    requested = [aliases.get(arg, arg) for arg in sys.argv[1:]]
-    parts = [part for part in requested if part in alle] or alle
-    if not CRESC.exists():
-        sys.exit(f"{CRESC} was not found. Run cargo build in cresc/ first.")
+    parts = [aliases.get(part, part) for part in options.parts] or stages
+    for part in parts:
+        if part not in stages:
+            parser.error(f"unknown stage: {part}")
+    verbose, fr_count = options.v, options.fr
     total = {}
     with tempfile.TemporaryDirectory() as tmp:
         # ein leerer Zwischenspeicher für das Verzeichnis im Netz (R-11.35)
@@ -466,19 +435,19 @@ def main():
             ok = bad = 0
             print(f"{part}:")
             if part == "project":
-                ok, bad = projekt(pathlib.Path(tmp), verbose)
+                ok, bad = projekt(compilers, pathlib.Path(tmp), verbose)
                 total[part] = (ok, bad)
                 continue
             if part == "lock":
-                ok, bad = lock(pathlib.Path(tmp), verbose)
+                ok, bad = lock(compilers, pathlib.Path(tmp), verbose)
                 total[part] = (ok, bad)
                 continue
             if part == "defs":
-                ok, bad = defs(pathlib.Path(tmp), verbose)
+                ok, bad = defs(compilers, pathlib.Path(tmp), verbose)
                 total[part] = (ok, bad)
                 continue
             if part == "diagnose":
-                ok, bad = pruefe(pathlib.Path(tmp), verbose, fr_count)
+                ok, bad = pruefe(compilers, pathlib.Path(tmp), verbose, fr_count)
                 total[part] = (ok, bad)
                 continue
             inputs = [(str(f.relative_to(ROOT)).replace("\\", "/"), f) for f in files()]
@@ -490,7 +459,7 @@ def main():
                 variants = [[str(f)]] if part == "tokens" else [[s, str(f)] for s in SYMBOLE]
                 for args in variants:
                     label = name if part == "tokens" else f"{name} [{args[0]}]"
-                    a, b = both(part, args)
+                    a, b = both(compilers, part, args)
                     if report(label, a, b, verbose):
                         ok += 1
                     else:

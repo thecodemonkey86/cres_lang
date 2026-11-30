@@ -11,7 +11,7 @@ The executable ANTLR4 grammar for Cres and its test programs.
 | `Cres.g4` | Grammar in ANTLR4 format (normative) |
 | `tools/preprocess.py` | Resolves `#if`, `#else`, and `#endif` before parsing |
 | `tools/run_tests.py` | Test run with the ANTLR parser |
-| `tools/difftest.py` | Checks that ANTLR and the Rust parser agree on mutated programs |
+| `tools/difftest.py` | Compares ANTLR and `crescc ast` on mutated programs |
 | `tests/pos/*.cres` | Example programs that must be accepted |
 | `tests/neg/*.cres` | Programs that must be rejected (first line `// Name: …`) |
 | `tests/parse_probes/*.cres` | The first statement must match the grammar rule named in `// Lesart: …` |
@@ -30,7 +30,7 @@ pip install antlr4-python3-runtime==4.13.2
 python3 tools/run_tests.py
 ```
 
-To check the same cases with the Rust parser, run `cargo run -- syntaxtest ..` from `cresc/`.
+After bootstrapping `crescc`, run `python tools/difftest.py [COUNT] [SEED]` to compare the two parsers.
 
 ## Regenerate the parser
 

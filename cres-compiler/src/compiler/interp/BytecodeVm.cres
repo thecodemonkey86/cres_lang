@@ -1,0 +1,235 @@
+package compiler.interp;
+
+using cres.io.Console;
+
+export class ByteMachine {
+    i64[] ints = [];
+    f64[] floats = [];
+    string[] texts = [];
+    i64[] activations = [];
+    i64[] returnPc = [];
+    i64[] returnSlot = [];
+    i64 depth = 0;
+
+public:
+    i32 run(ByteProgram code) mut {
+        ensureFrame(0, code.stride);
+        i64 pc = 0;
+        i64 offset = 0;
+        try {
+            while (true) {
+                ByteOp op = code.ops[pc];
+                i64 d = code.dst[pc];
+                i64 a = code.left[pc];
+                i64 b = code.right[pc];
+                i64 k = code.kind[pc];
+                pc++;
+                i64 dst = offset + d;
+                i64 left = op == ByteOp::Int ? 0 : offset + a;
+                i64 right = offset + b;
+                switch (op) {
+                    case Int: ints[dst] = a; break;
+                    case Float: floats[dst] = code.floats[a]; break;
+                    case Text: texts[dst] = code.texts[a]; break;
+                    case MoveInt: ints[dst] = ints[left]; break;
+                    case MoveFloat: floats[dst] = floats[left]; break;
+                    case MoveText: texts[dst] = texts[left]; break;
+                    case ToFloat: floats[dst] = cast<f64>(ints[left]); break;
+                    case ToInt: ints[dst] = toInt(left, b, k); break;
+                    case IntText: texts[dst] = ints[left].toString(); break;
+                    case Concat: texts[dst] = texts[left] + texts[right]; break;
+                    case Print: Console::write(text(left, k) + "\n"); break;
+                    case Fail: throw new Unwind(true, "FailError", texts[left]);
+                    case Assert: throw new Unwind(true, "AssertError", texts[left]);
+                    case AddInt: ints[dst] = add(ints[left], ints[right], k); break;
+                    case SubInt: ints[dst] = sub(ints[left], ints[right], k); break;
+                    case MulInt: ints[dst] = mul(ints[left], ints[right], k); break;
+                    case DivInt: ints[dst] = divide(ints[left], ints[right], k, false); break;
+                    case RemInt: ints[dst] = divide(ints[left], ints[right], k, true); break;
+                    case AndInt: ints[dst] = ints[left] & ints[right]; break;
+                    case XorInt: ints[dst] = ints[left] ^ ints[right]; break;
+                    case ShiftLeft: ints[dst] = shift(ints[left], ints[right], k); break;
+                    case AddFloat: floats[dst] = floats[left] + floats[right]; break;
+                    case SubFloat: floats[dst] = floats[left] - floats[right]; break;
+                    case MulFloat: floats[dst] = floats[left] * floats[right]; break;
+                    case DivFloat: floats[dst] = floats[left] / floats[right]; break;
+                    case RemFloat: floats[dst] = floats[left] % floats[right]; break;
+                    case Less: ints[dst] = ints[left] < ints[right] ? 1 : 0; break;
+                    case Greater: ints[dst] = ints[left] > ints[right] ? 1 : 0; break;
+                    case LessEqual: ints[dst] = ints[left] <= ints[right] ? 1 : 0; break;
+                    case GreaterEqual: ints[dst] = ints[left] >= ints[right] ? 1 : 0; break;
+                    case Equal: ints[dst] = ints[left] == ints[right] ? 1 : 0; break;
+                    case NotEqual: ints[dst] = ints[left] != ints[right] ? 1 : 0; break;
+                    case Jump: pc = d; break;
+                    case JumpFalse: if (ints[left] == 0) { pc = d; } break;
+                    case JumpTrue: if (ints[left] != 0) { pc = d; } break;
+                    case Call:
+                        if (depth + 1 >= Interp::MAX_DEPTH) {
+                            throw new Unwind(true, "StackOverflowError", "More than "
+                                + Interp::MAX_DEPTH.toString() + " nested calls");
+                        }
+                        depth++;
+                        i64 frame = depth;
+                        ensureFrame(frame, code.stride);
+                        activations[depth] = a;
+                        returnPc[depth] = pc;
+                        returnSlot[depth] = dst;
+                        offset += code.stride;
+                        for (i64 i = 0; i < code.paramCounts[a]; i++) {
+                            ints[offset + i] = ints[right + i];
+                            floats[offset + i] = floats[right + i];
+                        }
+                        pc = code.entries[a];
+                        break;
+                    case Return:
+                        if (depth == 0) {
+                            return cast<i32>(ints[dst]);
+                        }
+                        i64 callerSlot = returnSlot[depth];
+                        if (k == Tag::F64) {
+                            floats[callerSlot] = floats[dst];
+                        } else {
+                            ints[callerSlot] = ints[dst];
+                        }
+                        pc = returnPc[depth];
+                        depth--;
+                        offset -= code.stride;
+                        break;
+                    case MissingReturn:
+                        throw new Unwind(true, "InternalError", "Bytecode reached the end of a method at "
+                            + code.lines[pc - 1].toString() + ":" + code.columns[pc - 1].toString());
+                }
+            }
+        } catch (Unwind err) {
+            Console::error(err.name + ": " + err.message);
+            for (i64 i = depth; i >= 0; i--) {
+                Console::error("    at " + code.names[activations[i]]);
+            }
+            return 2;
+        }
+    }
+
+private:
+    void ensureFrame(i64 index, i64 stride) mut {
+        if (index < activations.length) {
+            return;
+        }
+        activations.push(0);
+        returnPc.push(0);
+        returnSlot.push(0);
+        for (i64 i = 0; i < stride; i++) {
+            ints.push(0);
+            floats.push(0.0);
+            texts.push("");
+        }
+    }
+
+    string text(i64 index, i64 kind) {
+        if (kind == Tag::STR) {
+            return texts[index];
+        }
+        if (kind == Tag::F64) {
+            return floats[index].toString();
+        }
+        if (kind == Tag::BOOL) {
+            return ints[index] == 0 ? "false" : "true";
+        }
+        return ints[index].toString();
+    }
+
+    static Unwind overflow(string value, i64 kind) {
+        return new Unwind(true, "OverflowError", "Overflow: " + value
+            + " is outside the range of " + Tag::primName(kind));
+    }
+
+    static i64 checkedI32(i64 value) {
+        if (value < i32::MIN || value > i32::MAX) {
+            throw overflow(value.toString(), Tag::I32);
+        }
+        return value;
+    }
+
+    static i64 add(i64 x, i64 y, i64 kind) {
+        if (kind == Tag::I32) {
+            return checkedI32(x + y);
+        }
+        i64? value = x.tryAdd(y);
+        if (value == null) {
+            throw overflow(Wide::add(Wide::of(x, false), Wide::of(y, false)).text(), kind);
+        }
+        return value;
+    }
+
+    static i64 sub(i64 x, i64 y, i64 kind) {
+        if (kind == Tag::I32) {
+            return checkedI32(x - y);
+        }
+        i64? value = x.trySub(y);
+        if (value == null) {
+            throw overflow(Wide::sub(Wide::of(x, false), Wide::of(y, false)).text(), kind);
+        }
+        return value;
+    }
+
+    static i64 mul(i64 x, i64 y, i64 kind) {
+        if (kind == Tag::I32) {
+            return checkedI32(x * y);
+        }
+        i64? value = x.tryMul(y);
+        if (value == null) {
+            throw overflow(Wide::mul(Wide::of(x, false), Wide::of(y, false)).text(), kind);
+        }
+        return value;
+    }
+
+    static i64 divide(i64 x, i64 y, i64 kind, bool remainder) {
+        if (y == 0) {
+            throw new Unwind(true, "DivisionError", "Division by zero");
+        }
+        if (y == -1) {
+            if (remainder) {
+                return 0;
+            }
+            return sub(0, x, kind);
+        }
+        return remainder ? x % y : x / y;
+    }
+
+    static i64 shift(i64 x, i64 y, i64 kind) {
+        i64 width = kind == Tag::I32 ? 32 : 64;
+        if (y < 0 || y >= width) {
+            throw new Unwind(true, "OverflowError", "Shift count " + y.toString()
+                + " is outside 0.." + width.toString());
+        }
+        // Bitmuster verschieben und als vorzeichenbehafteten Wert gleicher Breite lesen.
+        ui64 bits = (x < 0 ? ~cast<ui64>(-1 - x) : cast<ui64>(x)) << y;
+        if (kind == Tag::I32) {
+            i64 low = cast<i64>(bits & 0xFFFFFFFF);
+            return low <= i32::MAX ? low : low - 4294967296;
+        }
+        return bits <= cast<ui64>(i64::MAX) ? cast<i64>(bits) : -1 - cast<i64>(~bits);
+    }
+
+    i64 toInt(i64 src, i64 from, i64 kind) {
+        if (from == Tag::F64) {
+            f64 value = floats[src];
+            if (!(value >= -9223372036854775808.0 && value < 9223372036854775808.0)) {
+                throw castError(value.toString(), kind);
+            }
+            i64 truncated = cast<i64>(value);
+            if (kind == Tag::I32 && (truncated < i32::MIN || truncated > i32::MAX)) {
+                throw castError(value.toString(), kind);
+            }
+            return truncated;
+        }
+        i64 number = ints[src];
+        if (kind == Tag::I32 && (number < i32::MIN || number > i32::MAX)) {
+            throw castError(number.toString(), kind);
+        }
+        return number;
+    }
+
+    static Unwind castError(string value, i64 kind) {
+        return new Unwind(true, "CastError", value + " is outside the range of " + Tag::primName(kind));
+    }
+}

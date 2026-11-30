@@ -2,3 +2,4 @@ cresc/target/
 __pycache__/
 cres-compiler/build/
 conformance/*/native/build/
+target

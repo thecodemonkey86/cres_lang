@@ -103,7 +103,7 @@ public:
 
 ## 6. Conformance tests
 
-The test programs are in `conformance/ch10_lambdas/`; they are tested with `cresc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch10_lambdas/`; they are tested with `crescc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

@@ -127,7 +127,7 @@ string describe(Node? n, Shape s) {
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch06_null_safety/`; they are tested with `cresc test` (first implementation, milestone M3).
+The test programs are in `conformance/ch06_null_safety/`; they are tested with `crescc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

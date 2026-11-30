@@ -26,10 +26,6 @@ NULL_ERROR = CONFORMANCE / "ch06_null_safety/rejected/n08_fallback_not_nullable.
 JSON_RUNTIME = CONFORMANCE / "ch13_standard_library/runtime"
 
 
-def cresc(profile):
-    return ROOT / "cresc" / "target" / profile / f"cresc{EXE_SUFFIX}"
-
-
 def run(command, *, cwd=ROOT):
     result = subprocess.run(command, cwd=cwd, input="", encoding="utf-8",
                             capture_output=True, timeout=120)
@@ -46,10 +42,8 @@ def expect_output(command, exit_code, message, *, stderr=False):
     return code, out, err
 
 
-def check_cli():
-    rust = [cresc("debug")]
-    compiler = [*rust, "run", COMPILER, "--"]
-    expect_output([*rust, "--help"], 0, "Usage:\n  cresc check PATH")
+def check_cli(executable):
+    compiler = [executable]
     expect_output([*compiler, "--help"], 0, "Usage:\n  crescc tokens FILE")
     expect_output([*compiler, "diagnose", "--help"], 0, "Show this help")
     expect_output([*compiler, "tokens"], 2, "missing argument FILE", stderr=True)
@@ -59,25 +53,21 @@ def check_cli():
                   "unexpected argument extra", stderr=True)
 
     message = "[R-6.18] The left operand of ?? must be nullable, got string"
-    expect_output([*rust, "check", NULL_ERROR], 1, f"Error {message}")
-    args = ["diagnose", STD, NULL_ERROR]
-    rust_diagnostic = expect_output([*rust, *args], 0, message)
-    compiler_diagnostic = expect_output([*compiler, *args], 0, message)
-    if rust_diagnostic != compiler_diagnostic:
-        raise RuntimeError(f"Compiler diagnostics differ: {rust_diagnostic!r} "
-                           f"and {compiler_diagnostic!r}")
+    expect_output([*compiler, "run", "--interp", NULL_ERROR], 1, message)
+    expect_output([*compiler, "diagnose", STD, NULL_ERROR], 0, message)
 
     code, out, err = run([*compiler, "diagnose", "--timings", STD, ARGUMENTS])
     timings = r"Project loading: \d+ ms\nDeclaration checking: \d+ ms\nBody checking: \d+ ms\n"
     if code != 0 or out or not re.fullmatch(timings, err):
         raise RuntimeError(f"Unexpected timing output: {(code, out, err)!r}")
     print("English help, argument errors, compiler diagnostics, and timings passed.")
-    check_live_stdio(rust[0])
+    check_live_stdio(executable)
 
 
-def check_live_stdio(rust):
+def check_live_stdio(executable):
     pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
-    with subprocess.Popen([rust, "run", ARGUMENTS], cwd=ROOT, **pipes) as process:
+    driver = [executable, "run", "--interp"]
+    with subprocess.Popen([*driver, ARGUMENTS], cwd=ROOT, **pipes) as process:
         try:
             code = process.wait(timeout=15)
             result = (code, process.stdout.read(), process.stderr.read())
@@ -87,7 +77,7 @@ def check_live_stdio(rust):
             if process.poll() is None:
                 process.kill()
 
-    with ThreadPoolExecutor(1) as reader, subprocess.Popen([rust, "run", CONSOLE], cwd=ROOT, **pipes) as process:
+    with ThreadPoolExecutor(1) as reader, subprocess.Popen([*driver, CONSOLE], cwd=ROOT, **pipes) as process:
         try:
             process.stdin.write(b"a\r\n\n")
             process.stdin.flush()
@@ -109,10 +99,10 @@ def check_live_stdio(rust):
     print("Live console input, output before EOF, and redirected input passed.")
 
 
-def generate_c(driver, source, output, *, release=False, timeout=120):
+def generate_c(compiler, source, output, *, release=False):
     mode = ["--release"] if release else []
-    subprocess.run([*driver, "c", *mode, STD, source, output], cwd=ROOT,
-                   input=b"", check=True, timeout=timeout)
+    subprocess.run([compiler, "c", *mode, STD, source, output], cwd=ROOT,
+                   input=b"", check=True, timeout=120)
 
 
 def build_native(source, executable):
@@ -130,9 +120,7 @@ def build_native(source, executable):
     subprocess.run(command, cwd=source.parent, check=True, timeout=1200)
 
 
-def check_native():
-    rust = cresc("debug")
-    compiler = [rust, "run", COMPILER, "--"]
+def check_native(compiler):
     cases = [
         ("arguments", ARGUMENTS, True, ["Ada", "two words"], 0, "2\nAda\ntwo words\n", ""),
         ("division", DIVISION, False, [], 2, "vorher\n", "DivisionError: Division by zero"),
@@ -154,7 +142,7 @@ def check_native():
             build_native(generated, executable)
 
             mode = ["--release"] if release else []
-            expected = run([rust, "run", *mode, source, "--", *args], cwd=work)
+            expected = run([compiler, "run", "--interp", *mode, source, "--", *args], cwd=work)
             actual = run([executable, *args], cwd=work)
             if actual != expected:
                 raise RuntimeError(f"{name}: native {actual!r} differs from interpreter {expected!r}")
@@ -162,28 +150,6 @@ def check_native():
             if code != exit_code or out != stdout or not err.startswith(stderr) or (stderr == "" and err):
                 raise RuntimeError(f"{name}: unexpected native result {actual!r}")
             print(f"Native {name} test passed.")
-
-
-def check_bootstrap():
-    driver = [cresc("release"), "run", COMPILER, "--"]
-    with tempfile.TemporaryDirectory(prefix="cres-bootstrap-") as directory:
-        work = Path(directory)
-        outputs = []
-        for stage in (1, 2, 3):
-            print(f"Generating compiler stage {stage}", flush=True)
-            generated = work / f"stage{stage}.c"
-            generate_c(driver, COMPILER, generated, release=True, timeout=5400)
-            outputs.append(generated)
-            if stage < 3:
-                print(f"Building compiler stage {stage}", flush=True)
-                executable = work / f"stage{stage}{EXE_SUFFIX}"
-                build_native(generated, executable)
-                driver = [executable]
-
-        second, third = (path.read_bytes() for path in outputs[1:])
-        if second != third:
-            raise RuntimeError("The second and third compiler stages generated different C code.")
-        print(f"Self-hosting fixpoint verified at SHA-256 {hashlib.sha256(third).hexdigest()}.")
 
 
 GEO_V1 = """package acme.geo;
@@ -268,11 +234,9 @@ def check_registry(compiler):
             expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
             if (app / "cres.lock").read_bytes() != first:
                 raise RuntimeError("cres.lock is not reproducible")
-            rust = cresc("release")
-            if rust.exists():
-                code, out, err = run([rust, "lock", "--stdout", app])
-                if code != 0 or out.encode("utf-8") != first:
-                    raise RuntimeError(f"cresc lock differs from crescc lock: {(code, out, err)!r}")
+            _, out, _ = expect_output([*crescc, "lock", "--stdout", app], 0, "version: 1.0.0")
+            if out.encode("utf-8") != first.replace(b"\r\n", b"\n"):
+                raise RuntimeError("cres.lock differs from lock --stdout")
             expect_any([*crescc, "run", app], 0, "42")
 
             expect_any([*crescc, "withdraw", "--registry", registry, "acme.geo", "1.0.0"], 0, "Withdrew acme.geo 1.0.0")
@@ -347,14 +311,8 @@ def concurrent_fetches(url, expected, count=40):
 
 
 def check_registry_net(compiler):
-    """The registry on the network (M18): crescc registry serve, both compilers as clients,
-    the checksum log, the cache, offline builds, a rewritten log and HTTPS."""
+    """Check crescc registry serve, the checksum log, cache, offline builds and HTTPS."""
     crescc = [str(compiler)]
-    clients = [("crescc", crescc)]
-    for profile in ("release", "debug"):
-        if cresc(profile).exists():
-            clients.append(("cresc", [str(cresc(profile))]))
-            break
     saved = {name: os.environ.pop(name, None) for name in REGISTRY_ENV}
     servers = []
 
@@ -363,17 +321,9 @@ def check_registry_net(compiler):
         servers.append(process)
         return process, url
 
-    def each(command_tail, code, message, cache=None):
-        """Run a command with every client, each with its own cache."""
-        outputs = []
-        for label, client in clients:
-            os.environ["CRES_CACHE"] = str(cache or work / f"cache-{label}")
-            c, out, err = run([*client, *[str(a) for a in command_tail]])
-            if c != code or message not in out + err:
-                raise RuntimeError(f"{label} {command_tail} returned {(c, out, err)!r}, "
-                                   f"expected exit {code} and {message!r}")
-            outputs.append(out)
-        return outputs
+    def client(command_tail, code, message, cache=None):
+        os.environ["CRES_CACHE"] = str(cache or work / "cache-crescc")
+        expect_any([*crescc, *command_tail], code, message)
 
     try:
         with tempfile.TemporaryDirectory(prefix="cres-registry-net-") as directory:
@@ -409,21 +359,18 @@ def check_registry_net(compiler):
             write(app / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
                   f"sources:\n  - src\nregistry: {url}\ndependencies:\n  - name: acme.geo\n    version: \"1.0\"\n")
             write(app / "src/main.cres", APP_MAIN)
-            locks = each(["lock", "--stdout", app], 0, "version: 1.1.0")
-            if len(set(locks)) != 1:
-                raise RuntimeError(f"the compilers write different cres.lock files: {locks!r}")
-            os.environ["CRES_CACHE"] = str(work / "cache-crescc")
+            client(["lock", "--stdout", app], 0, "version: 1.1.0")
             expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
-            each(["run", app], 0, "42")
+            client(["run", app], 0, "42")
             if not (work / "cache-crescc" / "http___127.0.0.1_" f"{url.rsplit(':', 1)[1]}" / "acme.geo/1.1.0/cres.yaml").is_file():
                 raise RuntimeError("the cache does not hold acme.geo 1.1.0")
             concurrent_fetches(url, log.encode("utf-8"))
             stop_registry(process)
 
             # ohne Netz aus dem Zwischenspeicher, ohne ihn ein Fehler
-            each(["run", app], 0, "42")
-            each(["lock", "--stdout", app], 0, "version: 1.1.0")
-            each(["run", app], 1, "cannot be reached and nothing is cached", cache=work / "empty-cache")
+            client(["run", app], 0, "42")
+            client(["lock", "--stdout", app], 0, "version: 1.1.0")
+            client(["run", app], 1, "cannot be reached and nothing is cached", cache=work / "empty-cache")
 
             # ein umgeschriebenes Protokoll wird abgelehnt
             lines = log.splitlines(keepends=True)
@@ -432,12 +379,11 @@ def check_registry_net(compiler):
             (registry / "log").write_bytes((lines[0] + second).encode("utf-8"))
             process, url2 = serve()
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url, url2))
-            for label, _ in clients:
-                old = work / f"cache-{label}" / ("http___127.0.0.1_" + url.rsplit(":", 1)[1])
-                new = work / f"cache-{label}" / ("http___127.0.0.1_" + url2.rsplit(":", 1)[1])
-                if old != new:
-                    shutil.copytree(old, new)
-            each(["lock", "--stdout", app], 1, "has been rewritten")
+            old = work / "cache-crescc" / ("http___127.0.0.1_" + url.rsplit(":", 1)[1])
+            new = work / "cache-crescc" / ("http___127.0.0.1_" + url2.rsplit(":", 1)[1])
+            if old != new:
+                shutil.copytree(old, new)
+            client(["lock", "--stdout", app], 1, "has been rewritten")
             stop_registry(process)
             (registry / "log").write_bytes(log.encode("utf-8"))
 
@@ -447,7 +393,7 @@ def check_registry_net(compiler):
             point.write_bytes(original.replace(b"x * 2", b"x * 3"))
             process, url3 = serve()
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url2, url3))
-            each(["lock", "--stdout", app], 1, "does not match", cache=work / "fresh-cache")
+            client(["lock", "--stdout", app], 1, "does not match", cache=work / "fresh-cache")
             stop_registry(process)
             point.write_bytes(original)
 
@@ -466,16 +412,16 @@ def check_registry_net(compiler):
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url3, secure)
                   .replace('version: "1.0"', 'version: "1.1.1"'))
             (app / "cres.lock").unlink()
-            each(["lock", "--stdout", app], 1, "cannot be reached", cache=work / "tls-untrusted")
+            client(["lock", "--stdout", app], 1, "cannot be reached", cache=work / "tls-untrusted")
             os.environ["CRES_REGISTRY_TRUST"] = str(TLS_DIR / "ca.pem")
-            each(["lock", "--stdout", app], 0, "version: 1.1.1", cache=work / "tls-cache")
-            each(["run", app], 0, "42", cache=work / "tls-cache")
+            client(["lock", "--stdout", app], 0, "version: 1.1.1", cache=work / "tls-cache")
+            client(["run", app], 0, "42", cache=work / "tls-cache")
             stop_registry(process)
             del os.environ["CRES_REGISTRY_TRUST"]
 
             # http nur auf dieser Maschine
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(secure, "http://example.org"))
-            each(["lock", "--stdout", app], 1, "only allowed for a registry on this machine")
+            client(["lock", "--stdout", app], 1, "only allowed for a registry on this machine")
     finally:
         for process in servers:
             if process.poll() is None:
@@ -484,8 +430,7 @@ def check_registry_net(compiler):
             os.environ.pop(name, None)
             if value is not None:
                 os.environ[name] = value
-    names = " and ".join(label for label, _ in clients)
-    print(f"Registry network check passed with {names}: serve, concurrent clients, log, cache, offline, "
+    print("Registry network check passed: serve, concurrent clients, log, cache, offline, "
           "rewritten log, changed file and HTTPS with a library of several MB.")
 
 
@@ -1163,24 +1108,14 @@ def expect_any(command, exit_code, message):
 
 
 if __name__ == "__main__":
-    checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None,
-              "registry-net": None, "fmt": None, "lsp": None, "debug": None, "dap": None}
+    checks = {
+        "cli": check_cli, "native": check_native, "registry": check_registry,
+        "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
+        "debug": check_debug, "dap": check_dap,
+    }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
-    parser.add_argument("--compiler", default=str(COMPILER / "build" / f"crescc{EXE_SUFFIX}"),
-                        help="crescc for the registry check")
+    parser.add_argument("--compiler", type=Path, default=COMPILER / "build" / f"crescc{EXE_SUFFIX}",
+                        help="path to crescc")
     options = parser.parse_args()
-    if options.check == "registry":
-        check_registry(Path(options.compiler))
-    elif options.check == "registry-net":
-        check_registry_net(Path(options.compiler))
-    elif options.check == "fmt":
-        check_fmt(Path(options.compiler))
-    elif options.check == "lsp":
-        check_lsp(Path(options.compiler))
-    elif options.check == "debug":
-        check_debug(Path(options.compiler))
-    elif options.check == "dap":
-        check_dap(Path(options.compiler))
-    else:
-        checks[options.check]()
+    checks[options.check](options.compiler.resolve())

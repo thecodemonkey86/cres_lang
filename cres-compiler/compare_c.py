@@ -1,26 +1,10 @@
-"""Vergleich des C-Codegenerators (cres-compiler, Befehl `c`) mit dem Interpreter von cresc.
+"""Compare native programs with crescc run --interp in debug and release mode.
 
-Aufruf (aus diesem Verzeichnis):  py -X utf8 compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [--exe CRESCC] [--cflags "…"] [PATTERN ...]
+    python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr]
+                                     [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
 
-Für jeden Laufzeittest der Konformitätstests (conformance/*/runtime) und jede Datei in
-tests_c/ wird in beiden Modi (debug, release)
-  1. mit `cresc run cres-compiler -- c [--release] STD PFAD prog.c` C-Code erzeugt,
-  2. mit MSVC (Voreinstellung; --gcc: gcc aus C:/Qt/Tools/mingw1310_64) zusammen mit
-     runtime/cres_rt.c übersetzt,
-  3. in einem frischen, leeren Arbeitsverzeichnis ausgeführt (Argumente und Eingabe aus dem
-     Kopf des Tests, wie `cresc test`) und
-  4. mit `cresc run [--release] PFAD` verglichen: Ausgabe, Fehlerausgabe und Exit-Code
-     müssen gleich sein.
-PATTERN wählt Tests, deren Pfad das Muster enthält. Mit --fr N kommen die handgeschriebenen
-FCres-Programme (fr-model/tests) und N Zufallsprogramme aus fcres/gen.py dazu, nach Cres
-übersetzt wie in fr-model/compare.py; verglichen werden die, die cresc annimmt.
-Mit --interp (M21, nur mit --exe) wird nichts übersetzt: `crescc run --interp` läuft gegen
-`cresc run`, auf Wunsch beide mit --check-invariants; Tests mit `Seit: M21` entfallen.
-Mit --exe CRESCC erzeugt der übersetzte Compiler den C-Code statt des Interpreters (schneller);
---cflags gibt dem C-Compiler weitere Schalter, etwa "/DCRES_NATCHECK" (bzw. "-DCRES_NATCHECK").
-Tests aus Kapiteln mit einem Ordner native/ (Kapitel 15) binden im Releasemodus die C-Bibliotheken
-aus native/build, die cresc test bzw. crescc test vorher gebaut hat; „Erwartet (release): Fehler beim
-Bauen“ verlangt, dass das Binden scheitert.
+Runtime tests use the arguments and input from their headers. For C interop tests
+with native libraries, run crescc test first to build the libraries.
 """
 
 import os
@@ -32,7 +16,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
+DEFAULT_EXE = HERE / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
 STD = ROOT / "cresc" / "std"
 RUNTIME = HERE / "runtime"
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -88,14 +72,14 @@ def runtime_header(path):
 
 def native_libs(path):
     """C-Bibliotheken eines Tests aus Kapitel 15: (Ordner, Namen) aus KAPITEL/native/build,
-    gebaut von `cresc test` bzw. `crescc test`. Gebunden wird nur im Releasemodus (R-15.12)."""
+    gebaut von `crescc test`. Gebunden wird nur im Releasemodus (R-15.12)."""
     if not path.is_dir():
         return None, []
     build = path.parent.parent / "native" / "build"
     if not (path.parent.parent / "native").is_dir():
         return None, []
     if not build.is_dir():
-        raise SystemExit(f"{build} fehlt: zuerst `cresc test` oder `crescc test` laufen lassen")
+        raise SystemExit(f"{build} fehlt: zuerst `crescc test` laufen lassen")
     names = sorted(f.stem for f in (path.parent.parent / "native").glob("*.c"))
     return build, names
 
@@ -156,8 +140,8 @@ def cases(patterns):
     return out
 
 
-def fr_programs(tmp, count):
-    """Übersetzte FCres-Programme als Dateien, die cresc annimmt."""
+def fr_programs(compiler, tmp, count):
+    """Übersetzte FCres-Programme als Dateien, die crescc annimmt."""
     sys.path.insert(0, str(ROOT / "fr-model"))
     from fcres import ParseError, parse
     from fcres.gen import generate
@@ -178,8 +162,8 @@ def fr_programs(tmp, count):
             continue
         f = tmp / f"fr_{len(out)}.cres"
         f.write_bytes(text.encode("utf-8"))
-        p = subprocess.run([str(CRESC), "check", str(f)], capture_output=True, input=b"")
-        if p.returncode == 0:
+        p = subprocess.run([compiler, "diagnose", str(STD), str(f)], capture_output=True, input=b"", check=True)
+        if not any(line.startswith(b"error ") for line in p.stdout.splitlines()):
             out.append(f)
         else:
             f.unlink()
@@ -195,22 +179,20 @@ def main():
         k = argv.index("--fr")
         fr_count = int(argv[k + 1])
         del argv[k:k + 2]
-    exe_gen = None
+    compiler = str(DEFAULT_EXE)
     if "--exe" in argv:
         k = argv.index("--exe")
-        exe_gen = str(pathlib.Path(argv[k + 1]).resolve())
+        compiler = str(pathlib.Path(argv[k + 1]).resolve())
         del argv[k:k + 2]
     cflags = ""
     if "--cflags" in argv:
         k = argv.index("--cflags")
         cflags = argv[k + 1]
         del argv[k:k + 2]
-    # --interp (M21): statt C zu erzeugen den Interpreter in crescc (crescc run --interp) mit
-    # cresc run vergleichen; --check-invariants gibt beiden den Prüfmodus mit
-    interp = "--interp" in argv
-    check = ["--check-invariants"] if "--check-invariants" in argv else []
-    if interp and not exe_gen:
-        raise SystemExit("--interp braucht --exe CRESCC")
+    if "--interp" in argv or "--check-invariants" in argv:
+        raise SystemExit("Use crescc test --interp for interpreter conformance tests")
+    if not pathlib.Path(compiler).is_file():
+        raise SystemExit(f"{compiler} was not found. Build crescc with the bootstrap script first.")
     patterns = [a for a in argv if not a.startswith("-")]
     build = pathlib.Path(tempfile.mkdtemp(prefix="cresc-c-build-"))
     comp = Compiler(use_gcc, build, cflags)
@@ -220,7 +202,7 @@ def main():
     if fr_count or only_fr:
         frdir = build / "fr"
         frdir.mkdir()
-        todo += fr_programs(frdir, fr_count)
+        todo += fr_programs(compiler, frdir, fr_count)
     try:
         for path in todo:
             modes, args, stdin, build_error = runtime_header(path)
@@ -231,36 +213,14 @@ def main():
                 rel = path.relative_to(ROOT).as_posix()
             except ValueError:
                 rel = "FCres " + path.name
-            if "Seit: M21" in header_of(path).read_text(encoding="utf-8", errors="replace"):
-                # cresc erhält seit M21 keine neuen Funktionen (R-14.5)
-                continue
             for mode in modes:
                 flag = ["--release"] if mode == "release" else []
-                if interp:
-                    if mode in build_error:
-                        continue
-                    got = run_in_fresh_dir([exe_gen, "run", "--interp"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
-                    want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
-                    got = (got[0].replace("\r\n", "\n"), got[1].replace("\r\n", "\n"), got[2])
-                    want = (want[0].replace("\r\n", "\n"), want[1].replace("\r\n", "\n"), want[2])
-                    if got == want:
-                        same += 1
-                        if verbose:
-                            print(f"match {rel} ({mode})")
-                    else:
-                        diff += 1
-                        print(f"MISMATCH {rel} ({mode})")
-                        for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
-                            if a != b:
-                                print(f"  {name}:\n    crescc: {a[:600]!r}\n    cresc:  {b[:600]!r}")
-                    continue
                 c_file = build / "prog.c"
                 exe = build / "prog.exe"
                 for f in (c_file, exe):
                     if f.exists():
                         f.unlink()
-                gen_cmd = [exe_gen] if exe_gen else [str(CRESC), "run", str(HERE), "--"]
-                gen = subprocess.run(gen_cmd + ["c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"")
+                gen = subprocess.run([compiler, "c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"")
                 if gen.returncode != 0 or not c_file.exists():
                     diff += 1
                     print(f"MISMATCH {rel} ({mode}): C code generation failed\n{gen.stdout.decode('utf-8', 'replace')}{gen.stderr.decode('utf-8', 'replace')}")
@@ -284,7 +244,7 @@ def main():
                     print(f"MISMATCH {rel} ({mode}): C compilation failed\n{msg[:3000]}")
                     continue
                 got = run_in_fresh_dir([str(exe)] + args, stdin)
-                want = run_in_fresh_dir([str(CRESC), "run"] + flag + [str(path.resolve()), "--"] + args, stdin)
+                want = run_in_fresh_dir([compiler, "run", "--interp"] + flag + [str(path.resolve()), "--"] + args, stdin)
                 if got == want:
                     same += 1
                     if verbose:
@@ -294,7 +254,7 @@ def main():
                     print(f"MISMATCH {rel} ({mode})")
                     for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
                         if a != b:
-                            print(f"  {name}:\n    C:      {a[:600]!r}\n    cresc:   {b[:600]!r}")
+                            print(f"  {name}:\n    C:      {a[:600]!r}\n    Interp: {b[:600]!r}")
     finally:
         shutil.rmtree(build, ignore_errors=True)
     print(f"c: {same} matched, {diff} mismatched")

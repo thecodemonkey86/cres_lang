@@ -212,6 +212,13 @@ public:
         return Env::os() == Os::Windows ? a.replace("/", "\\").toLower() : a;
     }
 
+    // Dieselbe Dateiauswahl wie beim Laden der Standardbibliothek.
+    static string[] sourcePaths(string dir) {
+        string[] found = [];
+        collectCres(Path::absolute(dir), mut found);
+        return found;
+    }
+
     // Für publish: mit einem vorgegebenen Verzeichnis statt registry und CRES_REGISTRY
     static Workspace loadIn(string input, string stdDir, string registry) {
         Workspace ws = new Workspace();
@@ -437,8 +444,7 @@ private:
     }
 
     void loadSources(string src, i64 project, string[] symbols) mut {
-        string[] found = [];
-        collectCres(src, mut found);
+        string[] found = sourcePaths(src);
         Path sourceRoot = new Path(src);
         ParsedFile[] parsed = parseAll(found, symbols);
         for (i64 i = 0; i < found.length; i++) {

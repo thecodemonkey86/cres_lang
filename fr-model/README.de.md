@@ -10,9 +10,9 @@ Voraussetzung: Python 3.10 oder neuer, keine weiteren Pakete. Alle Befehle laufe
 py -X utf8 run_tests.py                          # handgeschriebene Testprogramme
 py -X utf8 fuzz.py 2000 --size 1.0               # Zufallstest mit 2000 Programmen
 py -X utf8 fuzz.py 600 --disable-rule loans      # Gegenprobe mit abgeschalteter Regel
-py -X utf8 compare.py 5000                     # Vergleich mit cresc (vorher in ../cresc cargo build)
+py -X utf8 compare.py 5000                     # Vergleich mit crescc (vorher Bootstrap ausführen)
 py -X utf8 compare.py 300 --disable-rule loans # Gegenprobe: dann muss es Abweichungen geben
-py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit cresc run --check-invariants vergleichen
+py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit crescc run --interp --check-invariants vergleichen
 ```
 
 ## Inhalt
@@ -30,7 +30,7 @@ py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit cresc run 
 | `tests/rejected/*.fr` | Programme, die mit einer bestimmten Regel in einer bestimmten Zeile abgelehnt werden müssen |
 | `test-report.txt` | Ausgabe des letzten Laufs von `run_tests.py` und `fuzz.py` |
 | `fcres/to_cres.py` | Übersetzung von FCres in Cres (Kapitel 5, Abschnitt 7, rückwärts) |
-| `compare.py` | Vergleich mit der ersten Implementierung `cresc`: gleiches Urteil für übersetzte Programme |
+| `compare.py` | Vergleich mit `crescc`: gleiches Urteil für übersetzte Programme |
 | `comparison-report.txt` | Ausgabe des letzten Vergleichs |
 
 ## Textform

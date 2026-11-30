@@ -10,7 +10,7 @@ Run the following commands from this directory with Python 3.10 or later. The mo
 py -X utf8 run_tests.py                          # Handwritten test programs
 py -X utf8 fuzz.py 2000 --size 1.0                # Random tests with 2,000 programs
 py -X utf8 fuzz.py 600 --disable-rule loans       # Control run with one rule disabled
-py -X utf8 compare.py 5000                        # Compare against cresc after building it in ../cresc
+py -X utf8 compare.py 5000                        # Compare against crescc after bootstrapping it
 py -X utf8 compare.py 300 --disable-rule loans     # Expect mismatches in this control run
 py -X utf8 compare.py 2000 --run                   # Also compare execution with invariant checks
 ```
@@ -30,7 +30,7 @@ py -X utf8 compare.py 2000 --run                   # Also compare execution with
 | `tests/rejected/*.fr` | Programs that have to be rejected with a certain rule in a certain line |
 | [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Historical output from `run_tests.py` and `fuzz.py` |
 | `fcres/to_cres.py` | Translation of FCres into Cres (Chapter 5, Section 7, backwards) |
-| `compare.py` | Comparison with the first implementation `cresc`: same judgment for translated programs |
+| `compare.py` | Comparison with `crescc`: same judgment for translated programs |
 | [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Historical comparison against `cresc` |
 
 ## Text form

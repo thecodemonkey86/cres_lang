@@ -96,7 +96,7 @@ def in_class(members):
 
 def load_cases(directory):
     """Liest Testfälle aus Dateien: erste Zeile "// Name: …", bei Lesarten zweite Zeile
-    "// Lesart: <Regel>". Der Rust-Parser in cresc/ liest dieselben Dateien."""
+    "// Lesart: <Regel>"."""
     cases = {}
     for path in sorted((ROOT / "tests" / directory).glob("*.cres")):
         text = path.read_text(encoding="utf-8")

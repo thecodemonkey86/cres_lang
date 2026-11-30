@@ -2,19 +2,21 @@
 
 Cres is a statically typed, object-oriented programming language with C-family syntax. It uses ownership and borrowing to manage object lifetimes without lifetime annotations, and distinguishes nullable types such as `string?` from non-nullable types such as `string`.
 
-Use **`cresc`**, the Rust reference implementation, to check and run Cres programs. Use **`crescc`**, the self-hosting compiler written in Cres, to generate C and build native executables. The language specification is a draft, and the native backend is under active development.
+Use **`crescc`**, the self-hosting compiler written in Cres, to check programs, run them in the interpreter, and build native executables. The language specification is a draft.
 
 Cres, pronounced "kress", was called R++ until milestone M16 (28.11.2026). The name stands for *Corrosion-Resistant Steel*: a nod to Rust, whose ownership and borrowing Cres adopts without lifetime annotations, and the C points to the C-family syntax. [Why the name changed](Cres%20Renaming.md)
 
 ## Run your first program
 
-Install Rust and Cargo. The Rust workspace has no third-party crate dependencies. Run the commands below from the repository root.
+Clone the repository and bootstrap the compiler with a C17 toolchain (GCC or Clang on Linux, or MSVC with the C++ build tools on Windows).
 
 ```sh
 git clone https://github.com/thecodemonkey86/cres_lang.git
 cd cres_lang
-cargo build --manifest-path cresc/Cargo.toml
+sh cres-compiler/bootstrap/bootstrap.sh
 ```
+
+On Windows, run `.\cres-compiler\bootstrap\bootstrap.cmd`. The examples use `cres-compiler/build/crescc` from the repository root. On Windows the binary is named `crescc.exe`.
 
 Create `hello/src/main.cres` as a UTF-8 file.
 
@@ -26,14 +28,13 @@ i32 main(string[] args) {
 }
 ```
 
-`cresc run` starts immediately. `Console::readLine()` reads the next line from the terminal, a pipe, or a redirected file and returns `null` at EOF.
+Run the program in the AST interpreter. `Console::readLine()` reads the next line from the terminal, a pipe, or a redirected file and returns `null` at EOF.
 
 ```sh
-cargo run --manifest-path cresc/Cargo.toml -- check hello/src/main.cres
-cargo run --manifest-path cresc/Cargo.toml -- run hello/src/main.cres -- Ada
+cres-compiler/build/crescc run --interp hello/src/main.cres -- Ada
 ```
 
-The second command prints `Hello, Ada!`. Omit `-- Ada` to print `Hello, world!`. The first `--` separates Cargo options from the `cresc` command. The second passes arguments to the Cres program.
+This prints `Hello, Ada!`. Omit `-- Ada` to print `Hello, world!`. After `--`, the remaining arguments go to the Cres program.
 
 ### Read Cres code
 
@@ -58,8 +59,8 @@ sources:
 Pass the project directory to the tool.
 
 ```sh
-cargo run --manifest-path cresc/Cargo.toml -- check hello
-cargo run --manifest-path cresc/Cargo.toml -- run hello -- Ada
+cres-compiler/build/crescc diagnose cresc/std hello
+cres-compiler/build/crescc run --interp hello -- Ada
 ```
 
 Paths in the manifest are relative to the project directory. A file under `src/demo/util/` starts with `package demo.util;`. Files directly under `src/` belong to the root package and omit the package declaration.
@@ -80,7 +81,7 @@ dependencies:
 Each library is used in one version per program: the highest minimum version that any dependency asks for (minimal version selection). Versions marked as withdrawn are skipped. `lock` writes `cres.lock` with the exact versions and SHA-256 checksums; with a lock file, builds use the locked versions and report a library whose files have changed.
 
 ```sh
-cres-compiler/build/crescc lock hello                                  # or: cresc lock hello
+cres-compiler/build/crescc lock hello
 cres-compiler/build/crescc publish --registry registry acme-json       # copy a library into the registry
 cres-compiler/build/crescc withdraw --registry registry acme.json 1.4.0
 ```
@@ -241,21 +242,7 @@ i32 main(string[] args) {
 
 ## Build a native executable
 
-`crescc` builds native executables through C. You do not need Rust for this: the repository contains the compiler's own generated C code as a seed in [`cres-compiler/bootstrap/crescc.c`](cres-compiler/bootstrap/). The bootstrap script compiles the seed with a C17 toolchain, lets the result compile `crescc` from source twice, and checks that both generations produce the same C code.
-
-**GCC or Clang on Linux**
-
-```sh
-sh cres-compiler/bootstrap/bootstrap.sh
-```
-
-**MSVC on Windows.** The script finds Visual Studio's C++ build tools if `cl` is not already on `PATH`.
-
-```bat
-cres-compiler\bootstrap\bootstrap.cmd
-```
-
-Both scripts write `cres-compiler/build/crescc` (`crescc.exe` on Windows). The binary finds the standard library and the C runtime in the checkout above it, so keep it there or set `CRES_HOME` to the repository root. Then build or run a program:
+The bootstrap scripts build the generated C seed in `cres-compiler/bootstrap/crescc.c`, then compile two generations of `crescc` and check that both generate identical C. The binary finds the standard library and the C runtime in the checkout above it. Keep it there or set `CRES_HOME` to the repository root.
 
 ```sh
 cres-compiler/build/crescc run hello -- Ada
@@ -263,56 +250,46 @@ cres-compiler/build/crescc build --release -o hello-app hello
 ./hello-app Ada
 ```
 
-`crescc` calls `cc` on Linux and `cl` on Windows. On Windows, run it from a Developer Command Prompt so that `cl` is on `PATH`. Set `CRES_CC` to choose another C compiler, such as `gcc` or `clang`. `--release` selects Cres release semantics and optimizes the C code; without it, the program has Cres debug semantics. Use `cresc run --release` to try release semantics in the interpreter.
+`crescc` calls `cc` on Linux and `cl` on Windows. On Windows, run it from a Developer Command Prompt so that `cl` is on `PATH`. Set `CRES_CC` to choose another C compiler, such as `gcc` or `clang`. `--release` selects Cres release semantics and optimizes the C code; without it, the program has Cres debug semantics. Use `crescc run --interp --release` to try release semantics in the interpreter.
 
 To generate the C file yourself, use `crescc c [--release] cresc/std hello hello.c` and compile it with the runtime in `cres-compiler/runtime/cres_rt.c`. [Compiler, runtime, and bootstrap details](cres-compiler/README.md)
 
 ## Tool commands
 
-The forms below use `cresc` as shorthand for `cargo run --manifest-path cresc/Cargo.toml --` from the repository root. You can also run the binary under `cresc/target/debug/` directly. Keep the checkout available because the binary uses the bundled standard library from the source tree.
-
 | Command | Purpose |
 | --- | --- |
-| `cresc check PATH` | Check a source file or project without running it. Use this for an exit status that reflects compilation errors. |
-| `cresc run [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter. `--check-invariants` enables extra ownership invariant checks. |
-| `cresc parse [--symbols LIST] FILE` | Check syntax only. `LIST` is a comma-separated set such as `debug,linux`. |
-| `cresc tokens FILE` | Dump lexer tokens. |
-| `cresc pre SYMBOLS FILE` / `cresc ast SYMBOLS FILE` | Show preprocessed source or the syntax tree for the given symbols. |
-| `cresc project [--release] STD PATH` / `cresc defs [--release] STD PATH` | Inspect project loading or declaration tables. |
-| `cresc diagnose STD PATH` | Print diagnostics in the format used for comparison with `crescc`. |
-| `cresc lock [--stdout] PROJECT` | Resolve the registry dependencies and write `cres.lock` (or print it). |
-
-The self-hosting compiler `crescc` (built by the bootstrap script) accepts the inspection commands above with the same arguments and adds these:
-
-| Command | Purpose |
-| --- | --- |
+| `crescc diagnose [--timings] STD PATH` | Print diagnostics and optionally report phase timings. |
+| `crescc tokens FILE` | Dump lexer tokens. |
+| `crescc pre SYMBOLS FILE` / `crescc ast SYMBOLS FILE` | Show preprocessed source or the syntax tree for comma-separated symbols such as `debug,linux`. |
+| `crescc project [--release] STD PATH` / `crescc defs [--release] STD PATH` | Inspect project loading or declaration tables. |
+| `crescc lock [--stdout] PROJECT` | Resolve registry dependencies and write `cres.lock` or print it. |
 | `crescc build [--release] [-g] [-o OUTPUT] PATH` | Check a program, generate C, and compile it to a native executable. `-g` adds debug information that refers to `.cres` lines. |
 | `crescc run [--release] [-g] PATH [-- ARGS…]` | Build into a temporary directory and run the executable with the console attached. |
-| `crescc test [-v] [--check-only] [ROOT]` | Run the conformance suite like `cresc test`; runtime cases are built natively and run in debug and release mode. `--check-only` skips them. |
+| `crescc test [-v] [--check-only] [ROOT]` | Run the conformance suite. Runtime cases are built natively and run in debug and release mode. `--check-only` skips them. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
 | `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter of `crescc`, without a C compiler. `crescc test --interp` runs the runtime cases this way. |
+| `crescc run --bytecode FILE` | Run the experimental numeric bytecode mode for a single file in debug mode. [Supported mode and cache settings](bench/README.md#numeric-bytecode) |
 | `crescc dap [--std DIR]` | Run the debugger for editors (Debug Adapter Protocol): breakpoints, stepping, variables and read-only evaluation of expressions. [Tools](Cres%20Tools.md) |
 | `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
 | `crescc withdraw [--registry DIR] NAME VERSION` | Mark a published version as withdrawn. |
 | `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` | Serve a registry directory over HTTP (loopback) or HTTPS. |
 
-Use `cresc --help` or `crescc --help` to list the commands. With `crescc diagnose --timings STD PATH`, the compiler also reports how long project loading and each checking phase took. Existing scripts can still use the legacy German spellings.
+Use `crescc --help` to list the commands. With `crescc diagnose --timings STD PATH`, the compiler also reports how long project loading and each checking phase took. Existing scripts can still use the legacy German spellings.
 
-`PATH` is a `.cres` file or a directory containing `cres.yaml`. `STD` is `cresc/std` when running from the repository root. Compiler diagnostics are in English and generally include a source location and a specification rule such as `R-6.2`. [Reference CLI details](cresc/README.md)
+`PATH` is a `.cres` file or a directory containing `cres.yaml`. `STD` is `cresc/std` when running from the repository root. Compiler diagnostics are in English and generally include a source location and a specification rule such as `R-6.2`.
 
 ## Work on the compiler
 
-Run the Rust unit tests, syntax suite, and language conformance suite from the repository root.
+Run the conformance suite from the repository root. It checks accepted and rejected programs, expected warnings, and runtime results in debug and release mode. The interpreter run also checks ownership invariants.
 
 ```sh
-cargo test --workspace --manifest-path cresc/Cargo.toml
-cargo run --manifest-path cresc/Cargo.toml -- syntaxtest .
-cargo run --manifest-path cresc/Cargo.toml -- test .
+cres-compiler/build/crescc test
+cres-compiler/build/crescc test --interp
 ```
 
-The conformance suite checks accepted and rejected programs, expected warnings, and runtime results. Runtime cases exercise the interpreter in both language modes and with ownership invariant checks enabled. `cres-compiler/build/crescc test` runs the same suite with native executables.
+The ANTLR grammar tests have their own Python runner. [Grammar tests](cres-grammar/README.md#run-the-tests)
 
 After changing the compiler or the standard library, refresh the bootstrap seed so that it matches the source again:
 
@@ -320,15 +297,15 @@ After changing the compiler or the standard library, refresh the bootstrap seed 
 cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c
 ```
 
-The [CI workflow](.github/workflows/ci.yml) runs on Linux and Windows for pull requests and pushes to `master`. It also checks the English command-line output and compares native executables built with GCC or MSVC against the interpreter. A separate job uses no Rust: it bootstraps `crescc` from the C seed, checks the fixpoint and that the seed is current, and runs `crescc test`. The same job checks `publish`, `withdraw` and `cres.lock` with `python .github/scripts/check.py registry`, and the developer tools with `check.py fmt`, `lsp` and `debug`. After a debug build, use `python .github/scripts/check.py cli` and `python .github/scripts/check.py native` to run those checks locally. Run the native check from a Developer Command Prompt on Windows.
+The CI workflow bootstraps `crescc` on Linux and Windows, verifies the seed, and runs grammar, conformance, CLI, registry, and editor-tool checks. Run `python .github/scripts/check.py --help` to see the local smoke checks. For checks that build native programs on Windows, use a Developer Command Prompt. The manual bootstrap workflow runs the same seed and fixpoint check. [CI workflow](.github/workflows/ci.yml) · [Bootstrap workflow](.github/workflows/bootstrap.yml)
 
-The separate [Compiler bootstrap workflow](.github/workflows/bootstrap.yml) is run manually from the Actions tab. It builds two native `crescc` generations and verifies that the second and third C output files are byte-for-byte identical. To run it locally, first build `cresc` with `cargo build --locked --release --manifest-path cresc/Cargo.toml`, then run `python .github/scripts/check.py bootstrap` with the same C compiler prerequisites.
+The original Rust implementation `cresc` is available in Git history. Its former `cresc/std` directory supplies the current standard library and keeps its path for existing toolchains. The AST interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. Bytecode currently covers a numeric subset of the language.
 
 | Where to look | What you will find |
 | --- | --- |
-| [`cresc/`](cresc/) | Rust reference implementation and [standard library source](cresc/std/cres/). |
-| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare diagnostics and native execution against the reference implementation. |
-| [`cres-grammar/`](cres-grammar/README.md) | Normative ANTLR grammar, parser tests, and differential testing against the Rust parser. |
+| [`cresc/std/`](cresc/std/) | Bundled standard library source. |
+| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare compiler builds and check native execution against the AST interpreter. |
+| [`cres-grammar/`](cres-grammar/README.md) | Normative ANTLR grammar, parser tests, and differential testing against the `crescc` parser. |
 | [`conformance/`](conformance/) | Small Cres examples organized by specification chapter. Start with the `accepted` and `runtime` directories. |
 | [`fr-model/`](fr-model/README.md) | Executable model of the ownership rules, with its own tests and comparison tools. |
 

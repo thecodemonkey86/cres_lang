@@ -1,0 +1,588 @@
+// Typisierter Register-Bytecode für den numerischen Teil der Sprache.
+package compiler.interp;
+
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.MethodInfo;
+using compiler.sema.Mode;
+using compiler.sema.Num;
+using compiler.sema.RetKind;
+using compiler.sema.TargetKind;
+using compiler.sema.Target;
+using compiler.sema.TypeDef;
+using compiler.sema.Ty;
+using compiler.syntax.Node;
+using cres.core.Exception;
+using cres.io.Console;
+
+export enum ByteOp {
+    Int, Float, Text, MoveInt, MoveFloat, MoveText,
+    ToFloat, ToInt, IntText, Concat, Print, Fail, Assert,
+    AddInt, SubInt, MulInt, DivInt, RemInt, AndInt, XorInt, ShiftLeft,
+    AddFloat, SubFloat, MulFloat, DivFloat, RemFloat,
+    Less, Greater, LessEqual, GreaterEqual, Equal, NotEqual,
+    Jump, JumpFalse, JumpTrue, Call, Return, MissingReturn,
+}
+
+export class BytecodeError : Exception {
+public:
+    constructor(string message) : base(message) {}
+}
+
+export class ByteProgram {
+public:
+    ByteOp[] ops = [];
+    i64[] dst = [];
+    i64[] left = [];
+    i64[] right = [];
+    i64[] kind = [];
+    i32[] lines = [];
+    i32[] columns = [];
+    f64[] floats = [];
+    string[] texts = [];
+    i64[] entries = [];
+    i64[] owners = [];
+    i64[] members = [];
+    i64[] paramCounts = [];
+    i64[][] paramKinds = [];
+    i64[] resultKinds = [];
+    string[] names = [];
+    i64 stride = 0;
+}
+
+class ByteLower {
+public:
+    ByteProgram code = new ByteProgram();
+private:
+    shared Checker checker;
+    shared Workspace workspace;
+    string[] locals = [];
+    i64[] slots = [];
+    i64[] kinds = [];
+    i64 nextSlot = 0;
+    i64 result = Tag::I32;
+
+public:
+    constructor(shared Checker checker, shared Workspace workspace) {
+        this.checker = checker;
+        this.workspace = workspace;
+    }
+
+    void lower(Node mainNode) mut {
+        code.owners.push(-1);
+        code.members.push(-1);
+        code.paramCounts.push(0);
+        i64[] mainParams = [];
+        code.paramKinds.push(mainParams);
+        code.resultKinds.push(Tag::I32);
+        code.names.push("main");
+        code.entries.push(0);
+        statement(mainNode.kids[1]);
+        i64 zero = number(0, mainNode);
+        discard emit(ByteOp::Return, zero, 0, 0, Tag::I32, mainNode);
+        endMethod();
+        // Die Liste wächst, wenn eine Methode weitere direkte Aufrufziele findet.
+        shared Checker c = checker;
+        shared Workspace w = workspace;
+        for (i64 i = 1; i < code.names.length; i++) {
+            ref TypeDef decl = c.p.defs[code.owners[i]];
+            ref Node node = w.files[decl.file].unit.kids[decl.decl];
+            ref Node methodNode = node.kids[Interp::membersIndex(node)].kids[code.members[i]];
+            ref Node params = methodNode.kids[3];
+            result = code.resultKinds[i];
+            code.entries.push(code.ops.length);
+            for (i64 j = 0; j < params.kids.length; j++) {
+                string name = params.kids[j].kids[1].text;
+                i64 k = code.paramKinds[i][j];
+                discard bind(name, k);
+            }
+            statement(methodNode.kids[4]);
+            discard emit(ByteOp::MissingReturn, 0, 0, 0, 0, methodNode);
+            endMethod();
+        }
+    }
+
+private:
+    BytecodeError unsupported(Node node) {
+        return new BytecodeError("line " + node.line.toString() + ", column " + node.col.toString()
+            + ": " + node.kind + " " + node.text);
+    }
+
+    void endMethod() mut {
+        if (nextSlot > code.stride) {
+            code.stride = nextSlot;
+        }
+        clearLocals(0);
+        nextSlot = 0;
+    }
+
+    void clearLocals(i64 mark) mut {
+        while (locals.length > mark) {
+            discard locals.pop();
+            discard slots.pop();
+            discard kinds.pop();
+        }
+    }
+
+    i64 slot() mut {
+        i64 index = nextSlot;
+        nextSlot++;
+        return index;
+    }
+
+    i64 bind(string name, i64 k) mut {
+        i64 index = slot();
+        locals.push(name);
+        slots.push(index);
+        kinds.push(k);
+        return index;
+    }
+
+    i64 localIndex(Node name) {
+        for (i64 i = locals.length - 1; i >= 0; i--) {
+            if (locals[i] == name.text) {
+                return i;
+            }
+        }
+        throw unsupported(name);
+    }
+
+    i64 typeOf(Node node) {
+        shared Ty? ty = checker.rt.types[node.id];
+        if (ty == null) {
+            throw unsupported(node);
+        }
+        return Tag::ofPrim(Interp::primOf(ty));
+    }
+
+    static bool integer(i64 k) {
+        return k == Tag::I32 || k == Tag::I64;
+    }
+
+    static bool scalar(i64 k) {
+        return integer(k) || k == Tag::F64 || k == Tag::BOOL;
+    }
+
+    i64 emit(ByteOp op, i64 dst, i64 left, i64 right, i64 kind, Node origin) mut {
+        i64 pc = code.ops.length;
+        code.ops.push(op);
+        code.dst.push(dst);
+        code.left.push(left);
+        code.right.push(right);
+        code.kind.push(kind);
+        code.lines.push(origin.line);
+        code.columns.push(origin.col);
+        return pc;
+    }
+
+    i64 number(i64 v, Node origin) mut {
+        i64 dest = slot();
+        discard emit(ByteOp::Int, dest, v, 0, 0, origin);
+        return dest;
+    }
+
+    i64 floating(f64 v, Node origin) mut {
+        i64 dest = slot();
+        i64 index = code.floats.length;
+        code.floats.push(v);
+        discard emit(ByteOp::Float, dest, index, 0, 0, origin);
+        return dest;
+    }
+
+    void moveValue(i64 dest, i64 from, i64 srcKind, i64 dstKind, Node origin) mut {
+        if (srcKind == Tag::I32 && dstKind == Tag::I64) {
+            discard emit(ByteOp::MoveInt, dest, from, 0, 0, origin);
+            return;
+        }
+        if (srcKind != dstKind) {
+            throw unsupported(origin);
+        }
+        ByteOp op = ByteOp::MoveInt;
+        if (dstKind == Tag::F64) {
+            op = ByteOp::MoveFloat;
+        } else if (dstKind == Tag::STR) {
+            op = ByteOp::MoveText;
+        } else if (!scalar(dstKind)) {
+            throw unsupported(origin);
+        }
+        discard emit(op, dest, from, 0, 0, origin);
+    }
+
+    void scoped(Node node) mut {
+        i64 mark = locals.length;
+        statement(node);
+        clearLocals(mark);
+    }
+
+    void statement(Node node) mut {
+        if (node.kind == "block") {
+            i64 mark = locals.length;
+            for (Node child : node.kids) {
+                statement(child);
+            }
+            clearLocals(mark);
+        } else if (node.kind == "local" && node.kids.length == 3) {
+            ref Node id = node.kids[1];
+            shared Ty? ty = checker.rt.decls[id.id];
+            if (ty == null) {
+                throw unsupported(node);
+            }
+            i64 k = Tag::ofPrim(Interp::primOf(ty));
+            i64 src = expression(node.kids[2]);
+            i64 dest = bind(id.text, k);
+            i64 srcKind = typeOf(node.kids[2]);
+            moveValue(dest, src, srcKind, k, node);
+        } else if (node.kind == "exprstmt") {
+            effect(node.kids[0]);
+        } else if (node.kind == "return" && node.kids.length == 1) {
+            i64 value = expression(node.kids[0]);
+            i64 dest = slot();
+            i64 srcKind = typeOf(node.kids[0]);
+            i64 resultKind = result;
+            moveValue(dest, value, srcKind, resultKind, node);
+            discard emit(ByteOp::Return, dest, 0, 0, resultKind, node);
+        } else if (node.kind == "if") {
+            i64 value = expression(node.kids[0]);
+            i64 branch = emit(ByteOp::JumpFalse, 0, value, 0, 0, node);
+            scoped(node.kids[1]);
+            if (node.kids.length == 3) {
+                i64 end = emit(ByteOp::Jump, 0, 0, 0, 0, node);
+                code.dst[branch] = code.ops.length;
+                scoped(node.kids[2]);
+                code.dst[end] = code.ops.length;
+            } else {
+                code.dst[branch] = code.ops.length;
+            }
+        } else if (node.kind == "for" || node.kind == "while") {
+            loop(node);
+        } else {
+            throw unsupported(node);
+        }
+    }
+
+    void loop(Node node) mut {
+        i64 mark = locals.length;
+        bool counting = node.kind == "for";
+        if (counting) {
+            ref Node init = node.kids[0];
+            if (init.kind == "local") {
+                statement(init);
+            } else if (init.kind == "exprs") {
+                for (Node child : init.kids) {
+                    effect(child);
+                }
+            } else if (init.kind != "noinit") {
+                throw unsupported(init);
+            }
+        }
+        i64 start = code.ops.length;
+        ref Node condition = node.kids[counting ? 1 : 0];
+        i64 exit = -1;
+        if (condition.kind != "nocond") {
+            i64 value = expression(condition);
+            exit = emit(ByteOp::JumpFalse, 0, value, 0, 0, condition);
+        }
+        scoped(node.kids[counting ? 3 : 1]);
+        if (counting) {
+            for (Node child : node.kids[2].kids) {
+                effect(child);
+            }
+        }
+        discard emit(ByteOp::Jump, start, 0, 0, 0, node);
+        if (exit >= 0) {
+            code.dst[exit] = code.ops.length;
+        }
+        clearLocals(mark);
+    }
+
+    void effect(Node node) mut {
+        if (node.kind == "assign" && node.text == "=" && node.kids[0].kind == "name") {
+            i64 index = localIndex(node.kids[0]);
+            i64 src = expression(node.kids[1]);
+            i64 dest = slots[index];
+            i64 from = typeOf(node.kids[1]);
+            i64 to = kinds[index];
+            moveValue(dest, src, from, to, node);
+            return;
+        }
+        if (node.kind != "eval") {
+            throw unsupported(node);
+        }
+        ref Node e = node.kids[0];
+        bool increment = e.kind == "postinc" || (e.kind == "unary" && e.text == "++");
+        bool decrement = e.kind == "postdec" || (e.kind == "unary" && e.text == "--");
+        if ((increment || decrement) && e.kids[0].kind == "name") {
+            i64 i = localIndex(e.kids[0]);
+            if (!integer(kinds[i])) {
+                throw unsupported(e);
+            }
+            i64 one = number(1, e);
+            i64 dest = slots[i];
+            i64 k = kinds[i];
+            discard emit(increment ? ByteOp::AddInt : ByteOp::SubInt, dest, dest, one, k, e);
+        } else if (e.kind == "call") {
+            discard call(e);
+        } else {
+            discard expression(e);
+        }
+    }
+
+    i64 expression(Node node) mut {
+        if (node.kind == "name") {
+            return slots[localIndex(node)];
+        }
+        if (node.kind == "paren") {
+            return expression(node.kids[0]);
+        }
+        if (node.kind == "call") {
+            i64 dest = call(node);
+            if (dest < 0) {
+                throw unsupported(node);
+            }
+            return dest;
+        }
+        i64 k = typeOf(node);
+        bool negative = node.kind == "unary" && node.text == "-";
+        i64 value = negative ? numericLiteral(node.kids[0], k, true) : numericLiteral(node, k, false);
+        if (value >= 0) {
+            return value;
+        }
+        if (node.kind == "bool") {
+            return number(node.text == "true" ? 1 : 0, node);
+        }
+        if (node.kind == "str") {
+            i64 dest = slot();
+            i64 index = code.texts.length;
+            code.texts.push(Ops::unescape(node.text));
+            discard emit(ByteOp::Text, dest, index, 0, 0, node);
+            return dest;
+        }
+        if (node.kind == "binary") {
+            return binary(node);
+        }
+        if (node.kind == "cast") {
+            ref Node operand = node.kids[1];
+            i64 src = expression(operand);
+            i64 from = typeOf(operand);
+            if (from == k) {
+                return src;
+            }
+            i64 dest = slot();
+            if (integer(from) && k == Tag::F64) {
+                discard emit(ByteOp::ToFloat, dest, src, 0, 0, node);
+            } else if (integer(k) && (integer(from) || from == Tag::F64)) {
+                discard emit(ByteOp::ToInt, dest, src, from, k, node);
+            } else {
+                throw unsupported(node);
+            }
+            return dest;
+        }
+        throw unsupported(node);
+    }
+
+    i64 numericLiteral(Node literal, i64 k, bool negative) mut {
+        if (literal.kind == "int" && (integer(k) || k == Tag::F64)) {
+            (bool parsed, ui64 magnitude) = Num::value(literal.text);
+            Wide wide = new Wide(negative, 0, magnitude);
+            if (!parsed) {
+                throw unsupported(literal);
+            }
+            return k == Tag::F64 ? floating(wide.toF64(), literal) : number(wide.truncated(k), literal);
+        }
+        if (literal.kind == "float" && k == Tag::F64) {
+            f64 v = Ops::parseFloat(literal.text.replace("_", ""));
+            return floating(negative ? -v : v, literal);
+        }
+        return -1;
+    }
+
+    i64 binary(Node node) mut {
+        i64 a = expression(node.kids[0]);
+        i64 left = typeOf(node.kids[0]);
+        i64 right = typeOf(node.kids[1]);
+        i64 dest = slot();
+        if (left == Tag::BOOL && right == Tag::BOOL && (node.text == "&&" || node.text == "||")) {
+            moveValue(dest, a, left, left, node);
+            ByteOp jump = node.text == "&&" ? ByteOp::JumpFalse : ByteOp::JumpTrue;
+            i64 branch = emit(jump, 0, a, 0, 0, node);
+            i64 b = expression(node.kids[1]);
+            moveValue(dest, b, right, left, node);
+            code.dst[branch] = code.ops.length;
+            return dest;
+        }
+        i64 b = expression(node.kids[1]);
+        if (left == Tag::STR && right == Tag::STR && node.text == "+") {
+            discard emit(ByteOp::Concat, dest, a, b, 0, node);
+            return dest;
+        }
+        if (left == Tag::F64 && right == Tag::F64) {
+            ByteOp op;
+            switch (node.text) {
+                case "+": op = ByteOp::AddFloat; break;
+                case "-": op = ByteOp::SubFloat; break;
+                case "*": op = ByteOp::MulFloat; break;
+                case "/": op = ByteOp::DivFloat; break;
+                case "%": op = ByteOp::RemFloat; break;
+                default: throw unsupported(node);
+            }
+            discard emit(op, dest, a, b, 0, node);
+            return dest;
+        }
+        if ((!integer(left) || !integer(right))
+            && !(left == Tag::BOOL && right == Tag::BOOL && (node.text == "==" || node.text == "!="))) {
+            throw unsupported(node);
+        }
+        ByteOp op;
+        switch (node.text) {
+            case "+": op = ByteOp::AddInt; break;
+            case "-": op = ByteOp::SubInt; break;
+            case "*": op = ByteOp::MulInt; break;
+            case "/": op = ByteOp::DivInt; break;
+            case "%": op = ByteOp::RemInt; break;
+            case "&": op = ByteOp::AndInt; break;
+            case "^": op = ByteOp::XorInt; break;
+            case "<<": op = ByteOp::ShiftLeft; break;
+            case "<": op = ByteOp::Less; break;
+            case ">": op = ByteOp::Greater; break;
+            case "<=": op = ByteOp::LessEqual; break;
+            case ">=": op = ByteOp::GreaterEqual; break;
+            case "==": op = ByteOp::Equal; break;
+            case "!=": op = ByteOp::NotEqual; break;
+            default: throw unsupported(node);
+        }
+        i64 k = node.text == "<<" ? left : Tag::common(left, right);
+        discard emit(op, dest, a, b, k, node);
+        return dest;
+    }
+
+    i64 methodId(MethodInfo m, Node origin) mut {
+        for (i64 i = 1; i < code.names.length; i++) {
+            if (code.owners[i] == m.owner && code.members[i] == m.member) {
+                return i;
+            }
+        }
+        i64 k = Tag::ofPrim(Interp::primOf(m.ret.ty));
+        ref TypeDef decl = checker.p.defs[m.owner];
+        if (!m.isStatic || !m.hasBody || m.ret.kind != RetKind::Val
+            || m.tparams.length != 0 || decl.tparams.length != 0
+            || decl.isExternClass() || !scalar(k)) {
+            throw unsupported(origin);
+        }
+        i64[] params = [];
+        for (compiler.sema.PInfo p : m.params) {
+            i64 paramKind = Tag::ofPrim(Interp::primOf(p.ty));
+            if (!scalar(paramKind) || p.mode != Mode::Read) {
+                throw unsupported(origin);
+            }
+            params.push(paramKind);
+        }
+        i64 index = code.names.length;
+        code.owners.push(m.owner);
+        code.members.push(m.member);
+        code.paramCounts.push(m.params.length);
+        code.paramKinds.push(params);
+        code.resultKinds.push(k);
+        code.names.push(decl.name + "." + m.name);
+        return index;
+    }
+
+    i64 call(Node node) mut {
+        shared Checker c = checker;
+        ref Target? target = c.rt.calls[node.id];
+        if (target == null) {
+            throw unsupported(node);
+        }
+        ref Node args = node.kids[1];
+        if (target.kind == TargetKind::Builtin && target.name == "assert" && args.kids.length == 2) {
+            i64 ok = expression(args.kids[0].kids[0]);
+            i64 skip = emit(ByteOp::JumpTrue, 0, ok, 0, 0, node);
+            i64 msg = expression(args.kids[1].kids[0]);
+            if (typeOf(args.kids[1].kids[0]) != Tag::STR) {
+                throw unsupported(node);
+            }
+            discard emit(ByteOp::Assert, 0, msg, 0, 0, node);
+            code.dst[skip] = code.ops.length;
+            return -1;
+        }
+        if (target.kind == TargetKind::Builtin && args.kids.length == 1
+            && (target.name == "print" || target.name == "fail")) {
+            ref Node arg = args.kids[0].kids[0];
+            i64 src = expression(arg);
+            i64 k = typeOf(arg);
+            if (target.name == "fail" && k != Tag::STR) {
+                throw unsupported(node);
+            }
+            if (k != Tag::STR && !scalar(k)) {
+                throw unsupported(node);
+            }
+            discard emit(target.name == "print" ? ByteOp::Print : ByteOp::Fail, 0, src, 0, k, node);
+            return -1;
+        }
+        ref Node callee = node.kids[0];
+        if (callee.kind == "member" && callee.kids[1].text == "toString" && args.kids.length == 0
+            && target.kind == TargetKind::BuiltinMethod && integer(typeOf(callee.kids[0]))) {
+            i64 src = expression(callee.kids[0]);
+            i64 dest = slot();
+            discard emit(ByteOp::IntText, dest, src, 0, 0, node);
+            return dest;
+        }
+        ref MethodInfo? m = target.m;
+        if (m == null || args.kids.length != m.params.length
+            || (target.kind != TargetKind::Method && target.kind != TargetKind::Exact)
+            || (callee.kind != "name" && callee.kind != "static")) {
+            throw unsupported(node);
+        }
+        i64 method = methodId(m, node);
+        i64 first = nextSlot;
+        nextSlot += m.params.length;
+        for (i64 i = 0; i < m.params.length; i++) {
+            ref Node arg = args.kids[i].kids[0];
+            i64 p = code.paramKinds[method][i];
+            i64 src = expression(arg);
+            i64 k = typeOf(arg);
+            moveValue(first + i, src, k, p, arg);
+        }
+        i64 dest = slot();
+        discard emit(ByteOp::Call, dest, method, first, 0, node);
+        return dest;
+    }
+}
+
+export class Bytecode {
+public:
+    static i32 execute(ByteProgram code) {
+        ByteMachine machine = new ByteMachine();
+        return machine.run(code);
+    }
+
+    static i32 run(shared Checker checker, shared Workspace workspace, BytecodeCache? cache) {
+        try {
+            for (TypeDef decl : checker.p.defs) {
+                if (decl.isExtern) {
+                    Console::error("Unsupported by bytecode: external C declarations");
+                    return 2;
+                }
+            }
+            for (i64 i = 0; i < workspace.files.length; i++) {
+                if (checker.p.projStd[workspace.files[i].project]) {
+                    continue;
+                }
+                for (Node node : workspace.files[i].unit.kids) {
+                    if (node.kind == "main") {
+                        ByteLower lower = new ByteLower(checker, workspace);
+                        lower.lower(node);
+                        if (cache != null) {
+                            cache.store(workspace, lower.code);
+                        }
+                        return execute(lower.code);
+                    }
+                }
+            }
+            Console::error("Missing main");
+            return 2;
+        } catch (BytecodeError e) {
+            Console::error("Unsupported by bytecode: " + e.message);
+            return 2;
+        }
+    }
+}

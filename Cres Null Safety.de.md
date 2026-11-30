@@ -127,7 +127,7 @@ string describe(Node? n, Shape s) {
 
 ## 8. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie mit `crescc test`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|

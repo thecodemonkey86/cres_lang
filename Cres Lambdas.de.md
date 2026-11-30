@@ -103,7 +103,7 @@ public:
 
 ## 6. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit `cresc test` (erste Implementierung, Meilenstein M3).
+Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit `crescc test`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
