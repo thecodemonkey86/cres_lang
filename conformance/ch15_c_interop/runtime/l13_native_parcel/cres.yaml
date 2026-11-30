@@ -1,5 +1,5 @@
 # Konformitätstest Kapitel 15 – Laufzeit.
-# Regel: R-15.18
+# Regel: R-15.18, R-13.94
 # Seit: M21
 # Erwartet: Ausgabe "42 2\ngeleert"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
 name: app

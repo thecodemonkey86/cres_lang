@@ -1,0 +1,11 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-12.10
+# Seit: M21
+# Erwartet: Ausgabe "13000"; Exit-Code 0
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

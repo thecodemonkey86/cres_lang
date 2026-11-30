@@ -149,6 +149,8 @@ public:
     shared Ty[] pendingTargs = [];
     // Werte der Exceptions, die gerade abgewickelt werden (Unwind.exc)
     shared Val?[] excVals = [];
+    // erlaubte Tiefe verschachtelter Aufrufe (R-12.10; Native::callDepth erhöht sie)
+    i64 maxDepth = 12000;
     // Runde der Invariantenprüfung
     i64 checkRound = 0;
     // Debugger (crescc dap): Haken vor jeder Anweisung, Ausgabe als Ereignis
@@ -800,8 +802,9 @@ public:
 
     void enter(own Frame f) mut {
         tick();
-        if (frames.length >= MAX_DEPTH) {
-            throw fatal("StackOverflowError", "More than " + MAX_DEPTH.toString() + " nested calls");
+        if (frames.length >= maxDepth) {
+            string limit = maxDepth.toString();
+            throw fatal("StackOverflowError", "More than " + limit + " nested calls");
         }
         pushScope();
         frames.push(f);

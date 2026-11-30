@@ -55,6 +55,8 @@ Optional legen zwei weitere Kopfzeilen fest, womit das Programm gestartet wird (
 // Eingabe: "a\nb\n"
 ```
 
+Ein Test, der etwas braucht, das mit M21 oder später dazukam (`cres.native`, R-15.18), trägt die Kopfzeile `// Seit: M21`. `cresc`, das seit M21 keine neuen Funktionen erhält, überspringt diese Tests, ebenso die Vergleiche mit `cresc`; `crescc test` und `crescc test --interp` führen sie aus.
+
 `Argumente` sind durch Leerzeichen getrennte Wörter, die `main` in `args` erhält; `Eingabe` ist der vollständige Text der Standardeingabe in der Schreibweise eines String-Literals. Fehlen sie, gibt es keine Argumente und eine leere Eingabe.
 
 Ohne Modus gilt die Erwartung für beide Modi. `Ausgabe` ist der vollständige Text der Standardausgabe; Zeilen werden durch `\n` getrennt, der letzte Zeilenumbruch fehlt. In den Texten in Anführungszeichen bei `Erwartet` und `Eingabe` stehen `\n`, `\r` und `\t` für Zeilenvorschub, Wagenrücklauf und Tabulator, ein Backslash vor einem anderen Zeichen für dieses Zeichen. `Fehlerausgabe enthält` prüft nur, ob der Text vorkommt, weil Meldungen sonst je Implementierung abweichen dürfen. Fehlt `Ausgabe`, wird die Standardausgabe nicht geprüft.

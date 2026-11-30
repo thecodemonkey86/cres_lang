@@ -126,9 +126,11 @@ A missing permission is an error at this requirement, naming the library that co
 
 If C code violates one of these conditions, the specification does not define the behavior of the program. Checking these conditions is not the compiler's task; that is why every place where they must hold has to be explicitly permitted according to R-15.13 and R-15.14.
 
+**R-15.18 (cres.native).** The package `cres.native` of the standard library (R-13.94, R-13.95) reaches past the checks of the language: it carries values across thread boundaries unchecked and calls C functions and built-in methods by name. It therefore belongs to the C side of this boundary: a type of `cres.native` can only be used by a project with `native: true`; in any other project the `using` or the qualified name is an error. R-15.14 applies to libraries that use it as to any library with `native: true`.
+
 ## 5. Building and running
 
-**R-15.17 (Both modes).** C calls behave the same in debug and release mode (R-12.5 with the addition from V-15.5). How an implementation connects the library is up to it; the first implementation loads it at run time in the `cresc` interpreter and calls via `libffi`, while `crescc` emits prototypes and direct calls and links the library when building. How the built program finds the library at run time (search path, copy next to the program) is up to the implementation, as long as R-15.4 holds.
+**R-15.17 (Both modes).** C calls behave the same in debug and release mode (R-12.5 with the addition from V-15.5). How an implementation connects the library is up to it; the interpreter in `crescc` loads it at run time and calls through `Native::callC` (R-13.95, Tools T-4.4); the first implementation loads it at run time in the `cresc` interpreter and calls via `libffi`, while `crescc` emits prototypes and direct calls and links the library when building. How the built program finds the library at run time (search path, copy next to the program) is up to the implementation, as long as R-15.4 holds.
 
 ## 6. Example
 
@@ -206,5 +208,6 @@ The test programs are in `conformance/ch15_c_interop/`. The tests bring a small 
 | R-15.12 | `l09_missing_symbol` (runtime: exit code 2 in debug mode, build error in release mode) | – |
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency` | `n13_not_allowed`, `n14_not_allowed_indirect` |
+| R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
 
 R-15.16 and R-15.17 cannot be checked by individual programs; they are covered by comparing both modes in all runtime tests of this chapter.

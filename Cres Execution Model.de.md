@@ -19,7 +19,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 **R-12.2 (Gemeinsamer Weg).** Beide Modi durchlaufen dasselbe Frontend: bedingte Kompilierung, Parsen, Namensauflösung, Typprüfung, Ownership- und Null-Prüfung. Ein Programm, das in einem Modus abgelehnt wird, wird auch im anderen abgelehnt, außer der Unterschied liegt in einem Zweig, der nur in einem Modus aktiv ist (`#if debug`). Beide Modi arbeiten mit derselben Zwischenrepräsentation.
 
-**R-12.3 (Referenz).** Der Debug-Interpreter ist die Referenzimplementierung. Der Release-Compiler wird gegen ihn getestet; bei abweichendem beobachtbaren Verhalten (R-12.4) außerhalb der zulässigen Unterschiede (R-12.5) ist der Release-Compiler fehlerhaft.
+**R-12.3 (Referenz).** Der Debug-Interpreter (seit M21 der Interpreter in `crescc`, `crescc run --interp`; davor der in `cresc`, der als Gegenprobe bleibt) ist die Referenzimplementierung. Der Release-Compiler wird gegen ihn getestet; bei abweichendem beobachtbaren Verhalten (R-12.4) außerhalb der zulässigen Unterschiede (R-12.5) ist der Release-Compiler fehlerhaft.
 
 ## 2. Beobachtbares Verhalten
 

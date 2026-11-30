@@ -291,6 +291,8 @@ The self-hosting compiler `crescc` (built by the bootstrap script) accepts the i
 | `crescc test [-v] [--check-only] [ROOT]` | Run the conformance suite like `cresc test`; runtime cases are built natively and run in debug and release mode. `--check-only` skips them. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
+| `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter of `crescc`, without a C compiler. `crescc test --interp` runs the runtime cases this way. |
+| `crescc dap [--std DIR]` | Run the debugger for editors (Debug Adapter Protocol): breakpoints, stepping, variables and read-only evaluation of expressions. [Tools](Cres%20Tools.md) |
 | `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
 | `crescc withdraw [--registry DIR] NAME VERSION` | Mark a published version as withdrawn. |

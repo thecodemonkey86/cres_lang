@@ -554,14 +554,14 @@ private:
                 if (interp) {
                     buildError = false;
                 } else {
-                string? built = build(u.path, mode == 1);
-                if (built == null) {
-                    if (buildError) {
-                        continue;
+                    string? built = build(u.path, mode == 1);
+                    if (built == null) {
+                        if (buildError) {
+                            continue;
+                        }
+                        return new Outcome(1, name + ": compilation failed: " + lastError);
                     }
-                    return new Outcome(1, name + ": compilation failed: " + lastError);
-                }
-                exe = built;
+                    exe = built;
                 }
             } catch (ToolchainError x) {
                 if (buildError) {

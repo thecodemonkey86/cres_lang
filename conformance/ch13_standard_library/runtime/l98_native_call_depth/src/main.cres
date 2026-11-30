@@ -1,0 +1,19 @@
+using cres.native.Native;
+
+class Rec {
+public:
+    static i64 down(i64 n) {
+        if (n == 0) {
+            return 0;
+        }
+        return 1 + down(n - 1);
+    }
+}
+
+i32 main(string[] args) {
+    // Garantiert sind 10 000 verschachtelte Aufrufe (R-12.10); mit Native::callDepth lässt
+    // ein Programm mehr zu.
+    Native::callDepth(20000);
+    print(Rec::down(13000).toString());
+    return 0;
+}

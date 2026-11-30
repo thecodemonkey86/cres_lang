@@ -4060,6 +4060,9 @@ static int native_string_builder(rv* out, RObj* o, const char* m, rv* args) {
     return ST_OK;
 }
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 static int native_exists(const char* path);
 static void* native_open_path(const char* path, char** err);
 void rt_native_flush(void);

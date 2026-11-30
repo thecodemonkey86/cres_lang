@@ -293,9 +293,15 @@ def project_inputs():
     return outer + [ROOT / "cres-compiler"] + singles
 
 
+def seit_m21(p):
+    """Trägt der Test die Kopfzeile `Seit: M21`? cresc erhält seit M21 keine neuen Funktionen (R-14.5)."""
+    f = p / "cres.yaml" if p.is_dir() else p
+    return f.is_file() and "Seit: M21" in f.read_text(encoding="utf-8", errors="replace")[:2000]
+
+
 def defs_inputs():
     grammar = sorted((ROOT / "cres-grammar" / "tests").rglob("*.cres"))
-    return project_inputs() + grammar
+    return [p for p in project_inputs() if not seit_m21(p)] + grammar
 
 
 def files():

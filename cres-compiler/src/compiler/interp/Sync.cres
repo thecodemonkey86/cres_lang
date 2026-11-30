@@ -147,6 +147,8 @@ public:
     string[] firstTrace = [];
     // cres.sync wurde benutzt: Die Prüfung der Invarianten gilt nur ohne Threads und Kanäle.
     bool syncUsed = false;
+    // erlaubte Aufruftiefe für neue Threads (Native::callDepth)
+    i64 maxDepth = 12000;
     // Zustand des Debuggers (crescc dap); null ohne Debugger
     shared Dbg? dbg = null;
 
@@ -668,6 +670,7 @@ public:
         it.gil = gil;
         it.wake = wake;
         it.mt = true;
+        it.maxDepth = w.maxDepth;
         it.debug = w.dbg != null;
         it.lastYield = w.clock.elapsed().nanos();
         Pending? job = take(mut boot.job);

@@ -126,6 +126,8 @@ Fehlt die Freigabe, ist das ein Fehler an dieser Anforderung, der die Bibliothek
 
 Verletzt C-Code eine dieser Bedingungen, legt die Spezifikation das Verhalten des Programms nicht fest. Die Prüfung dieser Bedingungen ist nicht Aufgabe des Compilers; deshalb muss jede Stelle, an der sie gelten müssen, nach R-15.13 und R-15.14 ausdrücklich zugelassen sein.
 
+**R-15.18 (cres.native).** Das Paket `cres.native` der Standardbibliothek (R-13.94, R-13.95) greift an den Prüfungen der Sprache vorbei: Es trägt Werte ungeprüft über Threadgrenzen und ruft C-Funktionen und eingebaute Methoden über ihren Namen auf. Es gehört deshalb auf die C-Seite dieser Grenze: Einen Typ aus `cres.native` darf nur ein Projekt mit `native: true` benutzen; in jedem anderen Projekt ist das `using` oder der qualifizierte Name ein Fehler. Für Bibliotheken, die es benutzen, gilt R-15.14 wie für jede Bibliothek mit `native: true`.
+
 ## 5. Bauen und Ausführen
 
 **R-15.17 (Beide Modi).** C-Aufrufe verhalten sich im Debug- und im Releasemodus gleich (R-12.5 mit der Ergänzung aus V-15.5). Wie eine Implementierung die Bibliothek anbindet, ist ihr überlassen; die erste Implementierung lädt sie im Interpreter von `cresc` zur Laufzeit und ruft über `libffi` auf, `crescc` erzeugt Prototypen und direkte Aufrufe und bindet die Bibliothek beim Bauen. Wie das gebaute Programm die Bibliothek zur Laufzeit findet (Suchpfad, Kopie neben das Programm), bleibt der Implementierung überlassen, solange R-15.4 gilt.
@@ -206,5 +208,6 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.12 | `l09_missing_symbol` (Laufzeit: Exit-Code 2 im Debugmodus, Fehler beim Bauen im Releasemodus) | – |
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency` | `n13_not_allowed`, `n14_not_allowed_indirect` |
+| R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
 
 R-15.16 und R-15.17 sind nicht durch einzelne Programme prüfbar; sie werden durch den Vergleich beider Modi in allen Laufzeittests dieses Kapitels abgedeckt.

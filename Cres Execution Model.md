@@ -19,7 +19,7 @@ All determinations have been decided (see “Cres Design Decisions”, Sections 
 
 **R-12.2 (Working together).** Both modes go through the same frontend: conditional compilation, parsing, name resolution, type checking, ownership and null checking; a program that is rejected in one mode is also rejected in the other, unless the difference lies in a branch that is active only in one mode (`#if debug`). Both modes work with the same intermediate representation.
 
-**R-12.3 (Reference).** The debug interpreter is the reference implementation and the release compiler is tested against it; if there is a different observable behavior (R-12.4) outside of the allowed differences (R-12.5), the release compiler is faulty.
+**R-12.3 (Reference).** The debug interpreter (since M21 the interpreter in `crescc`, `crescc run --interp`; before that the one in `cresc`, which remains as a cross-check) is the reference implementation and the release compiler is tested against it; if there is a different observable behavior (R-12.4) outside of the allowed differences (R-12.5), the release compiler is faulty.
 
 ## 2. Observable behavior
 

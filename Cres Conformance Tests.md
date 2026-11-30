@@ -55,6 +55,8 @@ Optionally, set two more headers to start the program (V-14.1):
 // Eingabe: "a\nb\n"
 ```
 
+A test that needs something added in M21 or later (`cres.native`, R-15.18) carries the header `// Seit: M21`. `cresc`, which has received no new features since M21, skips these tests, and so do the comparisons with `cresc`; `crescc test` and `crescc test --interp` run them.
+
 `Argumente` are words separated by spaces, which `main` is given in `args`; `Eingabe` is the full text of the standard input in the spelling of a string literal; if they are missing, there are no arguments and an empty input.
 
 Without mode, the expectation applies to both modes. `Ausgabe` is the full text of the standard output; lines are separated by `\n`, the last line break is missing. In the quoted texts of `Erwartet` and `Eingabe`, `\n`, `\r` and `\t` stand for line feed, carriage return and tab, a backslash before any other character for that character. `Fehlerausgabe enthält` only checks if the text occurs, otherwise messages may differ per implementation. Missing `Ausgabe`, the standard output is not checked.

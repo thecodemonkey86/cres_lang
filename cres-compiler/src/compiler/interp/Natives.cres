@@ -275,6 +275,16 @@ public:
             return content;
         }
         if (full == "cres.native.Native.callDepth") {
+            i64 depth = intArg(args, 0);
+            if (depth < Interp::MAX_DEPTH) {
+                depth = Interp::MAX_DEPTH;
+            }
+            if (depth > 1000000) {
+                depth = 1000000;
+            }
+            it.maxDepth = depth;
+            it.w.maxDepth = depth;
+            Native::callDepth(depth * 40);
             return it.vVoid;
         }
         if (full.startsWith("cres.math.Math.")) {

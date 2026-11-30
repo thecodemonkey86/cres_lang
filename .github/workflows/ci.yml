@@ -63,7 +63,7 @@ jobs:
   self-hosted:
     name: Self-hosted compiler without Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +105,18 @@ jobs:
           }
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
+      - name: Run the conformance tests in the interpreter of crescc (debug and release mode)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+            & ./cres-compiler/build/crescc.exe test --interp
+          } else {
+            & ./cres-compiler/build/crescc test --interp
+          }
+          exit $LASTEXITCODE
+      - name: Check the debugger crescc dap
+        run: python .github/scripts/check.py dap
       - name: Check crescc fmt (syntax trees unchanged, cres-compiler formatted)
         run: python .github/scripts/check.py fmt
       - name: Check the language server crescc lsp

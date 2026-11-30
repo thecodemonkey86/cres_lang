@@ -1314,3 +1314,36 @@ public:
 **R-13.92 (Errors).** A malformed response, a connection that ends inside the head or body, a timeout while reading, too many redirects and a redirect from `https` to `http` throw an `HttpException`; it is a `NetException` with the URL of the request as `path`. Errors of the connection itself are `NetException` and `TlsException` as in R-13.78 and R-13.85. Invalid arguments throw an `ArgumentException`.
 
 **R-13.93 (Threads).** `HttpClient`, `HttpServer` and `HttpConnection` are transferable. Waiting in the client and the server is waiting on the network as in R-13.79: it does not count as waiting for R-16.19 and is a cancellation point.
+
+## 28. cres.native: past the checks (extension)
+
+`cres.native` belongs to the C side of the safety boundary (R-15.18): only a project with `native: true` can use it. The interpreter in `crescc` is written with it. It is built into `crescc` only; in `cresc` its methods end with a program error.
+
+**R-13.94 (Parcel).** A `Parcel<T>` carries one value of any type across a thread boundary:
+
+```
+export class Parcel<T> {
+public:
+    static own Parcel<T> wrap(own T value);
+    own T open() mut;
+}
+```
+
+A `Parcel<T>` is transferable whatever `T` is (R-16.7 looks at the fields of the class, and the content is not a field). `wrap` takes the value, `open` returns it once; opening an empty parcel is a program error (`NativeError`). Whoever uses a parcel makes sure that no two threads ever use its content at the same time: the counters of `shared` objects are not atomic, so even copying or releasing a reference in two threads at once is undefined (R-15.16).
+
+**R-13.95 (Native and Dyn).** `Native` offers what the interpreter needs from the runtime:
+
+```
+export class Native {
+public:
+    static void callDepth(i64 depth);
+    static own Dyn invoke(string name, string selfClass, i64 selfId, Dyn[] args);
+    static own Dyn describe(Exception e);
+    static i64 libOpen(string lib, string file, string[] dirs);
+    static string lastError();
+    static i64 libSymbol(i64 library, string name);
+    static own Dyn callC(i64 address, string ret, Dyn[] args);
+}
+```
+
+`callDepth(n)` allows `n` nested calls for the program instead of the limit of R-12.10 (never fewer than that limit); the stack of the operating system limits it further. `invoke` calls a built-in method of the standard library by its full name, for example `"cres.net.Sockets.resolve"`, for a receiver given by its class and the number in its first field; a result object comes back taken apart into class name and fields, without its destructor having run. `describe` takes an exception apart in the same way. `libOpen` loads a C library, first from the folders `dirs`, then through the search of the system (R-15.4), and returns 0 if that fails (`lastError` has the message); `libSymbol` returns the address of a symbol or 0. `callC` calls the C function at an address with integers, `bool`, `byte`, `f32`, `f64`, strings, vectors of `byte` and pointers, and returns a vector of the result and the bytes of every vector argument after the call; nobody checks the signature. A `Dyn` is a value without a static type: `kind` (constants `Dyn::NULL` to `Dyn::BYTE`), `i`, `f`, `s` and `items`.

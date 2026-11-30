@@ -2,16 +2,18 @@
 
 [English](Cres%20Tools.md)
 
-Meilenstein M20 hat dem selbst übersetzenden Compiler `crescc` vier Werkzeuge für Entwickler hinzugefügt:
+Meilenstein M20 hat dem selbst übersetzenden Compiler `crescc` vier Werkzeuge für Entwickler hinzugefügt, Meilenstein M21 den Interpreter und den Debugger:
 
 | Werkzeug | Zweck |
 |---|---|
 | `crescc fmt [--check] PFAD...` | Formatiert `.cres`-Dateien im Stil aus Abschnitt 1 |
 | `crescc lsp [--std VERZ]` | Sprachserver für Editoren (Language Server Protocol 3.17 über Standardein- und -ausgabe) |
 | `crescc build -g`, `crescc run -g` | Debuginformationen, die auf `.cres`-Zeilen verweisen |
-| `editors/vscode` | Erweiterung für Visual Studio Code: Syntaxhervorhebung und ein Client für `crescc lsp` |
+| `crescc run --interp`, `crescc test --interp` | Interpreter in Cres, der Debug-Interpreter nach R-12.3 (Abschnitt 4) |
+| `crescc dap [--std VERZ]` | Debugger für Editoren (Debug Adapter Protocol über Standardein- und -ausgabe, Abschnitt 5) |
+| `editors/vscode` | Erweiterung für Visual Studio Code: Syntaxhervorhebung, ein Client für `crescc lsp` und Debuggen über `crescc dap` |
 
-Der Referenzinterpreter `cresc` hat keines dieser Werkzeuge. Der Quelltext steht in `cres-compiler/src/compiler/tools/` (`Formatter.cres`, `LanguageServer.cres`), in `CGen.cres` und `Toolchain.cres` (`-g`) und in `editors/vscode/`.
+Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger stehen in `cres-compiler/src/compiler/interp/`. Der Quelltext steht in `cres-compiler/src/compiler/tools/` (`Formatter.cres`, `LanguageServer.cres`), in `CGen.cres` und `Toolchain.cres` (`-g`) und in `editors/vscode/`.
 
 ## 1. Formatierstil
 
@@ -77,6 +79,38 @@ Der Stil gilt für `cres-compiler/src` (die CI prüft ihn mit `crescc fmt --chec
 
 **T-3.2 (Verwendung).** Ein Debugger setzt Haltepunkte in `.cres`-Dateien und zeigt die Cres-Zeile, etwa `gdb -ex "break prog.cres:6" -ex run ./prog`. Variablen erscheinen mit den Namen des erzeugten C-Codes. Die CI prüft unter Linux, dass gdb an einem Haltepunkt in einer `.cres`-Datei anhält (`check.py debug`).
 
-## 4. Visual Studio Code
+## 4. Interpreter
 
-`editors/vscode` enthält eine TextMate-Grammatik für `.cres`-Dateien, die Sprachkonfiguration (Kommentare, Klammern) und einen Client, der `crescc lsp` startet (Einstellung `cres.server.path`, Vorgabe `crescc`; `cres.server.std` für die Standardbibliothek). Die Erweiterung wird aus dem Repository gestartet (`npm install`, dann F5 in VS Code) und ist nicht veröffentlicht.
+**T-4.1 (Befehl).** `crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE…]` prüft das Programm und führt es im Interpreter von `crescc` aus; ein C-Compiler ist nicht nötig. Bei Fehlern der Prüfung gibt er sie wie `diagnose` aus und endet mit Code 1; sonst ist der Exit-Code der des Programms (R-12.9). `crescc test --interp` führt die Laufzeittests der Konformitätssammlung über den Interpreter aus, jeden Test in einem eigenen Prozess.
+
+**T-4.2 (Referenz).** Seit M21 ist dieser Interpreter der Debug-Interpreter nach R-12.3. Er ist eine Übertragung des Interpreters von `cresc` nach Cres (`cres-compiler/src/compiler/interp/`) und führt den geprüften Syntaxbaum mit den Angaben der Prüfung aus: Anweisungen und Ausdrücke, Besitz mit deterministischer Freigabe, Exceptions, Programmfehler mit Stapel und Zahlen in Debug- und Releasesemantik (R-12.5). In Cres geschriebene Klassen der Standardbibliothek werden interpretiert. Eingebaute Methoden führt die Laufzeit von `crescc` aus, damit Meldungen und Formate die von Programmen sind, die `crescc build` gebaut hat: Sammlungen, Text und Dateien direkt im Interpreter, Prozesse, Sockets und TLS über `Native::invoke` (R-13.95).
+
+**T-4.3 (Threads).** Jeder Cres-Thread ist ein Thread des Wirts mit eigenem Interpreter. Nur einer davon führt zu einer Zeit Cres-Code aus: Ein Wächter-Thread vergibt die Sperre des Interpreters in der Reihenfolge der Bitten. Ein Thread gibt sie ab, solange er wartet (`join`, Kanäle, `sleep`, Eingabe, Sockets, Prozesse, C-Aufrufe), und regelmäßig an den Abbruchstellen (R-16.6, R-16.23). Verklemmungen werden wie in R-16.19 erkannt.
+
+**T-4.4 (C-Aufrufe).** Die Bibliotheken eines Programms werden vor `main` geladen und jedes deklarierte Symbol wird aufgelöst (R-15.12). Ein Aufruf wandelt die Argumente wie in R-15.6 bis R-15.10 um und geht ohne libffi über `Native::callC` (R-13.95). Das geht unter x64 Windows, System V x64 und AArch64 Linux mit höchstens zwölf Argumentpositionen (ein `byte[]` belegt zwei); sonst ist ein Aufruf ein `NativeError`.
+
+**T-4.5 (Invarianten).** `--check-invariants` prüft nach jeder Anweisung der obersten Ebene von `main` die Invarianten I-1, I-2, I-4 und I-5 aus Kapitel 5 und meldet am Ende eines Programms ohne `shared` Objekte, die noch leben; ein Verstoß ist ein interner Fehler mit Exit-Code 3. Programme, die `cres.sync` benutzen, werden nicht geprüft.
+
+**T-4.6 (Grenzen).** Der Interpreter lässt 12.000 verschachtelte Aufrufe zu (R-12.10 garantiert 10.000; `Native::callDepth` hebt die Grenze). Von `cres.native` kann ein interpretiertes Programm `Parcel` und `Native::callDepth` benutzen. Der Interpreter ist langsamer als `cresc`; der gemessene Faktor steht im Implementierungsplan (M21).
+
+## 5. Debugger
+
+**T-5.1 (Start).** `crescc dap [--std VERZ]` ist ein Debug-Adapter: Er spricht das Debug Adapter Protocol über Standardein- und -ausgabe (`Content-Length`-Köpfe) und führt das Programm im Interpreter aus (T-4). `launch` nimmt `program` (eine `.cres`-Datei oder ein Projektverzeichnis), `args`, `release`, `stopOnEntry` und `input`. Das Programm wird zuerst geprüft; Fehler der Prüfung kommen als Ausgabe an, und das Programm endet mit Exit-Code 1.
+
+**T-5.2 (Aus- und Eingabe).** Was das Programm schreibt, kommt als `output`-Ereignis mit der Kategorie `stdout` oder `stderr` an; Logmeldungen und Meldungen des Debuggers haben die Kategorie `console`. Die Standardeingabe des Adapters gehört dem Protokoll: Das Programm liest den Inhalt der Datei `input` oder eine leere Eingabe. Ein Kindprozess, der die Ströme erbt (`Process::call`), und eine C-Bibliothek, die auf die Standardausgabe schreibt, stören das Protokoll.
+
+**T-5.3 (Haltepunkte).** Ein Zeilenhaltepunkt hält vor der ersten Anweisung, die an seiner Zeile ausgeführt wird, und zwar jedes Mal, wenn diese Anweisung läuft; weitere Anweisungen derselben Zeile halten nicht noch einmal. Mit `condition` hält er nur, wenn der Ausdruck `true` ergibt (ein Fehler in der Bedingung hält an und wird gemeldet). Mit `hitCondition` N hält er nur beim N-ten Treffer. Mit `logMessage` hält er nicht, sondern gibt die Meldung aus; jedes `{Ausdruck}` wird durch seinen Wert ersetzt. Ausnahmefilter: `all` hält, wenn eine Exception geworfen wird, `uncaught` (Vorgabe), wenn keine gerade ausgeführte `try`-Anweisung des Threads ein passendes `catch` hat, `errors` (Vorgabe) bei einem Programmfehler vor dem Abwickeln.
+
+**T-5.4 (Auswertung).** Ein Ausdruck (`evaluate` für Watch, Hover und Debug-Konsole, Bedingungen und Logmeldungen) wird in einem angehaltenen Rahmen ausgewertet, ohne das Programm zu ändern. Er wird gelesen und geprüft wie der Rumpf einer Methode, deren Parameter die Variablen des Rahmens sind, lesend geliehen und mit dem Typ, den ihr Wert zur Laufzeit hat; auch `this` ist lesend geliehen. Ausgewertet werden Felder, Indizierung, Operatoren, `new`, statische Aufrufe und Aufrufe von Methoden, die nicht `mut` sind. Eine Zuweisung, ein `mut`-Aufruf und das Verschieben einer Variablen werden mit der Regel der Prüfung abgelehnt, ebenso ein unbekannter oder verschobener Name; Zuweisungen und `++`/`--` werden nie ausgewertet. Die Auswertung läuft im angehaltenen Thread, ohne Haltepunkte, höchstens zwei Sekunden (`Timeout`). Eine Exception oder ein Programmfehler während der Auswertung wird zur Antwort und lässt das Programm, wie es war. Wirkungen über `shared`-Objekte, statische Felder und Ein- und Ausgabe bleiben, wie in anderen Debuggern. Werte, die eine Auswertung anlegt, leben, bis das Programm weiterläuft.
+
+**T-5.5 (Schritte und Threads).** `stepIn` hält an der nächsten Anweisung, `next` an der nächsten Anweisung desselben oder eines äußeren Aufrufs, `stepOut` nach der Rückkehr aus dem laufenden Aufruf; `continue` und `pause` wie üblich, wobei `pause` an der nächsten Anweisung irgendeines Threads wirkt. Hält ein Thread, halten alle: Der angehaltene Thread hält die Sperre des Interpreters (T-4.3). `threads` nennt `main` und die laufenden Threads. Für einen wartenden Thread zeigt der Stapel den Stand, bei dem er die Sperre zuletzt abgegeben hat.
+
+**T-5.6 (Variablen).** Ein Rahmen hat einen Bereich `Locals` mit `this` und den sichtbaren Variablen, die innersten zuerst. Strings erscheinen in Anführungszeichen, Objekte mit ihrer Klasse, Vektoren mit ihrer Länge; Objekte, Vektoren, Tupel und Enum-Werte mit Daten lassen sich aufklappen. Eine verschobene Variable zeigt `moved`.
+
+**T-5.7 (Ende).** Endet das Programm, sendet der Adapter `exited` mit dem Exit-Code und `terminated`. `disconnect` und `terminate` wickeln ein laufendes Programm ab und beenden den Adapter mit Exit-Code 0.
+
+**T-5.8 (Nicht enthalten).** `setVariable`, Funktions- und Datenhaltepunkte, das Ändern von Code im angehaltenen Zustand, interaktive Standardeingabe (`runInTerminal`) und die Auswertung von Cres-Ausdrücken in nativ gebauten Programmen gehören nicht zu M21. Die CI spielt Sitzungen gegen `crescc dap` ab (`check.py dap`).
+
+## 6. Visual Studio Code
+
+`editors/vscode` enthält eine TextMate-Grammatik für `.cres`-Dateien, die Sprachkonfiguration (Kommentare, Klammern) und einen Client, der `crescc lsp` startet (Einstellung `cres.server.path`, Vorgabe `crescc`; `cres.server.std` für die Standardbibliothek). Der Befehl **Cres: Run File** führt `crescc run` für die Datei oder das Projekt in einem Terminal aus. Der Debug-Typ `cres` startet für dasselbe Ziel `crescc dap` (Abschnitt 5): Haltepunkte mit Bedingungen und Logmeldungen, Watches, Hover und die Debug-Konsole funktionieren in `.cres`-Dateien, und `input` nennt eine Datei für die Standardeingabe des Programms. Mit `"native": true` in der Konfiguration baut die Erweiterung stattdessen mit `crescc build -g` ins temporäre Verzeichnis und übergibt das Programm an den Debugger der C/C++-Erweiterung (`cppvsdbg` unter Windows, sonst `cppdbg` mit gdb oder lldb). Die Erweiterung wird aus dem Repository gestartet (`npm install`, dann F5 in VS Code) und ist nicht veröffentlicht.

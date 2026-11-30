@@ -14,6 +14,8 @@ tests_c/ wird in beiden Modi (debug, release)
 PATTERN wählt Tests, deren Pfad das Muster enthält. Mit --fr N kommen die handgeschriebenen
 FCres-Programme (fr-model/tests) und N Zufallsprogramme aus fcres/gen.py dazu, nach Cres
 übersetzt wie in fr-model/compare.py; verglichen werden die, die cresc annimmt.
+Mit --interp (M21, nur mit --exe) wird nichts übersetzt: `crescc run --interp` läuft gegen
+`cresc run`, auf Wunsch beide mit --check-invariants; Tests mit `Seit: M21` entfallen.
 Mit --exe CRESCC erzeugt der übersetzte Compiler den C-Code statt des Interpreters (schneller);
 --cflags gibt dem C-Compiler weitere Schalter, etwa "/DCRES_NATCHECK" (bzw. "-DCRES_NATCHECK").
 Tests aus Kapiteln mit einem Ordner native/ (Kapitel 15) binden im Releasemodus die C-Bibliotheken
@@ -203,6 +205,12 @@ def main():
         k = argv.index("--cflags")
         cflags = argv[k + 1]
         del argv[k:k + 2]
+    # --interp (M21): statt C zu erzeugen den Interpreter in crescc (crescc run --interp) mit
+    # cresc run vergleichen; --check-invariants gibt beiden den Prüfmodus mit
+    interp = "--interp" in argv
+    check = ["--check-invariants"] if "--check-invariants" in argv else []
+    if interp and not exe_gen:
+        raise SystemExit("--interp braucht --exe CRESCC")
     patterns = [a for a in argv if not a.startswith("-")]
     build = pathlib.Path(tempfile.mkdtemp(prefix="cresc-c-build-"))
     comp = Compiler(use_gcc, build, cflags)
@@ -223,8 +231,29 @@ def main():
                 rel = path.relative_to(ROOT).as_posix()
             except ValueError:
                 rel = "FCres " + path.name
+            if "Seit: M21" in header_of(path).read_text(encoding="utf-8", errors="replace"):
+                # cresc erhält seit M21 keine neuen Funktionen (R-14.5)
+                continue
             for mode in modes:
                 flag = ["--release"] if mode == "release" else []
+                if interp:
+                    if mode in build_error:
+                        continue
+                    got = run_in_fresh_dir([exe_gen, "run", "--interp"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
+                    want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
+                    got = (got[0].replace("\r\n", "\n"), got[1].replace("\r\n", "\n"), got[2])
+                    want = (want[0].replace("\r\n", "\n"), want[1].replace("\r\n", "\n"), want[2])
+                    if got == want:
+                        same += 1
+                        if verbose:
+                            print(f"match {rel} ({mode})")
+                    else:
+                        diff += 1
+                        print(f"MISMATCH {rel} ({mode})")
+                        for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
+                            if a != b:
+                                print(f"  {name}:\n    crescc: {a[:600]!r}\n    cresc:  {b[:600]!r}")
+                    continue
                 c_file = build / "prog.c"
                 exe = build / "prog.exe"
                 for f in (c_file, exe):
