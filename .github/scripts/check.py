@@ -822,6 +822,339 @@ def check_debug(crescc):
         print("crescc build -g: gdb stops at prog.cres:6; no #line without -g")
 
 
+DAP_PROGRAM = """using cres.sync.Thread;
+using cres.sync.Task;
+
+class Point {
+public:
+    i64 x;
+    i64 y;
+    string[] tags = [];
+    constructor(i64 x, i64 y) {
+        this.x = x;
+        this.y = y;
+    }
+    i64 sum() {
+        return x + y;
+    }
+    void move(i64 dx) mut {
+        x = x + dx;
+    }
+}
+
+class Line {
+public:
+    Point from;
+    Point to;
+    constructor(own Point from, own Point to) {
+        this.from = from;
+        this.to = to;
+    }
+}
+
+class Work {
+public:
+    static i64 twice(i64 n) {
+        i64 r = n * 2;
+        return r;
+    }
+    static i64 forever() {
+        while (true) {
+        }
+        return 0;
+    }
+    static i64 failing() {
+        throw new ArgumentException("from watch");
+    }
+    static i64 take(own Point p) {
+        return p.x;
+    }
+    static i64 boom(i64[] v) {
+        return v[10];
+    }
+}
+
+i32 main(string[] args) {
+    Point p = new Point(3, 4);
+    p.tags.push("a");
+    Line line = new Line(new Point(1, 2), new Point(5, 6));
+    i64 total = 0;
+    for (i64 i = 0; i < 5; i++) {
+        total += Work::twice(i);
+    }
+    print("total " + total.toString());
+    i64 count = 0;
+    for (i64 k = 0; k < 6; k++) {
+        count += 1;
+    }
+    Task<i64> t = Thread::spawn(own () => {
+        i64 inner = 7;
+        return Work::twice(inner);
+    });
+    print("thread " + t.join().toString());
+    try {
+        throw new ArgumentException("caught one");
+    } catch (ArgumentException e) {
+        print("caught");
+    }
+    if (args.length > 0) {
+        throw new ArgumentException("not caught");
+    }
+    i64[] v = [1, 2, 3];
+    print(Work::boom(v).toString());
+    return 0;
+}
+"""
+
+
+class DapClient:
+    """Minimal client of the Debug Adapter Protocol for `crescc dap`."""
+
+    def __init__(self, crescc):
+        import queue
+        import threading
+        self.process = subprocess.Popen([str(crescc), "dap"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+        self.seq = 0
+        self.messages = queue.Queue()
+        self.events = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        import json
+        stream = self.process.stdout
+        while True:
+            length = -1
+            while True:
+                line = stream.readline()
+                if not line:
+                    self.messages.put(None)
+                    return
+                line = line.strip()
+                if not line:
+                    if length >= 0:
+                        break
+                    continue
+                if line.lower().startswith(b"content-length:"):
+                    length = int(line.split(b":")[1])
+            self.messages.put(json.loads(stream.read(length).decode("utf-8")))
+
+    def _next(self):
+        message = self.messages.get(timeout=60)
+        if message is None:
+            raise RuntimeError("crescc dap ended: " + self.process.stderr.read().decode("utf-8", "replace"))
+        return message
+
+    def request(self, command, arguments=None):
+        import json
+        self.seq += 1
+        body = json.dumps({"seq": self.seq, "type": "request", "command": command,
+                           "arguments": arguments or {}}).encode("utf-8")
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        self.process.stdin.flush()
+        while True:
+            message = self._next()
+            if message["type"] == "response" and message["request_seq"] == self.seq:
+                return message
+            self.events.append(message)
+
+    def event(self, name):
+        for index, message in enumerate(self.events):
+            if message.get("event") == name:
+                return self.events.pop(index)
+        while True:
+            message = self._next()
+            if message["type"] == "event" and message["event"] == name:
+                return message
+            self.events.append(message)
+
+    def output(self, category):
+        text = "".join(e["body"]["output"] for e in self.events
+                       if e.get("event") == "output" and e["body"].get("category") == category)
+        self.events = [e for e in self.events
+                       if not (e.get("event") == "output" and e["body"].get("category") == category)]
+        return text
+
+    def stopped(self, reason):
+        event = self.event("stopped")
+        if event["body"]["reason"] != reason:
+            raise RuntimeError(f"dap: stopped with {event['body']!r}, expected reason {reason!r}")
+        return event["body"]
+
+    def frames(self, thread):
+        return self.request("stackTrace", {"threadId": thread})["body"]["stackFrames"]
+
+    def variables(self, reference):
+        listed = self.request("variables", {"variablesReference": reference})["body"]["variables"]
+        return {v["name"]: v for v in listed}
+
+    def locals(self, frame):
+        scopes = self.request("scopes", {"frameId": frame})["body"]["scopes"]
+        return self.variables(scopes[0]["variablesReference"])
+
+    def evaluate(self, frame, expression):
+        response = self.request("evaluate", {"expression": expression, "frameId": frame, "context": "watch"})
+        if response["success"]:
+            return True, response["body"]["result"]
+        return False, response["message"]
+
+    def close(self):
+        self.request("disconnect")
+        self.process.stdin.close()
+        if self.process.wait(timeout=30) != 0:
+            raise RuntimeError("dap: crescc dap did not exit with code 0")
+
+
+def dap_start(crescc, program, breakpoints, *, arguments=(), filters=("uncaught", "errors")):
+    client = DapClient(crescc)
+    response = client.request("initialize", {"adapterID": "cres"})
+    if not response["success"] or not response["body"].get("supportsConditionalBreakpoints"):
+        raise RuntimeError(f"dap: initialize returned {response!r}")
+    client.event("initialized")
+    if not client.request("launch", {"program": str(program), "args": list(arguments)})["success"]:
+        raise RuntimeError("dap: launch failed")
+    for path, items in breakpoints.items():
+        response = client.request("setBreakpoints", {"source": {"path": str(path)}, "breakpoints": items})
+        if [b["verified"] for b in response["body"]["breakpoints"]] != [True] * len(items):
+            raise RuntimeError(f"dap: setBreakpoints returned {response!r}")
+    client.request("setExceptionBreakpoints", {"filters": list(filters)})
+    client.request("configurationDone")
+    return client
+
+
+def dap_expect(what, got, want):
+    if got != want:
+        raise RuntimeError(f"dap: {what}: got {got!r}, expected {want!r}")
+
+
+def check_dap(crescc):
+    """T-5: breakpoints, stepping, variables and read-only evaluation through `crescc dap`."""
+    os.environ.setdefault("CRES_HOME", str(ROOT))
+    lines = DAP_PROGRAM.splitlines()
+
+    def line_of(text):
+        return next(i + 1 for i, line in enumerate(lines) if text in line)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        program = tmp / "prog.cres"
+        program.write_text(DAP_PROGRAM, encoding="utf-8")
+        at_total = line_of("total += Work::twice(i);")
+        client = dap_start(crescc, program, {program: [
+            {"line": at_total, "condition": "i == 3"},
+            {"line": line_of('print("total "'), "logMessage": "sum is {total} and {p.sum()}"},
+            {"line": line_of("count += 1;"), "hitCondition": "4"},
+            {"line": line_of("i64 inner = 7;")},
+        ]})
+        # condition: only the round with i == 3
+        body = client.stopped("breakpoint")
+        main_thread = body["threadId"]
+        frames = client.frames(main_thread)
+        dap_expect("frame at the conditional breakpoint", (frames[0]["name"], frames[0]["line"],
+                                                          frames[0]["source"]["name"]), ("main", at_total, "prog.cres"))
+        frame = frames[0]["id"]
+        local = client.locals(frame)
+        dap_expect("locals", {n: local[n]["value"] for n in ("i", "total", "p")}, {"i": "3", "total": "6", "p": "Point"})
+        # nested objects and vectors
+        fields = client.variables(local["p"]["variablesReference"])
+        dap_expect("fields of p", (fields["x"]["value"], fields["y"]["value"], fields["tags"]["value"]),
+                   ("3", "4", "[1 element]"))
+        dap_expect("elements of p.tags", client.variables(fields["tags"]["variablesReference"])["[0]"]["value"], '"a"')
+        ends = client.variables(local["line"]["variablesReference"])
+        dap_expect("line.to.y", client.variables(ends["to"]["variablesReference"])["y"]["value"], "6")
+        # evaluation: field, arithmetic, method call, static call, new
+        for expression, want in [("p.x", "3"), ("total + i * 10", "36"), ("p.sum()", "7"), ("line.to.sum()", "11"),
+                                 ("p.tags.length", "1"), ("Work::twice(21)", "42"), ("new Point(1, 2).sum()", "3"),
+                                 ('"a" + i.toString()', '"a3"'), ("p.tags[0]", '"a"')]:
+            dap_expect("evaluate " + expression, client.evaluate(frame, expression), (True, want))
+        # read-only: assignment, mut call and move are rejected with their rule
+        for expression, rule in [("total = 5", "[R-8.19]"), ("p.x = 9", "[R-5.13]"), ("p.move(1)", "[R-5.10]"),
+                                 ("Work::take(p)", "[R-5."), ("nix", "[R-8.16]"), ("1 +", "[Syntax]")]:
+            ok, text = client.evaluate(frame, expression)
+            if ok or not text.startswith(rule):
+                raise RuntimeError(f"dap: evaluate {expression!r} returned {(ok, text)!r}, expected an error with {rule}")
+        # an exception and an endless loop during evaluation leave the program untouched
+        dap_expect("exception in evaluation", client.evaluate(frame, "Work::failing()"),
+                   (False, "ArgumentException: from watch"))
+        ok, text = client.evaluate(frame, "Work::forever()")
+        if ok or not text.startswith("Timeout"):
+            raise RuntimeError(f"dap: the endless loop returned {(ok, text)!r}")
+        dap_expect("state after failed evaluations", client.evaluate(frame, "total + p.x"), (True, "9"))
+        # stepping
+        client.request("stepIn", {"threadId": main_thread})
+        client.stopped("step")
+        frames = client.frames(main_thread)
+        dap_expect("step in", ([f["name"] for f in frames], frames[0]["line"]),
+                   (["Work.twice", "main"], line_of("i64 r = n * 2;")))
+        client.request("next", {"threadId": main_thread})
+        client.stopped("step")
+        dap_expect("step over", client.frames(main_thread)[0]["line"], line_of("return r;"))
+        client.request("stepOut", {"threadId": main_thread})
+        client.stopped("step")
+        dap_expect("step out", client.frames(main_thread)[0]["name"], "main")
+        # hit count: the fourth round; before it the log message instead of a stop
+        client.request("continue", {"threadId": main_thread})
+        client.stopped("breakpoint")
+        frame = client.frames(main_thread)[0]["id"]
+        dap_expect("hit count", client.evaluate(frame, "k"), (True, "3"))
+        dap_expect("log message", client.output("console"), "sum is 20 and 7\n")
+        dap_expect("program output as events", client.output("stdout"), "total 20\n")
+        # a breakpoint in a second thread; main stays visible
+        client.request("continue", {"threadId": main_thread})
+        other = client.stopped("breakpoint")["threadId"]
+        if other == main_thread:
+            raise RuntimeError("dap: the breakpoint in the lambda stopped the main thread")
+        names = sorted(t["name"] for t in client.request("threads")["body"]["threads"])
+        dap_expect("threads", names, ["Thread 1", "main"])
+        dap_expect("frames of the thread", [f["name"] for f in client.frames(other)], ["Lambda"])
+        dap_expect("frames of main while the thread is stopped", [f["name"] for f in client.frames(main_thread)], ["main"])
+        # a program error stops before unwinding
+        client.request("continue", {"threadId": other})
+        body = client.stopped("exception")
+        dap_expect("program error", body["text"], "IndexError: Index 10 is outside 0..3")
+        frames = client.frames(body["threadId"])
+        dap_expect("frames at the program error", [f["name"] for f in frames], ["Work.boom", "main"])
+        dap_expect("evaluate at the program error", client.evaluate(frames[0]["id"], "v.length"), (True, "3"))
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code", client.event("exited")["body"]["exitCode"], 2)
+        client.event("terminated")
+        dap_expect("output at the end", client.output("stdout"), "thread 14\ncaught\n")
+        if "IndexError" not in client.output("stderr"):
+            raise RuntimeError("dap: the program error is missing on stderr")
+        client.close()
+
+        # an uncaught exception stops, a caught one does not
+        client = dap_start(crescc, program, {}, arguments=["x"])
+        body = client.stopped("exception")
+        dap_expect("uncaught exception", body["text"], "ArgumentException: not caught")
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code after an exception", client.event("exited")["body"]["exitCode"], 1)
+        client.close()
+
+        # a project with several files: breakpoint in a second file
+        project = tmp / "app"
+        (project / "src" / "app" / "util").mkdir(parents=True)
+        (project / "cres.yaml").write_text("name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
+                                           "sources:\n  - src\n", encoding="utf-8")
+        helper = project / "src" / "app" / "util" / "Helper.cres"
+        helper.write_text("package app.util;\n\nexport class Helper {\npublic:\n    static i64 square(i64 n) {\n"
+                          "        i64 result = n * n;\n        return result;\n    }\n}\n", encoding="utf-8")
+        (project / "src" / "main.cres").write_text("using app.util.Helper;\n\ni32 main(string[] args) {\n"
+                                                   "    print(Helper::square(7).toString());\n    return 0;\n}\n",
+                                                   encoding="utf-8")
+        client = dap_start(crescc, project, {helper: [{"line": 7}]})
+        body = client.stopped("breakpoint")
+        frames = client.frames(body["threadId"])
+        dap_expect("frames in the project", [(f["name"], f["source"]["name"], f["line"]) for f in frames],
+                   [("Helper.square", "Helper.cres", 7), ("main", "main.cres", 4)])
+        dap_expect("evaluate in the project", client.evaluate(frames[0]["id"], "result + n"), (True, "56"))
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code of the project", client.event("exited")["body"]["exitCode"], 0)
+        dap_expect("output of the project", client.output("stdout"), "49\n")
+        client.close()
+    print("dap: breakpoints, stepping, threads, variables and evaluation passed")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -831,7 +1164,7 @@ def expect_any(command, exit_code, message):
 
 if __name__ == "__main__":
     checks = {"cli": check_cli, "native": check_native, "bootstrap": check_bootstrap, "registry": None,
-              "registry-net": None, "fmt": None, "lsp": None, "debug": None}
+              "registry-net": None, "fmt": None, "lsp": None, "debug": None, "dap": None}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
     parser.add_argument("--compiler", default=str(COMPILER / "build" / f"crescc{EXE_SUFFIX}"),
@@ -847,5 +1180,7 @@ if __name__ == "__main__":
         check_lsp(Path(options.compiler))
     elif options.check == "debug":
         check_debug(Path(options.compiler))
+    elif options.check == "dap":
+        check_dap(Path(options.compiler))
     else:
         checks[options.check]()

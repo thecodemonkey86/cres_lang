@@ -20,6 +20,19 @@ public:
 
 export class Source {
 public:
+    // Ein einzelner Ausdruck (für den Debugger, M21); der erste Fehler als SyntaxError
+    static Node parseExpression(string text) {
+        Lexer lx = new Lexer(text);
+        Token[] tokens = lx.lex();
+        Parser p = new Parser(tokens);
+        try {
+            return p.soleExpression();
+        } catch (ParseFail e) {
+            (i32 l, i32 c, string msg) = p.error();
+            throw new SyntaxError(l, c, msg);
+        }
+    }
+
     static Node parse(string source, Set<string> symbols) {
         string text = "";
         try {

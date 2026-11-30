@@ -15,6 +15,164 @@ using cres.collections.Map;
 using compiler.sema.Ty;
 using compiler.sema.Mode;
 
+// Art eines Knotens als Zahl (Interp.kindOf): 1..99 nach der Liste, 100 + Op bei binary,
+// 200 + n bei unary (1 !, 2 -, 3 ~, 4 ++, 5 --), 300 + Op bei assign (300: =)
+export class K {
+public:
+    static const i64 EXPRSTMT = 1;
+    static const i64 LOCAL = 2;
+    static const i64 IF = 3;
+    static const i64 RETURN = 4;
+    static const i64 BLOCK = 5;
+    static const i64 WHILE = 6;
+    static const i64 FOR = 7;
+    static const i64 FOREACH = 8;
+    static const i64 BREAK = 9;
+    static const i64 CONTINUE = 10;
+    static const i64 DOWHILE = 11;
+    static const i64 REF = 12;
+    static const i64 TUPLEDECL = 13;
+    static const i64 DISCARD = 14;
+    static const i64 SWITCH = 15;
+    static const i64 THROW = 16;
+    static const i64 TRY = 17;
+    static const i64 NAME = 18;
+    static const i64 CALL = 19;
+    static const i64 MEMBER = 20;
+    static const i64 INT = 21;
+    static const i64 STR = 22;
+    static const i64 BOOL = 23;
+    static const i64 CHAR = 24;
+    static const i64 FLOAT = 25;
+    static const i64 NULL = 26;
+    static const i64 PAREN = 27;
+    static const i64 THIS = 28;
+    static const i64 INDEX = 29;
+    static const i64 NEW = 30;
+    static const i64 STATIC = 31;
+    static const i64 COND = 32;
+    static const i64 COALESCE = 33;
+    static const i64 POSTINC = 34;
+    static const i64 POSTDEC = 35;
+    static const i64 TUPLE = 36;
+    static const i64 ARRAY = 37;
+    static const i64 LAMBDA = 38;
+    static const i64 CAST = 39;
+    static const i64 AS = 40;
+    static const i64 COPY = 41;
+    static const i64 SLICE = 42;
+    static const i64 EVAL = 43;
+    static const i64 BINARY = 100;
+    static const i64 UNARY = 200;
+    static const i64 ASSIGN = 300;
+    // unbekannte Art
+    static const i64 OTHER = 99;
+
+    static i64 of(string kind, string text) {
+        if (kind == "exprstmt") { return 1; }
+        if (kind == "local") { return 2; }
+        if (kind == "if") { return 3; }
+        if (kind == "return") { return 4; }
+        if (kind == "block") { return 5; }
+        if (kind == "while") { return 6; }
+        if (kind == "for") { return 7; }
+        if (kind == "foreach") { return 8; }
+        if (kind == "break") { return 9; }
+        if (kind == "continue") { return 10; }
+        if (kind == "dowhile") { return 11; }
+        if (kind == "ref") { return 12; }
+        if (kind == "tupledecl") { return 13; }
+        if (kind == "discard") { return 14; }
+        if (kind == "switch") { return 15; }
+        if (kind == "throw") { return 16; }
+        if (kind == "try") { return 17; }
+        if (kind == "name") { return 18; }
+        if (kind == "call") { return 19; }
+        if (kind == "member") { return 20; }
+        if (kind == "int") { return 21; }
+        if (kind == "str") { return 22; }
+        if (kind == "bool") { return 23; }
+        if (kind == "char") { return 24; }
+        if (kind == "float") { return 25; }
+        if (kind == "null") { return 26; }
+        if (kind == "paren") { return 27; }
+        if (kind == "this") { return 28; }
+        if (kind == "index") { return 29; }
+        if (kind == "new") { return 30; }
+        if (kind == "static") { return 31; }
+        if (kind == "cond") { return 32; }
+        if (kind == "coalesce") { return 33; }
+        if (kind == "postinc") { return 34; }
+        if (kind == "postdec") { return 35; }
+        if (kind == "tuple") { return 36; }
+        if (kind == "array") { return 37; }
+        if (kind == "lambda") { return 38; }
+        if (kind == "cast") { return 39; }
+        if (kind == "as") { return 40; }
+        if (kind == "copy") { return 41; }
+        if (kind == "slice") { return 42; }
+        if (kind == "eval") { return 43; }
+        if (kind == "binary") { return 100 + Op::code(text); }
+        if (kind == "unary") {
+            if (text == "!") { return 201; }
+            if (text == "-") { return 202; }
+            if (text == "~") { return 203; }
+            if (text == "++") { return 204; }
+            return 205;
+        }
+        if (kind == "assign") {
+            if (text == "=") { return 300; }
+            return 300 + Op::code(text.substring(0, text.length - 1));
+        }
+        return 99;
+    }
+}
+
+// Operatoren als Zahl
+export class Op {
+public:
+    static const i64 ADD = 1;
+    static const i64 SUB = 2;
+    static const i64 MUL = 3;
+    static const i64 DIV = 4;
+    static const i64 REM = 5;
+    static const i64 AND = 6;
+    static const i64 OR = 7;
+    static const i64 XOR = 8;
+    static const i64 SHL = 9;
+    static const i64 SHR = 10;
+    static const i64 LAND = 11;
+    static const i64 LOR = 12;
+    static const i64 EQ = 13;
+    static const i64 NE = 14;
+    static const i64 LT = 15;
+    static const i64 GT = 16;
+    static const i64 LE = 17;
+    static const i64 GE = 18;
+
+    static i64 code(string op) {
+        if (op == "+") { return 1; }
+        if (op == "-") { return 2; }
+        if (op == "*") { return 3; }
+        if (op == "/") { return 4; }
+        if (op == "%") { return 5; }
+        if (op == "&") { return 6; }
+        if (op == "|") { return 7; }
+        if (op == "^") { return 8; }
+        if (op == "<<") { return 9; }
+        if (op == ">>") { return 10; }
+        if (op == "&&") { return 11; }
+        if (op == "||") { return 12; }
+        if (op == "==") { return 13; }
+        if (op == "!=") { return 14; }
+        if (op == "<") { return 15; }
+        if (op == ">") { return 16; }
+        if (op == "<=") { return 17; }
+        if (op == ">=") { return 18; }
+        return 0;
+    }
+}
+
 // Arten der Werte (Val.k). Die Ganzzahlarten stehen zusammen, danach die Gleitkommaarten.
 export class Tag {
 public:

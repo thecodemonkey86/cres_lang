@@ -147,6 +147,8 @@ public:
     string[] firstTrace = [];
     // cres.sync wurde benutzt: Die Prüfung der Invarianten gilt nur ohne Threads und Kanäle.
     bool syncUsed = false;
+    // Zustand des Debuggers (crescc dap); null ohne Debugger
+    shared Dbg? dbg = null;
 
     // Rümpfe der Lambdas je Knoten (Kopie des Knotens beim ersten Auswerten)
     shared Node?[] lambdaNodes = [];
@@ -298,6 +300,10 @@ public:
     }
 
     static void release(mut Interp it) {
+        if (it.debug) {
+            // andere Threads zeigen diesen Stapel, solange dieser Thread wartet
+            Debug::publish(mut it);
+        }
         sendGil(mut it, GilMsg::RELEASE);
     }
 
@@ -662,6 +668,7 @@ public:
         it.gil = gil;
         it.wake = wake;
         it.mt = true;
+        it.debug = w.dbg != null;
         it.lastYield = w.clock.elapsed().nanos();
         Pending? job = take(mut boot.job);
         while (job != null) {
@@ -908,14 +915,14 @@ public:
             Console::error("Internal error (invariant checking): " + w.firstMsg);
             return 3;
         }
-        Console::error(w.firstName + ": " + w.firstMsg);
+        it.errLine(w.firstName + ": " + w.firstMsg);
         if (!it.release) {
             string[] tr = [];
             for (string t : w.firstTrace) {
                 tr.push(t);
             }
             for (string t : tr) {
-                Console::error("    at " + t);
+                it.errLine("    at " + t);
             }
         }
         return 2;

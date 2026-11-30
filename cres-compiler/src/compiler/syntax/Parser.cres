@@ -1497,6 +1497,27 @@ public:
         }
     }
 
+    // Ein einzelner Ausdruck bis zum Ende der Eingabe (Debugger, M21); wirft ParseFail
+    // Eine Zuweisung kommt als Knoten assign zurück, damit die Prüfung sie mit ihrer Regel
+    // ablehnen kann.
+    Node soleExpression() mut {
+        i64 save = pos;
+        Node? plain = null;
+        try {
+            plain = expression();
+        } catch (ParseFail e) {
+        }
+        if (plain != null && atEof()) {
+            return plain;
+        }
+        pos = save;
+        Node a = exprStatement();
+        if (!atEof()) {
+            throw failure("end of expression");
+        }
+        return a;
+    }
+
     // compilationUnit; wirft ParseFail, die Meldung liefert errorText()
     Node compilationUnit() mut {
         Node unit = node("unit", "");

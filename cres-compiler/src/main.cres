@@ -94,6 +94,7 @@ using compiler.tools.FormatError;
 using compiler.tools.LanguageServer;
 using compiler.interp.Interp;
 using compiler.interp.World;
+using compiler.interp.Debug;
 
 class Main {
 public:
@@ -1089,6 +1090,7 @@ i32 main(string[] args) {
         + "  crescc test [-v] [--check-only] [--interp] [ROOT]\n"
         + "  crescc fmt [--check] PATH...\n"
         + "  crescc lsp [--std DIR]\n"
+        + "  crescc dap [--std DIR]\n"
         + "  crescc lock [--stdout] PROJECT\n"
         + "  crescc publish [--registry DIR] PROJECT\n"
         + "  crescc withdraw [--registry DIR] NAME VERSION\n"
@@ -1218,6 +1220,29 @@ i32 main(string[] args) {
             }
         }
         return Main::test(root, verbose, runtime, interp);
+    }
+    if (command == "dap") {
+        string stdDir = "";
+        i64 i = 1;
+        while (i < args.length) {
+            if (args[i] == "--std" && i + 1 < args.length) {
+                stdDir = args[i + 1];
+                i = i + 2;
+            } else {
+                Console::error("unexpected argument " + args[i] + "\n" + usage);
+                return 2;
+            }
+        }
+        if (stdDir == "") {
+            try {
+                Toolchain tc = Toolchain::locate();
+                stdDir = tc.stdDir;
+            } catch (ToolchainError e) {
+                Console::error(e.message);
+                return 1;
+            }
+        }
+        return Debug::serve(stdDir);
     }
     if (command == "lsp") {
         string stdDir = "";

@@ -87,7 +87,12 @@ public:
     shared Ty?[] decls = [];
 
     constructor(i64 n) {
-        for (i64 i = 0; i < n; i++) {
+        grow(n);
+    }
+
+    // Platz für weitere Knoten bis zur Nummer n - 1 (Ausdrücke des Debuggers, M21)
+    void grow(i64 n) mut {
+        for (i64 i = types.length; i < n; i++) {
             types.push(null);
             stores.push(null);
             consumes.push(false);

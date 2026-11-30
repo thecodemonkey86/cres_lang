@@ -1,0 +1,1456 @@
+// Debugger auf dem Interpreter (M21) und Debug-Adapter für crescc dap: Debug Adapter Protocol
+// über Standardein- und -ausgabe (Content-Length-Köpfe wie beim Sprachserver).
+//
+// Ein Thread liest die Nachrichten und gibt sie über einen Kanal weiter. Der Interpreter fragt
+// den Kanal vor Anweisungen ab (Debug.onStmt) und bleibt in Debug.stop stehen, bis der Editor
+// fortsetzen lässt. Dabei hält der anhaltende Thread die Sperre des Interpreters; alle anderen
+// Cres-Threads stehen damit ebenfalls. Die Ausgabe des Programms geht als output-Ereignis an
+// den Editor, seine Standardeingabe kommt aus der Datei launch.input.
+//
+// Ausdrücke (Watch, Hover, Konsole, Bedingungen) prüft ein zweiter Prüfer desselben Programms
+// (Checker.checkWatch): Die Variablen des Rahmens sind lesend geliehene Parameter mit dem Typ
+// ihres Werts zur Laufzeit. Ausgewertet wird im Interpreter des angehaltenen Threads, mit
+// einer Zeitgrenze und ohne Haltepunkte.
+package compiler.interp;
+
+using cres.io.Console;
+using cres.io.File;
+using cres.io.Path;
+using cres.json.Json;
+using cres.json.JsonKind;
+using cres.collections.Map;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using compiler.syntax.Node;
+using compiler.syntax.Source;
+using compiler.syntax.SyntaxError;
+using compiler.project.Workspace;
+using compiler.project.Diag;
+using compiler.sema.Program;
+using compiler.sema.Checker;
+using compiler.sema.Ty;
+using compiler.sema.TK;
+
+// Haltepunkt, wie ihn der Editor gesetzt hat
+export class Bp {
+public:
+    string path;
+    i32 line;
+    string condition = "";
+    // > 0: nur beim Treffer mit dieser Nummer halten
+    i64 hitLimit = 0;
+    // nicht leer: Meldung ausgeben statt anzuhalten ({Ausdruck} wird ausgewertet)
+    string log = "";
+    i64 hits = 0;
+    // Nummer der ersten Anweisung, die an dieser Zeile ausgeführt wurde: Nur sie löst den
+    // Haltepunkt aus, bei jeder Ausführung (weitere Anweisungen derselben Zeile nicht)
+    i64 anchor = -1;
+    constructor(string path, i32 line) {
+        this.path = path;
+        this.line = line;
+    }
+}
+
+// Rahmen eines angehaltenen oder wartenden Threads: Name, Stelle und die sichtbaren Variablen
+// (innerste zuerst)
+export class FrameView {
+public:
+    string name = "";
+    i64 file = 0;
+    i32 line = 0;
+    i64 cls = -1;
+    string[] names = [];
+    shared Cell[] cells = [];
+    shared Val? self = null;
+}
+
+export class Snap {
+public:
+    // innerster Rahmen zuerst
+    shared FrameView[] frames = [];
+}
+
+// Was eine variablesReference meint: die Variablen eines Rahmens oder die Teile eines Werts
+export class VarRef {
+public:
+    shared FrameView? frame = null;
+    shared Val? value = null;
+}
+
+export class Dbg {
+public:
+    Receiver<string>? rx = null;
+    i64 seq = 1;
+    shared Bp[] all = [];
+    // Datei * 10000000 + Zeile → Nummer in all
+    Map<i64, i64> byLine = new Map<i64, i64>();
+    bool breakAll = false;
+    bool breakUncaught = true;
+    bool breakFatal = true;
+    // Schritt: 0 keiner, 1 hinein, 2 über, 3 heraus
+    i64 stepTid = -1;
+    i64 stepMode = 0;
+    i64 stepDepth = 0;
+    i64 stepLine = 0;
+    i64 stepFile = 0;
+    bool pauseRequested = false;
+    bool stopOnEntry = false;
+    bool quit = false;
+    bool started = false;
+    // Standardeingabe des Programms (launch.input)
+    string[] inputLines = [];
+    i64 inputPos = 0;
+    Map<i64, shared Snap> snaps = new Map<i64, shared Snap>();
+    shared VarRef[] refs = [];
+    // Ergebnisse von Auswertungen, die bis zum Fortsetzen leben
+    shared Val[] keep = [];
+    // Programm und zweiter Prüfer für Ausdrücke
+    string stdDir = "";
+    string program = "";
+    bool release = false;
+    shared Checker? evalChecker = null;
+    i64 evalNext = 0;
+}
+
+export class Debug {
+public:
+    // ------------------------------------------------------------ Protokoll
+
+    static void send(Json message) {
+        string body = Json::stringify(message);
+        Console::write("Content-Length: " + body.byteLength.toString() + "\r\n\r\n" + body);
+    }
+
+    static Json num(i64 n) {
+        return Json::fromNumber(n.toString());
+    }
+
+    static void event(shared Dbg d, string name, own Json body) {
+        Json m = Json::newObject();
+        m.addMember("seq", num(d.seq));
+        d.seq = d.seq + 1;
+        m.addMember("type", Json::fromString("event"));
+        m.addMember("event", Json::fromString(name));
+        m.addMember("body", body);
+        send(m);
+    }
+
+    static void respond(shared Dbg d, Json req, bool ok, own Json body, string message) {
+        Json m = Json::newObject();
+        m.addMember("seq", num(d.seq));
+        d.seq = d.seq + 1;
+        m.addMember("type", Json::fromString("response"));
+        m.addMember("request_seq", num(intOf(req, "seq", 0)));
+        m.addMember("success", Json::fromBoolean(ok));
+        m.addMember("command", Json::fromString(strOf(req, "command")));
+        if (!ok) {
+            m.addMember("message", Json::fromString(message));
+        }
+        m.addMember("body", body);
+        send(m);
+    }
+
+    static void ack(shared Dbg d, Json req) {
+        respond(d, req, true, Json::newObject(), "");
+    }
+
+    static string strOf(Json o, string key) {
+        if (o.kind() != JsonKind::Object) {
+            return "";
+        }
+        ref Json? v = o.get(key);
+        if (v != null && v.kind() == JsonKind::String) {
+            return v.asString();
+        }
+        return "";
+    }
+
+    static i64 intOf(Json o, string key, i64 fallback) {
+        if (o.kind() != JsonKind::Object) {
+            return fallback;
+        }
+        ref Json? v = o.get(key);
+        if (v != null && v.kind() == JsonKind::Number) {
+            f64? x = f64::tryParse(v.asNumberText());
+            if (x != null) {
+                return cast<i64>(x);
+            }
+        }
+        if (v != null && v.kind() == JsonKind::String) {
+            i64? n = i64::tryParse(v.asString().trim());
+            if (n != null) {
+                return n;
+            }
+        }
+        return fallback;
+    }
+
+    static bool boolOf(Json o, string key) {
+        if (o.kind() != JsonKind::Object) {
+            return false;
+        }
+        ref Json? v = o.get(key);
+        return v != null && v.kind() == JsonKind::Boolean && v.asBoolean();
+    }
+
+    // Liest eine Nachricht: Kopfzeilen bis zur Leerzeile, dann Content-Length Bytes; null am
+    // Ende der Eingabe
+    static string? readMessage() {
+        i64 length = -1;
+        while (true) {
+            string? line = Console::readLine();
+            if (line == null) {
+                return null;
+            }
+            if (line.length == 0) {
+                if (length >= 0) {
+                    break;
+                }
+                continue;
+            }
+            if (line.toLower().startsWith("content-length:")) {
+                i64? n = i64::tryParse(line.substring(15, line.length).trim());
+                if (n != null) {
+                    length = n;
+                }
+            }
+        }
+        return Console::read(length);
+    }
+
+    static void readAll(own Sender<string> tx) {
+        while (true) {
+            string? m = readMessage();
+            if (m == null) {
+                return;
+            }
+            if (!tx.send(m)) {
+                return;
+            }
+        }
+    }
+
+    // Ausgabe des Programms als Ereignis
+    static void output(mut Interp it, string category, string text) {
+        shared Dbg? d = it.w.dbg;
+        if (d == null || d.quit) {
+            return;
+        }
+        Json b = Json::newObject();
+        b.addMember("category", Json::fromString(category));
+        b.addMember("output", Json::fromString(text));
+        event(d, "output", b);
+    }
+
+    static string? readLine(mut Interp it) {
+        shared Dbg? d = it.w.dbg;
+        if (d == null || d.inputPos >= d.inputLines.length) {
+            return null;
+        }
+        string line = d.inputLines[d.inputPos];
+        d.inputPos = d.inputPos + 1;
+        return line;
+    }
+
+    // Console::read im Debugger: der Rest der laufenden Zeilen, höchstens count Zeichen
+    static string read(mut Interp it, i64 count) {
+        shared Dbg? d = it.w.dbg;
+        if (d == null || count <= 0) {
+            return "";
+        }
+        string acc = "";
+        while (acc.length < count && d.inputPos < d.inputLines.length) {
+            acc = acc + d.inputLines[d.inputPos] + "\n";
+            d.inputPos = d.inputPos + 1;
+        }
+        if (acc.length > count) {
+            string rest = acc.substring(count, acc.length);
+            acc = acc.substring(0, count);
+            if (rest.endsWith("\n")) {
+                rest = rest.substring(0, rest.length - 1);
+            }
+            d.inputPos = d.inputPos - 1;
+            d.inputLines[d.inputPos] = rest;
+        }
+        return acc;
+    }
+
+    // ------------------------------------------------------------ Haltepunkte
+
+    // Nummer der Datei im Arbeitsbereich; -1, wenn sie nicht dazugehört
+    static i64 fileIndex(shared Workspace ws, string path) {
+        string key = Workspace::pathKey(Path::absolute(path));
+        for (i64 i = 0; i < ws.files.length; i++) {
+            if (Workspace::pathKey(Path::absolute(ws.files[i].path)) == key) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Tabelle Datei und Zeile → Haltepunkt neu aufbauen
+    static void index(shared Dbg d, shared Workspace ws) {
+        d.byLine.clear();
+        for (i64 i = 0; i < d.all.length; i++) {
+            i64 f = fileIndex(ws, d.all[i].path);
+            if (f >= 0) {
+                i64 key = f * 10000000 + cast<i64>(d.all[i].line);
+                d.byLine.put(key, i);
+            }
+        }
+    }
+
+    // setBreakpoints: ersetzt alle Haltepunkte einer Datei
+    static void setBreakpoints(shared Dbg d, Json req) {
+        Json result = Json::newArray();
+        ref Json? args = req.get("arguments");
+        if (args != null) {
+            string path = "";
+            ref Json? src = args.get("source");
+            if (src != null) {
+                path = strOf(src, "path");
+            }
+            string key = Workspace::pathKey(Path::absolute(path));
+            shared Bp[] kept = [];
+            for (shared Bp b : d.all) {
+                if (Workspace::pathKey(Path::absolute(b.path)) != key) {
+                    kept.push(b);
+                }
+            }
+            ref Json? list = args.get("breakpoints");
+            if (list != null && list.kind() == JsonKind::Array) {
+                for (i64 i = 0; i < list.length(); i++) {
+                    ref Json item = list.at(i);
+                    Bp b = new Bp(path, cast<i32>(intOf(item, "line", 0)));
+                    b.condition = strOf(item, "condition");
+                    b.hitLimit = intOf(item, "hitCondition", 0);
+                    b.log = strOf(item, "logMessage");
+                    i64 shownLine = cast<i64>(b.line);
+                    shared Bp sb = b;
+                    kept.push(sb);
+                    Json one = Json::newObject();
+                    one.addMember("verified", Json::fromBoolean(true));
+                    one.addMember("line", num(shownLine));
+                    result.append(one);
+                }
+            }
+            d.all.clear();
+            for (shared Bp b : kept) {
+                d.all.push(b);
+            }
+        }
+        Json body = Json::newObject();
+        body.addMember("breakpoints", result);
+        respond(d, req, true, body, "");
+    }
+
+    static void setExceptionBreakpoints(shared Dbg d, Json req) {
+        d.breakAll = false;
+        d.breakUncaught = false;
+        d.breakFatal = false;
+        ref Json? args = req.get("arguments");
+        if (args != null) {
+            ref Json? filters = args.get("filters");
+            if (filters != null && filters.kind() == JsonKind::Array) {
+                for (i64 i = 0; i < filters.length(); i++) {
+                    ref Json f = filters.at(i);
+                    if (f.kind() == JsonKind::String) {
+                        string name = f.asString();
+                        if (name == "all") {
+                            d.breakAll = true;
+                        } else if (name == "uncaught") {
+                            d.breakUncaught = true;
+                        } else if (name == "errors") {
+                            d.breakFatal = true;
+                        }
+                    }
+                }
+            }
+        }
+        ack(d, req);
+    }
+
+    // ------------------------------------------------------------ Haken des Interpreters
+
+    static Unwind quitting(mut Interp it) {
+        shared World w = it.w;
+        if (w.active) {
+            w.cancel = true;
+        }
+        it.fatals++;
+        return new Unwind(true, "Cancelled", "");
+    }
+
+    // Vor jeder Anweisung: Stelle merken, Nachrichten abfragen, Schritt und Haltepunkt prüfen
+    static void onStmt(mut Interp it, Node s) {
+        i64 fi = it.frames.length - 1;
+        if (fi < 0) {
+            return;
+        }
+        it.frames[fi].line = s.line;
+        if (it.evalDepth > 0 || s.line <= 0 || it.kindOf(s) == K::BLOCK) {
+            return;
+        }
+        shared Dbg? dn = it.w.dbg;
+        if (dn == null) {
+            return;
+        }
+        shared Dbg d = dn;
+        it.pollCount++;
+        if (it.pollCount >= 32) {
+            it.pollCount = 0;
+            poll(mut it, d);
+        }
+        if (d.quit) {
+            throw quitting(mut it);
+        }
+        i64 file = it.frames[fi].file;
+        i64 depth = it.frames.length;
+        i64 line = cast<i64>(s.line);
+        bool newPos = file != it.lastFile || line != it.lastLine || depth != it.lastDepth;
+        it.lastFile = file;
+        it.lastLine = line;
+        it.lastDepth = depth;
+        string reason = "";
+        if (d.pauseRequested) {
+            d.pauseRequested = false;
+            reason = "pause";
+        } else if (d.stepMode != 0 && d.stepTid == it.tid) {
+            if (d.stepMode == 1) {
+                if (newPos) {
+                    reason = "step";
+                }
+            } else if (d.stepMode == 2) {
+                if (depth < d.stepDepth || (depth == d.stepDepth && (line != d.stepLine || file != d.stepFile))) {
+                    reason = "step";
+                }
+            } else if (depth < d.stepDepth) {
+                reason = "step";
+            }
+        }
+        if (reason == "" && d.all.length > 0) {
+            i64 bi = d.byLine.get(file * 10000000 + line) ?? -1;
+            if (bi >= 0 && bi < d.all.length) {
+                shared Bp b = d.all[bi];
+                if (b.anchor < 0) {
+                    b.anchor = s.id;
+                }
+                if (b.anchor == s.id && hit(mut it, d, b)) {
+                    reason = "breakpoint";
+                }
+            }
+        }
+        if (reason == "" && d.stopOnEntry) {
+            reason = "entry";
+        }
+        d.stopOnEntry = false;
+        if (reason != "") {
+            stop(mut it, d, reason, "");
+        }
+    }
+
+    // Soll der Haltepunkt jetzt halten? Bedingung, Trefferzahl und Logmeldung (T-5.3)
+    static bool hit(mut Interp it, shared Dbg d, shared Bp b) {
+        shared Snap snap = snapshot(mut it);
+        if (snap.frames.length == 0) {
+            return false;
+        }
+        shared FrameView fv = snap.frames[0];
+        if (b.condition != "") {
+            (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, b.condition);
+            if (!ok) {
+                output(mut it, "console", "Breakpoint condition: " + text + "\n");
+                return true;
+            }
+            if (!v.truthy()) {
+                return false;
+            }
+        }
+        b.hits = b.hits + 1;
+        if (b.hitLimit > 0 && b.hits != b.hitLimit) {
+            return false;
+        }
+        if (b.log != "") {
+            string message = logText(mut it, d, fv, b.log);
+            output(mut it, "console", message + "\n");
+            return false;
+        }
+        return true;
+    }
+
+    // Logmeldung: {Ausdruck} durch seinen Wert ersetzen
+    static string logText(mut Interp it, shared Dbg d, shared FrameView fv, string log) {
+        string out = "";
+        string rest = log;
+        while (true) {
+            i64? a = rest.indexOf("{");
+            if (a == null) {
+                break;
+            }
+            string tail = rest.substring(a + 1, rest.length);
+            i64? b = tail.indexOf("}");
+            if (b == null) {
+                break;
+            }
+            out = out + rest.substring(0, a);
+            (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, tail.substring(0, b));
+            if (ok && v.k == Tag::STR) {
+                out = out + v.s;
+            } else {
+                out = out + text;
+            }
+            rest = tail.substring(b + 1, tail.length);
+        }
+        return out + rest;
+    }
+
+    // Eine Exception des Programms wird geworfen
+    static void onThrow(mut Interp it, shared Val v) {
+        shared Dbg? dn = it.w.dbg;
+        if (dn == null || !dn.started) {
+            return;
+        }
+        shared Dbg d = dn;
+        shared Obj? o = v.o;
+        if (o == null || o.cls < 0) {
+            return;
+        }
+        bool caught = false;
+        for (i64 cd : it.catchClasses) {
+            if (cd >= 0 && it.isSubclass(o.cls, cd)) {
+                caught = true;
+            }
+        }
+        if (d.breakAll || (d.breakUncaught && !caught)) {
+            shared Checker c = it.c;
+            string name = c.p.defs[o.cls].name;
+            string msg = "";
+            if (o.slots.length > 0 && o.slots[0].k == Tag::STR) {
+                msg = o.slots[0].s;
+            }
+            stop(mut it, d, "exception", name + ": " + msg);
+        }
+    }
+
+    // Ein Programmfehler entsteht (vor dem Abwickeln)
+    static void onFatal(mut Interp it, string name, string msg) {
+        shared Dbg? dn = it.w.dbg;
+        if (dn == null || !dn.started || !dn.breakFatal || dn.quit || it.fatals > 0) {
+            return;
+        }
+        stop(mut it, dn, "exception", name + ": " + msg);
+    }
+
+    // Zeitgrenze einer Auswertung
+    static void checkDeadline(mut Interp it) {
+        if (it.evalDeadline > 0 && it.w.clock.elapsed().nanos() > it.evalDeadline) {
+            it.evalDeadline = 0;
+            throw new Unwind(true, "Timeout", "The evaluation took longer than 2 seconds and was stopped");
+        }
+    }
+
+    // ------------------------------------------------------------ Stapel und Variablen
+
+    // Stapel dieses Threads mit den sichtbaren Variablen je Rahmen
+    static shared Snap snapshot(mut Interp it) {
+        shared Checker c = it.c;
+        Snap snap = new Snap();
+        for (i64 i = it.frames.length - 1; i >= 0; i--) {
+            FrameView fv = new FrameView();
+            if (it.frames[i].labelCls < 0) {
+                fv.name = it.frames[i].label;
+            } else {
+                fv.name = c.p.defs[it.frames[i].labelCls].name + "." + it.frames[i].label;
+            }
+            fv.file = it.frames[i].file;
+            fv.line = it.frames[i].line;
+            fv.cls = it.frames[i].cls;
+            fv.self = it.frames[i].self;
+            i64 end = it.scopes.length;
+            if (i + 1 < it.frames.length) {
+                end = it.frames[i + 1].scopeStart;
+            }
+            for (i64 s = end - 1; s >= it.frames[i].scopeStart; s--) {
+                for (i64 k = it.scopes[s].cells.length - 1; k >= 0; k--) {
+                    fv.names.push(it.scopes[s].names[k]);
+                    fv.cells.push(it.scopes[s].cells[k]);
+                }
+            }
+            for (i64 k = it.frames[i].envCells.length - 1; k >= 0; k--) {
+                fv.names.push(it.frames[i].envNames[k]);
+                fv.cells.push(it.frames[i].envCells[k]);
+            }
+            shared FrameView sfv = fv;
+            snap.frames.push(sfv);
+        }
+        shared Snap r = snap;
+        return r;
+    }
+
+    // Vor dem Abgeben der Sperre: Stapel für die anderen Threads sichtbar machen
+    static void publish(mut Interp it) {
+        shared Dbg? d = it.w.dbg;
+        if (d == null) {
+            return;
+        }
+        shared Snap s = snapshot(mut it);
+        d.snaps.put(it.tid, s);
+    }
+
+    static string quote(string s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t") + "\"";
+    }
+
+    // Wert als Text für den Editor
+    static string display(mut Interp it, shared Val v) {
+        shared Checker c = it.c;
+        if (v.k == Tag::STR) {
+            return quote(v.s);
+        }
+        if (v.k == Tag::CHAR) {
+            return "'" + Ops::toText(v) + "'";
+        }
+        if (v.k == Tag::MOVED) {
+            return "moved";
+        }
+        if (v.k == Tag::UNINIT) {
+            return "not initialized";
+        }
+        if (v.k == Tag::VOID) {
+            return "void";
+        }
+        if (v.k < Tag::OBJ) {
+            return Ops::toText(v);
+        }
+        shared Obj? o = v.o;
+        if (v.k == Tag::OBJ && o != null) {
+            if (!o.alive) {
+                return "released";
+            }
+            if (o.cls < 0) {
+                return "[" + o.slots.length.toString() + (o.slots.length == 1 ? " element]" : " elements]");
+            }
+            string name = c.p.defs[o.cls].name;
+            if (c.p.defs[o.cls].fullName() == "cres.text.StringBuilder") {
+                shared Host? h = o.host;
+                if (h != null) {
+                    return name + " " + quote(h.sb.toString());
+                }
+            }
+            if (v.y == Tag::WEAK) {
+                return "weak " + name;
+            }
+            return name;
+        }
+        if (v.k == Tag::SLICE) {
+            return "[" + (v.z - v.y).toString() + " elements]";
+        }
+        if (v.k == Tag::TUPLE) {
+            string[] parts = [];
+            for (i64 i = 0; i < v.count(); i++) {
+                parts.push(display(mut it, v.item(i)));
+            }
+            return "(" + string::join(", ", parts) + ")";
+        }
+        if (v.k == Tag::ENUM) {
+            string name = c.p.defs[v.x].variants[v.y].name;
+            if (v.count() == 0) {
+                return name;
+            }
+            string[] parts = [];
+            for (i64 i = 0; i < v.count(); i++) {
+                parts.push(display(mut it, v.item(i)));
+            }
+            return name + "(" + string::join(", ", parts) + ")";
+        }
+        if (v.k == Tag::FUNC) {
+            return "lambda";
+        }
+        return "";
+    }
+
+    // Name des Typs eines Werts zur Laufzeit
+    static string typeName(mut Interp it, shared Val v) {
+        shared Checker c = it.c;
+        if (v.k == Tag::OBJ) {
+            shared Obj? o = v.o;
+            if (o != null && o.cls >= 0) {
+                return c.p.defs[o.cls].name;
+            }
+            return "vector";
+        }
+        if (v.k == Tag::ENUM) {
+            return c.p.defs[v.x].name;
+        }
+        if (v.k == Tag::TUPLE) {
+            return "tuple";
+        }
+        if (v.k == Tag::SLICE) {
+            return "slice";
+        }
+        if (v.k == Tag::FUNC) {
+            return "Func";
+        }
+        return Tag::primName(v.k);
+    }
+
+    static bool hasParts(shared Val v) {
+        if (v.k == Tag::OBJ) {
+            shared Obj? o = v.o;
+            return o != null && o.alive && o.slots.length > 0;
+        }
+        if (v.k == Tag::SLICE) {
+            return v.z > v.y;
+        }
+        return (v.k == Tag::TUPLE || v.k == Tag::ENUM) && v.count() > 0;
+    }
+
+    static i64 newRef(shared Dbg d, shared FrameView? fv, shared Val? v) {
+        VarRef r = new VarRef();
+        r.frame = fv;
+        r.value = v;
+        shared VarRef sr = r;
+        d.refs.push(sr);
+        return d.refs.length;
+    }
+
+    static Json variable(mut Interp it, shared Dbg d, string name, shared Val v) {
+        Json o = Json::newObject();
+        o.addMember("name", Json::fromString(name));
+        string shown = display(mut it, v);
+        o.addMember("value", Json::fromString(shown));
+        string tn = typeName(mut it, v);
+        if (tn != "") {
+            o.addMember("type", Json::fromString(tn));
+        }
+        i64 r = 0;
+        if (hasParts(v)) {
+            r = newRef(d, null, v);
+        }
+        o.addMember("variablesReference", num(r));
+        return o;
+    }
+
+    // Teile eines Werts oder Variablen eines Rahmens
+    static Json variables(mut Interp it, shared Dbg d, i64 reference) {
+        Json list = Json::newArray();
+        if (reference < 1 || reference > d.refs.length) {
+            return list;
+        }
+        shared VarRef r = d.refs[reference - 1];
+        shared FrameView? fv = r.frame;
+        if (fv != null) {
+            shared Val? self = fv.self;
+            if (self != null) {
+                Json one = variable(mut it, d, "this", self);
+                list.append(one);
+            }
+            string[] seen = [];
+            for (i64 i = 0; i < fv.names.length; i++) {
+                if (Program::hasString(seen, fv.names[i])) {
+                    continue;
+                }
+                seen.push(fv.names[i]);
+                Json one = variable(mut it, d, fv.names[i], fv.cells[i].v);
+                list.append(one);
+            }
+            return list;
+        }
+        shared Val? vn = r.value;
+        if (vn == null) {
+            return list;
+        }
+        shared Val v = vn;
+        shared Obj? o = v.o;
+        if (v.k == Tag::OBJ && o != null) {
+            string[] names = [];
+            if (o.cls >= 0) {
+                shared Lay lay = it.layout(o.cls);
+                for (string n : lay.names) {
+                    names.push(n);
+                }
+            }
+            for (i64 i = 0; i < o.slots.length; i++) {
+                string name = i < names.length ? names[i] : "[" + (i - names.length).toString() + "]";
+                Json one = variable(mut it, d, name, o.slots[i]);
+                list.append(one);
+            }
+        } else if (v.k == Tag::SLICE && o != null) {
+            for (i64 i = v.y; i < v.z && i < o.slots.length; i++) {
+                Json one = variable(mut it, d, "[" + (i - v.y).toString() + "]", o.slots[i]);
+                list.append(one);
+            }
+        } else {
+            for (i64 i = 0; i < v.count(); i++) {
+                Json one = variable(mut it, d, i.toString(), v.item(i));
+                list.append(one);
+            }
+        }
+        return list;
+    }
+
+    // ------------------------------------------------------------ Auswertung
+
+    // Typ eines Werts zur Laufzeit; null, wenn die Variable nicht benutzbar ist
+    static shared Ty? tyOf(mut Interp it, shared Val v) {
+        if (v.k == Tag::MOVED || v.k == Tag::UNINIT || v.k == Tag::VOID) {
+            return null;
+        }
+        if (v.k == Tag::NULL) {
+            return Ty::simple(TK::Null);
+        }
+        if (v.k < Tag::OBJ) {
+            return Ty::ofPrim(Tag::primName(v.k));
+        }
+        shared Obj? o = v.o;
+        if (v.k == Tag::OBJ && o != null) {
+            if (o.cls < 0) {
+                shared Ty elem = Ty::error();
+                if (o.slots.length > 0) {
+                    shared Ty? et = tyOf(mut it, o.slots[0]);
+                    if (et != null) {
+                        elem = et;
+                    }
+                }
+                return Ty::wrap(TK::Vector, elem);
+            }
+            shared Ty[] targs = [];
+            for (shared Ty t : o.targs) {
+                targs.push(t);
+            }
+            shared Ty named = Ty::named(o.cls, targs);
+            if (v.y == Tag::SHARED || (v.y == Tag::BORROW && o.rc > 0)) {
+                return Ty::wrap(TK::Shared, named);
+            }
+            if (v.y == Tag::WEAK) {
+                return Ty::wrap(TK::Weak, named);
+            }
+            return named;
+        }
+        if (v.k == Tag::SLICE && o != null) {
+            shared Ty elem = Ty::error();
+            if (v.y < v.z && v.y < o.slots.length) {
+                shared Ty? et = tyOf(mut it, o.slots[v.y]);
+                if (et != null) {
+                    elem = et;
+                }
+            }
+            return Ty::wrap(TK::Slice, elem);
+        }
+        if (v.k == Tag::TUPLE) {
+            shared Ty[] items = [];
+            for (i64 i = 0; i < v.count(); i++) {
+                shared Ty? x = tyOf(mut it, v.item(i));
+                if (x == null) {
+                    return null;
+                }
+                items.push(x);
+            }
+            return Ty::list(TK::Tuple, items);
+        }
+        if (v.k == Tag::ENUM) {
+            shared Ty[] none = [];
+            return Ty::named(v.x, none);
+        }
+        return Ty::error();
+    }
+
+    // Zweiter Prüfer desselben Programms: Der erste ist während des Laufs nur lesbar.
+    static shared Checker evalChecker(shared Dbg d) {
+        shared Checker? have = d.evalChecker;
+        if (have != null) {
+            return have;
+        }
+        Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
+        Program p = Program::build(ws);
+        Checker c = new Checker(p);
+        c.withStd = true;
+        c.run(ws);
+        d.evalNext = ws.nodeCount;
+        shared Checker sc = c;
+        d.evalChecker = sc;
+        return sc;
+    }
+
+    // Wertet text im Rahmen fv aus: (true, Anzeige, Wert) oder (false, Meldung, null)
+    static (bool, string, shared Val) evaluate(mut Interp it, shared Dbg d, shared FrameView fv, string text) {
+        shared Val none = it.vNull;
+        string trimmed = text.trim();
+        // eine verschobene Variable hat keinen Wert mehr
+        for (i64 i = 0; i < fv.names.length; i++) {
+            if (fv.names[i] == trimmed) {
+                if (fv.cells[i].v.k == Tag::MOVED) {
+                    return (false, "moved", none);
+                }
+                break;
+            }
+        }
+        shared Checker ec = evalChecker(d);
+        Node? parsed = null;
+        string syntax = "";
+        try {
+            parsed = Source::parseExpression(trimmed);
+        } catch (SyntaxError e) {
+            syntax = e.message;
+        }
+        if (parsed == null) {
+            return (false, "[Syntax] " + syntax, none);
+        }
+        Node n = parsed;
+        i64 end = Node::number(mut n, d.evalNext);
+        d.evalNext = end;
+        string[] names = [];
+        shared Ty[] types = [];
+        for (i64 i = 0; i < fv.names.length; i++) {
+            if (Program::hasString(names, fv.names[i])) {
+                continue;
+            }
+            shared Ty? t = tyOf(mut it, fv.cells[i].v);
+            if (t != null) {
+                names.push(fv.names[i]);
+                types.push(t);
+            }
+        }
+        i64 before = ec.p.diags.length;
+        shared Ty ty = ec.checkWatch(fv.file, fv.cls, fv.self == null, names, types, n, end);
+        string problem = "";
+        for (i64 i = before; i < ec.p.diags.length; i++) {
+            if (!ec.p.diags[i].warning && problem == "") {
+                problem = "[" + ec.p.diags[i].rule + "] " + ec.p.diags[i].message;
+            }
+        }
+        ec.p.truncateDiags(before);
+        if (problem != "") {
+            return (false, problem, none);
+        }
+        if (n.kind == "assign" || n.kind == "eval") {
+            // T-5.4: Ausdrücke im angehaltenen Programm lesen nur
+            return (false, "[T-5.4] The debugger evaluates expressions without changing the program; assignments and ++/-- are not evaluated", none);
+        }
+        // Tabellen des Interpreters für die neuen Knoten
+        while (it.lits.length < end) {
+            it.lits.push(null);
+            it.kinds.push(0);
+        }
+        shared World w = it.w;
+        while (w.lambdaNodes.length < end) {
+            w.lambdaNodes.push(null);
+        }
+        shared Checker saved = it.c;
+        i64 savedFatals = it.fatals;
+        i64 mark = it.temps.length;
+        it.c = ec;
+        it.evalDepth++;
+        it.evalDeadline = w.clock.elapsed().nanos() + 2000000000;
+        bool ok = true;
+        string shown = "";
+        shared Val result = none;
+        Frame f = new Frame(it.scopes.length, fv.cls, fv.file, -1, "watch");
+        f.self = fv.self;
+        for (i64 i = fv.names.length - 1; i >= 0; i--) {
+            f.envNames.push(fv.names[i]);
+            f.envCells.push(fv.cells[i]);
+        }
+        try {
+            it.enter(f);
+            try {
+                result = it.eval(n);
+            } catch (Unwind u) {
+                throw it.leaveFail(u);
+            }
+            discard it.leave(0);
+        } catch (Unwind u) {
+            ok = false;
+            if (u.fatal) {
+                shown = u.name + ": " + u.message;
+            } else {
+                shared Val ex = it.takeExc(u);
+                shown = typeName(mut it, ex) + ": " + it.describe(ex);
+                Sync::dropQuiet(mut it, ex);
+            }
+        }
+        if (ok) {
+            shown = display(mut it, result);
+            if (result.owning()) {
+                d.keep.push(result);
+            }
+        }
+        // Zwischenwerte der Auswertung leben bis zum Fortsetzen
+        while (it.temps.length > mark) {
+            d.keep.push(it.temps.pop());
+        }
+        it.evalDepth--;
+        it.evalDeadline = 0;
+        it.fatals = savedFatals;
+        it.c = saved;
+        return (ok, shown, result);
+    }
+
+    // ------------------------------------------------------------ Anhalten
+
+    static shared FrameView? frameOf(shared Dbg d, i64 frameId) {
+        shared Snap? s = d.snaps.get(frameId / 10000);
+        if (s == null) {
+            return null;
+        }
+        i64 i = frameId % 10000;
+        if (i < 0 || i >= s.frames.length) {
+            return null;
+        }
+        return s.frames[i];
+    }
+
+    static void threadsResponse(mut Interp it, shared Dbg d, Json req) {
+        shared World w = it.w;
+        i64[] ids = [0];
+        for (cres.collections.Entry<i64, shared ThreadRec> e : w.threads) {
+            if (!e.value.done) {
+                ids.push(e.key);
+            }
+        }
+        Json list = Json::newArray();
+        for (i64 id : ids) {
+            Json t = Json::newObject();
+            // 0 ist für den Editor keine gültige Nummer
+            t.addMember("id", num(id + 1));
+            t.addMember("name", Json::fromString(id == 0 ? "main" : "Thread " + id.toString()));
+            list.append(t);
+        }
+        Json body = Json::newObject();
+        body.addMember("threads", list);
+        respond(d, req, true, body, "");
+    }
+
+    static void stackResponse(mut Interp it, shared Dbg d, Json req) {
+        shared Workspace ws = it.ws;
+        i64 tid = 0;
+        ref Json? args = req.get("arguments");
+        if (args != null) {
+            tid = intOf(args, "threadId", 1) - 1;
+        }
+        Json list = Json::newArray();
+        shared Snap? s = d.snaps.get(tid);
+        if (s != null) {
+            for (i64 i = 0; i < s.frames.length; i++) {
+                shared FrameView fv = s.frames[i];
+                Json f = Json::newObject();
+                f.addMember("id", num(tid * 10000 + i));
+                f.addMember("name", Json::fromString(fv.name));
+                if (fv.file >= 0 && fv.file < ws.files.length) {
+                    string path = Path::absolute(ws.files[fv.file].path);
+                    Json src = Json::newObject();
+                    src.addMember("name", Json::fromString(Path::fileName(path)));
+                    src.addMember("path", Json::fromString(path));
+                    f.addMember("source", src);
+                }
+                f.addMember("line", num(cast<i64>(fv.line)));
+                f.addMember("column", num(1));
+                list.append(f);
+            }
+        }
+        Json body = Json::newObject();
+        body.addMember("totalFrames", num(list.length()));
+        body.addMember("stackFrames", list);
+        respond(d, req, true, body, "");
+    }
+
+    static void evaluateResponse(mut Interp it, shared Dbg d, Json req, bool stopped) {
+        ref Json? args = req.get("arguments");
+        if (args == null || !stopped) {
+            respond(d, req, false, Json::newObject(), "The program is running");
+            return;
+        }
+        shared FrameView? fv = frameOf(d, intOf(args, "frameId", it.tid * 10000));
+        if (fv == null) {
+            respond(d, req, false, Json::newObject(), "Unknown frame");
+            return;
+        }
+        (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, strOf(args, "expression"));
+        if (!ok) {
+            respond(d, req, false, Json::newObject(), text);
+            return;
+        }
+        Json body = Json::newObject();
+        body.addMember("result", Json::fromString(text));
+        string tn = typeName(mut it, v);
+        if (tn != "") {
+            body.addMember("type", Json::fromString(tn));
+        }
+        i64 r = 0;
+        if (hasParts(v)) {
+            r = newRef(d, null, v);
+        }
+        body.addMember("variablesReference", num(r));
+        respond(d, req, true, body, "");
+    }
+
+    // Eine Nachricht des Editors; true, wenn das Programm weiterlaufen soll
+    static bool handle(mut Interp it, shared Dbg d, string text, bool stopped) {
+        Json? parsed = null;
+        try {
+            parsed = Json::parse(text);
+        } catch (Exception e) {
+        }
+        if (parsed == null) {
+            return false;
+        }
+        Json req = parsed;
+        string cmd = strOf(req, "command");
+        if (cmd == "setBreakpoints") {
+            setBreakpoints(d, req);
+            index(d, it.ws);
+            return false;
+        }
+        if (cmd == "setExceptionBreakpoints") {
+            setExceptionBreakpoints(d, req);
+            return false;
+        }
+        if (cmd == "threads") {
+            threadsResponse(mut it, d, req);
+            return false;
+        }
+        if (cmd == "pause") {
+            d.pauseRequested = true;
+            ack(d, req);
+            return false;
+        }
+        if (cmd == "disconnect" || cmd == "terminate") {
+            d.quit = true;
+            ack(d, req);
+            return true;
+        }
+        if (cmd == "configurationDone") {
+            ack(d, req);
+            return false;
+        }
+        if (cmd == "evaluate") {
+            evaluateResponse(mut it, d, req, stopped);
+            return false;
+        }
+        if (!stopped) {
+            respond(d, req, false, Json::newObject(), "The program is running");
+            return false;
+        }
+        if (cmd == "stackTrace") {
+            stackResponse(mut it, d, req);
+            return false;
+        }
+        if (cmd == "scopes") {
+            Json list = Json::newArray();
+            ref Json? args = req.get("arguments");
+            if (args != null) {
+                shared FrameView? fv = frameOf(d, intOf(args, "frameId", 0));
+                if (fv != null) {
+                    Json sc = Json::newObject();
+                    sc.addMember("name", Json::fromString("Locals"));
+                    sc.addMember("variablesReference", num(newRef(d, fv, null)));
+                    sc.addMember("expensive", Json::fromBoolean(false));
+                    list.append(sc);
+                }
+            }
+            Json body = Json::newObject();
+            body.addMember("scopes", list);
+            respond(d, req, true, body, "");
+            return false;
+        }
+        if (cmd == "variables") {
+            i64 reference = 0;
+            ref Json? args = req.get("arguments");
+            if (args != null) {
+                reference = intOf(args, "variablesReference", 0);
+            }
+            Json list = variables(mut it, d, reference);
+            Json body = Json::newObject();
+            body.addMember("variables", list);
+            respond(d, req, true, body, "");
+            return false;
+        }
+        if (cmd == "continue" || cmd == "next" || cmd == "stepIn" || cmd == "stepOut") {
+            d.stepTid = it.tid;
+            d.stepDepth = it.frames.length;
+            d.stepLine = it.lastLine;
+            d.stepFile = it.lastFile;
+            d.stepMode = 0;
+            if (cmd == "next") {
+                d.stepMode = 2;
+            } else if (cmd == "stepIn") {
+                d.stepMode = 1;
+            } else if (cmd == "stepOut") {
+                d.stepMode = 3;
+            }
+            Json body = Json::newObject();
+            if (cmd == "continue") {
+                body.addMember("allThreadsContinued", Json::fromBoolean(true));
+            }
+            respond(d, req, true, body, "");
+            return true;
+        }
+        respond(d, req, false, Json::newObject(), "Unsupported request " + cmd);
+        return false;
+    }
+
+    // Nachrichten abfragen, ohne zu warten
+    static void poll(mut Interp it, shared Dbg d) {
+        while (!d.quit) {
+            string? m = null;
+            {
+                ref Receiver<string>? rx = d.rx;
+                if (rx != null) {
+                    m = rx.tryReceive();
+                }
+            }
+            if (m == null) {
+                return;
+            }
+            discard handle(mut it, d, m, false);
+        }
+    }
+
+    // Hält das Programm an und bedient den Editor, bis er fortsetzen lässt
+    static void stop(mut Interp it, shared Dbg d, string reason, string text) {
+        if (d.quit) {
+            return;
+        }
+        d.refs.clear();
+        d.stepMode = 0;
+        publish(mut it);
+        Json b = Json::newObject();
+        b.addMember("reason", Json::fromString(reason));
+        if (text != "") {
+            b.addMember("description", Json::fromString(text));
+            b.addMember("text", Json::fromString(text));
+        }
+        b.addMember("threadId", num(it.tid + 1));
+        b.addMember("allThreadsStopped", Json::fromBoolean(true));
+        event(d, "stopped", b);
+        it.evalDepth++;
+        i64 savedDeadline = it.evalDeadline;
+        it.evalDeadline = 0;
+        while (true) {
+            string? m = null;
+            {
+                ref Receiver<string>? rx = d.rx;
+                if (rx != null) {
+                    m = rx.receive();
+                }
+            }
+            if (m == null) {
+                // der Editor ist weg
+                d.quit = true;
+                break;
+            }
+            it.evalDepth--;
+            bool resume = handle(mut it, d, m, true);
+            it.evalDepth++;
+            if (resume) {
+                break;
+            }
+        }
+        it.evalDepth--;
+        it.evalDeadline = savedDeadline;
+        d.refs.clear();
+        // Ergebnisse von Auswertungen freigeben
+        shared Val[] keep = [];
+        for (shared Val v : d.keep) {
+            keep.push(v);
+        }
+        d.keep.clear();
+        it.evalDepth++;
+        for (shared Val v : keep) {
+            Sync::dropQuiet(mut it, v);
+        }
+        it.evalDepth--;
+        if (d.quit) {
+            throw quitting(mut it);
+        }
+    }
+
+    // ------------------------------------------------------------ crescc dap
+
+    // Bedient einen Editor über Standardein- und -ausgabe; Exit-Code des Adapters
+    static i32 serve(string stdDir) {
+        (Sender<string> tx, Receiver<string> rx) = Channel<string>::open(1024);
+        Thread reader = Thread::spawnWith(tx, own (own Sender<string> t) => {
+            Debug::readAll(t);
+        });
+        Dbg dbg = new Dbg();
+        dbg.stdDir = stdDir;
+        shared Dbg d = dbg;
+        string[] programArgs = [];
+        bool configured = false;
+        bool launched = false;
+        // bis zum Start: initialize, launch, Haltepunkte, configurationDone
+        while (!(configured && launched)) {
+            string? m = rx.receive();
+            if (m == null) {
+                return 0;
+            }
+            Json? parsed = null;
+            try {
+                parsed = Json::parse(m);
+            } catch (Exception e) {
+            }
+            if (parsed == null) {
+                continue;
+            }
+            Json req = parsed;
+            string cmd = strOf(req, "command");
+            if (cmd == "initialize") {
+                Json caps = Json::newObject();
+                caps.addMember("supportsConfigurationDoneRequest", Json::fromBoolean(true));
+                caps.addMember("supportsConditionalBreakpoints", Json::fromBoolean(true));
+                caps.addMember("supportsHitConditionalBreakpoints", Json::fromBoolean(true));
+                caps.addMember("supportsLogPoints", Json::fromBoolean(true));
+                caps.addMember("supportsEvaluateForHovers", Json::fromBoolean(true));
+                caps.addMember("supportsTerminateRequest", Json::fromBoolean(true));
+                Json filters = Json::newArray();
+                filters.append(filter("all", "All exceptions", false));
+                filters.append(filter("uncaught", "Uncaught exceptions", true));
+                filters.append(filter("errors", "Program errors", true));
+                caps.addMember("exceptionBreakpointFilters", filters);
+                respond(d, req, true, caps, "");
+                event(d, "initialized", Json::newObject());
+            } else if (cmd == "launch") {
+                ref Json? args = req.get("arguments");
+                if (args != null) {
+                    d.program = strOf(args, "program");
+                    d.release = boolOf(args, "release");
+                    d.stopOnEntry = boolOf(args, "stopOnEntry");
+                    ref Json? list = args.get("args");
+                    if (list != null && list.kind() == JsonKind::Array) {
+                        for (i64 i = 0; i < list.length(); i++) {
+                            if (list.at(i).kind() == JsonKind::String) {
+                                programArgs.push(list.at(i).asString());
+                            }
+                        }
+                    }
+                    string input = strOf(args, "input");
+                    if (input != "") {
+                        try {
+                            string all = File::open(input).readAllText();
+                            for (string line : all.replace("\r\n", "\n").split("\n")) {
+                                d.inputLines.push(line);
+                            }
+                            if (d.inputLines.length > 0 && d.inputLines[d.inputLines.length - 1] == "") {
+                                discard d.inputLines.pop();
+                            }
+                        } catch (Exception e) {
+                            respond(d, req, false, Json::newObject(), "Cannot read input " + input + ": " + e.message);
+                            continue;
+                        }
+                    }
+                }
+                if (d.program == "") {
+                    respond(d, req, false, Json::newObject(), "launch needs \"program\": a .cres file or a project directory");
+                    continue;
+                }
+                launched = true;
+                ack(d, req);
+            } else if (cmd == "setBreakpoints") {
+                setBreakpoints(d, req);
+            } else if (cmd == "setExceptionBreakpoints") {
+                setExceptionBreakpoints(d, req);
+            } else if (cmd == "configurationDone") {
+                configured = true;
+                ack(d, req);
+            } else if (cmd == "threads") {
+                Json list = Json::newArray();
+                Json t = Json::newObject();
+                t.addMember("id", num(1));
+                t.addMember("name", Json::fromString("main"));
+                list.append(t);
+                Json body = Json::newObject();
+                body.addMember("threads", list);
+                respond(d, req, true, body, "");
+            } else if (cmd == "disconnect" || cmd == "terminate") {
+                ack(d, req);
+                return 0;
+            } else {
+                respond(d, req, false, Json::newObject(), "Unsupported request " + cmd);
+            }
+        }
+        d.rx = rx;
+        i32 code = runProgram(d, programArgs);
+        Json ex = Json::newObject();
+        ex.addMember("exitCode", num(cast<i64>(code)));
+        event(d, "exited", ex);
+        event(d, "terminated", Json::newObject());
+        // bis der Editor die Verbindung beendet
+        while (!d.quit) {
+            string? m = null;
+            {
+                ref Receiver<string>? r = d.rx;
+                if (r != null) {
+                    m = r.receive();
+                }
+            }
+            if (m == null) {
+                break;
+            }
+            Json? parsed = null;
+            try {
+                parsed = Json::parse(m);
+            } catch (Exception e) {
+            }
+            if (parsed != null) {
+                string cmd = strOf(parsed, "command");
+                if (cmd == "disconnect" || cmd == "terminate") {
+                    d.quit = true;
+                    ack(d, parsed);
+                } else {
+                    respond(d, parsed, false, Json::newObject(), "The program has ended");
+                }
+            }
+        }
+        return 0;
+    }
+
+    static Json filter(string id, string label, bool on) {
+        Json f = Json::newObject();
+        f.addMember("filter", Json::fromString(id));
+        f.addMember("label", Json::fromString(label));
+        f.addMember("default", Json::fromBoolean(on));
+        return f;
+    }
+
+    static void say(shared Dbg d, string category, string text) {
+        Json b = Json::newObject();
+        b.addMember("category", Json::fromString(category));
+        b.addMember("output", Json::fromString(text));
+        event(d, "output", b);
+    }
+
+    // Prüft das Programm und führt es im Interpreter mit Debugger aus
+    static i32 runProgram(shared Dbg d, string[] programArgs) {
+        Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
+        Program p = Program::build(ws);
+        Checker c = new Checker(p);
+        c.withStd = true;
+        c.run(ws);
+        bool failed = false;
+        for (Diag x : c.p.diags) {
+            if (!x.warning) {
+                failed = true;
+                say(d, "stderr", "error " + x.file + ":" + x.line.toString() + ":" + x.col.toString() + " [" + x.rule + "] " + x.message + "\n");
+            }
+        }
+        if (failed) {
+            return 1;
+        }
+        shared Checker sc = c;
+        shared Workspace sw = ws;
+        index(d, sw);
+        shared World world = new World();
+        world.dbg = d;
+        i64 nodeCount = sw.nodeCount;
+        for (i64 i = 0; i < nodeCount; i++) {
+            world.lambdaNodes.push(null);
+        }
+        Interp it = new Interp(sc, sw, d.release, world, 0, nodeCount, sc.p.defs.length);
+        it.debug = true;
+        d.started = true;
+        return it.run(programArgs);
+    }
+}

@@ -64,6 +64,8 @@ public:
     // Name für den Stapel: labelCls < 0: nur label, sonst Klasse.label
     i64 labelCls = -1;
     string label = "";
+    // Zeile der laufenden Anweisung (nur mit Debugger)
+    i32 line = 0;
     // Sperren bis zum Ende eines Blocks (Tiefe, Objekt, schreibend)
     i64[] lockDepth = [];
     shared Obj[] lockObj = [];
@@ -118,6 +120,8 @@ public:
     shared Lay?[] layouts = [];
     // vorbereitete Literale je Knoten
     shared Val?[] lits = [];
+    // Art je Knoten als Zahl (K); 0: noch nicht bestimmt
+    i64[] kinds = [];
     // statische Felder; wie in cresc hat jeder Thread seine eigenen
     Map<string, shared Val> statics = new Map<string, shared Val>();
     // gemeinsamer Zustand aller Threads (Kapitel 16)
@@ -147,6 +151,20 @@ public:
     shared Val?[] excVals = [];
     // Runde der Invariantenprüfung
     i64 checkRound = 0;
+    // Debugger (crescc dap): Haken vor jeder Anweisung, Ausgabe als Ereignis
+    bool debug = false;
+    // > 0: Der Debugger wertet gerade einen Ausdruck aus (keine Haltepunkte, Programmfehler
+    // bleiben ohne Folgen für das Programm, Zeitgrenze evalDeadline in Nanosekunden der Uhr)
+    i64 evalDepth = 0;
+    i64 evalDeadline = 0;
+    // zuletzt gemeldete Anweisung dieses Threads (Datei, Zeile, Tiefe) und Zähler bis zur
+    // nächsten Abfrage der Nachrichten
+    i64 lastFile = -1;
+    i64 lastLine = -1;
+    i64 lastDepth = -1;
+    i64 pollCount = 0;
+    // Klassen der catch-Zweige aller laufenden try-Anweisungen (für „nicht gefangen“)
+    i64[] catchClasses = [];
     // Wert eines laufenden return
     shared Val retVal;
 
@@ -174,6 +192,7 @@ public:
         this.retVal = Val::simple(Tag::VOID);
         for (i64 i = 0; i < nodeCount; i++) {
             lits.push(null);
+            kinds.push(0);
         }
         for (i64 i = 0; i < defCount; i++) {
             layouts.push(null);
@@ -204,6 +223,13 @@ public:
 
     // Programmfehler (R-9.14); der Aufrufer wirft das Ergebnis
     Unwind fatal(string name, string msg) mut {
+        if (evalDepth > 0) {
+            // im Debugger ausgewertet: ohne Folgen für das Programm
+            return new Unwind(true, name, msg);
+        }
+        if (debug) {
+            Debug::onFatal(mut this, name, msg);
+        }
         fatals++;
         Unwind u = new Unwind(true, name, msg);
         u.trace = trace();
@@ -229,6 +255,9 @@ public:
 
     // Exception des Programms mit ihrem Wert; der Aufrufer wirft das Ergebnis
     Unwind thrown(shared Val v) mut {
+        if (debug && evalDepth == 0) {
+            Debug::onThrow(mut this, v);
+        }
         Unwind u = new Unwind(false, "", "");
         u.exc = excVals.length;
         excVals.push(v);
@@ -287,6 +316,9 @@ public:
 
     // Abbruchstelle (R-16.6)
     void tick() mut {
+        if (evalDepth > 0) {
+            Debug::checkDeadline(mut this);
+        }
         if (w.active) {
             Sync::tickSlow(mut this);
         }
@@ -421,6 +453,33 @@ public:
         }
         shared Checker c = this.c;
         return c.rt.decls[name.id];
+    }
+
+    i64 kindOf(Node e) mut {
+        i64 k = kinds[e.id];
+        if (k == 0) {
+            k = K::of(e.kind, e.text);
+            kinds[e.id] = k;
+        }
+        return k;
+    }
+
+    // Standardausgabe des Programms
+    void out(string text) mut {
+        if (debug) {
+            Debug::output(mut this, "stdout", text);
+        } else {
+            Console::write(text);
+        }
+    }
+
+    // Eine Zeile der Fehlerausgabe des Programms
+    void errLine(string text) mut {
+        if (debug) {
+            Debug::output(mut this, "stderr", text + "\n");
+        } else {
+            Console::error(text);
+        }
     }
 
     // ------------------------------------------------------------ Variablen
@@ -820,13 +879,13 @@ public:
             }
         }
         if (mainFile < 0) {
-            Console::error("Missing main");
+            errLine("Missing main");
             return 2;
         }
         // R-15.12: alle C-Bibliotheken vor main laden und alle Symbole auflösen
         string? loadError = Natives::load(mut this);
         if (loadError != null) {
-            Console::error("NativeError: " + loadError);
+            errLine("NativeError: " + loadError);
             return 2;
         }
         ref Node m = w.files[mainFile].unit.kids[mainIdx];
@@ -894,10 +953,10 @@ public:
             if (eo != null && eo.cls >= 0) {
                 name = c.p.defs[eo.cls].name;
             }
-            Console::error(name + ": " + msg);
+            errLine(name + ": " + msg);
             if (!release) {
                 for (string t : err.trace) {
-                    Console::error("    at " + t);
+                    errLine("    at " + t);
                 }
             }
             try {
@@ -907,13 +966,13 @@ public:
             return 1;
         }
         if (err.name == "InvariantViolation") {
-            Console::error("Internal error (invariant checking): " + err.message);
+            errLine("Internal error (invariant checking): " + err.message);
             return 3;
         }
-        Console::error(err.name + ": " + err.message);
+        errLine(err.name + ": " + err.message);
         if (!release) {
             for (string t : err.trace) {
-                Console::error("    at " + t);
+                errLine("    at " + t);
             }
         }
         return 2;
@@ -999,6 +1058,9 @@ public:
 
     // Eine Anweisung; temporäre Werte werden an ihrem Ende freigegeben
     i64 stmt(Node s) mut {
+        if (debug) {
+            Debug::onStmt(mut this, s);
+        }
         i64 mark = temps.length;
         i64 st = 0;
         try {
@@ -1062,17 +1124,17 @@ public:
     }
 
     i64 stmtKind(Node s) mut {
-        string k = s.kind;
-        if (k == "exprstmt") {
+        i64 k = kindOf(s);
+        if (k == K::EXPRSTMT) {
             exprStmt(s.kids[0]);
             return 0;
         }
-        if (k == "local") {
+        if (k == K::LOCAL) {
             shared Val v = localInit(s);
             declare(s.kids[1].text, v);
             return 0;
         }
-        if (k == "if") {
+        if (k == K::IF) {
             if (cond(s.kids[0])) {
                 return subStmt(s.kids[1]);
             }
@@ -1081,7 +1143,7 @@ public:
             }
             return 0;
         }
-        if (k == "return") {
+        if (k == K::RETURN) {
             if (s.kids.length > 0) {
                 retVal = evalStore(s.kids[0]);
             } else {
@@ -1089,10 +1151,10 @@ public:
             }
             return 1;
         }
-        if (k == "block") {
+        if (k == K::BLOCK) {
             return block(s);
         }
-        if (k == "while") {
+        if (k == K::WHILE) {
             while (cond(s.kids[0])) {
                 i64 st = subStmt(s.kids[1]);
                 if (st == 2) {
@@ -1104,19 +1166,19 @@ public:
             }
             return 0;
         }
-        if (k == "for") {
+        if (k == K::FOR) {
             return forStmt(s);
         }
-        if (k == "foreach") {
+        if (k == K::FOREACH) {
             return forEachStmt(s);
         }
-        if (k == "break") {
+        if (k == K::BREAK) {
             return 2;
         }
-        if (k == "continue") {
+        if (k == K::CONTINUE) {
             return 3;
         }
-        if (k == "dowhile") {
+        if (k == K::DOWHILE) {
             while (true) {
                 i64 st = subStmt(s.kids[0]);
                 if (st == 2) {
@@ -1131,31 +1193,31 @@ public:
             }
             return 0;
         }
-        if (k == "ref") {
+        if (k == K::REF) {
             refStmt(s);
             return 0;
         }
-        if (k == "tupledecl") {
+        if (k == K::TUPLEDECL) {
             shared Val v = evalStore(s.kids[1]);
             bindTuple(s.kids[0], v);
             return 0;
         }
-        if (k == "discard") {
+        if (k == K::DISCARD) {
             shared Val v = eval(s.kids[0]);
             dropValue(v);
             return 0;
         }
-        if (k == "switch") {
+        if (k == K::SWITCH) {
             return switchStmt(s);
         }
-        if (k == "throw") {
+        if (k == K::THROW) {
             shared Val v = evalStore(s.kids[0]);
             throw thrown(v);
         }
-        if (k == "try") {
+        if (k == K::TRY) {
             return tryStmt(s);
         }
-        throw internal("Anweisung " + k);
+        throw internal("Anweisung " + s.kind);
     }
 
     // ref T x = e: Sperre bis zum Blockende (R-5.24), Sicht auf den Wert
@@ -1423,10 +1485,24 @@ public:
     i64 tryStmt(Node s) mut {
         i64 st = 0;
         Unwind? pending = null;
+        i64 catchMark = catchClasses.length;
+        if (debug) {
+            for (i64 i = 1; i < s.kids.length; i++) {
+                if (s.kids[i].kind == "catch") {
+                    shared Ty? ct = declOf(s.kids[i].kids[1]);
+                    if (ct != null) {
+                        catchClasses.push(classOf(ct));
+                    }
+                }
+            }
+        }
         try {
             st = block(s.kids[0]);
         } catch (Unwind u) {
             pending = u;
+        }
+        while (catchClasses.length > catchMark) {
+            discard catchClasses.pop();
         }
         i64 fin = -1;
         if (s.kids[s.kids.length - 1].kind == "finally") {
@@ -1606,8 +1682,9 @@ public:
     }
 
     void exprStmt(Node es) mut {
-        if (es.kind == "assign") {
-            assign(es.kids[0], es.text, es.kids[1]);
+        i64 k = kindOf(es);
+        if (k >= K::ASSIGN) {
+            assign(es.kids[0], k - K::ASSIGN, es.kids[1]);
             return;
         }
         shared Val v = eval(es.kids[0]);
@@ -1742,7 +1819,8 @@ public:
         return v;
     }
 
-    void assign(Node target, string op, Node value) mut {
+    // op: 0 für =, sonst der Operator der Verbundzuweisung (Op)
+    void assign(Node target, i64 op, Node value) mut {
         if (target.kind == "tuple") {
             shared Val v = evalStore(value);
             if (v.k != Tag::TUPLE) {
@@ -1767,7 +1845,7 @@ public:
         }
         Slot s = slot(target);
         shared Ty? tt = typeOf(target);
-        if (op == "=") {
+        if (op == 0) {
             shared Val v = evalStore(value);
             if (tt != null) {
                 v = convert(v, tt);
@@ -1780,7 +1858,7 @@ public:
         }
         shared Val cur = Val::view(slotRead(s));
         shared Val rhs = eval(value);
-        shared Val res = Ops::arith(mut this, op.substring(0, op.length - 1), cur, rhs);
+        shared Val res = Ops::arith(mut this, op, cur, rhs);
         if (tt != null) {
             res = Ops::convertExact(mut this, res, tt);
         }
@@ -1820,16 +1898,17 @@ public:
     // Wert für einen Besitzer (Initialisierer, Zuweisung, own-Argument, return, throw):
     // own-Variablen werden verschoben, shared-Verweise gezählt kopiert (Kapitel 5, Abschnitt 7).
     shared Val evalStore(Node e) mut {
-        if (e.kind == "paren") {
+        i64 k = kindOf(e);
+        if (k == K::PAREN) {
             return evalStore(e.kids[0]);
         }
-        if (e.kind == "cond") {
+        if (k == K::COND) {
             if (cond(e.kids[0])) {
                 return evalStore(e.kids[1]);
             }
             return evalStore(e.kids[2]);
         }
-        if (e.kind == "coalesce") {
+        if (k == K::COALESCE) {
             shared Val l = evalStore(e.kids[0]);
             if (l.isNull()) {
                 return evalStore(e.kids[1]);
@@ -2010,17 +2089,17 @@ public:
     // ------------------------------------------------------------ Ausdrücke
 
     shared Val eval(Node e) mut {
-        string k = e.kind;
-        if (k == "name") {
+        i64 k = kindOf(e);
+        if (k == K::NAME) {
             return evalName(e);
         }
-        if (k == "call") {
+        if (k == K::CALL) {
             return call(e);
         }
-        if (k == "member") {
+        if (k == K::MEMBER) {
             return member(e);
         }
-        if (k == "int" || k == "str" || k == "bool" || k == "char" || k == "float" || k == "null") {
+        if (k >= K::INT && k <= K::NULL) {
             shared Val? lv = lits[e.id];
             if (lv != null) {
                 return lv;
@@ -2029,20 +2108,20 @@ public:
             lits[e.id] = nv;
             return nv;
         }
-        if (k == "binary") {
-            return binary(e);
+        if (k > K::BINARY && k < K::UNARY) {
+            return binary(e, k - K::BINARY);
         }
-        if (k == "paren") {
+        if (k == K::PAREN) {
             return eval(e.kids[0]);
         }
-        if (k == "this") {
+        if (k == K::THIS) {
             shared Val? self = frames[frames.length - 1].self;
             if (self != null) {
                 return self;
             }
             return vNull;
         }
-        if (k == "index") {
+        if (k == K::INDEX) {
             shared Val ov = eval(e.kids[0]);
             ov = temp(ov);
             shared Val iv = eval(e.kids[1]);
@@ -2052,49 +2131,49 @@ public:
             Slot s = slotOfIndex(ov, iv);
             return Val::view(slotRead(s));
         }
-        if (k == "unary") {
-            return unary(e);
+        if (k > K::UNARY && k < K::ASSIGN) {
+            return unary(e, k - K::UNARY);
         }
-        if (k == "new") {
+        if (k == K::NEW) {
             return newExpr(e);
         }
-        if (k == "static") {
+        if (k == K::STATIC) {
             return staticExpr(e);
         }
-        if (k == "cond") {
+        if (k == K::COND) {
             if (cond(e.kids[0])) {
                 return eval(e.kids[1]);
             }
             return eval(e.kids[2]);
         }
-        if (k == "coalesce") {
+        if (k == K::COALESCE) {
             shared Val l = eval(e.kids[0]);
             if (l.isNull()) {
                 return eval(e.kids[1]);
             }
             return l;
         }
-        if (k == "postinc" || k == "postdec") {
+        if (k == K::POSTINC || k == K::POSTDEC) {
             Slot s = slot(e.kids[0]);
             shared Val cur = slotRead(s);
-            shared Val nv = Ops::incDec(mut this, cur, k == "postinc" ? 1 : -1);
+            shared Val nv = Ops::incDec(mut this, cur, k == K::POSTINC ? 1 : -1);
             discard slotSet(s, nv);
             return cur;
         }
-        if (k == "tuple" || k == "array") {
+        if (k == K::TUPLE || k == K::ARRAY) {
             shared Val[] vs = [];
             for (Node x : e.kids) {
                 vs.push(evalStore(x));
             }
-            if (k == "tuple") {
+            if (k == K::TUPLE) {
                 return Val::tuple(vs);
             }
             return Val::ofObj(newVec(vs), Tag::OWN);
         }
-        if (k == "lambda") {
+        if (k == K::LAMBDA) {
             return lambda(e);
         }
-        if (k == "cast") {
+        if (k == K::CAST) {
             shared Val v = eval(e.kids[1]);
             shared Ty? t = typeOf(e);
             if (t == null) {
@@ -2102,7 +2181,7 @@ public:
             }
             return Ops::castTo(mut this, v, t);
         }
-        if (k == "as") {
+        if (k == K::AS) {
             shared Val v = eval(e.kids[0]);
             shared Ty? t = typeOf(e);
             shared Obj? o = v.o;
@@ -2114,15 +2193,15 @@ public:
             }
             return vNull;
         }
-        if (k == "copy") {
+        if (k == K::COPY) {
             shared Val v = eval(e.kids[0]);
             v = temp(v);
             return deepCopy(v);
         }
-        if (k == "slice") {
+        if (k == K::SLICE) {
             return sliceExpr(e);
         }
-        throw internal("Ausdruck " + k);
+        throw internal("Ausdruck " + e.kind);
     }
 
     shared Val evalName(Node e) mut {
@@ -2256,13 +2335,13 @@ public:
         throw internal("statisches Feld " + name);
     }
 
-    shared Val unary(Node e) mut {
-        string op = e.text;
+    // op: 1 !, 2 -, 3 ~, 4 ++, 5 --
+    shared Val unary(Node e, i64 op) mut {
         ref Node x = e.kids[0];
-        if (op == "!") {
+        if (op == 1) {
             { bool bb = !eval(x).truthy(); return ofBool(bb); }
         }
-        if (op == "-") {
+        if (op == 2) {
             if (x.kind == "int" || x.kind == "float") {
                 shared Val? lv = lits[e.id];
                 if (lv != null) {
@@ -2275,27 +2354,26 @@ public:
             shared Val v = eval(x);
             return Ops::neg(mut this, v);
         }
-        if (op == "~") {
+        if (op == 3) {
             shared Val v = eval(x);
             return Ops::bitNot(v);
         }
         // ++x, --x
         Slot s = slot(x);
         shared Val cur = slotRead(s);
-        shared Val nv = Ops::incDec(mut this, cur, op == "++" ? 1 : -1);
+        shared Val nv = Ops::incDec(mut this, cur, op == 4 ? 1 : -1);
         discard slotSet(s, nv);
         return nv;
     }
 
-    shared Val binary(Node e) mut {
-        string op = e.text;
-        if (op == "&&") {
+    shared Val binary(Node e, i64 op) mut {
+        if (op == Op::LAND) {
             if (!eval(e.kids[0]).truthy()) {
                 return vFalse;
             }
             { bool bb = eval(e.kids[1]).truthy(); return ofBool(bb); }
         }
-        if (op == "||") {
+        if (op == Op::LOR) {
             if (eval(e.kids[0]).truthy()) {
                 return vTrue;
             }
@@ -2309,22 +2387,22 @@ public:
         if (b.k >= Tag::OBJ) {
             b = temp(b);
         }
-        if (op == "==") {
+        if (op == Op::EQ) {
             { bool bb = Ops::equal(mut this, a, b); return ofBool(bb); }
         }
-        if (op == "!=") {
+        if (op == Op::NE) {
             { bool bb = !Ops::equal(mut this, a, b); return ofBool(bb); }
         }
-        if (op == "<") {
+        if (op == Op::LT) {
             { bool bb = Ops::compare(mut this, a, b) < 0; return ofBool(bb); }
         }
-        if (op == ">") {
+        if (op == Op::GT) {
             { bool bb = Ops::compare(mut this, a, b) > 0; return ofBool(bb); }
         }
-        if (op == "<=") {
+        if (op == Op::LE) {
             { bool bb = Ops::compare(mut this, a, b) <= 0; return ofBool(bb); }
         }
-        if (op == ">=") {
+        if (op == Op::GE) {
             { bool bb = Ops::compare(mut this, a, b) >= 0; return ofBool(bb); }
         }
         return Ops::arith(mut this, op, a, b);
@@ -3172,7 +3250,7 @@ public:
     shared Val builtin(string name, Node argsNode) mut {
         if (name == "print") {
             shared Val v = eval(argsNode.kids[0].kids[0]);
-            Console::write(Ops::toText(v) + "\n");
+            out(Ops::toText(v) + "\n");
             return vVoid;
         }
         if (name == "assert") {

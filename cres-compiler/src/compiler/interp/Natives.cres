@@ -411,12 +411,23 @@ public:
     // cres.io: Exceptions des Wirts fängt der Aufrufer und wandelt sie um
     static shared Val io(mut Interp it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
         if (name == "Console.write") {
-            Console::write(text(args, 0));
+            it.out(text(args, 0));
             return it.vVoid;
         }
         if (name == "Console.error") {
-            Console::error(text(args, 0));
+            it.errLine(text(args, 0));
             return it.vVoid;
+        }
+        if (it.debug && name == "Console.readLine") {
+            // Die Standardeingabe gehört dem Protokoll; das Programm liest aus launch.input.
+            string? line = Debug::readLine(mut it);
+            if (line == null) {
+                return it.vNull;
+            }
+            return Val::ofStr(line);
+        }
+        if (it.debug && name == "Console.read") {
+            return Val::ofStr(Debug::read(mut it, intArg(args, 0)));
         }
         if (name == "Console.readLine") {
             Sync::leave(mut it);

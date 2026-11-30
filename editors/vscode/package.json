@@ -118,7 +118,7 @@
               "program": {
                 "type": "string",
                 "default": "${file}",
-                "description": "The .cres file or project directory to build with `crescc build -g`. A file inside a project (cres.yaml above it) builds the project."
+                "description": "The .cres file or project directory to debug. A file inside a project (cres.yaml above it) debugs the project."
               },
               "args": {
                 "type": "array",
@@ -130,7 +130,7 @@
               },
               "cwd": {
                 "type": "string",
-                "description": "Working directory of the program. Default: the project directory or the directory of the file."
+                "description": "Working directory of the program. Default: the directory VS Code runs in (interpreter) or the project directory (native)."
               },
               "env": {
                 "type": "object",
@@ -143,12 +143,21 @@
               "stopAtEntry": {
                 "type": "boolean",
                 "default": false,
-                "description": "Stop at the entry point of the program."
+                "description": "Stop at the first statement of main."
               },
               "release": {
                 "type": "boolean",
                 "default": false,
-                "description": "Build with --release semantics (still unoptimised C with debug information)."
+                "description": "Run with --release semantics."
+              },
+              "native": {
+                "type": "boolean",
+                "default": false,
+                "description": "Build with `crescc build -g` and debug with the C/C++ debugger instead of the interpreter of crescc. Variables then have the names of the generated C code, and Cres expressions cannot be evaluated."
+              },
+              "input": {
+                "type": "string",
+                "description": "File whose contents the program reads as standard input (interpreter only). Without it the program reads an empty input."
               }
             }
           }
@@ -164,12 +173,23 @@
         "configurationSnippets": [
           {
             "label": "Cres: Debug",
-            "description": "Build with crescc build -g and debug with the C/C++ debugger",
+            "description": "Debug in the interpreter of crescc (breakpoints, watches, hover)",
             "body": {
               "type": "cres",
               "request": "launch",
               "name": "Debug Cres file",
               "program": "^\"\\${file}\""
+            }
+          },
+          {
+            "label": "Cres: Debug native",
+            "description": "Build with crescc build -g and debug with the C/C++ debugger",
+            "body": {
+              "type": "cres",
+              "request": "launch",
+              "name": "Debug Cres file (native)",
+              "program": "^\"\\${file}\"",
+              "native": true
             }
           }
         ]

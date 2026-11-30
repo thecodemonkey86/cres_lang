@@ -200,7 +200,9 @@ function buildDebug(crescc, env, target, exe, release) {
   });
 }
 
-// Debug type "cres": builds with -g and hands over to cppvsdbg (Windows) or cppdbg (gdb/lldb).
+// Debug type "cres": by default the program runs in the interpreter of crescc, which is the
+// debug adapter itself (`crescc dap`, see debugAdapterFactory). With "native": true the
+// program is built with -g and handed over to cppvsdbg (Windows) or cppdbg (gdb/lldb).
 const debugProvider = {
   provideDebugConfigurations() {
     return [
@@ -221,6 +223,31 @@ const debugProvider = {
   },
 
   async resolveDebugConfigurationWithSubstitutedVariables(folder, config) {
+    if (!config.native) {
+      let program = config.program;
+      if (!program) {
+        program = await activeCresFile();
+        if (!program) {
+          return undefined;
+        }
+      }
+      program = path.resolve(folder ? folder.uri.fsPath : process.cwd(), program);
+      for (const doc of vscode.workspace.textDocuments) {
+        if (doc.isDirty && doc.languageId === "cres") {
+          await doc.save();
+        }
+      }
+      const target = fs.existsSync(program) && fs.statSync(program).isDirectory()
+        ? program
+        : buildTarget(program);
+      return Object.assign({}, config, {
+        program: target,
+        args: config.args || [],
+        release: !!config.release,
+        stopOnEntry: !!(config.stopOnEntry || config.stopAtEntry),
+        input: config.input ? path.resolve(folder ? folder.uri.fsPath : process.cwd(), config.input) : "",
+      });
+    }
     if (!vscode.extensions.getExtension(CPPTOOLS)) {
       const choice = await vscode.window.showErrorMessage(
         "Debugging Cres needs the C/C++ extension (" + CPPTOOLS + ").",
@@ -285,12 +312,32 @@ const debugProvider = {
   },
 };
 
+// The debug adapter is crescc itself: `crescc dap` speaks the Debug Adapter Protocol over
+// standard input and output and runs the program in its interpreter.
+const debugAdapterFactory = {
+  async createDebugAdapterDescriptor(session) {
+    const s = settings();
+    const args = ["dap"];
+    if (s.std) {
+      args.push("--std", s.std);
+    }
+    const config = session.configuration;
+    const env = Object.assign({}, await cresEnv(s), config.env || {});
+    const options = { env };
+    if (config.cwd) {
+      options.cwd = config.cwd;
+    }
+    return new vscode.DebugAdapterExecutable(s.crescc, args, options);
+  },
+};
+
 function activate(context) {
   output = vscode.window.createOutputChannel("Cres");
   context.subscriptions.push(
     output,
     vscode.commands.registerCommand("cres.runFile", runFile),
     vscode.debug.registerDebugConfigurationProvider("cres", debugProvider),
+    vscode.debug.registerDebugAdapterDescriptorFactory("cres", debugAdapterFactory),
     vscode.debug.registerDebugConfigurationProvider(
       "cres",
       { provideDebugConfigurations: debugProvider.provideDebugConfigurations },

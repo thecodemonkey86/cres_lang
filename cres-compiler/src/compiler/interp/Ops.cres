@@ -98,19 +98,19 @@ public:
     }
 
     // Arithmetik, Bitoperationen und Verschiebung
-    static shared Val arith(mut Interp it, string op, shared Val a, shared Val b) {
+    static shared Val arith(mut Interp it, i64 op, shared Val a, shared Val b) {
         if (a.k == Tag::I32 && b.k == Tag::I32) {
             i64 r = 0;
             bool done = true;
-            if (op == "+") {
+            if (op == Op::ADD) {
                 r = a.x + b.x;
-            } else if (op == "-") {
+            } else if (op == Op::SUB) {
                 r = a.x - b.x;
-            } else if (op == "*") {
+            } else if (op == Op::MUL) {
                 r = a.x * b.x;
-            } else if (op == "/" && b.x != 0) {
+            } else if (op == Op::DIV && b.x != 0) {
                 r = a.x / b.x;
-            } else if (op == "%" && b.x != 0) {
+            } else if (op == Op::REM && b.x != 0) {
                 r = a.x % b.x;
             } else {
                 done = false;
@@ -120,35 +120,35 @@ public:
             }
         } else if (a.k == Tag::I64 && b.k == Tag::I64) {
             i64? r = null;
-            if (op == "+") {
+            if (op == Op::ADD) {
                 r = a.x.tryAdd(b.x);
-            } else if (op == "-") {
+            } else if (op == Op::SUB) {
                 r = a.x.trySub(b.x);
-            } else if (op == "*") {
+            } else if (op == Op::MUL) {
                 r = a.x.tryMul(b.x);
-            } else if (op == "/" && b.x != 0 && !(a.x == i64::MIN && b.x == -1)) {
+            } else if (op == Op::DIV && b.x != 0 && !(a.x == i64::MIN && b.x == -1)) {
                 r = a.x / b.x;
-            } else if (op == "%" && b.x != 0 && b.x != -1) {
+            } else if (op == Op::REM && b.x != 0 && b.x != -1) {
                 r = a.x % b.x;
             }
             if (r != null) {
                 return Val::ofInt(Tag::I64, r);
             }
         }
-        if (a.k == Tag::STR && b.k == Tag::STR && op == "+") {
+        if (a.k == Tag::STR && b.k == Tag::STR && op == Op::ADD) {
             return Val::ofStr(a.s + b.s);
         }
         if (a.k == Tag::BYTE && b.k == Tag::BYTE) {
-            if (op == "&") {
+            if (op == Op::AND) {
                 return Val::ofInt(Tag::BYTE, a.x & b.x);
             }
-            if (op == "|") {
+            if (op == Op::OR) {
                 return Val::ofInt(Tag::BYTE, a.x | b.x);
             }
             return Val::ofInt(Tag::BYTE, a.x ^ b.x);
         }
-        if (op == "<<" || op == ">>") {
-            return shift(mut it, op == "<<", a, b);
+        if (op == Op::SHL || op == Op::SHR) {
+            return shift(mut it, op == Op::SHL, a, b);
         }
         if (!Tag::isNum(a.k) || !Tag::isNum(b.k)) {
             throw it.internal("Arithmetik auf diesen Werten");
@@ -162,13 +162,13 @@ public:
                 f32 x = cast<f32>(asF64(a));
                 f32 y = cast<f32>(asF64(b));
                 f32 r = 0.0;
-                if (op == "+") {
+                if (op == Op::ADD) {
                     r = x + y;
-                } else if (op == "-") {
+                } else if (op == Op::SUB) {
                     r = x - y;
-                } else if (op == "*") {
+                } else if (op == Op::MUL) {
                     r = x * y;
-                } else if (op == "/") {
+                } else if (op == Op::DIV) {
                     r = x / y;
                 } else {
                     r = x % y;
@@ -178,13 +178,13 @@ public:
             f64 x = asF64(a);
             f64 y = asF64(b);
             f64 r = 0.0;
-            if (op == "+") {
+            if (op == Op::ADD) {
                 r = x + y;
-            } else if (op == "-") {
+            } else if (op == Op::SUB) {
                 r = x - y;
-            } else if (op == "*") {
+            } else if (op == Op::MUL) {
                 r = x * y;
-            } else if (op == "/") {
+            } else if (op == Op::DIV) {
                 r = x / y;
             } else {
                 r = x % y;
@@ -193,20 +193,20 @@ public:
         }
         Wide x = Wide::ofVal(a);
         Wide y = Wide::ofVal(b);
-        if (op == "+") {
+        if (op == Op::ADD) {
             return intResult(mut it, Wide::add(x, y), p);
         }
-        if (op == "-") {
+        if (op == Op::SUB) {
             return intResult(mut it, Wide::sub(x, y), p);
         }
-        if (op == "*") {
+        if (op == Op::MUL) {
             return intResult(mut it, Wide::mul(x, y), p);
         }
-        if (op == "/" || op == "%") {
+        if (op == Op::DIV || op == Op::REM) {
             if (y.isZero()) {
                 throw it.fatal("DivisionError", "Division by zero");
             }
-            if (op == "/") {
+            if (op == Op::DIV) {
                 return intResult(mut it, Wide::div(x, y), p);
             }
             return intResult(mut it, Wide::rem(x, y), p);
@@ -214,11 +214,11 @@ public:
         ui64 lx = x.low();
         ui64 ly = y.low();
         ui64 r = 0;
-        if (op == "&") {
+        if (op == Op::AND) {
             r = lx & ly;
-        } else if (op == "|") {
+        } else if (op == Op::OR) {
             r = lx | ly;
-        } else if (op == "^") {
+        } else if (op == Op::XOR) {
             r = lx ^ ly;
         } else {
             throw it.internal("Operator");

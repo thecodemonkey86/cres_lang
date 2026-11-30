@@ -246,6 +246,39 @@ public:
         this.p = p;
     }
 
+    // Prüft einen Ausdruck im Zusammenhang eines angehaltenen Rahmens (Debugger, M21): in der
+    // Datei file und der Klasse cls (-1: keine; isStatic: ohne this). Die sichtbaren Variablen
+    // sind lesend geliehene Parameter; damit sind Zuweisungen an sie, Verschieben und
+    // mut-Aufrufe Fehler der Prüfung. Die Knoten von e tragen Nummern ab dem bisherigen Ende
+    // der Angaben. Meldungen stehen danach in p.diags.
+    shared Ty checkWatch(i64 file, i64 cls, bool isStatic, string[] names, shared Ty[] types, Node e, i64 nodeEnd) mut {
+        rt.grow(nodeEnd);
+        i64[] tps = [];
+        if (cls >= 0) {
+            for (i64 t : p.defs[cls].tparams) {
+                tps.push(t);
+            }
+        }
+        reset(file, cls, isStatic, tps);
+        frames.push(new Frame(new Ret(RetKind::Void, Ty::simple(TK::Void), false), false));
+        thisMut = false;
+        for (i64 i = 0; i < names.length && i < types.length; i++) {
+            discard newLocal(names[i], types[i], LK::Param, Mode::Read, false);
+        }
+        shared Ty t = Ty::simple(TK::Void);
+        stmtDepth++;
+        if (e.kind == "assign") {
+            discard exprStmt(e, e.line, e.col);
+        } else if (e.kind == "eval") {
+            t = expr(e.kids[0], null);
+        } else {
+            t = expr(e, null);
+        }
+        stmtDepth--;
+        discard frames.pop();
+        return t;
+    }
+
     // Prüft alle Rümpfe außerhalb der Standardbibliothek (wie check_bodies in lib.rs)
     void run(Workspace ws) mut {
         rt = new RtInfo(ws.nodeCount);
