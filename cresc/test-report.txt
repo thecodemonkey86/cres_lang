@@ -1,0 +1,503 @@
+== Positive tests (must be accepted) ==
+  ok    01_original_examples.cres
+  ok    02_ownership.cres
+  ok    03_null_safety.cres
+  ok    04_tuple.cres
+  ok    05_arrays.cres
+  ok    06_classes.cres
+  ok    07_generics_and_operators.cres
+  ok    08_lambdas.cres
+  ok    09_control_flow.cres
+  ok    10_cast_const_var_main.cres
+  ok    11_conditional_compilation.cres [debug]
+  ok    11_conditional_compilation.cres [release]
+  ok    12_literals_generics_function_types.cres
+  ok    13_conditions.cres [debug/linux]
+  ok    13_conditions.cres [debug/windows]
+  ok    13_conditions.cres [TRACE/macos/release]
+  ok    13_conditions.cres [release/windows]
+  ok    14_arrays_slices.cres
+  ok    15_export.cres
+  ok    16_ref_borrows.cres
+  ok    17_classes_mixins_generics.cres
+  ok    18_borrow_return.cres
+
+== Negative tests (must be rejected) ==
+  ok    Exponent without point
+  ok    Exponent without numerals
+  ok    free function except main
+  ok    Main with wrong signature
+  ok    Return values without tuple staples
+  ok    Fn Keyword as in Rust
+  ok    C++ Lambda with Capture List
+  ok    Lambda without parameter types
+  ok    C-cast
+  ok    Operator ! to skip the zero check
+  ok    variable static field
+  ok    Abstract method with hull
+  ok    local variable with courage
+  ok    mere expression as an instruction
+  ok    mere name as an instruction
+  ok    Field access as instruction
+  ok    Object generation as instruction
+  ok    Comparison as an Instruction
+  ok    Assignment of computational expression
+  ok    Tilde as a modifiability marker
+  ok    & as an modifiability marker (old spelling)
+  ok    Properties (deferred)
+  ok    Keyword as a package name
+  ok    Keyword as a method name
+  ok    #if without #endif
+  ok    #else without #if
+  ok    Unknown directive
+  ok    Macro-definition
+  ok    #elif without #if
+  ok    #elif to #else
+  ok    #if without condition
+  ok    Condition with missing bracket
+  ok    Dual operator condition
+  ok    Comparison in condition
+  ok    Number separator at the end
+  ok    disconnector directly in front of the point
+  ok    Type suffix to Literal
+  ok    Constraints with |
+  ok    explicit type arguments in the call for methods
+  ok    Built-in print without brackets
+  ok    Array size as expression
+  ok    Array size as floating point number
+  ok    Area with three points
+  ok    Area with step size
+  ok    Area outside of an index
+  ok    Shorthand slice type
+  ok    Area as instruction
+  ok    export using one method
+  ok    Export to a field
+  ok    Export to main
+  ok    Export to abstract
+  ok    Dual export
+  ok    export as a name
+  ok    export to using
+  ok    Floating point number without leading digit
+  ok    Multiple declaration in C-style
+  ok    C-style array declaration
+  ok    Inheritance with extends
+  ok    Multiple inheritance
+  ok    Override and virtual at the same time
+  ok    Generics with square brackets
+  ok    Case Distinction with Any Expression
+  ok    Condition expression as instruction
+  ok    Lambda as operand without brackets
+  ok    Multiple variables in a for-initialization
+  ok    Multiple declaration with var
+  ok    Tuple declaration with only one variable in the for-head
+  ok    Copy as a method call
+  ok    Copy without brackets
+  ok    Copy without use as instruction
+  ok    Typical arguments without static access
+  ok    Static access to the generic type with point
+  ok    Case mark with point
+  ok    Array size with point
+  ok    :: Without name behind it
+  ok    :: twice in a row
+  ok    :: After this
+  ok    :: After a call
+  ok    static constant as an instruction
+  ok    ref without initialization
+  ok    ref with courage only on the type
+  ok    ref with courage only at the initializer
+  ok    Ref with form of ownership
+  ok    Ref with var
+  ok    Ref on a field
+  ok    ref at a parameter
+  ok    ref in the for-head
+  ok    Two ref variables in one declaration
+  ok    ref as a name
+  ok    as without type
+  ok    as without operand
+  ok    as with expression instead of type
+  ok    as a name
+  ok    Enum variant with data and value
+  ok    Enum value as an expression
+  ok    Enum value as floating point number
+  ok    Enum value as a constant name
+  ok    new-constraint with parameters
+  ok    New-Constraint without brackets
+  ok    Mixin with field
+  ok    Mixin with constructor
+  ok    Mixin with Visibility Label
+  ok    Chain allocation
+  ok    Conditional allocation
+  ok    Assignment as an argument
+  ok    Combination assignment as operand
+  ok    Assignment as lambda truncated
+  ok    Discard without expression
+  ok    discard as a name
+  ok    nodiscard in a field
+  ok    nodiscard to static
+  ok    nodiscard on a constructor
+  ok    Try without catch and finally
+  ok    Catch without type
+  ok    finally before catching
+  ok    Throw without expression
+  ok    Courage after the Type Argument
+  ok    double courage in the typical argument
+  ok    Courage on void
+  ok    ref void as a return type
+  ok    ref with possession form as return type
+  ok    return courage without expression
+  ok    ref on a constructor
+  ok    using with placeholder
+  ok    Using aliases without target
+  ok    using alias with qualified name
+  ok    using after a class
+  ok    mut by parameter type
+  ok    & as a mark on the argument (old spelling)
+  ok    Courageous as a Name
+  ok    Courageous about the return type without ref
+  ok    & after the parameter list (old spelling)
+
+== Parse probes (must match the expected interpretation) ==
+  ok    a < b > c; is a declaration -> localVarDecl
+  ok    List<Foo> x = y; -> localVarDecl
+  ok    Foo? f = flag ? a : b; -> localVarDecl
+  ok    x = a < b ? c : d; -> exprStatement
+  ok    x = a < b > (c); is a comparison -> exprStatement
+  ok    (i32 a, i32 b) = f(); -> tupleDecl
+  ok    (i32, i32) t = f(); -> localVarDecl
+  ok    (a, b) = f(); -> exprStatement
+  ok    (a).run(); -> exprStatement
+  ok    a.b c = d; -> localVarDecl
+  ok    a.b(c); -> exprStatement
+  ok    a[i] = 3; -> exprStatement
+  ok    a[] b = c; -> localVarDecl
+  ok    a?.b(); -> exprStatement
+  ok    a? b = c; -> localVarDecl
+  ok    shared Foo f = g; -> localVarDecl
+  ok    own (i32 x) => x; as an argument -> exprStatement
+  ok    for over array -> forEachStmt
+  ok    for with counter -> forStmt
+  ok    for with Tupel declaration -> forStmt
+  ok    for with Tuple assignment to existing variables -> forStmt
+  ok    x = y ?? z ? 1 : 2; -> exprStatement
+  ok    main as variable name -> localVarDecl
+  ok    Foo? f; -> localVarDecl
+  ok    List<Foo>? x = null; -> localVarDecl
+  ok    Func<i32, i32>[] fs = []; -> localVarDecl
+  ok    bracket lambda is called -> exprStatement
+  ok    other belongs to the inner if -> ifStmt
+  ok    Foo b = copy(a); -> localVarDecl
+  ok    copy(a).run(); -> exprStatement
+  ok    List<Foo>::create(); -> exprStatement
+  ok    List<Foo> xs = List<Foo>::create(); -> localVarDecl
+  ok    x = List<List<Foo>>::empty(.size(); -> exprStatement
+  ok    x = Math::max(a, b); -> exprStatement
+  ok    x = i32::parse(s); -> exprStatement
+  ok    i64 m = i64:MAX; -> localVarDecl
+  ok    x = string::join(", ", parts); -> exprStatement
+  ok    Math::max(a, b); as an instruction -> exprStatement
+  ok    x = my.pkg.Registry<Foo>::count(); -> exprStatement
+  ok    Color::Red : Color::Blue; -> exprStatement
+  ok    Shape s = Shape:Circle(1.0); -> localVarDecl
+  ok    for about static call -> forEachStmt
+  ok    case with :: -> switchStmt
+  ok    i32[Limits::N] a = b; fixed array -> localVarDecl
+  ok    ref Foo f = list[0]; -> refDecl
+  ok    ref mut Foo g = mut a.b; -> refDecl
+  ok    ref Foo? n = this.next; -> refDecl
+  ok    ref List<Foo> xs = this.items; -> refDecl
+  ok    ref Circle? c = s as Circle; -> refDecl
+  ok    a[i++] = 3; -> exprStatement
+  ok    x = a[i++] + --j; -> exprStatement
+  ok    discard list.pop(); -> discardStmt
+  ok    try with finally without catch -> tryStmt
+  ok    Func<mut Foo, void> f = g; -> localVarDecl
+  ok    Func<own Foo, mut Foo, i32> f = g; -> localVarDecl
+  ok    Lambda with mut-parameter as argument -> exprStatement
+  ok    x = a < b & c; remains expression -> exprStatement
+  ok    x += y * 2; -> exprStatement
+  ok    Lambda with block and allocation -> exprStatement
+  ok    x = s as Circle != null; -> exprStatement
+  ok    x = a + b as Foo; -> exprStatement
+  ok    x = (s as Circle)?.r() ?? 0.0; -> exprStatement
+  ok    x = s as List<Foo>; -> exprStatement
+  ok    x = s as Foo < y; comparison with as -> exprStatement
+  ok    x = a < b > c.d(); remains a comparison -> exprStatement
+  ok    x = List<Foo>(a); is a comparison -> exprStatement
+  ok    x = max<i32>(a); is a comparison -> exprStatement
+  ok    Func<i32, void> f = g; -> localVarDecl
+  ok    Func<void> f = g; -> localVarDecl
+  ok    i64 x = 1_000_000; -> localVarDecl
+  ok    i32 x = _1; is a name -> localVarDecl
+  ok    x = a&b; remains bitwise and -> exprStatement
+  ok    i32[4] a = b; fixed array -> localVarDecl
+  ok    a[N] b; is a declaration -> localVarDecl
+  ok    List[Foo] x = y; fixed array with size Foo -> localVarDecl
+  ok    a[N] = b; is an allocation -> exprStatement
+  ok    a[i] = b[1..3].length; -> exprStatement
+  ok    Slice<i32> s = v[1..3]; -> localVarDecl
+  ok    x = a[1..3]; without space no float -> exprStatement
+  ok    f(mut v[0..2]); -> exprStatement
+  ok    for (mut var f : mut list) { } -> forEachStmt
+
+== Conformance tests (syntax only) ==
+  ok    ch04_types/rejected/n01_int_as_condition.cres
+  ok    ch04_types/rejected/n02_cast_to_bool.cres
+  ok    ch04_types/rejected/n03_byte_arithmetic.cres
+  ok    ch04_types/rejected/n04_char_arithmetic.cres
+  ok    ch04_types/rejected/n05_i64_to_f64.cres
+  ok    ch04_types/rejected/n06_literal_out_of_range.cres
+  ok    ch04_types/rejected/n07_no_common_type.cres
+  ok    ch04_types/rejected/n08_unsigned_negation.cres
+  ok    ch04_types/rejected/n09_assign_to_string_index.cres
+  ok    ch04_types/rejected/n10_string_plus_number.cres
+  ok    ch04_types/rejected/n11_as_unrelated_type.cres
+  ok    ch04_types/rejected/n12_equality_without_equatable.cres
+  ok    ch04_types/rejected/n13_duplicate_enum_value.cres
+  ok    ch04_types/rejected/n14_compare_data_carrying_enum.cres
+  ok    ch04_types/rejected/n15_array_covariance.cres
+  ok    ch04_types/rejected/n16_tuple_comparison.cres
+  ok    ch04_types/rejected/n17_var_null.cres
+  ok    ch04_types/rejected/n18_generic_covariance.cres
+  ok    ch04_types/rejected/n19_read_before_assignment.cres
+  ok    ch04_types/rejected/n20_void_before_end.cres
+  ok    ch04_types/rejected/n21_f32_literal_out_of_range.cres
+  ok    ch04_types/rejected/n22_moved_data_carrying_enum.cres
+  ok    ch04_types/rejected/n23_compare_func.cres
+  ok    ch04_types/rejected/n24_non_nullable_weak_lock.cres
+  ok    ch04_types/rejected/n25_tuple_after_destructuring.cres
+  ok    ch04_types/rejected/n26_cannot_infer_type_argument.cres
+  ok    ch04_types/rejected/n27_operation_without_constraint.cres
+  ok    ch04_types/accepted/a01_primitive.cres
+  ok    ch04_types/accepted/a02_conversions.cres
+  ok    ch04_types/accepted/a03_string.cres
+  ok    ch04_types/accepted/a04_classes.cres
+  ok    ch04_types/accepted/a05_enums.cres
+  ok    ch04_types/accepted/a06_arrays_tuples.cres
+  ok    ch04_types/accepted/a07_nullable.cres
+  ok    ch04_types/accepted/a08_values_and_ownership.cres
+  ok    ch04_types/runtime/l01_arithmetic.cres
+  ok    ch04_types/runtime/l02_division_by_zero.cres
+  ok    ch05_ownership/rejected/n01_use_after_move.cres
+  ok    ch05_ownership/rejected/n02_conditional_move.cres
+  ok    ch05_ownership/rejected/n03_move_in_loop.cres
+  ok    ch05_ownership/rejected/n04_vector_grows_in_loop.cres
+  ok    ch05_ownership/rejected/n05_duplicate_mut_borrow.cres
+  ok    ch05_ownership/rejected/n06_move_and_borrow_in_call.cres
+  ok    ch05_ownership/rejected/n07_overlapping_receiver.cres
+  ok    ch05_ownership/rejected/n08_move_out_of_field.cres
+  ok    ch05_ownership/rejected/n09_return_field.cres
+  ok    ch05_ownership/rejected/n10_borrow_in_field.cres
+  ok    ch05_ownership/rejected/n11_vector_grows_with_slice.cres
+  ok    ch05_ownership/rejected/n12_write_through_read_only_borrow.cres
+  ok    ch05_ownership/rejected/n13_duplicate_shared_root.cres
+  ok    ch05_ownership/rejected/n14_shared_as_own.cres
+  ok    ch05_ownership/rejected/n15_move_out_of_non_own_lambda.cres
+  ok    ch05_ownership/rejected/n16_take_non_nullable_field.cres
+  ok    ch05_ownership/rejected/n17_ref_lives_to_end_of_block.cres
+  ok    ch05_ownership/rejected/n18_ref_to_temporary.cres
+  ok    ch05_ownership/rejected/n19_mutate_read_only_ref.cres
+  ok    ch05_ownership/rejected/n20_ref_mut_and_direct_access.cres
+  ok    ch05_ownership/rejected/n21_own_to_weak.cres
+  ok    ch05_ownership/rejected/n22_destructure_with_destructor.cres
+  ok    ch05_ownership/rejected/n23_destructure_wrong_field_count.cres
+  ok    ch05_ownership/rejected/n24_destructure_borrowed_value.cres
+  ok    ch05_ownership/rejected/n25_destructure_private_fields.cres
+  ok    ch05_ownership/rejected/n26_used_after_destructuring.cres
+  ok    ch05_ownership/accepted/a01_moves.cres
+  ok    ch05_ownership/accepted/a02_fields.cres
+  ok    ch05_ownership/accepted/a03_borrows.cres
+  ok    ch05_ownership/accepted/a04_shared_weak.cres
+  ok    ch05_ownership/accepted/a05_lambdas.cres
+  ok    ch05_ownership/accepted/a06_ref.cres
+  ok    ch05_ownership/accepted/a07_destructure.cres
+  ok    ch05_ownership/runtime/l01_destructure.cres
+  ok    ch05_ownership/runtime/l02_own_argument_expression.cres
+  ok    ch05_ownership/runtime/l03_copy_enum_and_tuple.cres
+  ok    ch06_null_safety/rejected/n01_unchecked.cres
+  ok    ch06_null_safety/rejected/n02_narrow_field.cres
+  ok    ch06_null_safety/rejected/n03_assignment_invalidates_narrowing.cres
+  ok    ch06_null_safety/rejected/n04_if_without_exit.cres
+  ok    ch06_null_safety/rejected/n05_wrong_side_of_or.cres
+  ok    ch06_null_safety/rejected/n06_compare_non_nullable.cres
+  ok    ch06_null_safety/rejected/n07_safe_access_on_non_nullable.cres
+  ok    ch06_null_safety/rejected/n08_fallback_not_nullable.cres
+  ok    ch06_null_safety/rejected/n09_void_as_value.cres
+  ok    ch06_null_safety/rejected/n10_nullable_arithmetic.cres
+  ok    ch06_null_safety/rejected/n11_narrow_element.cres
+  ok    ch06_null_safety/rejected/n12_loop_invalidates_narrowing.cres
+  ok    ch06_null_safety/rejected/n13_move_out_of_field.cres
+  ok    ch06_null_safety/rejected/n14_try_invalidates_narrowing.cres
+  ok    ch06_null_safety/rejected/n15_no_null_assignment_operator.cres
+  ok    ch06_null_safety/rejected/n16_null_for_non_nullable.cres
+  ok    ch06_null_safety/rejected/n17_unchecked_downcast.cres
+  ok    ch06_null_safety/accepted/a01_narrowing.cres
+  ok    ch06_null_safety/accepted/a02_shorthand.cres
+  ok    ch06_null_safety/accepted/a03_fields.cres
+  ok    ch06_null_safety/accepted/a04_lambdas_generics.cres
+  ok    ch06_null_safety/accepted/a05_downcast_weak_try.cres
+  ok    ch06_null_safety/runtime/l01_assert.cres
+  ok    ch06_null_safety/runtime/l02_safe_access.cres
+  ok    ch07_classes/rejected/n01_private_access_from_outside.cres
+  ok    ch07_classes/rejected/n02_default_visibility_is_private.cres
+  ok    ch07_classes/rejected/n03_no_default_constructor.cres
+  ok    ch07_classes/rejected/n04_missing_base_call.cres
+  ok    ch07_classes/rejected/n05_uninitialized_field.cres
+  ok    ch07_classes/rejected/n06_missing_copy_in_subclass.cres
+  ok    ch07_classes/rejected/n07_missing_override.cres
+  ok    ch07_classes/rejected/n08_non_virtual.cres
+  ok    ch07_classes/rejected/n09_different_mode.cres
+  ok    ch07_classes/rejected/n10_narrower_visibility.cres
+  ok    ch07_classes/rejected/n11_instantiate_abstract_class.cres
+  ok    ch07_classes/rejected/n12_return_type_only.cres
+  ok    ch07_classes/rejected/n13_ownership_only.cres
+  ok    ch07_classes/rejected/n14_ambiguous.cres
+  ok    ch07_classes/rejected/n15_mixin_conflict.cres
+  ok    ch07_classes/rejected/n16_missing_requirement.cres
+  ok    ch07_classes/rejected/n17_static_mixin_member.cres
+  ok    ch07_classes/rejected/n18_new_without_constraint.cres
+  ok    ch07_classes/rejected/n19_unsatisfied_constraint.cres
+  ok    ch07_classes/rejected/n20_method_without_constraint.cres
+  ok    ch07_classes/rejected/n21_field_and_method_same_name.cres
+  ok    ch07_classes/rejected/n22_inheritance_cycle.cres
+  ok    ch07_classes/rejected/n23_direct_destructor_call.cres
+  ok    ch07_classes/rejected/n24_base_on_another_object.cres
+  ok    ch07_classes/rejected/n25_constant_with_type_parameter.cres
+  ok    ch07_classes/rejected/n26_explicit_type_argument.cres
+  ok    ch07_classes/rejected/n27_mixin_unknown_method.cres
+  ok    ch07_classes/rejected/n28_new_with_primitive_type.cres
+  ok    ch07_classes/rejected/n29_mixin_type_missing_method.cres
+  ok    ch07_classes/rejected/n30_this_in_static_method.cres
+  ok    ch07_classes/accepted/a01_classes.cres
+  ok    ch07_classes/accepted/a02_inheritance.cres
+  ok    ch07_classes/accepted/a03_copy.cres
+  ok    ch07_classes/accepted/a04_mixins.cres
+  ok    ch07_classes/accepted/a05_overloading.cres
+  ok    ch07_classes/accepted/a06_generics.cres
+  ok    ch07_classes/runtime/l01_construction.cres
+  ok    ch07_classes/runtime/l02_destructors.cres
+  ok    ch07_classes/runtime/l03_virtual_copy.cres
+  ok    ch07_classes/runtime/l04_new_t.cres
+  ok    ch08_statements/rejected/n01_increment_float.cres
+  ok    ch08_statements/rejected/n02_no_common_type.cres
+  ok    ch08_statements/rejected/n03_range_on_string.cres
+  ok    ch08_statements/rejected/n04_unused_result.cres
+  ok    ch08_statements/rejected/n05_discard_nodiscard.cres
+  ok    ch08_statements/rejected/n06_discard_void.cres
+  ok    ch08_statements/rejected/n07_nodiscard_void.cres
+  ok    ch08_statements/rejected/n08_override_without_nodiscard.cres
+  ok    ch08_statements/rejected/n09_shadowing.cres
+  ok    ch08_statements/rejected/n10_assign_to_const.cres
+  ok    ch08_statements/rejected/n11_compound_assignment_narrows.cres
+  ok    ch08_statements/rejected/n12_foreach_over_non_iterable.cres
+  ok    ch08_statements/rejected/n13_duplicate_label.cres
+  ok    ch08_statements/rejected/n14_missing_default.cres
+  ok    ch08_statements/rejected/n15_non_exhaustive_enum.cres
+  ok    ch08_statements/rejected/n16_break_outside_loop.cres
+  ok    ch08_statements/rejected/n17_missing_return.cres
+  ok    ch08_statements/rejected/n18_assign_to_parameter.cres
+  ok    ch08_statements/rejected/n19_outside_block.cres
+  ok    ch08_statements/rejected/n20_new_as_statement.cres
+  ok    ch08_statements/rejected/n21_non_bool_loop_condition.cres
+  ok    ch08_statements/rejected/n22_assignment_as_expression.cres
+  ok    ch08_statements/accepted/a01_evaluation.cres
+  ok    ch08_statements/accepted/a02_control_flow.cres
+  ok    ch08_statements/accepted/a03_discard.cres
+  ok    ch08_statements/accepted/a04_return.cres
+  ok    ch08_statements/accepted/a05_warning.cres
+  ok    ch08_statements/runtime/l01_order.cres
+  ok    ch08_statements/runtime/l02_short_circuit.cres
+  ok    ch08_statements/runtime/l03_precedence.cres
+  ok    ch08_statements/runtime/l04_loops.cres
+  ok    ch09_exceptions/rejected/n01_non_exception_type.cres
+  ok    ch09_exceptions/rejected/n02_throw_shared.cres
+  ok    ch09_exceptions/rejected/n03_catch_non_exception_type.cres
+  ok    ch09_exceptions/rejected/n04_used_after_rethrow.cres
+  ok    ch09_exceptions/rejected/n05_return_in_finally.cres
+  ok    ch09_exceptions/rejected/n06_throw_in_finally.cres
+  ok    ch09_exceptions/rejected/n07_break_from_finally.cres
+  ok    ch09_exceptions/rejected/n08_move_in_try.cres
+  ok    ch09_exceptions/rejected/n09_assert_does_not_exit.cres
+  ok    ch09_exceptions/rejected/n10_try_with_resources.cres
+  ok    ch09_exceptions/accepted/a01_throw_and_catch.cres
+  ok    ch09_exceptions/accepted/a02_rethrow.cres
+  ok    ch09_exceptions/accepted/a03_fail.cres
+  ok    ch09_exceptions/accepted/a04_warning.cres
+  ok    ch09_exceptions/runtime/l01_finally.cres
+  ok    ch09_exceptions/runtime/l02_unwinding.cres
+  ok    ch09_exceptions/runtime/l03_constructor_throws.cres
+  ok    ch09_exceptions/runtime/l04_uncatchable_program_error.cres
+  ok    ch09_exceptions/runtime/l05_stacktrace.cres
+  ok    ch09_exceptions/runtime/l06_exception_from_destructor.cres
+  ok    ch10_lambdas/rejected/n01_non_own_lambda_in_var.cres
+  ok    ch10_lambdas/rejected/n02_return_type_mismatch.cres
+  ok    ch10_lambdas/rejected/n03_break_from_lambda.cres
+  ok    ch10_lambdas/rejected/n04_store_non_own_lambda.cres
+  ok    ch10_lambdas/rejected/n05_loan_conflict.cres
+  ok    ch10_lambdas/rejected/n06_borrow_by_value.cres
+  ok    ch10_lambdas/rejected/n07_this_in_own_lambda.cres
+  ok    ch10_lambdas/rejected/n08_mutate_captured_value.cres
+  ok    ch10_lambdas/rejected/n09_moved_after_capture.cres
+  ok    ch10_lambdas/rejected/n10_mut_on_return_type.cres
+  ok    ch10_lambdas/rejected/n11_mut_in_other_type.cres
+  ok    ch10_lambdas/rejected/n12_parameter_mismatch.cres
+  ok    ch10_lambdas/rejected/n13_copy_func.cres
+  ok    ch10_lambdas/rejected/n14_store_parameter.cres
+  ok    ch10_lambdas/rejected/n15_unused_result.cres
+  ok    ch10_lambdas/rejected/n16_lambda_matches_no_overload.cres
+  ok    ch10_lambdas/accepted/a01_basics.cres
+  ok    ch10_lambdas/accepted/a02_capture.cres
+  ok    ch10_lambdas/accepted/a03_function_types.cres
+  ok    ch10_lambdas/accepted/a04_overloading.cres
+  ok    ch10_lambdas/runtime/l01_capture.cres
+  ok    ch11_projects/rejected/n01_using_conflict/
+  ok    ch11_projects/rejected/n02_alias_shadowed/
+  ok    ch11_projects/rejected/n03_export_with_internal_type.cres
+  ok    ch11_projects/rejected/n04_two_main_functions.cres
+  ok    ch11_projects/rejected/n05_package_mismatch/
+  ok    ch11_projects/rejected/n06_keyword_as_package_name.cres
+  ok    ch11_projects/rejected/n07_unlisted_dependency/
+  ok    ch11_projects/rejected/n08_dependency_cycle/
+  ok    ch11_projects/rejected/n09_reserved_cres_owner/
+  ok    ch11_projects/rejected/n10_library_wrong_package/
+  ok    ch11_projects/rejected/n11_unknown_entry/
+  ok    ch11_projects/rejected/n12_unknown_directive.cres
+  ok    ch11_projects/rejected/n13_if_without_endif.cres
+  ok    ch11_projects/accepted/a01_using.cres
+  ok    ch11_projects/accepted/a02_export.cres
+  ok    ch11_projects/accepted/a03_packages_and_cycles/
+  ok    ch11_projects/accepted/a04_library/
+  ok    ch11_projects/runtime/l01_conditional_compilation/
+  ok    ch12_execution/runtime/l01_overflow.cres
+  ok    ch12_execution/runtime/l02_cast.cres
+  ok    ch12_execution/runtime/l03_floating_point.cres
+  ok    ch12_execution/runtime/l04_exit_code.cres
+  ok    ch12_execution/runtime/l05_exception_from_main.cres
+  ok    ch12_execution/runtime/l06_program_error.cres
+  ok    ch12_execution/runtime/l07_destructors.cres
+  ok    ch12_execution/runtime/l08_arguments.cres
+  ok    ch12_execution/runtime/l09_call_depth.cres
+  ok    ch12_execution/runtime/l10_stack_overflow.cres
+  ok    ch13_standard_library/rejected/n01_mutate_during_get.cres
+  ok    ch13_standard_library/rejected/n02_unused_parse_result.cres
+  ok    ch13_standard_library/rejected/n03_mutate_during_iteration.cres
+  ok    ch13_standard_library/rejected/n04_sort_without_comparable.cres
+  ok    ch13_standard_library/rejected/n05_set_without_hashable.cres
+  ok    ch13_standard_library/rejected/n06_unchecked_readline.cres
+  ok    ch13_standard_library/rejected/n07_unused_hash.cres
+  ok    ch13_standard_library/accepted/a01_collections.cres
+  ok    ch13_standard_library/accepted/a02_text.cres
+  ok    ch13_standard_library/accepted/a03_iterable.cres
+  ok    ch13_standard_library/accepted/a04_language_mixins.cres
+  ok    ch13_standard_library/accepted/a05_input_and_output.cres
+  ok    ch13_standard_library/runtime/l01_text.cres
+  ok    ch13_standard_library/runtime/l02_parse_and_precondition.cres
+  ok    ch13_standard_library/runtime/l03_set_order.cres
+  ok    ch13_standard_library/runtime/l04_console.cres
+  ok    ch13_standard_library/runtime/l05_map_set.cres
+  ok    ch13_standard_library/runtime/l06_fmt_and_missing_key.cres
+  ok    ch13_standard_library/runtime/l07_map_custom_keys.cres
+  ok    ch13_standard_library/runtime/l08_files.cres
+  ok    ch13_standard_library/runtime/l09_paths.cres
+
+Scope: 18 positive files, 132 negative tests, 81 parse probes, 258 conformance tests
+Result: 0 failures
