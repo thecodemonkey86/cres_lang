@@ -437,6 +437,9 @@ def main():
     verbose, fr_count = options.v, options.fr
     total = {}
     with tempfile.TemporaryDirectory() as tmp:
+        # der lange Pfad: unter Windows kann TEMP einen 8.3-Namen enthalten (RUNNER~1), den
+        # cresc zum langen Namen auflöst, crescc aber so ausgibt, wie er übergeben wurde
+        tmp = str(pathlib.Path(tmp).resolve())
         # ein leerer Zwischenspeicher für das Verzeichnis im Netz (R-11.35)
         os.environ["CRES_CACHE"] = str(pathlib.Path(tmp) / "cache")
         os.environ.pop("CRES_REGISTRY_TRUST", None)
