@@ -7,4 +7,64 @@ public:
     // Erlaubte Tiefe verschachtelter Aufrufe dieses Programms (R-12.10); nie weniger als die
     // garantierten 10 000. Der Stapel des Betriebssystems begrenzt sie weiter.
     static void callDepth(i64 depth) { fail("eingebaut"); }
+    // Ruft eine eingebaute Methode der Standardbibliothek mit ihrem vollen Namen auf, etwa
+    // "cres.net.Sockets.resolve". selfClass und selfId beschreiben den Empfänger (Klasse mit
+    // der Nummer im ersten Feld) oder sind "" und 0. Ein Ergebnisobjekt kommt zerlegt zurück.
+    static own Dyn invoke(string name, string selfClass, i64 selfId, Dyn[] args) { fail("eingebaut"); }
+    // Zerlegt eine Exception in Klassenname und Felder.
+    static own Dyn describe(Exception e) { fail("eingebaut"); }
+    // Lädt die C-Bibliothek lib (Dateiname file): zuerst in den Ordnern dirs, dann über die
+    // Suche des Systems (R-15.4). 0, wenn das nicht gelingt; die Meldung liefert lastError.
+    static i64 libOpen(string lib, string file, string[] dirs) { fail("eingebaut"); }
+    static string lastError() { fail("eingebaut"); }
+    // Adresse eines Symbols der Bibliothek; 0, wenn es fehlt.
+    static i64 libSymbol(i64 library, string name) { fail("eingebaut"); }
+    // Ruft die C-Funktion an address auf. Argumente: Ganzzahlen, bool, byte, f32, f64, String
+    // (const char*), Vektor von byte (Zeiger und Länge), Zeiger als ui64. ret ist "void", der
+    // Name eines Grundtyps, "str" oder "ptr". Das Ergebnis ist ein Vektor aus dem Rückgabewert
+    // (bei "str": null für NULL, false für ungültiges UTF-8) und den Bytes jedes
+    // Vektor-Arguments nach dem Aufruf. Die Signatur prüft niemand (R-15.16).
+    static own Dyn callC(i64 address, string ret, Dyn[] args) { fail("eingebaut"); }
+}
+
+// Ein Wert ohne statischen Typ für Native::invoke
+export class Dyn {
+public:
+    static const i64 NULL = 0;
+    static const i64 VOID = 1;
+    static const i64 BOOL = 2;
+    static const i64 INT = 3;
+    static const i64 FLOAT = 4;
+    static const i64 STR = 5;
+    static const i64 VEC = 6;
+    static const i64 OBJ = 7;
+    static const i64 TUPLE = 8;
+    static const i64 ENUM = 9;
+    static const i64 CHAR = 10;
+    static const i64 BYTE = 11;
+    i64 kind = 0;
+    // Ganzzahl (ui64 als Bitmuster), bool, char, byte; Enum: Nummer der Variante
+    i64 i = 0;
+    f64 f = 0.0;
+    // String; Ganz- und Gleitkommazahl: Name des Grundtyps; Objekt: voller Klassenname; Enum: Name
+    string s = "";
+    // Elemente eines Vektors oder Tupels, Felder eines Objekts
+    Dyn[] items = [];
+    constructor() { }
+}
+
+// Trägt einen Wert ungeprüft über eine Threadgrenze (R-16.7 gilt für den Inhalt nicht).
+// Wer ein Parcel benutzt, sorgt selbst dafür, dass nie zwei Threads zugleich auf den Inhalt
+// zugreifen. Ein leeres Parcel zu öffnen ist ein Programmfehler (NativeError).
+export class Parcel<T> {
+private:
+    i64 content = 0;
+    void put(own T value) mut { fail("eingebaut"); }
+public:
+    static own Parcel<T> wrap(own T value) {
+        Parcel<T> p = new Parcel<T>();
+        p.put(value);
+        return p;
+    }
+    own T open() mut { fail("eingebaut"); }
 }

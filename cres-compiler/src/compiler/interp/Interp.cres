@@ -23,7 +23,8 @@ package compiler.interp;
 using cres.io.Console;
 using cres.collections.Map;
 using cres.native.Native;
-using cres.time.Instant;
+using cres.sync.Sender;
+using cres.sync.Receiver;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Program;
@@ -117,11 +118,23 @@ public:
     shared Lay?[] layouts = [];
     // vorbereitete Literale je Knoten
     shared Val?[] lits = [];
-    // Rümpfe der Lambdas je Knoten (Kopie des Knotens beim ersten Auswerten)
-    shared Node?[] lambdaNodes = [];
+    // statische Felder; wie in cresc hat jeder Thread seine eigenen
+    Map<string, shared Val> statics = new Map<string, shared Val>();
+    // gemeinsamer Zustand aller Threads (Kapitel 16)
+    shared World w;
+    // Nummer dieses Threads (0: main)
+    i64 tid = 0;
+    // Es gibt mehrere Threads: Dieser hält die Sperre nur zeitweise (wie World.active, aber
+    // ohne Zugriff auf die World lesbar).
+    bool mt = false;
+    // Abbruchstellen seit der letzten Prüfung der Uhr; Zeitpunkt der letzten Abgabe der Sperre
+    i64 ticks = 0;
+    i64 lastYield = 0;
+    // Kanal zum Wächter der Sperre und eigener Weckkanal (erst mit dem zweiten Thread)
+    Sender<GilMsg>? gil = null;
+    Receiver<i64>? wake = null;
     // gewählte Methode eines virtuellen Aufrufs: Stelle * DEFS + Klasse → Besitzer * MEMBERS + Nummer
     Map<i64, i64> dispatchCache = new Map<i64, i64>();
-    Map<string, shared Val> statics = new Map<string, shared Val>();
     // Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     i64 fatals = 0;
     // Ein geliehenes Argument wird gebunden, nicht gelesen: keine Prüfung der eigenen Sperre
@@ -130,15 +143,12 @@ public:
     i64[] lockedArgs = [];
     // Typargumente für das nächste newObject
     shared Ty[] pendingTargs = [];
-    // alle lebenden Objekte (Prüfmodus)
-    shared Obj[] heap = [];
-    bool sharedUsed = false;
     // Werte der Exceptions, die gerade abgewickelt werden (Unwind.exc)
     shared Val?[] excVals = [];
+    // Runde der Invariantenprüfung
+    i64 checkRound = 0;
     // Wert eines laufenden return
     shared Val retVal;
-    // monotone Uhr für ElapsedTimer und Instant
-    Instant clock = Instant::now();
 
     shared Val vVoid;
     shared Val vNull;
@@ -147,10 +157,14 @@ public:
     shared Val vTrue;
     shared Val vFalse;
 
-    constructor(shared Checker c, shared Workspace ws, bool release) {
+    // nodeCount: Anzahl der Knoten (Workspace.nodeCount), defCount: Anzahl der Typen. Der
+    // Konstruktor fasst keine shared-Objekte an (ein neuer Thread hält die Sperre noch nicht).
+    constructor(shared Checker c, shared Workspace ws, bool release, shared World w, i64 tid, i64 nodeCount, i64 defCount) {
         this.c = c;
         this.ws = ws;
         this.release = release;
+        this.w = w;
+        this.tid = tid;
         this.vVoid = Val::simple(Tag::VOID);
         this.vNull = Val::simple(Tag::NULL);
         this.vMoved = Val::simple(Tag::MOVED);
@@ -158,12 +172,10 @@ public:
         this.vTrue = Val::ofBool(true);
         this.vFalse = Val::ofBool(false);
         this.retVal = Val::simple(Tag::VOID);
-        i64 n = ws.nodeCount;
-        for (i64 i = 0; i < n; i++) {
+        for (i64 i = 0; i < nodeCount; i++) {
             lits.push(null);
-            lambdaNodes.push(null);
         }
-        for (i64 i = 0; i < c.p.defs.length; i++) {
+        for (i64 i = 0; i < defCount; i++) {
             layouts.push(null);
         }
     }
@@ -195,6 +207,19 @@ public:
         fatals++;
         Unwind u = new Unwind(true, name, msg);
         u.trace = trace();
+        // R-16.6: Der erste Programmfehler bricht alle anderen Threads ab.
+        shared World w = this.w;
+        if (!w.hasFirstFatal) {
+            w.hasFirstFatal = true;
+            w.firstTid = tid;
+            w.firstName = name;
+            w.firstMsg = msg;
+            w.firstTrace = trace();
+        }
+        if (w.active) {
+            w.cancel = true;
+            Sync::bump(mut this);
+        }
         return u;
     }
 
@@ -260,8 +285,11 @@ public:
         return merge(a, b);
     }
 
-    // Abbruchstelle (R-16.6); Threads folgen später
+    // Abbruchstelle (R-16.6)
     void tick() mut {
+        if (w.active) {
+            Sync::tickSlow(mut this);
+        }
     }
 
     i64 baseOf(i64 d) {
@@ -823,9 +851,27 @@ public:
                 err = u;
             }
         }
-        if (err == null && check && !sharedUsed) {
+        shared World wd = this.w;
+        if (wd.active) {
+            i32 code = Sync::endThreads(mut this, err != null && err.fatal);
+            if (code >= 0) {
+                Sync::shutdown(mut this);
+                return code;
+            }
+        }
+        i32 exit = finish(result, err);
+        Sync::shutdown(mut this);
+        return exit;
+    }
+
+    // Ende von main: Lecks (Prüfmodus), Meldung einer Exception oder eines Programmfehlers
+    i32 finish(shared Val result, own Unwind? err0) mut {
+        shared Checker c = this.c;
+        shared World wd = this.w;
+        Unwind? err = err0;
+        if (err == null && check && !wd.sharedUsed && !wd.syncUsed) {
             i64 left = 0;
-            for (shared Obj o : heap) {
+            for (shared Obj o : wd.heap) {
                 if (o.alive) {
                     left++;
                 }
@@ -911,7 +957,7 @@ public:
                 if (st != 0) {
                     break;
                 }
-                if (check && frames.length == 1 && scopes.length == 2) {
+                if (check && tid == 0 && frames.length == 1 && scopes.length == 2 && !w.syncUsed) {
                     Invariants::check(mut this);
                 }
             }
@@ -1765,7 +1811,9 @@ public:
 
     void register(shared Obj o) mut {
         if (check) {
-            heap.push(o);
+            shared World wd = this.w;
+            wd.heap.push(o);
+            o.id = wd.heap.length + wd.heapBase;
         }
     }
 
@@ -1935,7 +1983,7 @@ public:
             }
             if (v.y == Tag::OWN && isSharedTy(t)) {
                 o.rc = o.rc + 1;
-                sharedUsed = true;
+                w.sharedUsed = true;
                 return Val::ofObj(o, Tag::SHARED);
             }
             if ((v.y == Tag::SHARED || v.y == Tag::BORROW) && isWeakTy(t)) {
@@ -2974,10 +3022,11 @@ public:
     shared Val lambda(Node e) mut {
         shared Checker c = this.c;
         bool isOwn = e.text == "own";
-        shared Node? have = lambdaNodes[e.id];
+        shared World wd = this.w;
+        shared Node? have = wd.lambdaNodes[e.id];
         if (have == null) {
             shared Node cp = copyNode(e);
-            lambdaNodes[e.id] = cp;
+            wd.lambdaNodes[e.id] = cp;
         }
         i64 fi = frames.length - 1;
         Closure cl = new Closure(isOwn, e.id, frames[fi].file, frames[fi].cls);
@@ -3083,7 +3132,7 @@ public:
     }
 
     shared Val callClosure(shared Closure cl, shared Val[] vals) mut {
-        shared Node? bodyNode = lambdaNodes[cl.node];
+        shared Node? bodyNode = w.lambdaNodes[cl.node];
         if (bodyNode == null) {
             throw internal("Lambda ohne Rumpf");
         }

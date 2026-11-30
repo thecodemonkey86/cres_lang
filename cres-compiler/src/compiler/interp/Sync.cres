@@ -1,0 +1,1457 @@
+// cres.sync (Kapitel 16) im Interpreter: Threads, Bereiche, Pools und Kanäle, übertragen aus
+// cresc/crates/cres-interp/src/sync.rs und world.rs.
+//
+// Jeder Cres-Thread läuft in einem eigenen Thread des Wirts mit einem eigenen Interp. Die Werte
+// des Interpreters sind shared-Objekte des Wirts und nicht threadfest; deshalb führt immer nur
+// der Thread Cres-Code aus, der die Sperre der World hält. Abgegeben wird sie beim Warten
+// (join, send, receive, Bereichsende, sleep, Eingabe) und regelmäßig an den Abbruchstellen
+// (R-16.6), sodass kein Thread die anderen auf Dauer aufhält (R-16.23). Alles in World wird
+// nur mit gehaltener Sperre gelesen und geschrieben. Über die Threadgrenze trägt die Werte
+// ein cres.native.Parcel.
+//
+// Die Sperre verwaltet ein Wächter-Thread: Ein Thread bittet über den Kanal des Wächters um
+// die Sperre und wartet auf seinem eigenen Weckkanal auf die Zuteilung (GRANT). Derselbe
+// Weckkanal meldet Änderungen, auf die ein Thread wartet (NOTIFY).
+package compiler.interp;
+
+using cres.collections.Map;
+using cres.native.Parcel;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.time.Instant;
+using cres.time.Duration;
+using cres.io.Console;
+using compiler.syntax.Node;
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.MethodInfo;
+
+export class ThreadRec {
+public:
+    bool done = false;
+    // 0: kein Ergebnis (Programmfehler oder Abbruch), 1: Wert, 2: Exception mit Stapel
+    i64 kind = 0;
+    shared Val? value = null;
+    string[] trace = [];
+    bool joined = false;
+    // Pool oder Bereich, zu dem der Thread gehört; -1: keiner
+    i64 group = -1;
+}
+
+// Ein Thread, der auf einen freien Platz in seinem Pool oder Bereich wartet (R-16.29)
+export class Pending {
+public:
+    i64 id;
+    shared Closure body;
+    shared Val? input = null;
+    constructor(i64 id, shared Closure body, shared Val? input) {
+        this.id = id;
+        this.body = body;
+        this.input = input;
+    }
+}
+
+// Bereich (R-16.11) oder Pool (R-16.24)
+export class Group {
+public:
+    // Bereich: alle Threads in Startreihenfolge; Pool: die mit start angenommenen Aufgaben
+    i64[] ids = [];
+    // höchstens so viele laufen gleichzeitig; 0 ohne Grenze
+    i64 limit = 0;
+    i64 running = 0;
+    Pending[] queue = [];
+    // angenommen und noch nicht beendet
+    i64 unfinished = 0;
+    // der Pool wurde in einer seiner Aufgaben freigegeben: Eintrag entfernen, wenn alle enden
+    bool released = false;
+}
+
+export class Chan {
+public:
+    shared Val[] queue = [];
+    i64 cap = 1;
+    i64 senders = 1;
+    bool receiver = true;
+}
+
+// Select: angemeldete Kanäle und die Stelle, an der die Suche das nächste Mal beginnt (V-16.21)
+export class Sel {
+public:
+    i64[] chans = [];
+    i64 start = 0;
+}
+
+// Weckkanal eines Threads
+export class Wake {
+public:
+    Sender<i64> tx;
+    constructor(own Sender<i64> tx) {
+        this.tx = tx;
+    }
+}
+
+// Nachricht an den Wächter der Sperre
+export class GilMsg {
+public:
+    static const i64 REGISTER = 0;
+    static const i64 ACQUIRE = 1;
+    static const i64 RELEASE = 2;
+    static const i64 UNREGISTER = 3;
+    static const i64 STOP = 4;
+    i64 kind;
+    i64 tid;
+    Sender<i64>? wake = null;
+    constructor(i64 kind, i64 tid) {
+        this.kind = kind;
+        this.tid = tid;
+    }
+}
+
+// Gemeinsamer Zustand aller Threads eines Programms
+export class World {
+public:
+    static const i64 GRANT = 1;
+    static const i64 NOTIFY = 2;
+
+    // Es gab je mehr als einen Thread: Abbruchstellen und Abgabe der Sperre sind aktiv.
+    bool active = false;
+    // Ein Programmfehler bricht alle Threads ab (R-16.6).
+    bool cancel = false;
+    // zählt jede Änderung, auf die ein Thread warten kann
+    i64 generation = 0;
+    // Threads, die bei der nächsten Änderung geweckt werden
+    i64[] waiters = [];
+    Map<i64, shared Wake> wakes = new Map<i64, shared Wake>();
+    // Threads des Wirts; am Ende des Programms wird auf sie gewartet
+    Thread[] hostThreads = [];
+    Thread? keeper = null;
+
+    Map<i64, shared ThreadRec> threads = new Map<i64, shared ThreadRec>();
+    Map<i64, shared Group> groups = new Map<i64, shared Group>();
+    Map<i64, shared Chan> channels = new Map<i64, shared Chan>();
+    Map<i64, shared Sel> selects = new Map<i64, shared Sel>();
+    i64 nextId = 1;
+    // laufende Threads einschließlich main
+    i64 alive = 1;
+    // wartende Threads mit dem Stand, bei dem sie ihre Bedingung zuletzt geprüft haben (R-16.19)
+    Map<i64, i64> waiting = new Map<i64, i64>();
+    // Threads, die auf Eingabe warten oder in C-Code stecken (R-16.6)
+    i64[] external = [];
+    // der erste Programmfehler (R-16.6)
+    bool hasFirstFatal = false;
+    i64 firstTid = 0;
+    string firstName = "";
+    string firstMsg = "";
+    string[] firstTrace = [];
+    // cres.sync wurde benutzt: Die Prüfung der Invarianten gilt nur ohne Threads und Kanäle.
+    bool syncUsed = false;
+
+    // Rümpfe der Lambdas je Knoten (Kopie des Knotens beim ersten Auswerten)
+    shared Node?[] lambdaNodes = [];
+    // C-Anbindung (Kapitel 15): Adressen der Funktionen (Klasse:Name) und der
+    // Freigabefunktionen der Handle-Typen
+    Map<string, i64> cFuncs = new Map<string, i64>();
+    Map<i64, i64> cFrees = new Map<i64, i64>();
+    // monotone Uhr für ElapsedTimer und Instant
+    Instant clock = Instant::now();
+    bool sharedUsed = false;
+    // alle lebenden Objekte (Prüfmodus)
+    shared Obj[] heap = [];
+    // Anzahl der schon aus heap entfernten Objekte (für eindeutige Nummern)
+    i64 heapBase = 0;
+}
+
+// Was ein neuer Thread des Wirts braucht
+export class Boot {
+public:
+    shared World w;
+    shared Checker c;
+    shared Workspace ws;
+    bool release;
+    i64 tid;
+    i64 nodeCount;
+    i64 defCount;
+    Pending? job;
+    Receiver<i64>? wake;
+    Sender<GilMsg>? gil;
+    constructor(shared World w, shared Checker c, shared Workspace ws, bool release, own Pending job, own Receiver<i64> wake, own Sender<GilMsg> gil) {
+        this.w = w;
+        this.c = c;
+        this.ws = ws;
+        this.release = release;
+        this.tid = job.id;
+        this.nodeCount = 0;
+        this.defCount = 0;
+        this.job = job;
+        this.wake = wake;
+        this.gil = gil;
+    }
+}
+
+export class Sync {
+public:
+    static string[] strs(string[] a) {
+        string[] out = [];
+        for (string s : a) {
+            out.push(s);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ Sperre
+
+    // Wächter der Sperre: teilt sie in der Reihenfolge der Bitten zu
+    static void keep(own Receiver<GilMsg> rx) {
+        Map<i64, Wake> wakes = new Map<i64, Wake>();
+        i64[] queue = [];
+        bool held = false;
+        while (true) {
+            GilMsg? m = rx.receive();
+            if (m == null || m.kind == GilMsg::STOP) {
+                return;
+            }
+            if (m.kind == GilMsg::REGISTER) {
+                Sender<i64>? s = take(mut m.wake);
+                if (s != null) {
+                    wakes.put(m.tid, new Wake(s));
+                }
+                continue;
+            }
+            if (m.kind == GilMsg::UNREGISTER) {
+                Wake? old = wakes.remove(m.tid);
+                continue;
+            }
+            i64 next = -1;
+            if (m.kind == GilMsg::ACQUIRE) {
+                if (held) {
+                    queue.push(m.tid);
+                } else {
+                    held = true;
+                    next = m.tid;
+                }
+            } else if (m.kind == GilMsg::RELEASE) {
+                if (queue.length > 0) {
+                    next = queue.remove(0);
+                } else {
+                    held = false;
+                }
+            }
+            if (next >= 0) {
+                ref Wake? wk = wakes.get(next);
+                if (wk != null) {
+                    discard wk.tx.send(World::GRANT);
+                }
+            }
+        }
+    }
+
+    // Beim ersten Thread: Wächter starten, main anmelden und die Sperre nehmen
+    static void activate(mut Interp it) {
+        shared World w = it.w;
+        if (w.active) {
+            return;
+        }
+        (Sender<GilMsg> tx, Receiver<GilMsg> rx) = Channel<GilMsg>::open(4096);
+        w.keeper = Thread::spawnWith(rx, own (own Receiver<GilMsg> r) => {
+            Sync::keep(r);
+        });
+        (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
+        GilMsg reg = new GilMsg(GilMsg::REGISTER, it.tid);
+        reg.wake = wtx.clone();
+        discard tx.send(reg);
+        shared Wake wk = new Wake(wtx);
+        w.wakes.put(it.tid, wk);
+        it.gil = tx;
+        it.wake = wrx;
+        it.mt = true;
+        w.active = true;
+        acquire(mut it);
+    }
+
+    static void sendGil(mut Interp it, i64 kind) {
+        ref Sender<GilMsg>? g = it.gil;
+        if (g != null) {
+            discard g.send(new GilMsg(kind, it.tid));
+        }
+    }
+
+    // Nächste Nachricht des Weckkanals; 0 nach Ablauf von nanos (nanos < 0: ohne Grenze)
+    static i64 nextWake(mut Interp it, i64 nanos) {
+        ref Receiver<i64>? r = it.wake;
+        if (r == null) {
+            return 0;
+        }
+        if (nanos < 0) {
+            return r.receive() ?? 0;
+        }
+        return r.receiveWithin(Duration::ofNanos(nanos)) ?? 0;
+    }
+
+    // Sperre nehmen (in der Reihenfolge der Bitten)
+    static void acquire(mut Interp it) {
+        sendGil(mut it, GilMsg::ACQUIRE);
+        while (nextWake(mut it, -1) != World::GRANT) {
+        }
+        it.lastYield = it.w.clock.elapsed().nanos();
+    }
+
+    static void release(mut Interp it) {
+        sendGil(mut it, GilMsg::RELEASE);
+    }
+
+    // Etwas hat sich geändert, worauf ein Thread warten kann
+    static void bump(mut Interp it) {
+        shared World w = it.w;
+        w.generation = w.generation + 1;
+        if (w.waiters.length == 0) {
+            return;
+        }
+        i64[] ids = [];
+        for (i64 t : w.waiters) {
+            ids.push(t);
+        }
+        w.waiters.clear();
+        for (i64 t : ids) {
+            shared Wake? wk = w.wakes.get(t);
+            if (wk != null) {
+                discard wk.tx.send(World::NOTIFY);
+            }
+        }
+    }
+
+    // Sperre abgeben, warten, bis sich seit seen etwas geändert hat (höchstens nanos; < 0:
+    // ohne Grenze), und die Sperre wieder nehmen
+    static void waitChange(mut Interp it, i64 seen, i64 nanos) {
+        shared World w = it.w;
+        if (w.generation != seen) {
+            release(mut it);
+            acquire(mut it);
+            return;
+        }
+        w.waiters.push(it.tid);
+        release(mut it);
+        // ohne die Sperre: kein Zugriff auf die World, auch nicht auf ihre Uhr
+        Instant start = Instant::now();
+        while (true) {
+            i64 rest = -1;
+            if (nanos >= 0) {
+                rest = nanos - start.elapsed().nanos();
+                if (rest <= 0) {
+                    break;
+                }
+            }
+            i64 m = nextWake(mut it, rest);
+            if (m == World::NOTIFY || m == 0) {
+                break;
+            }
+        }
+        acquire(mut it);
+        for (i64 i = w.waiters.length - 1; i >= 0; i--) {
+            if (w.waiters[i] == it.tid) {
+                discard w.waiters.remove(i);
+            }
+        }
+    }
+
+    // Abbruchstelle mit mehreren Threads (R-16.6): nach einem Programmfehler in einem anderen
+    // Thread wird dieser abgewickelt; sonst gibt er regelmäßig die Sperre ab (R-16.23).
+    static void tickSlow(mut Interp it) {
+        shared World w = it.w;
+        if (w.cancel && it.fatals == 0) {
+            throw cancelled(mut it);
+        }
+        it.ticks++;
+        if (it.ticks >= 64) {
+            it.ticks = 0;
+            i64 now = w.clock.elapsed().nanos();
+            if (now - it.lastYield >= 1000000) {
+                release(mut it);
+                acquire(mut it);
+            }
+        }
+    }
+
+    // Dieser Thread wird wegen eines Programmfehlers in einem anderen abgewickelt (R-16.6).
+    static Unwind cancelled(mut Interp it) {
+        it.fatals++;
+        return new Unwind(true, "Cancelled", "");
+    }
+
+    static Unwind threadError(mut Interp it, string msg) {
+        return it.fatal("ThreadError", msg);
+    }
+
+    static bool isExternal(shared World w, i64 tid) {
+        for (i64 t : w.external) {
+            if (t == tid) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void setExternal(shared World w, i64 tid, bool on) {
+        for (i64 i = w.external.length - 1; i >= 0; i--) {
+            if (w.external[i] == tid) {
+                discard w.external.remove(i);
+            }
+        }
+        if (on) {
+            w.external.push(tid);
+        }
+    }
+
+    // Einen Aufruf des Wirts ausführen, der lange blockieren kann: vorher die Sperre abgeben
+    // und den Thread als außerhalb von Cres melden, danach die Sperre wieder nehmen.
+    // Zwischen leave und comeBack darf der Thread kein shared-Objekt anfassen, auch keinen
+    // Verweis darauf anlegen oder freigeben: Die Zähler der Laufzeit sind nicht atomar.
+    static void leave(mut Interp it) {
+        if (!it.mt) {
+            return;
+        }
+        markExternal(mut it, true);
+        release(mut it);
+    }
+
+    static void markExternal(mut Interp it, bool on) {
+        shared World w = it.w;
+        setExternal(w, it.tid, on);
+        if (on) {
+            bump(mut it);
+        }
+    }
+
+    static void comeBack(mut Interp it) {
+        if (!it.mt) {
+            return;
+        }
+        acquire(mut it);
+        markExternal(mut it, false);
+    }
+
+    // Nach einem blockierenden Aufruf: Abbruch nach einem Programmfehler in einem anderen Thread
+    static void checkCancel(mut Interp it) {
+        if (!it.mt) {
+            return;
+        }
+        shared World w = it.w;
+        if (w.cancel && it.fatals == 0) {
+            throw cancelled(mut it);
+        }
+    }
+
+    // ------------------------------------------------------------ Bedingungen
+
+    static const i64 THREAD_DONE = 0;
+    static const i64 GROUP_DONE = 1;
+    static const i64 CHAN_SPACE = 2;
+    static const i64 CHAN_DATA = 3;
+    static const i64 SELECT_READY = 4;
+
+    // Ist der Thread fertig? Beim Abwickeln nach einem Programmfehler gilt auch ein Thread als
+    // fertig, der auf Eingabe wartet (R-16.6).
+    static bool threadDone(shared World w, i64 id, bool unwinding) {
+        shared ThreadRec? t = w.threads.get(id);
+        if (t == null || t.done) {
+            return true;
+        }
+        return unwinding && isExternal(w, id);
+    }
+
+    // Ist der Kanal für Select bereit (R-16.37)?
+    static bool chanReady(shared World w, i64 id) {
+        shared Chan? c = w.channels.get(id);
+        return c != null && c.receiver && (c.queue.length > 0 || c.senders == 0);
+    }
+
+    // Index eines bereiten Kanals, beginnend nach dem zuletzt gemeldeten (V-16.21); -1 ohne
+    static i64 selectReady(shared World w, i64 sid) {
+        shared Sel? s = w.selects.get(sid);
+        if (s == null) {
+            return -1;
+        }
+        i64 n = s.chans.length;
+        for (i64 k = 0; k < n; k++) {
+            i64 i = (s.start + k) % n;
+            if (chanReady(w, s.chans[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static bool ready(shared World w, i64 kind, i64 id, bool flag) {
+        if (kind == THREAD_DONE) {
+            return threadDone(w, id, flag);
+        }
+        if (kind == GROUP_DONE) {
+            shared Group? g = w.groups.get(id);
+            return g == null || g.unfinished == 0;
+        }
+        if (kind == CHAN_SPACE) {
+            shared Chan? c = w.channels.get(id);
+            return c == null || !c.receiver || c.queue.length < c.cap;
+        }
+        if (kind == CHAN_DATA) {
+            shared Chan? c = w.channels.get(id);
+            return c == null || c.queue.length > 0 || c.senders == 0;
+        }
+        return selectReady(w, id) >= 0;
+    }
+
+    // Wartet mit abgegebener Sperre, bis die Bedingung gilt (R-16.19: Warten alle Threads, ohne
+    // dass sich noch etwas ändern kann, ist das ein Programmfehler). Ein Thread, der schon wegen
+    // eines Programmfehlers abgewickelt wird, wartet ohne weitere Fehler.
+    static void waitUntil(mut Interp it, i64 kind, i64 id, bool flag) {
+        shared World w = it.w;
+        while (true) {
+            if (ready(w, kind, id, flag)) {
+                return;
+            }
+            bool unwinding = it.fatals > 0;
+            if (w.cancel && !unwinding) {
+                throw cancelled(mut it);
+            }
+            if (!w.active) {
+                // ohne andere Threads kann sich nichts mehr ändern
+                Unwind u = threadError(mut it, "Deadlock: every thread is waiting for another one");
+                u.trace = [];
+                w.firstTrace = [];
+                throw u;
+            }
+            i64 seen = w.generation;
+            if (!w.cancel) {
+                w.waiting.put(it.tid, seen);
+                bool all = w.waiting.length() >= w.alive;
+                if (all) {
+                    i64[] stands = [];
+                    for (cres.collections.Entry<i64, i64> e : w.waiting) {
+                        stands.push(e.value);
+                    }
+                    for (i64 g : stands) {
+                        if (g != seen) {
+                            all = false;
+                        }
+                    }
+                }
+                if (all) {
+                    i64? gone = w.waiting.remove(it.tid);
+                    // welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace
+                    Unwind u = threadError(mut it, "Deadlock: every thread is waiting for another one");
+                    u.trace = [];
+                    if (w.hasFirstFatal && w.firstTid == it.tid) {
+                        w.firstTrace = [];
+                    }
+                    throw u;
+                }
+            }
+            waitChange(mut it, seen, -1);
+            i64? gone = w.waiting.remove(it.tid);
+        }
+    }
+
+    // Wartet höchstens nanos, bis die Bedingung gilt (R-16.32). Das zählt bei R-16.19 nicht als
+    // Warten (V-16.19); eine Abbruchstelle ist es (R-16.6).
+    static bool waitTimed(mut Interp it, i64 nanos, i64 kind, i64 id) {
+        shared World w = it.w;
+        i64 total = nanos < 0 ? 0 : nanos;
+        i64 start = w.clock.elapsed().nanos();
+        while (true) {
+            if (ready(w, kind, id, false)) {
+                return true;
+            }
+            if (w.cancel && it.fatals == 0) {
+                throw cancelled(mut it);
+            }
+            i64 rest = total - (w.clock.elapsed().nanos() - start);
+            if (rest <= 0) {
+                return false;
+            }
+            if (!w.active) {
+                // ohne andere Threads ändert sich nichts außer der Zeit
+                Thread::sleep(Duration::ofNanos(rest));
+                continue;
+            }
+            waitChange(mut it, w.generation, rest);
+        }
+    }
+
+    // ------------------------------------------------------------ Threads
+
+    // Nimmt einen Thread an, der body ausführt (R-16.2), und liefert seine Nummer. Gehört er
+    // zu einem vollen Pool oder Bereich, wartet er, bis dort ein Platz frei wird (R-16.25, R-16.28).
+    static i64 startThread(mut Interp it, shared Closure body, shared Val? input, i64 group) {
+        activate(mut it);
+        shared World w = it.w;
+        i64 id = w.nextId;
+        w.nextId = id + 1;
+        ThreadRec rec = new ThreadRec();
+        rec.group = group;
+        shared ThreadRec srec = rec;
+        w.threads.put(id, srec);
+        Pending job = new Pending(id, body, input);
+        if (group >= 0) {
+            shared Group? g = w.groups.get(group);
+            if (g != null) {
+                g.unfinished = g.unfinished + 1;
+                if (g.limit > 0 && g.running >= g.limit) {
+                    g.queue.push(job);
+                    return id;
+                }
+                g.running = g.running + 1;
+            }
+        }
+        w.alive = w.alive + 1;
+        launch(mut it, job);
+        return id;
+    }
+
+    // Startet einen Thread des Wirts für job. Endet sein Thread und wartet in dessen Pool oder
+    // Bereich ein weiterer, läuft dieser im selben Thread des Wirts.
+    static void launch(mut Interp it, own Pending job) {
+        shared World w = it.w;
+        i64 id = job.id;
+        (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
+        Sender<GilMsg>? gtx = null;
+        {
+            ref Sender<GilMsg>? g = it.gil;
+            if (g != null) {
+                gtx = g.clone();
+            }
+        }
+        if (gtx == null) {
+            throw it.internal("Sperre fehlt");
+        }
+        GilMsg reg = new GilMsg(GilMsg::REGISTER, id);
+        reg.wake = wtx.clone();
+        discard gtx.send(reg);
+        shared Wake wk = new Wake(wtx);
+        w.wakes.put(id, wk);
+        Boot boot = new Boot(w, it.c, it.ws, it.release, job, wrx, gtx);
+        boot.nodeCount = it.lits.length;
+        boot.defCount = it.layouts.length;
+        Thread h = Thread::spawnWith(Parcel<Boot>::wrap(boot), own (own Parcel<Boot> p) => {
+            Sync::threadMain(p);
+        });
+        w.hostThreads.push(h);
+    }
+
+    // Rumpf eines Threads des Wirts. Alles, was shared-Objekte des Interpreters anfasst (auch
+    // das Anlegen und Freigeben des Interp), läuft in runJobs mit gehaltener Sperre.
+    static void threadMain(own Parcel<Boot> p) {
+        Boot boot = p.open();
+        i64 tid = boot.tid;
+        Sender<GilMsg>? gil = take(mut boot.gil);
+        Receiver<i64>? wake = take(mut boot.wake);
+        if (gil == null || wake == null) {
+            return;
+        }
+        Sender<GilMsg> last = gil.clone();
+        discard gil.send(new GilMsg(GilMsg::ACQUIRE, tid));
+        while ((wake.receive() ?? World::GRANT) != World::GRANT) {
+        }
+        runJobs(boot, gil, wake);
+        discard last.send(new GilMsg(GilMsg::RELEASE, tid));
+    }
+
+    static void runJobs(own Boot boot, own Sender<GilMsg> gil, own Receiver<i64> wake) {
+        shared World w = boot.w;
+        Interp it = new Interp(boot.c, boot.ws, boot.release, w, boot.tid, boot.nodeCount, boot.defCount);
+        it.gil = gil;
+        it.wake = wake;
+        it.mt = true;
+        it.lastYield = w.clock.elapsed().nanos();
+        Pending? job = take(mut boot.job);
+        while (job != null) {
+            i64 id = job.id;
+            it.tid = id;
+            it.fatals = 0;
+            i64 kind = 0;
+            shared Val? value = null;
+            string[] trace = [];
+            try {
+                shared Val[] args = [];
+                shared Val? input = job.input;
+                if (input != null) {
+                    args.push(input);
+                }
+                Unwind? err = null;
+                shared Val r = it.vVoid;
+                try {
+                    r = it.callClosure(job.body, args);
+                } catch (Unwind u) {
+                    err = u;
+                }
+                try {
+                    shared Val fv = Val::func(job.body);
+                    it.dropValue(fv);
+                } catch (Unwind u2) {
+                    if (err == null || !err.fatal) {
+                        err = u2;
+                    }
+                }
+                if (err == null) {
+                    kind = 1;
+                    value = r;
+                } else if (!err.fatal) {
+                    kind = 2;
+                    value = it.takeExc(err);
+                    trace = strs(err.trace);
+                }
+            } catch (Exception e) {
+                // Fehler im Interpreter selbst
+                if (!w.hasFirstFatal) {
+                    w.hasFirstFatal = true;
+                    w.firstTid = id;
+                    w.firstName = "InternalError";
+                    w.firstMsg = e.message;
+                    w.firstTrace = [];
+                }
+                w.cancel = true;
+            }
+            i64 group = -1;
+            shared ThreadRec? t = w.threads.get(id);
+            if (t != null) {
+                t.kind = kind;
+                t.value = value;
+                t.trace = trace;
+                t.done = true;
+                group = t.group;
+            }
+            w.alive = w.alive - 1;
+            i64? gone = w.waiting.remove(id);
+            job = null;
+            if (group >= 0) {
+                shared Group? g = w.groups.get(group);
+                if (g != null) {
+                    g.unfinished = g.unfinished - 1;
+                    g.running = g.running - 1;
+                    if (g.queue.length > 0) {
+                        g.running = g.running + 1;
+                        w.alive = w.alive + 1;
+                        job = g.queue.remove(0);
+                    } else if (g.released && g.unfinished == 0) {
+                        shared Group? old = w.groups.remove(group);
+                    }
+                }
+            }
+            bump(mut it);
+        }
+    }
+
+    static i64 newGroup(mut Interp it, i64 limit) {
+        shared World w = it.w;
+        i64 id = w.nextId;
+        w.nextId = id + 1;
+        Group g = new Group();
+        g.limit = limit;
+        shared Group sg = g;
+        w.groups.put(id, sg);
+        return id;
+    }
+
+    // Gehört der laufende Thread zum Pool gid?
+    static bool inGroup(mut Interp it, i64 gid) {
+        shared ThreadRec? t = it.w.threads.get(it.tid);
+        return t != null && t.group == gid;
+    }
+
+    static string className(mut Interp it, shared Val ex) {
+        shared Obj? o = ex.o;
+        if (o != null && o.cls >= 0) {
+            shared Checker c = it.c;
+            return c.p.defs[o.cls].name;
+        }
+        return "";
+    }
+
+    static void dropQuiet(mut Interp it, shared Val v) {
+        try {
+            it.dropValue(v);
+        } catch (Unwind u) {
+            if (!u.fatal) {
+                discard it.takeExc(u);
+            }
+        }
+    }
+
+    // ThreadPool.wait und die Freigabe eines Pools (R-16.26, R-16.27)
+    static shared Val poolWait(mut Interp it, i64 gid, bool releasing) {
+        shared World w = it.w;
+        if (!w.groups.contains(gid)) {
+            return it.vVoid;
+        }
+        if (inGroup(mut it, gid)) {
+            if (releasing) {
+                shared Group? g = w.groups.get(gid);
+                if (g != null) {
+                    g.released = true;
+                }
+                throw threadError(mut it, "A task of a pool cannot release its own pool");
+            }
+            throw threadError(mut it, "A task of a pool cannot wait for its own pool");
+        }
+        Unwind? failed = null;
+        try {
+            waitUntil(mut it, GROUP_DONE, gid, false);
+        } catch (Unwind e) {
+            if (!releasing) {
+                throw e;
+            }
+            failed = e;
+        }
+        if (failed != null) {
+            try {
+                waitUntil(mut it, GROUP_DONE, gid, false);
+            } catch (Unwind e2) {
+            }
+        }
+        // Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6).
+        if (failed == null && w.cancel && it.fatals == 0) {
+            Unwind e = cancelled(mut it);
+            if (!releasing) {
+                throw e;
+            }
+            failed = e;
+        }
+        i64[] ids = [];
+        shared Group? grp = w.groups.get(gid);
+        if (grp != null) {
+            for (i64 x : grp.ids) {
+                ids.push(x);
+            }
+            grp.ids.clear();
+        }
+        shared Val? first = null;
+        string[] firstTrace = [];
+        i64[] left = [];
+        for (i64 id : ids) {
+            shared ThreadRec? t = w.threads.get(id);
+            if (t == null || !t.done) {
+                left.push(id);
+                continue;
+            }
+            shared ThreadRec? gone = w.threads.remove(id);
+            shared Val? v = t.value;
+            if (t.kind == 2 && first == null) {
+                first = v;
+                firstTrace = strs(t.trace);
+            } else if (t.kind != 0 && v != null) {
+                dropQuiet(mut it, v);
+            }
+        }
+        if (grp != null) {
+            for (i64 x : left) {
+                grp.ids.push(x);
+            }
+            if (releasing) {
+                if (grp.unfinished == 0) {
+                    shared Group? old = w.groups.remove(gid);
+                } else {
+                    grp.released = true;
+                }
+            }
+        }
+        if (failed != null) {
+            if (first != null) {
+                dropQuiet(mut it, first);
+            }
+            throw failed;
+        }
+        if (first == null) {
+            return it.vVoid;
+        }
+        if (it.fatals > 0) {
+            dropQuiet(mut it, first);
+            return it.vVoid;
+        }
+        if (!releasing) {
+            Unwind u = it.thrown(first);
+            u.trace = firstTrace;
+            throw u;
+        }
+        string name = className(mut it, first);
+        string msg = it.describe(first);
+        dropQuiet(mut it, first);
+        throw threadError(mut it, "A task of a pool ended with an exception that nobody retrieved with wait: " + name + ": " + msg);
+    }
+
+    // Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben; nach
+    // einem Programmfehler in einem anderen Thread dessen Meldung und Exit-Code 2 (sonst -1).
+    static i32 endThreads(mut Interp it, bool mainFatal) {
+        shared World w = it.w;
+        while (true) {
+            // Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet
+            // oder in C-Code steckt (R-16.6); sonst wartet main auf alle (R-16.20).
+            i64 stuck = 0;
+            if (w.cancel) {
+                for (i64 t : w.external) {
+                    if (t != it.tid) {
+                        stuck++;
+                    }
+                }
+            }
+            if (w.alive <= 1 + stuck) {
+                break;
+            }
+            waitChange(mut it, w.generation, 200000000);
+        }
+        if (!w.hasFirstFatal) {
+            return -1;
+        }
+        if (w.firstTid == it.tid && mainFatal) {
+            return -1;
+        }
+        if (w.firstName == "InvariantViolation") {
+            Console::error("Internal error (invariant checking): " + w.firstMsg);
+            return 3;
+        }
+        Console::error(w.firstName + ": " + w.firstMsg);
+        if (!it.release) {
+            string[] tr = [];
+            for (string t : w.firstTrace) {
+                tr.push(t);
+            }
+            for (string t : tr) {
+                Console::error("    at " + t);
+            }
+        }
+        return 2;
+    }
+
+    // Am Ende des Programms: Sperre abgeben, Wächter beenden, auf die Threads des Wirts warten
+    static void shutdown(mut Interp it) {
+        shared World w = it.w;
+        if (!w.active) {
+            return;
+        }
+        if (w.external.length > 0) {
+            // ein Thread steckt in einem Aufruf des Wirts: nicht auf ihn warten. Die Sperre
+            // bleibt bei main, damit er nicht mehr in den Interpreter zurückkehrt.
+            return;
+        }
+        // Alle anderen Threads haben den Interpreter verlassen; die Sperre bleibt bei main.
+        Thread[] hosts = [];
+        while (w.hostThreads.length > 0) {
+            hosts.push(w.hostThreads.pop());
+        }
+        for (mut Thread h : mut hosts) {
+            h.join();
+        }
+        sendGil(mut it, GilMsg::STOP);
+        Thread? k = take(mut w.keeper);
+        if (k != null) {
+            k.join();
+        }
+    }
+
+    static shared Val syncObject(mut Interp it, string cls, i64 id) {
+        i64 d = Natives::stdDef(mut it, cls);
+        shared Val[] slots = [Val::ofInt(Tag::I64, id)];
+        return Val::ofObj(Natives::rawObject(mut it, d, slots), Tag::OWN);
+    }
+
+    // Thread- oder Task-Handle freigeben (R-16.4)
+    static shared Val releaseHandle(mut Interp it, i64 id) {
+        shared World w = it.w;
+        shared ThreadRec? t = w.threads.get(id);
+        if (t == null) {
+            return it.vVoid;
+        }
+        if (!t.joined) {
+            if (id == it.tid) {
+                t.joined = true;
+                throw threadError(mut it, "A thread cannot wait for itself");
+            }
+            bool unwinding = it.fatals > 0;
+            waitUntil(mut it, THREAD_DONE, id, unwinding);
+            i64 kind = t.kind;
+            shared Val? v = t.value;
+            t.kind = 0;
+            t.value = null;
+            if (kind == 1 && v != null) {
+                it.dropValue(v);
+            } else if (kind == 2 && v != null) {
+                bool failed = it.fatals == 0;
+                string name = className(mut it, v);
+                string msg = "";
+                if (failed) {
+                    msg = it.describe(v);
+                }
+                dropQuiet(mut it, v);
+                if (failed) {
+                    shared ThreadRec? gone = w.threads.remove(id);
+                    throw threadError(mut it, "A thread ended with an exception that nobody retrieved with join: " + name + ": " + msg);
+                }
+            }
+        }
+        if (t.done) {
+            shared ThreadRec? gone = w.threads.remove(id);
+        }
+        return it.vVoid;
+    }
+
+    static shared Val join(mut Interp it, i64 id) {
+        shared World w = it.w;
+        shared ThreadRec? t = w.threads.get(id);
+        if (t == null || t.joined) {
+            throw threadError(mut it, "The thread has already been joined");
+        }
+        if (id == it.tid) {
+            throw threadError(mut it, "A thread cannot join itself");
+        }
+        waitUntil(mut it, THREAD_DONE, id, false);
+        t.joined = true;
+        i64 kind = t.kind;
+        shared Val? v = t.value;
+        t.kind = 0;
+        t.value = null;
+        if (kind == 1 && v != null) {
+            return v;
+        }
+        if (kind == 2 && v != null) {
+            Unwind u = it.thrown(v);
+            u.trace = strs(t.trace);
+            throw u;
+        }
+        throw cancelled(mut it);
+    }
+
+    // Thread::scope (R-16.11, R-16.13)
+    static shared Val scope(mut Interp it, shared Closure body, i64 limit) {
+        shared World w = it.w;
+        i64 sid = newGroup(mut it, limit);
+        shared Val scopeObj = syncObject(mut it, "cres.sync.Scope", sid);
+        Unwind? r = null;
+        try {
+            shared Val[] a = [Val::view(scopeObj)];
+            shared Val ignored = it.callClosure(body, a);
+            if (ignored.k >= Tag::OBJ) {
+                it.dropValue(ignored);
+            }
+        } catch (Unwind u) {
+            r = u;
+        }
+        i64[] ids = [];
+        shared Group? g = w.groups.get(sid);
+        if (g != null) {
+            for (i64 x : g.ids) {
+                ids.push(x);
+            }
+        }
+        // Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
+        // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem.
+        Unwind? failed = null;
+        for (i64 id : ids) {
+            bool unwinding = it.fatals > 0;
+            Unwind? e = null;
+            try {
+                waitUntil(mut it, THREAD_DONE, id, unwinding);
+            } catch (Unwind u) {
+                e = u;
+            }
+            if (e != null) {
+                if (failed == null) {
+                    failed = e;
+                }
+                try {
+                    waitUntil(mut it, THREAD_DONE, id, true);
+                } catch (Unwind u2) {
+                }
+            }
+        }
+        shared Val? first = null;
+        string[] firstTrace = [];
+        for (i64 id : ids) {
+            shared ThreadRec? t = w.threads.get(id);
+            if (t == null) {
+                continue;
+            }
+            i64 kind = t.kind;
+            shared Val? v = t.value;
+            t.kind = 0;
+            t.value = null;
+            if (t.done) {
+                shared ThreadRec? gone = w.threads.remove(id);
+            }
+            if (kind == 2 && first == null && r == null && failed == null) {
+                first = v;
+                firstTrace = strs(t.trace);
+            } else if (kind != 0 && v != null) {
+                dropQuiet(mut it, v);
+            }
+        }
+        shared Group? old = w.groups.remove(sid);
+        Unwind? d = null;
+        try {
+            it.dropValue(scopeObj);
+        } catch (Unwind u) {
+            d = u;
+        }
+        if (r != null && r.fatal) {
+            throw r;
+        }
+        if (failed != null) {
+            if (r != null) {
+                shared Val ex = it.takeExc(r);
+                dropQuiet(mut it, ex);
+            }
+            throw failed;
+        }
+        if (r != null) {
+            throw r;
+        }
+        if (first != null) {
+            Unwind u = it.thrown(first);
+            u.trace = firstTrace;
+            throw u;
+        }
+        if (d != null) {
+            throw d;
+        }
+        return it.vVoid;
+    }
+
+    // Select.wait() (nanos < 0) und Select.waitWithin (R-16.37); -1 nach Ablauf
+    static shared Val selectWait(mut Interp it, i64 sid, i64 nanos) {
+        shared World w = it.w;
+        i64 n = 0;
+        shared Sel? s = w.selects.get(sid);
+        if (s != null) {
+            n = s.chans.length;
+        }
+        if (nanos < 0) {
+            if (n == 0) {
+                throw threadError(mut it, "Select.wait() without a registered channel would wait forever");
+            }
+            waitUntil(mut it, SELECT_READY, sid, false);
+        } else if (!waitTimed(mut it, nanos, SELECT_READY, sid)) {
+            return Val::ofInt(Tag::I64, -1);
+        }
+        i64 i = selectReady(w, sid);
+        if (i < 0) {
+            return Val::ofInt(Tag::I64, -1);
+        }
+        if (s != null) {
+            s.start = (i + 1) % n;
+        }
+        return Val::ofInt(Tag::I64, i);
+    }
+
+    static shared Val sleepNanos(mut Interp it, i64 nanos) {
+        shared World w = it.w;
+        i64 total = nanos < 0 ? 0 : nanos;
+        if (!w.active) {
+            Thread::sleep(Duration::ofNanos(total));
+            return it.vVoid;
+        }
+        i64 start = w.clock.elapsed().nanos();
+        while (true) {
+            if (w.cancel && it.fatals == 0) {
+                throw cancelled(mut it);
+            }
+            i64 rest = total - (w.clock.elapsed().nanos() - start);
+            if (rest <= 0) {
+                return it.vVoid;
+            }
+            waitChange(mut it, w.generation, rest);
+        }
+    }
+
+    static shared Val send(mut Interp it, i64 id, shared Val value) {
+        shared World w = it.w;
+        while (true) {
+            shared Chan? c = w.channels.get(id);
+            if (c == null || !c.receiver) {
+                break;
+            }
+            if (c.queue.length < c.cap) {
+                c.queue.push(value);
+                bump(mut it);
+                return it.vTrue;
+            }
+            try {
+                waitUntil(mut it, CHAN_SPACE, id, false);
+            } catch (Unwind e) {
+                dropQuiet(mut it, value);
+                throw e;
+            }
+        }
+        // R-16.15: Der Empfänger ist freigegeben.
+        it.dropValue(value);
+        return it.vFalse;
+    }
+
+    static shared Val receive(mut Interp it, i64 id) {
+        shared World w = it.w;
+        while (true) {
+            shared Chan? c = w.channels.get(id);
+            if (c == null) {
+                return it.vNull;
+            }
+            if (c.queue.length > 0) {
+                shared Val v = c.queue.remove(0);
+                bump(mut it);
+                return v;
+            }
+            if (c.senders == 0) {
+                return it.vNull;
+            }
+            waitUntil(mut it, CHAN_DATA, id, false);
+        }
+    }
+
+    static i64 objId(shared Obj? o) {
+        if (o != null && o.slots.length > 0 && o.slots[0].k == Tag::I64) {
+            return o.slots[0].x;
+        }
+        return 0;
+    }
+
+    static shared Closure closureArg(mut Interp it, shared Val[] args, i64 i, string what) {
+        if (i < args.length && args[i].k == Tag::FUNC) {
+            shared Closure? f = args[i].fn;
+            if (f != null) {
+                return f;
+            }
+        }
+        throw it.internal(what);
+    }
+
+    static shared Val call(mut Interp it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
+        shared World w = it.w;
+        i64 id = objId(o);
+        w.syncUsed = true;
+        if (name == "Thread.spawn" || name == "Thread.spawnWith") {
+            bool with = name == "Thread.spawnWith";
+            shared Val? input = null;
+            if (with) {
+                input = args[0];
+            }
+            shared Closure body = closureArg(mut it, args, with ? 1 : 0, "Thread ohne Rumpf");
+            i64 tid = startThread(mut it, body, input, -1);
+            string cls = "cres.sync.Thread";
+            i64 rd = Interp::classOf(m.ret.ty);
+            if (rd >= 0) {
+                shared Checker c = it.c;
+                if (c.p.defs[rd].name == "Task") {
+                    cls = "cres.sync.Task";
+                }
+            }
+            return syncObject(mut it, cls, tid);
+        }
+        if (name == "Thread.scope") {
+            shared Closure body = closureArg(mut it, args, args.length - 1, "Bereich ohne Rumpf");
+            i64 limit = 0;
+            if (args.length == 2) {
+                Wide n = Ops::wideOf(args[0]);
+                if (n.neg || n.isZero()) {
+                    throw threadError(mut it, "The limit of a scope must be at least 1, got " + n.text());
+                }
+                limit = cast<i64>(n.lo);
+            }
+            return scope(mut it, body, limit);
+        }
+        if (name == "Thread.cores") {
+            return Val::ofInt(Tag::I64, Thread::cores());
+        }
+        if (name == "ThreadPool.open") {
+            Wide n = Ops::wideOf(args[0]);
+            if (n.neg || n.isZero()) {
+                throw threadError(mut it, "A pool needs at least 1 worker thread, got " + n.text());
+            }
+            i64 gid = newGroup(mut it, cast<i64>(n.lo));
+            return syncObject(mut it, "cres.sync.ThreadPool", gid);
+        }
+        if (name == "ThreadPool.start" || name == "ThreadPool.submit") {
+            shared Closure body = closureArg(mut it, args, 0, "Aufgabe ohne Rumpf");
+            if (!w.groups.contains(id)) {
+                throw it.internal("Pool fehlt");
+            }
+            i64 tid = startThread(mut it, body, null, id);
+            if (name == "ThreadPool.submit") {
+                return syncObject(mut it, "cres.sync.Task", tid);
+            }
+            shared Group? g = w.groups.get(id);
+            if (g != null) {
+                g.ids.push(tid);
+            }
+            return it.vVoid;
+        }
+        if (name == "ThreadPool.wait") {
+            return poolWait(mut it, id, false);
+        }
+        if (name == "ThreadPool.release") {
+            return poolWait(mut it, id, true);
+        }
+        if (name == "Thread.sleep") {
+            i64 ms = Natives::intArg(args, 0);
+            if (ms < 0) {
+                ms = 0;
+            }
+            i64? ns = ms.tryMul(1000000);
+            return sleepNanos(mut it, ns ?? i64::MAX);
+        }
+        if (name == "Thread.sleepNanos") {
+            return sleepNanos(mut it, Natives::intArg(args, 0));
+        }
+        if (name == "Thread.waitNanos" || name == "Task.waitNanos") {
+            // Thread.waitWithin und Task.waitWithin (R-16.34)
+            shared ThreadRec? t = w.threads.get(id);
+            if (t == null && id != it.tid) {
+                return it.vTrue;
+            }
+            if (t == null || t.joined) {
+                throw threadError(mut it, "The thread has already been joined");
+            }
+            if (id == it.tid) {
+                throw threadError(mut it, "A thread cannot wait for itself");
+            }
+            bool done = waitTimed(mut it, Natives::intArg(args, 0), THREAD_DONE, id);
+            return it.ofBool(done);
+        }
+        if (name == "ThreadPool.waitNanos") {
+            // ThreadPool.waitWithin (R-16.35): bei true wie wait()
+            if (inGroup(mut it, id)) {
+                throw threadError(mut it, "A task of a pool cannot wait for its own pool");
+            }
+            if (!waitTimed(mut it, Natives::intArg(args, 0), GROUP_DONE, id)) {
+                return it.vFalse;
+            }
+            discard poolWait(mut it, id, false);
+            return it.vTrue;
+        }
+        if (name == "Thread.join" || name == "Task.join") {
+            return join(mut it, id);
+        }
+        if (name == "Thread.release" || name == "Task.release") {
+            return releaseHandle(mut it, id);
+        }
+        if (name == "Scope.spawn") {
+            shared Closure body = closureArg(mut it, args, 0, "Thread ohne Rumpf");
+            // Das Lambda ist nur geliehen: Der Thread hält einen eigenen Verweis.
+            body.rc = body.rc + 1;
+            i64 tid = startThread(mut it, body, null, id);
+            shared Group? g = w.groups.get(id);
+            if (g != null) {
+                g.ids.push(tid);
+            }
+            return it.vVoid;
+        }
+        if (name == "Channel.open") {
+            Wide cap = Ops::wideOf(args[0]);
+            if (cap.neg || cap.isZero()) {
+                throw threadError(mut it, "The capacity of a channel must be at least 1, got " + cap.text());
+            }
+            i64 cid = w.nextId;
+            w.nextId = cid + 1;
+            Chan ch = new Chan();
+            ch.cap = cap.lo >= Wide::TOP ? i64::MAX : cast<i64>(cap.lo);
+            shared Chan sch = ch;
+            w.channels.put(cid, sch);
+            shared Val tx = syncObject(mut it, "cres.sync.Sender", cid);
+            shared Val rx = syncObject(mut it, "cres.sync.Receiver", cid);
+            shared Val[] pair = [tx, rx];
+            return Val::tuple(pair);
+        }
+        if (name == "Sender.send") {
+            return send(mut it, id, args[0]);
+        }
+        if (name == "Sender.clone") {
+            shared Chan? c = w.channels.get(id);
+            if (c != null) {
+                c.senders = c.senders + 1;
+            }
+            return syncObject(mut it, "cres.sync.Sender", id);
+        }
+        if (name == "Sender.close") {
+            shared Chan? c = w.channels.get(id);
+            if (c != null) {
+                if (c.senders > 0) {
+                    c.senders = c.senders - 1;
+                }
+                if (c.senders == 0 && !c.receiver) {
+                    shared Chan? old = w.channels.remove(id);
+                }
+                bump(mut it);
+            }
+            return it.vVoid;
+        }
+        if (name == "Receiver.receive") {
+            return receive(mut it, id);
+        }
+        if (name == "Receiver.tryReceive" || name == "Receiver.receiveNanos") {
+            if (name == "Receiver.receiveNanos") {
+                discard waitTimed(mut it, Natives::intArg(args, 0), CHAN_DATA, id);
+            }
+            shared Chan? c = w.channels.get(id);
+            if (c == null || c.queue.length == 0) {
+                return it.vNull;
+            }
+            shared Val v = c.queue.remove(0);
+            bump(mut it);
+            return v;
+        }
+        if (name == "Receiver.isClosed") {
+            shared Chan? c = w.channels.get(id);
+            return it.ofBool(c == null || (c.queue.length == 0 && c.senders == 0));
+        }
+        if (name == "Receiver.close") {
+            shared Val[] left = [];
+            shared Chan? c = w.channels.get(id);
+            if (c != null) {
+                c.receiver = false;
+                for (shared Val v : c.queue) {
+                    left.push(v);
+                }
+                c.queue.clear();
+                if (c.senders == 0) {
+                    shared Chan? old = w.channels.remove(id);
+                }
+                bump(mut it);
+            }
+            // Werte, die niemand mehr empfängt, werden freigegeben.
+            Unwind? err = null;
+            for (shared Val v : left) {
+                try {
+                    it.dropValue(v);
+                } catch (Unwind u) {
+                    err = it.mergeOpt(err, u);
+                }
+            }
+            if (err != null) {
+                throw err;
+            }
+            return it.vVoid;
+        }
+        if (name == "Select.open") {
+            i64 sid = w.nextId;
+            w.nextId = sid + 1;
+            shared Sel s = new Sel();
+            w.selects.put(sid, s);
+            return syncObject(mut it, "cres.sync.Select", sid);
+        }
+        if (name == "Select.add") {
+            i64 cid = 0;
+            if (args.length > 0) {
+                cid = objId(args[0].o);
+            }
+            shared Sel? s = w.selects.get(id);
+            if (s == null) {
+                throw it.internal("Select fehlt");
+            }
+            s.chans.push(cid);
+            return Val::ofInt(Tag::I64, s.chans.length - 1);
+        }
+        if (name == "Select.waitNanos") {
+            return selectWait(mut it, id, Natives::intArg(args, 0));
+        }
+        if (name == "Select.release") {
+            shared Sel? old = w.selects.remove(id);
+            return it.vVoid;
+        }
+        throw it.internal("cres.sync." + name);
+    }
+}

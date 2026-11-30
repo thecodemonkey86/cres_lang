@@ -1,0 +1,47 @@
+using cres.native.Parcel;
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Counter {
+public:
+    i64 n = 0;
+    string[] log = [];
+}
+
+class Box {
+public:
+    shared Counter counter;
+    constructor(shared Counter counter) {
+        this.counter = counter;
+    }
+}
+
+i32 main(string[] args) {
+    // Ein Parcel trägt einen Wert mit shared-Verweis über die Threadgrenze, was R-16.7 sonst
+    // ausschließt. Dass nie zwei Threads zugleich zugreifen, sichert hier der Kanal.
+    shared Counter c = new Counter();
+    c.n = 1;
+    c.log.push("main");
+    (Sender<i64> go, Receiver<i64> start) = Channel<i64>::open(1);
+    (Sender<i64> ready, Receiver<i64> done) = Channel<i64>::open(1);
+    Thread t = Thread::spawnWith(Parcel<Box>::wrap(new Box(c)), own (own Parcel<Box> p) => {
+        i64? wait = start.receive();
+        Box b = p.open();
+        b.counter.n = b.counter.n + 41;
+        b.counter.log.push("thread");
+        discard ready.send(1);
+    });
+    discard go.send(1);
+    i64? d = done.receive();
+    t.join();
+    print(c.n.toString() + " " + c.log.length.toString());
+    // Ein Parcel gibt seinen Inhalt genau einmal her.
+    Parcel<string> text = Parcel<string>::wrap("x");
+    string first = text.open();
+    print("geleert");
+    string second = text.open();
+    print("nie");
+    return 0;
+}

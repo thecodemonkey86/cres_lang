@@ -346,6 +346,8 @@ public:
     i64 lock = 0;
     // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
     shared Ty[] targs = [];
+    // laufende Nummer im Prüfmodus (Schlüssel der Zählung)
+    i64 id = 0;
     // Zustand eingebauter Klassen (Map, Set, StringBuilder, TextReader, SaveFile)
     shared Host? host = null;
 
@@ -358,6 +360,8 @@ public:
 export class Cell {
 public:
     shared Val v;
+    // Runde der Invariantenprüfung, in der die Zelle schon gezählt wurde
+    i64 stamp = 0;
     constructor(shared Val v) {
         this.v = v;
     }

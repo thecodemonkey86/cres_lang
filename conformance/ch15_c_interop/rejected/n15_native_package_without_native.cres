@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 15 – muss abgelehnt werden.
+// Regel: R-15.18
+// Seit: M21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nur ein Projekt mit native: true darf cres.native benutzen).
+using cres.native.Parcel; // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

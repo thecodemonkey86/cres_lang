@@ -568,6 +568,10 @@ private:
         if (defs[def].project == from) {
             return "";
         }
+        // R-15.18: cres.native umgeht die Prüfungen der Sprache und gehört zur C-Anbindung
+        if (defs[def].pkg == "cres.native" && !projStd[from] && !projNative[from]) {
+            return "R-15.18";
+        }
         if (projStd[defs[def].project] || indexOfInt(projDeps[from].deps, defs[def].project) >= 0) {
             if (defs[def].exported) {
                 return "";

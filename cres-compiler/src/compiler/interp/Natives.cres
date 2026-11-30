@@ -20,6 +20,14 @@ using cres.io.Path;
 using cres.io.TextReader;
 using cres.io.SaveFile;
 using cres.env.Env;
+using cres.env.Os;
+using cres.collections.Map;
+using compiler.project.Workspace;
+using compiler.sema.Program;
+using compiler.sema.Ty;
+using compiler.sema.Tys;
+using compiler.sema.TK;
+using compiler.sema.Mode;
 using cres.fmt.Fmt;
 using cres.math.Math;
 using cres.time.SystemTime;
@@ -27,6 +35,19 @@ using cres.time.DateTime;
 using cres.process.Process;
 using cres.process.ProcessResult;
 using cres.text.StringBuilder;
+using cres.native.Native;
+using cres.native.Dyn;
+using cres.process.Child;
+using cres.process.ProcessWriter;
+using cres.process.ProcessReader;
+using cres.net.TcpStream;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.net.UdpSocket;
+using cres.net.NetException;
+using cres.tls.TlsListener;
+using cres.tls.TlsException;
 using compiler.syntax.Node;
 using compiler.sema.Checker;
 using compiler.sema.MethodInfo;
@@ -121,6 +142,12 @@ public:
 
     // Eine Exception des Wirts als Exception des Programms; der Aufrufer wirft das Ergebnis
     static Unwind hostError(mut Interp it, Exception e) {
+        Dyn d = Native::describe(e);
+        shared Checker c = it.c;
+        if (d.kind == Dyn::OBJ && c.p.lookupFull(d.s) >= 0) {
+            shared Val ex = Bridge::toVal(mut it, d);
+            return it.thrown(ex);
+        }
         IOException? io = e as IOException;
         if (io != null) {
             return ioError(mut it, io.message, io.path);
@@ -222,6 +249,34 @@ public:
             }
             return StringViews::call(mut it, full.substring(21, full.length), m.owner, o, args);
         }
+        if (full.startsWith("cres.sync.")) {
+            return Sync::call(mut it, full.substring(10, full.length), m, o, args);
+        }
+        if (full.startsWith("cres.net.Sockets.") || full.startsWith("cres.tls.TlsSockets.") || (full.startsWith("cres.process.") && full != "cres.process.Process.run" && full != "cres.process.Process.call")) {
+            return Bridge::call(mut it, full, o, args);
+        }
+        if (full == "cres.native.Parcel.put") {
+            // Im Interpreter teilen sich alle Threads dieselben Werte: Das Paket ist ein Fach.
+            if (o == null || o.slots.length < 1) {
+                throw it.internal("Parcel ohne Objekt");
+            }
+            o.slots[0] = args[0];
+            return it.vVoid;
+        }
+        if (full == "cres.native.Parcel.open") {
+            if (o == null || o.slots.length < 1) {
+                throw it.internal("Parcel ohne Objekt");
+            }
+            shared Val content = o.slots[0];
+            if (content.k == Tag::I64) {
+                throw it.fatal("NativeError", "The parcel is empty");
+            }
+            o.slots[0] = Val::ofInt(Tag::I64, 0);
+            return content;
+        }
+        if (full == "cres.native.Native.callDepth") {
+            return it.vVoid;
+        }
         if (full.startsWith("cres.math.Math.")) {
             return math(mut it, full.substring(15, full.length), args);
         }
@@ -274,7 +329,7 @@ public:
             return Val::variant(stdDef(mut it, "cres.env.Os"), cast<i64>(Env::os()), none);
         }
         if (full == "cres.env.ElapsedTimer.monotonicNanos" || full == "cres.time.Clock.monotonicNanos") {
-            return Val::ofInt(Tag::I64, it.clock.elapsed().nanos());
+            return Val::ofInt(Tag::I64, it.w.clock.elapsed().nanos());
         }
         if (full == "cres.time.Clock.systemNanos") {
             return Val::ofInt(Tag::I64, SystemTime::now().epochNanos());
@@ -364,7 +419,14 @@ public:
             return it.vVoid;
         }
         if (name == "Console.readLine") {
-            string? line = Console::readLine();
+            Sync::leave(mut it);
+            string? line = null;
+            try {
+                line = Console::readLine();
+            } finally {
+                Sync::comeBack(mut it);
+            }
+            Sync::checkCancel(mut it);
             if (line == null) {
                 return it.vNull;
             }
@@ -376,7 +438,15 @@ public:
                 shared Val[] a = [Val::ofStr("Console::read needs a count of at least 0")];
                 throw stdThrow(mut it, "cres.core.ArgumentException", a);
             }
-            return Val::ofStr(Console::read(count));
+            Sync::leave(mut it);
+            string got = "";
+            try {
+                got = Console::read(count);
+            } finally {
+                Sync::comeBack(mut it);
+            }
+            Sync::checkCancel(mut it);
+            return Val::ofStr(got);
         }
         if (name == "File.open") {
             string path = text(args, 0);
@@ -596,18 +666,205 @@ public:
         return Val::ofInt(Tag::I32, cast<i64>(Process::call(program, list, optText(args, 2))));
     }
 
-    // ------------------------------------------------------------ C-Anbindung (folgt)
+    // ------------------------------------------------------------ C-Anbindung (Kapitel 15)
 
-    // R-15.12: Bibliotheken laden; liefert die Meldung eines Fehlers
+    // Dateiname einer C-Bibliothek auf dieser Plattform (R-15.4)
+    static string libFile(string lib) {
+        if (Env::os() == Os::Windows) {
+            return lib + ".dll";
+        }
+        if (Env::os() == Os::MacOS) {
+            return "lib" + lib + ".dylib";
+        }
+        return "lib" + lib + ".so";
+    }
+
+    // R-15.12: alle Bibliotheken laden und jedes deklarierte Symbol auflösen, auch wenn das
+    // Programm es nie aufruft; liefert die Meldung eines Fehlers
     static string? load(mut Interp it) {
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        shared World w = it.w;
+        i64 prog = -1;
+        for (i64 p = 0; p < ws.projects.length && prog < 0; p++) {
+            if (!ws.projects[p].isStd) {
+                prog = p;
+            }
+        }
+        Map<string, i64> libs = new Map<string, i64>();
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            if (!c.p.defs[d].isExtern) {
+                continue;
+            }
+            string lib = c.p.defs[d].extLib;
+            i64 handle = libs.get(lib) ?? 0;
+            if (handle == 0) {
+                // Ordner des Projekts mit der Deklaration, dann die des Programms (R-15.4)
+                string[] dirs = [];
+                for (string x : ws.projects[c.p.defs[d].project].nativePaths) {
+                    dirs.push(x);
+                }
+                if (prog >= 0) {
+                    for (string x : ws.projects[prog].nativePaths) {
+                        if (!Program::hasString(dirs, x)) {
+                            dirs.push(x);
+                        }
+                    }
+                }
+                handle = Native::libOpen(lib, libFile(lib), dirs);
+                if (handle == 0) {
+                    return Native::lastError();
+                }
+                libs.put(lib, handle);
+            }
+            string? free = c.p.defs[d].handleFree;
+            if (free != null) {
+                i64 addr = Native::libSymbol(handle, free);
+                if (addr == 0) {
+                    return "Symbol " + free + " not found in C library \"" + lib + "\"";
+                }
+                w.cFrees.put(d, addr);
+            } else {
+                for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
+                    string name = c.p.defs[d].methods[mi].name;
+                    i64 addr = Native::libSymbol(handle, name);
+                    if (addr == 0) {
+                        return "Symbol " + name + " not found in C library \"" + lib + "\"";
+                    }
+                    w.cFuncs.put(d.toString() + ":" + name, addr);
+                }
+            }
+        }
         return null;
     }
 
-    static shared Val callC(mut Interp it, MethodInfo m, shared Val[] args) {
-        throw it.internal("C-Aufruf " + m.name + " ist im Interpreter noch nicht umgesetzt");
+    static Dyn ptrDyn(i64 bits) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::INT;
+        d.i = bits;
+        d.s = "ui64";
+        return d;
     }
 
+    // Aufruf einer Methode einer extern-Klasse (R-15.11)
+    static shared Val callC(mut Interp it, MethodInfo m, shared Val[] args) {
+        shared Checker c = it.c;
+        shared World w = it.w;
+        i64 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
+        if (addr == 0) {
+            throw it.internal("Symbol " + m.name + " nicht geladen");
+        }
+        // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
+        Dyn[] list = [];
+        shared Obj?[] buffers = [];
+        shared Obj[] moved = [];
+        string nul = cast<char>(0).toString();
+        for (i64 i = 0; i < m.params.length && i < args.length; i++) {
+            shared Val v = args[i];
+            shared Obj? o = v.o;
+            if (v.k == Tag::STR) {
+                if (v.s.contains(nul)) {
+                    throw it.fatal("NativeError", "The string argument " + m.params[i].name + " of " + m.name + " contains the character U+0000");
+                }
+                list.push(Bridge::toDyn(v));
+            } else if (v.k == Tag::OBJ && o != null && o.cls < 0) {
+                list.push(Bridge::toDyn(v));
+                if (m.params[i].mode == Mode::Mut) {
+                    buffers.push(o);
+                } else {
+                    buffers.push(null);
+                }
+            } else if (v.k == Tag::OBJ && o != null) {
+                i64 ptr = 0;
+                if (o.slots.length > 0 && o.slots[0].k == Tag::U64) {
+                    ptr = o.slots[0].x;
+                }
+                if (m.params[i].mode == Mode::Own) {
+                    moved.push(o);
+                }
+                list.push(ptrDyn(ptr));
+            } else if (v.k == Tag::BOOL || v.k == Tag::BYTE || Tag::isNum(v.k)) {
+                list.push(Bridge::toDyn(v));
+            } else {
+                throw it.internal("Argument " + m.params[i].name + " von " + m.name + " lässt sich nicht nach C umwandeln");
+            }
+        }
+        shared Ty rt = Tys::core(m.ret.ty);
+        string ret = "ptr";
+        if (rt.kind == TK::Void) {
+            ret = "void";
+        } else if (rt.kind == TK::Prim) {
+            ret = rt.prim == "string" ? "str" : rt.prim;
+        }
+        bool nullable = Interp::isNullableTy(m.ret.ty);
+        i64 retClass = Interp::classOf(m.ret.ty);
+        // 3. und 4. Ausgaben leeren (V-15.6) und aufrufen. Mit mehreren Threads ist die Sperre
+        // während des Aufrufs abgegeben; der Thread gilt solange als außerhalb von Cres (R-16.6).
+        Sync::leave(mut it);
+        Dyn? r = null;
+        try {
+            r = Native::callC(addr, ret, list);
+        } finally {
+            Sync::comeBack(mut it);
+        }
+        if (r == null || r.items.length == 0) {
+            throw it.internal("Ergebnis von " + m.name + " fehlt");
+        }
+        // Ergebnis umwandeln, Leihen beenden
+        for (i64 b = 0; b < buffers.length && b + 1 < r.items.length; b++) {
+            shared Obj? target = buffers[b];
+            if (target != null) {
+                for (i64 k = 0; k < target.slots.length && k < r.items[b + 1].items.length; k++) {
+                    target.slots[k] = Val::ofInt(Tag::BYTE, r.items[b + 1].items[k].i);
+                }
+            }
+        }
+        for (shared Obj o : moved) {
+            // own H: der Besitz ging an C; Cres gibt das Handle nicht mehr frei
+            o.slots.clear();
+            o.alive = false;
+        }
+        i64 rkind = r.items[0].kind;
+        i64 rbits = r.items[0].i;
+        if (ret == "void") {
+            return it.vVoid;
+        }
+        if (ret == "str") {
+            if (rkind == Dyn::NULL) {
+                if (nullable) {
+                    return it.vNull;
+                }
+                throw it.fatal("NativeError", m.name + " returned NULL instead of a string");
+            }
+            if (rkind != Dyn::STR) {
+                throw it.fatal("NativeError", m.name + " returned a string that is not valid UTF-8");
+            }
+            return Val::ofStr(r.items[0].s);
+        }
+        if (ret == "ptr") {
+            if (rbits == 0) {
+                if (nullable) {
+                    return it.vNull;
+                }
+                throw it.fatal("NativeError", m.name + " returned NULL instead of a handle");
+            }
+            shared Val[] slots = [Val::ofInt(Tag::U64, rbits)];
+            return Val::ofObj(rawObject(mut it, retClass, slots), Tag::OWN);
+        }
+        return Bridge::toVal(mut it, r.items[0]);
+    }
+
+    // R-15.10: Freigabefunktion eines Handles genau einmal
     static void freeHandle(mut Interp it, shared Obj o) {
+        if (o.slots.length == 0 || o.slots[0].k != Tag::U64 || o.slots[0].x == 0) {
+            return;
+        }
+        i64 addr = it.w.cFrees.get(o.cls) ?? 0;
+        if (addr == 0) {
+            return;
+        }
+        Dyn[] list = [ptrDyn(o.slots[0].x)];
+        Dyn r = Native::callC(addr, "void", list);
     }
 
     // Eingebauter Zustand eines Objekts beim Freigeben
@@ -626,6 +883,137 @@ public:
             shared Host n = hostOf(to);
             n.sb.append(h.sb.toString());
         }
+    }
+}
+
+// Eingebaute Methoden, die der Interpreter unverändert von der Laufzeit des Wirts ausführen
+// lässt (Native::invoke): nebenläufige Prozesse, Sockets und TLS. Ihre Objekte tragen nur eine
+// Nummer; der Zustand liegt in der Laufzeit.
+export class Bridge {
+public:
+    // Diese Klassen legt die Laufzeit des Wirts an; ihre Namen stehen hier, damit crescc sie
+    // für sich selbst übersetzt (CGen.markLive).
+    static void keep(Child? a, ProcessWriter? b, ProcessReader? c, TcpStream? d, TcpListener? e, TcpReader? f, TcpWriter? g, UdpSocket? h, NetException? i, TlsListener? j, TlsException? k) {
+    }
+
+    static Dyn toDyn(shared Val v) {
+        Dyn d = new Dyn();
+        if (v.k == Tag::BOOL) {
+            d.kind = Dyn::BOOL;
+            d.i = v.x;
+        } else if (Tag::isInt(v.k)) {
+            d.kind = Dyn::INT;
+            d.i = v.x;
+            d.s = Tag::primName(v.k);
+        } else if (Tag::isFloat(v.k)) {
+            d.kind = Dyn::FLOAT;
+            d.f = v.f;
+            d.s = Tag::primName(v.k);
+        } else if (v.k == Tag::STR) {
+            d.kind = Dyn::STR;
+            d.s = v.s;
+        } else if (v.k == Tag::CHAR) {
+            d.kind = Dyn::CHAR;
+            d.i = v.x;
+        } else if (v.k == Tag::BYTE) {
+            d.kind = Dyn::BYTE;
+            d.i = v.x;
+        } else if (v.k == Tag::OBJ || v.k == Tag::SLICE) {
+            shared Obj? o = v.o;
+            if (o != null && (o.cls < 0 || v.k == Tag::SLICE)) {
+                d.kind = Dyn::VEC;
+                i64 a = 0;
+                i64 b = o.slots.length;
+                if (v.k == Tag::SLICE) {
+                    a = v.y;
+                    b = v.z;
+                }
+                for (i64 i = a; i < b; i++) {
+                    d.items.push(toDyn(o.slots[i]));
+                }
+            }
+        }
+        return d;
+    }
+
+    static shared Val toVal(mut Interp it, Dyn d) {
+        if (d.kind == Dyn::NULL) {
+            return it.vNull;
+        }
+        if (d.kind == Dyn::VOID) {
+            return it.vVoid;
+        }
+        if (d.kind == Dyn::BOOL) {
+            return it.ofBool(d.i != 0);
+        }
+        if (d.kind == Dyn::INT) {
+            return Val::ofInt(Tag::ofPrim(d.s), d.i);
+        }
+        if (d.kind == Dyn::FLOAT) {
+            return Val::ofFloat(Tag::ofPrim(d.s), d.f);
+        }
+        if (d.kind == Dyn::STR) {
+            return Val::ofStr(d.s);
+        }
+        if (d.kind == Dyn::CHAR) {
+            return Val::ofInt(Tag::CHAR, d.i);
+        }
+        if (d.kind == Dyn::BYTE) {
+            return Val::ofInt(Tag::BYTE, d.i);
+        }
+        shared Val[] items = [];
+        for (Dyn x : d.items) {
+            items.push(toVal(mut it, x));
+        }
+        if (d.kind == Dyn::VEC) {
+            return Val::ofObj(it.newVec(items), Tag::OWN);
+        }
+        if (d.kind == Dyn::TUPLE) {
+            return Val::tuple(items);
+        }
+        if (d.kind == Dyn::OBJ) {
+            i64 cls = Natives::stdDef(mut it, d.s);
+            return Val::ofObj(Natives::rawObject(mut it, cls, items), Tag::OWN);
+        }
+        throw it.internal("Ergebnis einer eingebauten Methode lässt sich nicht umwandeln");
+    }
+
+    static shared Val call(mut Interp it, string full, shared Obj? o, shared Val[] args) {
+        shared Checker c = it.c;
+        string selfClass = "";
+        i64 selfId = 0;
+        if (o != null && o.cls >= 0) {
+            selfClass = c.p.defs[o.cls].fullName();
+            selfId = Sync::objId(o);
+        }
+        Dyn[] list = [];
+        for (shared Val v : args) {
+            list.push(toDyn(v));
+        }
+        // Der Aufruf kann lange warten: ohne die Sperre des Interpreters (R-16.23)
+        Sync::leave(mut it);
+        Dyn? r = null;
+        Dyn? failed = null;
+        string failedText = "";
+        try {
+            r = Native::invoke(full, selfClass, selfId, list);
+        } catch (Exception e) {
+            failed = Native::describe(e);
+            failedText = e.message;
+        }
+        Sync::comeBack(mut it);
+        Sync::checkCancel(mut it);
+        if (failed != null) {
+            if (failed.kind == Dyn::OBJ && c.p.lookupFull(failed.s) >= 0) {
+                shared Val ex = toVal(mut it, failed);
+                throw it.thrown(ex);
+            }
+            throw it.stdException("cres.core.Exception", failedText);
+        }
+        if (r == null) {
+            return it.vVoid;
+        }
+        return toVal(mut it, r);
     }
 }
 
@@ -988,9 +1376,161 @@ public:
     }
 }
 
-// Invarianten aus Kapitel 5, Abschnitt 6.2 (Prüfmodus; folgt)
+// Invarianten aus Kapitel 5, Abschnitt 6.2, zwischen zwei Anweisungen auf oberster Ebene von
+// main (dann ist kein Wert unterwegs; alle Werte liegen in Variablen, Feldern oder
+// Zwischenwerten). Übertragen aus check_invariants in cresc.
 export class Invariants {
 public:
+    static void addCells(mut Interp it, shared Cell[] cells, string[] names, string suffix, mut shared Val[] stack, mut string[] where) {
+        for (i64 i = 0; i < cells.length; i++) {
+            shared Cell c = cells[i];
+            if (c.stamp != it.checkRound) {
+                c.stamp = it.checkRound;
+                stack.push(c.v);
+                where.push("variable " + names[i] + suffix);
+            }
+        }
+    }
+
+    static void bumpCount(mut Map<i64, i64> counts, i64 id) {
+        i64 n = counts.get(id) ?? 0;
+        counts.put(id, n + 1);
+    }
+
     static void check(mut Interp it) {
+        shared Checker c = it.c;
+        shared World w = it.w;
+        it.checkRound = it.checkRound + 1;
+        Map<i64, i64> owns = new Map<i64, i64>();
+        Map<i64, i64> sh = new Map<i64, i64>();
+        string[] problems = [];
+        shared Val[] stack = [];
+        string[] where = [];
+        for (i64 i = 0; i < it.frames.length; i++) {
+            i64 end = it.scopes.length;
+            if (i + 1 < it.frames.length) {
+                end = it.frames[i + 1].scopeStart;
+            }
+            string suffix = " in frame " + i.toString();
+            for (i64 s = it.frames[i].scopeStart; s < end; s++) {
+                shared Cell[] cells = [];
+                string[] names = [];
+                for (i64 k = 0; k < it.scopes[s].cells.length; k++) {
+                    cells.push(it.scopes[s].cells[k]);
+                    names.push(it.scopes[s].names[k]);
+                }
+                addCells(mut it, cells, names, suffix, mut stack, mut where);
+            }
+            shared Cell[] envCells = [];
+            string[] envNames = [];
+            for (i64 k = 0; k < it.frames[i].envCells.length; k++) {
+                envCells.push(it.frames[i].envCells[k]);
+                envNames.push(it.frames[i].envNames[k]);
+            }
+            addCells(mut it, envCells, envNames, suffix, mut stack, mut where);
+            shared Val? self = it.frames[i].self;
+            if (self != null) {
+                stack.push(self);
+                where.push("this in frame " + i.toString());
+            }
+        }
+        for (shared Val v : it.temps) {
+            stack.push(v);
+            where.push("temporary value");
+        }
+        shared Val[] statics = [];
+        for (cres.collections.Entry<string, shared Val> e : it.statics) {
+            statics.push(e.value);
+        }
+        for (shared Val v : statics) {
+            stack.push(v);
+            where.push("static field");
+        }
+        shared Obj[] live = [];
+        for (shared Obj o : w.heap) {
+            if (o.alive && !o.dying) {
+                live.push(o);
+            }
+        }
+        for (shared Obj o : live) {
+            for (i64 k = 0; k < o.slots.length; k++) {
+                stack.push(o.slots[k]);
+                where.push("object field " + k.toString());
+            }
+        }
+        while (stack.length > 0) {
+            shared Val v = stack.pop();
+            string wo = where.pop();
+            if (v.k == Tag::OBJ || v.k == Tag::SLICE) {
+                i64 form = v.k == Tag::OBJ ? v.y : Tag::BORROW;
+                shared Obj? o = v.o;
+                if (form == Tag::WEAK || o == null) {
+                    continue;
+                }
+                if (!o.alive && !o.dying) {
+                    string rule = form == Tag::BORROW ? "I-4" : "I-2";
+                    problems.push(rule + ": " + wo + " refers to a freed object");
+                    continue;
+                }
+                if (form == Tag::OWN) {
+                    bumpCount(mut owns, o.id);
+                } else if (form == Tag::SHARED) {
+                    bumpCount(mut sh, o.id);
+                }
+            } else if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
+                for (i64 i = 0; i < v.count(); i++) {
+                    stack.push(v.item(i));
+                    where.push(wo);
+                }
+            } else if (v.k == Tag::FUNC) {
+                shared Closure? f = v.fn;
+                if (f != null && f.isOwn) {
+                    for (i64 k = 0; k < f.envCells.length; k++) {
+                        shared Cell cl = f.envCells[k];
+                        if (cl.stamp != it.checkRound) {
+                            cl.stamp = it.checkRound;
+                            stack.push(cl.v);
+                            where.push("captured variable " + f.envNames[k]);
+                        }
+                    }
+                }
+            }
+        }
+        for (shared Obj o : live) {
+            i64 nOwn = owns.get(o.id) ?? 0;
+            i64 nSh = sh.get(o.id) ?? 0;
+            string what = "vector";
+            if (o.cls >= 0) {
+                what = c.p.defs[o.cls].name;
+            }
+            if (o.rc == 0) {
+                if (nOwn != 1 || nSh != 0) {
+                    problems.push("I-1: " + what + " has " + nOwn.toString() + " own references and " + nSh.toString() + " shared references");
+                }
+            } else {
+                w.sharedUsed = true;
+                if (nOwn != 0 || nSh != o.rc) {
+                    problems.push("I-1: shared " + what + " has rc=" + o.rc.toString() + ", with " + nSh.toString() + " shared references and " + nOwn.toString() + " own references");
+                }
+            }
+            if (o.lock != 0 && o.rc < 1) {
+                problems.push("I-5: locked " + what + " with rc=" + o.rc.toString());
+            }
+        }
+        // freigegebene Objekte vergessen
+        shared Obj[] kept = [];
+        for (shared Obj o : w.heap) {
+            if (o.alive) {
+                kept.push(o);
+            }
+        }
+        w.heapBase = w.heapBase + (w.heap.length - kept.length);
+        w.heap.clear();
+        for (shared Obj o : kept) {
+            w.heap.push(o);
+        }
+        if (problems.length > 0) {
+            throw it.fatal("InvariantViolation", problems[0]);
+        }
     }
 }

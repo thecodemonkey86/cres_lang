@@ -93,6 +93,7 @@ using compiler.tools.Formatter;
 using compiler.tools.FormatError;
 using compiler.tools.LanguageServer;
 using compiler.interp.Interp;
+using compiler.interp.World;
 
 class Main {
 public:
@@ -994,7 +995,12 @@ public:
             }
             shared Checker sc = c;
             shared Workspace sw = ws;
-            Interp it = new Interp(sc, sw, release);
+            shared World world = new World();
+            i64 nodeCount = sw.nodeCount;
+            for (i64 i = 0; i < nodeCount; i++) {
+                world.lambdaNodes.push(null);
+            }
+            Interp it = new Interp(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
             it.check = check;
             return it.run(programArgs);
         } catch (ToolchainError e) {

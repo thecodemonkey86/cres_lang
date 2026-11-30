@@ -2,6 +2,8 @@
 name: crescc
 version: 0.1.0
 type: executable
+# cres.native (Parcel, Native::invoke) für den Interpreter, R-15.18
+native: true
 main: src/main.cres
 sources:
   - src

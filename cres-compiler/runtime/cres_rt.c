@@ -4060,6 +4060,445 @@ static int native_string_builder(rv* out, RObj* o, const char* m, rv* args) {
     return ST_OK;
 }
 
+static int native_exists(const char* path);
+static void* native_open_path(const char* path, char** err);
+void rt_native_flush(void);
+void rt_native_done(void);
+static int utf8_valid(const unsigned char* s, int64_t n);
+
+/* ================================================================ Brücke für den Interpreter (M21)
+ * Native::invoke ruft eine eingebaute Methode mit ihrem Namen auf. Argumente und Ergebnis sind
+ * Dyn-Objekte (cres.native): kind, i, f, s, items in dieser Reihenfolge der Fächer. Ein
+ * Ergebnisobjekt wird in Klassenname und Fächer zerlegt und ohne Destruktor freigegeben; der
+ * Interpreter baut daraus sein eigenes Objekt. */
+enum { DY_NULL, DY_VOID, DY_BOOL, DY_INT, DY_FLOAT, DY_STR, DY_VEC, DY_OBJ, DY_TUPLE, DY_ENUM, DY_CHAR, DY_BYTE };
+
+static int dyn_from(rv* out, rv v, int consume);
+
+static int dyn_push(RObj* d, rv item) {
+    rv ignored;
+    return rt_bm_push(&ignored, rv_view(d->slots[4]), item);
+}
+
+static int dyn_from(rv* out, rv v, int consume) {
+    int st = rt_std_new(out, "cres.native.Dyn", 0, NULL);
+    if (st) return st;
+    RObj* d = rv_o(*out);
+    int kind = DY_NULL;
+    switch (v.tag) {
+    case RT_VOID: kind = DY_VOID; break;
+    case RT_BOOL: kind = DY_BOOL; d->slots[1] = rv_i64(v.v.i ? 1 : 0); break;
+    case RT_CHAR: kind = DY_CHAR; d->slots[1] = rv_i64((int64_t)v.v.u); break;
+    case RT_BYTE: kind = DY_BYTE; d->slots[1] = rv_i64((int64_t)(v.v.u & 255)); break;
+    case RT_F32: kind = DY_FLOAT; d->slots[2] = rv_f64((double)v.v.f32); d->slots[3] = rt_str_c("f32"); break;
+    case RT_F64: kind = DY_FLOAT; d->slots[2] = rv_f64(v.v.f); d->slots[3] = rt_str_c("f64"); break;
+    case RT_STR: {
+        RStr* s = rt_s(v);
+        kind = DY_STR;
+        d->slots[3] = rt_str_from(s->data, s->len);
+        if (consume) rt_drop(v);
+        break;
+    }
+    case RT_OBJ: {
+        RObj* o = rv_o(v);
+        kind = o->cls ? DY_OBJ : DY_VEC;
+        if (o->cls) d->slots[3] = rt_str_c(o->cls->full);
+        for (int64_t i = 0; i < o->len; i++) {
+            rv item;
+            st = dyn_from(&item, rv_view(o->slots[i]), 0);
+            if (st) return st;
+            st = dyn_push(d, item);
+            if (st) return st;
+        }
+        if (consume && v.form == F_OWN) {
+            if (o->cls) {
+                /* ohne Destruktor: Der Interpreter führt ihn an seinem eigenen Objekt aus. */
+                for (int64_t k = o->len - 1; k >= 0; k--) {
+                    rv x = o->slots[k];
+                    o->slots[k] = rv_moved();
+                    rt_drop(x);
+                }
+                o->alive = 0;
+                obj_free(o);
+            } else {
+                rt_drop(v);
+            }
+        }
+        break;
+    }
+    case RT_SLICE: {
+        RObj* o = rv_o(v);
+        kind = DY_VEC;
+        for (int64_t i = v.x; i < v.y; i++) {
+            rv item;
+            st = dyn_from(&item, rv_view(o->slots[i]), 0);
+            if (st) return st;
+            st = dyn_push(d, item);
+            if (st) return st;
+        }
+        break;
+    }
+    case RT_TUP: {
+        RAgg* a = (RAgg*)v.v.p;
+        kind = DY_TUPLE;
+        for (int i = 0; i < a->n; i++) {
+            rv item;
+            st = dyn_from(&item, rv_view(a->items[i]), 0);
+            if (st) return st;
+            st = dyn_push(d, item);
+            if (st) return st;
+        }
+        if (consume) rt_drop(v);
+        break;
+    }
+    case RT_ENUM:
+        kind = DY_ENUM;
+        d->slots[1] = rv_i64(v.v.i);
+        d->slots[3] = rt_str_c(rt_enums[v.x]->name);
+        break;
+    default:
+        if (rt_is_int_tag(v.tag)) {
+            kind = DY_INT;
+            d->slots[1] = rv_i64(v.v.i);
+            d->slots[3] = rt_str_c(prim_name(v.tag));
+        }
+        break;
+    }
+    d->slots[0] = rv_i64(kind);
+    return ST_OK;
+}
+
+/* Wert für ein Argument; *owned: nach dem Aufruf freigeben */
+static rv dyn_to(RObj* d, int* owned) {
+    *owned = 0;
+    int64_t kind = d->slots[0].v.i;
+    int64_t i = d->slots[1].v.i;
+    switch (kind) {
+    case DY_BOOL: return rv_bool(i != 0);
+    case DY_CHAR: return rv_char((uint32_t)i);
+    case DY_BYTE: return rv_byte((uint8_t)i);
+    case DY_INT: {
+        const char* p = rt_s(d->slots[3])->data;
+        for (uint8_t t = RT_I8; t <= RT_U64; t++) {
+            if (!strcmp(prim_name(t), p)) return is_unsigned(t) ? rv_uint((uint64_t)i, t) : rv_int(i, t);
+        }
+        return rv_i64(i);
+    }
+    case DY_FLOAT:
+        if (!strcmp(rt_s(d->slots[3])->data, "f32")) return rv_f32((float)d->slots[2].v.f);
+        return rv_f64(d->slots[2].v.f);
+    case DY_STR: return rv_view(d->slots[3]);
+    case DY_VEC: {
+        RObj* items = rv_o(d->slots[4]);
+        int n = (int)items->len;
+        rv* arr = (rv*)xmalloc(sizeof(rv) * (size_t)(n + 1));
+        for (int k = 0; k < n; k++) {
+            int o2;
+            arr[k] = dyn_to(rv_o(items->slots[k]), &o2);
+        }
+        rv r = rt_vec_from(n, arr);
+        xfree(arr);
+        *owned = 1;
+        return r;
+    }
+    default: return rv_null();
+    }
+}
+
+static int dyn_invoke(rv* out, rv* args) {
+    RStr* name = rt_s(args[0]);
+    RStr* cls = rt_s(args[1]);
+    int64_t id = args[2].v.i;
+    RObj* list = rv_o(args[3]);
+    rv self = rv_null();
+    int st;
+    if (cls->len > 0) {
+        st = rt_std_new(&self, cls->data, 0, NULL);
+        if (st) return st;
+        rv_o(self)->slots[0] = rv_i64(id);
+    }
+    int n = (int)list->len;
+    rv* a = (rv*)xmalloc(sizeof(rv) * (size_t)(n + 1));
+    int* owned = (int*)xmalloc(sizeof(int) * (size_t)(n + 1));
+    for (int k = 0; k < n; k++) a[k] = dyn_to(rv_o(list->slots[k]), &owned[k]);
+    rv r = rv_void();
+    st = rt_native(&r, name->data, self.tag == RT_OBJ ? rv_view(self) : self, n, a, 0, 0);
+    for (int k = 0; k < n; k++)
+        if (owned[k]) rt_drop(a[k]);
+    xfree(a);
+    xfree(owned);
+    if (self.tag == RT_OBJ) {
+        RObj* o = rv_o(self);
+        for (int64_t k = o->len - 1; k >= 0; k--) {
+            rv x = o->slots[k];
+            o->slots[k] = rv_moved();
+            rt_drop(x);
+        }
+        o->alive = 0;
+        obj_free(o);
+    }
+    if (st) return st;
+    return dyn_from(out, r, 1);
+}
+
+/* ================================================================ Dynamische C-Aufrufe (M21)
+ * Der Interpreter in crescc ruft Methoden von extern-Klassen ohne libffi auf: Die Argumente
+ * haben nur die Klassen Ganzzahl oder Zeiger (64 Bit), double und float (R-15.6). Ein Aufruf
+ * geht über einen Funktionszeigertyp, der zur Verteilung auf Register und Stapel passt:
+ * - x64 Windows: die ersten vier Positionen je nach Klasse in einem Ganzzahl- oder
+ *   Gleitkommaregister, alle weiteren in 8 Byte auf dem Stapel;
+ * - System V x64 und AArch64 (ohne Apple): Ganzzahl- und Gleitkommaregister getrennt gezählt,
+ *   der Rest in der Reihenfolge der Argumente in 8 Byte auf dem Stapel.
+ * Ein float steht in den unteren 32 Bit eines double-Registers oder Stapelplatzes. Mehr
+ * Argumente, als der Aufrufer übergibt, liest die Funktion nicht; überzählige schaden nicht. */
+#define DC_MAX 12
+enum { DC_INT, DC_DBL, DC_FLT };
+
+typedef union DcBits {
+    double d;
+    float f;
+    uint64_t u;
+    int64_t i;
+} DcBits;
+
+#if defined(_WIN64)
+#define DC_SUPPORTED 1
+#define DC_P(...) __VA_ARGS__
+#define DC_CASE(m, T, V) case m: \
+    if (rc == DC_INT) *ri = ((int64_t (*)(T, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t))fn)(V, s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11]); \
+    else if (rc == DC_DBL) *rd = ((double (*)(T, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t))fn)(V, s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11]); \
+    else *rf = ((float (*)(T, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t))fn)(V, s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11]); \
+    break;
+
+static int dc_call(void* fn, int n, const int* cls, const DcBits* a, int rc, int64_t* ri, double* rd, float* rf) {
+    int64_t s[DC_MAX] = { 0 };
+    double d[4] = { 0 };
+    int mask = 0;
+    if (n > DC_MAX) return 0;
+    for (int i = 0; i < n; i++) {
+        s[i] = a[i].i;
+        if (i < 4 && cls[i] != DC_INT) {
+            d[i] = a[i].d;
+            mask |= 1 << i;
+        }
+    }
+    switch (mask) {
+    DC_CASE(0, DC_P(int64_t, int64_t, int64_t, int64_t), DC_P(s[0], s[1], s[2], s[3]))
+    DC_CASE(1, DC_P(double, int64_t, int64_t, int64_t), DC_P(d[0], s[1], s[2], s[3]))
+    DC_CASE(2, DC_P(int64_t, double, int64_t, int64_t), DC_P(s[0], d[1], s[2], s[3]))
+    DC_CASE(3, DC_P(double, double, int64_t, int64_t), DC_P(d[0], d[1], s[2], s[3]))
+    DC_CASE(4, DC_P(int64_t, int64_t, double, int64_t), DC_P(s[0], s[1], d[2], s[3]))
+    DC_CASE(5, DC_P(double, int64_t, double, int64_t), DC_P(d[0], s[1], d[2], s[3]))
+    DC_CASE(6, DC_P(int64_t, double, double, int64_t), DC_P(s[0], d[1], d[2], s[3]))
+    DC_CASE(7, DC_P(double, double, double, int64_t), DC_P(d[0], d[1], d[2], s[3]))
+    DC_CASE(8, DC_P(int64_t, int64_t, int64_t, double), DC_P(s[0], s[1], s[2], d[3]))
+    DC_CASE(9, DC_P(double, int64_t, int64_t, double), DC_P(d[0], s[1], s[2], d[3]))
+    DC_CASE(10, DC_P(int64_t, double, int64_t, double), DC_P(s[0], d[1], s[2], d[3]))
+    DC_CASE(11, DC_P(double, double, int64_t, double), DC_P(d[0], d[1], s[2], d[3]))
+    DC_CASE(12, DC_P(int64_t, int64_t, double, double), DC_P(s[0], s[1], d[2], d[3]))
+    DC_CASE(13, DC_P(double, int64_t, double, double), DC_P(d[0], s[1], d[2], d[3]))
+    DC_CASE(14, DC_P(int64_t, double, double, double), DC_P(s[0], d[1], d[2], d[3]))
+    DC_CASE(15, DC_P(double, double, double, double), DC_P(d[0], d[1], d[2], d[3]))
+    }
+    return 1;
+}
+#elif defined(__x86_64__) || (defined(__aarch64__) && !defined(__APPLE__))
+#define DC_SUPPORTED 1
+#if defined(__x86_64__)
+#define DC_NI 6
+#define DC_IT int64_t, int64_t, int64_t, int64_t, int64_t, int64_t
+#define DC_IV g[0], g[1], g[2], g[3], g[4], g[5]
+#else
+#define DC_NI 8
+#define DC_IT int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t
+#define DC_IV g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]
+#endif
+#define DC_DT double, double, double, double, double, double, double, double
+#define DC_DV d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]
+#define DC_ST int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t
+#define DC_SV s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]
+
+static int dc_call(void* fn, int n, const int* cls, const DcBits* a, int rc, int64_t* ri, double* rd, float* rf) {
+    int64_t g[8] = { 0 };
+    double d[8] = { 0 };
+    int64_t s[8] = { 0 };
+    int ng = 0, nd = 0, ns = 0;
+    for (int i = 0; i < n; i++) {
+        if (cls[i] == DC_INT) {
+            if (ng < DC_NI) g[ng++] = a[i].i;
+            else if (ns < 8) s[ns++] = a[i].i;
+            else return 0;
+        } else {
+            if (nd < 8) d[nd++] = a[i].d;
+            else if (ns < 8) s[ns++] = a[i].i;
+            else return 0;
+        }
+    }
+    if (rc == DC_INT) *ri = ((int64_t (*)(DC_IT, DC_DT, DC_ST))fn)(DC_IV, DC_DV, DC_SV);
+    else if (rc == DC_DBL) *rd = ((double (*)(DC_IT, DC_DT, DC_ST))fn)(DC_IV, DC_DV, DC_SV);
+    else *rf = ((float (*)(DC_IT, DC_DT, DC_ST))fn)(DC_IV, DC_DV, DC_SV);
+    return 1;
+}
+#else
+#define DC_SUPPORTED 0
+static int dc_call(void* fn, int n, const int* cls, const DcBits* a, int rc, int64_t* ri, double* rd, float* rf) {
+    (void)fn; (void)n; (void)cls; (void)a; (void)rc; (void)ri; (void)rd; (void)rf;
+    return 0;
+}
+#endif
+
+static char* dyn_last_error = NULL;
+
+static void dyn_set_error(char* msg) {
+    if (dyn_last_error) xfree(dyn_last_error);
+    dyn_last_error = msg;
+}
+
+/* Native::libOpen(lib, file, dirs): wie rt_native_open, aber mit Meldung statt Programmfehler */
+static int dyn_lib_open(rv* out, rv* args) {
+    const char* lib = rt_s(args[0])->data;
+    const char* file = rt_s(args[1])->data;
+    RObj* dirs = rv_o(args[2]);
+    void* h = NULL;
+    char* err = NULL;
+    Buf used = { 0 };
+    for (int64_t i = 0; i < dirs->len && !h && !err; i++) {
+        Buf p = { 0 };
+        buf_str(&p, rt_s(dirs->slots[i])->data);
+        buf_str(&p, "/");
+        buf_str(&p, file);
+        if (native_exists(p.p)) {
+            h = native_open_path(p.p, &err);
+            buf_str(&used, p.p);
+        }
+        xfree(p.p);
+    }
+    if (!h && !err) {
+        h = native_open_path(file, &err);
+        buf_str(&used, file);
+    }
+    if (!h) {
+        Buf m = { 0 };
+        buf_fmt(&m, "Cannot load C library \"%s\" (%s): %s", lib, used.p ? used.p : file, err ? err : "unknown error");
+        dyn_set_error(m.p);
+    }
+    if (err) xfree(err);
+    if (used.p) xfree(used.p);
+    *out = rv_i64((int64_t)(intptr_t)h);
+    return ST_OK;
+}
+
+static int dyn_lib_symbol(rv* out, rv* args) {
+    void* h = (void*)(intptr_t)args[0].v.i;
+    const char* name = rt_s(args[1])->data;
+#ifdef _WIN32
+    void* f = (void*)GetProcAddress((HMODULE)h, name);
+#else
+    void* f = dlsym(h, name);
+#endif
+    *out = rv_i64((int64_t)(intptr_t)f);
+    return ST_OK;
+}
+
+/* Native::callC(address, ret, args): Ergebnis ist ein Vektor aus dem Rückgabewert und danach
+ * je Vektor-Argument seinen Bytes nach dem Aufruf. ret: "void", Name eines Grundtyps, "str"
+ * (NULL wird null, ungültiges UTF-8 false) oder "ptr". */
+static int dyn_call_c(rv* out, rv* args) {
+    void* fn = (void*)(intptr_t)args[0].v.i;
+    const char* ret = rt_s(args[1])->data;
+    RObj* list = rv_o(args[2]);
+    int cls[DC_MAX + 2];
+    DcBits a[DC_MAX + 2];
+    uint8_t* bufs[DC_MAX];
+    int64_t lens[DC_MAX];
+    int n = 0, nb = 0;
+    if (!DC_SUPPORTED) return rt_fatal("NativeError", "The interpreter cannot call C functions on this platform");
+    for (int64_t k = 0; k < list->len; k++) {
+        RObj* d = rv_o(list->slots[k]);
+        int64_t kind = d->slots[0].v.i;
+        if (n + 2 > DC_MAX) {
+            for (int b = 0; b < nb; b++) xfree(bufs[b]);
+            return rt_fatal("NativeError", "The interpreter passes at most %d arguments to a C function", DC_MAX);
+        }
+        a[n].u = 0;
+        cls[n] = DC_INT;
+        if (kind == DY_FLOAT) {
+            if (!strcmp(rt_s(d->slots[3])->data, "f32")) {
+                cls[n] = DC_FLT;
+                a[n].f = (float)d->slots[2].v.f;
+            } else {
+                cls[n] = DC_DBL;
+                a[n].d = d->slots[2].v.f;
+            }
+            n++;
+        } else if (kind == DY_STR) {
+            a[n++].i = (int64_t)(intptr_t)rt_s(d->slots[3])->data;
+        } else if (kind == DY_VEC) {
+            RObj* items = rv_o(d->slots[4]);
+            int64_t len = items->len;
+            uint8_t* b = (uint8_t*)xmalloc((size_t)(len + 1));
+            for (int64_t i = 0; i < len; i++) b[i] = (uint8_t)rv_o(items->slots[i])->slots[1].v.i;
+            bufs[nb] = b;
+            lens[nb++] = len;
+            a[n++].i = (int64_t)(intptr_t)b;
+            a[n].u = 0;
+            cls[n] = DC_INT;
+            a[n++].i = len;
+        } else {
+            a[n++].i = d->slots[1].v.i;
+        }
+    }
+    int rc = !strcmp(ret, "f64") ? DC_DBL : !strcmp(ret, "f32") ? DC_FLT : DC_INT;
+    int64_t ri = 0;
+    double rd = 0;
+    float rf = 0;
+    rt_native_flush();
+    int ok = dc_call(fn, n, cls, a, rc, &ri, &rd, &rf);
+    rt_native_done();
+    if (!ok) {
+        for (int b = 0; b < nb; b++) xfree(bufs[b]);
+        return rt_fatal("NativeError", "The interpreter cannot pass these arguments to a C function");
+    }
+    rv elems[DC_MAX + 1];
+    rv r = rv_void();
+    if (!strcmp(ret, "f64")) r = rv_f64(rd);
+    else if (!strcmp(ret, "f32")) r = rv_f32(rf);
+    else if (!strcmp(ret, "bool")) r = rv_bool((ri & 0xff) != 0);
+    else if (!strcmp(ret, "byte")) r = rv_byte((uint8_t)ri);
+    else if (!strcmp(ret, "ptr")) r = rv_uint((uint64_t)ri, RT_U64);
+    else if (!strcmp(ret, "str")) {
+        const char* p = (const char*)(intptr_t)ri;
+        if (!p) r = rv_null();
+        else {
+            int64_t len = (int64_t)strlen(p);
+            r = utf8_valid((const unsigned char*)p, len) ? rt_str_from(p, len) : rv_bool(0);
+        }
+    } else if (strcmp(ret, "void")) {
+        for (uint8_t t = RT_I8; t <= RT_U64; t++) {
+            if (strcmp(prim_name(t), ret)) continue;
+            switch (t) {
+            case RT_I8: r = rv_int((int8_t)ri, t); break;
+            case RT_I16: r = rv_int((int16_t)ri, t); break;
+            case RT_I32: r = rv_int((int32_t)ri, t); break;
+            case RT_I64: r = rv_int(ri, t); break;
+            case RT_U8: r = rv_uint((uint8_t)ri, t); break;
+            case RT_U16: r = rv_uint((uint16_t)ri, t); break;
+            case RT_U32: r = rv_uint((uint32_t)ri, t); break;
+            default: r = rv_uint((uint64_t)ri, t); break;
+            }
+        }
+    }
+    elems[0] = r;
+    for (int b = 0; b < nb; b++) {
+        rv* bytes = (rv*)xmalloc(sizeof(rv) * (size_t)(lens[b] + 1));
+        for (int64_t i = 0; i < lens[b]; i++) bytes[i] = rv_byte(bufs[b][i]);
+        elems[b + 1] = rt_vec_from((int)lens[b], bytes);
+        xfree(bytes);
+        xfree(bufs[b]);
+    }
+    return dyn_from(out, rt_vec_from(nb + 1, elems), 1);
+}
+
 int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this, int at_cursor) {
     (void)n;
     (void)mut_this;
@@ -4574,6 +5013,25 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!strcmp(f, "sinh")) { *out = rv_f64(sinh(x)); return ST_OK; }
         if (!strcmp(f, "cosh")) { *out = rv_f64(cosh(x)); return ST_OK; }
         if (!strcmp(f, "tanh")) { *out = rv_f64(tanh(x)); return ST_OK; }
+    }
+    if (IS("cres.native.Native.invoke")) return dyn_invoke(out, args);
+    if (IS("cres.native.Native.describe")) return dyn_from(out, rv_view(args[0]), 0);
+    if (IS("cres.native.Native.libOpen")) return dyn_lib_open(out, args);
+    if (IS("cres.native.Native.libSymbol")) return dyn_lib_symbol(out, args);
+    if (IS("cres.native.Native.callC")) return dyn_call_c(out, args);
+    if (IS("cres.native.Native.lastError")) { *out = rt_str_c(dyn_last_error ? dyn_last_error : ""); return ST_OK; }
+    if (IS("cres.native.Parcel.put")) {
+        /* M21: Der Wert liegt im Fach des Felds content; der Besitz geht an das Paket. */
+        if (!o || o->len < 1) return rt_internal("Parcel ohne Objekt");
+        o->slots[0] = args[0];
+        return ST_OK;
+    }
+    if (IS("cres.native.Parcel.open")) {
+        if (!o || o->len < 1) return rt_internal("Parcel ohne Objekt");
+        if (o->slots[0].tag == RT_I64) return rt_fatal("NativeError", "The parcel is empty");
+        *out = o->slots[0];
+        o->slots[0] = rv_i64(0);
+        return ST_OK;
     }
     if (IS("cres.native.Native.callDepth")) {
         /* M21: Der Interpreter in crescc braucht je Aufruf des Programms mehrere eigene
