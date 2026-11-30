@@ -55,7 +55,7 @@ Optional legen zwei weitere Kopfzeilen fest, womit das Programm gestartet wird (
 // Eingabe: "a\nb\n"
 ```
 
-Ein Test, der etwas braucht, das mit M21 oder später dazukam (`cres.native`, R-15.18), trägt die Kopfzeile `// Seit: M21`. `cresc`, das seit M21 keine neuen Funktionen erhält, überspringt diese Tests, ebenso die Vergleiche mit `cresc`; `crescc test` und `crescc test --interp` führen sie aus.
+Ein Test kann die Kopfzeile `// Seit: M21` (oder einen anderen Meilenstein) tragen: Sie hält fest, mit welchem Meilenstein kam, was der Test braucht. Kein Werkzeug überspringt einen solchen Test; seit M23 wird jede neue Funktion in `crescc` und `cresc` gleichermaßen umgesetzt, und beide führen alle Tests aus.
 
 `Argumente` sind durch Leerzeichen getrennte Wörter, die `main` in `args` erhält; `Eingabe` ist der vollständige Text der Standardeingabe in der Schreibweise eines String-Literals. Fehlen sie, gibt es keine Argumente und eine leere Eingabe.
 
@@ -80,9 +80,10 @@ Eine Implementierung, die nur einen Modus anbietet, ist für diesen Modus konfor
 |---|---|
 | `cres-grammar/tools/run_tests.py` | dass alle Testprogramme syntaktisch gültig sind, einschließlich aller Dateien eines Projekttests; dass ein erwarteter Syntaxfehler in der markierten Zeile liegt; die Markierungen `FEHLER` und die Kopfzeilen der Laufzeittests; die Regelabdeckung (R-14.6) |
 | `fr-model/run_tests.py`, `fr-model/fuzz.py` | die Regeln von Kapitel 5 an der Kernsprache FCres, einschließlich Ausführung und Zufallstests |
-| `fr-model/compare.py` | dass `crescc` FCres-Programme, übersetzt nach Abschnitt 7 von Kapitel 5, genauso annimmt oder ablehnt wie das Modell (handgeschriebene und Zufallsprogramme) |
+| `fr-model/compare.py` | dass `crescc` (mit `--impl cresc` auch `cresc`) FCres-Programme, übersetzt nach Abschnitt 7 von Kapitel 5, genauso annimmt oder ablehnt wie das Modell (handgeschriebene und Zufallsprogramme) |
 | `crescc test` | Prüft Annahme, Ablehnung und Warnungen nach R-14.7. Laufzeitfälle werden in beiden Modi nativ gebaut und in frischen Arbeitsverzeichnissen ausgeführt. |
-| `crescc test --interp` | Führt die Laufzeitfälle in beiden Modi mit dem AST-Interpreter aus, einschließlich der Invariantenprüfung. |
+| `crescc test --interp` | Führt die Laufzeitfälle in beiden Modi in der Bytecode-Laufzeit aus, der Referenz nach R-12.3, einschließlich der Invariantenprüfung. |
+| `cresc test` (Rust-Implementierung, die unabhängige Gegenprobe) | dasselbe Urteil je Test wie `crescc test`; Laufzeittests führt der Interpreter von `cresc` in beiden Modi aus. |
 
 Stand 26.11.2026 (M9): `cresc test` und `crescc test` bestehen alle 332 Tests; neu sind 13 Tests zum Verzeichnis im Dateisystem (Kapitel 11, Abschnitt 5a) und `l50_sha256` (R-13.46). Davor, Stand 26.11.2026 (M8): `cresc test` und `crescc test` bestehen alle 318 Tests, `crescc test` unter Windows (MSVC) und Linux (gcc) mit nativen Programmen in beiden Modi; neu sind die Laufzeittests für Prozesse, den Programmpfad und `Dir::removeAll` (R-13.43 bis R-13.45). Die Semantik aller Kapitel prüft `cresc test`; Stand 23.11.2026: alle 293 Tests bestehen (übersetzen bzw. ablehnen, Laufzeittests in beiden Modi ausgeführt), darunter neue Tests für `cres.random` (R-13.23 bis R-13.25), die Vektor-Algorithmen (R-13.26, R-13.27), `cres.math` (R-13.28, R-13.29), die Text-Hilfen (R-13.30), die Datei-Operationen (R-13.31) sowie `Deque` und `getOrPut` (R-13.32, R-13.33).
 

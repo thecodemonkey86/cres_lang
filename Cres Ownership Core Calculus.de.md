@@ -460,7 +460,7 @@ Aus Lemma 5.4, I-2 und I-4 folgt, dass `ziel(p)` für jeden geprüften Ort defin
 
 ## 9. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden. Geprüft werden sie mit `crescc test`.
+Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden. Geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
 
 | Regel | Akzeptiert | Abgelehnt |
 |---|---|---|

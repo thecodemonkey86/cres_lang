@@ -133,7 +133,7 @@ public:
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch09_exceptions/`; they are tested with `crescc test`.
+The test programs are in `conformance/ch09_exceptions/`; they are tested with `crescc test` and, as cross-check, `cresc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

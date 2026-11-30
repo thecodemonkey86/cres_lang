@@ -127,6 +127,10 @@ public:
     shared World w;
     // Nummer dieses Threads (0: main)
     i64 tid = 0;
+    // Nummer, unter der dieser Thread des Wirts beim Wächter der Sperre und im Weckverzeichnis
+    // angemeldet ist. Ein Worker eines Pools führt nacheinander mehrere Jobs aus; tid wechselt
+    // dabei, hostTid nicht.
+    i64 hostTid = 0;
     // Es gibt mehrere Threads: Dieser hält die Sperre nur zeitweise (wie World.active, aber
     // ohne Zugriff auf die World lesbar).
     bool mt = false;
@@ -184,6 +188,7 @@ public:
         this.release = release;
         this.w = w;
         this.tid = tid;
+        this.hostTid = tid;
         this.vVoid = Val::simple(Tag::VOID);
         this.vNull = Val::simple(Tag::NULL);
         this.vMoved = Val::simple(Tag::MOVED);

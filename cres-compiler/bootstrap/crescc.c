@@ -4757,92 +4757,92 @@ static int I_116(RObj* o);
 static int K_116_i(RObj* o, rv* args);
 static int I_117(RObj* o);
 static int K_117_i(RObj* o, rv* args);
-static int M_118_45(rv* ret, rv self, rv* args);
-static RStr* S3339;
 static int M_118_46(rv* ret, rv self, rv* args);
+static RStr* S3339;
 static int M_118_47(rv* ret, rv self, rv* args);
-static RStr* S3340;
 static int M_118_48(rv* ret, rv self, rv* args);
+static RStr* S3340;
+static int M_118_49(rv* ret, rv self, rv* args);
 static RStr* S3341;
 static RStr* S3342;
-static int M_118_49(rv* ret, rv self, rv* args);
 static int M_118_50(rv* ret, rv self, rv* args);
+static int M_118_51(rv* ret, rv self, rv* args);
 static RStr* S3343;
 static RStr* S3344;
-static int M_118_51(rv* ret, rv self, rv* args);
+static int M_118_52(rv* ret, rv self, rv* args);
 static RStr* S3345;
 static RStr* S3346;
-static int M_118_52(rv* ret, rv self, rv* args);
 static int M_118_53(rv* ret, rv self, rv* args);
-static int N_118_54(rv self);
 static int M_118_54(rv* ret, rv self, rv* args);
-static int N_118_55(int64_t* nret, rv self, int64_t a0);
+static int N_118_55(rv self);
 static int M_118_55(rv* ret, rv self, rv* args);
+static int N_118_56(int64_t* nret, rv self, int64_t a0);
 static int M_118_56(rv* ret, rv self, rv* args);
-static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1);
 static int M_118_57(rv* ret, rv self, rv* args);
-static int N_118_58(int64_t* nret, rv self, int64_t a0, int64_t a1);
+static int N_118_58(int64_t* nret, rv self, int64_t a0, rv a1);
 static int M_118_58(rv* ret, rv self, rv* args);
+static int N_118_59(int64_t* nret, rv self, int64_t a0, int64_t a1);
 static int M_118_59(rv* ret, rv self, rv* args);
-static RStr* S3347;
 static int M_118_60(rv* ret, rv self, rv* args);
-static int N_118_61(int64_t* nret, rv self, rv a0);
+static RStr* S3347;
 static int M_118_61(rv* ret, rv self, rv* args);
 static int N_118_62(int64_t* nret, rv self, rv a0);
 static int M_118_62(rv* ret, rv self, rv* args);
 static int N_118_63(int64_t* nret, rv self, rv a0);
 static int M_118_63(rv* ret, rv self, rv* args);
+static int N_118_64(int64_t* nret, rv self, rv a0);
 static int M_118_64(rv* ret, rv self, rv* args);
 static int M_118_65(rv* ret, rv self, rv* args);
-static RStr* S3348;
-static int N_118_66(rv self, rv a0);
 static int M_118_66(rv* ret, rv self, rv* args);
-static RStr* S3349;
-static RStr* S3350;
+static RStr* S3348;
 static int N_118_67(rv self, rv a0);
 static int M_118_67(rv* ret, rv self, rv* args);
+static RStr* S3349;
+static RStr* S3350;
+static int N_118_68(rv self, rv a0);
 static int M_118_68(rv* ret, rv self, rv* args);
 static int M_118_69(rv* ret, rv self, rv* args);
-static int N_118_70(rv self);
 static int M_118_70(rv* ret, rv self, rv* args);
 static int N_118_71(rv self);
 static int M_118_71(rv* ret, rv self, rv* args);
+static int N_118_72(rv self);
 static int M_118_72(rv* ret, rv self, rv* args);
-static RStr* S3351;
 static int M_118_73(rv* ret, rv self, rv* args);
+static RStr* S3351;
+static int M_118_74(rv* ret, rv self, rv* args);
 static RStr* S3352;
 static RStr* S3353;
 static RStr* S3354;
 static RStr* S3355;
-static int M_118_74(rv* ret, rv self, rv* args);
 static int M_118_75(rv* ret, rv self, rv* args);
 static int M_118_76(rv* ret, rv self, rv* args);
-static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2);
 static int M_118_77(rv* ret, rv self, rv* args);
 static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2);
 static int M_118_78(rv* ret, rv self, rv* args);
+static int N_118_79(rv self, rv a0, int64_t a1, int64_t a2);
 static int M_118_79(rv* ret, rv self, rv* args);
 static int M_118_80(rv* ret, rv self, rv* args);
 static int M_118_81(rv* ret, rv self, rv* args);
 static int M_118_82(rv* ret, rv self, rv* args);
 static int M_118_83(rv* ret, rv self, rv* args);
+static int M_118_84(rv* ret, rv self, rv* args);
 static RStr* S3356;
 static RStr* S3357;
 static RStr* S3358;
-static int M_118_84(rv* ret, rv self, rv* args);
+static int M_118_85(rv* ret, rv self, rv* args);
 static RStr* S3359;
 static RStr* S3360;
 static RStr* S3361;
-static int M_118_85(rv* ret, rv self, rv* args);
 static int M_118_86(rv* ret, rv self, rv* args);
 static int M_118_87(rv* ret, rv self, rv* args);
 static int M_118_88(rv* ret, rv self, rv* args);
 static int M_118_89(rv* ret, rv self, rv* args);
+static int M_118_90(rv* ret, rv self, rv* args);
 static RStr* S3362;
 static RStr* S3363;
 static RStr* S3364;
-static int N_118_90(int64_t* nret, rv self, rv a0);
-static int M_118_90(rv* ret, rv self, rv* args);
+static int N_118_91(int64_t* nret, rv self, rv a0);
+static int M_118_91(rv* ret, rv self, rv* args);
 static RStr* S3365;
 static RStr* S3366;
 static RStr* S3367;
@@ -4853,31 +4853,31 @@ static RStr* S3371;
 static RStr* S3372;
 static RStr* S3373;
 static RStr* S3374;
-static int M_118_91(rv* ret, rv self, rv* args);
+static int M_118_92(rv* ret, rv self, rv* args);
 static RStr* S3375;
 static RStr* S3376;
 static RStr* S3377;
 static RStr* S3378;
-static int M_118_92(rv* ret, rv self, rv* args);
-static int N_118_93(rv self, int64_t a0);
 static int M_118_93(rv* ret, rv self, rv* args);
+static int N_118_94(rv self, int64_t a0);
 static int M_118_94(rv* ret, rv self, rv* args);
-static int N_118_95(int64_t* nret, rv self, rv a0);
 static int M_118_95(rv* ret, rv self, rv* args);
-static int N_118_96(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2);
+static int N_118_96(int64_t* nret, rv self, rv a0);
 static int M_118_96(rv* ret, rv self, rv* args);
-static int N_118_97(int64_t* nret, rv self, int64_t a0, int64_t a1);
+static int N_118_97(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2);
 static int M_118_97(rv* ret, rv self, rv* args);
+static int N_118_98(int64_t* nret, rv self, int64_t a0, int64_t a1);
 static int M_118_98(rv* ret, rv self, rv* args);
-static RStr* S3379;
 static int M_118_99(rv* ret, rv self, rv* args);
-static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1);
+static RStr* S3379;
 static int M_118_100(rv* ret, rv self, rv* args);
+static int N_118_101(int64_t* nret, rv self, rv a0, int64_t a1);
+static int M_118_101(rv* ret, rv self, rv* args);
 static RStr* S3380;
 static RStr* S3381;
 static RStr* S3382;
 static RStr* S3383;
-static int M_118_101(rv* ret, rv self, rv* args);
+static int M_118_102(rv* ret, rv self, rv* args);
 static RStr* S3384;
 static RStr* S3385;
 static RStr* S3386;
@@ -4888,16 +4888,15 @@ static RStr* S3390;
 static RStr* S3391;
 static RStr* S3392;
 static RStr* S3393;
-static int M_118_102(rv* ret, rv self, rv* args);
+static int M_118_103(rv* ret, rv self, rv* args);
 static RStr* S3394;
 static RStr* S3395;
 static RStr* S3396;
-static int M_118_103(rv* ret, rv self, rv* args);
 static int M_118_104(rv* ret, rv self, rv* args);
 static int M_118_105(rv* ret, rv self, rv* args);
-static RStr* S3397;
-static int N_118_106(rv self, rv a0);
 static int M_118_106(rv* ret, rv self, rv* args);
+static RStr* S3397;
+static int N_118_107(rv self, rv a0);
 static int M_118_107(rv* ret, rv self, rv* args);
 static int M_118_108(rv* ret, rv self, rv* args);
 static int M_118_109(rv* ret, rv self, rv* args);
@@ -4905,12 +4904,13 @@ static int M_118_110(rv* ret, rv self, rv* args);
 static int M_118_111(rv* ret, rv self, rv* args);
 static int M_118_112(rv* ret, rv self, rv* args);
 static int M_118_113(rv* ret, rv self, rv* args);
-static RStr* S3398;
 static int M_118_114(rv* ret, rv self, rv* args);
+static RStr* S3398;
 static int M_118_115(rv* ret, rv self, rv* args);
+static int M_118_116(rv* ret, rv self, rv* args);
 static RStr* S3399;
 static RStr* S3400;
-static int M_118_116(rv* ret, rv self, rv* args);
+static int M_118_117(rv* ret, rv self, rv* args);
 static RStr* S3401;
 static RStr* S3402;
 static RStr* S3403;
@@ -4921,69 +4921,69 @@ static RStr* S3407;
 static RStr* S3408;
 static RStr* S3409;
 static RStr* S3410;
-static int M_118_117(rv* ret, rv self, rv* args);
-static RStr* S3411;
 static int M_118_118(rv* ret, rv self, rv* args);
+static RStr* S3411;
+static int M_118_119(rv* ret, rv self, rv* args);
 static RStr* S3412;
 static RStr* S3413;
-static int M_118_119(rv* ret, rv self, rv* args);
+static int M_118_120(rv* ret, rv self, rv* args);
 static RStr* S3414;
 static RStr* S3415;
 static RStr* S3416;
 static RStr* S3417;
 static RStr* S3418;
 static RStr* S3419;
-static int M_118_120(rv* ret, rv self, rv* args);
+static int M_118_121(rv* ret, rv self, rv* args);
 static RStr* S3420;
 static RStr* S3421;
 static RStr* S3422;
 static RStr* S3423;
 static RStr* S3424;
-static int M_118_121(rv* ret, rv self, rv* args);
 static int M_118_122(rv* ret, rv self, rv* args);
-static RStr* S3425;
 static int M_118_123(rv* ret, rv self, rv* args);
+static RStr* S3425;
 static int M_118_124(rv* ret, rv self, rv* args);
+static int M_118_125(rv* ret, rv self, rv* args);
 static RStr* S3426;
 static RStr* S3427;
 static RStr* S3428;
 static RStr* S3429;
-static int M_118_125(rv* ret, rv self, rv* args);
-static int N_118_126(int64_t* nret, rv self, int64_t a0);
 static int M_118_126(rv* ret, rv self, rv* args);
+static int N_118_127(int64_t* nret, rv self, int64_t a0);
 static int M_118_127(rv* ret, rv self, rv* args);
 static int M_118_128(rv* ret, rv self, rv* args);
+static int M_118_129(rv* ret, rv self, rv* args);
 static RStr* S3430;
 static RStr* S3431;
-static int M_118_129(rv* ret, rv self, rv* args);
-static RStr* S3432;
 static int M_118_130(rv* ret, rv self, rv* args);
+static RStr* S3432;
+static int M_118_131(rv* ret, rv self, rv* args);
 static RStr* S3433;
 static RStr* S3434;
 static RStr* S3435;
-static int M_118_131(rv* ret, rv self, rv* args);
-static RStr* S3436;
 static int M_118_132(rv* ret, rv self, rv* args);
-static RStr* S3437;
+static RStr* S3436;
 static int M_118_133(rv* ret, rv self, rv* args);
-static RStr* S3438;
+static RStr* S3437;
 static int M_118_134(rv* ret, rv self, rv* args);
-static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2);
+static RStr* S3438;
 static int M_118_135(rv* ret, rv self, rv* args);
+static int N_118_136(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2);
+static int M_118_136(rv* ret, rv self, rv* args);
 static RStr* S3439;
 static RStr* S3440;
 static RStr* S3441;
 static RStr* S3442;
 static RStr* S3443;
-static int M_118_136(rv* ret, rv self, rv* args);
-static RStr* S3444;
 static int M_118_137(rv* ret, rv self, rv* args);
+static RStr* S3444;
+static int M_118_138(rv* ret, rv self, rv* args);
 static RStr* S3445;
 static RStr* S3446;
-static int M_118_138(rv* ret, rv self, rv* args);
+static int M_118_139(rv* ret, rv self, rv* args);
 static RStr* S3447;
 static RStr* S3448;
-static int M_118_139(rv* ret, rv self, rv* args);
+static int M_118_140(rv* ret, rv self, rv* args);
 static RStr* S3449;
 static RStr* S3450;
 static RStr* S3451;
@@ -4994,13 +4994,13 @@ static RStr* S3455;
 static RStr* S3456;
 static RStr* S3457;
 static RStr* S3458;
-static int M_118_140(rv* ret, rv self, rv* args);
-static RStr* S3459;
 static int M_118_141(rv* ret, rv self, rv* args);
-static RStr* S3460;
+static RStr* S3459;
 static int M_118_142(rv* ret, rv self, rv* args);
+static RStr* S3460;
+static int M_118_143(rv* ret, rv self, rv* args);
 static int I_118(RObj* o);
-static int K_118_44(RObj* o, rv* args);
+static int K_118_45(RObj* o, rv* args);
 static int K_118_i(RObj* o, rv* args);
 static int G_118_MAX_DEPTH(rv* out);
 static int I_120(RObj* o);
@@ -5523,7 +5523,7 @@ static RStr* S3806;
 static RStr* S3807;
 static RStr* S3808;
 static int M_131_43(rv* ret, rv self, rv* args);
-static int L_130551(rv* ret, RFun* C, rv* args);
+static int L_130562(rv* ret, RFun* C, rv* args);
 static RStr* S3809;
 static RStr* S3810;
 static RStr* S3811;
@@ -6076,7 +6076,7 @@ static RStr* S4152;
 static RStr* S4153;
 static int M_159_1(rv* ret, rv self, rv* args);
 static int M_159_2(rv* ret, rv self, rv* args);
-static int L_153916(rv* ret, RFun* C, rv* args);
+static int L_153927(rv* ret, RFun* C, rv* args);
 static int M_159_3(rv* ret, rv self, rv* args);
 static int M_159_4(rv* ret, rv self, rv* args);
 static int M_159_5(rv* ret, rv self, rv* args);
@@ -6306,7 +6306,7 @@ static int K_179_11(RObj* o, rv* args);
 static int K_179_i(RObj* o, rv* args);
 static int M_180_1(rv* ret, rv self, rv* args);
 static int M_180_2(rv* ret, rv self, rv* args);
-static int L_167205(rv* ret, RFun* C, rv* args);
+static int L_167216(rv* ret, RFun* C, rv* args);
 static int M_180_3(rv* ret, rv self, rv* args);
 static int M_180_4(rv* ret, rv self, rv* args);
 static int M_180_5(rv* ret, rv self, rv* args);
@@ -6336,7 +6336,7 @@ static int M_180_28(rv* ret, rv self, rv* args);
 static int M_180_29(rv* ret, rv self, rv* args);
 static int M_180_30(rv* ret, rv self, rv* args);
 static RStr* S4282;
-static int L_169745(rv* ret, RFun* C, rv* args);
+static int L_169756(rv* ret, RFun* C, rv* args);
 static int M_180_31(rv* ret, rv self, rv* args);
 static int M_180_32(rv* ret, rv self, rv* args);
 static RStr* S4283;
@@ -7025,7 +7025,7 @@ static RStr* S4696;
 static RStr* S4697;
 static int N_206_20(rv self);
 static int M_206_20(rv* ret, rv self, rv* args);
-static int L_188338(rv* ret, RFun* C, rv* args);
+static int L_188349(rv* ret, RFun* C, rv* args);
 static int M_206_21(rv* ret, rv self, rv* args);
 static int N_206_22(int64_t* nret, rv self, rv a0, rv a1);
 static int M_206_22(rv* ret, rv self, rv* args);
@@ -7082,12 +7082,12 @@ static RStr* S4731;
 static RStr* S4732;
 static RStr* S4733;
 static RStr* S4734;
-static int L_189691(rv* ret, RFun* C, rv* args);
+static int L_189702(rv* ret, RFun* C, rv* args);
 static RStr* S4735;
 static RStr* S4736;
 static int M_211_7(rv* ret, rv self, rv* args);
 static RStr* S4737;
-static int L_189778(rv* ret, RFun* C, rv* args);
+static int L_189789(rv* ret, RFun* C, rv* args);
 static int N_211_8(int64_t* nret, rv self);
 static int M_211_8(rv* ret, rv self, rv* args);
 static int I_211(RObj* o);
@@ -7143,7 +7143,7 @@ static RStr* S4753;
 static RStr* S4754;
 static RStr* S4755;
 static int M_216_38(rv* ret, rv self, rv* args);
-static int L_191853(rv* ret, RFun* C, rv* args);
+static int L_191864(rv* ret, RFun* C, rv* args);
 static int M_216_39(rv* ret, rv self, rv* args);
 static RStr* S4756;
 static RStr* S4757;
@@ -7278,7 +7278,7 @@ static RStr* S4882;
 static RStr* S4883;
 static RStr* S4884;
 static RStr* S4885;
-static int L_194099(rv* ret, RFun* C, rv* args);
+static int L_194110(rv* ret, RFun* C, rv* args);
 static RStr* S4886;
 static RStr* S4887;
 static RStr* S4888;
@@ -7286,7 +7286,7 @@ static RStr* S4889;
 static RStr* S4890;
 static RStr* S4891;
 static RStr* S4892;
-static int L_194190(rv* ret, RFun* C, rv* args);
+static int L_194201(rv* ret, RFun* C, rv* args);
 static RStr* S4893;
 static RStr* S4894;
 static RStr* S4895;
@@ -7461,7 +7461,7 @@ static RStr* S5033;
 static RStr* S5034;
 static int N_219_10(int64_t* nret, rv self, rv a0);
 static int M_219_10(rv* ret, rv self, rv* args);
-static int L_199065(rv* ret, RFun* C, rv* args);
+static int L_199076(rv* ret, RFun* C, rv* args);
 static int M_219_11(rv* ret, rv self, rv* args);
 static RStr* S5035;
 static int N_219_12(int64_t* nret, rv self, rv a0, rv a1);
@@ -10505,7 +10505,7 @@ static RStr* S7185;
 static RStr* S7186;
 static int N_278_52(int64_t* nret, rv self, rv a0);
 static int M_278_52(rv* ret, rv self, rv* args);
-static int L_298454(rv* ret, RFun* C, rv* args);
+static int L_298465(rv* ret, RFun* C, rv* args);
 static RStr* S7187;
 static int N_278_55(int64_t* nret, rv self);
 static int M_278_55(rv* ret, rv self, rv* args);
@@ -10619,7 +10619,7 @@ static int N_280_14(int64_t* nret, rv self, rv a0, rv a1, int64_t a2);
 static int M_280_14(rv* ret, rv self, rv* args);
 static int N_280_15(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3);
 static int M_280_15(rv* ret, rv self, rv* args);
-static int L_301616(rv* ret, RFun* C, rv* args);
+static int L_301627(rv* ret, RFun* C, rv* args);
 static int M_280_16(rv* ret, rv self, rv* args);
 static RStr* S7270;
 static RStr* S7271;
@@ -10751,7 +10751,7 @@ static RStr* S7379;
 static RStr* S7380;
 static RStr* S7381;
 static RStr* S7382;
-static int L_305059(rv* ret, RFun* C, rv* args);
+static int L_305070(rv* ret, RFun* C, rv* args);
 static RStr* S7383;
 static RStr* S7384;
 static RStr* S7385;
@@ -10763,7 +10763,7 @@ static RStr* S7390;
 static RStr* S7391;
 static int N_280_27(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, rv a3, rv a4);
 static int M_280_27(rv* ret, rv self, rv* args);
-static int L_305279(rv* ret, RFun* C, rv* args);
+static int L_305290(rv* ret, RFun* C, rv* args);
 static RStr* S7392;
 static int N_280_29(rv self, rv a0, rv a1);
 static int M_280_29(rv* ret, rv self, rv* args);
@@ -127452,7 +127452,7 @@ static int M_113_2(rv* ret, rv self, rv* args) {
     t21 = rt_temp(t21);
     (A1)[0] = t20;
     (A1)[1] = t21;
-    st = M_118_47(&t18, rv_view(t19), A1);
+    st = M_118_48(&t18, rv_view(t19), A1);
     L13:;
     if (st) goto L12;
     st = rt_throw(t18); goto L12;
@@ -127771,7 +127771,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     st = rt_bm(&t9, t10, BM_isLetter, 0, NULL);
     if (st) goto L25;
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L25:;
     if (st) goto L24;
     t7 = rt_to_shared(t7);
@@ -127802,7 +127802,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     st = rt_bm(&t9, t10, BM_isDigit, 0, NULL);
     if (st) goto L30;
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L30:;
     if (st) goto L29;
     t7 = rt_to_shared(t7);
@@ -127833,7 +127833,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     st = rt_bm(&t9, t10, BM_isWhitespace, 0, NULL);
     if (st) goto L35;
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L35:;
     if (st) goto L34;
     t7 = rt_to_shared(t7);
@@ -127864,7 +127864,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     st = rt_bm(&t9, t10, BM_isUpper, 0, NULL);
     if (st) goto L40;
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L40:;
     if (st) goto L39;
     t7 = rt_to_shared(t7);
@@ -127895,7 +127895,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     st = rt_bm(&t9, t10, BM_isLower, 0, NULL);
     if (st) goto L45;
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L45:;
     if (st) goto L44;
     t7 = rt_to_shared(t7);
@@ -127988,7 +127988,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     if (st) goto L57;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_48(&t4, rv_view(t5), A0);
+    st = M_118_49(&t4, rv_view(t5), A0);
     L57:;
     if (st) goto L56;
     st = rt_throw(t4); goto L56;
@@ -128291,7 +128291,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     if (st) goto X75;
     M[40] = rt_tmark();
     t11 = rv_view(V[0]);
-    t12 = rv_view(rv_o(t11)->slots[37]);
+    t12 = rv_view(rv_o(t11)->slots[38]);
     t12 = rt_promote(t12);
     t12 = rt_to_shared(t12);
     t12 = rt_own_str(t12);
@@ -128555,7 +128555,7 @@ static int M_113_4(rv* ret, rv self, rv* args) {
     if (st) goto L132;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L132:;
     if (st) goto L131;
     st = rt_throw(t0); goto L131;
@@ -128749,7 +128749,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     st = rt_bm(&t5, t6, BM_startsWith, 1, A1);
     if (st) goto L26;
     (A2)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A2);
+    st = M_118_46(&t3, rv_view(t4), A2);
     L26:;
     if (st) goto L25;
     t3 = rt_to_shared(t3);
@@ -128789,7 +128789,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     st = rt_bm(&t5, t6, BM_endsWith, 1, A1);
     if (st) goto L32;
     (A2)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A2);
+    st = M_118_46(&t3, rv_view(t4), A2);
     L32:;
     if (st) goto L31;
     t3 = rt_to_shared(t3);
@@ -128829,7 +128829,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     st = rt_bm(&t5, t6, BM_contains, 1, A1);
     if (st) goto L38;
     (A2)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A2);
+    st = M_118_46(&t3, rv_view(t4), A2);
     L38:;
     if (st) goto L37;
     t3 = rt_to_shared(t3);
@@ -128886,7 +128886,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[18] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -129080,7 +129080,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L70:;
     if (st) goto L69;
     st = rt_throw(t3); goto L69;
@@ -129204,7 +129204,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(V[9]);
     (A0)[0] = t6;
-    st = M_118_108(&t4, rv_view(t5), A0);
+    st = M_118_109(&t4, rv_view(t5), A0);
     L90:;
     if (st) goto L89;
     t4 = rt_to_shared(t4);
@@ -129305,7 +129305,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(V[11]);
     (A0)[0] = t6;
-    st = M_118_108(&t4, rv_view(t5), A0);
+    st = M_118_109(&t4, rv_view(t5), A0);
     L105:;
     if (st) goto L104;
     t4 = rt_to_shared(t4);
@@ -129420,7 +129420,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L119:;
     if (st) goto L118;
     st = rt_throw(t3); goto L118;
@@ -129470,7 +129470,7 @@ static int M_113_5(rv* ret, rv self, rv* args) {
     if (st) goto L123;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L123:;
     if (st) goto L122;
     st = rt_throw(t0); goto L122;
@@ -129561,7 +129561,7 @@ static int M_113_6(rv* ret, rv self, rv* args) {
     t14 = rv_view(V[0]);
     t15 = rt_lit(&S3295, "partitionPoint braucht einen Vektor oder Slice", 46);
     (A0)[0] = t15;
-    st = M_118_48(&t13, rv_view(t14), A0);
+    st = M_118_49(&t13, rv_view(t14), A0);
     L7:;
     if (st) goto L6;
     st = rt_throw(t13); goto L6;
@@ -129644,7 +129644,7 @@ static int M_113_6(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[0]);
     t10 = rt_lit(&S3296, "Pr\303\244dikat fehlt", 15);
     (A0)[0] = t10;
-    st = M_118_48(&t8, rv_view(t9), A0);
+    st = M_118_49(&t8, rv_view(t9), A0);
     L18:;
     if (st) goto L17;
     st = rt_throw(t8); goto L17;
@@ -129684,7 +129684,7 @@ static int M_113_6(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rt_lit(&S3297, "Pr\303\244dikat fehlt", 15);
     (A0)[0] = t5;
-    st = M_118_48(&t3, rv_view(t4), A0);
+    st = M_118_49(&t3, rv_view(t4), A0);
     L24:;
     if (st) goto L23;
     st = rt_throw(t3); goto L23;
@@ -129728,7 +129728,7 @@ static int M_113_6(rv* ret, rv self, rv* args) {
     t8 = rt_lit(&S3299, "Invalid range for partitionPoint", 32);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = M_118_47(&t5, rv_view(t6), A0);
+    st = M_118_48(&t5, rv_view(t6), A0);
     L33:;
     if (st) goto L32;
     st = rt_throw(t5); goto L32;
@@ -129770,7 +129770,7 @@ static int M_113_6(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[5]);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = M_118_139(&t1, rv_view(t2), A0);
+    st = M_118_140(&t1, rv_view(t2), A0);
     L37:;
     if (st) goto L36;
     t1 = rt_temp(t1);
@@ -129898,7 +129898,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto X5;
     M[3] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -129929,7 +129929,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     t6 = rt_lit(&S3303, "Cannot pop from an empty vector", 31);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L14:;
     if (st) goto L13;
     st = rt_throw(t3); goto L13;
@@ -130049,7 +130049,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L29:;
     if (st) goto L28;
     st = rt_throw(t3); goto L28;
@@ -130084,7 +130084,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto X18;
     M[13] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -130185,7 +130185,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L45:;
     if (st) goto L44;
     st = rt_throw(t3); goto L44;
@@ -130314,7 +130314,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_79(&t5, rv_view(t6), A0);
+    st = M_118_80(&t5, rv_view(t6), A0);
     L66:;
     if (st) goto L65;
     st = rt_drop(t5);
@@ -130337,7 +130337,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto X49;
     M[27] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -130365,7 +130365,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (((x0 == ((int64_t)0ULL)))) {
     M[29] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -130418,7 +130418,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (((x0 == ((int64_t)0ULL)))) {
     M[32] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -130582,7 +130582,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (B[5]) {
     M[41] = rt_tmark();
     t18 = rv_view(V[0]);
-    t19 = rv_view(rv_o(t18)->slots[40]);
+    t19 = rv_view(rv_o(t18)->slots[41]);
     t19 = rt_promote(t19);
     t19 = rt_to_shared(t19);
     t19 = rt_own_str(t19);
@@ -130645,7 +130645,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (B[4]) {
     M[44] = rt_tmark();
     t10 = rv_view(V[0]);
-    t11 = rv_view(rv_o(t10)->slots[41]);
+    t11 = rv_view(rv_o(t10)->slots[42]);
     t11 = rt_promote(t11);
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
@@ -130661,7 +130661,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto X86;
     M[45] = rt_tmark();
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[37]);
+    t8 = rv_view(rv_o(t7)->slots[38]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -130713,7 +130713,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto X119;
     M[48] = rt_tmark();
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[36]);
+    t8 = rv_view(rv_o(t7)->slots[37]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -130735,7 +130735,7 @@ static int M_113_7(rv* ret, rv self, rv* args) {
     if (st) goto L124;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L124:;
     if (st) goto L123;
     st = rt_throw(t0); goto L123;
@@ -131030,7 +131030,7 @@ static int M_113_8(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[8]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_139(&t3, rv_view(t4), A0);
+    st = M_118_140(&t3, rv_view(t4), A0);
     L47:;
     if (st) goto L46;
     t3 = rt_to_shared(t3);
@@ -131717,7 +131717,7 @@ static int M_113_10(rv* ret, rv self, rv* args) {
     if (B[4]) {
     M[11] = rt_tmark();
     t10 = rv_view(V[0]);
-    t11 = rv_view(rv_o(t10)->slots[37]);
+    t11 = rv_view(rv_o(t10)->slots[38]);
     t11 = rt_promote(t11);
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
@@ -131741,7 +131741,7 @@ static int M_113_10(rv* ret, rv self, rv* args) {
     t10 = rt_temp(t10);
     (A0)[0] = t9;
     (A0)[1] = t10;
-    st = M_118_142(&t7, rv_view(t8), A0);
+    st = M_118_143(&t7, rv_view(t8), A0);
     L30:;
     if (st) goto L29;
     st = rt_throw(t7); goto L29;
@@ -132036,7 +132036,7 @@ static int M_113_10(rv* ret, rv self, rv* args) {
     t9 = rt_lit(&S3332, "kein g\303\274ltiges UTF-8", 20);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = M_118_142(&t6, rv_view(t7), A0);
+    st = M_118_143(&t6, rv_view(t7), A0);
     L79:;
     if (st) goto L78;
     st = rt_throw(t6); goto L78;
@@ -132085,7 +132085,7 @@ static int M_113_10(rv* ret, rv self, rv* args) {
     if (st) goto L83;
     t2 = rt_temp(t2);
     (A1)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A1);
+    st = M_118_49(&t0, rv_view(t1), A1);
     L83:;
     if (st) goto L82;
     st = rt_throw(t0); goto L82;
@@ -132684,7 +132684,7 @@ static int M_113_13(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rn_box(x1, RT_BOOL);
     (A0)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A0);
+    st = M_118_46(&t3, rv_view(t4), A0);
     L42:;
     if (st) goto L41;
     t3 = rt_to_shared(t3);
@@ -132785,7 +132785,7 @@ static int M_113_13(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rn_box(x2, RT_BOOL);
     (A0)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A0);
+    st = M_118_46(&t3, rv_view(t4), A0);
     L55:;
     if (st) goto L54;
     t3 = rt_to_shared(t3);
@@ -133205,7 +133205,7 @@ static int K_117_i(RObj* o, rv* args) {
     return st;
 }
 
-static int M_118_45(rv* ret, rv self, rv* args) {
+static int M_118_46(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0;
     rv V[1];
@@ -133222,7 +133222,7 @@ static int M_118_45(rv* ret, rv self, rv* args) {
     x0 = RN(args[0], RT_BOOL);
     if ((x0)) {
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[40]);
+    t0 = rv_view(rv_o(self)->slots[41]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -133237,7 +133237,7 @@ static int M_118_45(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[41]);
+    t0 = rv_view(rv_o(self)->slots[42]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -133256,7 +133256,7 @@ static int M_118_45(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_46(rv* ret, rv self, rv* args) {
+static int M_118_47(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[1];
@@ -133322,9 +133322,9 @@ static int M_118_46(rv* ret, rv self, rv* args) {
     } else {
     M[4] = rt_tmark();
     t1 = rv_view(V[0]);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 218); if (st) goto L15; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 218); if (st) goto L15; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 218); if (st) goto L15; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 223); if (st) goto L15; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 223); if (st) goto L15; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 223); if (st) goto L15; }
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_view(rv_o(t5)->slots[0]);
@@ -133397,7 +133397,7 @@ static int M_118_46(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_47(rv* ret, rv self, rv* args) {
+static int M_118_48(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[3];
@@ -133414,7 +133414,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     V[1] = args[1];
-    if (((RN(rv_o(self)->slots[28], RT_I64) > ((int64_t)0ULL)))) {
+    if (((RN(rv_o(self)->slots[29], RT_I64) > ((int64_t)0ULL)))) {
     M[0] = rt_tmark();
     t1 = rv_bool(1);
     t2 = rv_view(V[0]);
@@ -133434,7 +133434,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    if ((RN(rv_o(self)->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(self)->slots[28], RT_BOOL))) {
     M[1] = rt_tmark();
     t1 = self;
     t1 = rt_temp(t1);
@@ -133456,9 +133456,9 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[20], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[20] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
     M[2] = rt_tmark();
     t1 = rv_bool(1);
     t2 = rv_view(V[0]);
@@ -133474,7 +133474,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     M[3] = rt_tmark();
     t0 = rv_view(V[2]);
     P[0] = &rv_o(t0)->slots[6];
-    st = M_118_46(&t1, rv_view(self), NULL);
+    st = M_118_47(&t1, rv_view(self), NULL);
     L11:;
     if (st) goto L10;
     t2 = *P[0]; *P[0] = t1;
@@ -133494,7 +133494,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     L12: st = rt_trelease(M[4], st);
     if (st) goto X1;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 238); if (st) goto L13; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 243); if (st) goto L13; }
     t1 = rv_view(V[3]);
     t2 = rv_view(rv_o(t1)->slots[15]);
     t0 = rv_bool(!rv_truthy(t2));
@@ -133503,7 +133503,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[0]) {
     M[6] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 239); if (st) goto L16; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 244); if (st) goto L16; }
     t3 = rv_view(V[3]);
     P[0] = &rv_o(t3)->slots[15];
     t4 = rv_bool(1);
@@ -133513,7 +133513,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     L16: st = rt_trelease(M[6], st);
     if (st) goto X15;
     M[7] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 240); if (st) goto L17; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 245); if (st) goto L17; }
     t3 = rv_view(V[3]);
     P[0] = &rv_o(t3)->slots[16];
     t4 = rv_view(rv_o(self)->slots[13]);
@@ -133524,7 +133524,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     L17: st = rt_trelease(M[7], st);
     if (st) goto X15;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 241); if (st) goto L18; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 246); if (st) goto L18; }
     t3 = rv_view(V[3]);
     P[0] = &rv_o(t3)->slots[17];
     t4 = rt_transfer_var(&V[0]);
@@ -133534,7 +133534,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     L18: st = rt_trelease(M[8], st);
     if (st) goto X15;
     M[9] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 242); if (st) goto L19; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 247); if (st) goto L19; }
     t3 = rv_view(V[3]);
     P[0] = &rv_o(t3)->slots[18];
     t4 = rt_transfer_var(&V[1]);
@@ -133544,10 +133544,10 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     L19: st = rt_trelease(M[9], st);
     if (st) goto X15;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 243); if (st) goto L20; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 248); if (st) goto L20; }
     t3 = rv_view(V[3]);
     P[0] = &rv_o(t3)->slots[19];
-    st = M_118_46(&t4, rv_view(self), NULL);
+    st = M_118_47(&t4, rv_view(self), NULL);
     L21:;
     if (st) goto L20;
     t5 = *P[0]; *P[0] = t4;
@@ -133562,7 +133562,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 245); if (st) goto L22; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 250); if (st) goto L22; }
     t0 = rv_view(V[3]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     B[0] = rv_truthy(t1);
@@ -133570,7 +133570,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[0]) {
     M[12] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 246); if (st) goto L25; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 251); if (st) goto L25; }
     t2 = rv_view(V[3]);
     P[0] = &rv_o(t2)->slots[1];
     t3 = rv_bool(1);
@@ -133616,7 +133616,7 @@ static int M_118_47(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_48(rv* ret, rv self, rv* args) {
+static int M_118_49(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[2];
@@ -133636,7 +133636,7 @@ static int M_118_48(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_47(&t0, rv_view(self), A0);
+    st = M_118_48(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     *ret = t0;
@@ -133654,7 +133654,7 @@ static int M_118_48(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_49(rv* ret, rv self, rv* args) {
+static int M_118_50(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[3];
@@ -133670,7 +133670,7 @@ static int M_118_49(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    if (((RN(rv_o(self)->slots[27], RT_BOOL) && (RN(rv_o(self)->slots[28], RT_I64) == ((int64_t)0ULL))))) {
+    if (((RN(rv_o(self)->slots[28], RT_BOOL) && (RN(rv_o(self)->slots[29], RT_I64) == ((int64_t)0ULL))))) {
     M[0] = rt_tmark();
     t1 = self;
     t1 = rt_temp(t1);
@@ -133704,11 +133704,11 @@ static int M_118_49(rv* ret, rv self, rv* args) {
     V[1] = t0;
     L6: st = rt_trelease(M[1], st);
     if (st) goto X1;
-    st = rn_len(&n0, rv_o(self)->slots[24], 0);
+    st = rn_len(&n0, rv_o(self)->slots[25], 0);
     if (st) goto X1;
     rv_o(V[1])->slots[5] = rn_box(n0, RT_I64);
     M[2] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[24]);
+    t1 = rv_view(rv_o(self)->slots[25]);
     t2 = rt_transfer_var(&V[0]);
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
@@ -133722,7 +133722,7 @@ static int M_118_49(rv* ret, rv self, rv* args) {
     M[3] = rt_tmark();
     t0 = rv_view(V[1]);
     P[0] = &rv_o(t0)->slots[6];
-    st = M_118_46(&t1, rv_view(self), NULL);
+    st = M_118_47(&t1, rv_view(self), NULL);
     L9:;
     if (st) goto L8;
     t2 = *P[0]; *P[0] = t1;
@@ -133748,7 +133748,7 @@ static int M_118_49(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_50(rv* ret, rv self, rv* args) {
+static int M_118_51(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv V[3];
@@ -133764,7 +133764,7 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[37]);
+    t0 = rv_view(rv_o(self)->slots[38]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -133774,13 +133774,13 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     n0 = ((RN(rv_o(V[0])->slots[5], RT_I64) >= ((int64_t)0ULL))) != 0;
     if (n0) {
-    st = rn_len(&n1, rv_o(self)->slots[24], 0);
+    st = rn_len(&n1, rv_o(self)->slots[25], 0);
     if (st) goto X1;
     n0 = ((RN(rv_o(V[0])->slots[5], RT_I64) < n1)) != 0;
     }
     if ((n0)) {
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[24]);
+    t0 = rv_view(rv_o(self)->slots[25]);
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[5]);
     st = rt_index(&t3, t0, t2);
@@ -133818,7 +133818,7 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     }
     if (st) goto X4;
     M[4] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[24]);
+    t0 = rv_view(rv_o(self)->slots[25]);
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[5]);
     st = rt_index_slot(&P[0], t0, t2);
@@ -133842,13 +133842,13 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     L11:;
     M[5] = rt_tmark();
-    st = rn_len(&n0, rv_o(self)->slots[24], 0);
+    st = rn_len(&n0, rv_o(self)->slots[25], 0);
     if (st) goto L13;
     t1 = rn_box((n0 > ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    t3 = rv_view(rv_o(self)->slots[24]);
-    st = rn_len(&n1, rv_o(self)->slots[24], 0);
+    t3 = rv_view(rv_o(self)->slots[25]);
+    st = rn_len(&n1, rv_o(self)->slots[25], 0);
     if (st) goto L13;
     st = rn_arith_rel(&n2, OP_SUB, n1, ((int64_t)1ULL), RT_I64);
     if (st) goto L13;
@@ -133867,7 +133867,7 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (!B[1]) goto L12;
     M[6] = rt_tmark();
-    t8 = rv_view(rv_o(self)->slots[24]);
+    t8 = rv_view(rv_o(self)->slots[25]);
     st = rt_bm(&t7, t8, BM_pop, 0, NULL);
     if (st) goto L16;
     st = rt_drop(t7);
@@ -133904,7 +133904,7 @@ static int M_118_50(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_51(rv* ret, rv self, rv* args) {
+static int M_118_52(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv V[1];
@@ -133969,7 +133969,7 @@ static int M_118_51(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_52(rv* ret, rv self, rv* args) {
+static int M_118_53(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -134031,7 +134031,7 @@ static int M_118_52(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_50(&t0, rv_view(self), A0);
+    st = M_118_51(&t0, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t0);
@@ -134054,7 +134054,7 @@ static int M_118_52(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t1 = rv_view(V[1]);
     (A0)[0] = t1;
-    st = M_118_50(&t0, rv_view(self), A0);
+    st = M_118_51(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     st = rt_drop(t0);
@@ -134085,7 +134085,7 @@ static int M_118_52(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_53(rv* ret, rv self, rv* args) {
+static int M_118_54(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -134128,7 +134128,7 @@ static int M_118_53(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[1]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_52(&t0, rv_view(self), A0);
+    st = M_118_53(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     *ret = t0;
@@ -134147,7 +134147,7 @@ static int M_118_53(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_54(rv self) {
+static int N_118_55(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -134161,7 +134161,7 @@ static int N_118_54(rv self) {
     for (int i = 0; i < 1; i++) K[i] = NULL;
     rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
-    if (((RN(rv_o(self)->slots[28], RT_I64) > ((int64_t)0ULL)))) {
+    if (((RN(rv_o(self)->slots[29], RT_I64) > ((int64_t)0ULL)))) {
     M[0] = rt_tmark();
     t1 = self;
     t1 = rt_temp(t1);
@@ -134211,13 +134211,13 @@ static int N_118_54(rv self) {
     XR: return st;
 }
 
-static int M_118_54(rv* ret, rv self, rv* args) {
+static int M_118_55(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return N_118_54(self);
+    return N_118_55(self);
 }
 
-static int N_118_55(int64_t* nret, rv self, int64_t a0) {
+static int N_118_56(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -134245,9 +134245,9 @@ static int N_118_55(int64_t* nret, rv self, int64_t a0) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 329); if (st) goto L3; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 329); if (st) goto L3; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 329); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 334); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 334); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 334); if (st) goto L3; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -134296,7 +134296,7 @@ static int N_118_55(int64_t* nret, rv self, int64_t a0) {
     L7: st = rt_trelease(M[3], st);
     if (st) goto X1;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 334); if (st) goto L9; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 339); if (st) goto L9; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_enum(261, 4);
@@ -134308,7 +134308,7 @@ static int N_118_55(int64_t* nret, rv self, int64_t a0) {
     if (st) goto X1;
     if (B[1]) {
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 335); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 340); if (st) goto L12; }
     t4 = rv_view(V[2]);
     t5 = rv_view(rv_o(t4)->slots[2]);
     *ret = t5;
@@ -134338,14 +134338,14 @@ static int N_118_55(int64_t* nret, rv self, int64_t a0) {
     XR: return st;
 }
 
-static int M_118_55(rv* ret, rv self, rv* args) {
+static int M_118_56(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_55(&r, self, RN(args[0], RT_I64));
+    int st = N_118_56(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int M_118_56(rv* ret, rv self, rv* args) {
+static int M_118_57(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[1];
@@ -134417,7 +134417,7 @@ static int M_118_56(rv* ret, rv self, rv* args) {
     V[2] = t1;
     L8: st = rt_trelease(M[4], st);
     if (st) goto X1;
-    st = N_118_55(&n0, rv_view(self), x0);
+    st = N_118_56(&n0, rv_view(self), x0);
     if (st) goto X1;
     x1 = n0;
     L9:;
@@ -134432,7 +134432,7 @@ static int M_118_56(rv* ret, rv self, rv* args) {
     if (st) goto L13;
     L13: st = rt_trelease(M[5], st);
     if (st) goto X12;
-    st = N_118_55(&n0, rv_view(self), x1);
+    st = N_118_56(&n0, rv_view(self), x1);
     if (st) goto X12;
     x1 = n0;
     X12:;
@@ -134488,10 +134488,10 @@ static int M_118_56(rv* ret, rv self, rv* args) {
     if (st) goto X20;
     M[10] = rt_tmark();
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 357); if (st) { K[0] = NULL; goto X24; } }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 357); if (st) goto X24; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 357); if (st) goto X24; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 357); if (st) goto X24; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 362); if (st) { K[0] = NULL; goto X24; } }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 362); if (st) goto X24; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 362); if (st) goto X24; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 362); if (st) goto X24; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -134625,7 +134625,7 @@ static int M_118_56(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1) {
+static int N_118_58(int64_t* nret, rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[1];
@@ -134655,7 +134655,7 @@ static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1) {
     M[0] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_56(&t0, rv_view(self), A0);
+    st = M_118_57(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -134665,8 +134665,8 @@ static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1) {
     L4: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 374); if (st) goto X7; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 374); if (st) goto X7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 379); if (st) goto X7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 379); if (st) goto X7; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = rt_member_len(&t3, t2, 0);
@@ -134678,7 +134678,7 @@ static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1) {
     L8:;
     if (!((x1 >= ((int64_t)0ULL)))) goto L9;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 375); if (st) goto L12; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 380); if (st) goto L12; }
     t6 = rv_view(V[1]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     t8 = rn_box(x1, RT_I64);
@@ -134733,14 +134733,14 @@ static int N_118_57(int64_t* nret, rv self, int64_t a0, rv a1) {
     XR: return st;
 }
 
-static int M_118_57(rv* ret, rv self, rv* args) {
+static int M_118_58(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_57(&r, self, RN(args[0], RT_I64), args[1]);
+    int st = N_118_58(&r, self, RN(args[0], RT_I64), args[1]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int N_118_58(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+static int N_118_59(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[2];
@@ -134780,11 +134780,11 @@ static int N_118_58(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     L4: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 387); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 392); if (st) goto L5; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 387); if (st) { K[0] = NULL; goto L6; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 392); if (st) { K[0] = NULL; goto L6; } }
     t3 = rn_box(x0, RT_I64);
     t4 = rn_box(x1, RT_I64);
     (A0)[0] = t3;
@@ -134812,11 +134812,11 @@ static int N_118_58(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     L9: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 391); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 396); if (st) goto L10; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 391); if (st) { K[1] = NULL; goto L11; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 396); if (st) { K[1] = NULL; goto L11; } }
     t4 = rn_box(x0, RT_I64);
     t5 = rv_view(V[1]);
     (A0)[0] = t4;
@@ -134858,14 +134858,14 @@ static int N_118_58(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     XR: return st;
 }
 
-static int M_118_58(rv* ret, rv self, rv* args) {
+static int M_118_59(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_58(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = N_118_59(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-static int M_118_59(rv* ret, rv self, rv* args) {
+static int M_118_60(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -134895,7 +134895,7 @@ static int M_118_59(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 396); if (st) goto L4; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 401); if (st) goto L4; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_enum(261, 4);
@@ -134907,7 +134907,7 @@ static int M_118_59(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 397); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 402); if (st) goto L7; }
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[2]);
     *ret = t5;
@@ -134935,7 +134935,7 @@ static int M_118_59(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_60(rv* ret, rv self, rv* args) {
+static int M_118_61(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[1];
@@ -134983,7 +134983,7 @@ static int M_118_60(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_60(&t0, rv_null(), A0);
+    st = M_118_61(&t0, rv_null(), A0);
     L8:;
     if (st) goto L7;
     *ret = t0;
@@ -135014,73 +135014,6 @@ static int M_118_60(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_61(int64_t* nret, rv self, rv a0) {
-    int st = ST_OK;
-    rv t0, t1, t2, t3, t4;
-    rv A0[1];
-    rv V[1];
-    int64_t M[1];
-    int B[1];
-    rv* P[1];
-    RObj* K[1];
-    (void)M; (void)B; (void)P;
-    for (int i = 0; i < 1; i++) V[i] = rv_moved();
-    for (int i = 0; i < 1; i++) K[i] = NULL;
-    rv RV = rv_void(); rv* ret = &RV;
-    if ((st = rt_enter_rel()) != 0) return st;
-    V[0] = a0;
-    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)12)))) {
-    *ret = rn_box(1, RT_BOOL);
-    st = ST_RET; goto X3;
-    X3:;
-    if (st) goto X2;
-    X2:;
-    } else {
-    }
-    if (st) goto X1;
-    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)11)))) {
-    M[0] = rt_tmark();
-    t1 = rv_view(V[0]);
-    t2 = rv_view(rv_o(t1)->slots[4]);
-    t3 = rv_uint(0ULL, RT_I64);
-    st = rt_index(&t4, t2, t3);
-    if (st) goto L7;
-    t4 = rt_temp(t4);
-    (A0)[0] = t4;
-    st = M_118_61(&t0, rv_null(), A0);
-    L7:;
-    if (st) goto L6;
-    *ret = t0;
-    st = ST_RET; goto L6;
-    L6: st = rt_trelease(M[0], st);
-    if (st) goto X5;
-    X5:;
-    if (st) goto X4;
-    X4:;
-    } else {
-    }
-    if (st) goto X1;
-    *ret = rn_box(0, RT_BOOL);
-    st = ST_RET; goto X1;
-    X1:;
-    if (st) goto X0;
-    X0:;
-    st = rt_scope_drop(st, &V[0], 1);
-    XF: rt_leave();
-    if (st == ST_RET) st = ST_OK;
-    if (st == ST_OK) {
-    *nret = RN((*ret), RT_BOOL);
-    }
-    XR: return st;
-}
-
-static int M_118_61(rv* ret, rv self, rv* args) {
-    int64_t r = 0;
-    int st = N_118_61(&r, self, args[0]);
-    *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
-    return st;
-}
-
 static int N_118_62(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
@@ -135096,7 +135029,7 @@ static int N_118_62(int64_t* nret, rv self, rv a0) {
     rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = a0;
-    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)13)))) {
+    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)12)))) {
     *ret = rn_box(1, RT_BOOL);
     st = ST_RET; goto X3;
     X3:;
@@ -135157,14 +135090,13 @@ static int N_118_63(int64_t* nret, rv self, rv a0) {
     int B[1];
     rv* P[1];
     RObj* K[1];
-    int64_t n0;
     (void)M; (void)B; (void)P;
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     for (int i = 0; i < 1; i++) K[i] = NULL;
     rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = a0;
-    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)11)))) {
+    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)13)))) {
     *ret = rn_box(1, RT_BOOL);
     st = ST_RET; goto X3;
     X3:;
@@ -135173,11 +135105,7 @@ static int N_118_63(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X1;
-    n0 = ((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)12))) != 0;
-    if (!n0) {
-    n0 = ((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)13))) != 0;
-    }
-    if ((n0)) {
+    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)11)))) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[4]);
@@ -135220,74 +135148,76 @@ static int M_118_63(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int M_118_64(rv* ret, rv self, rv* args) {
+static int N_118_64(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
+    rv A0[1];
     rv V[1];
-    int64_t M[3];
+    int64_t M[1];
     int B[1];
     rv* P[1];
     RObj* K[1];
-    int64_t x0 = 0;
+    int64_t n0;
     (void)M; (void)B; (void)P;
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     for (int i = 0; i < 1; i++) K[i] = NULL;
-    *ret = rv_void();
+    rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
-    x0 = RN(args[0], RT_I64);
-    if (((x0 < ((int64_t)0ULL)))) {
-    M[0] = rt_tmark();
-    t0 = rv_null();
-    t0 = rt_promote(t0);
-    t0 = rt_to_shared(t0);
-    t0 = rt_own_str(t0);
-    *ret = t0;
-    st = ST_RET; goto L4;
-    L4: st = rt_trelease(M[0], st);
-    if (st) goto X3;
+    V[0] = a0;
+    if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)11)))) {
+    *ret = rn_box(1, RT_BOOL);
+    st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
     X2:;
     } else {
     }
     if (st) goto X1;
-    M[1] = rt_tmark();
-    t0 = self;
-    t0 = rt_temp(t0);
-    t1 = rv_view(rv_o(t0)->slots[0]);
-    t1 = rt_promote(t1);
-    t1 = rt_to_shared(t1);
-    t1 = rt_own_str(t1);
-    t1 = rt_to_shared(t1);
-    V[0] = t1;
-    L5: st = rt_trelease(M[1], st);
-    if (st) goto X1;
-    M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 447); if (st) goto L6; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 447); if (st) goto L6; }
-    t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[43]);
-    t2 = rv_view(rv_o(t1)->slots[0]);
-    t3 = rn_box(x0, RT_I64);
+    n0 = ((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)12))) != 0;
+    if (!n0) {
+    n0 = ((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)13))) != 0;
+    }
+    if ((n0)) {
+    M[0] = rt_tmark();
+    t1 = rv_view(V[0]);
+    t2 = rv_view(rv_o(t1)->slots[4]);
+    t3 = rv_uint(0ULL, RT_I64);
     st = rt_index(&t4, t2, t3);
+    if (st) goto L7;
+    t4 = rt_temp(t4);
+    (A0)[0] = t4;
+    st = M_118_64(&t0, rv_null(), A0);
+    L7:;
     if (st) goto L6;
-    t4 = rt_promote(t4);
-    t4 = rt_to_shared(t4);
-    t4 = rt_own_str(t4);
-    *ret = t4;
+    *ret = t0;
     st = ST_RET; goto L6;
-    L6: st = rt_trelease(M[2], st);
+    L6: st = rt_trelease(M[0], st);
+    if (st) goto X5;
+    X5:;
+    if (st) goto X4;
+    X4:;
+    } else {
+    }
     if (st) goto X1;
+    *ret = rn_box(0, RT_BOOL);
+    st = ST_RET; goto X1;
     X1:;
-    st = rt_scope_drop(st, &V[0], 1);
     if (st) goto X0;
     X0:;
+    st = rt_scope_drop(st, &V[0], 1);
     XF: rt_leave();
     if (st == ST_RET) st = ST_OK;
     if (st == ST_OK) {
-    (*ret) = rt_to_shared((*ret));
+    *nret = RN((*ret), RT_BOOL);
     }
     XR: return st;
+}
+
+static int M_118_64(rv* ret, rv self, rv* args) {
+    int64_t r = 0;
+    int st = N_118_64(&r, self, args[0]);
+    *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
+    return st;
 }
 
 static int M_118_65(rv* ret, rv self, rv* args) {
@@ -135333,8 +135263,78 @@ static int M_118_65(rv* ret, rv self, rv* args) {
     L5: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 455); if (st) goto L6; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 455); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 452); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 452); if (st) goto L6; }
+    t0 = rv_view(V[0]);
+    t1 = rv_view(rv_o(t0)->slots[43]);
+    t2 = rv_view(rv_o(t1)->slots[0]);
+    t3 = rn_box(x0, RT_I64);
+    st = rt_index(&t4, t2, t3);
+    if (st) goto L6;
+    t4 = rt_promote(t4);
+    t4 = rt_to_shared(t4);
+    t4 = rt_own_str(t4);
+    *ret = t4;
+    st = ST_RET; goto L6;
+    L6: st = rt_trelease(M[2], st);
+    if (st) goto X1;
+    X1:;
+    st = rt_scope_drop(st, &V[0], 1);
+    if (st) goto X0;
+    X0:;
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    if (st == ST_OK) {
+    (*ret) = rt_to_shared((*ret));
+    }
+    XR: return st;
+}
+
+static int M_118_66(rv* ret, rv self, rv* args) {
+    int st = ST_OK;
+    rv t0, t1, t2, t3, t4;
+    rv V[1];
+    int64_t M[3];
+    int B[1];
+    rv* P[1];
+    RObj* K[1];
+    int64_t x0 = 0;
+    (void)M; (void)B; (void)P;
+    for (int i = 0; i < 1; i++) V[i] = rv_moved();
+    for (int i = 0; i < 1; i++) K[i] = NULL;
+    *ret = rv_void();
+    if ((st = rt_enter_rel()) != 0) return st;
+    x0 = RN(args[0], RT_I64);
+    if (((x0 < ((int64_t)0ULL)))) {
+    M[0] = rt_tmark();
+    t0 = rv_null();
+    t0 = rt_promote(t0);
+    t0 = rt_to_shared(t0);
+    t0 = rt_own_str(t0);
+    *ret = t0;
+    st = ST_RET; goto L4;
+    L4: st = rt_trelease(M[0], st);
+    if (st) goto X3;
+    X3:;
+    if (st) goto X2;
+    X2:;
+    } else {
+    }
+    if (st) goto X1;
+    M[1] = rt_tmark();
+    t0 = self;
+    t0 = rt_temp(t0);
+    t1 = rv_view(rv_o(t0)->slots[0]);
+    t1 = rt_promote(t1);
+    t1 = rt_to_shared(t1);
+    t1 = rt_own_str(t1);
+    t1 = rt_to_shared(t1);
+    V[0] = t1;
+    L5: st = rt_trelease(M[1], st);
+    if (st) goto X1;
+    M[2] = rt_tmark();
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 460); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 460); if (st) goto L6; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[7]);
@@ -135360,7 +135360,7 @@ static int M_118_65(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_66(rv self, rv a0) {
+static int N_118_67(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[3];
@@ -135375,7 +135375,7 @@ static int N_118_66(rv self, rv a0) {
     rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = a0;
-    if ((RN(rv_o(self)->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(self)->slots[28], RT_BOOL))) {
     M[0] = rt_tmark();
     t1 = self;
     t1 = rt_temp(t1);
@@ -135419,12 +135419,12 @@ static int N_118_66(rv self, rv a0) {
     XR: return st;
 }
 
-static int M_118_66(rv* ret, rv self, rv* args) {
+static int M_118_67(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_66(self, args[0]);
+    return N_118_67(self, args[0]);
 }
 
-static int N_118_67(rv self, rv a0) {
+static int N_118_68(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[3];
@@ -135439,7 +135439,7 @@ static int N_118_67(rv self, rv a0) {
     rv RV = rv_void(); rv* ret = &RV;
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = a0;
-    if ((RN(rv_o(self)->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(self)->slots[28], RT_BOOL))) {
     M[0] = rt_tmark();
     t1 = self;
     t1 = rt_temp(t1);
@@ -135487,12 +135487,12 @@ static int N_118_67(rv self, rv a0) {
     XR: return st;
 }
 
-static int M_118_67(rv* ret, rv self, rv* args) {
+static int M_118_68(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_67(self, args[0]);
+    return N_118_68(self, args[0]);
 }
 
-static int M_118_68(rv* ret, rv self, rv* args) {
+static int M_118_69(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
     rv V[1];
@@ -135725,7 +135725,7 @@ static int M_118_68(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_69(rv* ret, rv self, rv* args) {
+static int M_118_70(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -135804,7 +135804,7 @@ static int M_118_69(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_70(rv self) {
+static int N_118_71(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -135863,13 +135863,13 @@ static int N_118_70(rv self) {
     XR: return st;
 }
 
-static int M_118_70(rv* ret, rv self, rv* args) {
+static int M_118_71(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return N_118_70(self);
+    return N_118_71(self);
 }
 
-static int N_118_71(rv self) {
+static int N_118_72(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[2];
@@ -135987,7 +135987,7 @@ static int N_118_71(rv self) {
     t24 = rn_box(x2, RT_BOOL);
     (A0)[0] = t23;
     (A0)[1] = t24;
-    st = M_118_76(&t22, rv_null(), A0);
+    st = M_118_77(&t22, rv_null(), A0);
     L13:;
     if (st) goto L12;
     st = rt_drop(t22);
@@ -136046,7 +136046,7 @@ static int N_118_71(rv self) {
     L22: st = rt_trelease(M[8], st);
     if (st) goto X21;
     M[9] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 532); if (st) goto L23; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 537); if (st) goto L23; }
     t0 = rv_view(V[3]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t1 = rt_promote(t1);
@@ -136057,10 +136057,10 @@ static int N_118_71(rv self) {
     L23: st = rt_trelease(M[9], st);
     if (st) goto X21;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 533); if (st) goto L24; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 538); if (st) goto L24; }
     t0 = rv_view(V[3]);
     P[0] = &rv_o(t0)->slots[0];
-    t1 = rv_view(rv_o(self)->slots[38]);
+    t1 = rv_view(rv_o(self)->slots[39]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -136071,7 +136071,7 @@ static int N_118_71(rv self) {
     L24: st = rt_trelease(M[10], st);
     if (st) goto X21;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 534); if (st) goto L25; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 539); if (st) goto L25; }
     t1 = rv_view(V[4]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -136089,7 +136089,7 @@ static int N_118_71(rv self) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t4, rv_view(self), A0);
+    st = M_118_80(&t4, rv_view(self), A0);
     L32:;
     if (st) goto L31;
     st = rt_drop(t4);
@@ -136107,7 +136107,7 @@ static int N_118_71(rv self) {
     t6 = rt_transfer_var(&V[5]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_53(&t4, rv_view(self), A0);
+    st = M_118_54(&t4, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     t7 = *(&V[2]); *(&V[2]) = t4;
@@ -136223,13 +136223,13 @@ static int N_118_71(rv self) {
     XR: return st;
 }
 
-static int M_118_71(rv* ret, rv self, rv* args) {
+static int M_118_72(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return N_118_71(self);
+    return N_118_72(self);
 }
 
-static int M_118_72(rv* ret, rv self, rv* args) {
+static int M_118_73(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -136251,7 +136251,7 @@ static int M_118_72(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    st = N_118_71(rv_view(self));
+    st = N_118_72(rv_view(self));
     if (st) goto X5;
     X5:;
     if (st) goto L4;
@@ -136291,7 +136291,7 @@ static int M_118_72(rv* ret, rv self, rv* args) {
     t5 = rt_transfer_var(&V[1]);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_52(&t3, rv_view(self), A0);
+    st = M_118_53(&t3, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     *ret = t3;
@@ -136322,7 +136322,7 @@ static int M_118_72(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_73(rv* ret, rv self, rv* args) {
+static int M_118_74(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -136365,7 +136365,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_68(&t0, rv_view(self), A0);
+    st = M_118_69(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     t0 = rt_to_shared(t0);
@@ -136385,7 +136385,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[4] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 574); if (st) goto L11; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 579); if (st) goto L11; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t4 = rt_promote(t4);
@@ -136396,7 +136396,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     L11: st = rt_trelease(M[4], st);
     if (st) goto X10;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 575); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 580); if (st) goto L12; }
     t5 = rv_view(V[2]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     st = G_182_OBJ(&t7);
@@ -136406,7 +136406,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     t4 = rv_bool(B[2]);
     t3 = rv_bool(rv_truthy(t4));
     if (rv_truthy(t3)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 575); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 580); if (st) goto L12; }
     t9 = rv_view(V[2]);
     t10 = rv_view(rv_o(t9)->slots[2]);
     st = G_182_SHARED(&t11);
@@ -136421,7 +136421,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     if (st) goto X10;
     if (B[4]) {
     M[6] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 576); if (st) goto L15; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 581); if (st) goto L15; }
     t12 = rv_view(V[2]);
     t13 = rv_view(rv_o(t12)->slots[6]);
     t13 = rt_promote(t13);
@@ -136466,7 +136466,7 @@ static int M_118_73(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_74(rv* ret, rv self, rv* args) {
+static int M_118_75(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -136484,7 +136484,7 @@ static int M_118_74(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     x0 = RN(args[1], RT_BOOL);
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 583); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 588); if (st) goto L2; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[5]);
     x1 = RN(t1, RT_I64);
@@ -136513,7 +136513,7 @@ static int M_118_74(rv* ret, rv self, rv* args) {
     t2 = rt_temp(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_47(&t0, rv_view(self), A0);
+    st = M_118_48(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_throw(t0); goto L6;
@@ -136535,7 +136535,7 @@ static int M_118_74(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_75(rv* ret, rv self, rv* args) {
+static int M_118_76(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -136559,7 +136559,7 @@ static int M_118_75(rv* ret, rv self, rv* args) {
     t2 = rn_box(x0, RT_BOOL);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_74(&t0, rv_view(self), A0);
+    st = M_118_75(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     st = rt_drop(t0);
@@ -136568,7 +136568,7 @@ static int M_118_75(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if ((x0)) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 593); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 598); if (st) goto L6; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[5];
     t1 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
@@ -136583,10 +136583,10 @@ static int M_118_75(rv* ret, rv self, rv* args) {
     X4:;
     } else {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 595); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 600); if (st) goto L9; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[5];
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 595); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 600); if (st) goto L9; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[5]);
     t4 = rv_uint(1ULL, RT_I64);
@@ -136612,7 +136612,7 @@ static int M_118_75(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_76(rv* ret, rv self, rv* args) {
+static int M_118_77(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv V[1];
@@ -136630,7 +136630,7 @@ static int M_118_76(rv* ret, rv self, rv* args) {
     x0 = RN(args[1], RT_BOOL);
     if ((x0)) {
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 601); if (st) goto L4; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 606); if (st) goto L4; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[5];
     t1 = rv_uint(0ULL, RT_I64);
@@ -136645,7 +136645,7 @@ static int M_118_76(rv* ret, rv self, rv* args) {
     X2:;
     } else {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 602); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 607); if (st) goto L6; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[5]);
     t3 = rv_uint(0ULL, RT_I64);
@@ -136657,10 +136657,10 @@ static int M_118_76(rv* ret, rv self, rv* args) {
     if (st) goto X5;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 603); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 608); if (st) goto L9; }
     t4 = rv_view(V[0]);
     P[0] = &rv_o(t4)->slots[5];
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 603); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 608); if (st) goto L9; }
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[5]);
     t8 = rv_uint(1ULL, RT_I64);
@@ -136690,7 +136690,7 @@ static int M_118_76(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
+static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -136708,7 +136708,7 @@ static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
     V[0] = a0;
     x0 = a1;
     x1 = a2;
-    if ((RN(rv_o(self)->slots[21], RT_BOOL))) {
+    if ((RN(rv_o(self)->slots[22], RT_BOOL))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -136719,7 +136719,7 @@ static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_73(&t0, rv_view(self), A0);
+    st = M_118_74(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -136746,7 +136746,7 @@ static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
     t5 = rn_box(x1, RT_BOOL);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_74(&t3, rv_view(self), A0);
+    st = M_118_75(&t3, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     st = rt_drop(t3);
@@ -136764,7 +136764,7 @@ static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
     t5 = rn_box(x0, RT_I32);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_51(&t3, rv_null(), A0);
+    st = M_118_52(&t3, rv_null(), A0);
     L18:;
     if (st) goto L17;
     st = rt_throw(t3); goto L17;
@@ -136796,12 +136796,12 @@ static int N_118_77(rv self, rv a0, int64_t a1, int64_t a2) {
     XR: return st;
 }
 
-static int M_118_77(rv* ret, rv self, rv* args) {
+static int M_118_78(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_77(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_BOOL));
+    return N_118_78(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_BOOL));
 }
 
-static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
+static int N_118_79(rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[2];
@@ -136823,7 +136823,7 @@ static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_73(&t0, rv_view(self), A0);
+    st = M_118_74(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t0 = rt_to_shared(t0);
@@ -136850,7 +136850,7 @@ static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
     t5 = rn_box(x1, RT_BOOL);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_75(&t3, rv_view(self), A0);
+    st = M_118_76(&t3, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     st = rt_drop(t3);
@@ -136868,7 +136868,7 @@ static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
     t5 = rn_box(x0, RT_I32);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_51(&t3, rv_null(), A0);
+    st = M_118_52(&t3, rv_null(), A0);
     L16:;
     if (st) goto L15;
     st = rt_throw(t3); goto L15;
@@ -136954,12 +136954,12 @@ static int N_118_78(rv self, rv a0, int64_t a1, int64_t a2) {
     XR: return st;
 }
 
-static int M_118_78(rv* ret, rv self, rv* args) {
+static int M_118_79(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_78(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_BOOL));
+    return N_118_79(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_BOOL));
 }
 
-static int M_118_79(rv* ret, rv self, rv* args) {
+static int M_118_80(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24;
     rv A0[1];
@@ -136978,7 +136978,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 642); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 647); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -136991,7 +136991,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 643); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 648); if (st) goto L5; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[6]);
     t5 = rt_promote(t5);
@@ -137019,7 +137019,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X4;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 647); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 652); if (st) goto L9; }
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[2]);
     st = G_182_OWN(&t7);
@@ -137036,7 +137036,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t9 = rt_to_shared(t9);
     t9 = rt_own_str(t9);
     (A0)[0] = t9;
-    st = M_118_80(&t8, rv_view(self), A0);
+    st = M_118_81(&t8, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     st = rt_drop(t8);
@@ -137048,7 +137048,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     X10:;
     } else {
     M[5] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 649); if (st) goto L15; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 654); if (st) goto L15; }
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[2]);
     st = G_182_SHARED(&t11);
@@ -137061,7 +137061,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X14;
     if (B[5]) {
     M[6] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 650); if (st) goto L18; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 655); if (st) goto L18; }
     t13 = rv_view(V[1]);
     t14 = rv_view(rv_o(t13)->slots[2]);
     t15 = rv_uint(0ULL, RT_I64);
@@ -137073,10 +137073,10 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X17;
     if (B[7]) {
     M[7] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 651); if (st) goto L21; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 656); if (st) goto L21; }
     t16 = rv_view(V[1]);
     P[0] = &rv_o(t16)->slots[2];
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 651); if (st) goto L21; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 656); if (st) goto L21; }
     t18 = rv_view(V[1]);
     t19 = rv_view(rv_o(t18)->slots[2]);
     t20 = rv_uint(1ULL, RT_I64);
@@ -137095,7 +137095,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X17;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 653); if (st) goto L22; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 658); if (st) goto L22; }
     t13 = rv_view(V[1]);
     t14 = rv_view(rv_o(t13)->slots[2]);
     t15 = rv_uint(0ULL, RT_I64);
@@ -137111,7 +137111,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t17 = rt_to_shared(t17);
     t17 = rt_own_str(t17);
     (A0)[0] = t17;
-    st = M_118_80(&t16, rv_view(self), A0);
+    st = M_118_81(&t16, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     st = rt_drop(t16);
@@ -137142,7 +137142,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 659); if (st) goto L27; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 664); if (st) goto L27; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_TUPLE(&t4);
@@ -137152,7 +137152,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 659); if (st) goto L27; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 664); if (st) goto L27; }
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     st = G_182_ENUM(&t8);
@@ -137169,7 +137169,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     M[11] = rt_tmark();
     t11 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 660); if (st) { K[0] = NULL; goto L32; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 665); if (st) { K[0] = NULL; goto L32; } }
     st = M_183_23(&t10, rv_view(t11), NULL);
     L32:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -137183,7 +137183,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     M[12] = rt_tmark();
     t15 = rv_view(V[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 661); if (st) { K[1] = NULL; goto L39; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 666); if (st) { K[1] = NULL; goto L39; } }
     t16 = rn_box(x0, RT_I64);
     (A0)[0] = t16;
     st = M_183_24(&t14, rv_view(t15), A0);
@@ -137193,7 +137193,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t14 = rt_to_shared(t14);
     t14 = rt_own_str(t14);
     (A1)[0] = t14;
-    st = M_118_79(&t13, rv_view(self), A1);
+    st = M_118_80(&t13, rv_view(self), A1);
     L38:;
     if (st) goto L37;
     st = rt_drop(t13);
@@ -137224,7 +137224,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[13] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 665); if (st) goto L40; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 670); if (st) goto L40; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_FUNC(&t4);
@@ -137234,7 +137234,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 665); if (st) goto L40; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 670); if (st) goto L40; }
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[2]);
     st = G_182_OWN(&t8);
@@ -137249,7 +137249,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[2]) {
     M[14] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 666); if (st) goto L43; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 671); if (st) goto L43; }
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[7]);
     t10 = rt_promote(t10);
@@ -137277,7 +137277,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X42;
     M[16] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 670); if (st) goto L47; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 675); if (st) goto L47; }
     t10 = rv_view(V[2]);
     t11 = rv_view(rv_o(t10)->slots[9]);
     t12 = rv_uint(0ULL, RT_I64);
@@ -137289,10 +137289,10 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X42;
     if (B[4]) {
     M[17] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 671); if (st) goto L50; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 676); if (st) goto L50; }
     t13 = rv_view(V[2]);
     P[0] = &rv_o(t13)->slots[9];
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 671); if (st) goto L50; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 676); if (st) goto L50; }
     t15 = rv_view(V[2]);
     t16 = rv_view(rv_o(t15)->slots[9]);
     t17 = rv_uint(1ULL, RT_I64);
@@ -137311,7 +137311,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     }
     if (st) goto X42;
     M[18] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 673); if (st) goto L51; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 678); if (st) goto L51; }
     t11 = rv_view(V[2]);
     t12 = rv_view(rv_o(t11)->slots[9]);
     t13 = rv_uint(0ULL, RT_I64);
@@ -137320,7 +137320,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t10 = rv_bool(B[3]);
     t9 = rv_bool(rv_truthy(t10));
     if (rv_truthy(t9)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 673); if (st) goto L51; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 678); if (st) goto L51; }
     t14 = rv_view(V[2]);
     t15 = rv_view(rv_o(t14)->slots[0]);
     t9 = rv_bool(rv_truthy(t15));
@@ -137330,8 +137330,8 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     if (st) goto X42;
     if (B[4]) {
     M[19] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 674); if (st) goto X55; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 674); if (st) goto X55; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 679); if (st) goto X55; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 679); if (st) goto X55; }
     t17 = rv_view(V[2]);
     t18 = rv_view(rv_o(t17)->slots[5]);
     st = rt_member_len(&t19, t18, 0);
@@ -137343,7 +137343,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     L56:;
     if (!((x1 >= ((int64_t)0ULL)))) goto L57;
     M[20] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 675); if (st) goto L60; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 680); if (st) goto L60; }
     t21 = rv_view(V[2]);
     t22 = rv_view(rv_o(t21)->slots[5]);
     t23 = rn_box(x1, RT_I64);
@@ -137357,7 +137357,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     L60: st = rt_trelease(M[20], st);
     if (st) goto X59;
     M[21] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 676); if (st) goto L61; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 681); if (st) goto L61; }
     t21 = rv_view(V[3]);
     t22 = rv_view(rv_o(t21)->slots[0]);
     t22 = rt_promote(t22);
@@ -137368,10 +137368,10 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     L61: st = rt_trelease(M[21], st);
     if (st) goto X59;
     M[22] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 677); if (st) goto L62; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 682); if (st) goto L62; }
     t21 = rv_view(V[3]);
     P[0] = &rv_o(t21)->slots[0];
-    t22 = rv_view(rv_o(self)->slots[38]);
+    t22 = rv_view(rv_o(self)->slots[39]);
     t22 = rt_promote(t22);
     t22 = rt_to_shared(t22);
     t22 = rt_own_str(t22);
@@ -137386,7 +137386,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     t22 = rt_to_shared(t22);
     t22 = rt_own_str(t22);
     (A0)[0] = t22;
-    st = M_118_79(&t21, rv_view(self), A0);
+    st = M_118_80(&t21, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     st = rt_drop(t21);
@@ -137433,7 +137433,7 @@ static int M_118_79(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_80(rv* ret, rv self, rv* args) {
+static int M_118_81(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[1];
@@ -137449,20 +137449,20 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 686); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 691); if (st) goto L2; }
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[3]);
     t2 = rv_bool(!rv_truthy(t4));
     t1 = rv_bool(rv_truthy(t2));
     if (!rv_truthy(t1)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 686); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 691); if (st) goto L2; }
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[4]);
     t1 = rv_bool(rv_truthy(t6));
     }
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    t7 = rn_box((RN(rv_o(self)->slots[20], RT_I64) >= ((int64_t)2ULL)), RT_BOOL);
+    t7 = rn_box((RN(rv_o(self)->slots[21], RT_I64) >= ((int64_t)2ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t7));
     }
     B[0] = rv_truthy(t0);
@@ -137477,7 +137477,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 689); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 694); if (st) goto L5; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[4];
     t1 = rv_bool(1);
@@ -137493,7 +137493,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     L6: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 691); if (st) goto L7; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 696); if (st) goto L7; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_uint(0ULL, RT_I64);
@@ -137512,8 +137512,8 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     if (st) goto X9;
     M[5] = rt_tmark();
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 693); if (st) { K[0] = NULL; goto X12; } }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 693); if (st) goto X12; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 698); if (st) { K[0] = NULL; goto X12; } }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 698); if (st) goto X12; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[1]);
     B[2] = 0; B[3] = 0;
@@ -137558,7 +137558,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     L11: st = rt_trelease(M[5], st);
     if (st) goto X9;
     M[7] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 696); if (st) goto L18; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 701); if (st) goto L18; }
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     st = rt_bm(&t4, t6, BM_clear, 0, NULL);
@@ -137589,7 +137589,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_79(&t6, rv_view(self), A0);
+    st = M_118_80(&t6, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     st = rt_drop(t6);
@@ -137644,7 +137644,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_81(&t4, rv_view(self), A0);
+    st = M_118_82(&t4, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     st = rt_drop(t4);
@@ -137680,7 +137680,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[15] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 711); if (st) goto L45; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 716); if (st) goto L45; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[3];
     t1 = rv_bool(0);
@@ -137720,7 +137720,7 @@ static int M_118_80(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_81(rv* ret, rv self, rv* args) {
+static int M_118_82(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[2];
@@ -137749,19 +137749,19 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 719); if (st) goto L3; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 719); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 724); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 724); if (st) goto L3; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 719); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 724); if (st) goto L3; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = rt_index(&t6, t3, t5);
     if (st) goto L3;
     t6 = rt_temp(t6);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 719); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 724); if (st) { K[0] = NULL; goto L4; } }
     st = M_245_32(&t0, rv_view(t6), NULL);
     L4:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -137793,11 +137793,11 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 724); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 729); if (st) goto L10; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     (A0)[0] = t2;
-    st = M_118_56(&t0, rv_view(self), A0);
+    st = M_118_57(&t0, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     t0 = rt_to_shared(t0);
@@ -137807,8 +137807,8 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     L9: st = rt_trelease(M[3], st);
     if (st) goto X1;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 727); if (st) goto X12; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 727); if (st) goto X12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 732); if (st) goto X12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 732); if (st) goto X12; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[1]);
     st = rt_member_len(&t3, t2, 0);
@@ -137823,7 +137823,7 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     t6 = rt_transfer_var(&V[0]);
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 728); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 733); if (st) goto L18; }
     t7 = rv_view(V[2]);
     t8 = rv_view(rv_o(t7)->slots[1]);
     t9 = rn_box(x0, RT_I64);
@@ -137831,7 +137831,7 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     if (st) goto L18;
     (A0)[0] = t6;
     (A0)[1] = t10;
-    st = M_118_84(&t5, rv_view(self), A0);
+    st = M_118_85(&t5, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     st = rt_drop(t5);
@@ -137870,8 +137870,8 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     L19: st = rt_trelease(M[6], st);
     if (st) goto X1;
     M[7] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 732); if (st) goto L21; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 732); if (st) goto L21; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 737); if (st) goto L21; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 737); if (st) goto L21; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     st = rt_member_len(&t2, t1, 0);
@@ -137880,8 +137880,8 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     L21: st = rt_trelease(M[7], st);
     if (st) goto X1;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 733); if (st) goto L22; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 733); if (st) goto L22; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 738); if (st) goto L22; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 738); if (st) goto L22; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = rt_member_len(&t3, t2, 0);
@@ -137895,8 +137895,8 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[9] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 734); if (st) goto L25; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 734); if (st) goto L25; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 739); if (st) goto L25; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 739); if (st) goto L25; }
     t5 = rv_view(V[2]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     st = rt_member_len(&t7, t6, 0);
@@ -137917,7 +137917,7 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     t2 = rn_box(x1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_82(&t0, rv_view(self), A0);
+    st = M_118_83(&t0, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     st = rt_drop(t0);
@@ -137935,7 +137935,7 @@ static int M_118_81(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_82(rv* ret, rv self, rv* args) {
+static int M_118_83(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[1];
@@ -137961,8 +137961,8 @@ static int M_118_82(rv* ret, rv self, rv* args) {
     if (!((x1 >= ((int64_t)0ULL)))) goto L5;
     M[1] = rt_tmark();
     t1 = rn_box(x1, RT_I64);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 741); if (st) goto L8; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 741); if (st) goto L8; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 746); if (st) goto L8; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 746); if (st) goto L8; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     st = rt_member_len(&t4, t3, 0);
@@ -137982,7 +137982,7 @@ static int M_118_82(rv* ret, rv self, rv* args) {
     }
     if (st) goto X7;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 744); if (st) goto L11; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 749); if (st) goto L11; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t2 = rn_box(x1, RT_I64);
@@ -137996,14 +137996,14 @@ static int M_118_82(rv* ret, rv self, rv* args) {
     L11: st = rt_trelease(M[2], st);
     if (st) goto X7;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 745); if (st) goto L12; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 745); if (st) goto L12; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 750); if (st) goto L12; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 750); if (st) goto L12; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t2 = rn_box(x1, RT_I64);
     st = rt_index_slot(&P[0], t1, t2);
     if (st) goto L12;
-    t3 = rv_view(rv_o(self)->slots[38]);
+    t3 = rv_view(rv_o(self)->slots[39]);
     t3 = rt_promote(t3);
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
@@ -138018,7 +138018,7 @@ static int M_118_82(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_79(&t0, rv_view(self), A0);
+    st = M_118_80(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     st = rt_drop(t0);
@@ -138051,7 +138051,7 @@ static int M_118_82(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_83(rv* ret, rv self, rv* args) {
+static int M_118_84(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[3];
@@ -138077,11 +138077,11 @@ static int M_118_83(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 752); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 757); if (st) goto L3; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[23]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 752); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 757); if (st) { K[0] = NULL; goto L4; } }
     t3 = rv_view(rv_o(self)->slots[0]);
     t4 = rv_view(rv_o(self)->slots[1]);
     t5 = rn_box(x0, RT_I64);
@@ -138110,7 +138110,7 @@ static int M_118_83(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_84(rv* ret, rv self, rv* args) {
+static int M_118_85(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[5];
@@ -138141,7 +138141,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_83(&t0, rv_view(self), A0);
+    st = M_118_84(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     t0 = rt_to_shared(t0);
@@ -138151,7 +138151,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 758); if (st) goto L5; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 763); if (st) goto L5; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[3]);
     t1 = rt_promote(t1);
@@ -138183,9 +138183,9 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     st = rt_member_len(&t2, t1, 0);
     if (st) goto L9;
     t3 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 762); if (st) goto L9; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 762); if (st) goto L9; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 762); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 767); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 767); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 767); if (st) goto L9; }
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_view(rv_o(t5)->slots[0]);
@@ -138230,7 +138230,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t1 = rt_transfer_var(&V[4]);
     (A0)[0] = t1;
-    st = M_118_85(&t0, rv_view(self), A0);
+    st = M_118_86(&t0, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     st = rt_drop(t0);
@@ -138240,7 +138240,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[7] = rt_tmark();
     M[8] = rt_tmark();
     K[0] = rt_shared_root(V[3]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 766); if (st) { K[0] = NULL; goto L18; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 771); if (st) { K[0] = NULL; goto L18; } }
     t1 = self;
     t1 = rt_temp(t1);
     t2 = rv_view(V[3]);
@@ -138256,7 +138256,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[9] = rt_tmark();
     t1 = rn_box(x1, RT_I64);
     (A0)[0] = t1;
-    st = M_118_87(&t0, rv_view(self), A0);
+    st = M_118_88(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     st = rt_drop(t0);
@@ -138272,7 +138272,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t1 = rt_transfer_var(&V[5]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L25:;
     if (st) goto L24;
     V[6] = t0;
@@ -138282,7 +138282,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     M[11] = rt_tmark();
     t1 = rv_view(V[6]);
     (A0)[0] = t1;
-    st = M_118_50(&t0, rv_view(self), A0);
+    st = M_118_51(&t0, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     t0 = rt_to_shared(t0);
@@ -138296,7 +138296,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_92(&t0, rv_view(self), A0);
+    st = M_118_93(&t0, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     V[8] = t0;
@@ -138311,7 +138311,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     t2 = rt_temp(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_47(&t0, rv_view(self), A0);
+    st = M_118_48(&t0, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     st = rt_throw(t0); goto L32;
@@ -138354,7 +138354,7 @@ static int M_118_84(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_85(rv* ret, rv self, rv* args) {
+static int M_118_86(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[2];
@@ -138370,13 +138370,13 @@ static int M_118_85(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    st = N_118_54(rv_view(self));
+    st = N_118_55(rv_view(self));
     if (st) goto X1;
     st = rn_len(&n0, rv_o(self)->slots[4], 0);
     if (st) goto X1;
-    if (((n0 >= RN(rv_o(self)->slots[25], RT_I64)))) {
+    if (((n0 >= RN(rv_o(self)->slots[26], RT_I64)))) {
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[25]);
+    t1 = rv_view(rv_o(self)->slots[26]);
     st = rt_bm(&t0, t1, BM_toString, 0, NULL);
     if (st) goto L4;
     t0 = rt_promote(t0);
@@ -138396,7 +138396,7 @@ static int M_118_85(rv* ret, rv self, rv* args) {
     t2 = rt_temp(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_47(&t0, rv_view(self), A0);
+    st = M_118_48(&t0, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     st = rt_throw(t0); goto L5;
@@ -138409,7 +138409,7 @@ static int M_118_85(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = N_118_70(rv_view(self));
+    st = N_118_71(rv_view(self));
     if (st) goto X1;
     M[2] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[4]);
@@ -138430,7 +138430,7 @@ static int M_118_85(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_86(rv* ret, rv self, rv* args) {
+static int M_118_87(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -138464,7 +138464,7 @@ static int M_118_86(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (!((n0 > x0))) goto L4;
     M[1] = rt_tmark();
-    st = N_118_71(rv_view(self));
+    st = N_118_72(rv_view(self));
     if (st) goto X9;
     X9:;
     if (st) goto L8;
@@ -138477,7 +138477,7 @@ static int M_118_86(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[1]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_53(&t0, rv_view(self), A0);
+    st = M_118_54(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     t3 = *(&V[0]); *(&V[0]) = t0;
@@ -138529,7 +138529,7 @@ static int M_118_86(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_87(rv* ret, rv self, rv* args) {
+static int M_118_88(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv V[2];
@@ -138545,7 +138545,7 @@ static int M_118_87(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = RN(args[0], RT_I64);
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -138555,7 +138555,7 @@ static int M_118_87(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((x0 == ((int64_t)1ULL)))) {
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[35]);
+    t0 = rv_view(rv_o(self)->slots[36]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -138565,12 +138565,12 @@ static int M_118_87(rv* ret, rv self, rv* args) {
     L5: st = rt_trelease(M[1], st);
     if (st) goto X4;
     M[2] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
     t0 = rt_to_shared(t0);
-    t1 = *(&rv_o(self)->slots[35]); *(&rv_o(self)->slots[35]) = t0;
+    t1 = *(&rv_o(self)->slots[36]); *(&rv_o(self)->slots[36]) = t0;
     st = rt_drop(t1);
     if (st) goto L6;
     L6: st = rt_trelease(M[2], st);
@@ -138582,7 +138582,7 @@ static int M_118_87(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[3] = rt_tmark();
-    st = M_118_86(&t0, rv_view(self), NULL);
+    st = M_118_87(&t0, rv_view(self), NULL);
     L8:;
     if (st) goto L7;
     V[1] = t0;
@@ -138630,7 +138630,7 @@ static int M_118_87(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_88(rv* ret, rv self, rv* args) {
+static int M_118_89(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -138646,7 +138646,7 @@ static int M_118_88(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    st = M_118_86(&t0, rv_view(self), NULL);
+    st = M_118_87(&t0, rv_view(self), NULL);
     L3:;
     if (st) goto L2;
     V[1] = t0;
@@ -138667,7 +138667,7 @@ static int M_118_88(rv* ret, rv self, rv* args) {
     t5 = rt_transfer_var(&V[1]);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_52(&t3, rv_view(self), A0);
+    st = M_118_53(&t3, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     *ret = t3;
@@ -138698,7 +138698,7 @@ static int M_118_88(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_89(rv* ret, rv self, rv* args) {
+static int M_118_90(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -138717,7 +138717,7 @@ static int M_118_89(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rt_transfer_var(&V[0]);
     (A0)[0] = t1;
-    st = M_118_85(&t0, rv_view(self), A0);
+    st = M_118_86(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     st = rt_drop(t0);
@@ -138725,7 +138725,7 @@ static int M_118_89(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -138759,7 +138759,7 @@ static int M_118_89(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t1 = rt_transfer_var(&V[3]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     st = rt_throw(t0); goto L13;
@@ -138778,7 +138778,7 @@ static int M_118_89(rv* ret, rv self, rv* args) {
     M[5] = rt_tmark();
     t1 = rv_uint(0ULL, RT_I64);
     (A0)[0] = t1;
-    st = M_118_87(&t0, rv_view(self), A0);
+    st = M_118_88(&t0, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     st = rt_drop(t0);
@@ -138807,7 +138807,7 @@ static int M_118_89(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_90(int64_t* nret, rv self, rv a0) {
+static int N_118_91(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[5];
@@ -138863,7 +138863,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     M[3] = rt_tmark();
     t4 = rt_lit(&S3362, "Missing main", 12);
     (A0)[0] = t4;
-    st = M_118_67(&t3, rv_view(self), A0);
+    st = M_118_68(&t3, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     st = rt_drop(t3);
@@ -138905,7 +138905,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     if (st) goto L17;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_67(&t3, rv_view(self), A0);
+    st = M_118_68(&t3, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     st = rt_drop(t3);
@@ -138975,7 +138975,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     M[10] = rt_tmark();
     t1 = rv_view(V[3]);
     (A0)[0] = t1;
-    st = M_118_108(&t0, rv_view(self), A0);
+    st = M_118_109(&t0, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     t0 = rt_to_shared(t0);
@@ -139003,7 +139003,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     V[6] = t0;
     L29: st = rt_trelease(M[11], st);
     if (st) goto X1;
-    st = N_118_70(rv_view(self));
+    st = N_118_71(rv_view(self));
     if (st) goto X1;
     M[12] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[4]);
@@ -139032,7 +139032,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     t3 = rt_own_str(t3);
     (A1)[0] = t2;
     (A1)[1] = t3;
-    st = M_118_69(&t0, rv_view(self), A1);
+    st = M_118_70(&t0, rv_view(self), A1);
     L32:;
     if (st) goto L31;
     st = rt_drop(t0);
@@ -139040,7 +139040,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     L31: st = rt_trelease(M[13], st);
     if (st) goto X1;
     M[14] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -139071,7 +139071,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     M[18] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_87(&t0, rv_view(self), A0);
+    st = M_118_88(&t0, rv_view(self), A0);
     L42:;
     if (st) goto L41;
     t0 = rt_to_shared(t0);
@@ -139093,7 +139093,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     M[19] = rt_tmark();
     t1 = rt_transfer_var(&V[9]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L49:;
     if (st) goto L48;
     t2 = *(&V[8]); *(&V[8]) = t0;
@@ -139139,7 +139139,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     L53: st = rt_trelease(M[21], st);
     if (st) goto X1;
     M[22] = rt_tmark();
-    if (rt_shared_root(V[10])) { st = rt_check_lock(rt_shared_root(V[10]), 0, 880); if (st) goto L54; }
+    if (rt_shared_root(V[10])) { st = rt_check_lock(rt_shared_root(V[10]), 0, 885); if (st) goto L54; }
     t0 = rv_view(V[10]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     B[0] = rv_truthy(t1);
@@ -139201,7 +139201,7 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     t2 = rt_transfer_var(&V[8]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_91(&t0, rv_view(self), A0);
+    st = M_118_92(&t0, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     x2 = RN(t0, RT_I32);
@@ -139241,14 +139241,14 @@ static int N_118_90(int64_t* nret, rv self, rv a0) {
     XR: return st;
 }
 
-static int M_118_90(rv* ret, rv self, rv* args) {
+static int M_118_91(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_90(&r, self, args[0]);
+    int st = N_118_91(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
 
-static int M_118_91(rv* ret, rv self, rv* args) {
+static int M_118_92(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[2];
@@ -139308,7 +139308,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 897); if (st) goto L5; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 902); if (st) goto L5; }
     t8 = rv_view(V[3]);
     t9 = rv_view(rv_o(t8)->slots[27]);
     t7 = rv_bool(!rv_truthy(t9));
@@ -139316,7 +139316,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 897); if (st) goto L5; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 902); if (st) goto L5; }
     t11 = rv_view(V[3]);
     t12 = rv_view(rv_o(t11)->slots[20]);
     t10 = rv_bool(!rv_truthy(t12));
@@ -139329,8 +139329,8 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     x0 = ((int64_t)0ULL);
     M[4] = rt_tmark();
     K[0] = rt_shared_root(V[3]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 899); if (st) { K[0] = NULL; goto X9; } }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 899); if (st) goto X9; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 904); if (st) { K[0] = NULL; goto X9; } }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 904); if (st) goto X9; }
     t13 = rv_view(V[3]);
     t14 = rv_view(rv_o(t13)->slots[28]);
     B[2] = 0; B[3] = 0;
@@ -139348,7 +139348,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     B[2]++;
     V[5] = t15;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 900); if (st) goto L14; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 905); if (st) goto L14; }
     t16 = rv_view(V[5]);
     t17 = rv_view(rv_o(t16)->slots[3]);
     B[4] = rv_truthy(t17);
@@ -139396,7 +139396,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     t15 = rt_temp(t15);
     (A0)[0] = t14;
     (A0)[1] = t15;
-    st = M_118_47(&t13, rv_view(self), A0);
+    st = M_118_48(&t13, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     t21 = *(&V[4]); *(&V[4]) = t13;
@@ -139427,7 +139427,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[8] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 909); if (st) goto L25; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 914); if (st) goto L25; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     (A0)[0] = t5;
@@ -139440,7 +139440,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (B[2]) {
     M[9] = rt_tmark();
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 910); if (st) { K[1] = NULL; goto L29; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 915); if (st) { K[1] = NULL; goto L29; } }
     t8 = rv_view(V[0]);
     (A1)[0] = t8;
     st = M_191_12(&t7, rv_null(), A1);
@@ -139478,7 +139478,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t1 = rv_view(V[4]);
     (A0)[0] = t1;
-    st = M_118_50(&t0, rv_view(self), A0);
+    st = M_118_51(&t0, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     t0 = rt_to_shared(t0);
@@ -139492,7 +139492,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_92(&t0, rv_view(self), A0);
+    st = M_118_93(&t0, rv_view(self), A0);
     L36:;
     if (st) goto L35;
     V[7] = t0;
@@ -139505,7 +139505,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     L37: st = rt_trelease(M[12], st);
     if (st) goto X32;
     M[13] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 918); if (st) goto L38; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 923); if (st) goto L38; }
     t0 = rv_view(V[6]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -139523,7 +139523,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     t1 = rv_bool(!B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 919); if (st) goto L39; }
+    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 924); if (st) goto L39; }
     t5 = rv_view(V[9]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     t7 = rv_uint(0ULL, RT_I64);
@@ -139537,13 +139537,13 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto X32;
     if (B[2]) {
     M[15] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 920); if (st) goto L42; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 920); if (st) goto L42; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 920); if (st) goto L42; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 925); if (st) goto L42; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 925); if (st) goto L42; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 925); if (st) goto L42; }
     t8 = rv_view(V[2]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     t10 = rv_view(rv_o(t9)->slots[0]);
-    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 920); if (st) goto L42; }
+    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 925); if (st) goto L42; }
     t11 = rv_view(V[9]);
     t12 = rv_view(rv_o(t11)->slots[0]);
     st = rt_index(&t13, t10, t12);
@@ -139573,7 +139573,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto L44;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_67(&t0, rv_view(self), A0);
+    st = M_118_68(&t0, rv_view(self), A0);
     L44:;
     if (st) goto L43;
     st = rt_drop(t0);
@@ -139605,7 +139605,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto L54;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_67(&t3, rv_view(self), A0);
+    st = M_118_68(&t3, rv_view(self), A0);
     L54:;
     if (st) goto L53;
     st = rt_drop(t3);
@@ -139638,7 +139638,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_79(&t0, rv_view(self), A0);
+    st = M_118_80(&t0, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     st = rt_drop(t0);
@@ -139692,7 +139692,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto L67;
     t5 = rt_temp(t5);
     (A0)[0] = t5;
-    st = M_118_67(&t4, rv_view(self), A0);
+    st = M_118_68(&t4, rv_view(self), A0);
     L67:;
     if (st) goto L66;
     st = rt_drop(t4);
@@ -139720,7 +139720,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto L69;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_67(&t0, rv_view(self), A0);
+    st = M_118_68(&t0, rv_view(self), A0);
     L69:;
     if (st) goto L68;
     st = rt_drop(t0);
@@ -139752,7 +139752,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     if (st) goto L79;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_67(&t3, rv_view(self), A0);
+    st = M_118_68(&t3, rv_view(self), A0);
     L79:;
     if (st) goto L78;
     st = rt_drop(t3);
@@ -139797,7 +139797,7 @@ static int M_118_91(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_92(rv* ret, rv self, rv* args) {
+static int M_118_93(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[2];
@@ -139815,7 +139815,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 948); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 953); if (st) goto L2; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -139826,7 +139826,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 949); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 954); if (st) goto L3; }
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     st = G_182_OBJ(&t5);
@@ -139845,7 +139845,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 949); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 954); if (st) goto L3; }
     t10 = rv_view(V[1]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     t12 = rv_uint(0ULL, RT_I64);
@@ -139889,12 +139889,12 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     L8: st = rt_trelease(M[4], st);
     if (st) goto X1;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 954); if (st) goto L9; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 959); if (st) goto L9; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 954); if (st) { K[0] = NULL; goto L10; } }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 954); if (st) goto L11; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 959); if (st) { K[0] = NULL; goto L10; } }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 959); if (st) goto L11; }
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_view(V[3]);
@@ -139962,7 +139962,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     (A1)[1] = t5;
     (A1)[2] = t6;
     (A1)[3] = t9;
-    st = M_118_136(&t2, rv_view(self), A1);
+    st = M_118_137(&t2, rv_view(self), A1);
     L25:;
     if (st) goto L24;
     t2 = rt_to_shared(t2);
@@ -139972,7 +139972,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     L24: st = rt_trelease(M[9], st);
     if (st) goto X22;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 960); if (st) goto L27; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 965); if (st) goto L27; }
     t3 = rv_view(V[7]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     st = G_182_STR(&t5);
@@ -139985,7 +139985,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     if (st) goto X22;
     if (B[3]) {
     M[11] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 961); if (st) goto L30; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 966); if (st) goto L30; }
     t6 = rv_view(V[7]);
     t7 = rv_view(rv_o(t6)->slots[5]);
     t7 = rt_promote(t7);
@@ -140011,7 +140011,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     M[12] = rt_tmark();
     t3 = rv_view(V[8]);
     (A0)[0] = t3;
-    st = M_118_50(&t2, rv_view(self), A0);
+    st = M_118_51(&t2, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     st = rt_drop(t2);
@@ -140083,7 +140083,7 @@ static int M_118_92(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_93(rv self, int64_t a0) {
+static int N_118_94(rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -140127,7 +140127,7 @@ static int N_118_93(rv self, int64_t a0) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_79(&t0, rv_view(self), A0);
+    st = M_118_80(&t0, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     st = rt_drop(t0);
@@ -140197,12 +140197,12 @@ static int N_118_93(rv self, int64_t a0) {
     XR: return st;
 }
 
-static int M_118_93(rv* ret, rv self, rv* args) {
+static int M_118_94(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_93(self, RN(args[0], RT_I64));
+    return N_118_94(self, RN(args[0], RT_I64));
 }
 
-static int M_118_94(rv* ret, rv self, rv* args) {
+static int M_118_95(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -140226,7 +140226,7 @@ static int M_118_94(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    st = N_118_93(rv_view(self), x0);
+    st = N_118_94(rv_view(self), x0);
     if (st) goto X5;
     X5:;
     if (st) goto L4;
@@ -140266,7 +140266,7 @@ static int M_118_94(rv* ret, rv self, rv* args) {
     t5 = rt_transfer_var(&V[1]);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_52(&t3, rv_view(self), A0);
+    st = M_118_53(&t3, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     *ret = t3;
@@ -140297,7 +140297,7 @@ static int M_118_94(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_95(int64_t* nret, rv self, rv a0) {
+static int N_118_96(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -140415,7 +140415,7 @@ static int N_118_95(int64_t* nret, rv self, rv a0) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_79(&t0, rv_view(self), A0);
+    st = M_118_80(&t0, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     st = rt_drop(t0);
@@ -140475,14 +140475,14 @@ static int N_118_95(int64_t* nret, rv self, rv a0) {
     XR: return st;
 }
 
-static int M_118_95(rv* ret, rv self, rv* args) {
+static int M_118_96(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_95(&r, self, args[0]);
+    int st = N_118_96(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-static int N_118_96(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2) {
+static int N_118_97(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[2];
@@ -140520,11 +140520,11 @@ static int N_118_96(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2) {
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1032); if (st) goto L4; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1037); if (st) goto L4; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1032); if (st) { K[0] = NULL; goto L5; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1037); if (st) { K[0] = NULL; goto L5; } }
     t4 = rn_box(x0, RT_I64);
     t5 = rv_view(V[2]);
     (A0)[0] = t4;
@@ -140565,7 +140565,7 @@ static int N_118_96(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2) {
     if ((((n0 == x1) && (!RN(rv_o(V[4])->slots[9], RT_BOOL))))) {
     n1 = RN(rv_o(V[4])->slots[1], RT_I64);
     n2 = RN(rv_o(V[4])->slots[14], RT_I64);
-    st = N_118_97(&n3, rv_view(self), n1, n2);
+    st = N_118_98(&n3, rv_view(self), n1, n2);
     if (st) goto X14;
     *ret = rn_box(n3, RT_I64);
     st = ST_RET; goto X14;
@@ -140607,14 +140607,14 @@ static int N_118_96(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2) {
     XR: return st;
 }
 
-static int M_118_96(rv* ret, rv self, rv* args) {
+static int M_118_97(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_96(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I64));
+    int st = N_118_97(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int N_118_97(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+static int N_118_98(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv V[1];
@@ -140647,10 +140647,10 @@ static int N_118_97(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     L5:;
     M[2] = rt_tmark();
     t1 = rn_box(x2, RT_I64);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1044); if (st) goto L7; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1044); if (st) goto L7; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1044); if (st) goto L7; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1044); if (st) goto L7; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1049); if (st) goto L7; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1049); if (st) goto L7; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1049); if (st) goto L7; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1049); if (st) goto L7; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     t4 = rv_view(rv_o(t3)->slots[0]);
@@ -140669,10 +140669,10 @@ static int N_118_97(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     if (st) goto X4;
     if (!B[1]) goto L6;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1045); if (st) goto L10; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1045); if (st) goto L10; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1045); if (st) goto L10; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1045); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1050); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1050); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1050); if (st) goto L10; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1050); if (st) goto L10; }
     t10 = rv_view(V[0]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     t12 = rv_view(rv_o(t11)->slots[0]);
@@ -140737,14 +140737,14 @@ static int N_118_97(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     XR: return st;
 }
 
-static int M_118_97(rv* ret, rv self, rv* args) {
+static int M_118_98(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_97(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = N_118_98(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int M_118_98(rv* ret, rv self, rv* args) {
+static int M_118_99(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[4];
@@ -140775,9 +140775,9 @@ static int M_118_98(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1054); if (st) goto L3; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1054); if (st) goto L3; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1054); if (st) goto L3; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1059); if (st) goto L3; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1059); if (st) goto L3; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1059); if (st) goto L3; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -140794,7 +140794,7 @@ static int M_118_98(rv* ret, rv self, rv* args) {
     st = rt_index(&t7, t5, t6);
     if (st) goto L3;
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1054); if (st) { K[0] = NULL; goto L3; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1059); if (st) { K[0] = NULL; goto L3; } }
     t7 = rt_temp(t7);
     V[3] = t7;
     L3: st = rt_trelease(M[1], st);
@@ -140811,7 +140811,7 @@ static int M_118_98(rv* ret, rv self, rv* args) {
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = M_118_136(&t0, rv_view(self), A0);
+    st = M_118_137(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -140836,7 +140836,7 @@ static int M_118_98(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_99(rv* ret, rv self, rv* args) {
+static int M_118_100(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34;
     rv A0[2];
@@ -140863,7 +140863,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1060); if (st) goto L3; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1065); if (st) goto L3; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -140874,7 +140874,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1061); if (st) goto L4; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1066); if (st) goto L4; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -140893,7 +140893,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t5 = rn_box(x0, RT_I64);
     t7 = rv_view(V[2]);
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1062); if (st) { K[0] = NULL; goto L12; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1067); if (st) { K[0] = NULL; goto L12; } }
     st = M_183_23(&t6, rv_view(t7), NULL);
     L12:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -140909,7 +140909,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[3]);
     t11 = rv_view(V[2]);
     K[1] = rt_shared_root(V[2]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1063); if (st) { K[1] = NULL; goto L16; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1068); if (st) { K[1] = NULL; goto L16; } }
     t12 = rn_box(x0, RT_I64);
     (A0)[0] = t12;
     st = M_183_24(&t10, rv_view(t11), A0);
@@ -140946,7 +140946,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     X5:;
     } else {
     M[6] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1065); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1070); if (st) goto L18; }
     t8 = rv_view(V[2]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     st = G_182_OBJ(&t10);
@@ -140956,7 +140956,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t7 = rv_bool(B[2]);
     t6 = rv_bool(rv_truthy(t7));
     if (rv_truthy(t6)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1065); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1070); if (st) goto L18; }
     t12 = rv_view(V[2]);
     t13 = rv_view(rv_o(t12)->slots[2]);
     st = G_182_OWN(&t14);
@@ -140977,7 +140977,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     }
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1065); if (st) goto L18; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1070); if (st) goto L18; }
     t19 = rv_view(V[4]);
     t20 = rv_view(rv_o(t19)->slots[0]);
     t21 = rv_uint(0ULL, RT_I64);
@@ -141000,8 +141000,8 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t22 = rv_bool(rv_truthy(t23));
     if (rv_truthy(t22)) {
     t25 = rn_box(x1, RT_I64);
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1067); if (st) goto L25; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1067); if (st) goto L25; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1072); if (st) goto L25; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1072); if (st) goto L25; }
     t26 = rv_view(V[4]);
     t27 = rv_view(rv_o(t26)->slots[1]);
     st = rt_member_len(&t28, t27, 0);
@@ -141017,7 +141017,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     if (!B[8]) goto L24;
     M[9] = rt_tmark();
     t30 = rv_view(V[3]);
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1068); if (st) goto L28; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1073); if (st) goto L28; }
     t31 = rv_view(V[4]);
     t32 = rv_view(rv_o(t31)->slots[1]);
     t33 = rn_box(x1, RT_I64);
@@ -141034,14 +141034,14 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     L28: st = rt_trelease(M[9], st);
     if (st) goto X27;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1069); if (st) goto L29; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1069); if (st) goto L29; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1074); if (st) goto L29; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1074); if (st) goto L29; }
     t29 = rv_view(V[4]);
     t30 = rv_view(rv_o(t29)->slots[1]);
     t31 = rn_box(x1, RT_I64);
     st = rt_index_slot(&P[0], t30, t31);
     if (st) goto L29;
-    t32 = rv_view(rv_o(self)->slots[38]);
+    t32 = rv_view(rv_o(self)->slots[39]);
     t32 = rt_promote(t32);
     t32 = rt_to_shared(t32);
     t32 = rt_own_str(t32);
@@ -141068,7 +141068,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     L21: st = rt_trelease(M[7], st);
     if (st) goto X20;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1071); if (st) goto L30; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1076); if (st) goto L30; }
     t22 = rv_view(V[4]);
     P[0] = &rv_o(t22)->slots[3];
     t23 = rv_bool(0);
@@ -141084,7 +141084,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     M[12] = rt_tmark();
     t23 = rt_lit(&S3379, "Tupel oder own-Objekt erwartet", 30);
     (A0)[0] = t23;
-    st = M_118_48(&t22, rv_view(self), A0);
+    st = M_118_49(&t22, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     st = rt_throw(t22); goto L33;
@@ -141127,7 +141127,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     if (st) goto L43;
     t1 = rn_box(n3, RT_I64);
     (A0)[0] = t1;
-    st = M_118_65(&t0, rv_view(self), A0);
+    st = M_118_66(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t0 = rt_to_shared(t0);
@@ -141155,7 +141155,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t5 = rt_own_str(t5);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_114(&t3, rv_view(self), A0);
+    st = M_118_115(&t3, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     t3 = rt_to_shared(t3);
@@ -141182,7 +141182,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     t4 = rt_own_str(t4);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = M_118_69(&t0, rv_view(self), A0);
+    st = M_118_70(&t0, rv_view(self), A0);
     L50:;
     if (st) goto L49;
     st = rt_drop(t0);
@@ -141220,7 +141220,7 @@ static int M_118_99(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1) {
+static int N_118_101(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv V[2];
@@ -141252,9 +141252,9 @@ static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     t1 = rn_box((x0 < ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1087); if (st) goto L3; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1087); if (st) goto L3; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1087); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1092); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1092); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1092); if (st) goto L3; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t5 = rv_view(rv_o(t4)->slots[0]);
@@ -141286,10 +141286,10 @@ static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     L8:;
     M[3] = rt_tmark();
     t1 = rn_box(x1, RT_I64);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1090); if (st) goto L10; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1090); if (st) goto L10; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1090); if (st) goto L10; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1090); if (st) goto L10; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1095); if (st) goto L10; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1095); if (st) goto L10; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1095); if (st) goto L10; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1095); if (st) goto L10; }
     t2 = rv_view(V[1]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     t4 = rv_view(rv_o(t3)->slots[0]);
@@ -141308,10 +141308,10 @@ static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto X7;
     if (!B[1]) goto L9;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1091); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1091); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1091); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1091); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1096); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1096); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1096); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1096); if (st) goto L13; }
     t10 = rv_view(V[1]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     t12 = rv_view(rv_o(t11)->slots[0]);
@@ -141373,14 +141373,14 @@ static int N_118_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     XR: return st;
 }
 
-static int M_118_100(rv* ret, rv self, rv* args) {
+static int M_118_101(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_100(&r, self, args[0], RN(args[1], RT_I64));
+    int st = N_118_101(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int M_118_101(rv* ret, rv self, rv* args) {
+static int M_118_102(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[2];
@@ -141401,7 +141401,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[1]);
     (A0)[0] = t2;
-    st = M_118_68(&t0, rv_view(self), A0);
+    st = M_118_69(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -141480,7 +141480,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (st) goto X3;
     if (B[1]) {
     M[7] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1110); if (st) goto L16; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1115); if (st) goto L16; }
     t3 = rv_view(V[3]);
     t4 = rv_view(rv_o(t3)->slots[6]);
     t4 = rt_promote(t4);
@@ -141508,7 +141508,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     t9 = rv_view(rv_o(t8)->slots[1]);
     (A0)[0] = t7;
     (A0)[1] = t9;
-    st = M_118_103(&t6, rv_view(self), A0);
+    st = M_118_104(&t6, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     *ret = t6;
@@ -141536,7 +141536,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (st) goto L23;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     st = rt_throw(t0); goto L22;
@@ -141573,7 +141573,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     M[13] = rt_tmark();
     t4 = rt_lit(&S3381, "kein Zuweisungsziel", 19);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     st = rt_throw(t3); goto L28;
@@ -141587,7 +141587,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[14] = rt_tmark();
     K[0] = rt_shared_root(V[5]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1121); if (st) { K[0] = NULL; goto L31; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1126); if (st) { K[0] = NULL; goto L31; } }
     t1 = self;
     t1 = rt_temp(t1);
     t2 = rv_view(V[5]);
@@ -141608,7 +141608,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_107(&t0, rv_view(self), A0);
+    st = M_118_108(&t0, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     t0 = rt_to_shared(t0);
@@ -141620,7 +141620,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((RN(rv_o(V[0])->slots[0], RT_ENUM) == ((int64_t)1)))) {
     M[16] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 1124); if (st) goto L36; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 1129); if (st) goto L36; }
     t0 = rv_view(V[6]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -141648,7 +141648,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (st) goto L41;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     st = rt_throw(t3); goto L40;
@@ -141668,7 +141668,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     t3 = rv_view(rv_o(t2)->slots[1]);
     (A0)[0] = t1;
     (A0)[1] = t3;
-    st = M_118_103(&t0, rv_view(self), A0);
+    st = M_118_104(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     *ret = t0;
@@ -141704,7 +141704,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[22] = rt_tmark();
     K[1] = rt_shared_root(V[8]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1132); if (st) { K[1] = NULL; goto L49; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1137); if (st) { K[1] = NULL; goto L49; } }
     t4 = self;
     t4 = rt_temp(t4);
     t5 = rv_view(V[8]);
@@ -141729,7 +141729,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     t5 = rt_own_str(t5);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_102(&t3, rv_view(self), A0);
+    st = M_118_103(&t3, rv_view(self), A0);
     L51:;
     if (st) goto L50;
     *ret = t3;
@@ -141746,7 +141746,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     M[24] = rt_tmark();
     t1 = rt_lit(&S3383, "kein Zuweisungsziel", 19);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L53:;
     if (st) goto L52;
     st = rt_throw(t0); goto L52;
@@ -141766,7 +141766,7 @@ static int M_118_101(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_102(rv* ret, rv self, rv* args) {
+static int M_118_103(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36;
     rv A0[2];
@@ -141785,7 +141785,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     V[1] = args[1];
     x0 = ((int64_t)(0ULL - 1ULL));
     M[0] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1140); if (st) goto L3; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1145); if (st) goto L3; }
     t2 = rv_view(V[1]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     (A0)[0] = t3;
@@ -141799,7 +141799,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     if (((!x1))) {
     M[1] = rt_tmark();
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1142); if (st) { K[0] = NULL; goto L7; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1147); if (st) { K[0] = NULL; goto L7; } }
     t1 = rv_view(V[1]);
     (A0)[0] = t1;
     st = M_191_12(&t0, rv_null(), A0);
@@ -141850,7 +141850,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     L11: st = rt_trelease(M[3], st);
     if (st) goto X10;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1146); if (st) goto L12; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1151); if (st) goto L12; }
     t14 = rv_view(V[0]);
     t15 = rv_view(rv_o(t14)->slots[0]);
     st = G_182_OBJ(&t16);
@@ -141860,7 +141860,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     t13 = rv_bool(B[3]);
     t12 = rv_bool(rv_truthy(t13));
     if (!rv_truthy(t12)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1146); if (st) goto L12; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1151); if (st) goto L12; }
     t18 = rv_view(V[0]);
     t19 = rv_view(rv_o(t18)->slots[0]);
     st = G_182_SLICE(&t20);
@@ -141875,7 +141875,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     if (st) goto X10;
     if (B[5]) {
     M[5] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1147); if (st) goto L15; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1152); if (st) goto L15; }
     t21 = rv_view(V[0]);
     t22 = rv_view(rv_o(t21)->slots[6]);
     t22 = rt_promote(t22);
@@ -141898,7 +141898,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     if (B[7]) {
     M[7] = rt_tmark();
     M[8] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1150); if (st) goto L20; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1155); if (st) goto L20; }
     t25 = rv_view(V[0]);
     t26 = rv_view(rv_o(t25)->slots[0]);
     st = G_182_OBJ(&t27);
@@ -141910,18 +141910,18 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     L20: st = rt_trelease(M[8], st);
     if (st) goto L19;
     if (B[9]) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1150); if (st) goto L19; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1150); if (st) goto L19; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1155); if (st) goto L19; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1155); if (st) goto L19; }
     t29 = rv_view(V[3]);
     t30 = rv_view(rv_o(t29)->slots[1]);
     st = rt_member_len(&t31, t30, 0);
     if (st) goto L19;
     t28 = t31;
     } else {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1150); if (st) goto L19; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1155); if (st) goto L19; }
     t33 = rv_view(V[0]);
     t34 = rv_view(rv_o(t33)->slots[3]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1150); if (st) goto L19; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1155); if (st) goto L19; }
     t35 = rv_view(V[0]);
     t36 = rv_view(rv_o(t35)->slots[2]);
     st = rt_arith(&t32, OP_SUB, t34, t36);
@@ -141961,7 +141961,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     t23 = rt_temp(t23);
     (A0)[0] = t22;
     (A0)[1] = t23;
-    st = M_118_47(&t21, rv_view(self), A0);
+    st = M_118_48(&t21, rv_view(self), A0);
     L22:;
     if (st) goto L21;
     st = rt_throw(t21); goto L21;
@@ -141999,7 +141999,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1158); if (st) goto L27; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1163); if (st) goto L27; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -142010,7 +142010,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     L27: st = rt_trelease(M[11], st);
     if (st) goto X1;
     M[12] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1159); if (st) goto L28; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1164); if (st) goto L28; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_OBJ(&t4);
@@ -142032,8 +142032,8 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[2]) {
     M[13] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1160); if (st) goto L31; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1160); if (st) goto L31; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1165); if (st) goto L31; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1165); if (st) goto L31; }
     t8 = rv_view(V[4]);
     t9 = rv_view(rv_o(t8)->slots[1]);
     st = rt_member_len(&t10, t9, 0);
@@ -142065,7 +142065,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     t10 = rt_temp(t10);
     (A0)[0] = t9;
     (A0)[1] = t10;
-    st = M_118_47(&t8, rv_view(self), A0);
+    st = M_118_48(&t8, rv_view(self), A0);
     L35:;
     if (st) goto L34;
     st = rt_throw(t8); goto L34;
@@ -142110,7 +142110,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[18] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1169); if (st) goto L39; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1174); if (st) goto L39; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_SLICE(&t4);
@@ -142135,13 +142135,13 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     t9 = rn_box(x1, RT_BOOL);
     t8 = rv_bool(rv_truthy(t9));
     if (!rv_truthy(t8)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1170); if (st) goto L42; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1175); if (st) goto L42; }
     t12 = rv_view(V[0]);
     t13 = rv_view(rv_o(t12)->slots[2]);
     t14 = rn_box(x0, RT_I64);
     st = rt_arith(&t11, OP_ADD, t13, t14);
     if (st) goto L42;
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1170); if (st) goto L42; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1175); if (st) goto L42; }
     t15 = rv_view(V[0]);
     t16 = rv_view(rv_o(t15)->slots[3]);
     st = rt_compare(&B[3], t11, t16);
@@ -142167,10 +142167,10 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     st = rt_arith(&t20, OP_ADD, t21, t25);
     if (st) goto L46;
     t20 = rt_temp(t20);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1171); if (st) goto L46; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1176); if (st) goto L46; }
     t28 = rv_view(V[0]);
     t29 = rv_view(rv_o(t28)->slots[3]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1171); if (st) goto L46; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1176); if (st) goto L46; }
     t30 = rv_view(V[0]);
     t31 = rv_view(rv_o(t30)->slots[2]);
     st = rt_arith(&t27, OP_SUB, t29, t31);
@@ -142184,7 +142184,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     t19 = rt_temp(t19);
     (A0)[0] = t18;
     (A0)[1] = t19;
-    st = M_118_47(&t17, rv_view(self), A0);
+    st = M_118_48(&t17, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     st = rt_throw(t17); goto L45;
@@ -142217,7 +142217,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     M[23] = rt_tmark();
     t8 = rv_view(V[6]);
     P[0] = &rv_o(t8)->slots[2];
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1175); if (st) goto L49; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1180); if (st) goto L49; }
     t10 = rv_view(V[0]);
     t11 = rv_view(rv_o(t10)->slots[2]);
     t12 = rn_box(x0, RT_I64);
@@ -142245,7 +142245,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     M[25] = rt_tmark();
     t1 = rt_lit(&S3393, "Index auf diesem Wert", 21);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     st = rt_throw(t0); goto L51;
@@ -142264,7 +142264,7 @@ static int M_118_102(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_103(rv* ret, rv self, rv* args) {
+static int M_118_104(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -142282,7 +142282,7 @@ static int M_118_103(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     V[1] = args[1];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1182); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1187); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_uint(0ULL, RT_I64);
@@ -142296,7 +142296,7 @@ static int M_118_103(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t5 = rt_lit(&S3394, "Feld eines Vektors", 18);
     (A0)[0] = t5;
-    st = M_118_48(&t4, rv_view(self), A0);
+    st = M_118_49(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     st = rt_throw(t4); goto L5;
@@ -142309,13 +142309,13 @@ static int M_118_103(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1185); if (st) goto L8; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1190); if (st) goto L8; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_view(V[1]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_57(&t0, rv_view(self), A0);
+    st = M_118_58(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     x0 = RN(t0, RT_I64);
@@ -142333,7 +142333,7 @@ static int M_118_103(rv* ret, rv self, rv* args) {
     if (st) goto L12;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     st = rt_throw(t0); goto L11;
@@ -142383,7 +142383,7 @@ static int M_118_103(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_104(rv* ret, rv self, rv* args) {
+static int M_118_105(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -142419,7 +142419,7 @@ static int M_118_104(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1198); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1203); if (st) goto L6; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t4 = rt_promote(t4);
@@ -142456,7 +142456,7 @@ static int M_118_104(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1202); if (st) goto L11; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1207); if (st) goto L11; }
     t3 = rv_view(V[2]);
     t4 = rv_view(rv_o(t3)->slots[1]);
     t5 = rv_view(V[0]);
@@ -142503,7 +142503,7 @@ static int M_118_104(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_105(rv* ret, rv self, rv* args) {
+static int M_118_106(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv V[6];
@@ -142539,7 +142539,7 @@ static int M_118_105(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1211); if (st) goto L6; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1216); if (st) goto L6; }
     t3 = rv_view(V[2]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t4 = rt_promote(t4);
@@ -142550,7 +142550,7 @@ static int M_118_105(rv* ret, rv self, rv* args) {
     L6: st = rt_trelease(M[2], st);
     if (st) goto X5;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 1212); if (st) goto L7; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 1217); if (st) goto L7; }
     t3 = rv_view(V[2]);
     P[0] = &rv_o(t3)->slots[0];
     t4 = rt_transfer_var(&V[1]);
@@ -142598,7 +142598,7 @@ static int M_118_105(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[7] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1217); if (st) goto L13; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1222); if (st) goto L13; }
     t3 = rv_view(V[4]);
     t4 = rv_view(rv_o(t3)->slots[1]);
     t5 = rv_view(V[0]);
@@ -142613,8 +142613,8 @@ static int M_118_105(rv* ret, rv self, rv* args) {
     L13: st = rt_trelease(M[7], st);
     if (st) goto X12;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1218); if (st) goto L14; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1218); if (st) goto L14; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1223); if (st) goto L14; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1223); if (st) goto L14; }
     t3 = rv_view(V[4]);
     t4 = rv_view(rv_o(t3)->slots[1]);
     t5 = rv_view(V[0]);
@@ -142668,7 +142668,7 @@ static int M_118_105(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_106(rv self, rv a0) {
+static int N_118_107(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[4];
@@ -142704,7 +142704,7 @@ static int N_118_106(rv self, rv a0) {
     L4: st = rt_trelease(M[0], st);
     if (st) goto X3;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1228); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1233); if (st) goto L6; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -142719,7 +142719,7 @@ static int N_118_106(rv self, rv a0) {
     M[2] = rt_tmark();
     t5 = rt_lit(&S3397, "Tupel erwartet", 14);
     (A0)[0] = t5;
-    st = M_118_48(&t4, rv_view(self), A0);
+    st = M_118_49(&t4, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     st = rt_throw(t4); goto L9;
@@ -142743,7 +142743,7 @@ static int N_118_106(rv self, rv a0) {
     t3 = rn_box(x0, RT_I64);
     t5 = rv_view(V[1]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1231); if (st) { K[0] = NULL; goto L16; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1236); if (st) { K[0] = NULL; goto L16; } }
     st = M_183_23(&t4, rv_view(t5), NULL);
     L16:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -142770,7 +142770,7 @@ static int N_118_106(rv self, rv a0) {
     M[6] = rt_tmark();
     t7 = rv_view(V[2]);
     (A0)[0] = t7;
-    st = M_118_101(&t6, rv_view(self), A0);
+    st = M_118_102(&t6, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     V[3] = t6;
@@ -142779,7 +142779,7 @@ static int N_118_106(rv self, rv a0) {
     M[7] = rt_tmark();
     t7 = rv_view(V[1]);
     K[1] = rt_shared_root(V[1]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1234); if (st) { K[1] = NULL; goto L23; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1239); if (st) { K[1] = NULL; goto L23; } }
     t8 = rn_box(x0, RT_I64);
     (A0)[0] = t8;
     st = M_183_24(&t6, rv_view(t7), A0);
@@ -142796,7 +142796,7 @@ static int N_118_106(rv self, rv a0) {
     t7 = rv_view(V[2]);
     t8 = rv_view(rv_o(t7)->slots[4]);
     (A0)[0] = t8;
-    st = M_118_64(&t6, rv_view(self), A0);
+    st = M_118_65(&t6, rv_view(self), A0);
     L25:;
     if (st) goto L24;
     t6 = rt_to_shared(t6);
@@ -142824,7 +142824,7 @@ static int N_118_106(rv self, rv a0) {
     t11 = rt_own_str(t11);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = M_118_114(&t9, rv_view(self), A0);
+    st = M_118_115(&t9, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     t9 = rt_to_shared(t9);
@@ -142847,7 +142847,7 @@ static int N_118_106(rv self, rv a0) {
     t8 = rt_own_str(t8);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = M_118_105(&t6, rv_null(), A0);
+    st = M_118_106(&t6, rv_null(), A0);
     L32:;
     if (st) goto L31;
     t6 = rt_to_shared(t6);
@@ -142861,7 +142861,7 @@ static int N_118_106(rv self, rv a0) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_79(&t6, rv_view(self), A0);
+    st = M_118_80(&t6, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     st = rt_drop(t6);
@@ -142917,7 +142917,7 @@ static int N_118_106(rv self, rv a0) {
     (A0)[0] = t2;
     (A0)[1] = t4;
     (A0)[2] = t5;
-    st = M_118_77(&t0, rv_view(self), A0);
+    st = M_118_78(&t0, rv_view(self), A0);
     L39:;
     if (st) goto L38;
     st = rt_drop(t0);
@@ -142933,7 +142933,7 @@ static int N_118_106(rv self, rv a0) {
     M[15] = rt_tmark();
     t1 = rv_view(V[7]);
     (A0)[0] = t1;
-    st = M_118_101(&t0, rv_view(self), A0);
+    st = M_118_102(&t0, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     V[8] = t0;
@@ -142943,7 +142943,7 @@ static int N_118_106(rv self, rv a0) {
     t1 = rv_view(V[7]);
     t2 = rv_view(rv_o(t1)->slots[4]);
     (A0)[0] = t2;
-    st = M_118_64(&t0, rv_view(self), A0);
+    st = M_118_65(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t0 = rt_to_shared(t0);
@@ -142988,7 +142988,7 @@ static int N_118_106(rv self, rv a0) {
     t5 = rt_own_str(t5);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_114(&t3, rv_view(self), A0);
+    st = M_118_115(&t3, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     t3 = rt_to_shared(t3);
@@ -143011,7 +143011,7 @@ static int N_118_106(rv self, rv a0) {
     t2 = rt_own_str(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_105(&t0, rv_null(), A0);
+    st = M_118_106(&t0, rv_null(), A0);
     L54:;
     if (st) goto L53;
     t0 = rt_to_shared(t0);
@@ -143021,7 +143021,7 @@ static int N_118_106(rv self, rv a0) {
     L53: st = rt_trelease(M[20], st);
     if (st) goto X45;
     M[21] = rt_tmark();
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1257); if (st) goto L55; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1262); if (st) goto L55; }
     t1 = rv_view(V[11]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -143038,7 +143038,7 @@ static int N_118_106(rv self, rv a0) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t4, rv_view(self), A0);
+    st = M_118_80(&t4, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     st = rt_drop(t4);
@@ -143063,7 +143063,7 @@ static int N_118_106(rv self, rv a0) {
     M[23] = rt_tmark();
     t2 = rv_view(V[8]);
     (A0)[0] = t2;
-    st = M_118_104(&t1, rv_null(), A0);
+    st = M_118_105(&t1, rv_null(), A0);
     L62:;
     if (st) goto L61;
     t1 = rt_to_shared(t1);
@@ -143163,7 +143163,7 @@ static int N_118_106(rv self, rv a0) {
     t2 = rt_own_str(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_105(&t0, rv_null(), A0);
+    st = M_118_106(&t0, rv_null(), A0);
     L73:;
     if (st) goto L72;
     st = rt_drop(t0);
@@ -143185,12 +143185,12 @@ static int N_118_106(rv self, rv a0) {
     XR: return st;
 }
 
-static int M_118_106(rv* ret, rv self, rv* args) {
+static int M_118_107(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return N_118_106(self, args[0]);
+    return N_118_107(self, args[0]);
 }
 
-static int M_118_107(rv* ret, rv self, rv* args) {
+static int M_118_108(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[1];
@@ -143206,7 +143206,7 @@ static int M_118_107(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1276); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1281); if (st) goto L2; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_OBJ(&t4);
@@ -143218,14 +143218,14 @@ static int M_118_107(rv* ret, rv self, rv* args) {
     if (rv_truthy(t0)) {
     t7 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1276); if (st) { K[0] = NULL; goto L3; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1281); if (st) { K[0] = NULL; goto L3; } }
     st = M_183_25(&t6, rv_view(t7), NULL);
     L3:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L2;
     t5 = rv_bool(rv_truthy(t6));
     if (!rv_truthy(t5)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1276); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1281); if (st) goto L2; }
     t10 = rv_view(V[0]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     st = G_182_FUNC(&t12);
@@ -143235,7 +143235,7 @@ static int M_118_107(rv* ret, rv self, rv* args) {
     t9 = rv_bool(B[1]);
     t8 = rv_bool(rv_truthy(t9));
     if (rv_truthy(t8)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1276); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1281); if (st) goto L2; }
     t14 = rv_view(V[0]);
     t15 = rv_view(rv_o(t14)->slots[2]);
     st = G_182_OWN(&t16);
@@ -143305,7 +143305,7 @@ static int M_118_107(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_108(rv* ret, rv self, rv* args) {
+static int M_118_109(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -143384,7 +143384,7 @@ static int M_118_108(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_109(&t0, rv_view(self), A0);
+    st = M_118_110(&t0, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     st = rt_drop(t0);
@@ -143413,7 +143413,7 @@ static int M_118_108(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_109(rv* ret, rv self, rv* args) {
+static int M_118_110(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -143441,7 +143441,7 @@ static int M_118_109(rv* ret, rv self, rv* args) {
     L4: st = rt_trelease(M[0], st);
     if (st) goto X3;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1296); if (st) goto L5; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1301); if (st) goto L5; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[28]);
     t3 = rt_transfer_var(&V[0]);
@@ -143455,16 +143455,16 @@ static int M_118_109(rv* ret, rv self, rv* args) {
     L5: st = rt_trelease(M[1], st);
     if (st) goto X3;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1297); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1302); if (st) goto L6; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[7];
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1297); if (st) goto L6; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1297); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1302); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1302); if (st) goto L6; }
     t2 = rv_view(V[1]);
     t3 = rv_view(rv_o(t2)->slots[28]);
     st = rt_member_len(&t4, t3, 0);
     if (st) goto L6;
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1297); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1302); if (st) goto L6; }
     t5 = rv_view(V[1]);
     t6 = rv_view(rv_o(t5)->slots[29]);
     st = rt_arith(&t1, OP_ADD, t4, t6);
@@ -143491,7 +143491,7 @@ static int M_118_109(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_110(rv* ret, rv self, rv* args) {
+static int M_118_111(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[1];
@@ -143510,7 +143510,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1304); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1309); if (st) goto L2; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = G_182_OBJ(&t6);
@@ -143520,7 +143520,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     t3 = rv_bool(B[0]);
     t2 = rv_bool(rv_truthy(t3));
     if (!rv_truthy(t2)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1304); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1309); if (st) goto L2; }
     t8 = rv_view(V[0]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     st = G_182_FUNC(&t10);
@@ -143532,7 +143532,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (!rv_truthy(t1)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1304); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1309); if (st) goto L2; }
     t12 = rv_view(V[0]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     st = G_182_MOVED(&t14);
@@ -143544,7 +143544,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1304); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1309); if (st) goto L2; }
     t16 = rv_view(V[0]);
     t17 = rv_view(rv_o(t16)->slots[0]);
     st = G_182_UNINIT(&t18);
@@ -143567,7 +143567,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1307); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1312); if (st) goto L5; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_ENUM(&t3);
@@ -143595,14 +143595,14 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     L11:;
     M[4] = rt_tmark();
     t5 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1309); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1309); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1309); if (st) goto L13; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1309); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1314); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1314); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1314); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1314); if (st) goto L13; }
     t6 = rv_view(V[1]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     t8 = rv_view(rv_o(t7)->slots[0]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1309); if (st) goto L13; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1314); if (st) goto L13; }
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[1]);
     st = rt_index(&t11, t8, t10);
@@ -143619,15 +143619,15 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     if (st) goto X10;
     if (!B[3]) goto L12;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1310); if (st) goto L16; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1310); if (st) goto L16; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1310); if (st) goto L16; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1310); if (st) goto L16; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1310); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1315); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1315); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1315); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1315); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1315); if (st) goto L16; }
     t15 = rv_view(V[1]);
     t16 = rv_view(rv_o(t15)->slots[0]);
     t17 = rv_view(rv_o(t16)->slots[0]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1310); if (st) goto L16; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1315); if (st) goto L16; }
     t18 = rv_view(V[0]);
     t19 = rv_view(rv_o(t18)->slots[1]);
     st = rt_index(&t20, t17, t19);
@@ -143683,7 +143683,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1316); if (st) goto L19; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1321); if (st) goto L19; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -143702,7 +143702,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     t5 = rn_box(x1, RT_I64);
     t7 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1317); if (st) { K[0] = NULL; goto L27; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1322); if (st) { K[0] = NULL; goto L27; } }
     st = M_183_23(&t6, rv_view(t7), NULL);
     L27:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -143717,7 +143717,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     M[9] = rt_tmark();
     t11 = rv_view(V[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1318); if (st) { K[1] = NULL; goto L32; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1323); if (st) { K[1] = NULL; goto L32; } }
     t12 = rn_box(x1, RT_I64);
     (A0)[0] = t12;
     st = M_183_24(&t10, rv_view(t11), A0);
@@ -143727,7 +143727,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A1)[0] = t10;
-    st = M_118_110(&t9, rv_view(self), A1);
+    st = M_118_111(&t9, rv_view(self), A1);
     L31:;
     if (st) goto L30;
     t8 = rv_bool(!rv_truthy(t9));
@@ -143778,7 +143778,7 @@ static int M_118_110(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_111(rv* ret, rv self, rv* args) {
+static int M_118_112(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30;
     rv A0[2];
@@ -143796,7 +143796,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_68(&t0, rv_view(self), A0);
+    st = M_118_69(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t0 = rt_to_shared(t0);
@@ -143816,7 +143816,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1329); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1334); if (st) goto L7; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t4 = rt_promote(t4);
@@ -143827,7 +143827,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X6;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1330); if (st) goto L8; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1335); if (st) goto L8; }
     t4 = rv_view(V[2]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = G_182_OBJ(&t6);
@@ -143840,7 +143840,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     if (B[3]) {
     M[4] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1331); if (st) goto L11; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1336); if (st) goto L11; }
     t7 = rv_view(V[2]);
     t8 = rv_view(rv_o(t7)->slots[6]);
     t8 = rt_promote(t8);
@@ -143858,7 +143858,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t9 = rv_bool(!B[4]);
     t8 = rv_bool(rv_truthy(t9));
     if (rv_truthy(t8)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1332); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1337); if (st) goto L12; }
     t14 = rv_view(V[2]);
     t15 = rv_view(rv_o(t14)->slots[2]);
     st = G_182_SHARED(&t16);
@@ -143868,7 +143868,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t13 = rv_bool(B[5]);
     t12 = rv_bool(rv_truthy(t13));
     if (!rv_truthy(t12)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1332); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1337); if (st) goto L12; }
     t18 = rv_view(V[2]);
     t19 = rv_view(rv_o(t18)->slots[2]);
     st = G_182_BORROW(&t20);
@@ -143882,7 +143882,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     }
     t7 = rv_bool(rv_truthy(t8));
     if (rv_truthy(t7)) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1332); if (st) goto L12; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1337); if (st) goto L12; }
     t22 = rv_view(V[3]);
     t23 = rv_view(rv_o(t22)->slots[2]);
     t24 = rv_uint(0ULL, RT_I64);
@@ -143896,10 +143896,10 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X10;
     if (B[8]) {
     M[6] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 1333); if (st) goto L15; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 1338); if (st) goto L15; }
     t25 = rv_view(V[3]);
     P[0] = &rv_o(t25)->slots[2];
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1333); if (st) goto L15; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1338); if (st) goto L15; }
     t27 = rv_view(V[3]);
     t28 = rv_view(rv_o(t27)->slots[2]);
     t29 = rv_uint(1ULL, RT_I64);
@@ -143935,7 +143935,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     }
     if (st) goto X10;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1336); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1341); if (st) goto L18; }
     t8 = rv_view(V[2]);
     t9 = rv_view(rv_o(t8)->slots[2]);
     st = G_182_OWN(&t10);
@@ -143948,10 +143948,10 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X10;
     if (B[5]) {
     M[9] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1337); if (st) goto L21; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1342); if (st) goto L21; }
     t11 = rv_view(V[1]);
     P[0] = &rv_o(t11)->slots[0];
-    t12 = rv_view(rv_o(self)->slots[38]);
+    t12 = rv_view(rv_o(self)->slots[39]);
     t12 = rt_promote(t12);
     t12 = rt_to_shared(t12);
     t12 = rt_own_str(t12);
@@ -143983,7 +143983,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     }
     if (st) goto X6;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1341); if (st) goto L23; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1346); if (st) goto L23; }
     t5 = rv_view(V[2]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     st = G_182_TUPLE(&t7);
@@ -143993,7 +143993,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t4 = rv_bool(B[2]);
     t3 = rv_bool(rv_truthy(t4));
     if (!rv_truthy(t3)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1341); if (st) goto L23; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1346); if (st) goto L23; }
     t9 = rv_view(V[2]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     st = G_182_ENUM(&t11);
@@ -144012,7 +144012,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t13 = rt_to_shared(t13);
     t13 = rt_own_str(t13);
     (A0)[0] = t13;
-    st = M_118_110(&t12, rv_view(self), A0);
+    st = M_118_111(&t12, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     B[5] = rv_truthy(t12);
@@ -144034,10 +144034,10 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     }
     if (st) goto X25;
     M[14] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1345); if (st) goto L31; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1350); if (st) goto L31; }
     t12 = rv_view(V[1]);
     P[0] = &rv_o(t12)->slots[0];
-    t13 = rv_view(rv_o(self)->slots[38]);
+    t13 = rv_view(rv_o(self)->slots[39]);
     t13 = rt_promote(t13);
     t13 = rt_to_shared(t13);
     t13 = rt_own_str(t13);
@@ -144062,7 +144062,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     }
     if (st) goto X6;
     M[16] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1348); if (st) goto L33; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1353); if (st) goto L33; }
     t4 = rv_view(V[2]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = G_182_FUNC(&t6);
@@ -144075,7 +144075,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     if (B[3]) {
     M[17] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1349); if (st) goto L36; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1354); if (st) goto L36; }
     t7 = rv_view(V[2]);
     t8 = rv_view(rv_o(t7)->slots[7]);
     t8 = rt_promote(t8);
@@ -144093,14 +144093,14 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t9 = rv_bool(!B[4]);
     t8 = rv_bool(rv_truthy(t9));
     if (rv_truthy(t8)) {
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1350); if (st) goto L37; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1355); if (st) goto L37; }
     t12 = rv_view(V[4]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     t8 = rv_bool(rv_truthy(t13));
     }
     t7 = rv_bool(rv_truthy(t8));
     if (rv_truthy(t7)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1350); if (st) goto L37; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1355); if (st) goto L37; }
     t15 = rv_view(V[2]);
     t16 = rv_view(rv_o(t15)->slots[2]);
     st = G_182_OWN(&t17);
@@ -144115,10 +144115,10 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     if (st) goto X35;
     if (B[6]) {
     M[19] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1351); if (st) goto L40; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1356); if (st) goto L40; }
     t18 = rv_view(V[1]);
     P[0] = &rv_o(t18)->slots[0];
-    t19 = rv_view(rv_o(self)->slots[38]);
+    t19 = rv_view(rv_o(self)->slots[39]);
     t19 = rt_promote(t19);
     t19 = rt_to_shared(t19);
     t19 = rt_own_str(t19);
@@ -144147,7 +144147,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
     (A0)[0] = t8;
-    st = M_118_113(&t7, rv_view(self), A0);
+    st = M_118_114(&t7, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t7 = rt_to_shared(t7);
@@ -144181,7 +144181,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     M[23] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_116(&t0, rv_view(self), A0);
+    st = M_118_117(&t0, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     t0 = rt_to_shared(t0);
@@ -144195,7 +144195,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_112(&t0, rv_view(self), A0);
+    st = M_118_113(&t0, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     t0 = rt_to_shared(t0);
@@ -144218,7 +144218,7 @@ static int M_118_111(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_112(rv* ret, rv self, rv* args) {
+static int M_118_113(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[2];
@@ -144236,7 +144236,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1365); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1370); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -144249,7 +144249,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1366); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1371); if (st) goto L5; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[6]);
     t5 = rt_promote(t5);
@@ -144267,7 +144267,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     t6 = rv_bool(!B[2]);
     t5 = rv_bool(rv_truthy(t6));
     if (rv_truthy(t5)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1367); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1372); if (st) goto L6; }
     t10 = rv_view(V[0]);
     t11 = rv_view(rv_o(t10)->slots[2]);
     st = G_182_BORROW(&t12);
@@ -144279,7 +144279,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     }
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1367); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1372); if (st) goto L6; }
     t14 = rv_view(V[1]);
     t15 = rv_view(rv_o(t14)->slots[2]);
     t16 = rv_uint(0ULL, RT_I64);
@@ -144293,10 +144293,10 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     if (B[5]) {
     M[3] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1368); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1373); if (st) goto L9; }
     t17 = rv_view(V[1]);
     P[0] = &rv_o(t17)->slots[2];
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1368); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1373); if (st) goto L9; }
     t19 = rv_view(V[1]);
     t20 = rv_view(rv_o(t19)->slots[2]);
     t21 = rv_uint(1ULL, RT_I64);
@@ -144347,7 +144347,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1373); if (st) goto L13; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1378); if (st) goto L13; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -144373,7 +144373,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     t5 = rn_box(x1, RT_I64);
     t7 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1376); if (st) { K[0] = NULL; goto L22; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1381); if (st) { K[0] = NULL; goto L22; } }
     st = M_183_23(&t6, rv_view(t7), NULL);
     L22:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -144388,7 +144388,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t9 = rv_view(V[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1377); if (st) { K[1] = NULL; goto L26; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1382); if (st) { K[1] = NULL; goto L26; } }
     t10 = rn_box(x1, RT_I64);
     (A0)[0] = t10;
     st = M_183_24(&t8, rv_view(t9), A0);
@@ -144406,7 +144406,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     t9 = rt_to_shared(t9);
     t9 = rt_own_str(t9);
     (A0)[0] = t9;
-    st = M_118_112(&t8, rv_view(self), A0);
+    st = M_118_113(&t8, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     t8 = rt_to_shared(t8);
@@ -144507,7 +144507,7 @@ static int M_118_112(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_113(rv* ret, rv self, rv* args) {
+static int M_118_114(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27;
     rv A0[2];
@@ -144527,7 +144527,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1393); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1398); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -144540,7 +144540,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1394); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1399); if (st) goto L5; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[6]);
     t5 = rt_promote(t5);
@@ -144558,7 +144558,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     t5 = rv_bool(!B[2]);
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1395); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1400); if (st) goto L6; }
     t11 = rv_view(V[0]);
     t12 = rv_view(rv_o(t11)->slots[2]);
     st = G_182_BORROW(&t13);
@@ -144568,7 +144568,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     t10 = rv_bool(B[3]);
     t9 = rv_bool(rv_truthy(t10));
     if (rv_truthy(t9)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1395); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1400); if (st) goto L6; }
     t15 = rv_view(V[1]);
     t16 = rv_view(rv_o(t15)->slots[2]);
     t17 = rv_uint(0ULL, RT_I64);
@@ -144579,7 +144579,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     }
     t8 = rv_bool(rv_truthy(t9));
     if (!rv_truthy(t8)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1395); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1400); if (st) goto L6; }
     t19 = rv_view(V[0]);
     t20 = rv_view(rv_o(t19)->slots[2]);
     st = G_182_SHARED(&t21);
@@ -144596,10 +144596,10 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     if (B[6]) {
     M[3] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1396); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 1401); if (st) goto L9; }
     t22 = rv_view(V[1]);
     P[0] = &rv_o(t22)->slots[2];
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1396); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1401); if (st) goto L9; }
     t24 = rv_view(V[1]);
     t25 = rv_view(rv_o(t24)->slots[2]);
     t26 = rv_uint(1ULL, RT_I64);
@@ -144650,7 +144650,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1401); if (st) goto L13; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1406); if (st) goto L13; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -144675,7 +144675,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     t5 = rn_box(x0, RT_I64);
     t7 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1403); if (st) { K[0] = NULL; goto L22; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1408); if (st) { K[0] = NULL; goto L22; } }
     st = M_183_23(&t6, rv_view(t7), NULL);
     L22:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -144691,7 +144691,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[2]);
     t12 = rv_view(V[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1404); if (st) { K[1] = NULL; goto L27; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1409); if (st) { K[1] = NULL; goto L27; } }
     t13 = rn_box(x0, RT_I64);
     (A0)[0] = t13;
     st = M_183_24(&t11, rv_view(t12), A0);
@@ -144701,7 +144701,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
     (A1)[0] = t11;
-    st = M_118_113(&t10, rv_view(self), A1);
+    st = M_118_114(&t10, rv_view(self), A1);
     L26:;
     if (st) goto L25;
     t10 = rt_to_shared(t10);
@@ -144749,7 +144749,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[12] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1408); if (st) goto L30; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1413); if (st) goto L30; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_FUNC(&t3);
@@ -144762,7 +144762,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[13] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1409); if (st) goto L33; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1414); if (st) goto L33; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[7]);
     t5 = rt_promote(t5);
@@ -144783,10 +144783,10 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     if (st) goto X32;
     if (B[3]) {
     M[15] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 1411); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 1, 1416); if (st) goto L37; }
     t7 = rv_view(V[3]);
     P[0] = &rv_o(t7)->slots[9];
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1411); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1416); if (st) goto L37; }
     t9 = rv_view(V[3]);
     t10 = rv_view(rv_o(t9)->slots[9]);
     t11 = rv_uint(1ULL, RT_I64);
@@ -144845,7 +144845,7 @@ static int M_118_113(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_114(rv* ret, rv self, rv* args) {
+static int M_118_115(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[1];
@@ -144865,7 +144865,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     V[1] = args[1];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1420); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1425); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_UNINIT(&t3);
@@ -144892,7 +144892,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1423); if (st) goto L6; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1428); if (st) goto L6; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -144905,7 +144905,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[3] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1424); if (st) goto L9; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1429); if (st) goto L9; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[6]);
     t5 = rt_promote(t5);
@@ -144940,7 +144940,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     }
     if (st) goto X8;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1428); if (st) goto L14; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1433); if (st) goto L14; }
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[2]);
     st = G_182_OWN(&t8);
@@ -144951,10 +144951,10 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1428); if (st) { K[0] = NULL; goto L15; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1433); if (st) { K[0] = NULL; goto L15; } }
     t10 = rv_view(V[1]);
     (A0)[0] = t10;
-    st = M_118_61(&t9, rv_null(), A0);
+    st = M_118_62(&t9, rv_null(), A0);
     L15:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L14;
@@ -144965,10 +144965,10 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     if (st) goto X8;
     if (B[3]) {
     M[7] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 1429); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 1, 1434); if (st) goto L18; }
     t11 = rv_view(V[2]);
     P[0] = &rv_o(t11)->slots[2];
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1429); if (st) goto L18; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1434); if (st) goto L18; }
     t13 = rv_view(V[2]);
     t14 = rv_view(rv_o(t13)->slots[2]);
     t15 = rv_uint(1ULL, RT_I64);
@@ -145013,7 +145013,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     }
     if (st) goto X8;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1433); if (st) goto L22; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1438); if (st) goto L22; }
     t7 = rv_view(V[0]);
     t8 = rv_view(rv_o(t7)->slots[2]);
     st = G_182_SHARED(&t9);
@@ -145023,7 +145023,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     t6 = rv_bool(B[2]);
     t5 = rv_bool(rv_truthy(t6));
     if (!rv_truthy(t5)) {
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1433); if (st) goto L22; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1438); if (st) goto L22; }
     t11 = rv_view(V[0]);
     t12 = rv_view(rv_o(t11)->slots[2]);
     st = G_182_BORROW(&t13);
@@ -145036,10 +145036,10 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
     K[1] = rt_shared_root(V[1]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1433); if (st) { K[1] = NULL; goto L23; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1438); if (st) { K[1] = NULL; goto L23; } }
     t15 = rv_view(V[1]);
     (A0)[0] = t15;
-    st = M_118_62(&t14, rv_null(), A0);
+    st = M_118_63(&t14, rv_null(), A0);
     L23:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
     if (st) goto L22;
@@ -145067,7 +145067,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     L26: st = rt_trelease(M[11], st);
     if (st) goto X25;
     M[12] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1435); if (st) goto L28; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1440); if (st) goto L28; }
     t17 = rv_view(V[0]);
     t18 = rv_view(rv_o(t17)->slots[2]);
     st = G_182_SHARED(&t19);
@@ -145084,7 +145084,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     t21 = rt_to_shared(t21);
     t21 = rt_own_str(t21);
     (A1)[0] = t21;
-    st = M_118_79(&t20, rv_view(self), A1);
+    st = M_118_80(&t20, rv_view(self), A1);
     L32:;
     if (st) goto L31;
     st = rt_drop(t20);
@@ -145128,7 +145128,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[16] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1442); if (st) goto L36; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1447); if (st) goto L36; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     (A0)[0] = t2;
@@ -145141,10 +145141,10 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     if (B[0]) {
     M[17] = rt_tmark();
     K[2] = rt_shared_root(V[1]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 1443); if (st) { K[2] = NULL; goto L40; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 1448); if (st) { K[2] = NULL; goto L40; } }
     t4 = rv_view(V[1]);
     (A1)[0] = t4;
-    st = M_118_60(&t3, rv_null(), A1);
+    st = M_118_61(&t3, rv_null(), A1);
     L40:;
     if (K[2]) { rt_unlock(K[2], 0); K[2] = NULL; }
     if (st) goto L39;
@@ -145166,7 +145166,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     x0 = n0;
     M[19] = rt_tmark();
     t8 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1446); if (st) goto L44; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1451); if (st) goto L44; }
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     st = rt_equal(&B[3], t8, t10);
@@ -145239,7 +145239,7 @@ static int M_118_114(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_115(rv* ret, rv self, rv* args) {
+static int M_118_116(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[4];
@@ -145309,7 +145309,7 @@ static int M_118_115(rv* ret, rv self, rv* args) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t7;
-    st = M_118_117(&t0, rv_view(self), A0);
+    st = M_118_118(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     t0 = rt_to_shared(t0);
@@ -145361,7 +145361,7 @@ static int M_118_115(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_116(rv* ret, rv self, rv* args) {
+static int M_118_117(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[2];
@@ -145382,7 +145382,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_68(&t0, rv_view(self), A0);
+    st = M_118_69(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t0 = rt_to_shared(t0);
@@ -145402,7 +145402,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1472); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1477); if (st) goto L7; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     t4 = rt_promote(t4);
@@ -145413,7 +145413,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X6;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1473); if (st) goto L8; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1478); if (st) goto L8; }
     t4 = rv_view(V[2]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = G_182_OBJ(&t6);
@@ -145426,7 +145426,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     if (B[3]) {
     M[4] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1474); if (st) goto L11; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1479); if (st) goto L11; }
     t9 = rv_view(V[2]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     st = G_182_MOVED(&t11);
@@ -145436,7 +145436,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     t8 = rv_bool(B[4]);
     t7 = rv_bool(rv_truthy(t8));
     if (!rv_truthy(t7)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1474); if (st) goto L11; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1479); if (st) goto L11; }
     t13 = rv_view(V[2]);
     t14 = rv_view(rv_o(t13)->slots[0]);
     st = G_182_UNINIT(&t15);
@@ -145457,7 +145457,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto L15;
     t17 = rt_temp(t17);
     (A0)[0] = t17;
-    st = M_118_48(&t16, rv_view(self), A0);
+    st = M_118_49(&t16, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     st = rt_throw(t16); goto L14;
@@ -145534,7 +145534,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[10] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1484); if (st) goto L23; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1489); if (st) goto L23; }
     t3 = rv_view(V[3]);
     t4 = rv_view(rv_o(t3)->slots[6]);
     t4 = rt_promote(t4);
@@ -145552,7 +145552,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     t4 = rv_bool(!B[2]);
     t3 = rv_bool(rv_truthy(t4));
     if (rv_truthy(t3)) {
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1485); if (st) goto L24; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1490); if (st) goto L24; }
     t8 = rv_view(V[4]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     t10 = rv_uint(0ULL, RT_I64);
@@ -145566,13 +145566,13 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto X22;
     if (B[4]) {
     M[12] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1486); if (st) goto L28; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1491); if (st) goto L28; }
     t12 = rv_view(V[4]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     t14 = rv_view(V[0]);
     (A0)[0] = t13;
     (A0)[1] = t14;
-    st = M_118_57(&t11, rv_view(self), A0);
+    st = M_118_58(&t11, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     x1 = RN(t11, RT_I64);
@@ -145580,7 +145580,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto X26;
     if (((x1 >= ((int64_t)0ULL)))) {
     M[13] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1488); if (st) goto L32; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1493); if (st) goto L32; }
     t12 = rv_view(V[4]);
     t13 = rv_view(rv_o(t12)->slots[1]);
     t14 = rn_box(x1, RT_I64);
@@ -145640,11 +145640,11 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     L36: st = rt_trelease(M[15], st);
     if (st) goto X34;
     M[16] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1496); if (st) goto L37; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1501); if (st) goto L37; }
     t1 = rv_view(V[5]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[5]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1496); if (st) { K[0] = NULL; goto L38; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1501); if (st) { K[0] = NULL; goto L38; } }
     t4 = rn_box(x2, RT_I64);
     t5 = rv_view(V[6]);
     (A0)[0] = t4;
@@ -145686,7 +145686,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[0]);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = M_118_119(&t6, rv_view(self), A0);
+    st = M_118_120(&t6, rv_view(self), A0);
     L44:;
     if (st) goto L43;
     t6 = rt_to_shared(t6);
@@ -145717,7 +145717,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     if (st) goto L46;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     st = rt_throw(t0); goto L45;
@@ -145737,7 +145737,7 @@ static int M_118_116(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_117(rv* ret, rv self, rv* args) {
+static int M_118_118(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[3];
@@ -145763,7 +145763,7 @@ static int M_118_117(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_64(&t0, rv_view(self), A0);
+    st = M_118_65(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t0 = rt_to_shared(t0);
@@ -145790,10 +145790,10 @@ static int M_118_117(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[3] = rt_tmark();
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1508); if (st) { K[0] = NULL; goto L9; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1513); if (st) { K[0] = NULL; goto L9; } }
     t4 = rv_view(V[2]);
     (A0)[0] = t4;
-    st = M_118_60(&t3, rv_null(), A0);
+    st = M_118_61(&t3, rv_null(), A0);
     L9:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L8;
@@ -146147,7 +146147,7 @@ static int M_118_117(rv* ret, rv self, rv* args) {
     if (st) goto L66;
     t4 = rv_bool(B[2]);
     (A0)[0] = t4;
-    st = M_118_45(&t3, rv_view(self), A0);
+    st = M_118_46(&t3, rv_view(self), A0);
     L66:;
     if (st) goto L65;
     t3 = rt_to_shared(t3);
@@ -146163,7 +146163,7 @@ static int M_118_117(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[24] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[37]);
+    t0 = rv_view(rv_o(self)->slots[38]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -146186,7 +146186,7 @@ static int M_118_117(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_118(rv* ret, rv self, rv* args) {
+static int M_118_119(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[3];
@@ -146214,8 +146214,8 @@ static int M_118_118(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((RN(rv_o(V[0])->slots[0], RT_I64) >= ((int64_t)0ULL)))) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1554); if (st) goto L5; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1554); if (st) goto L5; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1559); if (st) goto L5; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1559); if (st) goto L5; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[3]);
@@ -146224,7 +146224,7 @@ static int M_118_118(rv* ret, rv self, rv* args) {
     st = rt_index(&t5, t2, t4);
     if (st) goto L5;
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1554); if (st) { K[0] = NULL; goto L5; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1559); if (st) { K[0] = NULL; goto L5; } }
     t5 = rt_temp(t5);
     V[2] = t5;
     L5: st = rt_trelease(M[1], st);
@@ -146279,7 +146279,7 @@ static int M_118_118(rv* ret, rv self, rv* args) {
     t7 = rv_view(rv_o(t6)->slots[4]);
     (A0)[0] = t5;
     (A0)[1] = t7;
-    st = M_118_119(&t3, rv_view(self), A0);
+    st = M_118_120(&t3, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     t3 = rt_to_shared(t3);
@@ -146334,7 +146334,7 @@ static int M_118_118(rv* ret, rv self, rv* args) {
     M[7] = rt_tmark();
     t1 = rt_lit(&S3411, "statischer Wert", 15);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     st = rt_throw(t0); goto L22;
@@ -146353,7 +146353,7 @@ static int M_118_118(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_119(rv* ret, rv self, rv* args) {
+static int M_118_120(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25;
     rv A0[5];
@@ -146444,7 +146444,7 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     M[5] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_83(&t0, rv_view(self), A0);
+    st = M_118_84(&t0, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     t0 = rt_to_shared(t0);
@@ -146455,8 +146455,8 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[6] = rt_tmark();
     K[0] = rt_shared_root(V[4]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1579); if (st) { K[0] = NULL; goto X14; } }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1579); if (st) goto X14; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1584); if (st) { K[0] = NULL; goto X14; } }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1584); if (st) goto X14; }
     t0 = rv_view(V[4]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     B[0] = 0; B[1] = 0;
@@ -146514,9 +146514,9 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     st = rt_member_len(&t16, t15, 0);
     if (st) goto L23;
     t17 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1582); if (st) goto L23; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1582); if (st) goto L23; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1582); if (st) goto L23; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1587); if (st) goto L23; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1587); if (st) goto L23; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1587); if (st) goto L23; }
     t18 = rv_view(V[3]);
     t19 = rv_view(rv_o(t18)->slots[0]);
     t20 = rv_view(rv_o(t19)->slots[0]);
@@ -146539,12 +146539,12 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     if (st) goto X22;
     M[10] = rt_tmark();
     K[1] = rt_shared_root(V[6]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1583); if (st) { K[1] = NULL; goto L25; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1588); if (st) { K[1] = NULL; goto L25; } }
     t15 = rt_transfer_var(&V[7]);
     t16 = rv_view(V[6]);
     (A0)[0] = t15;
     (A0)[1] = t16;
-    st = M_118_89(&t14, rv_view(self), A0);
+    st = M_118_90(&t14, rv_view(self), A0);
     L25:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
     if (st) goto L24;
@@ -146614,7 +146614,7 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     if (st) goto L31;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     st = rt_throw(t0); goto L30;
@@ -146636,7 +146636,7 @@ static int M_118_119(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_120(rv* ret, rv self, rv* args) {
+static int M_118_121(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[2];
@@ -146661,7 +146661,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     if (rv_truthy(t0)) {
     t3 = rv_view(V[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1592); if (st) { K[0] = NULL; goto L3; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1597); if (st) { K[0] = NULL; goto L3; } }
     st = M_183_21(&t2, rv_view(t3), NULL);
     L3:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -146673,7 +146673,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[0]) {
     M[1] = rt_tmark();
-    t4 = rv_view(rv_o(self)->slots[37]);
+    t4 = rv_view(rv_o(self)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -146692,7 +146692,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_107(&t0, rv_view(self), A0);
+    st = M_118_108(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     t0 = rt_to_shared(t0);
@@ -146702,7 +146702,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1596); if (st) goto L9; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1601); if (st) goto L9; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_STR(&t3);
@@ -146727,8 +146727,8 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     M[5] = rt_tmark();
     st = G_182_I64(&t8);
     if (st) goto L16;
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1598); if (st) goto L16; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1598); if (st) goto L16; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1603); if (st) goto L16; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1603); if (st) goto L16; }
     t9 = rv_view(V[2]);
     t10 = rv_view(rv_o(t9)->slots[5]);
     st = rt_member_len(&t11, t10, 0);
@@ -146763,8 +146763,8 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     M[7] = rt_tmark();
     st = G_182_I64(&t8);
     if (st) goto L21;
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1601); if (st) goto L21; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1601); if (st) goto L21; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1606); if (st) goto L21; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1606); if (st) goto L21; }
     t9 = rv_view(V[2]);
     t10 = rv_view(rv_o(t9)->slots[5]);
     st = rt_member_len(&t11, t10, 1);
@@ -146793,7 +146793,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1604); if (st) goto L22; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1609); if (st) goto L22; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -146804,7 +146804,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     L22: st = rt_trelease(M[8], st);
     if (st) goto X1;
     M[9] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1605); if (st) goto L23; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1610); if (st) goto L23; }
     t2 = rv_view(V[2]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_OBJ(&t4);
@@ -146826,7 +146826,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[2]) {
     M[10] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1606); if (st) goto L26; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1611); if (st) goto L26; }
     t9 = rv_view(V[3]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     t11 = rv_uint(0ULL, RT_I64);
@@ -146850,8 +146850,8 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     M[12] = rt_tmark();
     st = G_182_I64(&t16);
     if (st) goto L33;
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1608); if (st) goto L33; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1608); if (st) goto L33; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1613); if (st) goto L33; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1613); if (st) goto L33; }
     t17 = rv_view(V[3]);
     t18 = rv_view(rv_o(t17)->slots[1]);
     st = rt_member_len(&t19, t18, 0);
@@ -146884,7 +146884,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     t14 = rv_view(V[1]);
     (A0)[0] = t13;
     (A0)[1] = t14;
-    st = M_118_103(&t12, rv_view(self), A0);
+    st = M_118_104(&t12, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     V[4] = t12;
@@ -146893,7 +146893,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     M[14] = rt_tmark();
     t14 = rv_view(V[4]);
     (A0)[0] = t14;
-    st = M_118_104(&t13, rv_null(), A0);
+    st = M_118_105(&t13, rv_null(), A0);
     L40:;
     if (st) goto L39;
     t13 = rt_to_shared(t13);
@@ -146921,7 +146921,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[15] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1615); if (st) goto L41; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1620); if (st) goto L41; }
     t2 = rv_view(V[2]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_SLICE(&t4);
@@ -146945,10 +146945,10 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     M[16] = rt_tmark();
     st = G_182_I64(&t9);
     if (st) goto L45;
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1616); if (st) goto L45; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1621); if (st) goto L45; }
     t11 = rv_view(V[2]);
     t12 = rv_view(rv_o(t11)->slots[3]);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1616); if (st) goto L45; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1621); if (st) goto L45; }
     t13 = rv_view(V[2]);
     t14 = rv_view(rv_o(t13)->slots[2]);
     st = rt_arith(&t10, OP_SUB, t12, t14);
@@ -146981,7 +146981,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     if (st) goto L47;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     st = rt_throw(t0); goto L46;
@@ -147002,7 +147002,7 @@ static int M_118_120(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_121(rv* ret, rv self, rv* args) {
+static int M_118_122(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[3];
@@ -147041,7 +147041,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_107(&t0, rv_view(self), A0);
+    st = M_118_108(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -147052,7 +147052,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     L4: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1624); if (st) goto L6; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1629); if (st) goto L6; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -147070,7 +147070,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1625); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1630); if (st) goto L7; }
     t6 = rv_view(V[1]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     st = G_182_OBJ(&t8);
@@ -147080,7 +147080,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     t5 = rv_bool(!B[1]);
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1625); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1630); if (st) goto L7; }
     t10 = rv_view(V[1]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     st = G_182_SLICE(&t12);
@@ -147099,7 +147099,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t14 = rt_lit(&S3420, "Bereich auf diesem Wert", 23);
     (A0)[0] = t14;
-    st = M_118_48(&t13, rv_view(self), A0);
+    st = M_118_49(&t13, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     st = rt_throw(t13); goto L10;
@@ -147113,8 +147113,8 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     x0 = ((int64_t)0ULL);
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1629); if (st) goto L12; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1629); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1634); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1634); if (st) goto L12; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     st = rt_member_len(&t2, t1, 0);
@@ -147123,7 +147123,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     L12: st = rt_trelease(M[5], st);
     if (st) goto X1;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1630); if (st) goto L13; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1635); if (st) goto L13; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_SLICE(&t3);
@@ -147136,17 +147136,17 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[7] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1631); if (st) goto L16; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1636); if (st) goto L16; }
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[2]);
     x0 = RN(t5, RT_I64);
     L16: st = rt_trelease(M[7], st);
     if (st) goto X15;
     M[8] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1632); if (st) goto L17; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1637); if (st) goto L17; }
     t5 = rv_view(V[1]);
     t6 = rv_view(rv_o(t5)->slots[3]);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1632); if (st) goto L17; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1637); if (st) goto L17; }
     t7 = rv_view(V[1]);
     t8 = rv_view(rv_o(t7)->slots[2]);
     st = rt_arith(&t4, OP_SUB, t6, t8);
@@ -147194,7 +147194,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[12] = rt_tmark();
     K[0] = rt_shared_root(V[4]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1637); if (st) { K[0] = NULL; goto L24; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1642); if (st) { K[0] = NULL; goto L24; } }
     t4 = self;
     t4 = rt_temp(t4);
     t5 = rv_view(V[4]);
@@ -147268,7 +147268,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[17] = rt_tmark();
     K[1] = rt_shared_root(V[7]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1643); if (st) { K[1] = NULL; goto L34; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1648); if (st) { K[1] = NULL; goto L34; } }
     t4 = self;
     t4 = rt_temp(t4);
     t5 = rv_view(V[7]);
@@ -147369,7 +147369,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     t2 = rt_temp(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_47(&t0, rv_view(self), A0);
+    st = M_118_48(&t0, rv_view(self), A0);
     L42:;
     if (st) goto L41;
     st = rt_throw(t0); goto L41;
@@ -147430,7 +147430,7 @@ static int M_118_121(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_122(rv* ret, rv self, rv* args) {
+static int M_118_123(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27;
     rv A0[2];
@@ -147450,7 +147450,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1655); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1660); if (st) goto L2; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_OBJ(&t3);
@@ -147463,7 +147463,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1656); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1661); if (st) goto L5; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[6]);
     t5 = rt_promote(t5);
@@ -147498,7 +147498,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     }
     if (st) goto X4;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1660); if (st) goto L10; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1665); if (st) goto L10; }
     t5 = rv_view(V[1]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     t7 = rv_uint(0ULL, RT_I64);
@@ -147517,8 +147517,8 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     if (st) goto X12;
     M[6] = rt_tmark();
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1662); if (st) { K[0] = NULL; goto X15; } }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1662); if (st) goto X15; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1667); if (st) { K[0] = NULL; goto X15; } }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1667); if (st) goto X15; }
     t8 = rv_view(V[1]);
     t9 = rv_view(rv_o(t8)->slots[1]);
     B[4] = 0; B[5] = 0;
@@ -147585,7 +147585,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     B[4]++;
     V[5] = t9;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1667); if (st) goto L28; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1672); if (st) goto L28; }
     t13 = rv_view(V[5]);
     t14 = rv_view(rv_o(t13)->slots[0]);
     st = G_182_OBJ(&t15);
@@ -147595,7 +147595,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t12 = rv_bool(B[6]);
     t11 = rv_bool(rv_truthy(t12));
     if (!rv_truthy(t11)) {
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1667); if (st) goto L28; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1672); if (st) goto L28; }
     t17 = rv_view(V[5]);
     t18 = rv_view(rv_o(t17)->slots[0]);
     st = G_182_TUPLE(&t19);
@@ -147607,7 +147607,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     }
     t10 = rv_bool(rv_truthy(t11));
     if (!rv_truthy(t10)) {
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1667); if (st) goto L28; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1672); if (st) goto L28; }
     t21 = rv_view(V[5]);
     t22 = rv_view(rv_o(t21)->slots[0]);
     st = G_182_ENUM(&t23);
@@ -147627,7 +147627,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t27 = rt_to_shared(t27);
     t27 = rt_own_str(t27);
     (A0)[0] = t27;
-    st = M_118_122(&t26, rv_view(self), A0);
+    st = M_118_123(&t26, rv_view(self), A0);
     L32:;
     if (st) goto L31;
     t26 = rt_to_shared(t26);
@@ -147677,7 +147677,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     M[13] = rt_tmark();
     t10 = rv_view(V[4]);
     (A0)[0] = t10;
-    st = M_118_108(&t9, rv_view(self), A0);
+    st = M_118_109(&t9, rv_view(self), A0);
     L38:;
     if (st) goto L37;
     t9 = rt_to_shared(t9);
@@ -147712,7 +147712,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t6 = rt_own_str(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_123(&t4, rv_view(self), A0);
+    st = M_118_124(&t4, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     t4 = rt_to_shared(t4);
@@ -147729,7 +147729,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[15] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1677); if (st) goto L41; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1682); if (st) goto L41; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     st = G_182_TUPLE(&t3);
@@ -147754,7 +147754,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t5 = rn_box(x0, RT_I64);
     t7 = rv_view(V[0]);
     K[1] = rt_shared_root(V[0]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1679); if (st) { K[1] = NULL; goto L50; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1684); if (st) { K[1] = NULL; goto L50; } }
     st = M_183_23(&t6, rv_view(t7), NULL);
     L50:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
@@ -147770,7 +147770,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[6]);
     t12 = rv_view(V[0]);
     K[2] = rt_shared_root(V[0]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 1680); if (st) { K[2] = NULL; goto L55; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 1685); if (st) { K[2] = NULL; goto L55; } }
     t13 = rn_box(x0, RT_I64);
     (A0)[0] = t13;
     st = M_183_24(&t11, rv_view(t12), A0);
@@ -147780,7 +147780,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
     (A1)[0] = t11;
-    st = M_118_122(&t10, rv_view(self), A1);
+    st = M_118_123(&t10, rv_view(self), A1);
     L54:;
     if (st) goto L53;
     t10 = rt_to_shared(t10);
@@ -147847,7 +147847,7 @@ static int M_118_122(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_123(rv* ret, rv self, rv* args) {
+static int M_118_124(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29;
     rv A0[5];
@@ -147878,7 +147878,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1689); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1694); if (st) goto L3; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     x0 = RN(t1, RT_I64);
@@ -147887,7 +147887,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_56(&t0, rv_view(self), A0);
+    st = M_118_57(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -147909,8 +147909,8 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L9:;
     M[5] = rt_tmark();
     t1 = rn_box(x1, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1692); if (st) goto L11; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1692); if (st) goto L11; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1697); if (st) goto L11; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1697); if (st) goto L11; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = rt_member_len(&t4, t3, 0);
@@ -147925,7 +147925,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t6 = rv_view(V[4]);
     t7 = rv_view(rv_o(t6)->slots[1]);
-    t8 = rv_view(rv_o(self)->slots[39]);
+    t8 = rv_view(rv_o(self)->slots[40]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -147954,8 +147954,8 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[7] = rt_tmark();
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1695); if (st) { K[0] = NULL; goto X16; } }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1695); if (st) goto X16; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1700); if (st) { K[0] = NULL; goto X16; } }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1700); if (st) goto X16; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     B[0] = 0; B[1] = 0;
@@ -148013,7 +148013,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_109(&t0, rv_view(self), A0);
+    st = M_118_110(&t0, rv_view(self), A0);
     L24:;
     if (st) goto L23;
     st = rt_drop(t0);
@@ -148044,8 +148044,8 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L29:;
     M[13] = rt_tmark();
     t1 = rn_box(x2, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1702); if (st) goto L31; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1702); if (st) goto L31; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1707); if (st) goto L31; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1707); if (st) goto L31; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     st = rt_member_len(&t4, t3, 0);
@@ -148058,7 +148058,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     if (st) goto X28;
     if (!B[1]) goto L30;
     M[14] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1703); if (st) goto L34; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1708); if (st) goto L34; }
     t5 = rv_view(V[3]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     t7 = rn_box(x2, RT_I64);
@@ -148074,7 +148074,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t7 = rn_box(x3, RT_I64);
     (A0)[0] = t6;
     (A0)[1] = t7;
-    st = M_118_128(&t5, rv_view(self), A0);
+    st = M_118_129(&t5, rv_view(self), A0);
     L36:;
     if (st) goto L35;
     st = rt_drop(t5);
@@ -148084,7 +148084,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[16] = rt_tmark();
     t6 = rn_box(x3, RT_I64);
     (A0)[0] = t6;
-    st = M_118_83(&t5, rv_view(self), A0);
+    st = M_118_84(&t5, rv_view(self), A0);
     L38:;
     if (st) goto L37;
     t5 = rt_to_shared(t5);
@@ -148094,7 +148094,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L37: st = rt_trelease(M[16], st);
     if (st) goto X33;
     M[17] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1706); if (st) goto L39; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1711); if (st) goto L39; }
     t5 = rv_view(V[7]);
     t6 = rv_view(rv_o(t5)->slots[4]);
     t6 = rt_promote(t6);
@@ -148119,9 +148119,9 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     st = rt_member_len(&t10, t9, 0);
     if (st) goto L43;
     t11 = rn_box(x3, RT_I64);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1708); if (st) goto L43; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1708); if (st) goto L43; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1708); if (st) goto L43; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1713); if (st) goto L43; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1713); if (st) goto L43; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1713); if (st) goto L43; }
     t12 = rv_view(V[2]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     t14 = rv_view(rv_o(t13)->slots[0]);
@@ -148166,7 +148166,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[21] = rt_tmark();
     t9 = rt_transfer_var(&V[9]);
     (A0)[0] = t9;
-    st = M_118_85(&t8, rv_view(self), A0);
+    st = M_118_86(&t8, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     st = rt_drop(t8);
@@ -148175,7 +148175,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     if (st) goto X42;
     M[22] = rt_tmark();
     M[23] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1712); if (st) goto L52; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1717); if (st) goto L52; }
     t9 = rv_view(V[7]);
     t10 = rv_view(rv_o(t9)->slots[5]);
     t12 = rt_transfer_var(&V[1]);
@@ -148189,7 +148189,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t11 = rt_own_str(t11);
     (A1)[0] = t10;
     (A1)[1] = t11;
-    st = M_118_69(&t8, rv_view(self), A1);
+    st = M_118_70(&t8, rv_view(self), A1);
     L52:;
     if (st) goto L51;
     st = rt_drop(t8);
@@ -148198,7 +148198,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     if (st) goto X50;
     M[24] = rt_tmark();
     K[1] = rt_shared_root(V[8]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1713); if (st) { K[1] = NULL; goto L55; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1718); if (st) { K[1] = NULL; goto L55; } }
     t9 = self;
     t9 = rt_temp(t9);
     t10 = rv_view(V[8]);
@@ -148214,7 +148214,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[25] = rt_tmark();
     t9 = rn_box(x4, RT_I64);
     (A0)[0] = t9;
-    st = M_118_87(&t8, rv_view(self), A0);
+    st = M_118_88(&t8, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     st = rt_drop(t8);
@@ -148230,7 +148230,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     M[26] = rt_tmark();
     t9 = rt_transfer_var(&V[10]);
     (A0)[0] = t9;
-    st = M_118_88(&t8, rv_view(self), A0);
+    st = M_118_89(&t8, rv_view(self), A0);
     L62:;
     if (st) goto L61;
     st = rt_throw(t8); goto L61;
@@ -148252,7 +148252,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     X41:;
     } else {
     M[27] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1719); if (st) goto X66; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1724); if (st) goto X66; }
     t8 = rv_view(V[3]);
     t9 = rv_view(rv_o(t8)->slots[2]);
     t10 = rn_box(x2, RT_I64);
@@ -148262,7 +148262,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L67:;
     M[28] = rt_tmark();
     t13 = rn_box(x5, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1719); if (st) goto L69; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1724); if (st) goto L69; }
     t14 = rv_view(V[3]);
     t15 = rv_view(rv_o(t14)->slots[3]);
     t16 = rn_box(x2, RT_I64);
@@ -148276,7 +148276,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     if (st) goto X66;
     if (!B[5]) goto L68;
     M[29] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1720); if (st) goto L72; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1725); if (st) goto L72; }
     t18 = rv_view(V[0]);
     t19 = rv_view(rv_o(t18)->slots[1]);
     t20 = rn_box(x5, RT_I64);
@@ -148290,7 +148290,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     L72: st = rt_trelease(M[29], st);
     if (st) goto X71;
     M[30] = rt_tmark();
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1721); if (st) goto L73; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1726); if (st) goto L73; }
     t20 = rv_view(V[11]);
     t21 = rv_view(rv_o(t20)->slots[0]);
     st = G_182_OBJ(&t22);
@@ -148300,7 +148300,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t19 = rv_bool(B[6]);
     t18 = rv_bool(rv_truthy(t19));
     if (rv_truthy(t18)) {
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1721); if (st) goto L73; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 1726); if (st) goto L73; }
     t24 = rv_view(V[11]);
     t25 = rv_view(rv_o(t24)->slots[2]);
     st = G_182_OWN(&t26);
@@ -148319,7 +148319,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t28 = rt_to_shared(t28);
     t28 = rt_own_str(t28);
     (A0)[0] = t28;
-    st = M_118_122(&t27, rv_view(self), A0);
+    st = M_118_123(&t27, rv_view(self), A0);
     L77:;
     if (st) goto L76;
     t27 = rt_to_shared(t27);
@@ -148338,7 +148338,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     t28 = rt_to_shared(t28);
     t28 = rt_own_str(t28);
     (A0)[0] = t28;
-    st = M_118_113(&t27, rv_view(self), A0);
+    st = M_118_114(&t27, rv_view(self), A0);
     L81:;
     if (st) goto L80;
     t27 = rt_to_shared(t27);
@@ -148354,8 +148354,8 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     }
     if (st) goto X71;
     M[33] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 1, 1726); if (st) goto L82; }
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 1726); if (st) goto L82; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 1, 1731); if (st) goto L82; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 1731); if (st) goto L82; }
     t18 = rv_view(V[6]);
     t19 = rv_view(rv_o(t18)->slots[1]);
     t20 = rn_box(x5, RT_I64);
@@ -148444,7 +148444,7 @@ static int M_118_123(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_124(rv* ret, rv self, rv* args) {
+static int M_118_125(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36;
     rv A0[2];
@@ -148609,7 +148609,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[9] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1752); if (st) goto L20; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1757); if (st) goto L20; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -148620,7 +148620,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     L20: st = rt_trelease(M[9], st);
     if (st) goto X1;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1753); if (st) goto L21; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1758); if (st) goto L21; }
     t3 = rv_view(V[1]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     st = G_182_OBJ(&t5);
@@ -148639,7 +148639,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1753); if (st) goto L21; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1758); if (st) goto L21; }
     t10 = rv_view(V[2]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     t12 = rv_uint(0ULL, RT_I64);
@@ -148676,10 +148676,10 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     L25: st = rt_trelease(M[12], st);
     if (st) goto X1;
     M[13] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1757); if (st) goto L26; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1757); if (st) goto L26; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1757); if (st) goto L26; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1757); if (st) goto L26; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L26; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L26; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L26; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L26; }
     t1 = rv_view(V[3]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
@@ -148711,7 +148711,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[15] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1760); if (st) goto L30; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1765); if (st) goto L30; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rn_box(x2, RT_I64);
@@ -148727,10 +148727,10 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     L35:;
     M[17] = rt_tmark();
     t6 = rn_box(x3, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1761); if (st) goto L37; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1761); if (st) goto L37; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1761); if (st) goto L37; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1761); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1766); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1766); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1766); if (st) goto L37; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1766); if (st) goto L37; }
     t7 = rv_view(V[3]);
     t8 = rv_view(rv_o(t7)->slots[0]);
     t9 = rv_view(rv_o(t8)->slots[0]);
@@ -148747,8 +148747,8 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
     t15 = rn_box(x3, RT_I64);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1761); if (st) goto L37; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1761); if (st) goto L37; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1766); if (st) goto L37; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1766); if (st) goto L37; }
     t16 = rv_view(V[2]);
     t17 = rv_view(rv_o(t16)->slots[6]);
     st = rt_member_len(&t18, t17, 0);
@@ -148765,9 +148765,9 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     M[18] = rt_tmark();
     t20 = rv_view(V[0]);
     t21 = rv_view(rv_o(t20)->slots[0]);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L40; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L40; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1762); if (st) goto L40; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1767); if (st) goto L40; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1767); if (st) goto L40; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1767); if (st) goto L40; }
     t22 = rv_view(V[3]);
     t23 = rv_view(rv_o(t22)->slots[0]);
     t24 = rv_view(rv_o(t23)->slots[0]);
@@ -148789,7 +148789,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     M[19] = rt_tmark();
     t20 = rv_view(V[0]);
     t21 = rv_view(rv_o(t20)->slots[1]);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1763); if (st) goto L41; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1768); if (st) goto L41; }
     t22 = rv_view(V[2]);
     t23 = rv_view(rv_o(t22)->slots[6]);
     t24 = rn_box(x3, RT_I64);
@@ -148841,8 +148841,8 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[22] = rt_tmark();
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1768); if (st) { K[0] = NULL; goto X45; } }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1768); if (st) goto X45; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1773); if (st) { K[0] = NULL; goto X45; } }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1773); if (st) goto X45; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     B[0] = 0; B[1] = 0;
@@ -148887,12 +148887,12 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     L44: st = rt_trelease(M[22], st);
     if (st) goto X1;
     M[24] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1771); if (st) goto L51; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1776); if (st) goto L51; }
     t1 = rv_view(V[3]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[1] = rt_shared_root(V[3]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1771); if (st) { K[1] = NULL; goto L52; } }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1771); if (st) goto L53; }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1776); if (st) { K[1] = NULL; goto L52; } }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1776); if (st) goto L53; }
     t4 = rv_view(V[2]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_view(V[4]);
@@ -148928,7 +148928,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     B[0]++;
     V[7] = t1;
     M[26] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1773); if (st) goto L60; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1778); if (st) goto L60; }
     t4 = rv_view(V[7]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_enum(261, 4);
@@ -148937,7 +148937,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     t3 = rv_bool(B[2]);
     t2 = rv_bool(rv_truthy(t3));
     if (rv_truthy(t2)) {
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1773); if (st) goto L60; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1778); if (st) goto L60; }
     t8 = rv_view(V[7]);
     t9 = rv_view(rv_o(t8)->slots[2]);
     t10 = rn_box(x2, RT_I64);
@@ -148955,10 +148955,10 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     L65:;
     M[28] = rt_tmark();
     t13 = rn_box(x4, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1774); if (st) goto L67; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1774); if (st) goto L67; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1774); if (st) goto L67; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1774); if (st) goto L67; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1779); if (st) goto L67; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1779); if (st) goto L67; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1779); if (st) goto L67; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1779); if (st) goto L67; }
     t14 = rv_view(V[3]);
     t15 = rv_view(rv_o(t14)->slots[0]);
     t16 = rv_view(rv_o(t15)->slots[0]);
@@ -148975,8 +148975,8 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     t11 = rv_bool(rv_truthy(t12));
     if (rv_truthy(t11)) {
     t22 = rn_box(x4, RT_I64);
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1774); if (st) goto L67; }
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1774); if (st) goto L67; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1779); if (st) goto L67; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1779); if (st) goto L67; }
     t23 = rv_view(V[7]);
     t24 = rv_view(rv_o(t23)->slots[4]);
     st = rt_member_len(&t25, t24, 0);
@@ -148993,9 +148993,9 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     M[29] = rt_tmark();
     t27 = rv_view(V[0]);
     t28 = rv_view(rv_o(t27)->slots[0]);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1775); if (st) goto L70; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1775); if (st) goto L70; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1775); if (st) goto L70; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1780); if (st) goto L70; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1780); if (st) goto L70; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1780); if (st) goto L70; }
     t29 = rv_view(V[3]);
     t30 = rv_view(rv_o(t29)->slots[0]);
     t31 = rv_view(rv_o(t30)->slots[0]);
@@ -149017,7 +149017,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     M[30] = rt_tmark();
     t27 = rv_view(V[0]);
     t28 = rv_view(rv_o(t27)->slots[1]);
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1776); if (st) goto L71; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1781); if (st) goto L71; }
     t29 = rv_view(V[7]);
     t30 = rv_view(rv_o(t29)->slots[4]);
     t31 = rn_box(x4, RT_I64);
@@ -149092,7 +149092,7 @@ static int M_118_124(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_125(rv* ret, rv self, rv* args) {
+static int M_118_126(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[3];
@@ -149125,7 +149125,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rt_lit(&S3426, "new ohne Konstruktor", 20);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     st = rt_throw(t0); goto L5;
@@ -149138,8 +149138,8 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1789); if (st) goto L7; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1789); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1794); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1794); if (st) goto L7; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[3]);
@@ -149148,7 +149148,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     st = rt_index(&t5, t2, t4);
     if (st) goto L7;
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1789); if (st) { K[0] = NULL; goto L7; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1794); if (st) { K[0] = NULL; goto L7; } }
     t5 = rt_temp(t5);
     V[2] = t5;
     L7: st = rt_trelease(M[2], st);
@@ -149166,7 +149166,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t4 = rt_lit(&S3427, "new ohne Konstruktor", 20);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     st = rt_throw(t3); goto L11;
@@ -149212,7 +149212,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     (A0)[0] = t4;
     (A0)[1] = t6;
     (A0)[2] = t7;
-    st = M_118_130(&t3, rv_view(self), A0);
+    st = M_118_131(&t3, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     st = rt_drop(t3);
@@ -149236,7 +149236,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     (A0)[0] = t4;
     (A0)[1] = t5;
     (A0)[2] = t6;
-    st = M_118_130(&t3, rv_view(self), A0);
+    st = M_118_131(&t3, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     st = rt_drop(t3);
@@ -149256,8 +149256,8 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     L27: st = rt_trelease(M[11], st);
     if (st) goto X14;
     M[12] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1807); if (st) goto L28; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1807); if (st) goto L28; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1812); if (st) goto L28; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1812); if (st) goto L28; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -149280,7 +149280,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     t2 = rv_bool(!B[0]);
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1808); if (st) goto L29; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1813); if (st) goto L29; }
     t6 = rv_view(V[7]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     t8 = rv_enum(261, 4);
@@ -149291,8 +149291,8 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1808); if (st) goto L29; }
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1808); if (st) goto L29; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1813); if (st) goto L29; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1813); if (st) goto L29; }
     t10 = rv_view(V[7]);
     t11 = rv_view(rv_o(t10)->slots[4]);
     st = rt_member_len(&t12, t11, 0);
@@ -149308,7 +149308,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X14;
     if (B[3]) {
     M[14] = rt_tmark();
-    st = M_118_124(&t14, rv_view(self), NULL);
+    st = M_118_125(&t14, rv_view(self), NULL);
     L33:;
     if (st) goto L32;
     V[8] = t14;
@@ -149316,8 +149316,8 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X31;
     M[15] = rt_tmark();
     K[1] = rt_shared_root(V[7]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1810); if (st) { K[1] = NULL; goto X35; } }
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1810); if (st) goto X35; }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1815); if (st) { K[1] = NULL; goto X35; } }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 1815); if (st) goto X35; }
     t14 = rv_view(V[7]);
     t15 = rv_view(rv_o(t14)->slots[4]);
     B[4] = 0; B[5] = 0;
@@ -149378,7 +149378,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X14;
     M[17] = rt_tmark();
     t0 = rt_transfer_var(&V[6]);
-    t1 = *(&rv_o(self)->slots[23]); *(&rv_o(self)->slots[23]) = t0;
+    t1 = *(&rv_o(self)->slots[24]); *(&rv_o(self)->slots[24]) = t0;
     st = rt_drop(t1);
     if (st) goto L42;
     L42: st = rt_trelease(M[17], st);
@@ -149390,7 +149390,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = M_118_127(&t0, rv_view(self), A0);
+    st = M_118_128(&t0, rv_view(self), A0);
     L44:;
     if (st) goto L43;
     t0 = rt_to_shared(t0);
@@ -149429,7 +149429,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((RN(rv_o(V[2])->slots[0], RT_ENUM) == ((int64_t)3)))) {
     M[20] = rt_tmark();
-    st = M_118_124(&t0, rv_view(self), NULL);
+    st = M_118_125(&t0, rv_view(self), NULL);
     L50:;
     if (st) goto L49;
     V[11] = t0;
@@ -149458,7 +149458,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     L59: st = rt_trelease(M[22], st);
     if (st) goto X58;
     M[23] = rt_tmark();
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1824); if (st) goto L60; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1829); if (st) goto L60; }
     t1 = rv_view(V[12]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_enum(261, 4);
@@ -149477,8 +149477,8 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X62;
     M[25] = rt_tmark();
     K[2] = rt_shared_root(V[12]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 1826); if (st) { K[2] = NULL; goto X65; } }
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1826); if (st) goto X65; }
+    if (K[2]) { st = rt_acquire(K[2], 0, 1831); if (st) { K[2] = NULL; goto X65; } }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1831); if (st) goto X65; }
     t4 = rv_view(V[12]);
     t5 = rv_view(rv_o(t4)->slots[4]);
     B[2] = 0; B[3] = 0;
@@ -149524,7 +149524,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     if (st) goto X62;
     M[27] = rt_tmark();
     t4 = rt_transfer_var(&V[13]);
-    t5 = *(&rv_o(self)->slots[23]); *(&rv_o(self)->slots[23]) = t4;
+    t5 = *(&rv_o(self)->slots[24]); *(&rv_o(self)->slots[24]) = t4;
     st = rt_drop(t5);
     if (st) goto L71;
     L71: st = rt_trelease(M[27], st);
@@ -149536,21 +149536,21 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     L72: st = rt_trelease(M[28], st);
     if (st) goto X62;
     M[29] = rt_tmark();
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1831); if (st) goto L74; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1836); if (st) goto L74; }
     t5 = rv_view(V[12]);
     t6 = rv_view(rv_o(t5)->slots[2]);
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1831); if (st) goto L75; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 1836); if (st) goto L75; }
     t8 = rv_view(V[12]);
     t9 = rv_view(rv_o(t8)->slots[2]);
     (A0)[0] = t9;
-    st = M_118_126(&t7, rv_view(self), A0);
+    st = M_118_127(&t7, rv_view(self), A0);
     L75:;
     if (st) goto L74;
     t10 = rv_view(V[15]);
     (A1)[0] = t6;
     (A1)[1] = t7;
     (A1)[2] = t10;
-    st = M_118_127(&t4, rv_view(self), A1);
+    st = M_118_128(&t4, rv_view(self), A1);
     L74:;
     if (st) goto L73;
     t4 = rt_to_shared(t4);
@@ -149611,7 +149611,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     M[31] = rt_tmark();
     t1 = rt_lit(&S3428, "new T(): T ist zur Laufzeit nicht bekannt", 41);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L79:;
     if (st) goto L78;
     st = rt_throw(t0); goto L78;
@@ -149627,7 +149627,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     M[32] = rt_tmark();
     t1 = rt_lit(&S3429, "new ohne Konstruktor", 20);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L81:;
     if (st) goto L80;
     st = rt_throw(t0); goto L80;
@@ -149648,7 +149648,7 @@ static int M_118_125(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_126(int64_t* nret, rv self, int64_t a0) {
+static int N_118_127(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv V[2];
@@ -149677,10 +149677,10 @@ static int N_118_126(int64_t* nret, rv self, int64_t a0) {
     if (st) goto X1;
     M[1] = rt_tmark();
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1844); if (st) { K[0] = NULL; goto X4; } }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1844); if (st) goto X4; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1844); if (st) goto X4; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1844); if (st) goto X4; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1849); if (st) { K[0] = NULL; goto X4; } }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1849); if (st) goto X4; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1849); if (st) goto X4; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1849); if (st) goto X4; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -149744,14 +149744,14 @@ static int N_118_126(int64_t* nret, rv self, int64_t a0) {
     XR: return st;
 }
 
-static int M_118_126(rv* ret, rv self, rv* args) {
+static int M_118_127(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_126(&r, self, RN(args[0], RT_I64));
+    int st = N_118_127(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int M_118_127(rv* ret, rv self, rv* args) {
+static int M_118_128(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[4];
@@ -149773,7 +149773,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_56(&t0, rv_view(self), A0);
+    st = M_118_57(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t0 = rt_to_shared(t0);
@@ -149795,8 +149795,8 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     L7:;
     M[3] = rt_tmark();
     t1 = rn_box(x2, RT_I64);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1856); if (st) goto L9; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1856); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1861); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1861); if (st) goto L9; }
     t2 = rv_view(V[1]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = rt_member_len(&t4, t3, 0);
@@ -149811,7 +149811,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t6 = rv_view(V[2]);
     t7 = rv_view(rv_o(t6)->slots[1]);
-    t8 = rv_view(rv_o(self)->slots[39]);
+    t8 = rv_view(rv_o(self)->slots[40]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -149839,7 +149839,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     L5: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[5] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[23]);
+    t0 = rv_view(rv_o(self)->slots[24]);
     B[0] = 0; B[1] = 0;
     L16:;
     if (t0.tag == RT_STR) {
@@ -149882,7 +149882,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     L13: st = rt_trelease(M[5], st);
     if (st) goto X1;
     M[7] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[23]);
+    t1 = rv_view(rv_o(self)->slots[24]);
     st = rt_bm(&t0, t1, BM_clear, 0, NULL);
     if (st) goto L20;
     st = rt_drop(t0);
@@ -149902,7 +149902,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_109(&t0, rv_view(self), A0);
+    st = M_118_110(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     st = rt_drop(t0);
@@ -149921,7 +149921,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = M_118_129(&t0, rv_view(self), A0);
+    st = M_118_130(&t0, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     st = rt_drop(t0);
@@ -149935,7 +149935,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     st = ST_OK;
     V[5] = rt_take_exc();
     M[12] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1868); if (st) goto L32; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 1, 1873); if (st) goto L32; }
     t0 = rv_view(V[4]);
     P[0] = &rv_o(t0)->slots[3];
     t1 = rv_bool(0);
@@ -149982,7 +149982,7 @@ static int M_118_127(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_128(rv* ret, rv self, rv* args) {
+static int M_118_129(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24;
     rv A0[5];
@@ -150013,7 +150013,7 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_83(&t0, rv_view(self), A0);
+    st = M_118_84(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     t0 = rt_to_shared(t0);
@@ -150024,8 +150024,8 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[2] = rt_tmark();
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1877); if (st) { K[0] = NULL; goto X6; } }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1877); if (st) goto X6; }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1882); if (st) { K[0] = NULL; goto X6; } }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1882); if (st) goto X6; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     B[0] = 0; B[1] = 0;
@@ -150058,13 +150058,13 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     L13: st = rt_trelease(M[3], st);
     if (st) goto X10;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1882); if (st) goto L15; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1887); if (st) goto L15; }
     t4 = rv_view(V[0]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_view(V[4]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_57(&t3, rv_view(self), A0);
+    st = M_118_58(&t3, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     x1 = RN(t3, RT_I64);
@@ -150103,9 +150103,9 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     st = rt_member_len(&t8, t7, 0);
     if (st) goto L22;
     t9 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1888); if (st) goto L22; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1888); if (st) goto L22; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1888); if (st) goto L22; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto L22; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto L22; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto L22; }
     t10 = rv_view(V[1]);
     t11 = rv_view(rv_o(t10)->slots[0]);
     t12 = rv_view(rv_o(t11)->slots[0]);
@@ -150149,12 +150149,12 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     if (st) goto X21;
     M[9] = rt_tmark();
     K[1] = rt_shared_root(V[5]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1890); if (st) { K[1] = NULL; goto L26; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1895); if (st) { K[1] = NULL; goto L26; } }
     t7 = rt_transfer_var(&V[6]);
     t8 = rv_view(V[5]);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = M_118_89(&t6, rv_view(self), A0);
+    st = M_118_90(&t6, rv_view(self), A0);
     L26:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
     if (st) goto L25;
@@ -150165,8 +150165,8 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     L25: st = rt_trelease(M[9], st);
     if (st) goto X21;
     M[10] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1891); if (st) goto L27; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1891); if (st) goto L27; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1896); if (st) goto L27; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1896); if (st) goto L27; }
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[1]);
     t8 = rn_box(x1, RT_I64);
@@ -150189,10 +150189,10 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     } else {
     M[11] = rt_tmark();
     K[2] = rt_shared_root(V[1]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 1893); if (st) { K[2] = NULL; goto X31; } }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto X31; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto X31; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1893); if (st) goto X31; }
+    if (K[2]) { st = rt_acquire(K[2], 0, 1898); if (st) { K[2] = NULL; goto X31; } }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1898); if (st) goto X31; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1898); if (st) goto X31; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1898); if (st) goto X31; }
     t6 = rv_view(V[1]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     t8 = rv_view(rv_o(t7)->slots[0]);
@@ -150230,7 +150230,7 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     t18 = rv_view(V[8]);
     t19 = rv_view(rv_o(t18)->slots[1]);
     (A0)[0] = t19;
-    st = M_118_63(&t17, rv_null(), A0);
+    st = M_118_64(&t17, rv_null(), A0);
     L40:;
     if (st) goto L39;
     B[8] = rv_truthy(t17);
@@ -150238,14 +150238,14 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     if (st) goto X38;
     if (B[8]) {
     M[14] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1896); if (st) goto L43; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1896); if (st) goto L43; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1901); if (st) goto L43; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1901); if (st) goto L43; }
     t20 = rv_view(V[0]);
     t21 = rv_view(rv_o(t20)->slots[1]);
     t22 = rn_box(x1, RT_I64);
     st = rt_index_slot(&P[0], t21, t22);
     if (st) goto L43;
-    t23 = rv_view(rv_o(self)->slots[37]);
+    t23 = rv_view(rv_o(self)->slots[38]);
     t23 = rt_promote(t23);
     t23 = rt_to_shared(t23);
     t23 = rt_own_str(t23);
@@ -150316,7 +150316,7 @@ static int M_118_128(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_129(rv* ret, rv self, rv* args) {
+static int M_118_130(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[5];
@@ -150348,11 +150348,11 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1907); if (st) goto L4; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 1912); if (st) goto L4; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     (A0)[0] = t2;
-    st = M_118_56(&t0, rv_view(self), A0);
+    st = M_118_57(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     t0 = rt_to_shared(t0);
@@ -150367,8 +150367,8 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     L7:;
     M[3] = rt_tmark();
     t1 = rn_box(x3, RT_I64);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1909); if (st) goto L9; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1909); if (st) goto L9; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1914); if (st) goto L9; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1914); if (st) goto L9; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     st = rt_member_len(&t4, t3, 0);
@@ -150381,7 +150381,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     if (!B[1]) goto L8;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1910); if (st) goto L12; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1915); if (st) goto L12; }
     t6 = rv_view(V[3]);
     t7 = rv_view(rv_o(t6)->slots[1]);
     t8 = rn_box(x3, RT_I64);
@@ -150420,9 +150420,9 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     L5: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1915); if (st) goto L15; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1915); if (st) goto L15; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1915); if (st) goto L15; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1920); if (st) goto L15; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1920); if (st) goto L15; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1920); if (st) goto L15; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -150437,7 +150437,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_83(&t0, rv_view(self), A0);
+    st = M_118_84(&t0, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     t0 = rt_to_shared(t0);
@@ -150452,11 +150452,11 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t1 = rt_promote(t1);
     t0 = t1;
     } else {
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1917); if (st) goto L18; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 1922); if (st) goto L18; }
     t3 = rv_view(V[4]);
     t4 = rv_view(rv_o(t3)->slots[2]);
     K[0] = rt_shared_root(V[4]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 1917); if (st) { K[0] = NULL; goto L19; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 1922); if (st) { K[0] = NULL; goto L19; } }
     t5 = rn_box(x1, RT_I64);
     (A0)[0] = t5;
     st = M_2_5(&t2, rv_view(t4), A0);
@@ -150488,7 +150488,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     M[9] = rt_tmark();
     t6 = rt_lit(&S3430, "Konstruktor ohne Rumpf", 22);
     (A0)[0] = t6;
-    st = M_118_48(&t5, rv_view(self), A0);
+    st = M_118_49(&t5, rv_view(self), A0);
     L24:;
     if (st) goto L23;
     st = rt_throw(t5); goto L23;
@@ -150542,7 +150542,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     M[12] = rt_tmark();
     t1 = rt_transfer_var(&V[6]);
     (A0)[0] = t1;
-    st = M_118_85(&t0, rv_view(self), A0);
+    st = M_118_86(&t0, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     st = rt_drop(t0);
@@ -150572,8 +150572,8 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     L39:;
     M[17] = rt_tmark();
     t5 = rn_box(x6, RT_I64);
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1928); if (st) goto L41; }
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1928); if (st) goto L41; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1933); if (st) goto L41; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1933); if (st) goto L41; }
     t6 = rv_view(V[5]);
     t7 = rv_view(rv_o(t6)->slots[1]);
     st = rt_member_len(&t8, t7, 0);
@@ -150593,7 +150593,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto X38;
     if (!B[3]) goto L40;
     M[18] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1929); if (st) goto L45; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1934); if (st) goto L45; }
     t11 = rv_view(V[5]);
     t12 = rv_view(rv_o(t11)->slots[1]);
     t13 = rn_box(x6, RT_I64);
@@ -150609,7 +150609,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t17 = rt_own_str(t17);
     (A0)[0] = t14;
     (A0)[1] = t17;
-    st = M_118_69(&t10, rv_view(self), A0);
+    st = M_118_70(&t10, rv_view(self), A0);
     L45:;
     if (st) goto L44;
     st = rt_drop(t10);
@@ -150638,11 +150638,11 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X33;
-    st = N_118_55(&n0, rv_view(self), x0);
+    st = N_118_56(&n0, rv_view(self), x0);
     if (st) goto X33;
     x7 = n0;
     if (((x7 >= ((int64_t)0ULL)))) {
-    st = N_118_126(&n0, rv_view(self), x7);
+    st = N_118_127(&n0, rv_view(self), x7);
     if (st) goto X47;
     x8 = n0;
     M[19] = rt_tmark();
@@ -150662,7 +150662,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto X47;
     if (B[1]) {
     M[21] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1938); if (st) goto L52; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1943); if (st) goto L52; }
     t3 = rv_view(V[5]);
     t4 = rv_view(rv_o(t3)->slots[2]);
     t4 = rt_promote(t4);
@@ -150680,7 +150680,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t5 = rv_bool(!B[2]);
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1939); if (st) goto L53; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1944); if (st) goto L53; }
     t9 = rv_view(V[5]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     t11 = rv_uint(0ULL, RT_I64);
@@ -150691,12 +150691,12 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     }
     t3 = rv_bool(rv_truthy(t4));
     if (rv_truthy(t3)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1939); if (st) goto L53; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1939); if (st) goto L53; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1944); if (st) goto L53; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1944); if (st) goto L53; }
     t12 = rv_view(V[2]);
     t13 = rv_view(rv_o(t12)->slots[43]);
     t14 = rv_view(rv_o(t13)->slots[6]);
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1939); if (st) goto L53; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1944); if (st) goto L53; }
     t15 = rv_view(V[5]);
     t16 = rv_view(rv_o(t15)->slots[0]);
     st = rt_index(&t17, t14, t16);
@@ -150712,18 +150712,18 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto X55;
     x9 = n0;
     M[23] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1942); if (st) goto L56; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1942); if (st) goto L56; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1947); if (st) goto L56; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 1947); if (st) goto L56; }
     t18 = rv_view(V[2]);
     t19 = rv_view(rv_o(t18)->slots[43]);
     t20 = rv_view(rv_o(t19)->slots[5]);
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1942); if (st) goto L56; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 1947); if (st) goto L56; }
     t21 = rv_view(V[5]);
     t22 = rv_view(rv_o(t21)->slots[0]);
     st = rt_index(&t23, t20, t22);
     if (st) goto L56;
     K[1] = rt_shared_root(V[2]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 1942); if (st) { K[1] = NULL; goto L56; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 1947); if (st) { K[1] = NULL; goto L56; } }
     t23 = rt_temp(t23);
     V[10] = t23;
     L56: st = rt_trelease(M[23], st);
@@ -150744,7 +150744,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t22 = self;
     t22 = rt_temp(t22);
     K[2] = rt_shared_root(V[9]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 1946); if (st) { K[2] = NULL; goto L64; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 1951); if (st) { K[2] = NULL; goto L64; } }
     t23 = rv_view(V[9]);
     t24 = rv_view(V[10]);
     t25 = rv_view(rv_o(t24)->slots[2]);
@@ -150752,7 +150752,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     (A0)[0] = t23;
     (A0)[1] = t25;
     (A0)[2] = t26;
-    st = M_118_130(&t21, rv_view(t22), A0);
+    st = M_118_131(&t21, rv_view(t22), A0);
     L64:;
     if (K[2]) { rt_unlock(K[2], 0); K[2] = NULL; }
     if (st) goto L63;
@@ -150774,14 +150774,14 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t22 = self;
     t22 = rt_temp(t22);
     K[3] = rt_shared_root(V[9]);
-    if (K[3]) { st = rt_acquire(K[3], 0, 1949); if (st) { K[3] = NULL; goto L69; } }
+    if (K[3]) { st = rt_acquire(K[3], 0, 1954); if (st) { K[3] = NULL; goto L69; } }
     t23 = rv_view(V[9]);
     t24 = rv_view(V[11]);
     t25 = rv_view(V[8]);
     (A0)[0] = t23;
     (A0)[1] = t24;
     (A0)[2] = t25;
-    st = M_118_130(&t21, rv_view(t22), A0);
+    st = M_118_131(&t21, rv_view(t22), A0);
     L69:;
     if (K[3]) { rt_unlock(K[3], 0); K[3] = NULL; }
     if (st) goto L68;
@@ -150806,7 +150806,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t20 = rt_transfer_var(&V[12]);
     (A0)[0] = t19;
     (A0)[1] = t20;
-    st = M_118_94(&t18, rv_view(self), A0);
+    st = M_118_95(&t18, rv_view(self), A0);
     L74:;
     if (st) goto L73;
     st = rt_throw(t18); goto L73;
@@ -150873,7 +150873,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t21 = rt_to_shared(t21);
     t21 = rt_own_str(t21);
     (A0)[0] = t21;
-    st = M_118_79(&t18, rv_view(self), A0);
+    st = M_118_80(&t18, rv_view(self), A0);
     L88:;
     if (st) goto L87;
     st = rt_drop(t18);
@@ -150923,7 +150923,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = M_118_129(&t0, rv_view(self), A0);
+    st = M_118_130(&t0, rv_view(self), A0);
     L90:;
     if (st) goto L89;
     st = rt_drop(t0);
@@ -150945,7 +150945,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_128(&t0, rv_view(self), A0);
+    st = M_118_129(&t0, rv_view(self), A0);
     L92:;
     if (st) goto L91;
     st = rt_drop(t0);
@@ -150964,7 +150964,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[37] = rt_tmark();
     K[4] = rt_shared_root(V[5]);
-    if (K[4]) { st = rt_acquire(K[4], 0, 1970); if (st) { K[4] = NULL; goto L97; } }
+    if (K[4]) { st = rt_acquire(K[4], 0, 1975); if (st) { K[4] = NULL; goto L97; } }
     t4 = self;
     t4 = rt_temp(t4);
     t5 = rv_view(V[5]);
@@ -150994,7 +150994,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     M[38] = rt_tmark();
     t1 = rt_transfer_var(&V[14]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L102:;
     if (st) goto L101;
     t2 = *(&V[7]); *(&V[7]) = t0;
@@ -151025,7 +151025,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     M[40] = rt_tmark();
     t4 = rv_uint(0ULL, RT_I64);
     (A0)[0] = t4;
-    st = M_118_87(&t3, rv_view(self), A0);
+    st = M_118_88(&t3, rv_view(self), A0);
     L107:;
     if (st) goto L106;
     st = rt_drop(t3);
@@ -151050,7 +151050,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t1 = rt_transfer_var(&V[0]);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1982); if (st) goto L117; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1987); if (st) goto L117; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     t4 = rn_box(x11, RT_I64);
@@ -151058,7 +151058,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto L117;
     (A0)[0] = t1;
     (A0)[1] = t5;
-    st = M_118_84(&t0, rv_view(self), A0);
+    st = M_118_85(&t0, rv_view(self), A0);
     L117:;
     if (st) goto L116;
     st = rt_drop(t0);
@@ -151091,7 +151091,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     t1 = rt_transfer_var(&V[0]);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1985); if (st) goto L119; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 1990); if (st) goto L119; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[3]);
     t4 = rn_box(x2, RT_I64);
@@ -151099,7 +151099,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     if (st) goto L119;
     (A0)[0] = t1;
     (A0)[1] = t5;
-    st = M_118_82(&t0, rv_view(self), A0);
+    st = M_118_83(&t0, rv_view(self), A0);
     L119:;
     if (st) goto L118;
     st = rt_drop(t0);
@@ -151107,7 +151107,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     L118: st = rt_trelease(M[43], st);
     if (st) goto X1;
     M[44] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1986); if (st) goto L120; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1991); if (st) goto L120; }
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[4];
     t1 = rv_bool(1);
@@ -151137,7 +151137,7 @@ static int M_118_129(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_130(rv* ret, rv self, rv* args) {
+static int M_118_131(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[2];
@@ -151176,7 +151176,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[22]);
+    t0 = rv_view(rv_o(self)->slots[23]);
     B[0] = 0;
     L7:;
     if (t0.tag == RT_SLICE) {
@@ -151211,7 +151211,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     L4: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[4] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[22]);
+    t1 = rv_view(rv_o(self)->slots[23]);
     st = rt_bm(&t0, t1, BM_clear, 0, NULL);
     if (st) goto L11;
     st = rt_drop(t0);
@@ -151251,7 +151251,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     t7 = rv_view(rv_o(t6)->slots[1]);
     (A0)[0] = t7;
-    st = M_118_61(&t3, rv_null(), A0);
+    st = M_118_62(&t3, rv_null(), A0);
     L22:;
     if (st) goto L21;
     t1 = rv_bool(rv_truthy(t3));
@@ -151265,7 +151265,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t11 = rt_temp(t11);
     t12 = rv_view(rv_o(t11)->slots[1]);
     (A1)[0] = t12;
-    st = M_118_62(&t8, rv_null(), A1);
+    st = M_118_63(&t8, rv_null(), A1);
     L23:;
     if (st) goto L21;
     t0 = rv_bool(rv_truthy(t8));
@@ -151280,7 +151280,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     }
     if (st) goto X17;
     M[8] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[37]);
+    t0 = rv_view(rv_o(self)->slots[38]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -151295,8 +151295,8 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t3 = rn_box((RN(rv_o(V[5])->slots[0], RT_I64) >= ((int64_t)0ULL)), RT_BOOL);
     t2 = rv_bool(rv_truthy(t3));
     if (rv_truthy(t2)) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2008); if (st) goto L25; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2008); if (st) goto L25; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2013); if (st) goto L25; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2013); if (st) goto L25; }
     t4 = rv_view(V[3]);
     t5 = rv_view(rv_o(t4)->slots[43]);
     t6 = rv_view(rv_o(t5)->slots[2]);
@@ -151337,7 +151337,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     st = N_253_42(&n1, rv_null(), rv_view(V[4]), x1);
     if (st) goto L32;
     t10 = rn_box((n1 >= ((int64_t)0ULL)), RT_BOOL);
-    t11 = *(&rv_o(self)->slots[21]); *(&rv_o(self)->slots[21]) = t10;
+    t11 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t10;
     st = rt_drop(t11);
     if (st) goto L32;
     L32: st = rt_trelease(M[11], st);
@@ -151367,7 +151367,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     B[1] = st; t10 = rt_exc;
     RTrace TR39 = rt_exc_trace;
     st = ST_OK;
-    rv_o(self)->slots[21] = rn_box(0, RT_BOOL);
+    rv_o(self)->slots[22] = rn_box(0, RT_BOOL);
     X41:;
     if (st) goto L40;
     L40:;
@@ -151381,7 +151381,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
     (A0)[0] = t11;
-    st = M_118_107(&t10, rv_view(self), A0);
+    st = M_118_108(&t10, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t10 = rt_to_shared(t10);
@@ -151393,8 +151393,8 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     if (st) goto X31;
     if (((RN(rv_o(V[5])->slots[0], RT_I64) >= ((int64_t)0ULL)))) {
     M[15] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2021); if (st) goto L46; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2021); if (st) goto L46; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2026); if (st) goto L46; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2026); if (st) goto L46; }
     t10 = rv_view(V[3]);
     t11 = rv_view(rv_o(t10)->slots[43]);
     t12 = rv_view(rv_o(t11)->slots[1]);
@@ -151428,7 +151428,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t15 = rt_own_str(t15);
     (A0)[0] = t14;
     (A0)[1] = t15;
-    st = M_118_114(&t13, rv_view(self), A0);
+    st = M_118_115(&t13, rv_view(self), A0);
     L51:;
     if (st) goto L50;
     t13 = rt_to_shared(t13);
@@ -151462,7 +151462,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t2 = rn_box((x1 < n1), RT_BOOL);
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2027); if (st) goto L53; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2032); if (st) goto L53; }
     t4 = rv_view(V[6]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     (A0)[0] = t5;
@@ -151480,7 +151480,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t10 = rt_temp(t10);
     t11 = rv_view(rv_o(t10)->slots[1]);
     (A1)[0] = t11;
-    st = M_118_60(&t7, rv_null(), A1);
+    st = M_118_61(&t7, rv_null(), A1);
     L54:;
     if (st) goto L52;
     t7 = rt_temp(t7);
@@ -151509,7 +151509,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     t18 = rt_own_str(t18);
     (A2)[0] = t14;
     (A2)[1] = t18;
-    st = M_118_114(&t13, rv_view(self), A2);
+    st = M_118_115(&t13, rv_view(self), A2);
     L58:;
     if (st) goto L57;
     t13 = rt_to_shared(t13);
@@ -151568,7 +151568,7 @@ static int M_118_130(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_131(rv* ret, rv self, rv* args) {
+static int M_118_132(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[4];
@@ -151600,7 +151600,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rt_lit(&S3433, "Aufruf ohne Nummer", 18);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     st = rt_throw(t0); goto L5;
@@ -151613,8 +151613,8 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[2] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2039); if (st) goto L7; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2039); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2044); if (st) goto L7; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2044); if (st) goto L7; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[3]);
@@ -151623,7 +151623,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     st = rt_index(&t5, t2, t4);
     if (st) goto L7;
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2039); if (st) { K[0] = NULL; goto L7; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2044); if (st) { K[0] = NULL; goto L7; } }
     t5 = rt_temp(t5);
     V[2] = t5;
     L7: st = rt_trelease(M[2], st);
@@ -151641,7 +151641,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t4 = rv_view(V[0]);
     (A0)[0] = t4;
-    st = M_118_138(&t3, rv_view(self), A0);
+    st = M_118_139(&t3, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     t3 = rt_to_shared(t3);
@@ -151687,7 +151687,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[8] = rt_tmark();
     t4 = rt_lit(&S3434, "Methode fehlt", 13);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     st = rt_throw(t3); goto L20;
@@ -151706,7 +151706,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = M_118_133(&t0, rv_view(self), A0);
+    st = M_118_134(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     t0 = rt_to_shared(t0);
@@ -151726,7 +151726,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_132(&t0, rv_view(self), A0);
+    st = M_118_133(&t0, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     t0 = rt_to_shared(t0);
@@ -151742,7 +151742,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     if (rv_truthy(t0)) {
     t4 = rv_view(V[5]);
     K[1] = rt_shared_root(V[5]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 2054); if (st) { K[1] = NULL; goto L29; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 2059); if (st) { K[1] = NULL; goto L29; } }
     st = M_183_21(&t3, rv_view(t4), NULL);
     L29:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
@@ -151754,7 +151754,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     if (st) goto X25;
     if (B[0]) {
     M[12] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[37]);
+    t5 = rv_view(rv_o(self)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -151773,7 +151773,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_107(&t0, rv_view(self), A0);
+    st = M_118_108(&t0, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     t0 = rt_to_shared(t0);
@@ -151797,7 +151797,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_130(&t0, rv_view(self), A0);
+    st = M_118_131(&t0, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     st = rt_drop(t0);
@@ -151841,7 +151841,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     t3 = rv_view(V[0]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_140(&t0, rv_view(self), A0);
+    st = M_118_141(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t0 = rt_to_shared(t0);
@@ -151860,7 +151860,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[18] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_138(&t0, rv_view(self), A0);
+    st = M_118_139(&t0, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     t0 = rt_to_shared(t0);
@@ -151982,7 +151982,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_130(&t0, rv_view(self), A0);
+    st = M_118_131(&t0, rv_view(self), A0);
     L66:;
     if (st) goto L65;
     st = rt_drop(t0);
@@ -152025,7 +152025,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[27] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = M_118_132(&t0, rv_view(self), A0);
+    st = M_118_133(&t0, rv_view(self), A0);
     L73:;
     if (st) goto L72;
     t0 = rt_to_shared(t0);
@@ -152041,7 +152041,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     if (rv_truthy(t0)) {
     t4 = rv_view(V[11]);
     K[2] = rt_shared_root(V[11]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 2083); if (st) { K[2] = NULL; goto L75; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 2088); if (st) { K[2] = NULL; goto L75; } }
     st = M_183_21(&t3, rv_view(t4), NULL);
     L75:;
     if (K[2]) { rt_unlock(K[2], 0); K[2] = NULL; }
@@ -152053,7 +152053,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     if (st) goto X71;
     if (B[0]) {
     M[29] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[37]);
+    t5 = rv_view(rv_o(self)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -152068,7 +152068,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     }
     if (st) goto X71;
     M[30] = rt_tmark();
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2086); if (st) goto L79; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2091); if (st) goto L79; }
     t0 = rv_view(V[11]);
     t1 = rv_view(rv_o(t0)->slots[6]);
     t1 = rt_promote(t1);
@@ -152079,7 +152079,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     L79: st = rt_trelease(M[30], st);
     if (st) goto X71;
     M[31] = rt_tmark();
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2087); if (st) goto L80; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2092); if (st) goto L80; }
     t4 = rv_view(V[11]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     st = G_182_OBJ(&t6);
@@ -152098,14 +152098,14 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2087); if (st) goto L80; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2092); if (st) goto L80; }
     t10 = rv_view(V[12]);
     t11 = rv_view(rv_o(t10)->slots[3]);
     t1 = rv_bool(rv_truthy(t11));
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2087); if (st) goto L80; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2092); if (st) goto L80; }
     t13 = rv_view(V[12]);
     t14 = rv_view(rv_o(t13)->slots[2]);
     t15 = rv_uint(0ULL, RT_I64);
@@ -152119,10 +152119,10 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     if (st) goto X71;
     if (B[3]) {
     M[32] = rt_tmark();
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 1, 2088); if (st) goto L83; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 1, 2093); if (st) goto L83; }
     t16 = rv_view(V[12]);
     P[0] = &rv_o(t16)->slots[2];
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2088); if (st) goto L83; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2093); if (st) goto L83; }
     t18 = rv_view(V[12]);
     t19 = rv_view(rv_o(t18)->slots[2]);
     t20 = rv_uint(1ULL, RT_I64);
@@ -152158,7 +152158,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     }
     if (st) goto X71;
     M[34] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[37]);
+    t0 = rv_view(rv_o(self)->slots[38]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -152177,7 +152177,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     M[35] = rt_tmark();
     t1 = rt_lit(&S3435, "Aufrufziel", 10);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L88:;
     if (st) goto L87;
     st = rt_throw(t0); goto L87;
@@ -152199,7 +152199,7 @@ static int M_118_131(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_132(rv* ret, rv self, rv* args) {
+static int M_118_133(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -152237,7 +152237,7 @@ static int M_118_132(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t4 = rt_lit(&S3436, "Aufruf ohne Empf\303\244nger", 22);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_throw(t3); goto L6;
@@ -152251,7 +152251,7 @@ static int M_118_132(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2101); if (st) { K[0] = NULL; goto L9; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2106); if (st) { K[0] = NULL; goto L9; } }
     t1 = self;
     t1 = rt_temp(t1);
     t2 = rv_view(V[1]);
@@ -152280,7 +152280,7 @@ static int M_118_132(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_133(rv* ret, rv self, rv* args) {
+static int M_118_134(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[6];
@@ -152323,7 +152323,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t5 = rv_view(V[0]);
     (A0)[0] = t5;
-    st = M_118_132(&t4, rv_view(self), A0);
+    st = M_118_133(&t4, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     t4 = rt_to_shared(t4);
@@ -152339,7 +152339,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     if (rv_truthy(t4)) {
     t8 = rv_view(V[3]);
     K[0] = rt_shared_root(V[3]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2109); if (st) { K[0] = NULL; goto L11; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2114); if (st) { K[0] = NULL; goto L11; } }
     st = M_183_21(&t7, rv_view(t8), NULL);
     L11:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -152351,7 +152351,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     if (st) goto X7;
     if (B[2]) {
     M[4] = rt_tmark();
-    t9 = rv_view(rv_o(self)->slots[37]);
+    t9 = rv_view(rv_o(self)->slots[38]);
     t9 = rt_promote(t9);
     t9 = rt_to_shared(t9);
     t9 = rt_own_str(t9);
@@ -152370,7 +152370,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_107(&t4, rv_view(self), A0);
+    st = M_118_108(&t4, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     t4 = rt_to_shared(t4);
@@ -152443,7 +152443,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[3]);
     (A0)[0] = t6;
-    st = M_118_73(&t4, rv_view(self), A0);
+    st = M_118_74(&t4, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     t4 = rt_to_shared(t4);
@@ -152471,7 +152471,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     t10 = rv_view(rv_o(t9)->slots[9]);
     (A0)[0] = t8;
     (A0)[1] = t10;
-    st = M_118_75(&t7, rv_view(self), A0);
+    st = M_118_76(&t7, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     st = rt_drop(t7);
@@ -152490,7 +152490,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     t10 = rv_view(rv_o(t9)->slots[4]);
     (A0)[0] = t8;
     (A0)[1] = t10;
-    st = M_118_51(&t7, rv_null(), A0);
+    st = M_118_52(&t7, rv_null(), A0);
     L42:;
     if (st) goto L41;
     st = rt_throw(t7); goto L41;
@@ -152557,7 +152557,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     (A0)[3] = t4;
     (A0)[4] = t5;
     (A0)[5] = t6;
-    st = M_118_134(&t0, rv_view(self), A0);
+    st = M_118_135(&t0, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     t0 = rt_to_shared(t0);
@@ -152594,7 +152594,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     t5 = rn_box(n2, RT_BOOL);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_76(&t1, rv_null(), A0);
+    st = M_118_77(&t1, rv_null(), A0);
     L58:;
     if (st) goto L57;
     st = rt_drop(t1);
@@ -152641,7 +152641,7 @@ static int M_118_133(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_134(rv* ret, rv self, rv* args) {
+static int M_118_135(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[4];
@@ -152717,7 +152717,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t8 = rt_temp(t8);
     t9 = rv_view(rv_o(t8)->slots[1]);
     (A0)[0] = t9;
-    st = M_118_60(&t4, rv_null(), A0);
+    st = M_118_61(&t4, rv_null(), A0);
     L12:;
     if (st) goto L11;
     t4 = rt_temp(t4);
@@ -152732,8 +152732,8 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t13 = rn_box((RN(rv_o(V[7])->slots[0], RT_I64) >= ((int64_t)0ULL)), RT_BOOL);
     t12 = rv_bool(rv_truthy(t13));
     if (rv_truthy(t12)) {
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2147); if (st) goto L11; }
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2147); if (st) goto L11; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2152); if (st) goto L11; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2152); if (st) goto L11; }
     t14 = rv_view(V[5]);
     t15 = rv_view(rv_o(t14)->slots[43]);
     t16 = rv_view(rv_o(t15)->slots[2]);
@@ -152754,7 +152754,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t21 = rv_view(V[7]);
     t22 = rv_view(rv_o(t21)->slots[1]);
     (A1)[0] = t22;
-    st = M_118_73(&t20, rv_view(self), A1);
+    st = M_118_74(&t20, rv_view(self), A1);
     L16:;
     if (st) goto L15;
     t20 = rt_to_shared(t20);
@@ -152784,7 +152784,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t25 = rn_box(x2, RT_BOOL);
     (A1)[0] = t24;
     (A1)[1] = t25;
-    st = M_118_75(&t23, rv_view(self), A1);
+    st = M_118_76(&t23, rv_view(self), A1);
     L24:;
     if (st) goto L23;
     st = rt_drop(t23);
@@ -152803,7 +152803,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t26 = rv_view(rv_o(t25)->slots[2]);
     (A1)[0] = t24;
     (A1)[1] = t26;
-    st = M_118_51(&t23, rv_null(), A1);
+    st = M_118_52(&t23, rv_null(), A1);
     L29:;
     if (st) goto L28;
     st = rt_throw(t23); goto L28;
@@ -152883,7 +152883,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[13] = rt_tmark();
     t0 = rt_transfer_var(&V[6]);
-    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
+    t1 = *(&rv_o(self)->slots[23]); *(&rv_o(self)->slots[23]) = t0;
     st = rt_drop(t1);
     if (st) goto L33;
     L33: st = rt_trelease(M[13], st);
@@ -152902,7 +152902,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_130(&t0, rv_view(self), A0);
+    st = M_118_131(&t0, rv_view(self), A0);
     L36:;
     if (st) goto L35;
     st = rt_drop(t0);
@@ -152944,7 +152944,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     L41: st = rt_trelease(M[18], st);
     if (st) goto X40;
     M[19] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2168); if (st) goto L43; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2173); if (st) goto L43; }
     t3 = rv_view(V[2]);
     t4 = rv_view(rv_o(t3)->slots[6]);
     t4 = rt_promote(t4);
@@ -152958,7 +152958,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     t6 = rn_box(x0, RT_BOOL);
     t5 = rv_bool(rv_truthy(t6));
     if (rv_truthy(t5)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2169); if (st) goto L44; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2174); if (st) goto L44; }
     t8 = rv_view(V[2]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     st = G_182_OBJ(&t10);
@@ -152979,7 +152979,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     }
     t3 = rv_bool(rv_truthy(t4));
     if (rv_truthy(t3)) {
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2169); if (st) goto L44; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2174); if (st) goto L44; }
     t15 = rv_view(V[12]);
     t16 = rv_view(rv_o(t15)->slots[0]);
     t17 = rv_uint(0ULL, RT_I64);
@@ -152995,14 +152995,14 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     M[21] = rt_tmark();
     t19 = rv_view(V[0]);
     t20 = rv_view(rv_o(t19)->slots[0]);
-    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2170); if (st) goto L48; }
+    if (rt_shared_root(V[12])) { st = rt_check_lock(rt_shared_root(V[12]), 0, 2175); if (st) goto L48; }
     t21 = rv_view(V[12]);
     t22 = rv_view(rv_o(t21)->slots[0]);
     t23 = rv_view(V[1]);
     (A0)[0] = t20;
     (A0)[1] = t22;
     (A0)[2] = t23;
-    st = M_118_135(&t18, rv_view(self), A0);
+    st = M_118_136(&t18, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     x3 = RN(t18, RT_I64);
@@ -153010,9 +153010,9 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     if (st) goto X46;
     if (((x3 >= ((int64_t)0ULL)))) {
     M[22] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2172); if (st) goto L51; }
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2172); if (st) goto L51; }
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2172); if (st) goto L51; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2177); if (st) goto L51; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2177); if (st) goto L51; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2177); if (st) goto L51; }
     t18 = rv_view(V[5]);
     t19 = rv_view(rv_o(t18)->slots[0]);
     t20 = rv_view(rv_o(t19)->slots[0]);
@@ -153029,7 +153029,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     st = rt_index(&t25, t23, t24);
     if (st) goto L51;
     K[0] = rt_shared_root(V[5]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2172); if (st) { K[0] = NULL; goto L51; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2177); if (st) { K[0] = NULL; goto L51; } }
     t25 = rt_temp(t25);
     V[13] = t25;
     L51: st = rt_trelease(M[22], st);
@@ -153057,7 +153057,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     (A0)[1] = t21;
     (A0)[2] = t22;
     (A0)[3] = t23;
-    st = M_118_136(&t18, rv_view(self), A0);
+    st = M_118_137(&t18, rv_view(self), A0);
     L55:;
     if (st) goto L54;
     t18 = rt_to_shared(t18);
@@ -153084,7 +153084,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     (A0)[1] = t21;
     (A0)[2] = t22;
     (A0)[3] = t23;
-    st = M_118_136(&t18, rv_view(self), A0);
+    st = M_118_137(&t18, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     t18 = rt_to_shared(t18);
@@ -153126,7 +153126,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = M_118_136(&t0, rv_view(self), A0);
+    st = M_118_137(&t0, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     t0 = rt_to_shared(t0);
@@ -153155,7 +153155,7 @@ static int M_118_134(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
+static int N_118_136(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[2];
@@ -153192,7 +153192,7 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     if (st) goto X1;
     x2 = n1;
     M[1] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[19]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x2, RT_I64);
     (A0)[0] = t2;
     st = M_2_5(&t0, rv_view(t1), A0);
@@ -153231,11 +153231,11 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     L8: st = rt_trelease(M[3], st);
     if (st) goto X1;
     M[4] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2195); if (st) goto L9; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2200); if (st) goto L9; }
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2195); if (st) { K[0] = NULL; goto L10; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2200); if (st) { K[0] = NULL; goto L10; } }
     t4 = rn_box(x1, RT_I64);
     t5 = rv_view(V[3]);
     (A0)[0] = t4;
@@ -153353,9 +153353,9 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     M[9] = rt_tmark();
     t6 = rv_view(V[6]);
     K[1] = rt_shared_root(V[6]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 2208); if (st) { K[1] = NULL; goto L33; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 2213); if (st) { K[1] = NULL; goto L33; } }
     K[2] = rt_shared_root(V[7]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 2208); if (st) { K[2] = NULL; goto L33; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 2213); if (st) { K[2] = NULL; goto L33; } }
     t7 = rv_view(V[7]);
     (A0)[0] = t7;
     st = M_263_20(&t5, rv_view(t6), A0);
@@ -153367,7 +153367,7 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     if (!rv_truthy(t4)) {
     t9 = rv_view(V[6]);
     K[3] = rt_shared_root(V[6]);
-    if (K[3]) { st = rt_acquire(K[3], 0, 2208); if (st) { K[3] = NULL; goto L34; } }
+    if (K[3]) { st = rt_acquire(K[3], 0, 2213); if (st) { K[3] = NULL; goto L34; } }
     st = M_263_21(&t8, rv_view(t9), NULL);
     L34:;
     if (K[3]) { rt_unlock(K[3], 0); K[3] = NULL; }
@@ -153378,7 +153378,7 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     if (!rv_truthy(t3)) {
     t11 = rv_view(V[7]);
     K[4] = rt_shared_root(V[7]);
-    if (K[4]) { st = rt_acquire(K[4], 0, 2208); if (st) { K[4] = NULL; goto L35; } }
+    if (K[4]) { st = rt_acquire(K[4], 0, 2213); if (st) { K[4] = NULL; goto L35; } }
     st = M_263_21(&t10, rv_view(t11), NULL);
     L35:;
     if (K[4]) { rt_unlock(K[4], 0); K[4] = NULL; }
@@ -153419,7 +153419,7 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     if ((x4)) {
     n0 = RN(rv_o(V[5])->slots[1], RT_I64);
     n1 = RN(rv_o(V[5])->slots[14], RT_I64);
-    st = N_118_97(&n2, rv_view(self), n0, n1);
+    st = N_118_98(&n2, rv_view(self), n0, n1);
     if (st) goto X39;
     x3 = n2;
     st = ST_BRK; goto X39;
@@ -153444,7 +153444,7 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     L12: st = rt_trelease(M[5], st);
     if (st) goto X1;
     M[10] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[19]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x2, RT_I64);
     t3 = rn_box(x3, RT_I64);
     (A0)[0] = t2;
@@ -153475,14 +153475,14 @@ static int N_118_135(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     XR: return st;
 }
 
-static int M_118_135(rv* ret, rv self, rv* args) {
+static int M_118_136(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = N_118_135(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), args[2]);
+    int st = N_118_136(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), args[2]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-static int M_118_136(rv* ret, rv self, rv* args) {
+static int M_118_137(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[5];
@@ -153516,8 +153516,8 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     x0 = RN(rv_o(V[0])->slots[1], RT_I64);
     M[1] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2225); if (st) goto L3; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2225); if (st) goto L3; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2230); if (st) goto L3; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2230); if (st) goto L3; }
     t1 = rv_view(V[4]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t3 = rv_view(rv_o(t2)->slots[0]);
@@ -153526,7 +153526,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto L3;
     t5 = rt_temp(t5);
     K[0] = rt_shared_root(V[4]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2225); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2230); if (st) { K[0] = NULL; goto L4; } }
     st = M_245_31(&t0, rv_view(t5), NULL);
     L4:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
@@ -153566,7 +153566,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     t1 = rv_bool(!B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2228); if (st) goto L9; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2233); if (st) goto L9; }
     t5 = rv_view(V[2]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     st = G_182_OBJ(&t7);
@@ -153634,9 +153634,9 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[7] = rt_tmark();
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2234); if (st) goto L18; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2234); if (st) goto L18; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2234); if (st) goto L18; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2239); if (st) goto L18; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2239); if (st) goto L18; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2239); if (st) goto L18; }
     t0 = rv_view(V[4]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -153651,7 +153651,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     M[8] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
-    st = M_118_83(&t0, rv_view(self), A0);
+    st = M_118_84(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     t0 = rt_to_shared(t0);
@@ -153661,11 +153661,11 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     L19: st = rt_trelease(M[8], st);
     if (st) goto X1;
     M[9] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2236); if (st) goto L21; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2241); if (st) goto L21; }
     t1 = rv_view(V[6]);
     t2 = rv_view(rv_o(t1)->slots[1]);
     K[1] = rt_shared_root(V[6]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 2236); if (st) { K[1] = NULL; goto L22; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 2241); if (st) { K[1] = NULL; goto L22; } }
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[14]);
     (A0)[0] = t4;
@@ -153702,7 +153702,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto L27;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     st = rt_throw(t3); goto L26;
@@ -153715,7 +153715,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[12] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2240); if (st) goto L28; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2245); if (st) goto L28; }
     t0 = rv_view(V[7]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     B[0] = rv_truthy(t1);
@@ -153725,8 +153725,8 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     M[13] = rt_tmark();
     t3 = self;
     t3 = rt_temp(t3);
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2241); if (st) goto L32; }
-    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2241); if (st) goto L32; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2246); if (st) goto L32; }
+    if (rt_shared_root(V[4])) { st = rt_check_lock(rt_shared_root(V[4]), 0, 2246); if (st) goto L32; }
     t7 = rv_view(V[4]);
     t8 = rv_view(rv_o(t7)->slots[0]);
     t9 = rv_view(rv_o(t8)->slots[0]);
@@ -153735,7 +153735,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto L32;
     t11 = rt_temp(t11);
     K[2] = rt_shared_root(V[4]);
-    if (K[2]) { st = rt_acquire(K[2], 0, 2241); if (st) { K[2] = NULL; goto L33; } }
+    if (K[2]) { st = rt_acquire(K[2], 0, 2246); if (st) { K[2] = NULL; goto L33; } }
     st = M_245_30(&t6, rv_view(t11), NULL);
     L33:;
     if (K[2]) { rt_unlock(K[2], 0); K[2] = NULL; }
@@ -153776,7 +153776,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[14] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2243); if (st) goto L34; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2248); if (st) goto L34; }
     t0 = rv_view(V[7]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t1 = rt_promote(t1);
@@ -153808,7 +153808,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto L39;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L39:;
     if (st) goto L38;
     st = rt_throw(t3); goto L38;
@@ -153861,7 +153861,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     }
     if ((n1)) {
     M[19] = rt_tmark();
-    st = M_118_124(&t0, rv_view(self), NULL);
+    st = M_118_125(&t0, rv_view(self), NULL);
     L45:;
     if (st) goto L44;
     V[10] = t0;
@@ -153943,7 +153943,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     M[23] = rt_tmark();
     t1 = rt_transfer_var(&V[9]);
     (A0)[0] = t1;
-    st = M_118_85(&t0, rv_view(self), A0);
+    st = M_118_86(&t0, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     st = rt_drop(t0);
@@ -153951,7 +153951,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     L55: st = rt_trelease(M[23], st);
     if (st) goto X1;
     M[24] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -154052,7 +154052,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     if (st) goto X60;
     M[30] = rt_tmark();
     K[3] = rt_shared_root(V[8]);
-    if (K[3]) { st = rt_acquire(K[3], 0, 2266); if (st) { K[3] = NULL; goto L71; } }
+    if (K[3]) { st = rt_acquire(K[3], 0, 2271); if (st) { K[3] = NULL; goto L71; } }
     t1 = self;
     t1 = rt_temp(t1);
     t2 = rv_view(V[8]);
@@ -154068,7 +154068,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     M[31] = rt_tmark();
     t1 = rn_box(x5, RT_I64);
     (A0)[0] = t1;
-    st = M_118_87(&t0, rv_view(self), A0);
+    st = M_118_88(&t0, rv_view(self), A0);
     L73:;
     if (st) goto L72;
     t0 = rt_to_shared(t0);
@@ -154087,7 +154087,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     M[32] = rt_tmark();
     t1 = rt_transfer_var(&V[13]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L78:;
     if (st) goto L77;
     st = rt_throw(t0); goto L77;
@@ -154107,7 +154107,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     t1 = rn_box((RN(rv_o(rv_o(V[0])->slots[3])->slots[0], RT_ENUM) == ((int64_t)1)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2271); if (st) goto L80; }
+    if (rt_shared_root(V[11])) { st = rt_check_lock(rt_shared_root(V[11]), 0, 2276); if (st) goto L80; }
     t3 = rv_view(V[11]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     (A0)[0] = t4;
@@ -154132,7 +154132,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     t9 = rt_own_str(t9);
     (A1)[0] = t6;
     (A1)[1] = t9;
-    st = M_118_114(&t5, rv_view(self), A1);
+    st = M_118_115(&t5, rv_view(self), A1);
     L84:;
     if (st) goto L83;
     t5 = rt_to_shared(t5);
@@ -154176,7 +154176,7 @@ static int M_118_136(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_137(rv* ret, rv self, rv* args) {
+static int M_118_138(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41;
     rv A0[3];
@@ -154205,7 +154205,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2279); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2284); if (st) goto L3; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     x0 = RN(t1, RT_BOOL);
@@ -154241,18 +154241,18 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     L4: st = rt_trelease(M[2], st);
     if (st) goto X1;
     M[3] = rt_tmark();
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2282); if (st) goto L5; }
-    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2282); if (st) goto L5; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2287); if (st) goto L5; }
+    if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 2287); if (st) goto L5; }
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[43]);
     t2 = rv_view(rv_o(t1)->slots[4]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2282); if (st) goto L5; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2287); if (st) goto L5; }
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     st = rt_index(&t5, t2, t4);
     if (st) goto L5;
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2282); if (st) { K[0] = NULL; goto L5; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2287); if (st) { K[0] = NULL; goto L5; } }
     t5 = rt_temp(t5);
     V[3] = t5;
     L5: st = rt_trelease(M[3], st);
@@ -154304,7 +154304,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     M[7] = rt_tmark();
     t7 = rv_view(V[4]);
     (A0)[0] = t7;
-    st = M_118_68(&t6, rv_view(self), A0);
+    st = M_118_69(&t6, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     t6 = rt_to_shared(t6);
@@ -154332,7 +154332,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     if (st) goto X14;
     if ((x0)) {
     M[9] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2294); if (st) goto L25; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 0, 2299); if (st) goto L25; }
     t6 = rv_view(V[5]);
     t7 = rv_view(rv_o(t6)->slots[0]);
     t7 = rt_promote(t7);
@@ -154351,7 +154351,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     L26: st = rt_trelease(M[10], st);
     if (st) goto X24;
     M[11] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2296); if (st) goto L27; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2301); if (st) goto L27; }
     t8 = rv_view(V[6]);
     t9 = rv_view(rv_o(t8)->slots[0]);
     st = G_182_TUPLE(&t10);
@@ -154361,7 +154361,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t7 = rv_bool(B[4]);
     t6 = rv_bool(rv_truthy(t7));
     if (!rv_truthy(t6)) {
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2296); if (st) goto L27; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2301); if (st) goto L27; }
     t12 = rv_view(V[6]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     st = G_182_ENUM(&t14);
@@ -154380,7 +154380,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t17 = rt_to_shared(t17);
     t17 = rt_own_str(t17);
     (A0)[0] = t17;
-    st = M_118_110(&t16, rv_view(self), A0);
+    st = M_118_111(&t16, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     t15 = rv_bool(!rv_truthy(t16));
@@ -154389,10 +154389,10 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     if (st) goto X29;
     if (B[7]) {
     M[13] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2298); if (st) goto L34; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2303); if (st) goto L34; }
     t18 = rv_view(V[5]);
     P[0] = &rv_o(t18)->slots[0];
-    t19 = rv_view(rv_o(self)->slots[38]);
+    t19 = rv_view(rv_o(self)->slots[39]);
     t19 = rt_promote(t19);
     t19 = rt_to_shared(t19);
     t19 = rt_own_str(t19);
@@ -154413,7 +154413,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     X28:;
     } else {
     M[14] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2300); if (st) goto L36; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2305); if (st) goto L36; }
     t17 = rv_view(V[6]);
     t18 = rv_view(rv_o(t17)->slots[0]);
     st = G_182_OBJ(&t19);
@@ -154423,7 +154423,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t16 = rv_bool(B[7]);
     t15 = rv_bool(rv_truthy(t16));
     if (rv_truthy(t15)) {
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2300); if (st) goto L36; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2305); if (st) goto L36; }
     t21 = rv_view(V[6]);
     t22 = rv_view(rv_o(t21)->slots[2]);
     st = G_182_OWN(&t23);
@@ -154438,10 +154438,10 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     if (st) goto X35;
     if (B[9]) {
     M[15] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2301); if (st) goto L39; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2306); if (st) goto L39; }
     t24 = rv_view(V[5]);
     P[0] = &rv_o(t24)->slots[0];
-    t25 = rv_view(rv_o(self)->slots[38]);
+    t25 = rv_view(rv_o(self)->slots[39]);
     t25 = rt_promote(t25);
     t25 = rt_to_shared(t25);
     t25 = rt_own_str(t25);
@@ -154456,7 +154456,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     X37:;
     } else {
     M[16] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2302); if (st) goto L41; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2307); if (st) goto L41; }
     t25 = rv_view(V[6]);
     t26 = rv_view(rv_o(t25)->slots[0]);
     st = G_182_FUNC(&t27);
@@ -154469,7 +154469,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     if (st) goto X40;
     if (B[11]) {
     M[17] = rt_tmark();
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2303); if (st) goto L44; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2308); if (st) goto L44; }
     t28 = rv_view(V[6]);
     t29 = rv_view(rv_o(t28)->slots[7]);
     t29 = rt_promote(t29);
@@ -154487,14 +154487,14 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t30 = rv_bool(!B[12]);
     t29 = rv_bool(rv_truthy(t30));
     if (rv_truthy(t29)) {
-    if (rt_shared_root(V[8])) { st = rt_check_lock(rt_shared_root(V[8]), 0, 2304); if (st) goto L45; }
+    if (rt_shared_root(V[8])) { st = rt_check_lock(rt_shared_root(V[8]), 0, 2309); if (st) goto L45; }
     t33 = rv_view(V[8]);
     t34 = rv_view(rv_o(t33)->slots[0]);
     t29 = rv_bool(rv_truthy(t34));
     }
     t28 = rv_bool(rv_truthy(t29));
     if (rv_truthy(t28)) {
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2304); if (st) goto L45; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2309); if (st) goto L45; }
     t36 = rv_view(V[6]);
     t37 = rv_view(rv_o(t36)->slots[2]);
     st = G_182_OWN(&t38);
@@ -154509,10 +154509,10 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     if (st) goto X43;
     if (B[14]) {
     M[19] = rt_tmark();
-    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2305); if (st) goto L48; }
+    if (rt_shared_root(V[5])) { st = rt_check_lock(rt_shared_root(V[5]), 1, 2310); if (st) goto L48; }
     t39 = rv_view(V[5]);
     P[0] = &rv_o(t39)->slots[0];
-    t40 = rv_view(rv_o(self)->slots[38]);
+    t40 = rv_view(rv_o(self)->slots[39]);
     t40 = rt_promote(t40);
     t40 = rt_to_shared(t40);
     t40 = rt_own_str(t40);
@@ -154531,7 +154531,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t40 = rt_to_shared(t40);
     t40 = rt_own_str(t40);
     (A0)[0] = t40;
-    st = M_118_113(&t39, rv_view(self), A0);
+    st = M_118_114(&t39, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     t39 = rt_to_shared(t39);
@@ -154556,7 +154556,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     t29 = rt_to_shared(t29);
     t29 = rt_own_str(t29);
     (A0)[0] = t29;
-    st = M_118_113(&t28, rv_view(self), A0);
+    st = M_118_114(&t28, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     t28 = rt_to_shared(t28);
@@ -154812,7 +154812,7 @@ static int M_118_137(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_138(rv* ret, rv self, rv* args) {
+static int M_118_139(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[2];
@@ -154852,7 +154852,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t4 = rt_lit(&S3445, "Aufruf ohne Funktionswert", 25);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_throw(t3); goto L6;
@@ -154866,7 +154866,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2338); if (st) { K[0] = NULL; goto L9; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2343); if (st) { K[0] = NULL; goto L9; } }
     t1 = self;
     t1 = rt_temp(t1);
     t2 = rv_view(V[1]);
@@ -154894,7 +154894,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     L10: st = rt_trelease(M[4], st);
     if (st) goto X1;
     M[5] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2340); if (st) goto L11; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2345); if (st) goto L11; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[7]);
     t1 = rt_promote(t1);
@@ -154905,7 +154905,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     L11: st = rt_trelease(M[5], st);
     if (st) goto X1;
     M[6] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2341); if (st) goto L12; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2346); if (st) goto L12; }
     t2 = rv_view(V[2]);
     t3 = rv_view(rv_o(t2)->slots[0]);
     st = G_182_FUNC(&t4);
@@ -154929,7 +154929,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     M[7] = rt_tmark();
     t9 = rt_lit(&S3446, "Aufruf eines Werts, der keine Funktion ist", 42);
     (A0)[0] = t9;
-    st = M_118_48(&t8, rv_view(self), A0);
+    st = M_118_49(&t8, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     st = rt_throw(t8); goto L15;
@@ -154946,7 +154946,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_107(&t0, rv_view(self), A0);
+    st = M_118_108(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     st = rt_drop(t0);
@@ -154957,7 +154957,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[1]);
     (A0)[0] = t2;
-    st = M_118_64(&t0, rv_view(self), A0);
+    st = M_118_65(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     t0 = rt_to_shared(t0);
@@ -155000,7 +155000,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     L25: st = rt_trelease(M[12], st);
     if (st) goto X24;
     M[13] = rt_tmark();
-    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2349); if (st) goto L27; }
+    if (rt_shared_root(V[7])) { st = rt_check_lock(rt_shared_root(V[7]), 0, 2354); if (st) goto L27; }
     t4 = rv_view(V[7]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     t6 = rv_enum(261, 10);
@@ -155064,8 +155064,8 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
     t6 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2356); if (st) goto L39; }
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2356); if (st) goto L39; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2361); if (st) goto L39; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2361); if (st) goto L39; }
     t7 = rv_view(V[6]);
     t8 = rv_view(rv_o(t7)->slots[5]);
     st = rt_member_len(&t9, t8, 0);
@@ -155077,7 +155077,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2356); if (st) goto L39; }
+    if (rt_shared_root(V[6])) { st = rt_check_lock(rt_shared_root(V[6]), 0, 2361); if (st) goto L39; }
     t11 = rv_view(V[6]);
     t12 = rv_view(rv_o(t11)->slots[5]);
     t13 = rn_box(x0, RT_I64);
@@ -155094,7 +155094,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     L39: st = rt_trelease(M[18], st);
     if (st) goto X37;
     M[19] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[37]);
+    t0 = rv_view(rv_o(self)->slots[38]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -155109,8 +155109,8 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t3 = rn_box((RN(rv_o(V[9])->slots[0], RT_I64) >= ((int64_t)0ULL)), RT_BOOL);
     t2 = rv_bool(rv_truthy(t3));
     if (rv_truthy(t2)) {
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2358); if (st) goto L41; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2358); if (st) goto L41; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2363); if (st) goto L41; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2363); if (st) goto L41; }
     t4 = rv_view(V[3]);
     t5 = rv_view(rv_o(t4)->slots[43]);
     t6 = rv_view(rv_o(t5)->slots[2]);
@@ -155169,7 +155169,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
     (A0)[0] = t11;
-    st = M_118_107(&t10, rv_view(self), A0);
+    st = M_118_108(&t10, rv_view(self), A0);
     L51:;
     if (st) goto L50;
     t10 = rt_to_shared(t10);
@@ -155181,8 +155181,8 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     if (st) goto X47;
     if (((RN(rv_o(V[9])->slots[0], RT_I64) >= ((int64_t)0ULL)))) {
     M[24] = rt_tmark();
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2364); if (st) goto L54; }
-    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2364); if (st) goto L54; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2369); if (st) goto L54; }
+    if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 2369); if (st) goto L54; }
     t10 = rv_view(V[3]);
     t11 = rv_view(rv_o(t10)->slots[43]);
     t12 = rv_view(rv_o(t11)->slots[1]);
@@ -155216,7 +155216,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t15 = rt_own_str(t15);
     (A0)[0] = t14;
     (A0)[1] = t15;
-    st = M_118_114(&t13, rv_view(self), A0);
+    st = M_118_115(&t13, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     t13 = rt_to_shared(t13);
@@ -155281,7 +155281,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[8]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_139(&t0, rv_view(self), A0);
+    st = M_118_140(&t0, rv_view(self), A0);
     L62:;
     if (st) goto L61;
     t0 = rt_to_shared(t0);
@@ -155309,7 +155309,7 @@ static int M_118_138(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_139(rv* ret, rv self, rv* args) {
+static int M_118_140(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
     rv A0[5];
@@ -155328,7 +155328,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     V[1] = args[1];
     M[0] = rt_tmark();
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2376); if (st) goto L2; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2381); if (st) goto L2; }
     t0 = rv_view(V[0]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t1 = rt_promote(t1);
@@ -155342,10 +155342,10 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     t1 = rv_view(rv_o(self)->slots[5]);
     st = rt_member_len(&t2, t1, 0);
     if (st) goto L3;
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2377); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2382); if (st) goto L3; }
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[3]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2377); if (st) goto L3; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2382); if (st) goto L3; }
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[2]);
     t7 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
@@ -155365,8 +155365,8 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L6:;
     M[3] = rt_tmark();
     t1 = rn_box(x0, RT_I64);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2378); if (st) goto L8; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2378); if (st) goto L8; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2383); if (st) goto L8; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2383); if (st) goto L8; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[4]);
     st = rt_member_len(&t4, t3, 0);
@@ -155381,7 +155381,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t6 = rv_view(V[3]);
     t7 = rv_view(rv_o(t6)->slots[1]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2379); if (st) goto L11; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2384); if (st) goto L11; }
     t8 = rv_view(V[0]);
     t9 = rv_view(rv_o(t8)->slots[4]);
     t10 = rn_box(x0, RT_I64);
@@ -155398,7 +155398,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[5] = rt_tmark();
     t6 = rv_view(V[3]);
     t7 = rv_view(rv_o(t6)->slots[2]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2380); if (st) goto L12; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2385); if (st) goto L12; }
     t8 = rv_view(V[0]);
     t9 = rv_view(rv_o(t8)->slots[5]);
     t10 = rn_box(x0, RT_I64);
@@ -155433,7 +155433,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t0 = rv_view(V[3]);
     P[0] = &rv_o(t0)->slots[3];
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2382); if (st) goto L13; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2387); if (st) goto L13; }
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[6]);
     t2 = rt_promote(t2);
@@ -155450,8 +155450,8 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L16:;
     M[8] = rt_tmark();
     t1 = rn_box(x1, RT_I64);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2383); if (st) goto L18; }
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2383); if (st) goto L18; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2388); if (st) goto L18; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2388); if (st) goto L18; }
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[7]);
     st = rt_member_len(&t4, t3, 0);
@@ -155466,7 +155466,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[9] = rt_tmark();
     t6 = rv_view(V[3]);
     t7 = rv_view(rv_o(t6)->slots[12]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2384); if (st) goto L21; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2389); if (st) goto L21; }
     t8 = rv_view(V[0]);
     t9 = rv_view(rv_o(t8)->slots[7]);
     t10 = rn_box(x1, RT_I64);
@@ -155482,7 +155482,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t6 = rv_view(V[3]);
     t7 = rv_view(rv_o(t6)->slots[13]);
-    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2385); if (st) goto L22; }
+    if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 0, 2390); if (st) goto L22; }
     t8 = rv_view(V[0]);
     t9 = rv_view(rv_o(t8)->slots[8]);
     t10 = rn_box(x1, RT_I64);
@@ -155517,7 +155517,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[11] = rt_tmark();
     t1 = rt_transfer_var(&V[3]);
     (A0)[0] = t1;
-    st = M_118_85(&t0, rv_view(self), A0);
+    st = M_118_86(&t0, rv_view(self), A0);
     L24:;
     if (st) goto L23;
     st = rt_drop(t0);
@@ -155525,7 +155525,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L23: st = rt_trelease(M[11], st);
     if (st) goto X1;
     M[12] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[36]);
+    t0 = rv_view(rv_o(self)->slots[37]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     t0 = rt_own_str(t0);
@@ -155539,8 +155539,8 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L31:;
     M[15] = rt_tmark();
     t2 = rn_box(x2, RT_I64);
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2390); if (st) goto L33; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2390); if (st) goto L33; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2395); if (st) goto L33; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2395); if (st) goto L33; }
     t3 = rv_view(V[2]);
     t4 = rv_view(rv_o(t3)->slots[2]);
     st = rt_member_len(&t5, t4, 0);
@@ -155560,7 +155560,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     if (st) goto X30;
     if (!B[1]) goto L32;
     M[16] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2391); if (st) goto L37; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2396); if (st) goto L37; }
     t8 = rv_view(V[2]);
     t9 = rv_view(rv_o(t8)->slots[2]);
     t10 = rn_box(x2, RT_I64);
@@ -155576,7 +155576,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     t14 = rt_own_str(t14);
     (A0)[0] = t11;
     (A0)[1] = t14;
-    st = M_118_69(&t7, rv_view(self), A0);
+    st = M_118_70(&t7, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     st = rt_drop(t7);
@@ -155600,7 +155600,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L29: st = rt_trelease(M[14], st);
     if (st) goto X28;
     M[17] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2393); if (st) goto L38; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2398); if (st) goto L38; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[3]);
     t1 = rt_promote(t1);
@@ -155611,7 +155611,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     L38: st = rt_trelease(M[17], st);
     if (st) goto X28;
     M[18] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2394); if (st) goto L39; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2399); if (st) goto L39; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[4]);
     t1 = rt_promote(t1);
@@ -155634,7 +155634,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[20] = rt_tmark();
     K[0] = rt_shared_root(V[5]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2397); if (st) { K[0] = NULL; goto L44; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2402); if (st) { K[0] = NULL; goto L44; } }
     t4 = self;
     t4 = rt_temp(t4);
     t5 = rv_view(V[5]);
@@ -155663,7 +155663,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[22] = rt_tmark();
     K[1] = rt_shared_root(V[6]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 2399); if (st) { K[1] = NULL; goto L50; } }
+    if (K[1]) { st = rt_acquire(K[1], 0, 2404); if (st) { K[1] = NULL; goto L50; } }
     t7 = self;
     t7 = rt_temp(t7);
     t8 = rv_view(V[6]);
@@ -155676,7 +155676,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
     t6 = rt_to_shared(t6);
-    t9 = *(&rv_o(self)->slots[35]); *(&rv_o(self)->slots[35]) = t6;
+    t9 = *(&rv_o(self)->slots[36]); *(&rv_o(self)->slots[36]) = t6;
     st = rt_drop(t9);
     if (st) goto L49;
     L49: st = rt_trelease(M[22], st);
@@ -155689,7 +155689,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[23] = rt_tmark();
     t7 = rt_lit(&S3448, "Lambda ohne Rumpf", 17);
     (A0)[0] = t7;
-    st = M_118_48(&t6, rv_view(self), A0);
+    st = M_118_49(&t6, rv_view(self), A0);
     L54:;
     if (st) goto L53;
     st = rt_throw(t6); goto L53;
@@ -155706,7 +155706,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[24] = rt_tmark();
     t1 = rn_box(x3, RT_I64);
     (A0)[0] = t1;
-    st = M_118_87(&t0, rv_view(self), A0);
+    st = M_118_88(&t0, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     t0 = rt_to_shared(t0);
@@ -155727,7 +155727,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     M[25] = rt_tmark();
     t1 = rt_transfer_var(&V[7]);
     (A0)[0] = t1;
-    st = M_118_88(&t0, rv_view(self), A0);
+    st = M_118_89(&t0, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     st = rt_throw(t0); goto L60;
@@ -155767,7 +155767,7 @@ static int M_118_139(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_140(rv* ret, rv self, rv* args) {
+static int M_118_141(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[2];
@@ -155830,7 +155830,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t4 = rt_temp(t4);
     (A1)[0] = t4;
-    st = M_118_66(&t3, rv_view(self), A1);
+    st = M_118_67(&t3, rv_view(self), A1);
     L8:;
     if (st) goto L7;
     st = rt_drop(t3);
@@ -155838,7 +155838,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X4;
     M[3] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[36]);
+    t3 = rv_view(rv_o(self)->slots[37]);
     t3 = rt_promote(t3);
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
@@ -155920,7 +155920,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     t14 = rt_temp(t14);
     (A2)[0] = t13;
     (A2)[1] = t14;
-    st = M_118_47(&t12, rv_view(self), A2);
+    st = M_118_48(&t12, rv_view(self), A2);
     L22:;
     if (st) goto L21;
     st = rt_throw(t12); goto L21;
@@ -155934,7 +155934,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     }
     if (st) goto X13;
     M[8] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[36]);
+    t3 = rv_view(rv_o(self)->slots[37]);
     t3 = rt_promote(t3);
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
@@ -155991,7 +155991,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     t5 = rt_temp(t5);
     (A1)[0] = t4;
     (A1)[1] = t5;
-    st = M_118_47(&t3, rv_view(self), A1);
+    st = M_118_48(&t3, rv_view(self), A1);
     L31:;
     if (st) goto L30;
     st = rt_throw(t3); goto L30;
@@ -156017,7 +156017,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     M[13] = rt_tmark();
     t4 = rv_view(V[1]);
     (A0)[0] = t4;
-    st = M_118_141(&t3, rv_view(self), A0);
+    st = M_118_142(&t3, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     V[5] = t3;
@@ -156025,13 +156025,13 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     if (st) goto X35;
     M[14] = rt_tmark();
     t4 = rv_view(V[5]);
-    t5 = rv_view(rv_o(self)->slots[37]);
+    t5 = rv_view(rv_o(self)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_105(&t3, rv_null(), A0);
+    st = M_118_106(&t3, rv_null(), A0);
     L39:;
     if (st) goto L38;
     t3 = rt_to_shared(t3);
@@ -156081,7 +156081,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     M[17] = rt_tmark();
     t4 = rv_view(V[1]);
     (A0)[0] = t4;
-    st = M_118_141(&t3, rv_view(self), A0);
+    st = M_118_142(&t3, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     V[7] = t3;
@@ -156094,7 +156094,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     t5 = rt_own_str(t5);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = M_118_105(&t3, rv_null(), A0);
+    st = M_118_106(&t3, rv_null(), A0);
     L48:;
     if (st) goto L47;
     t3 = rt_to_shared(t3);
@@ -156164,7 +156164,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     L54: st = rt_trelease(M[21], st);
     if (st) goto X51;
     M[22] = rt_tmark();
-    if (rt_shared_root(V[8])) { st = rt_check_lock(rt_shared_root(V[8]), 0, 2442); if (st) goto L56; }
+    if (rt_shared_root(V[8])) { st = rt_check_lock(rt_shared_root(V[8]), 0, 2447); if (st) goto L56; }
     t3 = rv_view(V[8]);
     t4 = rv_view(rv_o(t3)->slots[6]);
     t4 = rt_promote(t4);
@@ -156175,7 +156175,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     L56: st = rt_trelease(M[22], st);
     if (st) goto X51;
     M[23] = rt_tmark();
-    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 2443); if (st) goto L57; }
+    if (rt_shared_root(V[9])) { st = rt_check_lock(rt_shared_root(V[9]), 0, 2448); if (st) goto L57; }
     t3 = rv_view(V[9]);
     t4 = rv_view(rv_o(t3)->slots[6]);
     t4 = rt_promote(t4);
@@ -156208,7 +156208,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     t4 = rv_bool(rv_truthy(t12));
     }
     (A0)[0] = t4;
-    st = M_118_45(&t3, rv_view(self), A0);
+    st = M_118_46(&t3, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     t3 = rt_to_shared(t3);
@@ -156234,7 +156234,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     if (st) goto L61;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     st = rt_throw(t0); goto L60;
@@ -156253,7 +156253,7 @@ static int M_118_140(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_141(rv* ret, rv self, rv* args) {
+static int M_118_142(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[3];
@@ -156287,7 +156287,7 @@ static int M_118_141(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t4 = rt_lit(&S3459, "kein Zuweisungsziel", 19);
     (A0)[0] = t4;
-    st = M_118_48(&t3, rv_view(self), A0);
+    st = M_118_49(&t3, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_throw(t3); goto L6;
@@ -156308,7 +156308,7 @@ static int M_118_141(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t4;
     (A0)[2] = t5;
-    st = M_118_77(&t0, rv_view(self), A0);
+    st = M_118_78(&t0, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t0);
@@ -156318,7 +156318,7 @@ static int M_118_141(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t1 = rv_view(V[1]);
     (A0)[0] = t1;
-    st = M_118_101(&t0, rv_view(self), A0);
+    st = M_118_102(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     *ret = t0;
@@ -156337,7 +156337,7 @@ static int M_118_141(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int M_118_142(rv* ret, rv self, rv* args) {
+static int M_118_143(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -156368,11 +156368,11 @@ static int M_118_142(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2462); if (st) goto L3; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2467); if (st) goto L3; }
     t1 = rv_view(V[2]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     K[0] = rt_shared_root(V[2]);
-    if (K[0]) { st = rt_acquire(K[0], 0, 2462); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 0, 2467); if (st) { K[0] = NULL; goto L4; } }
     t3 = rv_view(V[0]);
     (A0)[0] = t3;
     st = M_253_28(&t0, rv_view(t2), A0);
@@ -156390,7 +156390,7 @@ static int M_118_142(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t1 = rt_temp(t1);
     (A0)[0] = t1;
-    st = M_118_48(&t0, rv_view(self), A0);
+    st = M_118_49(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     *ret = t0;
@@ -156406,10 +156406,10 @@ static int M_118_142(rv* ret, rv self, rv* args) {
     x1 = ((int64_t)(0ULL - 1ULL));
     M[3] = rt_tmark();
     K[1] = rt_shared_root(V[2]);
-    if (K[1]) { st = rt_acquire(K[1], 0, 2467); if (st) { K[1] = NULL; goto X10; } }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2467); if (st) goto X10; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2467); if (st) goto X10; }
-    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2467); if (st) goto X10; }
+    if (K[1]) { st = rt_acquire(K[1], 0, 2472); if (st) { K[1] = NULL; goto X10; } }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2472); if (st) goto X10; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2472); if (st) goto X10; }
+    if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 2472); if (st) goto X10; }
     t0 = rv_view(V[2]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -156479,7 +156479,7 @@ static int M_118_142(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = M_118_127(&t0, rv_view(self), A0);
+    st = M_118_128(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     t0 = rt_to_shared(t0);
@@ -156502,7 +156502,7 @@ static int M_118_142(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A1)[0] = t1;
-    st = M_118_49(&t0, rv_view(self), A1);
+    st = M_118_50(&t0, rv_view(self), A1);
     L22:;
     if (st) goto L21;
     *ret = t0;
@@ -156526,7 +156526,7 @@ static int M_118_142(rv* ret, rv self, rv* args) {
 
 static int I_118(RObj* o) {
     int st = ST_OK;
-    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31;
+    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32;
     rv V[1];
     int64_t M[1];
     int B[1];
@@ -156603,12 +156603,12 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[13] = t10;
     if (0) { L11: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t11 = rv_bool(0);
+    t11 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[14] = t11;
     if (0) { L12: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t12 = rv_uint(0ULL, RT_I64);
+    t12 = rv_bool(0);
     rt_leave();
     rv_o(self)->slots[15] = t12;
     if (0) { L13: rt_leave(); return st; }
@@ -156618,8 +156618,7 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[16] = t13;
     if (0) { L14: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t14 = rv_null();
-    t14 = rt_promote(t14);
+    t14 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[17] = t14;
     if (0) { L15: rt_leave(); return st; }
@@ -156630,27 +156629,27 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[18] = t15;
     if (0) { L16: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    static const RTy* TA18[2];
-    TA18[0] = rt_ty(0, 0, 0, NULL);
-    TA18[1] = rt_ty(0, 0, 0, NULL);
-    { RObj* o_ = rt_obj_new(&CL_2, (const RTy**)rt_targs_copy(TA18, 2), 2); st = K_2_2(o_, NULL); if (st) rt_obj_fail(o_); else t16 = rv_obj(o_, F_OWN); }
-    if (st) goto L17;
+    t16 = rv_null();
+    t16 = rt_promote(t16);
     rt_leave();
     rv_o(self)->slots[19] = t16;
     if (0) { L17: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t17 = rv_uint(0ULL, RT_I64);
+    static const RTy* TA19[2];
+    TA19[0] = rt_ty(0, 0, 0, NULL);
+    TA19[1] = rt_ty(0, 0, 0, NULL);
+    { RObj* o_ = rt_obj_new(&CL_2, (const RTy**)rt_targs_copy(TA19, 2), 2); st = K_2_2(o_, NULL); if (st) rt_obj_fail(o_); else t17 = rv_obj(o_, F_OWN); }
+    if (st) goto L18;
     rt_leave();
     rv_o(self)->slots[20] = t17;
-    if (0) { L19: rt_leave(); return st; }
+    if (0) { L18: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t18 = rv_bool(0);
+    t18 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[21] = t18;
     if (0) { L20: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t19 = rt_vec_from(0, NULL);
-    t19 = rt_promote(t19);
+    t19 = rv_bool(0);
     rt_leave();
     rv_o(self)->slots[22] = t19;
     if (0) { L21: rt_leave(); return st; }
@@ -156667,22 +156666,23 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[24] = t21;
     if (0) { L23: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t22 = rv_uint(12000ULL, RT_I64);
+    t22 = rt_vec_from(0, NULL);
+    t22 = rt_promote(t22);
     rt_leave();
     rv_o(self)->slots[25] = t22;
     if (0) { L24: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t23 = rv_uint(0ULL, RT_I64);
+    t23 = rv_uint(12000ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[26] = t23;
     if (0) { L25: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t24 = rv_bool(0);
+    t24 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[27] = t24;
     if (0) { L26: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t25 = rv_uint(0ULL, RT_I64);
+    t25 = rv_bool(0);
     rt_leave();
     rv_o(self)->slots[28] = t25;
     if (0) { L27: rt_leave(); return st; }
@@ -156692,7 +156692,7 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[29] = t26;
     if (0) { L28: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t27 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
+    t27 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[30] = t27;
     if (0) { L29: rt_leave(); return st; }
@@ -156707,20 +156707,25 @@ static int I_118(RObj* o) {
     rv_o(self)->slots[32] = t29;
     if (0) { L31: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t30 = rv_uint(0ULL, RT_I64);
+    t30 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     rt_leave();
     rv_o(self)->slots[33] = t30;
     if (0) { L32: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    t31 = rt_vec_from(0, NULL);
-    t31 = rt_promote(t31);
+    t31 = rv_uint(0ULL, RT_I64);
     rt_leave();
     rv_o(self)->slots[34] = t31;
     if (0) { L33: rt_leave(); return st; }
+    if ((st = rt_enter_rel()) != 0) return st;
+    t32 = rt_vec_from(0, NULL);
+    t32 = rt_promote(t32);
+    rt_leave();
+    rv_o(self)->slots[35] = t32;
+    if (0) { L34: rt_leave(); return st; }
     XF: return st;
 }
 
-static int K_118_44(RObj* o, rv* args) {
+static int K_118_45(RObj* o, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -156787,10 +156792,11 @@ static int K_118_44(RObj* o, rv* args) {
     L4: st = rt_trelease(M[2], st);
     if (st) goto X1;
     rv_o(self)->slots[13] = rn_box(RN(V[4], RT_I64), RT_I64);
+    rv_o(self)->slots[14] = rn_box(RN(V[4], RT_I64), RT_I64);
     M[3] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[36];
+    P[0] = &rv_o(t0)->slots[37];
     st = G_182_VOID(&t2);
     if (st) goto L6;
     (A0)[0] = t2;
@@ -156808,7 +156814,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[4] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[37];
+    P[0] = &rv_o(t0)->slots[38];
     st = G_182_NULL(&t2);
     if (st) goto L8;
     (A0)[0] = t2;
@@ -156826,7 +156832,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[5] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[38];
+    P[0] = &rv_o(t0)->slots[39];
     st = G_182_MOVED(&t2);
     if (st) goto L10;
     (A0)[0] = t2;
@@ -156844,7 +156850,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[6] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[39];
+    P[0] = &rv_o(t0)->slots[40];
     st = G_182_UNINIT(&t2);
     if (st) goto L12;
     (A0)[0] = t2;
@@ -156862,7 +156868,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[7] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[40];
+    P[0] = &rv_o(t0)->slots[41];
     t2 = rv_bool(1);
     (A0)[0] = t2;
     st = M_183_13(&t1, rv_null(), A0);
@@ -156879,7 +156885,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[8] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[41];
+    P[0] = &rv_o(t0)->slots[42];
     t2 = rv_bool(0);
     (A0)[0] = t2;
     st = M_183_13(&t1, rv_null(), A0);
@@ -156896,7 +156902,7 @@ static int K_118_44(RObj* o, rv* args) {
     M[9] = rt_tmark();
     t0 = self;
     t0 = rt_temp(t0);
-    P[0] = &rv_o(t0)->slots[35];
+    P[0] = &rv_o(t0)->slots[36];
     st = G_182_VOID(&t2);
     if (st) goto L18;
     (A0)[0] = t2;
@@ -156991,7 +156997,7 @@ static int K_118_44(RObj* o, rv* args) {
     if (st == ST_RET) st = ST_OK;
     if (st) {
         int st0 = st;
-        { int d3 = rt_drop_fields(o, 42); if (d3) return d3; }
+        { int d3 = rt_drop_fields(o, 43); if (d3) return d3; }
         o->dying = 1;
         return st0;
     }
@@ -157015,7 +157021,7 @@ static int K_118_i(RObj* o, rv* args) {
     XF: rt_leave();
     if (st) {
         int st0 = st;
-        { int d3 = rt_drop_fields(o, 42); if (d3) return d3; }
+        { int d3 = rt_drop_fields(o, 43); if (d3) return d3; }
         o->dying = 1;
         return st0;
     }
@@ -158092,7 +158098,7 @@ static int N_122_20(int64_t* nret, rv self, rv a0) {
     if (K[0]) { st = rt_acquire(K[0], 0, 155); if (st) { K[0] = NULL; goto L10; } }
     t2 = rv_view(V[1]);
     (A0)[0] = t2;
-    st = M_118_60(&t1, rv_null(), A0);
+    st = M_118_61(&t1, rv_null(), A0);
     L10:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L9;
@@ -158837,7 +158843,7 @@ static int N_122_28(rv self, rv a0) {
     if (K[0]) { st = rt_acquire(K[0], 0, 230); if (st) { K[0] = NULL; goto L24; } }
     t12 = rv_view(V[3]);
     (A0)[0] = t12;
-    st = M_118_60(&t11, rv_null(), A0);
+    st = M_118_61(&t11, rv_null(), A0);
     L24:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L23;
@@ -161318,7 +161324,7 @@ static int N_122_34(int64_t* nret, rv self, rv a0, rv a1) {
     t3 = rv_view(rv_o(t2)->slots[3]);
     t4 = rv_view(rv_o(t3)->slots[1]);
     (A0)[0] = t4;
-    st = M_118_60(&t1, rv_null(), A0);
+    st = M_118_61(&t1, rv_null(), A0);
     L12:;
     if (st) goto L11;
     t1 = rt_temp(t1);
@@ -161420,7 +161426,7 @@ static int N_122_34(int64_t* nret, rv self, rv a0, rv a1) {
     t5 = rv_view(V[4]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = M_118_60(&t4, rv_null(), A0);
+    st = M_118_61(&t4, rv_null(), A0);
     L29:;
     if (st) goto L28;
     t4 = rt_temp(t4);
@@ -172411,9 +172417,9 @@ static int M_131_18(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[20], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[21], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[20] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[21] = rn_box(n0, RT_I64);
     M[3] = rt_tmark();
     t1 = rv_bool(1);
     t2 = rt_lit(&S3646, "Cancelled", 9);
@@ -172487,7 +172493,7 @@ static int M_131_19(rv* ret, rv self, rv* args) {
     if (st) goto L4;
     L4: st = rt_trelease(M[0], st);
     if (st) goto X1;
-    if (((((RN(rv_o(V[0])->slots[28], RT_I64) > ((int64_t)0ULL)) || (x0 <= ((int64_t)0ULL))) || x2))) {
+    if (((((RN(rv_o(V[0])->slots[29], RT_I64) > ((int64_t)0ULL)) || (x0 <= ((int64_t)0ULL))) || x2))) {
     st = ST_RET; goto X6;
     X6:;
     if (st) goto X5;
@@ -172531,11 +172537,11 @@ static int M_131_19(rv* ret, rv self, rv* args) {
     V[2] = t0;
     L11: st = rt_trelease(M[3], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[33], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[34], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[33] = rn_box(n0, RT_I64);
-    if (((RN(rv_o(V[0])->slots[33], RT_I64) >= ((int64_t)32ULL)))) {
-    rv_o(V[0])->slots[33] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[0])->slots[34] = rn_box(n0, RT_I64);
+    if (((RN(rv_o(V[0])->slots[34], RT_I64) >= ((int64_t)32ULL)))) {
+    rv_o(V[0])->slots[34] = rn_box(((int64_t)0ULL), RT_I64);
     M[4] = rt_tmark();
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[2]);
@@ -172586,10 +172592,10 @@ static int M_131_19(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     x5 = n0;
     x6 = x0;
-    x7 = (((x4 != RN(rv_o(V[0])->slots[30], RT_I64)) || (x6 != RN(rv_o(V[0])->slots[31], RT_I64))) || (x5 != RN(rv_o(V[0])->slots[32], RT_I64)));
-    rv_o(V[0])->slots[30] = rn_box(x4, RT_I64);
-    rv_o(V[0])->slots[31] = rn_box(x6, RT_I64);
-    rv_o(V[0])->slots[32] = rn_box(x5, RT_I64);
+    x7 = (((x4 != RN(rv_o(V[0])->slots[31], RT_I64)) || (x6 != RN(rv_o(V[0])->slots[32], RT_I64))) || (x5 != RN(rv_o(V[0])->slots[33], RT_I64)));
+    rv_o(V[0])->slots[31] = rn_box(x4, RT_I64);
+    rv_o(V[0])->slots[32] = rn_box(x6, RT_I64);
+    rv_o(V[0])->slots[33] = rn_box(x5, RT_I64);
     M[7] = rt_tmark();
     t0 = rt_lit(&S3648, "", 0);
     t0 = rt_promote(t0);
@@ -173722,7 +173728,7 @@ static int M_131_22(rv* ret, rv self, rv* args) {
     x0 = 0;
     M[5] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[34]);
+    t1 = rv_view(rv_o(t0)->slots[35]);
     B[0] = 0;
     L14:;
     if (t1.tag == RT_SLICE) {
@@ -173744,7 +173750,7 @@ static int M_131_22(rv* ret, rv self, rv* args) {
     t8 = rn_box(x1, RT_I64);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = M_118_58(&t4, rv_view(t5), A0);
+    st = M_118_59(&t4, rv_view(t5), A0);
     L18:;
     if (st) goto L17;
     t2 = rv_bool(rv_truthy(t4));
@@ -173989,7 +173995,7 @@ static int M_131_23(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (!rv_truthy(t0)) {
-    t15 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) > ((int64_t)0ULL)), RT_BOOL);
+    t15 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) > ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t15));
     }
     B[1] = rv_truthy(t0);
@@ -174057,7 +174063,7 @@ static int M_131_24(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     M[0] = rt_tmark();
-    t1 = rn_box((RN(rv_o(V[0])->slots[29], RT_I64) > ((int64_t)0ULL)), RT_BOOL);
+    t1 = rn_box((RN(rv_o(V[0])->slots[30], RT_I64) > ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
     t5 = rv_view(V[0]);
@@ -174071,7 +174077,7 @@ static int M_131_24(rv* ret, rv self, rv* args) {
     L4:;
     if (st) goto L2;
     t8 = rv_view(V[0]);
-    t9 = rv_view(rv_o(t8)->slots[29]);
+    t9 = rv_view(rv_o(t8)->slots[30]);
     st = rt_compare(&B[0], t3, t9);
     if (st) goto L2;
     t2 = rv_bool(B[0] > 0);
@@ -174081,7 +174087,7 @@ static int M_131_24(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     if (B[1]) {
-    rv_o(V[0])->slots[29] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[0])->slots[30] = rn_box(((int64_t)0ULL), RT_I64);
     M[1] = rt_tmark();
     t11 = rv_bool(1);
     t12 = rt_lit(&S3674, "Timeout", 7);
@@ -176613,7 +176619,7 @@ static int M_131_33(rv* ret, rv self, rv* args) {
     t14 = rv_view(V[11]);
     t15 = rv_view(rv_o(t14)->slots[0]);
     (A0)[0] = t15;
-    st = M_118_56(&t12, rv_view(t13), A0);
+    st = M_118_57(&t12, rv_view(t13), A0);
     L54:;
     if (st) goto L53;
     t12 = rt_to_shared(t12);
@@ -178008,7 +178014,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     V[3] = args[3];
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[37]);
+    t1 = rv_view(rv_o(t0)->slots[38]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -178684,7 +178690,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     V[17] = t1;
     L90: st = rt_trelease(M[41], st);
     if (st) goto X1;
-    x5 = RN(rv_o(V[0])->slots[20], RT_I64);
+    x5 = RN(rv_o(V[0])->slots[21], RT_I64);
     st = rn_len(&n0, rv_o(V[0])->slots[7], 0);
     if (st) goto X1;
     x6 = n0;
@@ -178700,12 +178706,12 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     if (st) goto L91;
     L91: st = rt_trelease(M[42], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
     M[43] = rt_tmark();
     t0 = rv_view(V[0]);
-    P[0] = &rv_o(t0)->slots[29];
+    P[0] = &rv_o(t0)->slots[30];
     if (rt_shared_root(V[16])) { st = rt_check_lock(rt_shared_root(V[16]), 0, 942); if (st) goto L92; }
     t4 = rv_view(V[16]);
     t5 = rv_view(rv_o(t4)->slots[26]);
@@ -178851,7 +178857,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[20]);
     (A0)[0] = t2;
-    st = M_118_85(&t0, rv_view(t1), A0);
+    st = M_118_86(&t0, rv_view(t1), A0);
     L111:;
     if (st) goto L110;
     st = rt_drop(t0);
@@ -178902,7 +178908,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[22]);
     (A0)[0] = t2;
-    st = M_118_88(&t0, rv_view(t1), A0);
+    st = M_118_89(&t0, rv_view(t1), A0);
     L123:;
     if (st) goto L122;
     st = rt_throw(t0); goto L122;
@@ -178922,7 +178928,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_uint(0ULL, RT_I64);
     (A0)[0] = t2;
-    st = M_118_87(&t0, rv_view(t1), A0);
+    st = M_118_88(&t0, rv_view(t1), A0);
     L125:;
     if (st) goto L124;
     st = rt_drop(t0);
@@ -178962,7 +178968,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(V[23]);
     (A0)[0] = t2;
-    st = M_118_50(&t0, rv_view(t1), A0);
+    st = M_118_51(&t0, rv_view(t1), A0);
     L135:;
     if (st) goto L134;
     t0 = rt_to_shared(t0);
@@ -178991,7 +178997,7 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
     (A1)[0] = t8;
-    st = M_118_92(&t6, rv_view(t7), A1);
+    st = M_118_93(&t6, rv_view(t7), A1);
     L138:;
     if (st) goto L136;
     t6 = rt_temp(t6);
@@ -179118,11 +179124,11 @@ static int M_131_36(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     goto L150;
     L151:;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
-    rv_o(V[0])->slots[29] = rn_box(((int64_t)0ULL), RT_I64);
-    rv_o(V[0])->slots[20] = rn_box(x5, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[30] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[0])->slots[21] = rn_box(x5, RT_I64);
     M[66] = rt_tmark();
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[0];
@@ -181221,7 +181227,7 @@ static int M_131_41(rv* ret, rv self, rv* args) {
     t15 = rv_view(V[1]);
     P[0] = &rv_o(t15)->slots[10];
     t16 = rv_view(V[0]);
-    t17 = rv_view(rv_o(t16)->slots[31]);
+    t17 = rv_view(rv_o(t16)->slots[32]);
     t17 = rt_conv_num(t17, RT_I64);
     t18 = *P[0]; *P[0] = t17;
     st = rt_drop(t18);
@@ -181233,7 +181239,7 @@ static int M_131_41(rv* ret, rv self, rv* args) {
     t15 = rv_view(V[1]);
     P[0] = &rv_o(t15)->slots[11];
     t16 = rv_view(V[0]);
-    t17 = rv_view(rv_o(t16)->slots[30]);
+    t17 = rv_view(rv_o(t16)->slots[31]);
     t17 = rt_conv_num(t17, RT_I64);
     t18 = *P[0]; *P[0] = t17;
     st = rt_drop(t18);
@@ -181768,11 +181774,11 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     if (st) goto L29;
     L29: st = rt_trelease(M[11], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
-    x0 = RN(rv_o(V[0])->slots[29], RT_I64);
-    rv_o(V[0])->slots[29] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
+    x0 = RN(rv_o(V[0])->slots[30], RT_I64);
+    rv_o(V[0])->slots[30] = rn_box(((int64_t)0ULL), RT_I64);
     L31:;
     if (!(1)) goto L32;
     M[12] = rt_tmark();
@@ -181849,9 +181855,9 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X34;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), -1, RT_I64);
     if (st) goto X34;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
     M[18] = rt_tmark();
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[1]);
@@ -181869,9 +181875,9 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     x1 = RN(t0, RT_BOOL);
     L47: st = rt_trelease(M[18], st);
     if (st) goto X34;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), 1, RT_I64);
     if (st) goto X34;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
     if ((x1)) {
     st = ST_BRK; goto X50;
     X50:;
@@ -181890,10 +181896,10 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     goto L31;
     L32:;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
-    rv_o(V[0])->slots[29] = rn_box(x0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[30] = rn_box(x0, RT_I64);
     M[19] = rt_tmark();
     if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1250); if (st) goto L51; }
     t1 = rv_view(V[1]);
@@ -181967,9 +181973,9 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     if (st) goto L60;
     L60: st = rt_trelease(M[23], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
     M[24] = rt_tmark();
     t0 = rv_view(V[7]);
     B[0] = 0; B[1] = 0;
@@ -182014,9 +182020,9 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     if (st) goto L61;
     L61: st = rt_trelease(M[24], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[28], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[29], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[28] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[29] = rn_box(n0, RT_I64);
     M[26] = rt_tmark();
     if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 1262); if (st) goto L69; }
     t0 = rv_view(V[1]);
@@ -182054,7 +182060,7 @@ static int M_131_43(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_130551(rv* ret, RFun* C, rv* args) {
+static int L_130562(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1;
     rv A0[1];
@@ -182124,7 +182130,7 @@ static int N_131_44(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     M[1] = rt_tmark();
     t1 = rt_transfer_var(&V[1]);
-    { RFun* c_ = rt_fun_new(L_130551, 1, 0);
+    { RFun* c_ = rt_fun_new(L_130562, 1, 0);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_promote(t2);
     (A0)[0] = t1;
@@ -184065,12 +184071,12 @@ static int M_131_47(rv* ret, rv self, rv* args) {
     (A0)[4] = t6;
     (A0)[5] = t7;
     (A0)[6] = t11;
-    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_44(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_45(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L28;
     V[9] = t0;
     L28: st = rt_trelease(M[12], st);
     if (st) goto X1;
-    rv_o(V[9])->slots[27] = rn_box(1, RT_BOOL);
+    rv_o(V[9])->slots[28] = rn_box(1, RT_BOOL);
     M[13] = rt_tmark();
     if (rt_shared_root(V[0])) { st = rt_check_lock(rt_shared_root(V[0]), 1, 1447); if (st) goto L29; }
     t0 = rv_view(V[0]);
@@ -184085,7 +184091,7 @@ static int M_131_47(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[9]);
     t2 = rv_view(V[1]);
     (A0)[0] = t2;
-    st = M_118_90(&t0, rv_view(t1), A0);
+    st = M_118_91(&t0, rv_view(t1), A0);
     L31:;
     if (st) goto L30;
     *ret = t0;
@@ -187794,7 +187800,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     x0 = n1;
     M[1] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[37]);
+    t1 = rv_view(rv_o(t0)->slots[38]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -187848,7 +187854,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L12;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_116(&t1, rv_view(t2), A0);
+    st = M_118_117(&t1, rv_view(t2), A0);
     L12:;
     if (st) goto L11;
     t1 = rt_to_shared(t1);
@@ -187882,7 +187888,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t3 = rv_view(V[0]);
     t4 = rv_view(V[4]);
     (A0)[0] = t4;
-    st = M_118_111(&t2, rv_view(t3), A0);
+    st = M_118_112(&t2, rv_view(t3), A0);
     L17:;
     if (st) goto L16;
     t1 = t2;
@@ -187890,7 +187896,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[0]);
     t7 = rv_view(V[4]);
     (A1)[0] = t7;
-    st = M_118_116(&t5, rv_view(t6), A1);
+    st = M_118_117(&t5, rv_view(t6), A1);
     L18:;
     if (st) goto L16;
     t1 = t5;
@@ -187936,7 +187942,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_112(&t1, rv_view(t2), A0);
+    st = M_118_113(&t1, rv_view(t2), A0);
     L25:;
     if (st) goto L24;
     t1 = rt_to_shared(t1);
@@ -187992,7 +187998,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t7 = rt_own_str(t7);
     (A0)[0] = t6;
     (A0)[1] = t7;
-    st = M_118_114(&t4, rv_view(t5), A0);
+    st = M_118_115(&t4, rv_view(t5), A0);
     L31:;
     if (st) goto L30;
     t4 = rt_to_shared(t4);
@@ -188027,7 +188033,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L34;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_115(&t1, rv_view(t2), A0);
+    st = M_118_116(&t1, rv_view(t2), A0);
     L34:;
     if (st) goto L33;
     t1 = rt_to_shared(t1);
@@ -188060,7 +188066,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t6 = t5;
     if (rv_isnull(t6)) {
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[37]);
+    t8 = rv_view(rv_o(t7)->slots[38]);
     t8 = rt_promote(t8);
     t6 = t8;
     }
@@ -188085,7 +188091,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L39;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_131(&t1, rv_view(t2), A0);
+    st = M_118_132(&t1, rv_view(t2), A0);
     L39:;
     if (st) goto L38;
     t1 = rt_to_shared(t1);
@@ -188117,7 +188123,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     (A0)[0] = t6;
     (A0)[1] = t7;
     (A0)[2] = t8;
-    st = M_118_77(&t1, rv_view(t2), A0);
+    st = M_118_78(&t1, rv_view(t2), A0);
     L42:;
     if (st) goto L41;
     st = rt_drop(t1);
@@ -188158,7 +188164,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t7;
     (A0)[2] = t8;
-    st = M_118_120(&t1, rv_view(t2), A0);
+    st = M_118_121(&t1, rv_view(t2), A0);
     L47:;
     if (st) goto L46;
     t1 = rt_to_shared(t1);
@@ -188187,7 +188193,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L50;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_118(&t1, rv_view(t2), A0);
+    st = M_118_119(&t1, rv_view(t2), A0);
     L50:;
     if (st) goto L49;
     t1 = rt_to_shared(t1);
@@ -188213,7 +188219,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L53;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_125(&t1, rv_view(t2), A0);
+    st = M_118_126(&t1, rv_view(t2), A0);
     L53:;
     if (st) goto L52;
     t1 = rt_to_shared(t1);
@@ -188241,7 +188247,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
     (A0)[0] = t6;
-    st = M_118_137(&t1, rv_view(t2), A0);
+    st = M_118_138(&t1, rv_view(t2), A0);
     L56:;
     if (st) goto L55;
     t1 = rt_to_shared(t1);
@@ -188267,7 +188273,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L59;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = M_118_121(&t1, rv_view(t2), A0);
+    st = M_118_122(&t1, rv_view(t2), A0);
     L59:;
     if (st) goto L58;
     t1 = rt_to_shared(t1);
@@ -188424,7 +188430,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[0]);
     t7 = rv_view(V[9]);
     (A1)[0] = t7;
-    st = M_118_108(&t5, rv_view(t6), A1);
+    st = M_118_109(&t5, rv_view(t6), A1);
     L84:;
     if (st) goto L83;
     t5 = rt_to_shared(t5);
@@ -188490,7 +188496,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t9 = rt_to_shared(t9);
     t9 = rt_own_str(t9);
     (A0)[0] = t9;
-    st = M_118_107(&t7, rv_view(t8), A0);
+    st = M_118_108(&t7, rv_view(t8), A0);
     L92:;
     if (st) goto L91;
     t7 = rt_to_shared(t7);
@@ -188533,7 +188539,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_122(&t1, rv_view(t2), A0);
+    st = M_118_123(&t1, rv_view(t2), A0);
     L97:;
     if (st) goto L96;
     t1 = rt_to_shared(t1);
@@ -188569,7 +188575,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     t3 = rn_box(x1, RT_I64);
     (A0)[0] = t3;
-    st = M_118_64(&t1, rv_view(t2), A0);
+    st = M_118_65(&t1, rv_view(t2), A0);
     L102:;
     if (st) goto L101;
     t1 = rt_to_shared(t1);
@@ -188659,7 +188665,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t3 = t5;
     }
     (A0)[0] = t3;
-    st = M_118_45(&t1, rv_view(t2), A0);
+    st = M_118_46(&t1, rv_view(t2), A0);
     L112:;
     if (st) goto L111;
     t1 = rt_to_shared(t1);
@@ -188854,7 +188860,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     t3 = rn_box(x6, RT_BOOL);
     (A0)[0] = t3;
-    st = M_118_45(&t1, rv_view(t2), A0);
+    st = M_118_46(&t1, rv_view(t2), A0);
     L137:;
     if (st) goto L136;
     t1 = rt_to_shared(t1);
@@ -188938,7 +188944,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L151;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = M_118_95(&t2, rv_view(t3), A0);
+    st = M_118_96(&t2, rv_view(t3), A0);
     L151:;
     if (st) goto L150;
     t1 = rv_bool(!rv_truthy(t2));
@@ -188975,7 +188981,7 @@ static int M_136_7(rv* ret, rv self, rv* args) {
     if (st) goto L156;
     t3 = rt_temp(t3);
     (A0)[0] = t3;
-    st = M_118_48(&t1, rv_view(t2), A0);
+    st = M_118_49(&t1, rv_view(t2), A0);
     L156:;
     if (st) goto L155;
     st = rt_throw(t1); goto L155;
@@ -189142,7 +189148,7 @@ static int M_136_9(rv* ret, rv self, rv* args) {
     t3 = rt_own_str(t3);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_102(&t0, rv_view(t1), A0);
+    st = M_118_103(&t0, rv_view(t1), A0);
     L8:;
     if (st) goto L7;
     V[3] = t0;
@@ -189151,7 +189157,7 @@ static int M_136_9(rv* ret, rv self, rv* args) {
     M[3] = rt_tmark();
     t2 = rv_view(V[3]);
     (A0)[0] = t2;
-    st = M_118_104(&t1, rv_null(), A0);
+    st = M_118_105(&t1, rv_null(), A0);
     L11:;
     if (st) goto L10;
     t1 = rt_to_shared(t1);
@@ -189333,7 +189339,7 @@ static int M_136_11(rv* ret, rv self, rv* args) {
     t18 = rt_to_shared(t18);
     t18 = rt_own_str(t18);
     (A0)[0] = t18;
-    st = M_118_59(&t17, rv_null(), A0);
+    st = M_118_60(&t17, rv_null(), A0);
     L7:;
     if (st) goto L6;
     x0 = RN(t17, RT_I64);
@@ -189350,7 +189356,7 @@ static int M_136_11(rv* ret, rv self, rv* args) {
     t23 = rn_box(x0, RT_I64);
     (A0)[0] = t22;
     (A0)[1] = t23;
-    st = M_118_58(&t19, rv_view(t20), A0);
+    st = M_118_59(&t19, rv_view(t20), A0);
     L9:;
     if (st) goto L8;
     t17 = rv_bool(rv_truthy(t19));
@@ -189387,7 +189393,7 @@ static int M_136_11(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[5] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[37]);
+    t1 = rv_view(rv_o(t0)->slots[38]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -189433,7 +189439,7 @@ static int M_136_12(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(V[1]);
     (A0)[0] = t2;
-    st = M_118_101(&t0, rv_view(t1), A0);
+    st = M_118_102(&t0, rv_view(t1), A0);
     L3:;
     if (st) goto L2;
     V[2] = t0;
@@ -189442,7 +189448,7 @@ static int M_136_12(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rv_view(V[2]);
     (A0)[0] = t1;
-    st = M_118_104(&t0, rv_null(), A0);
+    st = M_118_105(&t0, rv_null(), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -189476,7 +189482,7 @@ static int M_136_12(rv* ret, rv self, rv* args) {
     t2 = rt_own_str(t2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = M_118_105(&t0, rv_null(), A0);
+    st = M_118_106(&t0, rv_null(), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t0);
@@ -189588,7 +189594,7 @@ static int M_136_13(rv* ret, rv self, rv* args) {
     t12 = t14;
     }
     (A0)[0] = t12;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L8:;
     if (st) goto L7;
     t7 = rt_to_shared(t7);
@@ -189656,7 +189662,7 @@ static int M_136_13(rv* ret, rv self, rv* args) {
     t11 = rv_view(V[0]);
     t12 = rn_box((x2 < ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t12;
-    st = M_118_45(&t10, rv_view(t11), A0);
+    st = M_118_46(&t10, rv_view(t11), A0);
     L19:;
     if (st) goto L18;
     t10 = rt_to_shared(t10);
@@ -189686,7 +189692,7 @@ static int M_136_13(rv* ret, rv self, rv* args) {
     t11 = rv_view(V[0]);
     t12 = rn_box((x2 > ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t12;
-    st = M_118_45(&t10, rv_view(t11), A0);
+    st = M_118_46(&t10, rv_view(t11), A0);
     L24:;
     if (st) goto L23;
     t10 = rt_to_shared(t10);
@@ -189716,7 +189722,7 @@ static int M_136_13(rv* ret, rv self, rv* args) {
     t11 = rv_view(V[0]);
     t12 = rn_box((x2 <= ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t12;
-    st = M_118_45(&t10, rv_view(t11), A0);
+    st = M_118_46(&t10, rv_view(t11), A0);
     L29:;
     if (st) goto L28;
     t10 = rt_to_shared(t10);
@@ -189735,7 +189741,7 @@ static int M_136_13(rv* ret, rv self, rv* args) {
     t8 = rv_view(V[0]);
     t9 = rn_box((x2 >= ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L31:;
     if (st) goto L30;
     t7 = rt_to_shared(t7);
@@ -194123,7 +194129,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (B[0] < 0 && (rt_variant_is(t0, 143, 29))) B[0] = 28;
     if (B[0] < 0 && (rt_variant_is(t0, 143, 30))) B[0] = 29;
     if (B[0] == 1) {
-    if ((RN(rv_o(V[0])->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(V[0])->slots[28], RT_BOOL))) {
     M[5] = rt_tmark();
     t2 = rv_view(V[0]);
     st = rn_cast_i(&n1, x2, RT_I32);
@@ -194184,7 +194190,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     t3 = rn_box(x4, RT_I64);
     (A0)[0] = t3;
-    st = M_118_93(&t1, rv_view(t2), A0);
+    st = M_118_94(&t1, rv_view(t2), A0);
     L27:;
     if (st) goto L26;
     st = rt_drop(t1);
@@ -194208,7 +194214,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (B[0] == 3) {
     M[9] = rt_tmark();
     t2 = rv_view(V[0]);
-    st = M_118_70(&t1, rv_view(t2), NULL);
+    st = M_118_71(&t1, rv_view(t2), NULL);
     L30:;
     if (st) goto L29;
     st = rt_drop(t1);
@@ -194242,7 +194248,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (st) goto X32;
     M[12] = rt_tmark();
     t2 = rv_view(V[0]);
-    st = M_118_71(&t1, rv_view(t2), NULL);
+    st = M_118_72(&t1, rv_view(t2), NULL);
     L35:;
     if (st) goto L34;
     st = rt_drop(t1);
@@ -194258,7 +194264,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (B[0] == 5) {
     M[13] = rt_tmark();
     t2 = rv_view(V[0]);
-    st = M_118_54(&t1, rv_view(t2), NULL);
+    st = M_118_55(&t1, rv_view(t2), NULL);
     L38:;
     if (st) goto L37;
     st = rt_drop(t1);
@@ -194340,7 +194346,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (st) goto L49;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = M_118_95(&t2, rv_view(t3), A0);
+    st = M_118_96(&t2, rv_view(t3), A0);
     L49:;
     if (st) goto L48;
     t1 = rv_bool(!rv_truthy(t2));
@@ -194525,7 +194531,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_79(&t1, rv_view(t2), A0);
+    st = M_118_80(&t1, rv_view(t2), A0);
     L78:;
     if (st) goto L77;
     st = rt_drop(t1);
@@ -194544,7 +194550,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (B[0] == 16) {
     M[23] = rt_tmark();
     t1 = rv_view(V[0]);
-    P[0] = &rv_o(t1)->slots[35];
+    P[0] = &rv_o(t1)->slots[36];
     t3 = rv_view(V[0]);
     t4 = rv_view(V[1]);
     t5 = rv_view(rv_o(t4)->slots[7]);
@@ -194575,9 +194581,9 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (B[0] == 17) {
     M[24] = rt_tmark();
     t1 = rv_view(V[0]);
-    P[0] = &rv_o(t1)->slots[35];
+    P[0] = &rv_o(t1)->slots[36];
     t2 = rv_view(V[0]);
-    t3 = rv_view(rv_o(t2)->slots[36]);
+    t3 = rv_view(rv_o(t2)->slots[37]);
     t3 = rt_promote(t3);
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
@@ -194636,7 +194642,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_49(&t1, rv_view(t2), A0);
+    st = M_118_50(&t1, rv_view(t2), A0);
     L91:;
     if (st) goto L90;
     st = rt_throw(t1); goto L90;
@@ -194709,7 +194715,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (st) goto X99;
     M[30] = rt_tmark();
     t2 = rv_view(V[0]);
-    st = M_118_71(&t1, rv_view(t2), NULL);
+    st = M_118_72(&t1, rv_view(t2), NULL);
     L102:;
     if (st) goto L101;
     st = rt_drop(t1);
@@ -194827,7 +194833,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     t6 = rt_own_str(t6);
     (A0)[0] = t4;
     (A0)[1] = t6;
-    st = M_118_69(&t1, rv_view(t2), A0);
+    st = M_118_70(&t1, rv_view(t2), A0);
     L119:;
     if (st) goto L118;
     st = rt_drop(t1);
@@ -194898,7 +194904,7 @@ static int M_146_3(rv* ret, rv self, rv* args) {
     if (st) goto L127;
     t3 = rt_temp(t3);
     (A0)[0] = t3;
-    st = M_118_48(&t1, rv_view(t2), A0);
+    st = M_118_49(&t1, rv_view(t2), A0);
     L127:;
     if (st) goto L126;
     st = rt_throw(t1); goto L126;
@@ -195014,7 +195020,7 @@ static int M_146_5(rv* ret, rv self, rv* args) {
     t13 = rv_view(rv_o(t12)->slots[1]);
     (A0)[0] = t11;
     (A0)[1] = t13;
-    st = M_118_100(&t8, rv_view(t9), A0);
+    st = M_118_101(&t8, rv_view(t9), A0);
     L6:;
     if (st) goto L5;
     if (rt_shared_root(V[2])) { st = rt_check_lock(rt_shared_root(V[2]), 0, 481); if (st) goto L5; }
@@ -195135,7 +195141,7 @@ static int M_146_5(rv* ret, rv self, rv* args) {
     (A0)[1] = t7;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = M_118_117(&t2, rv_view(t3), A0);
+    st = M_118_118(&t2, rv_view(t3), A0);
     L22:;
     if (st) goto L21;
     t2 = rt_to_shared(t2);
@@ -195229,7 +195235,7 @@ static int M_146_6(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_107(&t0, rv_view(t1), A0);
+    st = M_118_108(&t0, rv_view(t1), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_to_shared(t0);
@@ -195273,7 +195279,7 @@ static int M_146_6(rv* ret, rv self, rv* args) {
     if (B[2]) {
     M[4] = rt_tmark();
     t8 = rv_view(V[0]);
-    st = M_118_70(&t7, rv_view(t8), NULL);
+    st = M_118_71(&t7, rv_view(t8), NULL);
     L17:;
     if (st) goto L16;
     st = rt_drop(t7);
@@ -195343,7 +195349,7 @@ static int M_146_6(rv* ret, rv self, rv* args) {
     t19 = rt_own_str(t19);
     (A3)[0] = t18;
     (A3)[1] = t19;
-    st = M_118_69(&t13, rv_view(t14), A3);
+    st = M_118_70(&t13, rv_view(t14), A3);
     L28:;
     if (st) goto L27;
     st = rt_drop(t13);
@@ -195399,7 +195405,7 @@ static int M_146_6(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[9] = rt_tmark();
     t1 = rv_view(V[0]);
-    st = M_118_70(&t0, rv_view(t1), NULL);
+    st = M_118_71(&t0, rv_view(t1), NULL);
     L34:;
     if (st) goto L33;
     st = rt_drop(t0);
@@ -195460,10 +195466,10 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     V[2] = t0;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
-    st = rn_len(&n0, rv_o(V[0])->slots[34], 0);
+    st = rn_len(&n0, rv_o(V[0])->slots[35], 0);
     if (st) goto X1;
     x1 = n0;
-    if ((RN(rv_o(V[0])->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(V[0])->slots[28], RT_BOOL))) {
     M[1] = rt_tmark();
     t0 = rv_view(V[1]);
     t1 = rv_view(rv_o(t0)->slots[1]);
@@ -195486,7 +195492,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[3]);
     t6 = rv_view(rv_o(t5)->slots[0]);
     (A0)[0] = t6;
-    st = M_118_65(&t3, rv_view(t4), A0);
+    st = M_118_66(&t3, rv_view(t4), A0);
     L12:;
     if (st) goto L11;
     t3 = rt_to_shared(t3);
@@ -195507,12 +195513,12 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[4] = rt_tmark();
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[34]);
+    t8 = rv_view(rv_o(t7)->slots[35]);
     t10 = rt_transfer_var(&V[4]);
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A0)[0] = t10;
-    st = M_118_59(&t9, rv_null(), A0);
+    st = M_118_60(&t9, rv_null(), A0);
     L17:;
     if (st) goto L16;
     (A1)[0] = t9;
@@ -195586,12 +195592,12 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     L18: st = rt_trelease(M[5], st);
     if (st) goto X1;
     L27:;
-    st = rn_len(&n0, rv_o(V[0])->slots[34], 0);
+    st = rn_len(&n0, rv_o(V[0])->slots[35], 0);
     if (st) goto X1;
     if (!((n0 > x1))) goto L28;
     M[8] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rv_view(rv_o(t1)->slots[34]);
+    t2 = rv_view(rv_o(t1)->slots[35]);
     st = rt_bm(&t0, t2, BM_pop, 0, NULL);
     if (st) goto L31;
     st = rt_drop(t0);
@@ -195624,7 +195630,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[10] = rt_tmark();
     t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[37]);
+    t6 = rv_view(rv_o(t5)->slots[38]);
     t6 = rt_promote(t6);
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
@@ -195634,7 +195640,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     if (st) goto X34;
     M[11] = rt_tmark();
     t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[24]);
+    t6 = rv_view(rv_o(t5)->slots[25]);
     t7 = rv_view(V[2]);
     t8 = rv_view(rv_o(t7)->slots[5]);
     st = rt_index(&t9, t6, t8);
@@ -195723,7 +195729,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t10 = rt_temp(t10);
     t11 = rv_view(rv_o(t10)->slots[0]);
     (A0)[0] = t11;
-    st = M_118_65(&t5, rv_view(t6), A0);
+    st = M_118_66(&t5, rv_view(t6), A0);
     L53:;
     if (st) goto L52;
     t5 = rt_to_shared(t5);
@@ -195752,7 +195758,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
     (A0)[0] = t11;
-    st = M_118_59(&t10, rv_null(), A0);
+    st = M_118_60(&t10, rv_null(), A0);
     L58:;
     if (st) goto L57;
     x5 = RN(t10, RT_I64);
@@ -195767,7 +195773,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t15 = rn_box(x5, RT_I64);
     (A0)[0] = t14;
     (A0)[1] = t15;
-    st = M_118_58(&t12, rv_view(t13), A0);
+    st = M_118_59(&t12, rv_view(t13), A0);
     L60:;
     if (st) goto L59;
     t10 = rv_bool(rv_truthy(t12));
@@ -195811,7 +195817,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[0]);
     t7 = rv_view(V[2]);
     (A0)[0] = t7;
-    st = M_118_50(&t5, rv_view(t6), A0);
+    st = M_118_51(&t5, rv_view(t6), A0);
     L66:;
     if (st) goto L65;
     st = rt_drop(t5);
@@ -195828,7 +195834,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     if (st) goto X64;
     M[24] = rt_tmark();
     t6 = rv_view(V[0]);
-    st = M_118_70(&t5, rv_view(t6), NULL);
+    st = M_118_71(&t5, rv_view(t6), NULL);
     L69:;
     if (st) goto L68;
     st = rt_drop(t5);
@@ -195850,7 +195856,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t12 = rt_own_str(t12);
     (A0)[0] = t11;
     (A0)[1] = t12;
-    st = M_118_69(&t5, rv_view(t6), A0);
+    st = M_118_70(&t5, rv_view(t6), A0);
     L74:;
     if (st) goto L73;
     st = rt_drop(t5);
@@ -195884,7 +195890,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[0]);
     t7 = rt_transfer_var(&V[10]);
     (A0)[0] = t7;
-    st = M_118_72(&t5, rv_view(t6), A0);
+    st = M_118_73(&t5, rv_view(t6), A0);
     L81:;
     if (st) goto L80;
     t8 = *(&V[2]); *(&V[2]) = t5;
@@ -195915,7 +195921,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     M[30] = rt_tmark();
     M[31] = rt_tmark();
     t9 = rv_view(V[0]);
-    st = M_118_71(&t8, rv_view(t9), NULL);
+    st = M_118_72(&t8, rv_view(t9), NULL);
     L89:;
     if (st) goto L88;
     st = rt_drop(t8);
@@ -195989,7 +195995,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     x6 = ((int64_t)0ULL);
     M[35] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[35]);
+    t4 = rv_view(rv_o(t3)->slots[36]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -196037,7 +196043,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[0]);
     t10 = rv_view(V[2]);
     (A0)[0] = t10;
-    st = M_118_50(&t8, rv_view(t9), A0);
+    st = M_118_51(&t8, rv_view(t9), A0);
     L111:;
     if (st) goto L110;
     t8 = rt_to_shared(t8);
@@ -196052,7 +196058,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A0)[0] = t10;
-    st = M_118_79(&t8, rv_view(t9), A0);
+    st = M_118_80(&t8, rv_view(t9), A0);
     L113:;
     if (st) goto L112;
     st = rt_drop(t8);
@@ -196101,7 +196107,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t9 = rv_view(V[0]);
     t10 = rv_view(V[2]);
     (A0)[0] = t10;
-    st = M_118_50(&t8, rv_view(t9), A0);
+    st = M_118_51(&t8, rv_view(t9), A0);
     L121:;
     if (st) goto L120;
     t8 = rt_to_shared(t8);
@@ -196116,7 +196122,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A0)[0] = t10;
-    st = M_118_79(&t8, rv_view(t9), A0);
+    st = M_118_80(&t8, rv_view(t9), A0);
     L123:;
     if (st) goto L122;
     st = rt_drop(t8);
@@ -196140,7 +196146,7 @@ static int M_146_7(rv* ret, rv self, rv* args) {
     if (st) goto X97;
     M[45] = rt_tmark();
     t3 = rv_view(V[0]);
-    P[0] = &rv_o(t3)->slots[35];
+    P[0] = &rv_o(t3)->slots[36];
     t4 = rt_transfer_var(&V[13]);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -196236,7 +196242,7 @@ static int M_146_8(rv* ret, rv self, rv* args) {
     if (st) goto L3;
     if (B[1]) {
     t4 = rv_view(V[0]);
-    t5 = rv_view(rv_o(t4)->slots[39]);
+    t5 = rv_view(rv_o(t4)->slots[40]);
     t5 = rt_promote(t5);
     t3 = t5;
     } else {
@@ -196269,7 +196275,7 @@ static int M_146_8(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t5;
     (A0)[2] = t6;
-    st = M_118_99(&t0, rv_view(t1), A0);
+    st = M_118_100(&t0, rv_view(t1), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t0);
@@ -196286,7 +196292,7 @@ static int M_146_8(rv* ret, rv self, rv* args) {
     if (st) goto L13;
     t2 = rn_box(n0, RT_I64);
     (A0)[0] = t2;
-    st = M_118_65(&t0, rv_view(t1), A0);
+    st = M_118_66(&t0, rv_view(t1), A0);
     L13:;
     if (st) goto L12;
     t0 = rt_to_shared(t0);
@@ -196324,7 +196330,7 @@ static int M_146_8(rv* ret, rv self, rv* args) {
     t10 = rt_own_str(t10);
     (A0)[0] = t9;
     (A0)[1] = t10;
-    st = M_118_114(&t7, rv_view(t8), A0);
+    st = M_118_115(&t7, rv_view(t8), A0);
     L18:;
     if (st) goto L17;
     t7 = rt_to_shared(t7);
@@ -196353,7 +196359,7 @@ static int M_146_8(rv* ret, rv self, rv* args) {
     t6 = rt_own_str(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_69(&t0, rv_view(t1), A0);
+    st = M_118_70(&t0, rv_view(t1), A0);
     L20:;
     if (st) goto L19;
     st = rt_drop(t0);
@@ -196420,7 +196426,7 @@ static int M_146_9(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t5;
     (A0)[2] = t7;
-    st = M_118_78(&t0, rv_view(t1), A0);
+    st = M_118_79(&t0, rv_view(t1), A0);
     L5:;
     if (st) goto L4;
     st = rt_drop(t0);
@@ -196433,7 +196439,7 @@ static int M_146_9(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_107(&t0, rv_view(t1), A0);
+    st = M_118_108(&t0, rv_view(t1), A0);
     L7:;
     if (st) goto L6;
     t0 = rt_to_shared(t0);
@@ -196451,7 +196457,7 @@ static int M_146_9(rv* ret, rv self, rv* args) {
     t4 = rt_own_str(t4);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = M_118_69(&t0, rv_view(t1), A0);
+    st = M_118_70(&t0, rv_view(t1), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t0);
@@ -196498,7 +196504,7 @@ static int M_146_10(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(V[1]);
     (A0)[0] = t2;
-    st = M_118_106(&t0, rv_view(t1), A0);
+    st = M_118_107(&t0, rv_view(t1), A0);
     L5:;
     if (st) goto L4;
     st = rt_drop(t0);
@@ -196543,7 +196549,7 @@ static int M_146_10(rv* ret, rv self, rv* args) {
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
     (A0)[0] = t6;
-    st = M_118_79(&t4, rv_view(t5), A0);
+    st = M_118_80(&t4, rv_view(t5), A0);
     L14:;
     if (st) goto L13;
     st = rt_drop(t4);
@@ -196693,7 +196699,7 @@ static int M_146_12(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[3]);
     (A0)[0] = t2;
-    st = M_118_72(&t0, rv_view(t1), A0);
+    st = M_118_73(&t0, rv_view(t1), A0);
     L11:;
     if (st) goto L10;
     t3 = *(&V[3]); *(&V[3]) = t0;
@@ -196711,7 +196717,7 @@ static int M_146_12(rv* ret, rv self, rv* args) {
     t3 = rt_transfer_var(&V[3]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_94(&t0, rv_view(t1), A0);
+    st = M_118_95(&t0, rv_view(t1), A0);
     L15:;
     if (st) goto L14;
     t4 = *(&V[3]); *(&V[3]) = t0;
@@ -197613,7 +197619,7 @@ static int M_156_6(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t5;
     (A0)[2] = t7;
-    st = M_118_78(&t0, rv_view(t1), A0);
+    st = M_118_79(&t0, rv_view(t1), A0);
     L3:;
     if (st) goto L2;
     st = rt_drop(t0);
@@ -197641,7 +197647,7 @@ static int M_156_6(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_107(&t0, rv_view(t1), A0);
+    st = M_118_108(&t0, rv_view(t1), A0);
     L7:;
     if (st) goto L6;
     t0 = rt_to_shared(t0);
@@ -197657,7 +197663,7 @@ static int M_156_6(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     t4 = rv_view(V[0]);
-    t5 = rv_view(rv_o(t4)->slots[37]);
+    t5 = rv_view(rv_o(t4)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -197844,7 +197850,7 @@ static int M_156_6(rv* ret, rv self, rv* args) {
     t31 = rv_view(V[0]);
     t32 = rt_lit(&S3978, "for \303\274ber diesen Wert", 21);
     (A0)[0] = t32;
-    st = M_118_48(&t30, rv_view(t31), A0);
+    st = M_118_49(&t30, rv_view(t31), A0);
     L32:;
     if (st) goto L31;
     st = rt_throw(t30); goto L31;
@@ -197923,7 +197929,7 @@ static int M_156_7(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t4;
     (A0)[2] = t5;
-    st = M_118_98(&t1, rv_view(t2), A0);
+    st = M_118_99(&t1, rv_view(t2), A0);
     L6:;
     if (st) goto L5;
     t1 = rt_temp(t1);
@@ -197963,7 +197969,7 @@ static int M_156_7(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_98(&t0, rv_view(t1), A0);
+    st = M_118_99(&t0, rv_view(t1), A0);
     L12:;
     if (st) goto L11;
     t0 = rt_to_shared(t0);
@@ -198053,7 +198059,7 @@ static int M_156_7(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rt_lit(&S3979, "for \303\274ber diesen Wert", 21);
     (A0)[0] = t5;
-    st = M_118_48(&t3, rv_view(t4), A0);
+    st = M_118_49(&t3, rv_view(t4), A0);
     L24:;
     if (st) goto L23;
     st = rt_throw(t3); goto L23;
@@ -198203,7 +198209,7 @@ static int M_156_8(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_98(&t0, rv_view(t1), A0);
+    st = M_118_99(&t0, rv_view(t1), A0);
     L6:;
     if (st) goto L5;
     t0 = rt_to_shared(t0);
@@ -198261,7 +198267,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_96(&t0, rv_view(t1), A0);
+    st = M_118_97(&t0, rv_view(t1), A0);
     L3:;
     if (st) goto L2;
     x1 = RN(t0, RT_I64);
@@ -198275,7 +198281,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_96(&t0, rv_view(t1), A0);
+    st = M_118_97(&t0, rv_view(t1), A0);
     L5:;
     if (st) goto L4;
     t0 = rt_conv_num(t0, RT_I64);
@@ -198292,7 +198298,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_96(&t0, rv_view(t1), A0);
+    st = M_118_97(&t0, rv_view(t1), A0);
     L7:;
     if (st) goto L6;
     t0 = rt_conv_num(t0, RT_I64);
@@ -198309,7 +198315,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_96(&t0, rv_view(t1), A0);
+    st = M_118_97(&t0, rv_view(t1), A0);
     L9:;
     if (st) goto L8;
     t0 = rt_conv_num(t0, RT_I64);
@@ -198323,7 +198329,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rt_lit(&S3984, "die Klasse ist nicht iterierbar", 31);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L13:;
     if (st) goto L12;
     st = rt_throw(t0); goto L12;
@@ -198369,7 +198375,7 @@ static int M_156_15(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_98(&t0, rv_view(t1), A0);
+    st = M_118_99(&t0, rv_view(t1), A0);
     L18:;
     if (st) goto L17;
     t0 = rt_to_shared(t0);
@@ -198968,7 +198974,7 @@ static int M_157_6(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L8:;
     if (st) goto L7;
     *ret = t0;
@@ -199046,7 +199052,7 @@ static int M_157_6(rv* ret, rv self, rv* args) {
     (A0)[0] = t2;
     (A0)[1] = t3;
     (A0)[2] = t4;
-    st = M_118_127(&t0, rv_view(t1), A0);
+    st = M_118_128(&t0, rv_view(t1), A0);
     L18:;
     if (st) goto L17;
     t0 = rt_to_shared(t0);
@@ -199070,7 +199076,7 @@ static int M_157_6(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A1)[0] = t2;
-    st = M_118_49(&t0, rv_view(t1), A1);
+    st = M_118_50(&t0, rv_view(t1), A1);
     L20:;
     if (st) goto L19;
     *ret = t0;
@@ -199250,7 +199256,7 @@ static int M_157_8(rv* ret, rv self, rv* args) {
     t14 = rt_to_shared(t14);
     t14 = rt_own_str(t14);
     (A1)[0] = t14;
-    st = M_118_49(&t12, rv_view(t13), A1);
+    st = M_118_50(&t12, rv_view(t13), A1);
     L12:;
     if (st) goto L11;
     *ret = t12;
@@ -199495,7 +199501,7 @@ static int M_157_9(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_109(&t0, rv_view(t1), A0);
+    st = M_118_110(&t0, rv_view(t1), A0);
     L12:;
     if (st) goto L11;
     st = rt_drop(t0);
@@ -199576,7 +199582,7 @@ static int M_157_10(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L8:;
     if (st) goto L7;
     st = rt_throw(t0); goto L7;
@@ -199677,7 +199683,7 @@ static int M_157_11(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     t3 = rv_view(V[2]);
     (A0)[0] = t3;
-    st = M_118_108(&t1, rv_view(t2), A0);
+    st = M_118_109(&t1, rv_view(t2), A0);
     L13:;
     if (st) goto L12;
     t1 = rt_to_shared(t1);
@@ -200061,7 +200067,7 @@ static int M_157_14(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[0]);
     t3 = rv_view(V[2]);
     (A0)[0] = t3;
-    st = M_118_108(&t1, rv_view(t2), A0);
+    st = M_118_109(&t1, rv_view(t2), A0);
     L13:;
     if (st) goto L12;
     t1 = rt_to_shared(t1);
@@ -200183,7 +200189,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     if (st) goto L14;
     t8 = rt_temp(t8);
     (A1)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A1);
+    st = M_118_49(&t6, rv_view(t7), A1);
     L14:;
     if (st) goto L13;
     st = rt_throw(t6); goto L13;
@@ -200247,7 +200253,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S3996, "StringBuilder ohne Objekt", 25);
     (A1)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A1);
+    st = M_118_49(&t6, rv_view(t7), A1);
     L24:;
     if (st) goto L23;
     st = rt_throw(t6); goto L23;
@@ -200318,7 +200324,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S3998, "StringView ohne Objekt", 22);
     (A1)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A1);
+    st = M_118_49(&t6, rv_view(t7), A1);
     L34:;
     if (st) goto L33;
     st = rt_throw(t6); goto L33;
@@ -200525,7 +200531,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     t13 = rv_view(V[0]);
     t14 = rt_lit(&S4006, "Parcel ohne Objekt", 18);
     (A0)[0] = t14;
-    st = M_118_48(&t12, rv_view(t13), A0);
+    st = M_118_49(&t12, rv_view(t13), A0);
     L54:;
     if (st) goto L53;
     st = rt_throw(t12); goto L53;
@@ -200560,7 +200566,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     if (st) goto X49;
     M[23] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -200612,7 +200618,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     t13 = rv_view(V[0]);
     t14 = rt_lit(&S4008, "Parcel ohne Objekt", 18);
     (A0)[0] = t14;
-    st = M_118_48(&t12, rv_view(t13), A0);
+    st = M_118_49(&t12, rv_view(t13), A0);
     L64:;
     if (st) goto L63;
     st = rt_throw(t12); goto L63;
@@ -200657,7 +200663,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     t10 = rt_lit(&S4010, "The parcel is empty", 19);
     (A0)[0] = t9;
     (A0)[1] = t10;
-    st = M_118_47(&t7, rv_view(t8), A0);
+    st = M_118_48(&t7, rv_view(t8), A0);
     L70:;
     if (st) goto L69;
     st = rt_throw(t7); goto L69;
@@ -200752,7 +200758,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X76;
-    rv_o(V[0])->slots[25] = rn_box(x0, RT_I64);
+    rv_o(V[0])->slots[26] = rn_box(x0, RT_I64);
     M[35] = rt_tmark();
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[12]);
@@ -200778,7 +200784,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     if (st) goto X76;
     M[37] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -201227,7 +201233,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[60] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -201575,7 +201581,7 @@ static int M_157_15(rv* ret, rv self, rv* args) {
     if (st) goto L215;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L215:;
     if (st) goto L214;
     st = rt_throw(t0); goto L214;
@@ -201944,7 +201950,7 @@ static int M_157_16(rv* ret, rv self, rv* args) {
     if (st) goto L82;
     t41 = rt_temp(t41);
     (A0)[0] = t41;
-    st = M_118_48(&t39, rv_view(t40), A0);
+    st = M_118_49(&t39, rv_view(t40), A0);
     L82:;
     if (st) goto L81;
     st = rt_throw(t39); goto L81;
@@ -202097,7 +202103,7 @@ static int M_157_17(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     M[3] = rt_tmark();
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[36]);
+    t8 = rv_view(rv_o(t7)->slots[37]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -202222,7 +202228,7 @@ static int M_157_17(rv* ret, rv self, rv* args) {
     if (st) goto X25;
     M[10] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -202262,7 +202268,7 @@ static int M_157_17(rv* ret, rv self, rv* args) {
     if (st) goto X32;
     M[13] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -202288,7 +202294,7 @@ static int M_157_17(rv* ret, rv self, rv* args) {
     if (st) goto L37;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L37:;
     if (st) goto L36;
     st = rt_throw(t0); goto L36;
@@ -202357,7 +202363,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t5 = rt_temp(t5);
     (A1)[0] = t5;
-    st = M_118_66(&t3, rv_view(t4), A1);
+    st = M_118_67(&t3, rv_view(t4), A1);
     L6:;
     if (st) goto L5;
     st = rt_drop(t3);
@@ -202366,7 +202372,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     M[2] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -202401,7 +202407,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto L13;
     t5 = rt_temp(t5);
     (A1)[0] = t5;
-    st = M_118_67(&t3, rv_view(t4), A1);
+    st = M_118_68(&t3, rv_view(t4), A1);
     L13:;
     if (st) goto L12;
     st = rt_drop(t3);
@@ -202410,7 +202416,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X11;
     M[5] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -202426,7 +202432,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[6] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rv_view(rv_o(t1)->slots[27]);
+    t2 = rv_view(rv_o(t1)->slots[28]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
     t4 = rv_view(V[1]);
@@ -202461,7 +202467,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[9] = rt_tmark();
     t9 = rv_view(V[0]);
-    t10 = rv_view(rv_o(t9)->slots[37]);
+    t10 = rv_view(rv_o(t9)->slots[38]);
     t10 = rt_promote(t10);
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
@@ -202496,7 +202502,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[11] = rt_tmark();
     t1 = rv_view(V[0]);
-    t2 = rv_view(rv_o(t1)->slots[27]);
+    t2 = rv_view(rv_o(t1)->slots[28]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
     t4 = rv_view(V[1]);
@@ -202621,7 +202627,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[21] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -203058,7 +203064,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X123;
     M[49] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203122,7 +203128,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X131;
     M[53] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203162,7 +203168,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     L143:;
     if (st) goto L142;
     (A2)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A2);
+    st = M_118_46(&t3, rv_view(t4), A2);
     L142:;
     if (st) goto L141;
     t3 = rt_to_shared(t3);
@@ -203215,7 +203221,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X147;
     M[58] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203318,7 +203324,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X163;
     M[63] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203361,7 +203367,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X171;
     M[66] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203641,7 +203647,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X211;
     M[84] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -203679,7 +203685,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S4082, "TextReader ohne Objekt", 22);
     (A0)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A0);
+    st = M_118_49(&t6, rv_view(t7), A0);
     L226:;
     if (st) goto L225;
     st = rt_throw(t6); goto L225;
@@ -203759,7 +203765,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rt_lit(&S4083, "TextReader ohne Datei", 21);
     (A0)[0] = t5;
-    st = M_118_48(&t3, rv_view(t4), A0);
+    st = M_118_49(&t3, rv_view(t4), A0);
     L240:;
     if (st) goto L239;
     st = rt_throw(t3); goto L239;
@@ -203783,7 +203789,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[95] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -203955,7 +203961,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S4086, "SaveFile ohne Objekt", 20);
     (A1)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A1);
+    st = M_118_49(&t6, rv_view(t7), A1);
     L270:;
     if (st) goto L269;
     st = rt_throw(t6); goto L269;
@@ -204204,7 +204210,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(V[28]);
     (A0)[0] = t6;
-    st = M_118_108(&t4, rv_view(t5), A0);
+    st = M_118_109(&t4, rv_view(t5), A0);
     L306:;
     if (st) goto L305;
     t4 = rt_to_shared(t4);
@@ -204254,7 +204260,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     L312:;
     if (st) goto L311;
     (A2)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A2);
+    st = M_118_46(&t3, rv_view(t4), A2);
     L311:;
     if (st) goto L310;
     t3 = rt_to_shared(t3);
@@ -204298,7 +204304,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X316;
     M[124] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -204341,7 +204347,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto X323;
     M[127] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -204674,7 +204680,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[146] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -204725,7 +204731,7 @@ static int M_157_18(rv* ret, rv self, rv* args) {
     if (st) goto L389;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L389:;
     if (st) goto L388;
     st = rt_throw(t0); goto L388;
@@ -204856,7 +204862,7 @@ static int M_157_19(rv* ret, rv self, rv* args) {
     if (st) goto X8;
     M[7] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -205099,7 +205105,7 @@ static int M_157_19(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[23] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[36]);
+    t1 = rv_view(rv_o(t0)->slots[37]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -206247,7 +206253,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if (st) goto L9;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L9:;
     if (st) goto L8;
     st = rt_throw(t0); goto L8;
@@ -206377,7 +206383,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t11 = rt_temp(t11);
     (A1)[0] = t10;
     (A1)[1] = t11;
-    st = M_118_47(&t8, rv_view(t9), A1);
+    st = M_118_48(&t8, rv_view(t9), A1);
     L29:;
     if (st) goto L28;
     st = rt_throw(t8); goto L28;
@@ -206696,7 +206702,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if (st) goto L67;
     t40 = rt_temp(t40);
     (A1)[0] = t40;
-    st = M_118_48(&t38, rv_view(t39), A1);
+    st = M_118_49(&t38, rv_view(t39), A1);
     L67:;
     if (st) goto L66;
     st = rt_throw(t38); goto L66;
@@ -206835,7 +206841,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t2 = rv_view(rv_o(t1)->slots[3]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     (A0)[0] = t3;
-    st = M_118_63(&t0, rv_null(), A0);
+    st = M_118_64(&t0, rv_null(), A0);
     L82:;
     if (st) goto L81;
     x3 = RN(t0, RT_BOOL);
@@ -206849,7 +206855,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t3 = rt_to_shared(t3);
     t3 = rt_own_str(t3);
     (A0)[0] = t3;
-    st = M_118_59(&t0, rv_null(), A0);
+    st = M_118_60(&t0, rv_null(), A0);
     L84:;
     if (st) goto L83;
     x4 = RN(t0, RT_I64);
@@ -206943,7 +206949,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if (st) goto L103;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = M_118_48(&t5, rv_view(t6), A0);
+    st = M_118_49(&t5, rv_view(t6), A0);
     L103:;
     if (st) goto L102;
     st = rt_throw(t5); goto L102;
@@ -207172,7 +207178,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[53] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -207210,7 +207216,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if ((x3)) {
     M[56] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -207235,7 +207241,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t9 = rt_temp(t9);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = M_118_47(&t6, rv_view(t7), A0);
+    st = M_118_48(&t6, rv_view(t7), A0);
     L145:;
     if (st) goto L144;
     st = rt_throw(t6); goto L144;
@@ -207269,7 +207275,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t9 = rt_temp(t9);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = M_118_47(&t6, rv_view(t7), A0);
+    st = M_118_48(&t6, rv_view(t7), A0);
     L150:;
     if (st) goto L149;
     st = rt_throw(t6); goto L149;
@@ -207319,7 +207325,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     if ((x3)) {
     M[62] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -207344,7 +207350,7 @@ static int M_157_24(rv* ret, rv self, rv* args) {
     t6 = rt_temp(t6);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L162:;
     if (st) goto L161;
     st = rt_throw(t3); goto L161;
@@ -208408,7 +208414,7 @@ static int M_158_3(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[1] = rt_tmark();
     t4 = rv_view(V[0]);
-    t5 = rv_view(rv_o(t4)->slots[37]);
+    t5 = rv_view(rv_o(t4)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -208436,7 +208442,7 @@ static int M_158_3(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[3] = rt_tmark();
     t4 = rv_view(V[0]);
-    t5 = rv_view(rv_o(t4)->slots[36]);
+    t5 = rv_view(rv_o(t4)->slots[37]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -208466,7 +208472,7 @@ static int M_158_3(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rn_box((RN(rv_o(V[1])->slots[1], RT_I64) != ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t6;
-    st = M_118_45(&t4, rv_view(t5), A0);
+    st = M_118_46(&t4, rv_view(t5), A0);
     L14:;
     if (st) goto L13;
     t4 = rt_to_shared(t4);
@@ -208727,7 +208733,7 @@ static int M_158_3(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[0]);
     t7 = rv_view(V[2]);
     (A0)[0] = t7;
-    st = M_118_108(&t5, rv_view(t6), A0);
+    st = M_118_109(&t5, rv_view(t6), A0);
     L56:;
     if (st) goto L55;
     t5 = rt_to_shared(t5);
@@ -208840,7 +208846,7 @@ static int M_158_3(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rt_lit(&S4148, "Ergebnis einer eingebauten Methode l\303\244sst sich nicht umwandeln", 62);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L71:;
     if (st) goto L70;
     st = rt_throw(t0); goto L70;
@@ -209176,7 +209182,7 @@ static int M_158_4(rv* ret, rv self, rv* args) {
     t17 = rt_to_shared(t17);
     t17 = rt_own_str(t17);
     (A1)[0] = t17;
-    st = M_118_49(&t15, rv_view(t16), A1);
+    st = M_118_50(&t15, rv_view(t16), A1);
     L50:;
     if (st) goto L49;
     st = rt_throw(t15); goto L49;
@@ -209195,7 +209201,7 @@ static int M_158_4(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[10]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_142(&t3, rv_view(t4), A0);
+    st = M_118_143(&t3, rv_view(t4), A0);
     L52:;
     if (st) goto L51;
     st = rt_throw(t3); goto L51;
@@ -209219,7 +209225,7 @@ static int M_158_4(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[24] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -209485,7 +209491,7 @@ static int M_159_1(rv* ret, rv self, rv* args) {
     (A1)[0] = t2;
     (A1)[1] = t3;
     (A1)[2] = t5;
-    st = M_118_98(&t0, rv_view(t1), A1);
+    st = M_118_99(&t0, rv_view(t1), A1);
     L22:;
     if (st) goto L21;
     t0 = rt_to_shared(t0);
@@ -209658,7 +209664,7 @@ static int M_159_2(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     M[5] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -209695,7 +209701,7 @@ static int M_159_2(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_153916(rv* ret, RFun* C, rv* args) {
+static int L_153927(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0;
     rv V[1];
@@ -209771,7 +209777,7 @@ static int M_159_3(rv* ret, rv self, rv* args) {
     K[0] = rt_shared_root(V[3]);
     if (K[0]) { st = rt_acquire(K[0], 1, 1065); if (st) { K[0] = NULL; goto L7; } }
     t4 = rn_box(x1, RT_I64);
-    { RFun* c_ = rt_fun_new(L_153916, 0, 0);
+    { RFun* c_ = rt_fun_new(L_153927, 0, 0);
       t5 = rv_fun(c_, F_OWN); }
     t5 = rt_temp(t5);
     (A0)[0] = t4;
@@ -210256,7 +210262,7 @@ static int M_159_6(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[37]);
+    t1 = rv_view(rv_o(t0)->slots[38]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -210405,7 +210411,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto L19;
     t5 = rn_box((n0 >= x1), RT_BOOL);
     (A0)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A0);
+    st = M_118_46(&t3, rv_view(t4), A0);
     L19:;
     if (st) goto L18;
     t3 = rt_to_shared(t3);
@@ -210483,7 +210489,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t13 = rt_temp(t13);
     t14 = rv_view(rv_o(t13)->slots[1]);
     (A0)[0] = t14;
-    st = M_118_60(&t9, rv_null(), A0);
+    st = M_118_61(&t9, rv_null(), A0);
     L26:;
     if (st) goto L25;
     t9 = rt_temp(t9);
@@ -210525,7 +210531,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t19 = rt_temp(t19);
     (A1)[0] = t18;
     (A1)[1] = t19;
-    st = M_118_47(&t16, rv_view(t17), A1);
+    st = M_118_48(&t16, rv_view(t17), A1);
     L32:;
     if (st) goto L31;
     st = rt_throw(t16); goto L31;
@@ -210627,7 +210633,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rn_box((x3 >= ((int64_t)0ULL)), RT_BOOL);
     (A0)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A0);
+    st = M_118_46(&t3, rv_view(t4), A0);
     L45:;
     if (st) goto L44;
     t3 = rt_to_shared(t3);
@@ -210721,7 +210727,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (B[4]) {
     M[22] = rt_tmark();
     t10 = rv_view(V[0]);
-    t11 = rv_view(rv_o(t10)->slots[37]);
+    t11 = rv_view(rv_o(t10)->slots[38]);
     t11 = rt_promote(t11);
     t11 = rt_to_shared(t11);
     t11 = rt_own_str(t11);
@@ -210741,7 +210747,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t10 = rt_lit(&S4169, "The key is missing from the map", 31);
     (A0)[0] = t9;
     (A0)[1] = t10;
-    st = M_118_47(&t7, rv_view(t8), A0);
+    st = M_118_48(&t7, rv_view(t8), A0);
     L60:;
     if (st) goto L59;
     st = rt_throw(t7); goto L59;
@@ -210871,7 +210877,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
     (A0)[0] = t8;
-    st = M_118_79(&t6, rv_view(t7), A0);
+    st = M_118_80(&t6, rv_view(t7), A0);
     L77:;
     if (st) goto L76;
     st = rt_drop(t6);
@@ -210891,7 +210897,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L79:;
     if (st) goto L78;
     st = rt_drop(t3);
@@ -211006,7 +211012,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X63;
     M[40] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211082,7 +211088,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L103:;
     if (st) goto L102;
     st = rt_drop(t3);
@@ -211130,7 +211136,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t12 = rv_view(V[0]);
     t13 = rt_lit(&S4173, "getOrPut ohne Factory", 21);
     (A0)[0] = t13;
-    st = M_118_48(&t11, rv_view(t12), A0);
+    st = M_118_49(&t11, rv_view(t12), A0);
     L111:;
     if (st) goto L110;
     st = rt_throw(t11); goto L110;
@@ -211156,7 +211162,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t6 = rv_view(V[15]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_139(&t3, rv_view(t4), A0);
+    st = M_118_140(&t3, rv_view(t4), A0);
     L114:;
     if (st) goto L113;
     t3 = rt_to_shared(t3);
@@ -211347,7 +211353,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L136:;
     if (st) goto L135;
     st = rt_drop(t3);
@@ -211394,7 +211400,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_110(&t3, rv_view(t4), A0);
+    st = M_118_111(&t3, rv_view(t4), A0);
     L143:;
     if (st) goto L142;
     B[2] = rv_truthy(t3);
@@ -211433,7 +211439,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rv_view(V[20]);
     (A1)[0] = t8;
-    st = M_118_108(&t6, rv_view(t7), A1);
+    st = M_118_109(&t6, rv_view(t7), A1);
     L151:;
     if (st) goto L150;
     t6 = rt_to_shared(t6);
@@ -211490,7 +211496,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X129;
     M[70] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211543,7 +211549,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S4177, "appendEntry ohne Quelle", 23);
     (A0)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A0);
+    st = M_118_49(&t6, rv_view(t7), A0);
     L164:;
     if (st) goto L163;
     st = rt_throw(t6); goto L163;
@@ -211610,7 +211616,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
     (A0)[0] = t8;
-    st = M_118_113(&t3, rv_view(t4), A0);
+    st = M_118_114(&t3, rv_view(t4), A0);
     L170:;
     if (st) goto L169;
     t3 = rt_to_shared(t3);
@@ -211635,7 +211641,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X158;
     M[79] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211689,7 +211695,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if ((x0)) {
     M[82] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211705,7 +211711,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X179;
     M[83] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211757,7 +211763,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L190:;
     if (st) goto L189;
     st = rt_drop(t3);
@@ -211766,7 +211772,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X188;
     M[87] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211782,7 +211788,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X175;
     M[88] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -211849,7 +211855,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     st = rt_index_slot(&P[0], t13, t14);
     if (st) goto L198;
     t15 = rv_view(V[0]);
-    t16 = rv_view(rv_o(t15)->slots[38]);
+    t16 = rv_view(rv_o(t15)->slots[39]);
     t16 = rt_promote(t16);
     t16 = rt_to_shared(t16);
     t16 = rt_own_str(t16);
@@ -211871,7 +211877,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L200:;
     if (st) goto L199;
     st = rt_drop(t3);
@@ -212018,7 +212024,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_79(&t5, rv_view(t6), A0);
+    st = M_118_80(&t5, rv_view(t6), A0);
     L225:;
     if (st) goto L224;
     st = rt_drop(t5);
@@ -212041,7 +212047,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto X204;
     M[104] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -212065,7 +212071,7 @@ static int M_159_7(rv* ret, rv self, rv* args) {
     if (st) goto L228;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L228:;
     if (st) goto L227;
     st = rt_throw(t0); goto L227;
@@ -212339,7 +212345,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     t14 = rv_view(V[0]);
     t15 = rt_lit(&S4181, "ung\303\274ltige StringView", 21);
     (A0)[0] = t15;
-    st = M_118_48(&t13, rv_view(t14), A0);
+    st = M_118_49(&t13, rv_view(t14), A0);
     L6:;
     if (st) goto L5;
     st = rt_throw(t13); goto L5;
@@ -212505,7 +212511,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     t6 = rt_lit(&S4185, "Index is outside the StringView", 31);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L28:;
     if (st) goto L27;
     st = rt_throw(t3); goto L27;
@@ -212589,7 +212595,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     t6 = rt_lit(&S4188, "Range is outside the StringView", 31);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = M_118_47(&t3, rv_view(t4), A0);
+    st = M_118_48(&t3, rv_view(t4), A0);
     L41:;
     if (st) goto L40;
     st = rt_throw(t3); goto L40;
@@ -212852,7 +212858,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     st = rt_bm(&t5, t6, BM_startsWith, 1, A0);
     if (st) goto L76;
     (A1)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A1);
+    st = M_118_46(&t3, rv_view(t4), A1);
     L76:;
     if (st) goto L75;
     t3 = rt_to_shared(t3);
@@ -212885,7 +212891,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     st = rt_bm(&t5, t6, BM_endsWith, 1, A0);
     if (st) goto L81;
     (A1)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A1);
+    st = M_118_46(&t3, rv_view(t4), A1);
     L81:;
     if (st) goto L80;
     t3 = rt_to_shared(t3);
@@ -212935,7 +212941,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[35] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -213006,7 +213012,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     if (B[3]) {
     M[40] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[37]);
+    t7 = rv_view(rv_o(t6)->slots[38]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -213194,7 +213200,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(V[13]);
     (A0)[0] = t6;
-    st = M_118_108(&t4, rv_view(t5), A0);
+    st = M_118_109(&t4, rv_view(t5), A0);
     L119:;
     if (st) goto L118;
     t4 = rt_to_shared(t4);
@@ -213286,7 +213292,7 @@ static int M_160_3(rv* ret, rv self, rv* args) {
     if (st) goto L130;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L130:;
     if (st) goto L129;
     st = rt_throw(t0); goto L129;
@@ -213393,7 +213399,7 @@ static int M_161_1(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[6]);
     t2 = rv_view(rv_o(t1)->slots[1]);
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[26]);
+    t4 = rv_view(rv_o(t3)->slots[27]);
     st = rt_equal(&B[0], t2, t4);
     if (st) goto L9;
     t0 = rv_bool(!B[0]);
@@ -213406,7 +213412,7 @@ static int M_161_1(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[6]);
     P[0] = &rv_o(t5)->slots[1];
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[26]);
+    t7 = rv_view(rv_o(t6)->slots[27]);
     t7 = rt_conv_num(t7, RT_I64);
     t8 = *P[0]; *P[0] = t7;
     st = rt_drop(t8);
@@ -213583,9 +213589,9 @@ static int M_161_3(rv* ret, rv self, rv* args) {
     V[2] = t1;
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
-    st = rn_arith_rel(&n0, OP_ADD, RN(rv_o(V[0])->slots[26], RT_I64), ((int64_t)1ULL), RT_I64);
+    st = rn_arith_rel(&n0, OP_ADD, RN(rv_o(V[0])->slots[27], RT_I64), ((int64_t)1ULL), RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[26] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[27] = rn_box(n0, RT_I64);
     M[2] = rt_tmark();
     static const RTy* TA5[2];
     TA5[0] = rt_ty(0, 0, 0, NULL);
@@ -214739,7 +214745,7 @@ static int M_161_3(rv* ret, rv self, rv* args) {
     t34 = rv_view(V[26]);
     t35 = rv_view(rv_o(t34)->slots[1]);
     t36 = rv_view(V[0]);
-    t37 = rv_view(rv_o(t36)->slots[26]);
+    t37 = rv_view(rv_o(t36)->slots[27]);
     st = rt_equal(&B[12], t35, t37);
     if (st) goto L171;
     t33 = rv_bool(!B[12]);
@@ -214752,7 +214758,7 @@ static int M_161_3(rv* ret, rv self, rv* args) {
     t38 = rv_view(V[26]);
     P[0] = &rv_o(t38)->slots[1];
     t39 = rv_view(V[0]);
-    t40 = rv_view(rv_o(t39)->slots[26]);
+    t40 = rv_view(rv_o(t39)->slots[27]);
     t40 = rt_conv_num(t40, RT_I64);
     t41 = *P[0]; *P[0] = t40;
     st = rt_drop(t41);
@@ -215328,7 +215334,7 @@ static int M_161_3(rv* ret, rv self, rv* args) {
     t5 = rt_temp(t5);
     (A0)[0] = t2;
     (A0)[1] = t5;
-    st = M_118_47(&t0, rv_view(t1), A0);
+    st = M_118_48(&t0, rv_view(t1), A0);
     L232:;
     if (st) goto L231;
     st = rt_throw(t0); goto L231;
@@ -216102,7 +216108,7 @@ static int M_162_6(rv* ret, rv self, rv* args) {
     t3 = rt_temp(t3);
     (A1)[0] = t2;
     (A1)[1] = t3;
-    st = M_118_47(&t0, rv_view(t1), A1);
+    st = M_118_48(&t0, rv_view(t1), A1);
     L9:;
     if (st) goto L8;
     st = rt_throw(t0); goto L8;
@@ -217433,7 +217439,7 @@ static int M_162_10(rv* ret, rv self, rv* args) {
     t10 = rv_view(V[0]);
     t11 = rt_lit(&S4226, "Arithmetik auf diesen Werten", 28);
     (A2)[0] = t11;
-    st = M_118_48(&t9, rv_view(t10), A2);
+    st = M_118_49(&t9, rv_view(t10), A2);
     L100:;
     if (st) goto L99;
     st = rt_throw(t9); goto L99;
@@ -217974,7 +217980,7 @@ static int M_162_10(rv* ret, rv self, rv* args) {
     t12 = rt_lit(&S4228, "Division by zero", 16);
     (A0)[0] = t11;
     (A0)[1] = t12;
-    st = M_118_47(&t9, rv_view(t10), A0);
+    st = M_118_48(&t9, rv_view(t10), A0);
     L193:;
     if (st) goto L192;
     st = rt_throw(t9); goto L192;
@@ -218158,7 +218164,7 @@ static int M_162_10(rv* ret, rv self, rv* args) {
     t10 = rv_view(V[0]);
     t11 = rt_lit(&S4229, "Operator", 8);
     (A0)[0] = t11;
-    st = M_118_48(&t9, rv_view(t10), A0);
+    st = M_118_49(&t9, rv_view(t10), A0);
     L225:;
     if (st) goto L224;
     st = rt_throw(t9); goto L224;
@@ -218441,7 +218447,7 @@ static int M_162_11(rv* ret, rv self, rv* args) {
     t16 = rt_temp(t16);
     (A0)[0] = t15;
     (A0)[1] = t16;
-    st = M_118_47(&t13, rv_view(t14), A0);
+    st = M_118_48(&t13, rv_view(t14), A0);
     L27:;
     if (st) goto L26;
     st = rt_throw(t13); goto L26;
@@ -219090,7 +219096,7 @@ static int M_162_15(rv* ret, rv self, rv* args) {
     if (K[0]) { st = rt_acquire(K[0], 0, 308); if (st) { K[0] = NULL; goto L3; } }
     t1 = rv_view(V[2]);
     (A0)[0] = t1;
-    st = M_118_60(&t0, rv_null(), A0);
+    st = M_118_61(&t0, rv_null(), A0);
     L3:;
     if (K[0]) { rt_unlock(K[0], 0); K[0] = NULL; }
     if (st) goto L2;
@@ -219320,7 +219326,7 @@ static int M_162_16(rv* ret, rv self, rv* args) {
     t7 = rv_view(rv_o(t6)->slots[14]);
     (A0)[0] = t5;
     (A0)[1] = t7;
-    st = M_118_97(&t2, rv_view(t3), A0);
+    st = M_118_98(&t2, rv_view(t3), A0);
     L16:;
     if (st) goto L15;
     *ret = t2;
@@ -219746,7 +219752,7 @@ static int M_162_17(rv* ret, rv self, rv* args) {
     (A1)[0] = t12;
     (A1)[1] = t13;
     (A1)[2] = t15;
-    st = M_118_98(&t10, rv_view(t11), A1);
+    st = M_118_99(&t10, rv_view(t11), A1);
     L42:;
     if (st) goto L41;
     t10 = rt_temp(t10);
@@ -220191,7 +220197,7 @@ static int M_162_18(rv* ret, rv self, rv* args) {
     t13 = rv_view(V[0]);
     t14 = rt_lit(&S4235, "Vergleich von Vektoren", 22);
     (A0)[0] = t14;
-    st = M_118_48(&t12, rv_view(t13), A0);
+    st = M_118_49(&t12, rv_view(t13), A0);
     L29:;
     if (st) goto L28;
     st = rt_throw(t12); goto L28;
@@ -220225,7 +220231,7 @@ static int M_162_18(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rt_lit(&S4237, "compareTo fehlt", 15);
     (A0)[0] = t6;
-    st = M_118_48(&t4, rv_view(t5), A0);
+    st = M_118_49(&t4, rv_view(t5), A0);
     L35:;
     if (st) goto L34;
     st = rt_throw(t4); goto L34;
@@ -220269,7 +220275,7 @@ static int M_162_18(rv* ret, rv self, rv* args) {
     (A1)[0] = t6;
     (A1)[1] = t7;
     (A1)[2] = t9;
-    st = M_118_98(&t4, rv_view(t5), A1);
+    st = M_118_99(&t4, rv_view(t5), A1);
     L39:;
     if (st) goto L38;
     t4 = rt_to_shared(t4);
@@ -220610,7 +220616,7 @@ static int M_162_20(rv* ret, rv self, rv* args) {
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
     (A0)[0] = t1;
-    st = M_118_59(&t0, rv_null(), A0);
+    st = M_118_60(&t0, rv_null(), A0);
     L4:;
     if (st) goto L3;
     x0 = RN(t0, RT_I64);
@@ -220787,7 +220793,7 @@ static int M_162_20(rv* ret, rv self, rv* args) {
     t3 = rt_temp(t3);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_47(&t0, rv_view(t1), A0);
+    st = M_118_48(&t0, rv_view(t1), A0);
     L31:;
     if (st) goto L30;
     st = rt_throw(t0); goto L30;
@@ -220805,7 +220811,7 @@ static int M_162_20(rv* ret, rv self, rv* args) {
     if (K[1]) { st = rt_acquire(K[1], 0, 459); if (st) { K[1] = NULL; goto L34; } }
     t1 = rv_view(V[2]);
     (A0)[0] = t1;
-    st = M_118_60(&t0, rv_null(), A0);
+    st = M_118_61(&t0, rv_null(), A0);
     L34:;
     if (K[1]) { rt_unlock(K[1], 0); K[1] = NULL; }
     if (st) goto L33;
@@ -221158,7 +221164,7 @@ static int M_162_21(rv* ret, rv self, rv* args) {
     t28 = rt_temp(t28);
     (A0)[0] = t27;
     (A0)[1] = t28;
-    st = M_118_47(&t25, rv_view(t26), A0);
+    st = M_118_48(&t25, rv_view(t26), A0);
     L36:;
     if (st) goto L35;
     st = rt_throw(t25); goto L35;
@@ -221414,7 +221420,7 @@ static int M_162_21(rv* ret, rv self, rv* args) {
     t29 = rt_temp(t29);
     (A2)[0] = t28;
     (A2)[1] = t29;
-    st = M_118_47(&t26, rv_view(t27), A2);
+    st = M_118_48(&t26, rv_view(t27), A2);
     L73:;
     if (st) goto L72;
     st = rt_throw(t26); goto L72;
@@ -221609,7 +221615,7 @@ static int M_162_21(rv* ret, rv self, rv* args) {
     t9 = rt_temp(t9);
     (A2)[0] = t8;
     (A2)[1] = t9;
-    st = M_118_47(&t6, rv_view(t7), A2);
+    st = M_118_48(&t6, rv_view(t7), A2);
     L99:;
     if (st) goto L98;
     st = rt_throw(t6); goto L98;
@@ -226243,7 +226249,7 @@ static int M_180_2(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_167205(rv* ret, RFun* C, rv* args) {
+static int L_167216(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1;
     rv A0[1];
@@ -226338,7 +226344,7 @@ static int M_180_3(rv* ret, rv self, rv* args) {
     t0 = rv_view(V[1]);
     P[0] = &rv_o(t0)->slots[6];
     t2 = rt_transfer_var(&V[3]);
-    { RFun* c_ = rt_fun_new(L_167205, 1, 0);
+    { RFun* c_ = rt_fun_new(L_167216, 1, 0);
       t3 = rv_fun(c_, F_OWN); }
     t3 = rt_promote(t3);
     (A0)[0] = t2;
@@ -226442,7 +226448,7 @@ static int M_180_3(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[10] = rt_tmark();
     t0 = rv_view(V[0]);
-    P[0] = &rv_o(t0)->slots[17];
+    P[0] = &rv_o(t0)->slots[18];
     t1 = rt_transfer_var(&V[2]);
     t2 = *P[0]; *P[0] = t1;
     st = rt_drop(t2);
@@ -226451,14 +226457,14 @@ static int M_180_3(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[11] = rt_tmark();
     t0 = rv_view(V[0]);
-    P[0] = &rv_o(t0)->slots[18];
+    P[0] = &rv_o(t0)->slots[19];
     t1 = rt_transfer_var(&V[5]);
     t2 = *P[0]; *P[0] = t1;
     st = rt_drop(t2);
     if (st) goto L23;
     L23: st = rt_trelease(M[11], st);
     if (st) goto X1;
-    rv_o(V[0])->slots[14] = rn_box(1, RT_BOOL);
+    rv_o(V[0])->slots[15] = rn_box(1, RT_BOOL);
     M[12] = rt_tmark();
     if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 1, 271); if (st) goto L24; }
     t0 = rv_view(V[1]);
@@ -226515,7 +226521,7 @@ static int M_180_4(rv* ret, rv self, rv* args) {
     x0 = RN(args[1], RT_I64);
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[17]);
+    t1 = rv_view(rv_o(t0)->slots[18]);
     V[1] = t1;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
@@ -226533,7 +226539,7 @@ static int M_180_4(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[1]);
     t6 = rn_box(x0, RT_I64);
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[13]);
+    t8 = rv_view(rv_o(t7)->slots[14]);
     (A0)[0] = t6;
     (A0)[1] = t8;
     { RObj* o_ = rt_obj_new(&CL_177, NULL, 0); st = K_177_9(o_, A0); if (st) rt_obj_fail(o_); else t5 = rv_obj(o_, F_OWN); }
@@ -226582,7 +226588,7 @@ static int M_180_5(rv* ret, rv self, rv* args) {
     x0 = RN(args[1], RT_I64);
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[18]);
+    t1 = rv_view(rv_o(t0)->slots[19]);
     V[1] = t1;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
@@ -226717,7 +226723,7 @@ static int M_180_6(rv* ret, rv self, rv* args) {
     L5:;
     M[2] = rt_tmark();
     t0 = rv_view(V[0]);
-    P[0] = &rv_o(t0)->slots[16];
+    P[0] = &rv_o(t0)->slots[17];
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[12]);
     t5 = rv_view(rv_o(t4)->slots[26]);
@@ -226758,7 +226764,7 @@ static int M_180_7(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    if ((RN(rv_o(V[0])->slots[27], RT_BOOL))) {
+    if ((RN(rv_o(V[0])->slots[28], RT_BOOL))) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
@@ -227079,7 +227085,7 @@ static int M_180_9(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[1]);
     t2 = rv_view(rv_o(t1)->slots[3]);
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[13]);
+    t4 = rv_view(rv_o(t3)->slots[14]);
     (A0)[0] = t4;
     st = rt_bm_push(&t0, t2, (A0)[0]);
     if (st) goto L10;
@@ -227211,7 +227217,7 @@ static int M_180_9(rv* ret, rv self, rv* args) {
     st = rt_index(&t9, t7, t8);
     if (st) goto L39;
     t10 = rv_view(V[0]);
-    t11 = rv_view(rv_o(t10)->slots[13]);
+    t11 = rv_view(rv_o(t10)->slots[14]);
     st = rt_equal(&B[0], t9, t11);
     if (st) goto L39;
     t5 = rv_bool(B[0]);
@@ -227297,7 +227303,7 @@ static int M_180_10(rv* ret, rv self, rv* args) {
     t2 = rv_view(rv_o(t1)->slots[1]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
-    t3 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
+    t3 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t3));
     }
     B[0] = rv_truthy(t0);
@@ -227319,11 +227325,11 @@ static int M_180_10(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[15], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[16], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[15] = rn_box(n0, RT_I64);
-    if (((RN(rv_o(V[0])->slots[15], RT_I64) >= ((int64_t)64ULL)))) {
-    rv_o(V[0])->slots[15] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[0])->slots[16] = rn_box(n0, RT_I64);
+    if (((RN(rv_o(V[0])->slots[16], RT_I64) >= ((int64_t)64ULL)))) {
+    rv_o(V[0])->slots[16] = rn_box(((int64_t)0ULL), RT_I64);
     M[3] = rt_tmark();
     if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 374); if (st) goto L10; }
     t2 = rv_view(V[1]);
@@ -227341,7 +227347,7 @@ static int M_180_10(rv* ret, rv self, rv* args) {
     x0 = RN(t0, RT_I64);
     L10: st = rt_trelease(M[3], st);
     if (st) goto X9;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(V[0])->slots[16], RT_I64), RT_I64);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(V[0])->slots[17], RT_I64), RT_I64);
     if (st) goto X9;
     if (((n0 >= ((int64_t)1000000ULL)))) {
     M[4] = rt_tmark();
@@ -227402,9 +227408,9 @@ static int M_180_11(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[20], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(V[0])->slots[21], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(V[0])->slots[20] = rn_box(n0, RT_I64);
+    rv_o(V[0])->slots[21] = rn_box(n0, RT_I64);
     M[0] = rt_tmark();
     t1 = rv_bool(1);
     t2 = rt_lit(&S4277, "Cancelled", 9);
@@ -227451,7 +227457,7 @@ static int M_180_12(rv* ret, rv self, rv* args) {
     t3 = rv_view(V[1]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_47(&t0, rv_view(t1), A0);
+    st = M_118_48(&t0, rv_view(t1), A0);
     L3:;
     if (st) goto L2;
     *ret = t0;
@@ -227662,7 +227668,7 @@ static int M_180_15(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    if (((!RN(rv_o(V[0])->slots[14], RT_BOOL)))) {
+    if (((!RN(rv_o(V[0])->slots[15], RT_BOOL)))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -227787,7 +227793,7 @@ static int M_180_17(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    if (((!RN(rv_o(V[0])->slots[14], RT_BOOL)))) {
+    if (((!RN(rv_o(V[0])->slots[15], RT_BOOL)))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -227841,7 +227847,7 @@ static int M_180_18(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
-    if (((!RN(rv_o(V[0])->slots[14], RT_BOOL)))) {
+    if (((!RN(rv_o(V[0])->slots[15], RT_BOOL)))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -227865,7 +227871,7 @@ static int M_180_18(rv* ret, rv self, rv* args) {
     t2 = rv_view(rv_o(t1)->slots[1]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
-    t3 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
+    t3 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t3));
     }
     B[0] = rv_truthy(t0);
@@ -228558,7 +228564,7 @@ static int M_180_28(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X6;
-    x3 = (RN(rv_o(V[0])->slots[20], RT_I64) > ((int64_t)0ULL));
+    x3 = (RN(rv_o(V[0])->slots[21], RT_I64) > ((int64_t)0ULL));
     M[2] = rt_tmark();
     if (rt_shared_root(V[1])) { st = rt_check_lock(rt_shared_root(V[1]), 0, 520); if (st) goto L11; }
     t1 = rv_view(V[1]);
@@ -229031,7 +229037,7 @@ static int M_180_29(rv* ret, rv self, rv* args) {
     t2 = rv_view(rv_o(t1)->slots[1]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
-    t3 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
+    t3 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t3));
     }
     B[0] = rv_truthy(t0);
@@ -229432,7 +229438,7 @@ static int M_180_30(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_169745(rv* ret, RFun* C, rv* args) {
+static int L_169756(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1;
     rv A0[1];
@@ -229519,7 +229525,7 @@ static int M_180_31(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[17]);
+    t1 = rv_view(rv_o(t0)->slots[18]);
     V[6] = t1;
     L7: st = rt_trelease(M[3], st);
     if (st) goto X6;
@@ -229567,7 +229573,7 @@ static int M_180_31(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[0]);
     t5 = rt_lit(&S4282, "Sperre fehlt", 12);
     (A0)[0] = t5;
-    st = M_118_48(&t3, rv_view(t4), A0);
+    st = M_118_49(&t3, rv_view(t4), A0);
     L17:;
     if (st) goto L16;
     st = rt_throw(t3); goto L16;
@@ -229688,7 +229694,7 @@ static int M_180_31(rv* ret, rv self, rv* args) {
     st = M_52_4(&t1, rv_null(), A0);
     L29:;
     if (st) goto L28;
-    { RFun* c_ = rt_fun_new(L_169745, 1, 0);
+    { RFun* c_ = rt_fun_new(L_169756, 1, 0);
       t3 = rv_fun(c_, F_OWN); }
     t3 = rt_promote(t3);
     (A1)[0] = t1;
@@ -229961,14 +229967,14 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     (A0)[4] = t9;
     (A0)[5] = t11;
     (A0)[6] = t13;
-    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_44(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_45(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L3;
     V[4] = t0;
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
     M[2] = rt_tmark();
     t0 = rv_view(V[4]);
-    P[0] = &rv_o(t0)->slots[17];
+    P[0] = &rv_o(t0)->slots[18];
     t1 = rt_transfer_var(&V[1]);
     t2 = *P[0]; *P[0] = t1;
     st = rt_drop(t2);
@@ -229977,17 +229983,17 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rv_view(V[4]);
-    P[0] = &rv_o(t0)->slots[18];
+    P[0] = &rv_o(t0)->slots[19];
     t1 = rt_transfer_var(&V[2]);
     t2 = *P[0]; *P[0] = t1;
     st = rt_drop(t2);
     if (st) goto L5;
     L5: st = rt_trelease(M[3], st);
     if (st) goto X1;
-    rv_o(V[4])->slots[14] = rn_box(1, RT_BOOL);
+    rv_o(V[4])->slots[15] = rn_box(1, RT_BOOL);
     M[4] = rt_tmark();
     t0 = rv_view(V[4]);
-    P[0] = &rv_o(t0)->slots[25];
+    P[0] = &rv_o(t0)->slots[26];
     if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 671); if (st) goto L6; }
     t1 = rv_view(V[3]);
     t2 = rv_view(rv_o(t1)->slots[21]);
@@ -229999,7 +230005,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[5] = rt_tmark();
     t0 = rv_view(V[4]);
-    P[0] = &rv_o(t0)->slots[27];
+    P[0] = &rv_o(t0)->slots[28];
     if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 672); if (st) goto L7; }
     t2 = rv_view(V[3]);
     t3 = rv_view(rv_o(t2)->slots[22]);
@@ -230014,7 +230020,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[6] = rt_tmark();
     t0 = rv_view(V[4]);
-    P[0] = &rv_o(t0)->slots[16];
+    P[0] = &rv_o(t0)->slots[17];
     if (rt_shared_root(V[3])) { st = rt_check_lock(rt_shared_root(V[3]), 0, 673); if (st) goto L8; }
     t3 = rv_view(V[3]);
     t4 = rv_view(rv_o(t3)->slots[26]);
@@ -230055,7 +230061,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     if (!B[1]) goto L13;
     x0 = RN(rv_o(V[5])->slots[0], RT_I64);
     rv_o(V[4])->slots[13] = rn_box(x0, RT_I64);
-    rv_o(V[4])->slots[20] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(V[4])->slots[21] = rn_box(((int64_t)0ULL), RT_I64);
     x1 = ((int64_t)0ULL);
     M[9] = rt_tmark();
     t3 = rv_null();
@@ -230125,7 +230131,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     if (st) goto X21;
     M[17] = rt_tmark();
     t3 = rv_view(V[4]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -230144,7 +230150,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[8]);
     (A0)[0] = t6;
     (A0)[1] = t7;
-    st = M_118_139(&t3, rv_view(t4), A0);
+    st = M_118_140(&t3, rv_view(t4), A0);
     L34:;
     if (st) goto L33;
     t3 = rt_to_shared(t3);
@@ -230200,7 +230206,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_79(&t3, rv_view(t4), A0);
+    st = M_118_80(&t3, rv_view(t4), A0);
     L45:;
     if (st) goto L44;
     st = rt_drop(t3);
@@ -230282,7 +230288,7 @@ static int M_180_33(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[4]);
     t8 = rv_view(V[10]);
     (A0)[0] = t8;
-    st = M_118_50(&t6, rv_view(t7), A0);
+    st = M_118_51(&t6, rv_view(t7), A0);
     L61:;
     if (st) goto L60;
     t6 = rt_to_shared(t6);
@@ -231061,7 +231067,7 @@ static int M_180_37(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_79(&t0, rv_view(t1), A0);
+    st = M_118_80(&t0, rv_view(t1), A0);
     L6:;
     if (st) goto L5;
     st = rt_drop(t0);
@@ -231079,7 +231085,7 @@ static int M_180_37(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(V[2]);
     (A0)[0] = t2;
-    st = M_118_50(&t0, rv_view(t1), A0);
+    st = M_118_51(&t0, rv_view(t1), A0);
     L13:;
     if (st) goto L12;
     st = rt_drop(t0);
@@ -231160,7 +231166,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     if (B[0]) {
     M[2] = rt_tmark();
     t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[36]);
+    t6 = rv_view(rv_o(t5)->slots[37]);
     t6 = rt_promote(t6);
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
@@ -231391,7 +231397,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    t7 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
+    t7 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t7));
     }
     B[1] = rv_truthy(t0);
@@ -231924,7 +231930,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[52] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -231938,7 +231944,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    if (((RN(rv_o(V[0])->slots[20], RT_I64) > ((int64_t)0ULL)))) {
+    if (((RN(rv_o(V[0])->slots[21], RT_I64) > ((int64_t)0ULL)))) {
     M[53] = rt_tmark();
     t1 = rv_view(V[0]);
     t2 = rt_transfer_var(&V[9]);
@@ -231955,7 +231961,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     if (st) goto X135;
     M[54] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[36]);
+    t1 = rv_view(rv_o(t0)->slots[37]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -231976,7 +231982,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_49(&t0, rv_view(t1), A0);
+    st = M_118_50(&t0, rv_view(t1), A0);
     L142:;
     if (st) goto L141;
     V[16] = t0;
@@ -232022,7 +232028,7 @@ static int M_180_38(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_92(&t0, rv_view(t1), A0);
+    st = M_118_93(&t0, rv_view(t1), A0);
     L148:;
     if (st) goto L147;
     V[18] = t0;
@@ -232312,7 +232318,7 @@ static int M_180_39(rv* ret, rv self, rv* args) {
     if (st) goto L35;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_67(&t0, rv_view(t1), A0);
+    st = M_118_68(&t0, rv_view(t1), A0);
     L35:;
     if (st) goto L34;
     st = rt_drop(t0);
@@ -232395,7 +232401,7 @@ static int M_180_39(rv* ret, rv self, rv* args) {
     if (st) goto L53;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = M_118_67(&t2, rv_view(t3), A0);
+    st = M_118_68(&t2, rv_view(t3), A0);
     L53:;
     if (st) goto L52;
     st = rt_drop(t2);
@@ -232789,7 +232795,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[3] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -232840,7 +232846,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X11;
-    x1 = (RN(rv_o(V[0])->slots[20], RT_I64) > ((int64_t)0ULL));
+    x1 = (RN(rv_o(V[0])->slots[21], RT_I64) > ((int64_t)0ULL));
     M[7] = rt_tmark();
     t4 = rv_view(V[0]);
     st = G_180_THREAD_DONE(&t5);
@@ -232922,7 +232928,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A0)[0] = t10;
-    st = M_118_79(&t8, rv_view(t9), A0);
+    st = M_118_80(&t8, rv_view(t9), A0);
     L27:;
     if (st) goto L26;
     st = rt_drop(t8);
@@ -232948,7 +232954,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     L29: st = rt_trelease(M[14], st);
     if (st) goto X28;
     if (B[4]) {
-    x3 = (RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL));
+    x3 = (RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL));
     M[15] = rt_tmark();
     t14 = rv_view(V[0]);
     t15 = rt_transfer_var(&V[3]);
@@ -232975,7 +232981,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     t15 = rt_to_shared(t15);
     t15 = rt_own_str(t15);
     (A0)[0] = t15;
-    st = M_118_92(&t13, rv_view(t14), A0);
+    st = M_118_93(&t13, rv_view(t14), A0);
     L38:;
     if (st) goto L37;
     t16 = *(&V[5]); *(&V[5]) = t13;
@@ -233107,7 +233113,7 @@ static int M_180_42(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[23] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[36]);
+    t1 = rv_view(rv_o(t0)->slots[37]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -233347,7 +233353,7 @@ static int M_180_43(rv* ret, rv self, rv* args) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_49(&t5, rv_view(t6), A0);
+    st = M_118_50(&t5, rv_view(t6), A0);
     L29:;
     if (st) goto L28;
     V[4] = t5;
@@ -233493,7 +233499,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     t3 = rv_view(V[5]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = M_118_139(&t0, rv_view(t1), A0);
+    st = M_118_140(&t0, rv_view(t1), A0);
     L14:;
     if (st) goto L13;
     t0 = rt_to_shared(t0);
@@ -233521,7 +233527,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     t6 = rt_to_shared(t6);
     t6 = rt_own_str(t6);
     (A0)[0] = t6;
-    st = M_118_79(&t4, rv_view(t5), A0);
+    st = M_118_80(&t4, rv_view(t5), A0);
     L19:;
     if (st) goto L18;
     st = rt_drop(t4);
@@ -233658,7 +233664,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
         x3 = RN(rv_o(t0)->slots[B[0]], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X42; }
     B[0]++;
-    x4 = (RN(rv_o(V[0])->slots[20], RT_I64) > ((int64_t)0ULL));
+    x4 = (RN(rv_o(V[0])->slots[21], RT_I64) > ((int64_t)0ULL));
     M[17] = rt_tmark();
     t1 = rv_null();
     t1 = rt_promote(t1);
@@ -234079,7 +234085,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_79(&t0, rv_view(t1), A0);
+    st = M_118_80(&t0, rv_view(t1), A0);
     L110:;
     if (st) goto L109;
     st = rt_drop(t0);
@@ -234160,7 +234166,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rv_view(V[4]);
     (A0)[0] = t8;
-    st = M_118_50(&t6, rv_view(t7), A0);
+    st = M_118_51(&t6, rv_view(t7), A0);
     L126:;
     if (st) goto L125;
     t6 = rt_to_shared(t6);
@@ -234238,7 +234244,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
     (A0)[0] = t5;
-    st = M_118_49(&t3, rv_view(t4), A0);
+    st = M_118_50(&t3, rv_view(t4), A0);
     L138:;
     if (st) goto L137;
     V[23] = t3;
@@ -234288,7 +234294,7 @@ static int M_180_44(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[62] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[36]);
+    t1 = rv_view(rv_o(t0)->slots[37]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -234637,7 +234643,7 @@ static int M_180_46(rv* ret, rv self, rv* args) {
     if (st) goto X6;
     M[4] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -234676,7 +234682,7 @@ static int M_180_46(rv* ret, rv self, rv* args) {
     t2 = rv_view(rv_o(t1)->slots[1]);
     t0 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t0)) {
-    t3 = rn_box((RN(rv_o(V[0])->slots[20], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
+    t3 = rn_box((RN(rv_o(V[0])->slots[21], RT_I64) == ((int64_t)0ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t3));
     }
     B[0] = rv_truthy(t0);
@@ -234724,7 +234730,7 @@ static int M_180_46(rv* ret, rv self, rv* args) {
     if (((x3 <= ((int64_t)0ULL)))) {
     M[9] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[36]);
+    t1 = rv_view(rv_o(t0)->slots[37]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -234893,7 +234899,7 @@ static int M_180_47(rv* ret, rv self, rv* args) {
     if (st) goto X14;
     M[6] = rt_tmark();
     t6 = rv_view(V[0]);
-    t7 = rv_view(rv_o(t6)->slots[40]);
+    t7 = rv_view(rv_o(t6)->slots[41]);
     t7 = rt_promote(t7);
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
@@ -234976,7 +234982,7 @@ static int M_180_47(rv* ret, rv self, rv* args) {
     t2 = rt_to_shared(t2);
     t2 = rt_own_str(t2);
     (A0)[0] = t2;
-    st = M_118_79(&t0, rv_view(t1), A0);
+    st = M_118_80(&t0, rv_view(t1), A0);
     L31:;
     if (st) goto L30;
     st = rt_drop(t0);
@@ -234985,7 +234991,7 @@ static int M_180_47(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[12] = rt_tmark();
     t0 = rv_view(V[0]);
-    t1 = rv_view(rv_o(t0)->slots[41]);
+    t1 = rv_view(rv_o(t0)->slots[42]);
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
     t1 = rt_own_str(t1);
@@ -235067,7 +235073,7 @@ static int M_180_48(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[3] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[37]);
+    t4 = rv_view(rv_o(t3)->slots[38]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -235150,7 +235156,7 @@ static int M_180_48(rv* ret, rv self, rv* args) {
     if (B[1]) {
     M[9] = rt_tmark();
     t4 = rv_view(V[0]);
-    t5 = rv_view(rv_o(t4)->slots[37]);
+    t5 = rv_view(rv_o(t4)->slots[38]);
     t5 = rt_promote(t5);
     t5 = rt_to_shared(t5);
     t5 = rt_own_str(t5);
@@ -235386,7 +235392,7 @@ static int M_180_50(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(V[2]);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L11:;
     if (st) goto L10;
     st = rt_throw(t0); goto L10;
@@ -235573,7 +235579,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
     (A0)[0] = t10;
-    st = M_118_59(&t7, rv_null(), A0);
+    st = M_118_60(&t7, rv_null(), A0);
     L20:;
     if (st) goto L19;
     x3 = RN(t7, RT_I64);
@@ -235980,7 +235986,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t13 = rv_view(V[0]);
     t14 = rt_lit(&S4318, "Pool fehlt", 10);
     (A1)[0] = t14;
-    st = M_118_48(&t12, rv_view(t13), A1);
+    st = M_118_49(&t12, rv_view(t13), A1);
     L81:;
     if (st) goto L80;
     st = rt_throw(t12); goto L80;
@@ -236093,7 +236099,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X73;
     M[40] = rt_tmark();
     t7 = rv_view(V[0]);
-    t8 = rv_view(rv_o(t7)->slots[36]);
+    t8 = rv_view(rv_o(t7)->slots[37]);
     t8 = rt_promote(t8);
     t8 = rt_to_shared(t8);
     t8 = rt_own_str(t8);
@@ -236320,7 +236326,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (B[4]) {
     M[53] = rt_tmark();
     t12 = rv_view(V[0]);
-    t13 = rv_view(rv_o(t12)->slots[40]);
+    t13 = rv_view(rv_o(t12)->slots[41]);
     t13 = rt_promote(t13);
     t13 = rt_to_shared(t13);
     t13 = rt_own_str(t13);
@@ -236408,7 +236414,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t8 = rv_view(V[0]);
     t9 = rn_box(x8, RT_BOOL);
     (A0)[0] = t9;
-    st = M_118_45(&t7, rv_view(t8), A0);
+    st = M_118_46(&t7, rv_view(t8), A0);
     L140:;
     if (st) goto L139;
     t7 = rt_to_shared(t7);
@@ -236485,7 +236491,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (B[2]) {
     M[63] = rt_tmark();
     t9 = rv_view(V[0]);
-    t10 = rv_view(rv_o(t9)->slots[41]);
+    t10 = rv_view(rv_o(t9)->slots[42]);
     t10 = rt_promote(t10);
     t10 = rt_to_shared(t10);
     t10 = rt_own_str(t10);
@@ -236515,7 +236521,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X143;
     M[65] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[40]);
+    t4 = rv_view(rv_o(t3)->slots[41]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -236720,7 +236726,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X170;
     M[77] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -237214,7 +237220,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X228;
     M[108] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -237358,7 +237364,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (B[5]) {
     M[116] = rt_tmark();
     t16 = rv_view(V[0]);
-    t17 = rv_view(rv_o(t16)->slots[37]);
+    t17 = rv_view(rv_o(t16)->slots[38]);
     t17 = rt_promote(t17);
     t17 = rt_to_shared(t17);
     t17 = rt_own_str(t17);
@@ -237475,7 +237481,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t5 = rv_bool(rv_truthy(t9));
     }
     (A0)[0] = t5;
-    st = M_118_45(&t3, rv_view(t4), A0);
+    st = M_118_46(&t3, rv_view(t4), A0);
     L275:;
     if (st) goto L274;
     t3 = rt_to_shared(t3);
@@ -237686,7 +237692,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t7 = rt_to_shared(t7);
     t7 = rt_own_str(t7);
     (A0)[0] = t7;
-    st = M_118_79(&t5, rv_view(t6), A0);
+    st = M_118_80(&t5, rv_view(t6), A0);
     L312:;
     if (st) goto L311;
     st = rt_drop(t5);
@@ -237705,7 +237711,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t8 = rt_transfer_var(&V[37]);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = M_118_53(&t5, rv_view(t6), A0);
+    st = M_118_54(&t5, rv_view(t6), A0);
     L317:;
     if (st) goto L316;
     t9 = *(&V[35]); *(&V[35]) = t5;
@@ -237760,7 +237766,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X278;
     M[141] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -237929,7 +237935,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[0]);
     t8 = rt_lit(&S4354, "Select fehlt", 12);
     (A0)[0] = t8;
-    st = M_118_48(&t6, rv_view(t7), A0);
+    st = M_118_49(&t6, rv_view(t7), A0);
     L346:;
     if (st) goto L345;
     st = rt_throw(t6); goto L345;
@@ -238048,7 +238054,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto X357;
     M[159] = rt_tmark();
     t3 = rv_view(V[0]);
-    t4 = rv_view(rv_o(t3)->slots[36]);
+    t4 = rv_view(rv_o(t3)->slots[37]);
     t4 = rt_promote(t4);
     t4 = rt_to_shared(t4);
     t4 = rt_own_str(t4);
@@ -238071,7 +238077,7 @@ static int M_180_51(rv* ret, rv self, rv* args) {
     if (st) goto L362;
     t2 = rt_temp(t2);
     (A0)[0] = t2;
-    st = M_118_48(&t0, rv_view(t1), A0);
+    st = M_118_49(&t0, rv_view(t1), A0);
     L362:;
     if (st) goto L361;
     st = rt_throw(t0); goto L361;
@@ -255555,7 +255561,7 @@ static int M_206_20(rv* ret, rv self, rv* args) {
     return N_206_20(self);
 }
 
-static int L_188338(rv* ret, RFun* C, rv* args) {
+static int L_188349(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0;
     rv V[2];
@@ -255690,7 +255696,7 @@ static int M_206_21(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[5] = rt_tmark();
     t1 = rv_view(V[1]);
-    { RFun* c_ = rt_fun_new(L_188338, 0, 0);
+    { RFun* c_ = rt_fun_new(L_188349, 0, 0);
       c_->self = rv_view(self);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_temp(t2);
@@ -257435,7 +257441,7 @@ static int M_211_6(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_189691(rv* ret, RFun* C, rv* args) {
+static int L_189702(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25;
     rv V[1];
@@ -257528,7 +257534,7 @@ static int M_211_7(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    { RFun* c_ = rt_fun_new(L_189691, 1, 0);
+    { RFun* c_ = rt_fun_new(L_189702, 1, 0);
       t0 = rv_fun(c_, F_OWN); }
     t0 = rt_promote(t0);
     V[0] = t0;
@@ -257587,7 +257593,7 @@ static int M_211_7(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_189778(rv* ret, RFun* C, rv* args) {
+static int L_189789(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv V[1];
@@ -257631,7 +257637,7 @@ static int N_211_8(int64_t* nret, rv self) {
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[2]);
-    { RFun* c_ = rt_fun_new(L_189778, 0, 0);
+    { RFun* c_ = rt_fun_new(L_189789, 0, 0);
       c_->self = rv_view(self);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_temp(t2);
@@ -259803,7 +259809,7 @@ static int M_216_38(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static int L_191853(rv* ret, RFun* C, rv* args) {
+static int L_191864(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[4];
@@ -260056,7 +260062,7 @@ static int M_216_39(rv* ret, rv self, rv* args) {
     M[14] = rt_tmark();
     t3 = rv_view(V[6]);
     t5 = rv_view(V[5]);
-    { RFun* c_ = rt_fun_new(L_191853, 1, 4);
+    { RFun* c_ = rt_fun_new(L_191864, 1, 4);
       rt_capture_own(&V[9], &c_->vals[0]);
       rt_capture_own(&V[12], &c_->vals[1]);
       rt_capture_own(&V[10], &c_->vals[2]);
@@ -260558,7 +260564,7 @@ static int M_216_41(rv* ret, rv self, rv* args) {
     return N_216_41(self, args[0], RN(args[1], RT_I64), args[2]);
 }
 
-static int L_194099(rv* ret, RFun* C, rv* args) {
+static int L_194110(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0;
     rv V[1];
@@ -260581,7 +260587,7 @@ static int L_194099(rv* ret, RFun* C, rv* args) {
     return st;
 }
 
-static int L_194190(rv* ret, RFun* C, rv* args) {
+static int L_194201(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -262866,7 +262872,7 @@ static int M_216_42(rv* ret, rv self, rv* args) {
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
     t3 = rv_view(V[35]);
-    { RFun* c_ = rt_fun_new(L_194099, 0, 0);
+    { RFun* c_ = rt_fun_new(L_194110, 0, 0);
       c_->self = rv_view(self);
       t4 = rv_fun(c_, F_OWN); }
     t4 = rt_temp(t4);
@@ -262972,7 +262978,7 @@ static int M_216_42(rv* ret, rv self, rv* args) {
     M[125] = rt_tmark();
     t11 = rv_view(V[35]);
     t12 = rt_transfer_var(&V[36]);
-    { RFun* c_ = rt_fun_new(L_194190, 0, 0);
+    { RFun* c_ = rt_fun_new(L_194201, 0, 0);
       c_->self = rv_view(self);
       t13 = rv_fun(c_, F_OWN); }
     t13 = rt_temp(t13);
@@ -269159,7 +269165,7 @@ static int M_219_10(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int L_199065(rv* ret, RFun* C, rv* args) {
+static int L_199076(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0;
     rv V[2];
@@ -269326,7 +269332,7 @@ static int M_219_11(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[9] = rt_tmark();
     t1 = rv_view(V[1]);
-    { RFun* c_ = rt_fun_new(L_199065, 0, 0);
+    { RFun* c_ = rt_fun_new(L_199076, 0, 0);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_temp(t2);
     (A0)[0] = t2;
@@ -392513,7 +392519,7 @@ static int M_278_52(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int L_298454(rv* ret, RFun* C, rv* args) {
+static int L_298465(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1;
     rv A0[1];
@@ -392575,7 +392581,7 @@ static int N_278_55(int64_t* nret, rv self) {
     if (st) goto X1;
     M[1] = rt_tmark();
     t1 = rt_transfer_var(&V[0]);
-    { RFun* c_ = rt_fun_new(L_298454, 1, 0);
+    { RFun* c_ = rt_fun_new(L_298465, 1, 0);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_promote(t2);
     (A0)[0] = t1;
@@ -396112,7 +396118,7 @@ static int M_280_15(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int L_301616(rv* ret, RFun* C, rv* args) {
+static int L_301627(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv V[1];
     int64_t M[1];
@@ -396458,7 +396464,7 @@ static int M_280_16(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[18] = rt_tmark();
     t1 = rt_transfer_var(&V[7]);
-    { RFun* c_ = rt_fun_new(L_301616, 1, 0);
+    { RFun* c_ = rt_fun_new(L_301627, 1, 0);
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_promote(t2);
     (A0)[0] = t1;
@@ -400232,7 +400238,7 @@ static int M_280_26(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int L_305059(rv* ret, RFun* C, rv* args) {
+static int L_305070(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[2];
@@ -400593,7 +400599,7 @@ static int N_280_27(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, rv a3, rv 
     M[22] = rt_tmark();
     t4 = rv_view(V[13]);
     t6 = rt_transfer_var(&V[16]);
-    { RFun* c_ = rt_fun_new(L_305059, 1, 1);
+    { RFun* c_ = rt_fun_new(L_305070, 1, 1);
       rt_capture_own(&V[4], &c_->vals[0]);
       t7 = rv_fun(c_, F_OWN); }
     t7 = rt_promote(t7);
@@ -400839,7 +400845,7 @@ static int M_280_27(rv* ret, rv self, rv* args) {
     return st;
 }
 
-static int L_305279(rv* ret, RFun* C, rv* args) {
+static int L_305290(rv* ret, RFun* C, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[2];
@@ -400939,7 +400945,7 @@ static int N_280_29(rv self, rv a0, rv a1) {
     M[3] = rt_tmark();
     M[4] = rt_tmark();
     t1 = rv_view(V[2]);
-    { RFun* c_ = rt_fun_new(L_305279, 0, 1);
+    { RFun* c_ = rt_fun_new(L_305290, 0, 1);
       c_->cells[0] = &V[1];
       t2 = rv_fun(c_, F_OWN); }
     t2 = rt_temp(t2);
@@ -402187,7 +402193,7 @@ static int N_280_35(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[4] = t5;
     (A0)[5] = t6;
     (A0)[6] = t10;
-    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_44(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&CL_118, NULL, 0); st = K_118_45(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L56;
     V[14] = t0;
     L56: st = rt_trelease(M[20], st);
@@ -402197,7 +402203,7 @@ static int N_280_35(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t1 = rv_view(V[14]);
     t2 = rv_view(V[1]);
     (A0)[0] = t2;
-    st = M_118_90(&t0, rv_view(t1), A0);
+    st = M_118_91(&t0, rv_view(t1), A0);
     L58:;
     if (st) goto L57;
     *ret = t0;
@@ -406478,7 +406484,7 @@ const RClass CL_116 = { 116, "Lay", "compiler.interp.Lay", NULL, 4, 0, 0, SU_116
 static const int32_t SU_117[] = { -1 };
 const RClass CL_117 = { 117, "Slot", "compiler.interp.Slot", NULL, 3, 0, 0, SU_117, NULL, I_117, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_117_i, NULL };
 static const int32_t SU_118[] = { -1 };
-const RClass CL_118 = { 118, "ByteRuntime", "compiler.interp.ByteRuntime", NULL, 42, 0, 0, SU_118, NULL, I_118, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_118_i, NULL };
+const RClass CL_118 = { 118, "ByteRuntime", "compiler.interp.ByteRuntime", NULL, 43, 0, 0, SU_118, NULL, I_118, NULL, NULL, NULL, NULL, NULL, 0, NULL, K_118_i, NULL };
 static const int64_t EV_119[] = { (int64_t)0LL, (int64_t)1LL, (int64_t)2LL, (int64_t)3LL, (int64_t)4LL, (int64_t)5LL, (int64_t)6LL, (int64_t)7LL, (int64_t)8LL, (int64_t)9LL, (int64_t)10LL, (int64_t)11LL, (int64_t)12LL, (int64_t)13LL, (int64_t)14LL, (int64_t)15LL, (int64_t)16LL, (int64_t)17LL, (int64_t)18LL, (int64_t)19LL, (int64_t)20LL, (int64_t)21LL, (int64_t)22LL, (int64_t)23LL, (int64_t)24LL, (int64_t)25LL, (int64_t)26LL, (int64_t)27LL, (int64_t)28LL, (int64_t)29LL, (int64_t)30LL, (int64_t)31LL, (int64_t)32LL, (int64_t)33LL, (int64_t)34LL, (int64_t)35LL, (int64_t)36LL, (int64_t)37LL, 0 };
 static const char* const EN_119_names[] = { "Int", "Float", "Text", "MoveInt", "MoveFloat", "MoveText", "ToFloat", "ToInt", "IntText", "Concat", "Print", "Fail", "Assert", "AddInt", "SubInt", "MulInt", "DivInt", "RemInt", "AndInt", "XorInt", "ShiftLeft", "AddFloat", "SubFloat", "MulFloat", "DivFloat", "RemFloat", "Less", "Greater", "LessEqual", "GreaterEqual", "Equal", "NotEqual", "Jump", "JumpFalse", "JumpTrue", "Call", "Return", "MissingReturn", 0 };
 static const REnumDef EN_119 = { "ByteOp", 38, EV_119, EN_119_names, 1 };

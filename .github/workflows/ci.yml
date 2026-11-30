@@ -9,6 +9,65 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    name: Rust implementation cresc and cross-checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the Rust workspace
+        run: cargo test --locked --workspace --manifest-path cresc/Cargo.toml
+      - name: Build cresc
+        run: cargo build --locked --manifest-path cresc/Cargo.toml
+      - name: Run syntax tests with cresc
+        run: cargo run --locked --manifest-path cresc/Cargo.toml -- syntaxtest .
+      - name: Run the conformance tests with cresc
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          cargo run --locked --manifest-path cresc/Cargo.toml -- test .
+          exit $LASTEXITCODE
+      - name: Bootstrap crescc from the C seed
+        if: runner.os != 'Windows'
+        run: sh cres-compiler/bootstrap/bootstrap.sh
+      - name: Bootstrap crescc from the C seed
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: cres-compiler\bootstrap\bootstrap.cmd
+      - name: Compare CLI output and diagnostics of cresc and crescc
+        run: python .github/scripts/check.py cli
+      - name: Compare tokens, syntax trees, projects, lock files and diagnostics of cresc and crescc
+        run: python -X utf8 cres-compiler/compare.py --cresc --fr 100
+      - name: Compare cresc run with crescc run --interp (runtime tests and 50 FCres programs)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python -X utf8 cres-compiler/compare_c.py --interp --fr 50
+          exit $LASTEXITCODE
+      - name: Compare the FCres model with cresc
+        working-directory: fr-model
+        run: python -X utf8 compare.py 100 --run --impl cresc
+      - name: Check the registries with crescc and cresc as clients
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py registry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python .github/scripts/check.py registry-net
+          exit $LASTEXITCODE
+
   self-hosted:
     name: Self-hosted compiler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

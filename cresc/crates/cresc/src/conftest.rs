@@ -211,14 +211,6 @@ pub fn build_native_libs(conformance: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Trägt der Test die Kopfzeile `Seit: M21`?
-fn since_m21(header: &Path) -> bool {
-    fs::read_to_string(header).unwrap_or_default().lines().take(8).any(|l| {
-        let l = l.trim_start_matches('/').trim_start_matches('#').trim();
-        l == "Seit: M21"
-    })
-}
-
 pub fn run(root: &Path, verbose: bool) -> ExitCode {
     let conformance = root.join("conformance");
     if run_runtime_enabled() {
@@ -232,11 +224,6 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     let mut lines = Vec::new();
     let mut failures = 0;
     for u in units(&conformance) {
-        // R-14.5: Tests mit `Seit: M21` brauchen cres.native; cresc erhält seit M21 keine
-        // neuen Funktionen und überspringt sie.
-        if since_m21(&u.header) {
-            continue;
-        }
         let diags = cres_sema::check(&u.path, &std);
         let outcome = match judge(&u, &diags) {
             Outcome::Pass if u.kind == "runtime" && run_runtime_enabled() => run_runtime(&u),

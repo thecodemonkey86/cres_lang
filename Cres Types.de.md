@@ -228,7 +228,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 ## 15. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-grammar/tools/run_tests.py`, die Semantik `crescc test`.
+Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-grammar/tools/run_tests.py`, die Semantik `crescc test` und als Gegenprobe `cresc test`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|

@@ -115,7 +115,7 @@ Beispiele:
 
 ## 8. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch07_classes/`; geprüft werden sie mit `crescc test`.
+Die Testprogramme liegen in `conformance/ch07_classes/`; geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|

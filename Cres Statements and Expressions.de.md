@@ -101,7 +101,7 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 
 ## 5. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie mit `crescc test`. Programme mit `// WARNUNG` müssen übersetzt werden und an dieser Stelle eine Warnung erzeugen.
+Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`. Programme mit `// WARNUNG` müssen übersetzt werden und an dieser Stelle eine Warnung erzeugen.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|

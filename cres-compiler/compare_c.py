@@ -2,6 +2,12 @@
 
     python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr]
                                      [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
+    python cres-compiler/compare_c.py --interp [--check-invariants] [-v] [--fr N] [--only-fr]
+                                     [--exe CRESCC] [PATTERN ...]
+
+With --interp nothing is compiled: `crescc run --interp` runs against `cresc run` of the
+Rust implementation (cresc/target/debug/cresc), the independent cross-check; with
+--check-invariants both check the invariants.
 
 Runtime tests use the arguments and input from their headers. For C interop tests
 with native libraries, run crescc test first to build the libraries.
@@ -17,6 +23,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 DEFAULT_EXE = HERE / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
+CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
 STD = ROOT / "cresc" / "std"
 RUNTIME = HERE / "runtime"
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -189,8 +196,12 @@ def main():
         k = argv.index("--cflags")
         cflags = argv[k + 1]
         del argv[k:k + 2]
-    if "--interp" in argv or "--check-invariants" in argv:
-        raise SystemExit("Use crescc test --interp for interpreter conformance tests")
+    interp = "--interp" in argv
+    check = ["--check-invariants"] if "--check-invariants" in argv else []
+    if check and not interp:
+        raise SystemExit("--check-invariants needs --interp")
+    if interp and not CRESC.is_file():
+        raise SystemExit(f"{CRESC} was not found. Run cargo build in cresc/ first.")
     if not pathlib.Path(compiler).is_file():
         raise SystemExit(f"{compiler} was not found. Build crescc with the bootstrap script first.")
     patterns = [a for a in argv if not a.startswith("-")]
@@ -215,6 +226,24 @@ def main():
                 rel = "FCres " + path.name
             for mode in modes:
                 flag = ["--release"] if mode == "release" else []
+                if interp:
+                    if mode in build_error:
+                        continue
+                    got = run_in_fresh_dir([compiler, "run", "--interp"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
+                    want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
+                    got = (got[0].replace("\r\n", "\n"), got[1].replace("\r\n", "\n"), got[2])
+                    want = (want[0].replace("\r\n", "\n"), want[1].replace("\r\n", "\n"), want[2])
+                    if got == want:
+                        same += 1
+                        if verbose:
+                            print(f"match {rel} ({mode})")
+                    else:
+                        diff += 1
+                        print(f"MISMATCH {rel} ({mode})")
+                        for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
+                            if a != b:
+                                print(f"  {name}:\n    crescc: {a[:600]!r}\n    cresc:  {b[:600]!r}")
+                    continue
                 c_file = build / "prog.c"
                 exe = build / "prog.exe"
                 for f in (c_file, exe):

@@ -275,7 +275,7 @@ public:
     static void sendGil(mut ByteRuntime it, i64 kind) {
         ref Sender<GilMsg>? g = it.gil;
         if (g != null) {
-            discard g.send(new GilMsg(kind, it.tid));
+            discard g.send(new GilMsg(kind, it.hostTid));
         }
     }
 
@@ -336,7 +336,7 @@ public:
             acquire(mut it);
             return;
         }
-        w.waiters.push(it.tid);
+        w.waiters.push(it.hostTid);
         release(mut it);
         // ohne die Sperre: kein Zugriff auf die World, auch nicht auf ihre Uhr
         Instant start = Instant::now();
@@ -355,7 +355,7 @@ public:
         }
         acquire(mut it);
         for (i64 i = w.waiters.length - 1; i >= 0; i--) {
-            if (w.waiters[i] == it.tid) {
+            if (w.waiters[i] == it.hostTid) {
                 discard w.waiters.remove(i);
             }
         }

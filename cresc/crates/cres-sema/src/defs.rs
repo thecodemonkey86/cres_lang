@@ -360,6 +360,11 @@ impl Program {
             return Ok(());
         }
         let proj = &self.ws.projects[d.project];
+        // R-15.18: cres.native umgeht die Prüfungen der Sprache und gehört zur C-Anbindung
+        let user = &self.ws.projects[from];
+        if d.package == "cres.native" && !user.is_std && !user.native {
+            return Err("R-15.18");
+        }
         if proj.is_std || self.ws.projects[from].deps.contains(&d.project) {
             return if d.export { Ok(()) } else { Err("R-11.10") };
         }

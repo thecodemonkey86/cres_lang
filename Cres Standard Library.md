@@ -1317,7 +1317,7 @@ public:
 
 ## 28. cres.native: past the checks (extension)
 
-`cres.native` belongs to the C side of the safety boundary (R-15.18): only a project with `native: true` can use it. The interpreter in `crescc` is written with it. It is built into `crescc` only; in `cresc` its methods end with a program error.
+`cres.native` belongs to the C side of the safety boundary (R-15.18): only a project with `native: true` can use it. The interpreter in `crescc` is written with it. `crescc` has all of it built in; in `cresc` an interpreted program can use `Parcel` and `Native::callDepth`, the other methods of `Native` end with a program error (`NativeError`).
 
 **R-13.94 (Parcel).** A `Parcel<T>` carries one value of any type across a thread boundary:
 

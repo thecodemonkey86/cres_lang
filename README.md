@@ -299,7 +299,20 @@ cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/boo
 
 The CI workflow bootstraps `crescc` on Linux and Windows, verifies the seed, and runs grammar, conformance, CLI, registry, and editor-tool checks. Run `python .github/scripts/check.py --help` to see the local smoke checks. For checks that build native programs on Windows, use a Developer Command Prompt. The manual bootstrap workflow runs the same seed and fixpoint check. [CI workflow](.github/workflows/ci.yml) · [Bootstrap workflow](.github/workflows/bootstrap.yml)
 
-The original Rust implementation `cresc` is available in Git history. Its former `cresc/std` directory supplies the current standard library and keeps its path for existing toolchains. The interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
+### Cross-check with `cresc`
+
+`crescc` is the primary implementation, and its interpreter is the reference for program behavior (R-12.3). The Rust implementation `cresc` in [`cresc/`](cresc/README.md) is an independent second implementation that checks it: every language and library feature is implemented in both, and the CI compares them. Build it with Rust and Cargo (no third-party crates), then run the conformance suite and the comparisons from the repository root:
+
+```sh
+cargo build --manifest-path cresc/Cargo.toml
+cargo run --manifest-path cresc/Cargo.toml -- test .
+python -X utf8 cres-compiler/compare.py --cresc
+python -X utf8 cres-compiler/compare_c.py --interp --fr 200
+```
+
+`compare.py --cresc` compares tokens, syntax trees, projects, lock files, declaration tables and diagnostics of both; `compare_c.py --interp` compares `cresc run` with `crescc run --interp` on the runtime tests and random FCres programs. `compare.py --baseline EXE` compares two builds of `crescc` instead. The standard library in `cresc/std` is shared by both implementations.
+
+The interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
 
 | Where to look | What you will find |
 | --- | --- |

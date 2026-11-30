@@ -1,10 +1,13 @@
-"""Vergleich des FCres-Modells mit crescc.
+"""Vergleich des FCres-Modells mit crescc oder mit cresc.
 
-Aufruf (aus diesem Verzeichnis):  py -X utf8 compare.py [COUNT] [--start N] [-v] [--run]
+Aufruf (aus diesem Verzeichnis):  py -X utf8 compare.py [COUNT] [--start N] [-v] [--run] [--impl crescc|cresc]
                                    py -X utf8 compare.py 300 --disable-rule loans
 
+--impl wählt die Implementierung (Voreinstellung crescc); cresc ist die Rust-Implementierung
+(cresc/target/debug/cresc), die unabhängige Gegenprobe.
+
 Mit --run werden Programme, die beide annehmen, auch ausgeführt: Das Modell
-(fcres/interp.py) und `crescc run --interp` müssen dieselbe Ausgabe liefern (einschließlich der
+(fcres/interp.py) und `crescc run --interp` bzw. `cresc run` müssen dieselbe Ausgabe liefern (einschließlich der
 Destruktoren) bzw. beide mit BorrowError enden (V-1). Programme, bei denen das Modell
 sein Schrittbudget erschöpft, werden nicht ausgeführt.
 
@@ -56,7 +59,8 @@ def fr_run(prog):
 def cres_run(work):
     f = work / "prog.cres"
     try:
-        r = subprocess.run([str(CRESCC), "run", "--interp", "--check-invariants", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=20, input="")
+        driver = [str(CRESC), "run"] if IMPL == "cresc" else [str(CRESCC), "run", "--interp"]
+        r = subprocess.run([*driver, "--check-invariants", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=20, input="")
     except subprocess.TimeoutExpired:
         return ("Timed out", None)
     if r.returncode == 2 and "BorrowError" in r.stderr:
@@ -66,6 +70,8 @@ def cres_run(work):
     return ("Ausgabe", r.stdout.split())
 
 CRESCC = ROOT.parent / "cres-compiler" / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
+CRESC = ROOT.parent / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
+IMPL = "crescc"
 
 
 CHECKER = Checker
@@ -82,6 +88,10 @@ def fr_verdict(prog):
 def cres_verdict(text, work):
     f = work / "prog.cres"
     f.write_text(text, encoding="utf-8")
+    if IMPL == "cresc":
+        r = subprocess.run([str(CRESC), "check", str(f)], capture_output=True, text=True, encoding="utf-8")
+        errors = [line for line in r.stdout.splitlines() if ": Error [" in line]
+        return r.returncode == 0, errors
     std = ROOT.parent / "cresc" / "std"
     r = subprocess.run([str(CRESCC), "diagnose", str(std), str(f)],
                        capture_output=True, text=True, encoding="utf-8", check=True)
@@ -106,7 +116,7 @@ def compare(name, prog, work, findings, verbose):
             if want is not None:
                 got = cres_run(work)
                 if got != want:
-                    print(f"  RUNTIME MISMATCH {name}: model {want[0]} {' '.join(want[1] or [])} – crescc {got[0]} {' '.join(got[1] or [])}")
+                    print(f"  RUNTIME MISMATCH {name}: model {want[0]} {' '.join(want[1] or [])} – {IMPL} {got[0]} {' '.join(got[1] or [])}")
                     if findings is not None:
                         findings.mkdir(exist_ok=True)
                         stem = name.replace("/", "_").replace(".fr", "")
@@ -117,8 +127,8 @@ def compare(name, prog, work, findings, verbose):
         if verbose:
             print(f"  ok     {name}: {'accepted' if fr_ok else 'rejected (' + fr_rule + ')'}")
         return "matched", fr_ok
-    kind = "only crescc rejected" if fr_ok else "only FCres rejected"
-    print(f"  MISMATCH {name}: {kind} {fr_rule}")
+    kind = "only impl rejected" if fr_ok else "only FCres rejected"
+    print(f"  MISMATCH {name}: {kind.replace('impl', IMPL)} {fr_rule}")
     for e in errors[:3]:
         print(f"         {e.split(': ', 1)[-1]}")
     if findings is not None:
@@ -142,13 +152,18 @@ def main():
                     help="Run the FCres checker with this rule disabled.")
     ap.add_argument("--abschwaechen", dest="disable_rule", type=canonical_rule_name,
                     choices=sorted(ABSCHWAECHUNGEN), help=argparse.SUPPRESS)
+    ap.add_argument("--impl", choices=["crescc", "cresc"], default="crescc",
+                    help="Implementation to compare with the model.")
     a = ap.parse_args()
-    global AUSFUEHREN
+    global AUSFUEHREN, IMPL
     AUSFUEHREN = a.run
+    IMPL = a.impl
     if a.disable_rule:
         global CHECKER
         CHECKER = ABSCHWAECHUNGEN[a.disable_rule]
-    if not CRESCC.exists():
+    if IMPL == "cresc" and not CRESC.exists():
+        sys.exit(f"{CRESC} was not found. Run cargo build in cresc/ first.")
+    if IMPL == "crescc" and not CRESCC.exists():
         sys.exit(f"{CRESCC} was not found. Build crescc with the bootstrap script first.")
     findings = None if a.disable_rule else ROOT / "comparison-findings"
     stats = {"Test programs": Counter(), "Random programs": Counter()}
@@ -167,12 +182,13 @@ def main():
             res, fr_ok = compare(f"seed{seed}", generate(seed), work, findings, a.v)
             stats["Random programs"][(res, fr_ok)] += 1
     print()
-    print(f"{'':18} {'matched (ok/rejected)':>20} {'only crescc rejected':>18} {'only FCres rejected':>18} {'not translatable':>18}")
+    only_impl = f"only {IMPL} rejected"
+    print(f"{'':18} {'matched (ok/rejected)':>20} {only_impl:>18} {'only FCres rejected':>18} {'not translatable':>18}")
     bad = 0
     for k, c in stats.items():
         ran = c[("matched (executed)", True)]
         same = f"{c[('matched', True)] + ran} / {c[('matched', False)]}"
-        r1 = c[("only crescc rejected", True)]
+        r1 = c[("only impl rejected", True)]
         r2 = c[("only FCres rejected", False)]
         nu = c[("not translatable", True)] + c[("not translatable", False)]
         rt = c[("runtime mismatch", True)]

@@ -115,7 +115,7 @@ Examples:
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch07_classes/`; they are tested with `crescc test`.
+The test programs are in `conformance/ch07_classes/`; they are tested with `crescc test` and, as cross-check, `cresc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

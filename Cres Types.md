@@ -228,7 +228,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 15. Conformance tests
 
-The test programs are in `conformance/ch04_types/`. The syntax checks `cres-grammar/tools/run_tests.py`, the semantics `crescc test`.
+The test programs are in `conformance/ch04_types/`. The syntax checks `cres-grammar/tools/run_tests.py`, the semantics `crescc test` and, as cross-check, `cresc test`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|

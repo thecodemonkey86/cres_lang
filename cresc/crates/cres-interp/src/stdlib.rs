@@ -43,6 +43,10 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("cres.process", "ProcessReader"),
     ("cres.net", "Sockets"),
     ("cres.tls", "TlsSockets"),
+    // R-13.94, R-13.95: von cres.native kann ein interpretiertes Programm Parcel und
+    // Native::callDepth nutzen (T-4.6); die übrigen Methoden gibt es nur in crescc.
+    ("cres.native", "Native"),
+    ("cres.native", "Parcel"),
 ];
 
 fn str_value(s: impl AsRef<str>) -> Value {
@@ -335,6 +339,32 @@ impl Interp {
             return self.native_tls(method, args);
         }
         match name {
+            // ---------------------------------------------------------------- cres.native (R-13.94, R-13.95)
+            "cres.native.Parcel.put" => {
+                // Alle Threads des Interpreters teilen sich dieselben Werte: Das Paket ist ein Fach.
+                let Some(o) = o else { return Err(self.internal("Parcel ohne Objekt")) };
+                let value = args.first_mut().map(take_argument).unwrap_or(Value::Null);
+                let old = std::mem::replace(&mut o.slots.borrow_mut()[0], value);
+                self.drop_value(old)?;
+                Ok(Value::Void)
+            }
+            "cres.native.Parcel.open" => {
+                let Some(o) = o else { return Err(self.internal("Parcel ohne Objekt")) };
+                if matches!(o.slots.borrow()[0], Value::I64(_)) {
+                    return Err(self.fatal("NativeError", "The parcel is empty"));
+                }
+                let content = std::mem::replace(&mut o.slots.borrow_mut()[0], Value::I64(0));
+                Ok(content)
+            }
+            "cres.native.Native.callDepth" => {
+                // nie weniger als die garantierten Aufrufe (R-12.10), höchstens eine Million
+                let depth = (int(args, 0).clamp(MAX_DEPTH as i128, 1_000_000)) as usize;
+                CALL_DEPTH.store(depth, std::sync::atomic::Ordering::Relaxed);
+                Ok(Value::Void)
+            }
+            n if n.starts_with("cres.native.Native.") => {
+                Err(self.fatal("NativeError", format!("{} is only available in crescc", &n[12..])))
+            }
             // ---------------------------------------------------------------- cres.io
             "cres.io.Console.write" => {
                 self.w.st().console.write_stdout(&text(args, 0));

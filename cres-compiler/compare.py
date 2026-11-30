@@ -1,8 +1,12 @@
-"""Compare the inspection output of two crescc builds on the current sources.
+"""Compare the inspection output of crescc with cresc or with another crescc build.
 
 Run from the repository root:
-    python cres-compiler/compare.py --baseline EXE [--exe EXE] [-v]
+    python cres-compiler/compare.py (--cresc | --baseline EXE) [--exe EXE] [-v]
                                    [--fr N] [tokens pre ast project lock defs diagnose]
+
+--cresc compares with the Rust implementation (cresc/target/debug/cresc, built with
+cargo build in cresc/), the independent cross-check. --baseline compares with an
+earlier build of crescc, for example the one from the seed before a change.
 """
 
 import argparse
@@ -14,6 +18,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_EXE = ROOT / "cres-compiler" / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
+CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
 
 LEXER_FAELLE = {
     "kommentar_offen": "class A { }\n/* nie zu",
@@ -407,13 +412,18 @@ def pruefe(compilers, tmp, verbose, fr_count):
 def main():
     stages = ["tokens", "pre", "ast", "project", "lock", "defs", "diagnose"]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", required=True, type=pathlib.Path)
+    other = parser.add_mutually_exclusive_group(required=True)
+    other.add_argument("--cresc", action="store_true", help="compare with cresc")
+    other.add_argument("--baseline", type=pathlib.Path, help="compare with this crescc")
     parser.add_argument("--exe", default=DEFAULT_EXE, type=pathlib.Path)
     parser.add_argument("-v", action="store_true")
     parser.add_argument("--fr", type=int, default=300)
     parser.add_argument("parts", nargs="*", metavar="STAGE")
     options = parser.parse_intermixed_args()
-    compilers = (options.baseline.resolve(), options.exe.resolve())
+    baseline = CRESC if options.cresc else options.baseline
+    compilers = (baseline.resolve(), options.exe.resolve())
+    if options.cresc and not CRESC.is_file():
+        parser.error(f"{CRESC} was not found. Run cargo build in cresc/ first.")
     for compiler in compilers:
         if not compiler.is_file():
             parser.error(f"{compiler} was not found. Build crescc with the bootstrap script first.")

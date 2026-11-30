@@ -39,6 +39,8 @@ use value::{Cellv, Closure, Form, ORef, Obj, Value};
 
 /// Garantiert sind 10 000 verschachtelte Aufrufe (R-12.10).
 const MAX_DEPTH: usize = 12_000;
+/// Erlaubte Tiefe verschachtelter Aufrufe; `Native::callDepth` hebt sie an (R-13.95).
+static CALL_DEPTH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(MAX_DEPTH);
 const MAX_SPARE_SCOPES: usize = 64;
 const MAX_SPARE_BINDINGS: usize = 512;
 const MAX_SPARE_SCOPE_CAPACITY: usize = 64;
@@ -920,8 +922,9 @@ impl Interp {
 
     fn enter(&mut self, f: Frame) -> R<()> {
         self.tick()?;
-        if self.frames.len() >= MAX_DEPTH {
-            return Err(self.fatal("StackOverflowError", format!("More than {MAX_DEPTH} nested calls")));
+        let limit = CALL_DEPTH.load(std::sync::atomic::Ordering::Relaxed);
+        if self.frames.len() >= limit {
+            return Err(self.fatal("StackOverflowError", format!("More than {limit} nested calls")));
         }
         self.push_scope();
         self.frames.push(f);

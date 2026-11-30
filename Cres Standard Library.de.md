@@ -1317,7 +1317,7 @@ public:
 
 ## 28. cres.native: an den Prüfungen vorbei (Ausbau)
 
-`cres.native` gehört auf die C-Seite der Sicherheitsgrenze (R-15.18): Nur ein Projekt mit `native: true` kann es benutzen. Der Interpreter in `crescc` ist damit geschrieben. Eingebaut ist es nur in `crescc`; in `cresc` enden seine Methoden mit einem Programmfehler.
+`cres.native` gehört auf die C-Seite der Sicherheitsgrenze (R-15.18): Nur ein Projekt mit `native: true` kann es benutzen. Der Interpreter in `crescc` ist damit geschrieben. `crescc` hat es ganz eingebaut; in `cresc` kann ein interpretiertes Programm `Parcel` und `Native::callDepth` nutzen, die übrigen Methoden von `Native` enden mit einem Programmfehler (`NativeError`).
 
 **R-13.94 (Parcel).** Ein `Parcel<T>` trägt einen Wert beliebigen Typs über eine Threadgrenze:
 

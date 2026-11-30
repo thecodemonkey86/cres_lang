@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.23, R-16.25, R-16.19
+// Erwartet: Ausgabe "9990000 9990001 9990002"; Exit-Code 0
+// Ein Pool mit einem Worker führt drei längere Tasks nacheinander aus. Der Worker gibt die
+// Sperre dabei regelmäßig ab (R-16.23); main wartet in join. Das ist keine Verklemmung.
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+class Work {
+public:
+    static i64 sum(i64 part) {
+        i64 s = part;
+        for (i64 i = 0; i < 20000; i++) {
+            s = s + i % 1000;
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(1);
+    Task<i64>[] tasks = [];
+    for (i64 p = 0; p < 3; p++) {
+        tasks.push(pool.submit(own () => Work::sum(p)));
+    }
+    string line = "";
+    for (i64 i = 0; i < tasks.length; i++) {
+        if (i > 0) {
+            line += " ";
+        }
+        line += tasks[i].join().toString();
+    }
+    print(line);
+    return 0;
+}

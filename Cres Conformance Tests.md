@@ -55,7 +55,7 @@ Optionally, set two more headers to start the program (V-14.1):
 // Eingabe: "a\nb\n"
 ```
 
-A test that needs something added in M21 or later (`cres.native`, R-15.18) carries the header `// Seit: M21`. `cresc`, which has received no new features since M21, skips these tests, and so do the comparisons with `cresc`; `crescc test` and `crescc test --interp` run them.
+A test may carry the header `// Seit: M21` (or another milestone): it documents the milestone that brought what the test needs. No tool skips such a test; since M23 every new feature is implemented in `crescc` and `cresc` alike, and both run all tests.
 
 `Argumente` are words separated by spaces, which `main` is given in `args`; `Eingabe` is the full text of the standard input in the spelling of a string literal; if they are missing, there are no arguments and an empty input.
 
@@ -80,9 +80,10 @@ An implementation that offers only one mode is compliant with this mode; the rul
 |---|---|
 | `cres-grammar/tools/run_tests.py` | that all test programs are syntactically valid, including all files of a project test; that an expected syntax error is in the marked row; the markings `FEHLER` and the headers of the runtime tests; the rule coverage (R-14.6) |
 | `fr-model/run_tests.py`, `fr-model/fuzz.py` | the rules of Chapter 5 on the core language FCres, including execution and random testing |
-| `fr-model/compare.py` | that `crescc` accepts or rejects FCres programs, translated according to Section 7 of Chapter 5, as the model (handwritten and random programs) |
+| `fr-model/compare.py` | that `crescc` (with `--impl cresc` also `cresc`) accepts or rejects FCres programs, translated according to Section 7 of Chapter 5, as the model (handwritten and random programs) |
 | `crescc test` | Checks acceptance, rejection, and warnings according to R-14.7. Runtime cases are built natively in both modes and run in fresh working directories. |
-| `crescc test --interp` | Runs runtime cases in both modes in the AST interpreter, including invariant checks. |
+| `crescc test --interp` | Runs runtime cases in both modes in the bytecode runtime, the reference of R-12.3, including invariant checks. |
+| `cresc test` (Rust implementation, the independent cross-check) | the same judgment per test as `crescc test`; runtime tests run in the interpreter of `cresc` in both modes. |
 
 Status 26.11.2026 (M9): `cresc test` and `crescc test` pass all 332 tests; new are 13 tests for the registry in the file system (chapter 11, section 5a) and `l50_sha256` (R-13.46). Before that, status 26.11.2026 (M8): `cresc test` and `crescc test` pass all 318 tests, `crescc test` under Windows (MSVC) and Linux (gcc) with native programs in both modes; new are the runtime tests for processes, the program path and `Dir::removeAll` (R-13.43 to R-13.45). Checks the semantics of all chapters `cresc test`; as of 23.11.2026: all 293 tests pass (translate or reject, runtime tests performed in both modes), including new tests for `cres.random` (R-13.23 to R-13.25), the vector algorithms (R-13.26, R-13.27), `cres.math` (R-13.28, R-13.29), the text aids (R-13.30), the file operations (R-13.31) and `Deque` and `getOrPut` (R-13.32, R-13.33).
 
