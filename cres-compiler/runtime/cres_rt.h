@@ -221,16 +221,16 @@ RV_INLINE rv rv_with_form(rv v, uint8_t form) {
     return v;
 }
 RV_INLINE rv rv_make(uint8_t tag) { return rv_mk(0, 0, tag, F_OWN); }
-static inline rv rv_void(void) { return rv_make(RT_VOID); }
-static inline rv rv_null(void) { return rv_make(RT_NULL); }
-static inline rv rv_moved(void) { return rv_make(RT_MOVED); }
+RV_INLINE rv rv_void(void) { return rv_make(RT_VOID); }
+RV_INLINE rv rv_null(void) { return rv_make(RT_NULL); }
+RV_INLINE rv rv_moved(void) { return rv_make(RT_MOVED); }
 static inline rv rv_uninit(void) { return rv_make(RT_UNINIT); }
-static inline rv rv_bool(int b) { return rv_mk(b ? 1 : 0, 0, RT_BOOL, F_OWN); }
+RV_INLINE rv rv_bool(int b) { return rv_mk(b ? 1 : 0, 0, RT_BOOL, F_OWN); }
 static inline rv rv_char(uint32_t c) { return rv_mk(c, 0, RT_CHAR, F_OWN); }
 static inline rv rv_byte(uint8_t b) { return rv_mk(b, 0, RT_BYTE, F_OWN); }
 static inline rv rv_f64(double f) { rv r = rv_make(RT_F64); r.v.f = f; return r; }
 static inline rv rv_f32(float f) { rv r = rv_make(RT_F32); r.v.i = 0; r.v.f32 = f; return r; }
-static inline rv rv_i64(int64_t i) { return rv_mk(i, 0, RT_I64, F_OWN); }
+RV_INLINE rv rv_i64(int64_t i) { return rv_mk(i, 0, RT_I64, F_OWN); }
 static inline rv rv_i32(int32_t i) { return rv_mk(i, 0, RT_I32, F_OWN); }
 static inline rv rv_enum(int32_t def, int64_t idx) { return rv_mk(idx, def, RT_ENUM, F_OWN); }
 static inline rv rv_obj(RObj* o, uint8_t form) { return rv_mk((int64_t)(intptr_t)o, 0, RT_OBJ, form); }
@@ -259,9 +259,9 @@ static inline rv rv_uint(uint64_t v, uint8_t tag) {
     default: return rv_uint_slow(v, tag);
     }
 }
-static inline int rv_truthy(rv v) { return v.tag == RT_BOOL && v.v.i != 0; }
-static inline int rv_isnull(rv v) { return v.tag == RT_NULL; }
-static inline RObj* rv_o(rv v) { return (RObj*)v.v.p; }
+RV_INLINE int rv_truthy(rv v) { return v.tag == RT_BOOL && v.v.i != 0; }
+RV_INLINE int rv_isnull(rv v) { return v.tag == RT_NULL; }
+RV_INLINE RObj* rv_o(rv v) { return (RObj*)v.v.p; }
 int rt_is_int_tag(uint8_t t);
 int rt_is_num_tag(uint8_t t);
 static inline int rt_is_prim(rv v) { return v.tag >= RT_BOOL && v.tag <= RT_STR; }
@@ -294,7 +294,7 @@ int rt_trelease_slow(int64_t mark, int st);
 rv rt_promote_slow(rv v);
 rv rt_num_to(rv v, uint8_t tag);
 
-static inline rv rv_view(rv v) {
+RV_INLINE rv rv_view(rv v) {
     if (v.tag >= RT_STR) {
         if (v.tag == RT_OBJ) {
             if (v.form == F_OWN || v.form == F_SHARED) v = rv_with_form(v, F_BORROW);
@@ -307,7 +307,7 @@ static inline rv rv_view(rv v) {
 }
 
 /* Besitzt der Wert etwas, das freigegeben werden muss? (owning; dazu Strings und Lambdas) */
-static inline int rt_owning(rv v) {
+RV_INLINE int rt_owning(rv v) {
     if (v.tag < RT_STR) return 0;
     switch (v.tag) {
     case RT_OBJ: return v.form == F_OWN || v.form == F_SHARED;
@@ -339,14 +339,14 @@ static inline int rt_drop(rv v) {
     return rt_drop_slow(v);
 }
 
-static inline rv rt_temp(rv v) {
+RV_INLINE rv rt_temp(rv v) {
     if (!rt_owning(v)) return v;
     return rt_temp_push(v);
 }
 
-static inline int64_t rt_tmark(void) { return rt_ntemps; }
+RV_INLINE int64_t rt_tmark(void) { return rt_ntemps; }
 
-static inline int rt_trelease(int64_t mark, int st) {
+RV_INLINE int rt_trelease(int64_t mark, int st) {
     if (rt_ntemps == mark) return st;
     return rt_trelease_slow(mark, st);
 }
@@ -440,14 +440,14 @@ const RTy* rt_ty(int32_t kind, int32_t def, int32_t n, const RTy** args);
 const RTy* rt_tyv(int32_t def, int32_t n, ...);
 int rt_field_index(RObj* o, int idx);
 int rt_check_lock_fail(RObj* o, int line);
-static inline int rt_check_lock(RObj* o, int mutable, int line) {
+RV_INLINE int rt_check_lock(RObj* o, int mutable, int line) {
     int b = o->lock;
     if ((!mutable && b == -1) || (mutable && b != 0)) return rt_check_lock_fail(o, line);
     return ST_OK;
 }
 int rt_acquire(RObj* o, int mutable, int line);
 void rt_unlock(RObj* o, int mutable);
-static inline RObj* rt_shared_root(rv v) { return (v.tag == RT_OBJ && v.form == F_SHARED) ? (RObj*)v.v.p : NULL; }
+RV_INLINE RObj* rt_shared_root(rv v) { return (v.tag == RT_OBJ && v.form == F_SHARED) ? (RObj*)v.v.p : NULL; }
 int rt_lock_weak(rv* out, rv w);                /* w.lock() */
 int rt_unpack(rv v, int n, rv* out);            /* Tupel oder own-Objekt zerlegen (R-5.25) */
 int rt_index_slow(rv* out, rv obj, rv idx);
@@ -728,6 +728,18 @@ RN_INLINE int rn_index(int64_t* out, rv obj, int64_t i) {
         return ST_OK;
     }
     return rn_index_slow(out, obj, i);
+}
+/* a[i] als f64 (M24) */
+int rn_index_f_slow(double* out, rv obj, int64_t i);
+RN_INLINE int rn_index_f(double* out, rv obj, int64_t i) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+        if (!o->cls && i >= 0 && i < o->len && o->slots[i].tag == RT_F64) {
+            *out = o->slots[i].v.f;
+            return ST_OK;
+        }
+    }
+    return rn_index_f_slow(out, obj, i);
 }
 /* a[i] = v mit einem Grundwert v (M17); der alte Wert ist ein Grundwert und braucht keine Freigabe */
 int rn_set_index_slow(rv obj, int64_t i, rv val);

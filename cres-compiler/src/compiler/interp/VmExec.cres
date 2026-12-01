@@ -1,0 +1,2669 @@
+// Ausführung des Register-Codes (M24).
+//
+// Ein Aufruf einer übersetzten Funktion aus dem Register-Code heraus läuft in derselben
+// Schleife weiter (neuer Rahmen, keine Rekursion des Wirts). Rekursiv über den Wirt laufen nur
+// Konstruktoren, Destruktoren, Feldinitialisierer, Rückrufe aus eingebauten Methoden und die
+// Bereiche einer try-Anweisung. Ein Rahmen hat ein Fenster in den Registerbänken des Threads
+// (ByteRuntime.ri, rf, rv, rc) ab Frame.regBase.
+//
+// Abwickeln: Eine Ausnahme (Unwind) führt für jeden Rahmen der Schleife die Aufräumbereiche
+// aus, die den unterbrochenen Befehl enthalten (die zuletzt begonnenen zuerst), und entfernt
+// die Rahmen bis zum Grundrahmen der Schleife. Im Grundrahmen gelten nur Bereiche, die im
+// laufenden Abschnitt beginnen (Rumpf, catch oder finally eines try).
+package compiler.interp;
+
+using compiler.sema.Checker;
+using compiler.sema.Ty;
+using compiler.sema.TK;
+using compiler.sema.Tys;
+using compiler.sema.Subst;
+using compiler.sema.Program;
+using compiler.sema.MethodInfo;
+using compiler.sema.RetKind;
+using compiler.sema.Target;
+using compiler.sema.DefKind;
+using compiler.sema.FieldInfo;
+using compiler.syntax.Node;
+using cres.io.Console;
+
+export class VmExec {
+public:
+    // ------------------------------------------------------------ Register
+
+    static void ensure(mut ByteRuntime it, i64 n) {
+        while (it.ri.length < n) {
+            it.ri.push(0);
+            it.rf.push(0.0);
+            it.rv.push(it.vVoid);
+            it.rc.push(it.noCell);
+        }
+    }
+
+    // Wert eines Registers als Val (Art k, Grundtyp tag)
+    static shared Val boxed(mut ByteRuntime it, i64 r, i64 k, i64 tag) {
+        if (k == Vk::I) {
+            return boxInt(it, tag, it.ri[r]);
+        }
+        if (k == Vk::F) {
+            return Val::ofFloat(tag == Tag::F32 ? Tag::F32 : Tag::F64, it.rf[r]);
+        }
+        if (k == Vk::C) {
+            shared Cell cl = it.rc[r];
+            return cl.v;
+        }
+        return it.rv[r];
+    }
+
+    static shared Val boxInt(ByteRuntime it, i64 tag, i64 x) {
+        if (tag == Tag::BOOL) {
+            return x != 0 ? it.vTrue : it.vFalse;
+        }
+        if (x >= -128 && x < 1024) {
+            if (tag == Tag::I64) {
+                return it.smallI64[x + 128];
+            }
+            if (tag == Tag::I32 || tag < 0) {
+                return it.smallI32[x + 128];
+            }
+        }
+        return Val::ofInt(tag < 0 ? Tag::I32 : tag, x);
+    }
+
+    // Val in ein Register der Art k schreiben
+    static void store(mut ByteRuntime it, i64 r, i64 k, i64 tag, shared Val v) {
+        if (k == Vk::I) {
+            if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
+                throw it.internal("Wert ist nicht verfügbar");
+            }
+            if (Tag::isFloat(v.k)) {
+                it.ri[r] = cast<i64>(v.f);
+            } else {
+                it.ri[r] = v.x;
+            }
+            return;
+        }
+        if (k == Vk::F) {
+            f64 x = Ops::asF64(v);
+            if (tag == Tag::F32) {
+                x = cast<f64>(cast<f32>(x));
+            }
+            it.rf[r] = x;
+            return;
+        }
+        if (k == Vk::C) {
+            shared Cell cl = it.rc[r];
+            cl.v = v;
+            return;
+        }
+        it.rv[r] = v;
+    }
+
+    // Register s (Art sk, Typ st) nach d (Art dk, Typ dt) bringen, auch zwischen Rahmen
+    static void transfer(mut ByteRuntime it, i64 s, i64 sk, i64 st, i64 d, i64 dk, i64 dt) {
+        if (sk == dk && sk != Vk::C) {
+            if (sk == Vk::I) {
+                i64 x = it.ri[s];
+                if (dt >= 0 && st >= 0 && dt != st && Tag::isNum(dt) && Tag::isNum(st)) {
+                    x = wrap(x, dt);
+                }
+                it.ri[d] = x;
+            } else if (sk == Vk::F) {
+                f64 x = it.rf[s];
+                if (dt == Tag::F32 && st != Tag::F32) {
+                    x = cast<f64>(cast<f32>(x));
+                }
+                it.rf[d] = x;
+            } else {
+                it.rv[d] = it.rv[s];
+            }
+            return;
+        }
+        if (sk == Vk::I && dk == Vk::F) {
+            f64 x = st == Tag::U64 ? Wide::of(it.ri[s], true).toF64() : cast<f64>(it.ri[s]);
+            if (dt == Tag::F32) {
+                x = cast<f64>(cast<f32>(x));
+            }
+            it.rf[d] = x;
+            return;
+        }
+        shared Val v = boxed(mut it, s, sk, st);
+        if (dk == Vk::V && Tag::isNum(v.k) && dt >= 0 && Tag::isNum(dt) && dt != v.k) {
+            v = Ops::numTo(v, dt);
+        }
+        store(mut it, d, dk, dt, v);
+    }
+
+    // Ganzzahl auf die Breite des Grundtyps k abschneiden (Wide.truncated)
+    static i64 wrap(i64 x, i64 k) {
+        if (k == Tag::I64 || k == Tag::U64) {
+            return x;
+        }
+        if (k == Tag::I32) {
+            i64 v = x & 4294967295;
+            return v >= 2147483648 ? v - 4294967296 : v;
+        }
+        if (k == Tag::U32) {
+            return x & 4294967295;
+        }
+        if (k == Tag::U16) {
+            return x & 65535;
+        }
+        if (k == Tag::U8 || k == Tag::BYTE) {
+            return x & 255;
+        }
+        if (k == Tag::I16) {
+            i64 v = x & 65535;
+            return v >= 32768 ? v - 65536 : v;
+        }
+        if (k == Tag::I8) {
+            i64 v = x & 255;
+            return v >= 128 ? v - 256 : v;
+        }
+        if (k == Tag::CHAR) {
+            return Wide::of(x, false).truncated(Tag::CHAR);
+        }
+        i64 v = x & 4294967295;
+        return v >= 2147483648 ? v - 4294967296 : v;
+    }
+
+    static bool fits(i64 x, i64 k) {
+        if (k == Tag::I32) {
+            return x >= -2147483648 && x <= 2147483647;
+        }
+        if (k == Tag::I64) {
+            return true;
+        }
+        if (k == Tag::I16) {
+            return x >= -32768 && x <= 32767;
+        }
+        if (k == Tag::I8) {
+            return x >= -128 && x <= 127;
+        }
+        if (k == Tag::U8) {
+            return x >= 0 && x <= 255;
+        }
+        if (k == Tag::U16) {
+            return x >= 0 && x <= 65535;
+        }
+        if (k == Tag::U32) {
+            return x >= 0 && x <= 4294967295;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------ Rahmen
+
+    // Rahmen für fn anlegen (Parameter setzt der Aufrufer); liefert die Basis des Fensters
+    static i64 push(mut ByteRuntime it, shared VmFunc fn, shared Val? self) {
+        discard codeBase(mut it, fn);
+        i64 id = fn.id;
+        i64 b = pushId(mut it, id);
+        if (self != null) {
+            it.rv[b - 1] = self;
+        }
+        return b;
+    }
+
+    // Rahmen der Funktion mit der Nummer id (schon in fnInfo); this fehlt (Register b - 1)
+    static i64 pushId(mut ByteRuntime it, i64 id) {
+        if (it.mt || it.evalDepth > 0) {
+            it.tick();
+        }
+        i64 d = it.depth;
+        if (d >= it.maxDepth) {
+            string limit = it.maxDepth.toString();
+            throw it.fatal("StackOverflowError", "More than " + limit + " nested calls");
+        }
+        i64 q = d * 8;
+        if (it.fs.length < q + 8) {
+            for (i64 k = 0; k < 8; k++) {
+                it.fs.push(0);
+            }
+            it.frames.push(new Frame());
+        }
+        i64 iq = id * 8;
+        i64 b = it.vtop + 1;
+        i64 top = b + it.fnInfo[iq + 1] + 1;
+        if (it.ri.length < top) {
+            ensure(mut it, top);
+        }
+        it.vtop = top;
+        it.rv[b - 1] = it.vVoid;
+        it.fs[q] = id;
+        it.fs[q + 1] = b;
+        it.fs[q + 2] = 0;
+        it.fs[q + 3] = -1;
+        it.fs[q + 4] = 2;
+        it.fs[q + 5] = -1;
+        it.fs[q + 6] = it.fnInfo[iq];
+        it.fs[q + 7] = 0;
+        it.depth = d + 1;
+        return b;
+    }
+
+    static void pop(mut ByteRuntime it) {
+        i64 d = it.depth - 1;
+        i64 q = d * 8;
+        if (it.fs[q + 7] != 0) {
+            cleanFrame(mut it, d);
+        }
+        it.vtop = it.fs[q + 1] - 1;
+        it.depth = d;
+    }
+
+    // Rahmenobjekt leeren (nur Rahmen mit Closure, Typargumenten oder Daten des Debuggers)
+    static void cleanFrame(mut ByteRuntime it, i64 d) {
+        i64 used = it.fs[d * 8 + 7];
+        it.frames[d].clo = null;
+        if (used != 1) {
+            it.frames[d].envNames.clear();
+            it.frames[d].envCells.clear();
+            it.frames[d].mtKeys.clear();
+            it.frames[d].mtVals.clear();
+            it.frames[d].line = 0;
+        }
+    }
+
+    // this des Rahmens fi (null: keins)
+    static shared Val? selfAt(ByteRuntime it, i64 fi) {
+        shared Val v = it.rv[it.fs[fi * 8 + 1] - 1];
+        if (v.k == Tag::VOID) {
+            return null;
+        }
+        return v;
+    }
+
+    // Funktion über den Wirt aufrufen: neuer Rahmen, Ausführung bis zum Ende, Ergebnis als Val
+    static shared Val invoke(mut ByteRuntime it, shared VmFunc fn, shared Val? self, shared Val[] args, shared Closure? clo, i64[] mtKeys, shared Ty[] mtVals) {
+        i64 b = push(mut it, fn, self);
+        i64 fi = it.depth - 1;
+        if (clo != null || mtKeys.length > 0) {
+            it.fs[fi * 8 + 7] = 3;
+        }
+        if (clo != null) {
+            it.frames[fi].clo = clo;
+            if (it.debug) {
+                for (i64 i = 0; i < clo.envNames.length; i++) {
+                    it.frames[fi].envNames.push(clo.envNames[i]);
+                    it.frames[fi].envCells.push(clo.envCells[i]);
+                }
+            }
+        }
+        for (i64 i = 0; i < mtKeys.length; i++) {
+            it.frames[fi].mtKeys.push(mtKeys[i]);
+            it.frames[fi].mtVals.push(mtVals[i]);
+        }
+        for (i64 i = 0; i < fn.paramKind.length && i < args.length; i++) {
+            store(mut it, b + i, fn.paramKind[i], fn.paramTag[i], args[i]);
+        }
+        i64 st = 0;
+        try {
+            st = exec(mut it, 0);
+        } catch (Unwind u) {
+            pop(mut it);
+            throw u;
+        }
+        shared Val r = it.vVoid;
+        if (fn.retReg >= 0 && st == 1) {
+            r = boxed(mut it, b + fn.retReg, fn.retKind, fn.retTag);
+        }
+        pop(mut it);
+        return r;
+    }
+
+    // ------------------------------------------------------------ Schleife
+
+    // Führt den obersten Rahmen ab pc aus, bis er (oder der Abschnitt) mit LEAVE endet.
+    // Anfang des Codes von fn in it.prog (beim ersten Mal kopiert)
+    static i64 codeBase(mut ByteRuntime it, shared VmFunc fn) {
+        i64 id = fn.id;
+        if (id < 0) {
+            shared World w = it.w;
+            id = w.vmNext;
+            w.vmNext = id + 1;
+            fn.id = id;
+        }
+        i64 q = id * 8;
+        while (it.fnInfo.length < q + 8) {
+            it.fnInfo.push(-1);
+        }
+        while (it.fns.length <= id) {
+            it.fns.push(it.noFunc);
+        }
+        i64 start = it.fnInfo[q];
+        if (start >= 0) {
+            return start;
+        }
+        start = it.prog.length;
+        for (i64 v : fn.code) {
+            it.prog.push(v);
+        }
+        it.fnInfo[q] = start;
+        it.fnInfo[q + 1] = fn.nregs;
+        it.fnInfo[q + 2] = fn.retReg;
+        it.fnInfo[q + 3] = fn.retKind;
+        it.fnInfo[q + 4] = fn.retTag;
+        it.fns[id] = fn;
+        while (it.callMode.length * 5 < it.prog.length) {
+            it.callMode.push(0);
+            it.callId.push(-1);
+            it.callCls.push(-3);
+            it.callId2.push(-1);
+            it.callCls2.push(-3);
+        }
+        return start;
+    }
+
+    // Ziel eines CALLF beim Befehl ii merken, wenn die Argumente ohne Umwandlung passen
+    static void learn(mut ByteRuntime it, i64 ii, shared VmSite site, shared VmFunc callee) {
+        if (site.args.length != callee.paramKind.length || callee.id < 0) {
+            return;
+        }
+        for (i64 j = 0; j < site.args.length; j++) {
+            i64 k = site.kinds[j];
+            if (k != callee.paramKind[j] || k == Vk::C) {
+                return;
+            }
+            if (k != Vk::V && site.tags[j] != callee.paramTag[j]) {
+                return;
+            }
+        }
+        if (site.kind == 4) {
+            // Funktionswert: gilt, solange die Closure denselben Rumpf hat
+            if (!it.debug && site.recv >= 0) {
+                it.callMode[ii] = 6;
+                it.callId[ii] = callee.id;
+            }
+            return;
+        }
+        shared VmFunc? d = site.direct;
+        shared VmFunc? v = site.vFn;
+        if (d != null && sameFn(d, callee)) {
+            it.callMode[ii] = site.directSelf + 1;
+            it.callId[ii] = callee.id;
+        } else if (site.isVirtual && v != null && sameFn(v, callee)) {
+            i64 mode = site.recv >= 0 ? 4 : 5;
+            if (it.callMode[ii] == mode && it.callCls[ii] != site.vCls) {
+                it.callCls2[ii] = it.callCls[ii];
+                it.callId2[ii] = it.callId[ii];
+            }
+            it.callMode[ii] = mode;
+            it.callCls[ii] = site.vCls;
+            it.callId[ii] = callee.id;
+        }
+    }
+
+    static bool sameFn(shared VmFunc a, shared VmFunc b) {
+        return a.id == b.id && a.id >= 0;
+    }
+
+    // Liefert 0 (Ende), 1 (return), 2 (break), 3 (continue).
+    static i64 exec(mut ByteRuntime it, i64 startPc) {
+        i64 home = it.depth - 1;
+        i64 fr = home;
+        // Funktion des laufenden Rahmens: ihre Nummer; das Objekt fn wird erst geholt, wenn
+        // ein Befehl es braucht (fnOf: Nummer, zu der fn gehört)
+        i64 fid = it.fs[fr * 8];
+        shared VmFunc fn = it.fns[fid];
+        i64 fnOf = fid;
+        i64 cb = it.fs[fr * 8 + 6];
+        i64 fb = it.fs[fr * 8 + 1];
+        i64 pc = startPc;
+        i64 cur = pc;
+        try {
+            while (true) {
+                cur = pc;
+                i64 p = cb + pc * 5;
+                i64 op = it.prog[p];
+                i64 a = it.prog[p + 1];
+                i64 b = it.prog[p + 2];
+                i64 c = it.prog[p + 3];
+                i64 x = it.prog[p + 4];
+                pc++;
+                switch (op) {
+                    case 1: it.ri[fb + a] = it.ri[fb + b]; break;
+                    case 2: it.rf[fb + a] = it.rf[fb + b]; break;
+                    case 3: it.rv[fb + a] = it.rv[fb + b]; break;
+                    case 4: it.ri[fb + a] = b; break;
+                    case 5: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        it.rf[fb + a] = fn.floats[b]; break;
+                    }
+                    case 6: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        it.rv[fb + a] = fn.consts[b]; break;
+                    }
+                    case 7: {
+                        // BOXI
+                        i64 v = it.ri[fb + b];
+                        it.rv[fb + a] = boxInt(it, c, v);
+                        break;
+                    }
+                    case 8: {
+                        f64 v = it.rf[fb + b];
+                        it.rv[fb + a] = Val::ofFloat(c == Tag::F32 ? Tag::F32 : Tag::F64, v);
+                        break;
+                    }
+                    case 9: {
+                        // UNBOXI
+                        i64 uk = -1;
+                        i64 ux = 0;
+                        {
+                            ref Val u0 = it.rv[fb + b];
+                            uk = u0.k;
+                            ux = u0.x;
+                        }
+                        if (uk >= 4 && uk <= 14) {
+                            it.ri[fb + a] = ux;
+                            break;
+                        }
+                        shared Val v = it.rv[fb + b];
+                        store(mut it, fb + a, Vk::I, -1, v);
+                        break;
+                    }
+                    case 10: {
+                        shared Val v = it.rv[fb + b];
+                        store(mut it, fb + a, Vk::F, c, v);
+                        break;
+                    }
+                    case 11: it.ri[fb + a] = wrap(it.ri[fb + b], c); break;
+                    case 12: {
+                        // I2F
+                        i64 v = it.ri[fb + b];
+                        f64 y = x == Tag::U64 ? Wide::of(v, true).toF64() : cast<f64>(v);
+                        if (c == Tag::F32) {
+                            y = cast<f64>(cast<f32>(y));
+                        }
+                        it.rf[fb + a] = y;
+                        break;
+                    }
+                    case 13: {
+                        f64 v = it.rf[fb + b];
+                        it.rf[fb + a] = c == Tag::F32 ? cast<f64>(cast<f32>(v)) : v;
+                        break;
+                    }
+                    case 14: it.rv[fb + a] = it.vUninit; break;
+                    case 15: {
+                        // CONVX: exakt in den Grundtyp (R-8.20)
+                        i64 v = it.ri[fb + b];
+                        if (fits(v, c) && x != Tag::U64) {
+                            it.ri[fb + a] = v;
+                        } else {
+                            shared Val r = Ops::intResult(mut it, Wide::of(v, x == Tag::U64), c);
+                            it.ri[fb + a] = r.x;
+                        }
+                        break;
+                    }
+                    case 20: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        // ADD32
+                        i64 r = l0 + r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::ADD, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 21: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        i64 r = l0 - r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::SUB, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 22: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        i64 r = l0 * r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::MUL, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 23: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        if ((r0 > 0 && l0 > 9223372036854775807 - r0) || (r0 < 0 && l0 < -9223372036854775807 - 1 - r0)) {
+                            { i64 nv = slowArith(mut it, Op::ADD, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 + r0;
+                        }
+                        break;
+                    }
+                    case 24: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        if ((r0 < 0 && l0 > 9223372036854775807 + r0) || (r0 > 0 && l0 < -9223372036854775807 - 1 + r0)) {
+                            { i64 nv = slowArith(mut it, Op::SUB, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 - r0;
+                        }
+                        break;
+                    }
+                    case 25: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        if (l0 < -2147483648 || l0 > 2147483647 || r0 < -2147483648 || r0 > 2147483647) {
+                            { i64 nv = slowArith(mut it, Op::MUL, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 * r0;
+                        }
+                        break;
+                    }
+                    case 26, 27: {
+                        // DIVI, REMI: x = p + ta * 64 + tb * 4096
+                        i64 pt = x % 64;
+                        i64 ta = (x / 64) % 64;
+                        i64 tb = x / 4096;
+                        i64 l = it.ri[fb + b];
+                        i64 r = it.ri[fb + c];
+                        if (ta == pt && tb == pt && (pt == Tag::I32 || pt == Tag::I64) && r != 0 && r != -1) {
+                            it.ri[fb + a] = op == 26 ? l / r : l % r;
+                        } else {
+                            { i64 nv = slowArith(mut it, op == 26 ? Op::DIV : Op::REM, ta, l, tb, r); it.ri[fb + a] = nv; }
+                        }
+                        break;
+                    }
+                    case 160: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        // ADD32
+                        i64 r = l0 + r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::ADD, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 161: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        i64 r = l0 - r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::SUB, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 162: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        i64 r = l0 * r0;
+                        if (r < -2147483648 || r > 2147483647) {
+                            r = slowArith(mut it, Op::MUL, Tag::I32, l0, Tag::I32, r0);
+                        }
+                        it.ri[fb + a] = r;
+                        break;
+                    }
+                    case 163: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        if ((r0 > 0 && l0 > 9223372036854775807 - r0) || (r0 < 0 && l0 < -9223372036854775807 - 1 - r0)) {
+                            { i64 nv = slowArith(mut it, Op::ADD, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 + r0;
+                        }
+                        break;
+                    }
+                    case 164: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        if ((r0 < 0 && l0 > 9223372036854775807 + r0) || (r0 > 0 && l0 < -9223372036854775807 - 1 + r0)) {
+                            { i64 nv = slowArith(mut it, Op::SUB, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 - r0;
+                        }
+                        break;
+                    }
+                    case 165: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = c;
+                        if (l0 < -2147483648 || l0 > 2147483647 || r0 < -2147483648 || r0 > 2147483647) {
+                            { i64 nv = slowArith(mut it, Op::MUL, Tag::I64, l0, Tag::I64, r0); it.ri[fb + a] = nv; }
+                        } else {
+                            it.ri[fb + a] = l0 * r0;
+                        }
+                        break;
+                    }
+                    case 166, 167: {
+                        // DIVK, REMK: Konstante c ist nicht 0 und nicht -1, beide im Typ (I32, I64)
+                        i64 l = it.ri[fb + b];
+                        it.ri[fb + a] = op == 166 ? l / c : l % c;
+                        break;
+                    }
+                    case 168: it.ri[fb + a] = it.ri[fb + b] & c; break;
+                    case 169: it.ri[fb + a] = it.ri[fb + b] | c; break;
+                    case 170: it.ri[fb + a] = it.ri[fb + b] ^ c; break;
+                    case 171: {
+                        i64 l = it.ri[fb + b];
+                        i64 r = c;
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == r; break;
+                            case 14: t = l != r; break;
+                            case 15: t = l < r; break;
+                            case 16: t = l > r; break;
+                            case 17: t = l <= r; break;
+                            case 18: t = l >= r; break;
+                            default: t = cmpInt(l, r, x); break;
+                        }
+                        it.ri[fb + a] = t ? 1 : 0;
+                        break;
+                    }
+                    case 28: it.ri[fb + a] = it.ri[fb + b] & it.ri[fb + c]; break;
+                    case 29: it.ri[fb + a] = it.ri[fb + b] | it.ri[fb + c]; break;
+                    case 30: it.ri[fb + a] = it.ri[fb + b] ^ it.ri[fb + c]; break;
+                    case 31, 32: {
+                        // SHLI, SHRI: x = ta + tb * 64
+                        i64 ta = x % 64;
+                        i64 tb = x / 64;
+                        i64 l = it.ri[fb + b];
+                        i64 n = it.ri[fb + c];
+                        i64 pt = Tag::isInt(ta) || ta == Tag::BYTE ? ta : Tag::I32;
+                        i64 bits = 64;
+                        if (pt == Tag::I8 || pt == Tag::U8 || pt == Tag::BYTE) {
+                            bits = 8;
+                        } else if (pt == Tag::I16 || pt == Tag::U16) {
+                            bits = 16;
+                        } else if (pt == Tag::I32 || pt == Tag::U32) {
+                            bits = 32;
+                        }
+                        if (n < 0 || n >= bits || tb == Tag::U64 || pt != ta) {
+                            { i64 nv = slowArith(mut it, op == 31 ? Op::SHL : Op::SHR, ta, l, tb, n); it.ri[fb + a] = nv; }
+                        } else if (op == 31) {
+                            it.ri[fb + a] = wrap(l << n, pt);
+                        } else if (pt == Tag::U64) {
+                            it.ri[fb + a] = Wide::unbits(Wide::bits(l) >> n);
+                        } else {
+                            it.ri[fb + a] = l >> n;
+                        }
+                        break;
+                    }
+                    case 33: {
+                        i64 l0 = it.ri[fb + b];
+                        i64 r0 = it.ri[fb + c];
+                        // ARITH: x = op + ta * 64 + tb * 4096
+                        i64 o = x % 64;
+                        i64 ta = (x / 64) % 64;
+                        i64 tb = x / 4096;
+                        { i64 nv = slowArith(mut it, o, ta, l0, tb, r0); it.ri[fb + a] = nv; }
+                        break;
+                    }
+                    case 34: {
+                        // NEGI
+                        i64 v = it.ri[fb + b];
+                        if ((x == Tag::I32 || x == Tag::I64 || x == Tag::I16 || x == Tag::I8) && v != i64::MIN && fits(-v, x)) {
+                            it.ri[fb + a] = -v;
+                        } else {
+                            shared Val bv = boxInt(it, x, v);
+                            shared Val r = Ops::neg(mut it, bv);
+                            it.ri[fb + a] = r.x;
+                        }
+                        break;
+                    }
+                    case 35: it.ri[fb + a] = it.ri[fb + b] == 0 ? 1 : 0; break;
+                    case 36: it.ri[fb + a] = wrap(~it.ri[fb + b], x < 0 ? Tag::I32 : x); break;
+                    case 37: {
+                        // INCI
+                        i64 v = it.ri[fb + a];
+                        i64 r = v + b;
+                        if ((x == Tag::I32 || x == Tag::I64 || x == Tag::I16 || x == Tag::I8 || x == Tag::U8 || x == Tag::U16 || x == Tag::U32) && fits(r, x) && !(x == Tag::I64 && ((b > 0 && v == i64::MAX) || (b < 0 && v == i64::MIN)))) {
+                            it.ri[fb + a] = r;
+                        } else {
+                            shared Val bv = boxInt(it, x, v);
+                            shared Val n = Ops::incDec(mut it, bv, b);
+                            it.ri[fb + a] = n.x;
+                        }
+                        break;
+                    }
+                    case 38: it.ri[fb + a] = it.ri[fb + a] + b; break;
+                    case 39: {
+                        // OPV
+                        shared Val l = it.rv[fb + b];
+                        shared Val r = it.rv[fb + c];
+                        shared Val res = it.vVoid;
+                        if (x <= 18) {
+                            res = Ops::arith(mut it, x, l, r);
+                        } else if (x == 100 || x == 101) {
+                            res = Ops::incDec(mut it, l, x == 100 ? 1 : -1);
+                        } else if (x == 102) {
+                            res = Ops::neg(mut it, l);
+                        } else {
+                            res = Ops::bitNot(l);
+                        }
+                        it.rv[fb + a] = res;
+                        break;
+                    }
+                    case 40, 41, 42, 43, 44: {
+                        f64 l = it.rf[fb + b];
+                        f64 r = it.rf[fb + c];
+                        f64 res = 0.0;
+                        if (x == Tag::F32) {
+                            f32 l32 = cast<f32>(l);
+                            f32 r32 = cast<f32>(r);
+                            f32 v = 0.0;
+                            if (op == 40) {
+                                v = l32 + r32;
+                            } else if (op == 41) {
+                                v = l32 - r32;
+                            } else if (op == 42) {
+                                v = l32 * r32;
+                            } else if (op == 43) {
+                                v = l32 / r32;
+                            } else {
+                                v = l32 % r32;
+                            }
+                            res = cast<f64>(v);
+                        } else if (op == 40) {
+                            res = l + r;
+                        } else if (op == 41) {
+                            res = l - r;
+                        } else if (op == 42) {
+                            res = l * r;
+                        } else if (op == 43) {
+                            res = l / r;
+                        } else {
+                            res = l % r;
+                        }
+                        it.rf[fb + a] = res;
+                        break;
+                    }
+                    case 45: it.rf[fb + a] = -it.rf[fb + b]; break;
+                    case 50: {
+                        // CMPI
+                        i64 l = it.ri[fb + b];
+                        i64 r = it.ri[fb + c];
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == r; break;
+                            case 14: t = l != r; break;
+                            case 15: t = l < r; break;
+                            case 16: t = l > r; break;
+                            case 17: t = l <= r; break;
+                            case 18: t = l >= r; break;
+                            default: t = cmpInt(l, r, x); break;
+                        }
+                        it.ri[fb + a] = t ? 1 : 0;
+                        break;
+                    }
+                    case 51: {
+                        bool r = cmpFloat(it.rf[fb + b], it.rf[fb + c], x);
+                        it.ri[fb + a] = r ? 1 : 0;
+                        break;
+                    }
+                    case 52: {
+                        shared Val l = it.rv[fb + b];
+                        shared Val r = it.rv[fb + c];
+                        bool res = false;
+                        if (x == Op::EQ || x == Op::NE) {
+                            bool eq = Ops::equal(mut it, l, r);
+                            res = x == Op::EQ ? eq : !eq;
+                        } else {
+                            i64 cmp = Ops::compare(mut it, l, r);
+                            res = cmpInt(cmp, 0, x);
+                        }
+                        it.ri[fb + a] = res ? 1 : 0;
+                        break;
+                    }
+                    case 53: pc = a; break;
+                    case 54: if (it.ri[fb + a] == 0) { pc = b; } break;
+                    case 55: if (it.ri[fb + a] != 0) { pc = b; } break;
+                    case 56: {
+                        i64 l = it.ri[fb + a];
+                        i64 r = it.ri[fb + b];
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == r; break;
+                            case 14: t = l != r; break;
+                            case 15: t = l < r; break;
+                            case 16: t = l > r; break;
+                            case 17: t = l <= r; break;
+                            case 18: t = l >= r; break;
+                            default: t = cmpInt(l, r, x); break;
+                        }
+                        if (t) {
+                            pc = c;
+                        }
+                        break;
+                    }
+                    case 57: if (it.rv[fb + a].k == Tag::NULL) { pc = b; } break;
+                    case 58: if (it.rv[fb + a].k != Tag::NULL) { pc = b; } break;
+                    case 59: {
+                        bool isNull = it.rv[fb + b].k == Tag::NULL;
+                        it.ri[fb + a] = isNull != (c != 0) ? 1 : 0;
+                        break;
+                    }
+                    case 60: {
+                        i64 l = it.ri[fb + a];
+                        i64 r = b;
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == r; break;
+                            case 14: t = l != r; break;
+                            case 15: t = l < r; break;
+                            case 16: t = l > r; break;
+                            case 17: t = l <= r; break;
+                            case 18: t = l >= r; break;
+                            default: t = cmpInt(l, r, x); break;
+                        }
+                        if (t) {
+                            pc = c;
+                        }
+                        break;
+                    }
+                    case 65: {
+                        // CAT
+                        shared Val l = it.rv[fb + b];
+                        shared Val r = it.rv[fb + c];
+                        if (l.k == Tag::STR && r.k == Tag::STR) {
+                            it.rv[fb + a] = Val::ofStr(l.s + r.s);
+                        } else {
+                            { shared Val nv = Ops::arith(mut it, Op::ADD, l, r); it.rv[fb + a] = nv; }
+                        }
+                        break;
+                    }
+                    case 66: it.rv[fb + a] = Val::ofStr(it.ri[fb + b].toString()); break;
+                    case 67: {
+                        // PRINT
+                        shared Val v = boxed(mut it, fb + a, b, c);
+                        it.out(Ops::toText(v) + "\n");
+                        break;
+                    }
+                    case 70: {
+                        // FIELD d, obj, idx, kind (+4 sicher)
+                        if ((x & 3) != Vk::V) {
+                            // Zahl aus einem Feld: über geliehene Verweise, ohne shared-Kopien
+                            i64 vk = -1;
+                            i64 vx = 0;
+                            f64 vf = 0.0;
+                            {
+                                ref Val rov = it.rv[fb + b];
+                                if (rov.k == Tag::OBJ) {
+                                    ref Obj? ro = rov.o;
+                                    if (ro != null) {
+                                        ref Val rfv = ro.slots[c];
+                                        vk = rfv.k;
+                                        vx = rfv.x;
+                                        vf = rfv.f;
+                                    }
+                                }
+                            }
+                            if ((x & 3) == Vk::I && vk >= 4 && vk <= 14) {
+                                it.ri[fb + a] = vx;
+                                break;
+                            }
+                            if ((x & 3) == Vk::F && (vk == Tag::F32 || vk == Tag::F64)) {
+                                it.rf[fb + a] = vf;
+                                break;
+                            }
+                        }
+                        shared Val? ov = it.rv[fb + b];
+                        if (ov == null || ov.k != Tag::OBJ) {
+                            if ((x & 4) != 0 && ov != null && ov.k == Tag::NULL) {
+                                it.rv[fb + a] = it.vNull;
+                                break;
+                            }
+                            throw it.internal("kein Objekt für ein Feld");
+                        }
+                        shared Obj? o = ov.o;
+                        if (o == null) {
+                            throw it.internal("kein Objekt für ein Feld");
+                        }
+                        shared Val v = o.slots[c];
+                        i64 k = x & 3;
+                        if (k == Vk::I) {
+                            i64 vk = v.k;
+                            if (vk >= 4 && vk <= 14) {
+                                it.ri[fb + a] = v.x;
+                            } else {
+                                store(mut it, fb + a, Vk::I, -1, v);
+                            }
+                        } else if (k == Vk::F) {
+                            it.rf[fb + a] = Ops::asF64(v);
+                        } else if (v.k < Tag::OBJ) {
+                            it.rv[fb + a] = v;
+                        } else {
+                            it.rv[fb + a] = Val::view(v);
+                        }
+                        break;
+                    }
+                    case 71: {
+                        // SETFIELD obj, idx, value, drop
+                        shared Val? ov = it.rv[fb + a];
+                        if (ov == null) {
+                            throw it.internal("kein Objekt für ein Feld");
+                        }
+                        shared Obj? o = ov.o;
+                        if (o == null) {
+                            throw it.internal("kein Objekt für ein Feld");
+                        }
+                        i64 oldk = 0;
+                        if (x != 0) {
+                            ref Val rold = o.slots[b];
+                            oldk = rold.k;
+                        }
+                        if (oldk >= Tag::OBJ) {
+                            shared Val old = o.slots[b];
+                            o.slots[b] = it.rv[fb + c];
+                            it.dropValue(old);
+                        } else {
+                            o.slots[b] = it.rv[fb + c];
+                        }
+                        break;
+                    }
+                    case 72: {
+                        // INDEX d, obj, index, kind (+8 Index als Wert)
+                        if ((x & 8) == 0 && (x & 3) != Vk::V) {
+                            // Zahl aus einem Vektor: über geliehene Verweise
+                            i64 vk = -1;
+                            i64 vx = 0;
+                            f64 vf = 0.0;
+                            i64 i = it.ri[fb + c];
+                            {
+                                ref Val rov = it.rv[fb + b];
+                                if (rov.k == Tag::OBJ) {
+                                    ref Obj? ro = rov.o;
+                                    if (ro != null && i >= 0 && i < ro.slots.length) {
+                                        ref Val re = ro.slots[i];
+                                        vk = re.k;
+                                        vx = re.x;
+                                        vf = re.f;
+                                    }
+                                }
+                            }
+                            if ((x & 3) == Vk::I && vk >= 4 && vk <= 14) {
+                                it.ri[fb + a] = vx;
+                                break;
+                            }
+                            if ((x & 3) == Vk::F && (vk == Tag::F32 || vk == Tag::F64)) {
+                                it.rf[fb + a] = vf;
+                                break;
+                            }
+                        }
+                        shared Val ov = it.rv[fb + b];
+                        i64 k = x & 3;
+                        if (ov.k == Tag::STR) {
+                            shared Val iv = (x & 8) != 0 ? it.rv[fb + c] : Val::ofInt(Tag::I64, it.ri[fb + c]);
+                            shared Val ch = Builtins::charAt(mut it, ov.s, iv);
+                            store(mut it, fb + a, k, Tag::CHAR, ch);
+                            break;
+                        }
+                        if ((x & 8) == 0 && ov.k == Tag::OBJ) {
+                            // Vektor mit Zahl als Index: ohne Umweg
+                            shared Obj? vo = ov.o;
+                            i64 i = it.ri[fb + c];
+                            if (vo != null && i >= 0 && i < vo.slots.length) {
+                                shared Val v = vo.slots[i];
+                                if (k == Vk::I) {
+                                    i64 vk = v.k;
+                                    if (vk >= 4 && vk <= 14) {
+                                        it.ri[fb + a] = v.x;
+                                    } else {
+                                        store(mut it, fb + a, Vk::I, -1, v);
+                                    }
+                                } else if (k == Vk::F) {
+                                    it.rf[fb + a] = Ops::asF64(v);
+                                } else if (v.k < Tag::OBJ) {
+                                    it.rv[fb + a] = v;
+                                } else {
+                                    it.rv[fb + a] = Val::view(v);
+                                }
+                                break;
+                            }
+                        }
+                        (shared Obj o, i64 at) = element(mut it, ov, x, fb + c);
+                        shared Val v = o.slots[at];
+                        if (k == Vk::I) {
+                            store(mut it, fb + a, Vk::I, -1, v);
+                        } else if (k == Vk::F) {
+                            it.rf[fb + a] = Ops::asF64(v);
+                        } else {
+                            it.rv[fb + a] = Val::view(v);
+                        }
+                        break;
+                    }
+                    case 73: {
+                        // SETINDEX obj, index, value, drop (+2 Index als Wert)
+                        shared Val ov = it.rv[fb + a];
+                        if ((x & 2) == 0 && ov.k == Tag::OBJ) {
+                            shared Obj? vo = ov.o;
+                            i64 i = it.ri[fb + b];
+                            if (vo != null && i >= 0 && i < vo.slots.length) {
+                                shared Val old = vo.slots[i];
+                                vo.slots[i] = it.rv[fb + c];
+                                if ((x & 1) != 0 && old.k >= Tag::OBJ) {
+                                    it.dropValue(old);
+                                }
+                                break;
+                            }
+                        }
+                        (shared Obj o, i64 at) = element(mut it, ov, (x & 2) != 0 ? 8 : 0, fb + b);
+                        shared Val old = o.slots[at];
+                        o.slots[at] = it.rv[fb + c];
+                        if ((x & 1) != 0 && old.k >= Tag::OBJ) {
+                            it.dropValue(old);
+                        }
+                        break;
+                    }
+                    case 74: {
+                        // LEN
+                        i64 ln = -1;
+                        {
+                            ref Val rlv = it.rv[fb + b];
+                            if (rlv.k == Tag::OBJ) {
+                                ref Obj? ro = rlv.o;
+                                if (ro != null) {
+                                    ln = ro.slots.length;
+                                }
+                            } else if (rlv.k == Tag::SLICE) {
+                                ln = rlv.z - rlv.y;
+                            }
+                        }
+                        if (ln >= 0) {
+                            it.ri[fb + a] = ln;
+                            break;
+                        }
+                        shared Val v = it.rv[fb + b];
+                        i64 n = 0;
+                        if (v.k == Tag::STR) {
+                            n = c == 1 ? v.s.byteLength : v.s.length;
+                        } else if (v.k == Tag::SLICE) {
+                            n = v.z - v.y;
+                        } else {
+                            shared Obj? o = v.o;
+                            if (o == null) {
+                                throw it.internal("length auf diesem Wert");
+                            }
+                            n = o.slots.length;
+                        }
+                        it.ri[fb + a] = n;
+                        break;
+                    }
+                    case 75: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared Val r = it.rv[fb + b];
+                        { shared Val nv = it.readMember(r, fn.texts[c], x != 0); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 76: {
+                        // PUSH
+                        shared Val ov = it.rv[fb + a];
+                        shared Obj? o = ov.o;
+                        if (o == null) {
+                            throw it.internal("push auf diesem Wert");
+                        }
+                        o.slots.push(it.rv[fb + b]);
+                        break;
+                    }
+                    case 173: {
+                        // CALLF: gelerntes Ziel, sonst wie CALL
+                        i64 ii = p / 5;
+                        it.fs[fr * 8 + 2] = cur;
+                        i64 mode = it.callMode[ii];
+                        i64 cid = -1;
+                        if (mode >= 1 && mode <= 3) {
+                            cid = it.callId[ii];
+                        } else if (mode == 6) {
+                            shared Val fv = it.rv[fb + x - 1];
+                            shared Closure? fc = fv.fn;
+                            if (fc != null && fc.vfId == it.callId[ii] && fc.mtKeys.length == 0) {
+                                cid = fc.vfId;
+                            }
+                        } else if (mode >= 4) {
+                            // virtuell: Klasse des Empfängers gegen die gelernten Klassen
+                            i64 sc = -9;
+                            {
+                                ref Val rsv = it.rv[fb + (mode == 4 ? x - 1 : -1)];
+                                if (rsv.k == Tag::OBJ) {
+                                    ref Obj? rso = rsv.o;
+                                    if (rso != null) {
+                                        sc = rso.cls;
+                                    }
+                                }
+                            }
+                            if (sc == it.callCls[ii]) {
+                                cid = it.callId[ii];
+                            } else if (sc == it.callCls2[ii]) {
+                                cid = it.callId2[ii];
+                            }
+                        }
+                        if (cid >= 0) {
+                            i64 nb = pushId(mut it, cid);
+                            if (mode == 6) {
+                                shared Val fv = it.rv[fb + x - 1];
+                                shared Closure? fc = fv.fn;
+                                if (fc != null) {
+                                    shared Val? cs = fc.self;
+                                    if (cs != null) {
+                                        it.rv[nb - 1] = cs;
+                                    }
+                                    it.frames[fr + 1].clo = fc;
+                                    it.fs[(fr + 1) * 8 + 7] = 1;
+                                }
+                            } else if (mode == 3 || mode == 5) {
+                                // this des Aufrufers ist schon eine Sicht
+                                it.rv[nb - 1] = it.rv[fb - 1];
+                            } else if (mode >= 2) {
+                                i64 form = -1;
+                                {
+                                    ref Val rsv = it.rv[fb + x - 1];
+                                    if (rsv.k == Tag::OBJ) {
+                                        form = rsv.y;
+                                    }
+                                }
+                                if (form == Tag::BORROW) {
+                                    it.rv[nb - 1] = it.rv[fb + x - 1];
+                                } else {
+                                    shared Val sv = it.rv[fb + x - 1];
+                                    shared Val bv = Val::view(sv);
+                                    it.rv[nb - 1] = bv;
+                                }
+                            }
+                            for (i64 j = 0; j < c; j++) {
+                                i64 q = p + 10 + (j / 2) * 5 + (j % 2) * 2;
+                                i64 sr = fb + it.prog[q + 1];
+                                i64 sk = it.prog[q + 2];
+                                if (sk == 0) {
+                                    it.ri[nb + j] = it.ri[sr];
+                                } else if (sk == 1) {
+                                    it.rf[nb + j] = it.rf[sr];
+                                } else {
+                                    it.rv[nb + j] = it.rv[sr];
+                                }
+                            }
+                            fr = fr + 1;
+                            i64 nq = fr * 8;
+                            it.fs[nq + 3] = fb + a;
+                            it.fs[nq + 4] = it.prog[p + 6];
+                            it.fs[nq + 5] = it.prog[p + 7];
+                            fid = cid;
+                            cb = it.fs[nq + 6];
+                            fb = nb;
+                            pc = 0;
+                            break;
+                        }
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared VmSite site = fn.sites[b];
+                        shared VmFunc? callee = prepareCall(mut it, fn, fb, fr, site);
+                        if (callee != null) {
+                            learn(mut it, ii, site, callee);
+                            fr = it.depth - 1;
+                            i64 nq = fr * 8;
+                            it.fs[nq + 3] = fb + a;
+                            it.fs[nq + 4] = site.retKind;
+                            it.fs[nq + 5] = site.retTag;
+                            fid = it.fs[nq];
+                            cb = it.fs[nq + 6];
+                            fb = it.fs[nq + 1];
+                            pc = 0;
+                            break;
+                        }
+                        shared Val hr = it.hostResult;
+                        store(mut it, fb + a, site.retKind, site.retTag, hr);
+                        it.hostResult = it.vVoid;
+                        pc = cur + 2 + (c + 1) / 2;
+                        break;
+                    }
+                    case 172: break;
+                    case 174: {
+                        // JCIB
+                        i64 l = it.ri[fb + a];
+                        i64 r = it.ri[fb + b];
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == r; break;
+                            case 14: t = l != r; break;
+                            case 15: t = l < r; break;
+                            case 16: t = l > r; break;
+                            case 17: t = l <= r; break;
+                            case 18: t = l >= r; break;
+                            default: t = cmpInt(l, r, x); break;
+                        }
+                        if (t) {
+                            pc = c;
+                            if (it.mt || it.evalDepth > 0) {
+                                it.tick();
+                            }
+                        }
+                        break;
+                    }
+                    case 175: {
+                        // JCIKB
+                        i64 l = it.ri[fb + a];
+                        bool t = false;
+                        switch (x) {
+                            case 13: t = l == b; break;
+                            case 14: t = l != b; break;
+                            case 15: t = l < b; break;
+                            case 16: t = l > b; break;
+                            case 17: t = l <= b; break;
+                            case 18: t = l >= b; break;
+                            default: t = cmpInt(l, b, x); break;
+                        }
+                        if (t) {
+                            pc = c;
+                            if (it.mt || it.evalDepth > 0) {
+                                it.tick();
+                            }
+                        }
+                        break;
+                    }
+                    case 176, 177: {
+                        // FORLT, FORLTK (x: Art, +256 für <=)
+                        i64 v = it.ri[fb + a];
+                        i64 tg = x & 255;
+                        if (v < (tg == Tag::I64 ? i64::MAX : 2147483647)) {
+                            v = v + 1;
+                        } else {
+                            shared Val bv = boxInt(it, tg, v);
+                            shared Val n = Ops::incDec(mut it, bv, 1);
+                            v = n.x;
+                        }
+                        it.ri[fb + a] = v;
+                        i64 lim = op == 177 ? b : it.ri[fb + b];
+                        if (x >= 256 ? v <= lim : v < lim) {
+                            pc = c;
+                            if (it.mt || it.evalDepth > 0) {
+                                it.tick();
+                            }
+                        }
+                        break;
+                    }
+                    case 80, 81: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        // CALL, NEW
+                        shared VmSite site = fn.sites[b];
+                        it.fs[fr * 8 + 2] = cur;
+                        if (op == 80 && (site.kind == 0 || site.kind == 1 || site.kind == 4)) {
+                            shared VmFunc? callee = enterDirect(mut it, fb, fr, site);
+                            if (callee == null) {
+                                callee = prepareCall(mut it, fn, fb, fr, site);
+                            }
+                            if (callee != null) {
+                                // neuer Rahmen in dieser Schleife
+                                fr = it.depth - 1;
+                                i64 nq = fr * 8;
+                                it.fs[nq + 3] = fb + a;
+                                it.fs[nq + 4] = site.retKind;
+                                it.fs[nq + 5] = site.retTag;
+                                fid = it.fs[nq];
+                                cb = it.fs[nq + 6];
+                                fb = it.fs[nq + 1];
+                                pc = 0;
+                                break;
+                            }
+                            shared Val hr = it.hostResult;
+                            store(mut it, fb + a, site.retKind, site.retTag, hr);
+                            it.hostResult = it.vVoid;
+                            break;
+                        }
+                        shared Val r = hostCall(mut it, fn, fb, fr, site);
+                        store(mut it, fb + a, site.retKind, site.retTag, r);
+                        break;
+                    }
+                    case 82: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        { shared Val nv = makeLambda(mut it, fn.lambdas[b], fb, fr); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 83: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        // LOCKCALL mark, site, mutThis
+                        lockCall(mut it, fn.sites[b], fb, fr, a, c != 0);
+                        break;
+                    }
+                    case 84: {
+                        i64 mark = it.ri[fb + a];
+                        while (it.vmLockObj.length > mark) {
+                            shared Obj o = it.vmLockObj.pop();
+                            bool m = it.vmLockMut.pop();
+                            ByteRuntime::unlock(o, m);
+                        }
+                        break;
+                    }
+                    case 85: {
+                        // BIND mark, i: das Argument ist gesperrt und wird gebunden
+                        if (a < 0) {
+                            it.binding = false;
+                        } else {
+                            it.binding = ((it.ri[fb + a + 1] >> b) & 1) != 0;
+                        }
+                        break;
+                    }
+                    case 86: {
+                        // LOCKSCOPE reg, root, mut, line
+                        shared Obj? o = sharedRoot(it, b, fb, fr);
+                        if (o != null) {
+                            try {
+                                it.acquire(o, c != 0);
+                            } catch (Unwind u) {
+                                throw ByteRuntime::at(u, cast<i32>(x));
+                            }
+                            it.rv[fb + a] = Val::borrowOf(o);
+                        } else {
+                            it.rv[fb + a] = it.vNull;
+                        }
+                        break;
+                    }
+                    case 87: {
+                        // UNLOCK reg, mut
+                        shared Val v = it.rv[fb + a];
+                        it.rv[fb + a] = it.vNull;
+                        shared Obj? o = v.o;
+                        if (v.k == Tag::OBJ && o != null) {
+                            ByteRuntime::unlock(o, b != 0);
+                        }
+                        break;
+                    }
+                    case 88: {
+                        // CHECKREAD root, mut, -, line
+                        if (!it.binding) {
+                            shared Obj? o = sharedRoot(it, a, fb, fr);
+                            if (o != null) {
+                                try {
+                                    it.checkLock(o, b != 0);
+                                } catch (Unwind u) {
+                                    throw ByteRuntime::at(u, cast<i32>(x));
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    case 90: it.ri[fb + a] = it.temps.length; break;
+                    case 91: {
+                        i64 mark = it.ri[fb + a];
+                        if (it.temps.length > mark) {
+                            it.releaseTemps(mark);
+                        }
+                        break;
+                    }
+                    case 92: {
+                        i64 mark = it.ri[fb + a];
+                        if (it.temps.length > mark) {
+                            releaseForward(mut it, mark);
+                        }
+                        break;
+                    }
+                    case 93: {
+                        i64 mark = it.ri[fb + a];
+                        while (it.temps.length > mark) {
+                            discard it.temps.pop();
+                        }
+                        break;
+                    }
+                    case 94: {
+                        shared Val v = it.rv[fb + b];
+                        { shared Val nv = it.temp(v); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 95: {
+                        // VIEW
+                        shared Val v = it.rv[fb + b];
+                        i64 vk = v.k;
+                        if (vk == Tag::MOVED || vk == Tag::UNINIT) {
+                            if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                            throw it.internal(varName(fn, b, cur) + " ist nicht verfügbar");
+                        }
+                        if (vk < Tag::OBJ || (vk == Tag::OBJ && v.y == Tag::BORROW)) {
+                            it.rv[fb + a] = v;
+                        } else {
+                            shared Val nv = Val::view(v);
+                            it.rv[fb + a] = nv;
+                        }
+                        break;
+                    }
+                    case 96: {
+                        // MOVEV
+                        shared Val cur0 = it.rv[fb + b];
+                        (shared Val v, bool moved) = moveOut(mut it, cur0);
+                        if (moved) {
+                            it.rv[fb + b] = it.vMoved;
+                        }
+                        it.rv[fb + a] = v;
+                        break;
+                    }
+                    case 97: {
+                        shared Val v = it.rv[fb + b];
+                        { shared Val nv = it.promote(v); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 98: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared Val v = it.rv[fb + b];
+                        { shared Val nv = it.convert(v, fn.types[c]); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 99: {
+                        // DROP
+                        i64 dk = 0;
+                        {
+                            ref Val rd = it.rv[fb + a];
+                            dk = rd.k;
+                        }
+                        if (dk >= Tag::OBJ) {
+                            shared Val v = it.rv[fb + a];
+                            it.rv[fb + a] = it.vMoved;
+                            it.dropValue(v);
+                        } else {
+                            it.rv[fb + a] = it.vMoved;
+                        }
+                        break;
+                    }
+                    case 100: {
+                        // DROPV
+                        i64 dk = 0;
+                        {
+                            ref Val rd = it.rv[fb + a];
+                            dk = rd.k;
+                        }
+                        if (dk >= Tag::OBJ) {
+                            shared Val v = it.rv[fb + a];
+                            it.dropValue(v);
+                        }
+                        break;
+                    }
+                    case 101: {
+                        // CELLNEW reg, src, kind, tag
+                        shared Val v = boxed(mut it, fb + b, c, x);
+                        shared Cell cl = new Cell(v);
+                        it.rc[fb + a] = cl;
+                        break;
+                    }
+                    case 102, 104: {
+                        // CELLGET, ENVGET
+                        shared Cell cl = op == 102 ? it.rc[fb + b] : envCell(it, fr, b);
+                        shared Val v = cl.v;
+                        if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
+                            throw it.internal("Variable ist nicht verfügbar");
+                        }
+                        it.rv[fb + a] = v.k < Tag::OBJ ? v : Val::view(v);
+                        break;
+                    }
+                    case 103, 105: {
+                        // CELLSET, ENVSET
+                        shared Cell cl = op == 103 ? it.rc[fb + a] : envCell(it, fr, a);
+                        shared Val old = cl.v;
+                        cl.v = it.rv[fb + b];
+                        if (c != 0 && old.k >= Tag::OBJ) {
+                            it.dropValue(old);
+                        }
+                        break;
+                    }
+                    case 106: {
+                        shared Val? s = selfAt(it, fr);
+                        it.rv[fb + a] = s ?? it.vNull;
+                        break;
+                    }
+                    case 107, 108: {
+                        // MOVECELL, MOVEENV
+                        shared Cell cl = op == 107 ? it.rc[fb + b] : envCell(it, fr, b);
+                        (shared Val v, bool moved) = moveOut(mut it, cl.v);
+                        if (moved) {
+                            cl.v = it.vMoved;
+                        }
+                        it.rv[fb + a] = v;
+                        break;
+                    }
+                    case 110: {
+                        if (it.mt || it.evalDepth > 0) {
+                            it.tick();
+                        }
+                        break;
+                    }
+                    case 111: {
+                        // LEAVE state
+                        if (fr == home) {
+                            return a;
+                        }
+                        // Rückkehr aus einem Aufruf dieser Schleife
+                        i64 q = fr * 8;
+                        i64 dst = it.fs[q + 3];
+                        i64 dk = it.fs[q + 4];
+                        i64 dt = it.fs[q + 5];
+                        i64 iq = fid * 8;
+                        i64 rr = it.fnInfo[iq + 2];
+                        if (rr >= 0 && a == 1) {
+                            i64 rk = it.fnInfo[iq + 3];
+                            i64 rt = it.fnInfo[iq + 4];
+                            if (rk == 0 && dk == 0 && rt == dt) {
+                                it.ri[dst] = it.ri[fb + rr];
+                            } else {
+                                transfer(mut it, fb + rr, rk, rt, dst, dk, dt);
+                            }
+                        } else if (dk == Vk::V) {
+                            it.rv[dst] = it.vVoid;
+                        }
+                        if (it.fs[q + 7] != 0) {
+                            cleanFrame(mut it, fr);
+                        }
+                        it.vtop = fb - 1;
+                        it.depth = fr;
+                        fr--;
+                        q = fr * 8;
+                        fid = it.fs[q];
+                        cb = it.fs[q + 6];
+                        fb = it.fs[q + 1];
+                        i64 rp = it.fs[q + 2];
+                        i64 cp = cb + rp * 5;
+                        pc = rp + 1;
+                        if (it.prog[cp] == 173) {
+                            pc = rp + 2 + (it.prog[cp + 3] + 1) / 2;
+                        }
+                        break;
+                    }
+                    case 113: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        // TRY
+                        shared VmTry t = fn.tries[a];
+                        i64 st = protect(mut it, t, fb);
+                        if (st == 0) {
+                            pc = t.after;
+                        } else if (st == 1) {
+                            pc = t.onReturn;
+                        } else if (st == 2) {
+                            pc = t.onBreak;
+                        } else {
+                            pc = t.onContinue;
+                        }
+                        if (pc < 0) {
+                            throw it.internal("Ausgang aus try");
+                        }
+                        break;
+                    }
+                    case 114: {
+                        if (it.debug) {
+                            it.fs[fr * 8 + 2] = cur;
+                            Debug::onStmt(mut it, cast<i32>(a), b, c != 0);
+                        }
+                        break;
+                    }
+                    case 115: {
+                        if (it.check && it.tid == 0 && it.depth == 1 && !it.w.syncUsed) {
+                            it.fs[fr * 8 + 2] = pc;
+                            Invariants::check(mut it);
+                        }
+                        break;
+                    }
+                    case 116: {
+                        shared Val v = it.rv[fb + a];
+                        it.rv[fb + a] = it.vMoved;
+                        throw it.thrown(v);
+                    }
+                    case 117: {
+                        shared Val msg = it.rv[fb + a];
+                        throw it.fatal(b == 0 ? "AssertError" : "FailError", Ops::toText(msg));
+                    }
+                    case 119: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        throw it.internal(fn.texts[a]);
+                    }
+                    case 130: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared Val v = it.rv[fb + b];
+                        { shared Val nv = c < 0 ? v : Ops::castTo(mut it, v, fn.types[c]); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 131: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared Val v = it.rv[fb + b];
+                        shared Obj? object = v.o;
+                        shared Val r = it.vNull;
+                        if (c >= 0 && v.k == Tag::OBJ && object != null && object.cls >= 0) {
+                            i64 d = ByteRuntime::classOf(fn.types[c]);
+                            if (d >= 0 && it.isSubclass(object.cls, d)) {
+                                r = Val::view(v);
+                            }
+                        }
+                        it.rv[fb + a] = r;
+                        break;
+                    }
+                    case 132: {
+                        shared Val v = it.rv[fb + b];
+                        { shared Val nv = it.deepCopy(v); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 133, 134: {
+                        shared Val[] items = [];
+                        for (i64 i = 0; i < c; i++) {
+                            items.push(it.rv[fb + b + i]);
+                        }
+                        if (op == 133) {
+                            it.rv[fb + a] = Val::tuple(items);
+                        } else {
+                            it.rv[fb + a] = Val::ofObj(it.newVec(items), Tag::OWN);
+                        }
+                        break;
+                    }
+                    case 135: {
+                        shared Val v = it.rv[fb + b];
+                        shared Val item = v.item(c);
+                        it.rv[fb + a] = x != 0 ? Val::view(item) : item;
+                        break;
+                    }
+                    case 136: {
+                        { shared Val nv = slice(mut it, fb, b, c, x); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 138: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        { shared Val nv = it.staticField(b, fn.texts[c]); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 139: {
+                        shared Val v = it.rv[fb + b];
+                        it.ri[fb + a] = v.k == Tag::ENUM && v.y == c ? 1 : 0;
+                        break;
+                    }
+                    case 140: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        // EQK d, v, const, wide
+                        shared Val v = it.rv[fb + b];
+                        shared Val k = fn.consts[c];
+                        bool eq = false;
+                        if (x != 0) {
+                            eq = Tag::isInt(v.k) && Wide::cmp(Wide::ofVal(v), Wide::ofVal(k)) == 0;
+                        } else if (k.k == Tag::NULL) {
+                            eq = v.k == Tag::NULL;
+                        } else {
+                            eq = Ops::equal(mut it, v, k);
+                        }
+                        it.ri[fb + a] = eq ? 1 : 0;
+                        break;
+                    }
+                    case 141: {
+                        shared Obj? l = it.rv[fb + b].o;
+                        shared Obj? r = it.rv[fb + c].o;
+                        it.ri[fb + a] = l != null && r != null && same(l, r) ? 1 : 0;
+                        break;
+                    }
+                    case 142: {
+                        // TAKE d, obj, idx, value * 4 + Art
+                        i64 kind = x % 4;
+                        shared Val v = it.rv[fb + x / 4];
+                        shared Val old = it.vNull;
+                        if (kind == 0) {
+                            shared Val? ov = it.rv[fb + b];
+                            shared Obj? o = ov == null ? null : ov.o;
+                            if (o == null) {
+                                throw it.internal("kein Objekt für ein Feld");
+                            }
+                            old = o.slots[c];
+                            o.slots[c] = v;
+                        } else if (kind == 1) {
+                            shared Val ov = it.rv[fb + b];
+                            (shared Obj o, i64 at) = element(mut it, ov, 8, fb + c);
+                            old = o.slots[at];
+                            o.slots[at] = v;
+                        } else {
+                            shared Cell cl = kind == 2 ? it.rc[fb + b] : envCell(it, fr, b);
+                            old = cl.v;
+                            cl.v = v;
+                        }
+                        it.rv[fb + a] = old;
+                        break;
+                    }
+                    case 143: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        shared Val tv = it.rv[fb + a];
+                        bindTuple(mut it, fn.sites[b], fb, tv);
+                        break;
+                    }
+                    case 145: {
+                        // FORNEXT item, coll, cursor, Ende * 4 + Art
+                        i64 idx = it.ri[fb + c];
+                        if (x % 4 != Vk::V) {
+                            // Zahlen aus einem Vektor: über geliehene Verweise
+                            i64 fst = 0;
+                            i64 vk = -1;
+                            i64 vx = 0;
+                            f64 vf = 0.0;
+                            {
+                                ref Val rcv = it.rv[fb + b];
+                                if (rcv.k == Tag::OBJ) {
+                                    ref Obj? ro = rcv.o;
+                                    if (ro != null) {
+                                        if (idx >= ro.slots.length) {
+                                            fst = 1;
+                                        } else if (idx >= 0) {
+                                            ref Val re = ro.slots[idx];
+                                            vk = re.k;
+                                            vx = re.x;
+                                            vf = re.f;
+                                            fst = 2;
+                                        }
+                                    }
+                                }
+                            }
+                            if (fst == 1) {
+                                pc = x / 4;
+                                break;
+                            }
+                            if (fst == 2 && x % 4 == Vk::I && vk >= 4 && vk <= 14) {
+                                it.ri[fb + a] = vx;
+                                break;
+                            }
+                            if (fst == 2 && x % 4 == Vk::F && (vk == Tag::F32 || vk == Tag::F64)) {
+                                it.rf[fb + a] = vf;
+                                break;
+                            }
+                        }
+                        shared Val cv = it.rv[fb + b];
+                        shared Obj? o = cv.o;
+                        if (o == null) {
+                            throw it.internal("for über diesen Wert");
+                        }
+                        i64 offset = cv.k == Tag::SLICE ? cv.y : 0;
+                        i64 end = cv.k == Tag::SLICE ? cv.z : o.slots.length;
+                        if (offset + idx >= end) {
+                            pc = x / 4;
+                            break;
+                        }
+                        shared Val v = o.slots[offset + idx];
+                        i64 k = x % 4;
+                        if (k == Vk::I) {
+                            store(mut it, fb + a, Vk::I, -1, v);
+                        } else if (k == Vk::F) {
+                            it.rf[fb + a] = Ops::asF64(v);
+                        } else {
+                            it.rv[fb + a] = Val::view(v);
+                        }
+                        break;
+                    }
+                    case 146: {
+                        // FOROBJ cursor, coll
+                        shared Val cv = it.rv[fb + b];
+                        shared Obj? o = cv.o;
+                        if (cv.k != Tag::OBJ || o == null || o.cls < 0) {
+                            throw it.internal("for über diesen Wert");
+                        }
+                        i64 begin = iterCode(mut it, o.cls, 0);
+                        shared Val[] none = [];
+                        shared Val view = Val::view(cv);
+                        it.rv[fb + b] = view;
+                        { shared Val nv = it.callCode(begin, view, none); it.rv[fb + a] = nv; }
+                        break;
+                    }
+                    case 147: {
+                        // FOROBJNEXT item, coll, cursor, Ende * 4 + Art
+                        shared Val cv = it.rv[fb + b];
+                        shared Obj? o = cv.o;
+                        if (o == null) {
+                            throw it.internal("for über diesen Wert");
+                        }
+                        shared Val[] args = [it.rv[fb + c]];
+                        i64 doneCode = iterCode(mut it, o.cls, 1);
+                        if (it.callCode(doneCode, cv, args).truthy()) {
+                            pc = x / 4;
+                            break;
+                        }
+                        shared Val[] atArgs = [it.rv[fb + c]];
+                        i64 atCode = iterCode(mut it, o.cls, 2);
+                        shared Val item = it.callCode(atCode, cv, atArgs);
+                        store(mut it, fb + a, x % 4, -1, item);
+                        break;
+                    }
+                    case 148: {
+                        // FOROBJADV cursor, coll
+                        shared Val cv = it.rv[fb + b];
+                        shared Obj? o = cv.o;
+                        if (o == null) {
+                            throw it.internal("for über diesen Wert");
+                        }
+                        shared Val[] args = [it.rv[fb + a]];
+                        i64 nextCode = iterCode(mut it, o.cls, 3);
+                        shared Val nv = it.callCode(nextCode, cv, args);
+                        it.rv[fb + a] = nv;
+                        break;
+                    }
+                    case 151: {
+                        // STRCHARS
+                        shared Val sv = it.rv[fb + b];
+                        Obj ob = new Obj(-1);
+                        for (char ch : sv.s) {
+                            ob.slots.push(Val::ofInt(Tag::CHAR, cast<i64>(ch)));
+                        }
+                        shared Obj o = ob;
+                        it.rv[fb + a] = Val::borrowOf(o);
+                        break;
+                    }
+                    case 152: {
+                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
+                        // CTORBASE site, baseDone
+                        shared VmSite site = fn.sites[a];
+                        shared Val[] args = [];
+                        for (i64 i = 0; i < site.args.length; i++) {
+                            args.push(boxed(mut it, fb + site.args[i], site.kinds[i], site.tags[i]));
+                        }
+                        shared Val? self = selfAt(it, fr);
+                        shared Obj? o = self == null ? null : self.o;
+                        if (o == null) {
+                            throw it.internal("Konstruktor ohne Objekt");
+                        }
+                        i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
+                        it.construct(o, site.def, member, args);
+                        it.ri[fb + b] = 1;
+                        break;
+                    }
+                    case 153: {
+                        shared Val? self = selfAt(it, fr);
+                        shared Obj? o = self == null ? null : self.o;
+                        if (o == null) {
+                            throw it.internal("Konstruktor ohne Objekt");
+                        }
+                        it.initFields(o, a);
+                        break;
+                    }
+                    case 154: {
+                        // DROPC
+                        shared Cell cl = it.rc[fb + a];
+                        shared Val v = cl.v;
+                        cl.v = it.vMoved;
+                        if (v.k >= Tag::OBJ) {
+                            it.dropValue(v);
+                        }
+                        break;
+                    }
+                    case 155: {
+                        // CASTI d, s, tag, from
+                        shared Val v = Tag::isFloat(x) ? Val::ofFloat(x, it.rf[fb + b]) : boxInt(it, x, it.ri[fb + b]);
+                        shared Val r = Ops::castPrim(mut it, v, c);
+                        it.ri[fb + a] = r.x;
+                        break;
+                    }
+                    case 156: {
+                        // REPLACE reg, value
+                        shared Val old = it.rv[fb + a];
+                        it.rv[fb + a] = it.rv[fb + b];
+                        if (old.k >= Tag::OBJ) {
+                            it.dropValue(old);
+                        }
+                        break;
+                    }
+                    default: throw it.internal("Befehl " + op.toString());
+                }
+            }
+        } catch (Unwind u) {
+            throw unwind(mut it, home, startPc, cur, u);
+        }
+    }
+
+    // ------------------------------------------------------------ Hilfen der Schleife
+
+    static shared VmFunc vfAt(ByteRuntime it, i64 fr) {
+        return it.fns[it.fs[fr * 8]];
+    }
+
+    static bool cmpInt(i64 l, i64 r, i64 x) {
+        i64 o = x % 64;
+        if (x >= 64) {
+            ui64 a = Wide::bits(l);
+            ui64 b = Wide::bits(r);
+            if (o == Op::EQ) { return a == b; }
+            if (o == Op::NE) { return a != b; }
+            if (o == Op::LT) { return a < b; }
+            if (o == Op::GT) { return a > b; }
+            if (o == Op::LE) { return a <= b; }
+            return a >= b;
+        }
+        if (o == Op::EQ) { return l == r; }
+        if (o == Op::NE) { return l != r; }
+        if (o == Op::LT) { return l < r; }
+        if (o == Op::GT) { return l > r; }
+        if (o == Op::LE) { return l <= r; }
+        return l >= r;
+    }
+
+    static bool cmpFloat(f64 l, f64 r, i64 o) {
+        if (o == Op::EQ) { return l == r; }
+        if (o == Op::NE) { return !(l == r); }
+        if (o == Op::LT) { return l < r; }
+        if (o == Op::GT) { return l > r; }
+        if (o == Op::LE) { return !(l > r); }
+        return !(l < r);
+    }
+
+    // Ganzzahlarithmetik über Ops (Überlauf, gemischte Typen)
+    static i64 slowArith(mut ByteRuntime it, i64 op, i64 ta, i64 l, i64 tb, i64 r) {
+        shared Val bl = boxInt(it, ta, l);
+        shared Val br = boxInt(it, tb, r);
+        shared Val res = Ops::arith(mut it, op, bl, br);
+        if (Tag::isFloat(res.k)) {
+            return cast<i64>(res.f);
+        }
+        return res.x;
+    }
+
+    static string varName(VmFunc fn, i64 r, i64 pc) {
+        for (i64 i = 0; i < fn.vName.length; i++) {
+            if (fn.vReg[i] == r && fn.vStart[i] <= pc && (fn.vEnd[i] < 0 || pc < fn.vEnd[i])) {
+                return fn.vName[i];
+            }
+        }
+        return "Variable";
+    }
+
+    // Element eines Vektors oder Bereichs; x & 8: Index als Wert im Register r, sonst i64
+    static (shared Obj, i64) element(mut ByteRuntime it, shared Val ov, i64 x, i64 r) {
+        if ((x & 8) != 0) {
+            shared Val iv = it.rv[r];
+            Slot s = it.slotOfIndex(ov, iv);
+            shared Obj? so = s.obj;
+            if (so == null) {
+                throw it.internal("Index auf diesem Wert");
+            }
+            return (so, s.index);
+        }
+        i64 i = it.ri[r];
+        shared Obj? o = ov.o;
+        if (ov.k == Tag::OBJ && o != null) {
+            i64 len = o.slots.length;
+            if (i < 0 || i >= len) {
+                throw it.fatal("IndexError", "Index " + i.toString() + " is outside 0.." + len.toString());
+            }
+            return (o, i);
+        }
+        if (ov.k == Tag::SLICE && o != null) {
+            if (i < 0 || ov.y + i >= ov.z) {
+                throw it.fatal("IndexError", "Index " + i.toString() + " is outside 0.." + (ov.z - ov.y).toString());
+            }
+            return (o, ov.y + i);
+        }
+        throw it.internal("Index auf diesem Wert");
+    }
+
+    static shared Val slice(mut ByteRuntime it, i64 fb, i64 p, i64 lo, i64 hi) {
+        shared Val ov = it.rv[fb + p];
+        shared Obj? o = ov.o;
+        if (o == null || (ov.k != Tag::OBJ && ov.k != Tag::SLICE)) {
+            throw it.internal("Bereich auf diesem Wert");
+        }
+        i64 start = 0;
+        i64 len = o.slots.length;
+        if (ov.k == Tag::SLICE) {
+            start = ov.y;
+            len = ov.z - ov.y;
+        }
+        Wide a = new Wide(false, 0, 0);
+        if (lo >= 0) {
+            a = Ops::wideOf(it.rv[fb + lo]);
+        }
+        Wide b = new Wide(false, 0, Wide::bits(len));
+        if (hi >= 0) {
+            b = Ops::wideOf(it.rv[fb + hi]);
+        }
+        Wide wl = new Wide(false, 0, Wide::bits(len));
+        if (a.neg || Wide::cmp(b, a) < 0 || Wide::cmp(b, wl) > 0) {
+            throw it.fatal("IndexError", "Range " + a.text() + ".." + b.text() + " is outside 0.." + len.toString());
+        }
+        return Val::slice(o, start + cast<i64>(a.lo), start + cast<i64>(b.lo));
+    }
+
+    static shared Cell envCell(ByteRuntime it, i64 fr, i64 i) {
+        shared Closure? cl = it.frames[fr].clo;
+        if (cl == null) {
+            return it.noCell;
+        }
+        return cl.envCells[i];
+    }
+
+    // Wurzel eines Orts (Register * 4 + Art): das shared-Objekt, das sie hält, oder null
+    static shared Obj? sharedRoot(ByteRuntime it, i64 code, i64 fb, i64 fr) {
+        i64 kind = code % 4;
+        i64 r = code / 4;
+        shared Val v = it.vNull;
+        if (kind == 0) {
+            v = it.rv[fb + r];
+        } else if (kind == 1) {
+            shared Cell cl = it.rc[fb + r];
+            v = cl.v;
+        } else {
+            shared Cell cl = envCell(it, fr, r);
+            v = cl.v;
+        }
+        if (v.k == Tag::OBJ && v.y == Tag::SHARED) {
+            return v.o;
+        }
+        return null;
+    }
+
+    // Wert für einen Besitzer aus einer Variablen holen (moveName in M22); bool: die Variable
+    // ist danach verschoben
+    static (shared Val, bool) moveOut(mut ByteRuntime it, shared Val cur) {
+        if (cur.k == Tag::OBJ) {
+            shared Obj? o = cur.o;
+            if (o != null && (cur.y == Tag::SHARED || cur.y == Tag::BORROW) && o.rc > 0) {
+                o.rc = o.rc + 1;
+                return (Val::ofObj(o, Tag::SHARED), false);
+            }
+            return (cur, cur.y == Tag::OWN);
+        }
+        if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
+            if (it.plainValue(cur)) {
+                return (cur, false);
+            }
+            return (cur, true);
+        }
+        if (cur.k == Tag::FUNC) {
+            shared Closure? f = cur.fn;
+            if (f != null && f.isOwn && cur.y == Tag::OWN) {
+                return (cur, true);
+            }
+            return (it.ownCopy(cur), false);
+        }
+        if (cur.k == Tag::MOVED || cur.k == Tag::UNINIT) {
+            throw it.internal("Variable ist nicht verfügbar");
+        }
+        return (cur, false);
+    }
+
+    // Zwischenwerte ab der Marke in der Reihenfolge ihres Entstehens freigeben (cond in M22)
+    static void releaseForward(mut ByteRuntime it, i64 mark) {
+        shared Val[] ts = [];
+        while (it.temps.length > mark) {
+            ts.push(it.temps.pop());
+        }
+        for (i64 i = ts.length - 1; i >= 0; i--) {
+            it.dropValue(ts[i]);
+        }
+    }
+
+    static void bindTuple(mut ByteRuntime it, shared VmSite site, i64 fb, shared Val v) {
+        shared Val[] vs = [];
+        shared Obj? o = v.o;
+        if (v.k == Tag::TUPLE) {
+            for (i64 i = 0; i < v.count(); i++) {
+                vs.push(v.item(i));
+            }
+        } else if (v.k == Tag::OBJ && v.y == Tag::OWN && o != null && o.cls >= 0) {
+            // R-5.25: Zerlegen eines own-Objekts ohne Destruktor
+            for (i64 i = 0; i < site.args.length && i < o.slots.length; i++) {
+                vs.push(o.slots[i]);
+                o.slots[i] = it.vMoved;
+            }
+            o.alive = false;
+            o.bv = null;
+        } else {
+            throw it.internal("Tupel oder own-Objekt erwartet");
+        }
+        for (i64 i = 0; i < site.args.length && i < vs.length; i++) {
+            shared Val x = vs[i];
+            shared Ty? t = site.tys[i];
+            if (t != null) {
+                x = it.convert(x, t);
+            }
+            store(mut it, fb + site.args[i], site.kinds[i], site.tags[i], x);
+        }
+    }
+
+    // Methode für for über eine Klasse: 0 begin, 1 done, 2 at, 3 next
+    static i64 iterCode(mut ByteRuntime it, i64 cls, i64 which) {
+        i64 key = cls * 4 + which;
+        i64? have = it.iterCodes.get(key);
+        if (have != null) {
+            return have;
+        }
+        i64 code = -1;
+        if (which == 0) {
+            code = it.iterMethod(cls, "begin", 0);
+        } else if (which == 1) {
+            code = it.iterMethod(cls, "done", 1);
+        } else if (which == 2) {
+            code = it.iterMethod(cls, "at", 1);
+        } else {
+            code = it.iterMethod(cls, "next", 1);
+        }
+        if (code < 0) {
+            throw it.internal("die Klasse ist nicht iterierbar");
+        }
+        it.iterCodes.put(key, code);
+        return code;
+    }
+
+    // ------------------------------------------------------------ Sperren eines Aufrufs (V-1)
+
+    static void lockCall(mut ByteRuntime it, shared VmSite site, i64 fb, i64 fr, i64 mark, bool mutThis) {
+        it.ri[fb + mark] = it.vmLockObj.length;
+        i64 bits = 0;
+        if (site.recvRoot >= 0) {
+            shared Obj? ro = sharedRoot(it, site.recvRoot, fb, fr);
+            if (ro != null) {
+                try {
+                    it.acquire(ro, mutThis);
+                } catch (Unwind u) {
+                    throw ByteRuntime::at(u, site.recvLine);
+                }
+                it.vmLockObj.push(ro);
+                it.vmLockMut.push(mutThis);
+            }
+        }
+        for (i64 i = 0; i < site.argRoots.length; i++) {
+            i64 root = site.argRoots[i];
+            if (root < 0) {
+                continue;
+            }
+            shared Obj? o = sharedRoot(it, root, fb, fr);
+            if (o != null) {
+                bool mutable = site.argMut[i];
+                try {
+                    it.acquire(o, mutable);
+                } catch (Unwind u) {
+                    throw ByteRuntime::at(u, site.argLines[i]);
+                }
+                it.vmLockObj.push(o);
+                it.vmLockMut.push(mutable);
+                if (i < 63) {
+                    bits = bits | (1 << i);
+                }
+            }
+        }
+        it.ri[fb + mark + 1] = bits;
+    }
+
+    // ------------------------------------------------------------ Aufrufe
+
+    static shared Val[] boxArgs(mut ByteRuntime it, shared VmSite site, i64 fb) {
+        shared Val[] vals = [];
+        for (i64 i = 0; i < site.args.length; i++) {
+            vals.push(boxed(mut it, fb + site.args[i], site.kinds[i], site.tags[i]));
+        }
+        return vals;
+    }
+
+    // Aufruf einer Methode oder eines Funktionswerts: legt den Rahmen der Zielfunktion an
+    // und liefert sie, wenn sie in derselben Schleife weiterläuft; sonst ist der Aufruf
+    // schon erledigt (Ergebnis im Zielregister) und das Ergebnis null.
+    static shared VmFunc? prepareCall(mut ByteRuntime it, shared VmFunc fn, i64 fb, i64 fr, shared VmSite site) {
+        // Zielregister: die Schleife schreibt es bei LEAVE; hier nur bei erledigten Aufrufen
+        if (site.kind == 4) {
+            shared Val fv = it.rv[fb + site.recv];
+            shared Closure? cl = fv.fn;
+            if (fv.k != Tag::FUNC || cl == null) {
+                throw it.internal("Aufruf eines Werts, der keine Funktion ist");
+            }
+            shared VmFunc? tf = cl.vf;
+            if (tf == null) {
+                shared Val[] cargs = boxArgs(mut it, site, fb);
+                shared Val r = it.callClosure(cl, cargs);
+                finishHost(mut it, fn, fb, site, r);
+                return null;
+            }
+            i64 nb = push(mut it, tf, cl.self);
+            i64 nfi = it.depth - 1;
+            it.fs[nfi * 8 + 7] = it.debug || cl.mtKeys.length > 0 ? 3 : 1;
+            it.frames[nfi].clo = cl;
+            if (cl.vfId < 0) {
+                cl.vfId = tf.id;
+            }
+            if (it.debug) {
+                for (i64 i = 0; i < cl.envNames.length; i++) {
+                    it.frames[nfi].envNames.push(cl.envNames[i]);
+                    it.frames[nfi].envCells.push(cl.envCells[i]);
+                }
+            }
+            for (i64 i = 0; i < cl.mtKeys.length; i++) {
+                it.frames[nfi].mtKeys.push(cl.mtKeys[i]);
+                it.frames[nfi].mtVals.push(cl.mtVals[i]);
+            }
+            copyArgs(mut it, site, fb, tf, nb);
+            return tf;
+        }
+        shared Checker c = it.c;
+        ref Target? t = c.rt.calls[site.id];
+        if (t == null) {
+            throw it.internal("Methode fehlt");
+        }
+        ref MethodInfo? m0 = t.m;
+        if (m0 == null) {
+            throw it.internal("Methode fehlt");
+        }
+        shared Val? self = null;
+        if (!m0.isStatic) {
+            if (site.recv >= 0) {
+                self = Val::view(it.rv[fb + site.recv]);
+            } else {
+                self = selfAt(it, fr);
+            }
+        }
+        // virtuelle Wahl (R-7.13, R-7.22)
+        i64 code = -1;
+        if (site.isVirtual && self != null) {
+            shared Obj? ro = self.o;
+            if (self.k == Tag::OBJ && ro != null && ro.cls >= 0) {
+                if (site.lastCls == ro.cls) {
+                    code = site.lastCode;
+                } else {
+                    code = it.dispatch(site.id, ro.cls, m0);
+                    site.lastCls = ro.cls;
+                    site.lastCode = code;
+                    site.lastFn = null;
+                }
+            }
+        }
+        if (code >= 0) {
+            ref MethodInfo tm = c.p.defs[code / 100000].methods[code % 100000];
+            return enterMethod(mut it, fn, fb, fr, site, tm, tm.targs.length == 0 && tm.tparams.length == m0.targs.length, m0, self, true);
+        }
+        return enterMethod(mut it, fn, fb, fr, site, m0, false, m0, self, false);
+    }
+
+    // m: gewählte Methode; useStatic: die Typargumente des Aufrufs (m0.targs) gelten
+    static shared VmFunc? enterMethod(mut ByteRuntime it, shared VmFunc fn, i64 fb, i64 fr, shared VmSite site, MethodInfo m, bool useStatic, MethodInfo m0, shared Val? self, bool isVirt) {
+        shared Checker c = it.c;
+        i64 d = m.owner;
+        bool plain = !c.p.defs[d].isExternClass() && !(self != null && self.k < Tag::OBJ);
+        shared VmFunc? tf = null;
+        if (plain) {
+            if (isVirt) {
+                tf = site.lastFn;
+            } else {
+                tf = site.fn;
+            }
+            if (tf == null) {
+                tf = VmCode::method(mut it, d, m.member);
+                if (isVirt) {
+                    site.lastFn = tf;
+                } else {
+                    site.fn = tf;
+                }
+            }
+        }
+        shared Ty[] targs = [];
+        if (useStatic) {
+            for (shared Ty t : m0.targs) {
+                targs.push(t);
+            }
+        } else {
+            for (shared Ty t : m.targs) {
+                targs.push(t);
+            }
+        }
+        if (tf != null && tf.native) {
+            // eingebaute Methode: ohne den Umweg über callMethod
+            shared Val[] margs = boxArgs(mut it, site, fb);
+            if (tf.full.length == 0) {
+                tf.full = c.p.defs[d].fullName() + "." + m.name;
+            }
+            string full = tf.full;
+            shared Val r = Natives::call(mut it, full, m, self, margs);
+            if (m.ret.kind == RetKind::Val && Tag::isNum(r.k)) {
+                r = it.convert(r, m.ret.ty);
+            }
+            finishHost(mut it, fn, fb, site, r);
+            return null;
+        }
+        if (tf == null) {
+            shared Val[] margs = boxArgs(mut it, site, fb);
+            shared Val r = it.callMethod(m, targs, self, margs);
+            finishHost(mut it, fn, fb, site, r);
+            return null;
+        }
+        // Typargumente einer generischen Methode, gesehen vom Aufrufer (R-7.26)
+        i64[] keys = [];
+        shared Ty[] vals = [];
+        if (targs.length > 0 && m.tparams.length > 0) {
+            Subst outer = it.tmap();
+            for (i64 i = 0; i < m.tparams.length && i < targs.length; i++) {
+                keys.push(m.tparams[i]);
+                vals.push(Ty::subst(targs[i], outer));
+            }
+        }
+        if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && site.kind != 4) {
+            site.direct = tf;
+            site.directSelf = m0.isStatic ? 0 : (site.recv >= 0 ? 1 : 2);
+        }
+        if (isVirt && targs.length == 0 && m.tparams.length == 0 && self != null) {
+            shared Obj? so = self.o;
+            if (so != null) {
+                site.vCls = so.cls;
+                site.vFn = tf;
+            }
+        }
+        i64 nb = push(mut it, tf, self);
+        i64 nfi = it.depth - 1;
+        if (keys.length > 0) {
+            it.fs[nfi * 8 + 7] = 3;
+        }
+        for (i64 i = 0; i < keys.length; i++) {
+            it.frames[nfi].mtKeys.push(keys[i]);
+            it.frames[nfi].mtVals.push(vals[i]);
+        }
+        copyArgs(mut it, site, fb, tf, nb);
+        return tf;
+    }
+
+    // schneller Weg eines aufgelösten Aufrufs (VmSite.direct); null: über prepareCall
+    static shared VmFunc? enterDirect(mut ByteRuntime it, i64 fb, i64 fr, shared VmSite site) {
+        if (site.isVirtual) {
+            shared VmFunc? vf = site.vFn;
+            if (vf == null) {
+                return null;
+            }
+            shared Val? rv0 = site.recv >= 0 ? it.rv[fb + site.recv] : selfAt(it, fr);
+            if (rv0 == null || rv0.k != Tag::OBJ) {
+                return null;
+            }
+            shared Obj? ro = rv0.o;
+            if (ro == null || ro.cls != site.vCls) {
+                return null;
+            }
+            i64 vb = push(mut it, vf, Val::view(rv0));
+            copyArgs(mut it, site, fb, vf, vb);
+            return vf;
+        }
+        shared VmFunc? df = site.direct;
+        if (df == null) {
+            return null;
+        }
+        shared Val? self = null;
+        i64 ds = site.directSelf;
+        if (ds == 1) {
+            shared Val sv = it.rv[fb + site.recv];
+            if (sv.k != Tag::OBJ) {
+                return null;
+            }
+            self = Val::view(sv);
+        } else if (ds == 2) {
+            self = selfAt(it, fr);
+        }
+        i64 nb = push(mut it, df, self);
+        copyArgs(mut it, site, fb, df, nb);
+        return df;
+    }
+
+    static void copyArgs(mut ByteRuntime it, shared VmSite site, i64 fb, shared VmFunc tf, i64 nb) {
+        for (i64 i = 0; i < site.args.length && i < tf.paramKind.length; i++) {
+            transfer(mut it, fb + site.args[i], site.kinds[i], site.tags[i], nb + i, tf.paramKind[i], tf.paramTag[i]);
+        }
+    }
+
+    // Ergebnis eines Aufrufs über den Wirt: das Zielregister setzt CALL selbst
+    static void finishHost(mut ByteRuntime it, shared VmFunc fn, i64 fb, shared VmSite site, shared Val r) {
+        it.hostResult = r;
+    }
+
+    // Alle anderen Aufrufe (über den Wirt)
+    static shared Val hostCall(mut ByteRuntime it, shared VmFunc fn, i64 fb, i64 fr, shared VmSite site) {
+        shared Checker c = it.c;
+        if (site.kind == 2) {
+            shared Val recv = it.rv[fb + site.recv];
+            shared Val[] bargs = boxArgs(mut it, site, fb);
+            return Builtins::method(mut it, recv, site.name, bargs);
+        }
+        if (site.kind == 3) {
+            shared Val[] bargs = boxArgs(mut it, site, fb);
+            return Builtins::staticMethod(mut it, site.prim, site.name, bargs);
+        }
+        if (site.kind == 5) {
+            shared Val[] vargs = boxArgs(mut it, site, fb);
+            return Val::variant(site.def, site.index, vargs);
+        }
+        if (site.kind == 6) {
+            shared Val wv = it.rv[fb + site.recv];
+            if (site.safe && wv.isNull()) {
+                return it.vNull;
+            }
+            shared Obj? o = wv.o;
+            if (wv.k == Tag::OBJ && o != null && o.alive && o.rc > 0) {
+                o.rc = o.rc + 1;
+                return Val::ofObj(o, Tag::SHARED);
+            }
+            return it.vNull;
+        }
+        if (site.kind == 7) {
+            shared Val[] vals = boxArgs(mut it, site, fb);
+            shared Ty[] targs = [];
+            shared Ty? ty = site.newTy;
+            if (ty != null && ty.kind == TK::Named && ty.args.length > 0) {
+                Subst map = it.tmap();
+                for (shared Ty a : ty.args) {
+                    targs.push(Ty::subst(a, map));
+                }
+            }
+            it.pendingTargs = targs;
+            shared Obj o = it.newObject(site.def, site.index, vals);
+            return Val::ofObj(o, Tag::OWN);
+        }
+        if (site.kind == 8) {
+            // new T() (R-7.24)
+            Subst map = it.tmap();
+            for (i64 i = 0; i < map.keys.length; i++) {
+                if (map.keys[i] == site.def) {
+                    shared Ty tt = map.vals[i];
+                    if (tt.kind == TK::Named) {
+                        shared Ty[] targs = [];
+                        for (shared Ty a : tt.args) {
+                            targs.push(a);
+                        }
+                        it.pendingTargs = targs;
+                        shared Val[] noArgs = [];
+                        i64 dc = it.defaultCtor(tt.id);
+                        shared Obj o = it.newObject(tt.id, dc, noArgs);
+                        return Val::ofObj(o, Tag::OWN);
+                    }
+                }
+            }
+            throw it.internal("new T(): T ist zur Laufzeit nicht bekannt");
+        }
+        throw it.internal("Aufrufziel");
+    }
+
+    static shared Val makeLambda(mut ByteRuntime it, shared VmLambda lam, i64 fb, i64 fr) {
+        Closure cl = new Closure(lam.isOwn, vfAt(it, fr).file, vfAt(it, fr).cls);
+        cl.vf = lam.fn;
+        for (i64 i = 0; i < lam.names.length; i++) {
+            i64 sk = lam.srcKind[i];
+            i64 sr = lam.srcReg[i];
+            shared Cell? src = null;
+            if (sk == 2) {
+                src = it.rc[fb + sr];
+            } else if (sk == 3) {
+                src = envCell(it, fr, sr);
+            }
+            if (!lam.isOwn) {
+                if (src != null) {
+                    cl.envNames.push(lam.names[i]);
+                    cl.envCells.push(src);
+                }
+                continue;
+            }
+            // R-10.8: Erfassung per Wert, own-Werte werden verschoben
+            shared Val cur = it.vNull;
+            if (src != null) {
+                cur = src.v;
+            } else {
+                cur = boxed(mut it, fb + sr, lam.srcRk[i], lam.srcTag[i]);
+            }
+            shared Val v = cur;
+            bool moved = false;
+            if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
+                moved = !it.plainValue(cur);
+            } else if (cur.k == Tag::OBJ && cur.y == Tag::OWN) {
+                moved = true;
+            } else if (cur.k == Tag::FUNC) {
+                shared Closure? g = cur.fn;
+                if (g != null && g.isOwn && cur.y == Tag::OWN) {
+                    moved = true;
+                } else {
+                    v = it.ownCopy(cur);
+                }
+            } else {
+                v = it.ownCopy(cur);
+            }
+            if (moved) {
+                if (src != null) {
+                    src.v = it.vMoved;
+                } else if (lam.srcRk[i] == Vk::V) {
+                    it.rv[fb + sr] = it.vMoved;
+                }
+            }
+            cl.envNames.push(lam.names[i]);
+            shared Cell nc = new Cell(v);
+            cl.envCells.push(nc);
+        }
+        if (!lam.isOwn) {
+            cl.self = selfAt(it, fr);
+        }
+        for (i64 i = 0; i < it.frames[fr].mtKeys.length; i++) {
+            cl.mtKeys.push(it.frames[fr].mtKeys[i]);
+            cl.mtVals.push(it.frames[fr].mtVals[i]);
+        }
+        shared Closure sc = cl;
+        return Val::func(sc);
+    }
+
+    // ------------------------------------------------------------ try (Kapitel 9)
+
+    static i64 protect(mut ByteRuntime it, shared VmTry t, i64 fb) {
+        i64 st = 0;
+        Unwind? pending = null;
+        i64 catchMark = it.catchClasses.length;
+        if (it.debug) {
+            for (shared Ty? ct : t.catchTy) {
+                if (ct != null) {
+                    it.catchClasses.push(ByteRuntime::classOf(ct));
+                }
+            }
+        }
+        try {
+            st = exec(mut it, t.bodyStart);
+        } catch (Unwind u) {
+            pending = u;
+        }
+        while (it.catchClasses.length > catchMark) {
+            discard it.catchClasses.pop();
+        }
+        if (pending != null && !pending.fatal) {
+            shared Val exv = it.vNull;
+            shared Val? pv = it.excVals[pending.exc];
+            if (pv != null) {
+                exv = pv;
+            }
+            shared Obj? eo = exv.o;
+            i64 cls = -1;
+            if (eo != null) {
+                cls = eo.cls;
+            }
+            i64 chosen = -1;
+            for (i64 i = 0; i < t.catchTy.length && chosen < 0; i++) {
+                shared Ty? ct = t.catchTy[i];
+                if (ct != null && cls >= 0) {
+                    i64 cd = ByteRuntime::classOf(ct);
+                    if (cd >= 0 && it.isSubclass(cls, cd)) {
+                        chosen = i;
+                    }
+                }
+            }
+            if (chosen >= 0) {
+                discard it.takeExc(pending);
+                pending = null;
+                it.rv[fb + t.catchReg[chosen]] = exv;
+                try {
+                    st = exec(mut it, t.catchStart[chosen]);
+                } catch (Unwind u) {
+                    pending = u;
+                }
+            }
+        }
+        if (t.finStart >= 0) {
+            i64 st2 = 0;
+            try {
+                st2 = exec(mut it, t.finStart);
+            } catch (Unwind e2) {
+                // R-9.10: Eine neue Exception ersetzt die laufende.
+                if (pending != null && !pending.fatal) {
+                    shared Val old = it.takeExc(pending);
+                    it.dropValue(old);
+                }
+                throw e2;
+            }
+            if (st2 != 0) {
+                if (pending != null && !pending.fatal) {
+                    shared Val old = it.takeExc(pending);
+                    it.dropValue(old);
+                }
+                return st2;
+            }
+        }
+        if (pending != null) {
+            throw pending;
+        }
+        return st;
+    }
+
+    // ------------------------------------------------------------ Abwickeln
+
+    static Unwind unwind(mut ByteRuntime it, i64 home, i64 rangeStart, i64 cur, own Unwind error) {
+        Unwind pending = error;
+        it.binding = false;
+        i64 top = it.depth - 1;
+        for (i64 fi = top; fi >= home; fi--) {
+            shared VmFunc fn = vfAt(it, fi);
+            i64 fb = it.fs[fi * 8 + 1];
+            i64 pc = fi == top ? cur : it.fs[fi * 8 + 2];
+            i64 from = fi == home ? rangeStart : 0;
+            // die zuletzt begonnenen Bereiche zuerst
+            for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
+                i64 s = fn.rStart[k];
+                i64 e = fn.rEnd[k];
+                if (s <= pc && (e < 0 || pc < e) && s >= from) {
+                    try {
+                        cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
+                    } catch (Unwind d) {
+                        pending = it.merge(pending, d);
+                    }
+                }
+            }
+            if (fi > home) {
+                pop(mut it);
+            }
+        }
+        // ein Abschnitt (try) des Grundrahmens: Rahmen bleibt
+        while (it.depth - 1 > home) {
+            pop(mut it);
+        }
+        return pending;
+    }
+
+    static void cleanup(mut ByteRuntime it, i64 act, i64 r, i64 arg) {
+        if (act == Va::DROP) {
+            shared Val v = it.rv[r];
+            it.rv[r] = it.vMoved;
+            if (v.k >= Tag::OBJ) {
+                it.dropValue(v);
+            }
+        } else if (act == Va::DROPCELL) {
+            shared Cell cl = it.rc[r];
+            shared Val v = cl.v;
+            cl.v = it.vMoved;
+            if (v.k >= Tag::OBJ) {
+                it.dropValue(v);
+            }
+        } else if (act == Va::TEMPS) {
+            i64 mark = it.ri[r];
+            if (mark >= 0 && it.temps.length > mark) {
+                it.releaseTemps(mark);
+            }
+        } else if (act == Va::UNLOCK) {
+            shared Val v = it.rv[r];
+            it.rv[r] = it.vNull;
+            shared Obj? o = v.o;
+            if (v.k == Tag::OBJ && o != null) {
+                ByteRuntime::unlock(o, arg != 0);
+            }
+        } else if (act == Va::UNLOCKTO) {
+            i64 mark = it.ri[r];
+            while (it.vmLockObj.length > mark) {
+                shared Obj o = it.vmLockObj.pop();
+                bool m = it.vmLockMut.pop();
+                ByteRuntime::unlock(o, m);
+            }
+        } else if (act == Va::UNBIND) {
+            it.binding = false;
+        }
+    }
+}

@@ -1,0 +1,337 @@
+// Übersetzte Funktionen der Register-Maschine (M24): Übersetzung bei der ersten Benutzung,
+// gemeinsam für alle Threads (World.vmFuncs), und die Teile der Laufzeit, die übersetzte
+// Rümpfe ausführen (Konstruktion, Feldinitialisierer, Destruktor, copy, main).
+package compiler.interp;
+
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.Program;
+using compiler.sema.Ty;
+using compiler.sema.MethodInfo;
+using compiler.sema.FieldInfo;
+using compiler.syntax.Node;
+using cres.env.Env;
+using cres.io.Console;
+using cres.text.StringBuilder;
+
+export class VmCode {
+public:
+    static const i64 IMPLICIT = 99999;
+    static const i64 DTOR = 99998;
+    static const i64 COPY = 99997;
+
+    // Methode mit der Nummer member in den Membern von d
+    static shared VmFunc method(mut ByteRuntime it, i64 d, i64 member) {
+        i64 key = d * 100000 + member;
+        shared World w = it.w;
+        shared VmFunc? have = w.vmFuncs.get(key);
+        if (have != null) {
+            return have;
+        }
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[d].file;
+        ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
+        i64 mi = Program::kidIndex(decl, "members");
+        shared VmFunc fn = none(it, "method");
+        if (mi >= 0 && member >= 0 && member < decl.kids[mi].kids.length) {
+            ref Node item = decl.kids[mi].kids[member];
+            if (item.kind == "method" && item.kids.length > 4 && !RuntimeImage::isNative(item.kids[4])) {
+                for (MethodInfo m : c.p.defs[d].methods) {
+                    if (m.member == member) {
+                        fn = VmLower::method(c, item, m, file, it.debug, it.check);
+                        break;
+                    }
+                }
+            }
+        }
+        dump(fn);
+        w.vmFuncs.put(key, fn);
+        return fn;
+    }
+
+    // Konstruktor mit der Nummer member (-1: der implizite)
+    static shared VmFunc ctor(mut ByteRuntime it, i64 d, i64 member) {
+        i64 key = d * 100000 + (member < 0 ? IMPLICIT : member);
+        shared World w = it.w;
+        shared VmFunc? have = w.vmFuncs.get(key);
+        if (have != null) {
+            return have;
+        }
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[d].file;
+        i64 b = it.baseOf(d);
+        shared VmFunc fn = none(it, "constructor");
+        if (member < 0) {
+            fn = VmLower::ctor(c, null, d, file, b, it.debug, it.check);
+        } else {
+            ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
+            i64 mi = Program::kidIndex(decl, "members");
+            if (mi >= 0 && member < decl.kids[mi].kids.length) {
+                ref Node item = decl.kids[mi].kids[member];
+                if (item.kind == "ctor") {
+                    fn = VmLower::ctor(c, item, d, file, b, it.debug, it.check);
+                }
+            }
+        }
+        dump(fn);
+        w.vmFuncs.put(key, fn);
+        return fn;
+    }
+
+    // Destruktor (kind DTOR) oder copy-Rumpf (COPY) der Klasse d; native: keiner
+    static shared VmFunc special(mut ByteRuntime it, i64 d, i64 kind) {
+        i64 key = d * 100000 + kind;
+        shared World w = it.w;
+        shared VmFunc? have = w.vmFuncs.get(key);
+        if (have != null) {
+            return have;
+        }
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[d].file;
+        ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
+        i64 mi = Program::kidIndex(decl, "members");
+        shared VmFunc fn = none(it, kind == DTOR ? "destructor" : "copy");
+        if (mi >= 0) {
+            for (Node item : decl.kids[mi].kids) {
+                if (kind == DTOR && item.kind == "dtor") {
+                    fn = VmLower::special(c, "destructor", item.kids[0], "", d, file, it.debug, it.check);
+                    break;
+                }
+                if (kind == COPY && item.kind == "copy") {
+                    fn = VmLower::special(c, "copy", item.kids[1], item.kids[0].kids[1].text, d, file, it.debug, it.check);
+                    break;
+                }
+            }
+        }
+        dump(fn);
+        w.vmFuncs.put(key, fn);
+        return fn;
+    }
+
+    // Initialisierer des Felds mit der Nummer member
+    static shared VmFunc field(mut ByteRuntime it, i64 d, i64 member) {
+        i64 key = d * 100000 + member;
+        shared World w = it.w;
+        shared VmFunc? have = w.vmFuncs.get(key);
+        if (have != null) {
+            return have;
+        }
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[d].file;
+        ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
+        i64 mi = Program::kidIndex(decl, "members");
+        ref Node item = decl.kids[mi].kids[member];
+        shared VmFunc fn = VmLower::initializer(c, item.kids[1].text, item.kids[2], d, file, Program::flag(item, "static"), it.debug, it.check);
+        dump(fn);
+        w.vmFuncs.put(key, fn);
+        return fn;
+    }
+
+    // Register-Code auf stderr (CRES_VMDUMP, zur Fehlersuche)
+    static void dump(shared VmFunc fn) {
+        if (Env::get("CRES_VMDUMP") == null || fn.native) {
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        b.append("== " + fn.label + " regs " + fn.nregs.toString() + " params " + fn.paramKind.length.toString() + "\n");
+        for (i64 pc = 0; pc * 5 < fn.code.length; pc++) {
+            i64 p = pc * 5;
+            b.append(pc.toString() + ": " + fn.code[p].toString() + " " + fn.code[p + 1].toString() + " " + fn.code[p + 2].toString() + " " + fn.code[p + 3].toString() + " " + fn.code[p + 4].toString() + "\n");
+        }
+        for (i64 i = 0; i < fn.sites.length; i++) {
+            shared VmSite s = fn.sites[i];
+            string a = "";
+            for (i64 j = 0; j < s.args.length; j++) {
+                a = a + " " + s.args[j].toString() + "/" + s.kinds[j].toString();
+            }
+            b.append("site " + i.toString() + " kind " + s.kind.toString() + " " + s.name + " recv " + s.recv.toString() + " args" + a + "\n");
+        }
+        Console::error(b.toString());
+    }
+
+    static shared VmFunc none(ByteRuntime it, string label) {
+        VmFunc f = new VmFunc(label, -1, -1, 0);
+        f.native = true;
+        shared VmFunc r = f;
+        return r;
+    }
+
+    // ------------------------------------------------------------ Teile der Laufzeit
+
+    // Feldinitialisierer der Klasse cd für das Objekt o (R-7.6)
+    static void initFields(mut ByteRuntime it, shared Obj o, i64 cd) {
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[cd].file;
+        i64 mi = -1;
+        i64 n = 0;
+        {
+            ref Node decl = ws.files[file].unit.kids[c.p.defs[cd].decl];
+            mi = Program::kidIndex(decl, "members");
+            if (mi >= 0) {
+                n = decl.kids[mi].kids.length;
+            }
+        }
+        for (i64 i = 0; i < n; i++) {
+            string fname = "";
+            bool init = false;
+            {
+                ref Node item = ws.files[file].unit.kids[c.p.defs[cd].decl].kids[mi].kids[i];
+                if (item.kind != "field" || Program::flag(item, "static")) {
+                    continue;
+                }
+                fname = item.kids[1].text;
+                init = item.kids.length > 2;
+            }
+            i64 idx = it.fieldIndex(o.cls, fname);
+            if (idx < 0) {
+                continue;
+            }
+            if (init) {
+                shared VmFunc fn = field(mut it, cd, i);
+                shared Val[] none = [];
+                i64[] keys = [];
+                shared Ty[] vals = [];
+                shared Val v = VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
+                o.slots[idx] = v;
+            } else {
+                for (FieldInfo x : c.p.defs[cd].fields) {
+                    if (x.name == fname) {
+                        if (ByteRuntime::isNullableTy(x.ty)) {
+                            o.slots[idx] = it.vNull;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Wert eines statischen Felds beim ersten Zugriff; null, wenn es keinen Initialisierer hat
+    static shared Val? staticInit(mut ByteRuntime it, i64 d, string name) {
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        i64 file = c.p.defs[d].file;
+        i64 member = -1;
+        {
+            ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
+            i64 mi = Program::kidIndex(decl, "members");
+            if (mi >= 0) {
+                for (i64 i = 0; i < decl.kids[mi].kids.length; i++) {
+                    ref Node item = decl.kids[mi].kids[i];
+                    if (item.kind == "field" && Program::flag(item, "static") && item.kids[1].text == name && item.kids.length > 2) {
+                        member = i;
+                        break;
+                    }
+                }
+            }
+        }
+        if (member < 0) {
+            return null;
+        }
+        shared VmFunc fn = field(mut it, d, member);
+        shared Val[] none = [];
+        i64[] keys = [];
+        shared Ty[] vals = [];
+        return VmExec::invoke(mut it, fn, null, none, null, keys, vals);
+    }
+
+    // Konstruktor der Klasse cd für o (Basisanteil und Felder im Register-Code, R-9.13 hier)
+    static void construct(mut ByteRuntime it, shared Obj o, i64 cd, i64 ctorMember, shared Val[] args) {
+        shared Lay lay = it.layout(o.cls);
+        i64 level = 0;
+        for (i64 i = 0; i < lay.levelDef.length; i++) {
+            if (lay.levelDef[i] == cd) {
+                level = i;
+                break;
+            }
+        }
+        shared VmFunc fn = ctor(mut it, cd, ctorMember);
+        if (fn.native) {
+            throw it.internal("Konstruktor ohne Rumpf");
+        }
+        i64 b = VmExec::push(mut it, fn, Val::borrowOf(o));
+        for (i64 i = 0; i < fn.paramKind.length && i < args.length; i++) {
+            VmExec::store(mut it, b + i, fn.paramKind[i], fn.paramTag[i], args[i]);
+        }
+        Unwind? err = null;
+        bool baseDone = false;
+        try {
+            discard VmExec::exec(mut it, 0);
+        } catch (Unwind u) {
+            err = u;
+            baseDone = fn.baseDone >= 0 && it.ri[b + fn.baseDone] != 0;
+        }
+        VmExec::pop(mut it);
+        if (err == null) {
+            return;
+        }
+        // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
+        if (baseDone && level > 0) {
+            for (i64 i = level - 1; i >= 0; i--) {
+                it.runDestructor(o, lay.levelDef[i]);
+            }
+        }
+        it.dropFields(o, lay.levelEnd[level]);
+        o.dying = true;
+        throw err;
+    }
+
+    // Destruktorrumpf der Klasse d für o; false: keiner
+    static bool runDtor(mut ByteRuntime it, shared Obj o, i64 d) {
+        shared VmFunc fn = special(mut it, d, DTOR);
+        if (fn.native) {
+            return false;
+        }
+        shared Val[] none = [];
+        i64[] keys = [];
+        shared Ty[] vals = [];
+        discard VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
+        return true;
+    }
+
+    // copy-Rumpf der Klasse cd für das neue Objekt n mit dem Original v; false: keiner
+    static bool copyBody(mut ByteRuntime it, shared Obj n, i64 cd, shared Val v) {
+        shared VmFunc fn = special(mut it, cd, COPY);
+        if (fn.native) {
+            return false;
+        }
+        shared Val[] args = [Val::view(v)];
+        i64[] keys = [];
+        shared Ty[] vals = [];
+        discard VmExec::invoke(mut it, fn, Val::borrowOf(n), args, null, keys, vals);
+        return true;
+    }
+
+    // main; liefert das Ergebnis (void ohne return)
+    static shared Val entry(mut ByteRuntime it, shared Val argv) {
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        shared VmFunc fn = none(it, "main");
+        bool found = false;
+        for (i64 file = 0; file < ws.files.length && !found; file++) {
+            if (c.p.projStd[ws.files[file].project]) {
+                continue;
+            }
+            for (Node node : ws.files[file].unit.kids) {
+                if (node.kind == "main") {
+                    fn = VmLower::entry(c, node, file, it.debug, it.check);
+                    dump(fn);
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            throw it.internal("main fehlt");
+        }
+        shared Val[] args = [argv];
+        i64[] keys = [];
+        shared Ty[] vals = [];
+        return VmExec::invoke(mut it, fn, null, args, null, keys, vals);
+    }
+}

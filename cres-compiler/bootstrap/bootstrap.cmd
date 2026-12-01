@@ -17,7 +17,9 @@ for %%i in ("%here%\..") do set "compiler=%%~fi"
 for %%i in ("%compiler%\..") do set "root=%%~fi"
 set "runtime=%compiler%\runtime"
 set "build=%compiler%\build"
-set "flags=/nologo /std:c17 /utf-8 /O2"
+rem /d2OptimizeHugeFunctions: ohne den Schalter optimiert MSVC die sehr grosse Funktion
+rem VmExec.exec nicht (M24) und der Interpreter wird mehrfach langsamer
+set "flags=/nologo /std:c17 /utf-8 /O2 /d2OptimizeHugeFunctions"
 
 set check_seed=0
 if "%~1"=="--check-seed" set check_seed=1

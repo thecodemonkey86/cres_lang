@@ -28,7 +28,7 @@ Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, De
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Laufzeit für den erzeugten Code (C17, MSVC und gcc): Werte mit Besitzform des Interpreters, Freigabe, Exceptions und Programmfehler, Zahlen beider Modi, Strings, Vektoren, eingebaute Teile der Standardbibliothek |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
 | `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` und die Befehle für das Verzeichnis |
-| `src/compiler/interp/` | Bytecode-Laufzeit, DAP-Debugger und numerischer Schnellpfad |
+| `src/compiler/interp/` | Register-Maschine des Interpreters (`Vm*.cres`), Objektmodell und Laufzeit (`ByteRuntime.cres`), DAP-Debugger und numerischer Schnellpfad |
 | `compare.py` | Vergleicht die Ausgaben zweier Compiler-Builds |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
 
@@ -164,7 +164,7 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 
 ## Interpreter
 
-`crescc run --interp`, `crescc test --interp` und `crescc dap` verwenden dieselbe Bytecode-Laufzeit in `ByteRuntime.cres`. `RuntimeImage.cres` übersetzt den Einstiegspunkt und jede Klasse bei ihrer ersten Verwendung. `FlowBytecode.cres` und `ExprBytecode.cres` erzeugen die Befehle für Anweisungen und Ausdrücke. DAP nutzt die Quellpositionen der Befehle und übersetzt Watch-Ausdrücke. `crescc run --bytecode PFAD` unterstützt auch Projekte, Releasemodus, Invariantenprüfung und Programmargumente. Geeignete Einzeldateien im Debugmodus verwenden den numerischen Schnellpfad mit Cache. [Schnellpfad und Cache](../bench/README.de.md#numerischer-bytecode)
+`crescc run --interp`, `crescc test --interp` und `crescc dap` verwenden die Register-Maschine (M24). `VmLower.cres` übersetzt den Einstiegspunkt und jede Methode, jeden Konstruktor, jeden Feldinitialisierer und jeden Lambda-Rumpf bei der ersten Verwendung in Register-Code (`Vm.cres`): feste Register für Variablen und Zwischenwerte, unverpackte Zahlen in typisierten Befehlen, Besitz beim Übersetzen entschieden wie in `CGen`. `VmExec.cres` führt den Code in einer Schleife je Thread aus; ein Rahmen ist ein Fenster in den Registerbänken des Threads, und Aufrufe zwischen interpretierten Methoden bleiben in der Schleife. `VmCode.cres` hält die übersetzten Funktionen, `ByteRuntime.cres` das Objektmodell, Besitz und Freigabe, Sperren und den Programmstart. DAP nutzt die Quellpositionen der Befehle und übersetzt Watch-Ausdrücke mit demselben Übersetzer. `CRES_VMDUMP=1` gibt den Register-Code auf stderr aus. `crescc run --bytecode PFAD` unterstützt auch Projekte, Releasemodus, Invariantenprüfung und Programmargumente. Geeignete Einzeldateien im Debugmodus verwenden den numerischen Schnellpfad mit Cache. [Schnellpfad und Cache](../bench/README.de.md#numerischer-bytecode)
 
 ## Bootstrap ohne Rust
 

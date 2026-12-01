@@ -84,6 +84,8 @@ public:
     string[] noNat = [];
     // zuletzt ausgegebene Zeile (für rt_temp nach einem Erzeuger ohne Besitz; M7)
     string lastLine = "";
+    // die Zeile davor (für own_str nach promote und to_shared; M24)
+    string prevLine = "";
     // ausgegebene Zeilen; ownedTmp hält nach Zeile ownedAt einen besitzenden Wert (Ergebnis eines
     // erzeugten Aufrufs oder eines Konstruktors), promote und own_str entfallen dann (M7)
     i64 lines = 0;
@@ -148,6 +150,8 @@ private:
     bool subclassesDone = false;
     // Ergebnisse von fastSig (Schlüssel owner * 1000000 + member; M17)
     Map<i64, string> fastVals = new Map<i64, string>();
+    // ganzzahlige static const mit Literal: Schlüssel "Def_Name" → C-Literal (M24)
+    Map<string, string> constInts = new Map<string, string>();
     // C-Anbindung (Kapitel 15): schon deklarierte C-Symbole (Releasemodus), Funktion zum
     // Laden der Bibliotheken (Debugmodus)
     string[] cSymbols = [];
@@ -287,6 +291,9 @@ private:
                 ref Node decl = ws.files[fileIdx].unit.kids[declIdx];
                 ref Node members = decl.kids[Program::kidIndex(decl, "members")];
                 for (Node m : members.kids) {
+                    if (m.kind == "field" && m.kids.length > 2 && Program::flag(m, "static") && Program::flag(m, "const")) {
+                        noteConstInt(d, m.kids[1].text, m.kids[2]);
+                    }
                     bool isNat = false;
                     if (nativeClass && m.kind == "method" && m.kids.length > 4) {
                         ref Node body = m.kids[4];
@@ -773,6 +780,7 @@ private:
         f.code.append("    ");
         f.code.append(line);
         f.code.append("\n");
+        f.prevLine = f.lastLine;
         f.lastLine = line;
         f.lines++;
     }
@@ -800,6 +808,10 @@ private:
     void ownStrEmit(string v) mut {
         string l = f.lastLine;
         if (justOwned(v) || l == v + " = rt_promote(" + v + ");" || (l.startsWith(v + " = rt_transfer_var(") && l.endsWith(");") && !l.contains("; "))) {
+            return;
+        }
+        // promote, dann to_shared: der String gehört schon dem Wert (to_shared ändert nur Objekte)
+        if (l == v + " = rt_to_shared(" + v + ");" && f.prevLine == v + " = rt_promote(" + v + ");") {
             return;
         }
         emit(v + " = rt_own_str(" + v + ");");
@@ -2775,6 +2787,10 @@ private:
     }
 
     void switchStmt(Node s) mut {
+        string sk = nkind(s.kids[0]);
+        if ((sk == "i" || sk == "c") && intSwitch(s)) {
+            return;
+        }
         string v = eval(s.kids[0]);
         tempEmit(v);
         shared Ty? st0 = typeOf(s.kids[0]);
@@ -2826,6 +2842,93 @@ private:
             emit("}");
         }
         emit(end + ":;");
+    }
+
+    // Wert eines Musters als C-Literal, wenn es eine Ganzzahl oder ein Zeichen ist, das in
+    // int64_t passt; sonst ""
+    string caseValue(Node pat) {
+        if (pat.kind == "pname") {
+            return "";
+        }
+        ref Node lit = pat.kids[0];
+        if (lit.kind == "int") {
+            (bool ok, ui64 mag) = Num::value(lit.text);
+            if (!ok || mag > 9223372036854775807) {
+                return "";
+            }
+            if (pat.text == "-") {
+                return "-" + mag.toString() + "LL";
+            }
+            return mag.toString() + "LL";
+        }
+        if (lit.kind == "char" && pat.text != "-") {
+            string u = unescape(lit.text);
+            i64 code = 0;
+            for (char ch : u) {
+                code = cast<i64>(ch);
+                break;
+            }
+            return code.toString() + "LL";
+        }
+        return "";
+    }
+
+    // switch über eine Ganzzahl oder ein Zeichen mit Literal-Mustern als C-switch mit
+    // Sprüngen (M24); false, wenn ein Muster nicht passt
+    bool intSwitch(Node s) mut {
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            for (Node pat : s.kids[ci].kids[0].kids) {
+                if (caseValue(pat) == "") {
+                    return false;
+                }
+            }
+        }
+        string v = nat(s.kids[0]);
+        string end = newLabel();
+        string[] labels = [];
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            labels.push(newLabel());
+        }
+        string fallback = end;
+        string[] seen = [];
+        emit("switch (" + v + ") {");
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            ref Node cs = s.kids[ci];
+            if (cs.text == "default" && fallback == end) {
+                fallback = labels[ci - 1];
+            }
+            for (Node pat : cs.kids[0].kids) {
+                string cv = caseValue(pat);
+                bool dup = false;
+                for (string x : seen) {
+                    if (x == cv) {
+                        dup = true;
+                    }
+                }
+                if (!dup) {
+                    seen.push(cv);
+                    emit("case " + cv + ": goto " + labels[ci - 1] + ";");
+                }
+            }
+        }
+        emit("default: goto " + fallback + ";");
+        emit("}");
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            ref Node cs = s.kids[ci];
+            emit(labels[ci - 1] + ":;");
+            emit("{");
+            pushScope();
+            for (Node st : cs.kids[1].kids) {
+                stmt(st);
+            }
+            popScope();
+            emit("if (st == ST_BRK) st = ST_OK;");
+            chk();
+            emit("goto " + end + ";");
+            emit("}");
+        }
+        emit(end + ":;");
+        return true;
     }
 
     i64 variantIndexOf(Node pat, i64 enumDef) {
@@ -3155,6 +3258,94 @@ private:
         return nkindOf(typeOf(e));
     }
 
+    // static const mit ganzzahligem Literal merken (wird eingesetzt statt gelesen; M24)
+    void noteConstInt(i64 d, string name, Node init) mut {
+        string lit = intLiteralC(init);
+        if (lit == "") {
+            return;
+        }
+        for (FieldInfo fi : c.p.defs[d].fields) {
+            if (fi.name == name && fi.isStatic) {
+                if (fi.ty.kind == TK::Prim && nkindOf(fi.ty) == "i" && fi.ty.prim != "u64") {
+                    constInts.put(d.toString() + "_" + name, lit);
+                }
+                return;
+            }
+        }
+    }
+
+    static string intLiteralC(Node e) {
+        if (e.kind == "paren") {
+            return intLiteralC(e.kids[0]);
+        }
+        if (e.kind == "int") {
+            (bool ok, ui64 mag) = Num::value(e.text);
+            if (!ok) {
+                return "";
+            }
+            return "((int64_t)" + mag.toString() + "ULL)";
+        }
+        if (e.kind == "unary" && e.text == "-" && e.kids.length == 1 && e.kids[0].kind == "int") {
+            (bool ok, ui64 mag) = Num::value(e.kids[0].text);
+            if (!ok) {
+                return "";
+            }
+            return "((int64_t)(0ULL - " + mag.toString() + "ULL))";
+        }
+        return "";
+    }
+
+    // C-Literal, wenn e eine eingesetzte Konstante ist, sonst ""
+    string constOf(Node e) {
+        if (e.kind == "static") {
+            Target? t = targetOf(e);
+            if (t != null && t.kind == TargetKind::StaticField) {
+                return constInts.get(t.def.toString() + "_" + t.name) ?? "";
+            }
+            if (t == null && e.kids.length > 0 && e.kids[0].kids.length > 1) {
+                ref Node owner = e.kids[0].kids[0];
+                string mem = e.kids[0].kids[1].text;
+                if (owner.kind == "prim" && (mem == "MIN" || mem == "MAX")) {
+                    return minMaxC(owner.text, mem == "MAX");
+                }
+            }
+            return "";
+        }
+        if (e.kind == "name" && f.cls >= 0 && lookup(e.text) == "" && fieldIndex(f.cls, e.text) < 0) {
+            FieldInfo? fi = c.p.fieldOf(Ty::named(f.cls, typeArgsNone()), e.text);
+            if (fi != null && fi.isStatic) {
+                return constInts.get(fi.owner.toString() + "_" + e.text) ?? "";
+            }
+        }
+        return "";
+    }
+
+    // MIN/MAX eines Ganzzahltyps als C-Konstante ("" für andere Typen)
+    static string minMaxC(string prim, bool max) {
+        if (prim == "i64") {
+            return max ? "INT64_MAX" : "INT64_MIN";
+        }
+        if (prim == "i32") {
+            return max ? "((int64_t)2147483647LL)" : "((int64_t)(-2147483647LL - 1))";
+        }
+        if (prim == "i16") {
+            return max ? "((int64_t)32767LL)" : "((int64_t)-32768LL)";
+        }
+        if (prim == "i8") {
+            return max ? "((int64_t)127LL)" : "((int64_t)-128LL)";
+        }
+        if (prim == "ui8") {
+            return max ? "((int64_t)255LL)" : "((int64_t)0LL)";
+        }
+        if (prim == "ui16") {
+            return max ? "((int64_t)65535LL)" : "((int64_t)0LL)";
+        }
+        if (prim == "ui32") {
+            return max ? "((int64_t)4294967295LL)" : "((int64_t)0LL)";
+        }
+        return "";
+    }
+
     string natPrim(Node e) {
         shared Ty? t = typeOf(e);
         if (t == null) {
@@ -3242,6 +3433,61 @@ private:
             return "rv_o(" + o + ")->slots[" + idx.toString() + "]";
         }
         return "";
+    }
+
+    // Feld über eine lokale Variable, deren Objekt shared sein kann (M24): der Ort des Felds;
+    // wer ihn liest, prüft vorher die Sperre (checkPlace). "": kein solcher Zugriff
+    string sharedField(Node e) {
+        if (e.kind == "paren") {
+            return sharedField(e.kids[0]);
+        }
+        if (e.kind != "member" || e.text == "safe") {
+            return "";
+        }
+        ref Node object = e.kids[0];
+        if (object.kind != "name") {
+            return "";
+        }
+        shared Ty? ot = typeOf(object);
+        if (ot == null || ot.kind != TK::Named || c.p.defs[ot.id].kind == DefKind::Enum) {
+            return "";
+        }
+        string r = rootVar(object);
+        if (r == "" || r.startsWith("x")) {
+            return "";
+        }
+        i64 idx = fieldIndex(ot.id, e.kids[1].text);
+        if (idx < 0) {
+            return "";
+        }
+        return "rv_o(" + r + ")->slots[" + idx.toString() + "]";
+    }
+
+    // x == null oder x != null mit einem Ort x (M24): der Ort, sonst ""
+    string nullCmpPlace(Node e) {
+        if (e.kind != "binary" || (e.text != "==" && e.text != "!=")) {
+            return "";
+        }
+        ref Node a = e.kids[0];
+        ref Node b = e.kids[1];
+        if (a.kind != "null" && b.kind != "null") {
+            return "";
+        }
+        return valuePlace(e.kids[a.kind == "null" ? 1 : 0]);
+    }
+
+    // Ort eines Werts: lokale Variable (auch shared) oder rvPlace
+    string valuePlace(Node x) {
+        if (x.kind == "paren") {
+            return valuePlace(x.kids[0]);
+        }
+        if (x.kind == "name") {
+            string cv = lookup(x.text);
+            if (cv != "" && !cv.startsWith("x")) {
+                return cv;
+            }
+        }
+        return rvPlace(x);
     }
 
     // Ort mit nativem Typ als Ziel einer Zuweisung (ohne Prüfung der Sperre, wie slot)
@@ -3436,10 +3682,13 @@ private:
             return natOk(e.kids[0]);
         }
         if (k == "name") {
-            return natVar(e.text) != "" || rvPlace(e) != "";
+            return natVar(e.text) != "" || rvPlace(e) != "" || constOf(e) != "";
+        }
+        if (k == "static") {
+            return constOf(e) != "";
         }
         if (k == "member") {
-            if (rvPlace(e) != "" || idxPlaceOk(e)) {
+            if (rvPlace(e) != "" || idxPlaceOk(e) || sharedField(e) != "") {
                 return true;
             }
             string fname = e.kids[1].text;
@@ -3447,10 +3696,14 @@ private:
         }
         if (k == "index") {
             ref Node ix = e.kids[1];
-            return nk != "f" && natSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
+            return (nk != "f" || natPrim(e) == "f64") && natSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
         }
         if (k == "cast") {
             return natCastOk(e);
+        }
+        if (k == "cond") {
+            // a ? b : c mit zwei nativen Zweigen derselben Art (M24)
+            return natArmOk(e, e.kids[1]) && natArmOk(e, e.kids[2]);
         }
         if (k == "call") {
             return natCallOk(e, false);
@@ -3484,6 +3737,9 @@ private:
             ref Node a = e.kids[0];
             ref Node b = e.kids[1];
             string op = e.text;
+            if (nullCmpPlace(e) != "") {
+                return true;
+            }
             if (!natOk(a) || !natOk(b)) {
                 return false;
             }
@@ -3519,6 +3775,17 @@ private:
             return false;
         }
         return false;
+    }
+
+    // Zweig von a ? b : c: nativ, in der Art des Ganzen und im selben Grundtyp (Literale passen sich an)
+    bool natArmOk(Node whole, Node arm) mut {
+        if (nkind(arm) != nkind(whole) || !natOk(arm)) {
+            return false;
+        }
+        if (arm.kind == "int" || arm.kind == "float" || arm.kind == "bool" || arm.kind == "char") {
+            return true;
+        }
+        return natPrim(arm) == natPrim(whole);
     }
 
     // enthält e einen Aufruf (dann müssen vorher gelesene Orte vorher feststehen; M17)
@@ -3901,6 +4168,9 @@ private:
             if (isArithOp(e.text) || e.text == "<<" || e.text == ">>") {
                 return false;
             }
+            if (nullCmpPlace(e) != "") {
+                return true;
+            }
             return natFlat(e.kids[0]) && natFlat(e.kids[1]);
         }
         return false;
@@ -3940,9 +4210,22 @@ private:
                 return nv;
             }
         }
+        if (k == "name" || k == "static") {
+            string cv = constOf(e);
+            if (cv != "") {
+                return cv;
+            }
+        }
         string place = rvPlace(e);
         if ((k == "name" || k == "member") && place != "") {
             return rnRead(place, ctag(natPrim(e)));
+        }
+        if (k == "member" && !idxPlaceOk(e)) {
+            string sf = sharedField(e);
+            if (sf != "") {
+                checkPlace(e, false);
+                return rnRead(sf, ctag(natPrim(e)));
+            }
         }
         if (k == "member" && idxPlaceOk(e)) {
             return rnRead(placeEx(e), ctag(natPrim(e)));
@@ -3960,12 +4243,29 @@ private:
         if (k == "index") {
             string obj = rvPlace(e.kids[0]);
             string iv = nat(e.kids[1]);
+            if (nkind(e) == "f") {
+                string dn = natTmpOf("f");
+                call("rn_index_f(&" + dn + ", " + obj + ", " + iv + ")");
+                return dn;
+            }
             string n = natTmp();
             call("rn_index(&" + n + ", " + obj + ", " + iv + ")");
             return n;
         }
         if (k == "call") {
             return natCall(e);
+        }
+        if (k == "cond") {
+            string cb = cond(e.kids[0]);
+            string n = natTmpOf(nkind(e));
+            emit("if (" + cb + ") {");
+            string ca = nat(e.kids[1]);
+            emit(n + " = " + ca + ";");
+            emit("} else {");
+            string cx = nat(e.kids[2]);
+            emit(n + " = " + cx + ";");
+            emit("}");
+            return n;
         }
         if (k == "cast") {
             ref Node x = e.kids[1];
@@ -4018,6 +4318,10 @@ private:
         if (enumCmpOk(e)) {
             string ea = enumVal(lhs);
             return "(" + ea + " " + op + " " + enumVal(rhs) + ")";
+        }
+        string np = nullCmpPlace(e);
+        if (np != "") {
+            return op == "==" ? "(rv_isnull(" + np + ") != 0)" : "(rv_isnull(" + np + ") == 0)";
         }
         string xa = nat(lhs);
         if (op == "&&" || op == "||") {
@@ -4276,7 +4580,10 @@ private:
     // Umwandlung in den Zieltyp (convert): own → shared, shared → weak, Zahlen
     void convert(string v, shared Ty t) mut {
         if (isSharedTy(t)) {
-            emit(v + " = rt_to_shared(" + v + ");");
+            // zweimal hintereinander ändert nichts
+            if (f.lastLine != v + " = rt_to_shared(" + v + ");") {
+                emit(v + " = rt_to_shared(" + v + ");");
+            }
             return;
         }
         if (isWeakTy(t)) {
@@ -4649,6 +4956,11 @@ private:
         if (f.cls >= 0) {
             FieldInfo? fi = c.p.fieldOf(Ty::named(f.cls, typeArgsNone()), n.text);
             if (fi != null && fi.isStatic) {
+                string kv = constInts.get(fi.owner.toString() + "_" + n.text) ?? "";
+                if (kv != "") {
+                    emit(r + " = " + rnBox(kv, ctag(natPrim(n))) + ";");
+                    return r;
+                }
                 call("G_" + fi.owner.toString() + "_" + n.text + "(&" + r + ")");
                 return r;
             }
@@ -4665,6 +4977,11 @@ private:
     string staticExpr(Node e) mut {
         Target? t = targetOf(e);
         string r = tmp();
+        string cv = constOf(e);
+        if (cv != "") {
+            emit(r + " = " + rnBox(cv, ctag(natPrim(e))) + ";");
+            return r;
+        }
         if (t != null && t.kind == TargetKind::Variant) {
             emit(r + " = rv_enum(" + t.def.toString() + ", " + t.index.toString() + ");");
             return r;

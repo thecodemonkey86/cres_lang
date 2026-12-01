@@ -218,7 +218,7 @@ public:
             if (o == null) {
                 throw it.internal("StringBuilder ohne Objekt");
             }
-            return stringBuilder(mut it, full.substring(24, full.length), o, args);
+            return stringBuilder(mut it, m.name, o, args);
         }
         if (full.startsWith("cres.text.StringView.")) {
             if (o == null) {
@@ -821,6 +821,7 @@ public:
             // own H: der Besitz ging an C; Cres gibt das Handle nicht mehr frei
             o.slots.clear();
             o.alive = false;
+            o.bv = null;
         }
         i64 rkind = r.items[0].kind;
         i64 rbits = r.items[0].i;
@@ -1390,6 +1391,27 @@ public:
         }
     }
 
+    // Variablen eines Rahmens der Register-Maschine, die bei pc gelten (M24)
+    static void addRegisters(mut ByteRuntime it, shared VmFunc vf, i64 rbase, i64 pc, string suffix, mut shared Val[] stack, mut string[] where) {
+        for (i64 j = 0; j < vf.vName.length; j++) {
+            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc)) {
+                continue;
+            }
+            i64 r = rbase + vf.vReg[j];
+            if (vf.vKind[j] == Vk::V) {
+                stack.push(it.rv[r]);
+                where.push("variable " + vf.vName[j] + suffix);
+            } else if (vf.vKind[j] == Vk::C) {
+                shared Cell c = it.rc[r];
+                if (c.stamp != it.checkRound) {
+                    c.stamp = it.checkRound;
+                    stack.push(c.v);
+                    where.push("variable " + vf.vName[j] + suffix);
+                }
+            }
+        }
+    }
+
     static void bumpCount(mut Map<i64, i64> counts, i64 id) {
         i64 n = counts.get(id) ?? 0;
         counts.put(id, n + 1);
@@ -1404,29 +1426,22 @@ public:
         string[] problems = [];
         shared Val[] stack = [];
         string[] where = [];
-        for (i64 i = 0; i < it.frames.length; i++) {
-            i64 end = it.scopes.length;
-            if (i + 1 < it.frames.length) {
-                end = it.frames[i + 1].scopeStart;
-            }
+        for (i64 i = 0; i < it.depth; i++) {
             string suffix = " in frame " + i.toString();
-            for (i64 s = it.frames[i].scopeStart; s < end; s++) {
-                shared Cell[] cells = [];
-                string[] names = [];
-                for (i64 k = 0; k < it.scopes[s].cells.length; k++) {
-                    cells.push(it.scopes[s].cells[k]);
-                    names.push(it.scopes[s].names[k]);
-                }
-                addCells(mut it, cells, names, suffix, mut stack, mut where);
-            }
             shared Cell[] envCells = [];
             string[] envNames = [];
-            for (i64 k = 0; k < it.frames[i].envCells.length; k++) {
-                envCells.push(it.frames[i].envCells[k]);
-                envNames.push(it.frames[i].envNames[k]);
+            if (it.fs[i * 8 + 7] != 0) {
+                for (i64 k = 0; k < it.frames[i].envCells.length; k++) {
+                    envCells.push(it.frames[i].envCells[k]);
+                    envNames.push(it.frames[i].envNames[k]);
+                }
             }
             addCells(mut it, envCells, envNames, suffix, mut stack, mut where);
-            shared Val? self = it.frames[i].self;
+            shared VmFunc vf = it.fns[it.fs[i * 8]];
+            i64 rb = it.fs[i * 8 + 1];
+            i64 fpc = it.fs[i * 8 + 2];
+            addRegisters(mut it, vf, rb, fpc, suffix, mut stack, mut where);
+            shared Val? self = it.selfAt(i);
             if (self != null) {
                 stack.push(self);
                 where.push("this in frame " + i.toString());

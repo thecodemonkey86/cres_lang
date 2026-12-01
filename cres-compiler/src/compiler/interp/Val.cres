@@ -225,6 +225,17 @@ public:
         return r;
     }
 
+    // geliehene Sicht auf o (einmal je Objekt angelegt)
+    static shared Val borrowOf(shared Obj o) {
+        shared Val? b = o.bv;
+        if (b != null) {
+            return b;
+        }
+        shared Val n = ofObj(o, Tag::BORROW);
+        o.bv = n;
+        return n;
+    }
+
     static shared Val slice(shared Obj o, i64 from, i64 to) {
         Val v = new Val(Tag::SLICE);
         v.o = o;
@@ -314,7 +325,7 @@ public:
             if (v.y == Tag::OWN || v.y == Tag::SHARED) {
                 shared Obj? o = v.o;
                 if (o != null) {
-                    return ofObj(o, Tag::BORROW);
+                    return borrowOf(o);
                 }
             }
             return v;
@@ -395,6 +406,8 @@ public:
     i64 id = 0;
     // Zustand eingebauter Klassen (Map, Set, StringBuilder, TextReader, SaveFile)
     shared Host? host = null;
+    // geliehene Sicht auf das Objekt, einmal angelegt (M24); beim Freigeben gelöscht
+    shared Val? bv = null;
 
     constructor(i64 cls) {
         this.cls = cls;
@@ -415,7 +428,6 @@ public:
 export class Closure {
 public:
     bool isOwn;
-    shared LambdaPlan plan;
     i64 file;
     i64 cls;
     string[] envNames = [];
@@ -426,10 +438,13 @@ public:
     shared Ty[] mtVals = [];
     // Anzahl der besitzenden Verweise (Val mit Form OWN)
     i64 rc = 1;
+    // übersetzter Rumpf (Register-Maschine, M24)
+    shared VmFunc? vf = null;
+    // VmFunc.id von vf, sobald der Rumpf einmal gelaufen ist (für gelernte Aufrufe)
+    i64 vfId = -1;
 
-    constructor(shared LambdaPlan plan, i64 file, i64 cls) {
-        this.isOwn = plan.isOwn;
-        this.plan = plan;
+    constructor(bool isOwn, i64 file, i64 cls) {
+        this.isOwn = isOwn;
         this.file = file;
         this.cls = cls;
     }

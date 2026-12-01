@@ -28,7 +28,7 @@ As of 22 November 2026, the compiler covered lexical analysis, preprocessing, pa
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Runtime for the generated code (C17, MSVC and gcc): values with ownership mode, release, exceptions and program errors, numbers of both modes, strings, vectors, built-in parts of the standard library |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) and the language server `crescc lsp` (`LanguageServer.cres`), see [Cres Tools](../Cres%20Tools.md) |
 | `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` and the registry commands |
-| `src/compiler/interp/` | Bytecode runtime, DAP debugger, and numeric fast path |
+| `src/compiler/interp/` | Register machine of the interpreter (`Vm*.cres`), object model and runtime (`ByteRuntime.cres`), DAP debugger, and numeric fast path |
 | `compare.py` | Compares the inspection output of two compiler builds |
 | `compare_c.py`, `tests_c/` | Compares native programs with `crescc run --interp` |
 
@@ -164,7 +164,7 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 
 ## Interpreters
 
-`crescc run --interp`, `crescc test --interp`, and `crescc dap` use the general bytecode runtime in `ByteRuntime.cres`. `RuntimeImage.cres` lowers the entry point and compiles each class on first use. `FlowBytecode.cres` and `ExprBytecode.cres` emit instruction streams for statements and expressions. DAP uses the source locations attached to instructions and compiles watch expressions. `crescc run --bytecode PATH` also supports projects, release mode, invariant checks, and program arguments. For eligible single source files in debug mode it uses the numeric fast path and its cache. [Fast path and cache](../bench/README.md#numeric-bytecode)
+`crescc run --interp`, `crescc test --interp`, and `crescc dap` use the register machine (M24). `VmLower.cres` lowers the entry point and each method, constructor, field initializer, and lambda body on first use into register code (`Vm.cres`): fixed registers for variables and intermediate values, unboxed numbers in typed instructions, and ownership decided at lowering time as in `CGen`. `VmExec.cres` executes the code in one loop per thread; a frame is a window into the thread's register banks, and calls between interpreted methods stay inside the loop. `VmCode.cres` keeps the lowered functions, and `ByteRuntime.cres` holds the object model, ownership and release, locks, and program start. DAP uses the source locations attached to instructions and lowers watch expressions with the same translator. `CRES_VMDUMP=1` prints the register code to stderr. `crescc run --bytecode PATH` also supports projects, release mode, invariant checks, and program arguments. For eligible single source files in debug mode it uses the numeric fast path and its cache. [Fast path and cache](../bench/README.md#numeric-bytecode)
 
 ## Bootstrap without Rust
 

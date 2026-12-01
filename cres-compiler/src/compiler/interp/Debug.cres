@@ -385,11 +385,12 @@ public:
 
     // Vor jeder Anweisung: Stelle merken, Nachrichten abfragen, Schritt und Haltepunkt prüfen
     static void onStmt(mut ByteRuntime it, i32 sourceLine, i64 nodeId, bool block) {
-        i64 fi = it.frames.length - 1;
+        i64 fi = it.depth - 1;
         if (fi < 0) {
             return;
         }
         it.frames[fi].line = sourceLine;
+        it.fs[fi * 8 + 7] = 3;
         if (it.evalDepth > 0 || sourceLine <= 0 || block) {
             return;
         }
@@ -406,8 +407,9 @@ public:
         if (d.quit) {
             throw quitting(mut it);
         }
-        i64 file = it.frames[fi].file;
-        i64 depth = it.frames.length;
+        shared VmFunc cf = it.fns[it.fs[fi * 8]];
+        i64 file = cf.file;
+        i64 depth = it.depth;
         i64 line = cast<i64>(sourceLine);
         bool newPos = file != it.lastFile || line != it.lastLine || depth != it.lastDepth;
         it.lastFile = file;
@@ -557,36 +559,62 @@ public:
     static shared Snap snapshot(mut ByteRuntime it) {
         shared Checker c = it.c;
         Snap snap = new Snap();
-        for (i64 i = it.frames.length - 1; i >= 0; i--) {
+        for (i64 i = it.depth - 1; i >= 0; i--) {
             FrameView fv = new FrameView();
-            if (it.frames[i].labelCls < 0) {
-                fv.name = it.frames[i].label;
+            shared VmFunc vf = it.fns[it.fs[i * 8]];
+            if (vf.labelCls < 0) {
+                fv.name = vf.label;
             } else {
-                fv.name = c.p.defs[it.frames[i].labelCls].name + "." + it.frames[i].label;
+                fv.name = c.p.defs[vf.labelCls].name + "." + vf.label;
             }
-            fv.file = it.frames[i].file;
-            fv.line = it.frames[i].line;
-            fv.cls = it.frames[i].cls;
-            fv.self = it.frames[i].self;
-            i64 end = it.scopes.length;
-            if (i + 1 < it.frames.length) {
-                end = it.frames[i + 1].scopeStart;
-            }
-            for (i64 s = end - 1; s >= it.frames[i].scopeStart; s--) {
-                for (i64 k = it.scopes[s].cells.length - 1; k >= 0; k--) {
-                    fv.names.push(it.scopes[s].names[k]);
-                    fv.cells.push(it.scopes[s].cells[k]);
+            fv.file = vf.file;
+            fv.cls = vf.cls;
+            fv.self = it.selfAt(i);
+            bool used = it.fs[i * 8 + 7] != 0;
+            if (used) {
+                fv.line = it.frames[i].line;
+                for (i64 k = it.frames[i].envCells.length - 1; k >= 0; k--) {
+                    fv.names.push(it.frames[i].envNames[k]);
+                    fv.cells.push(it.frames[i].envCells[k]);
                 }
             }
-            for (i64 k = it.frames[i].envCells.length - 1; k >= 0; k--) {
-                fv.names.push(it.frames[i].envNames[k]);
-                fv.cells.push(it.frames[i].envCells[k]);
+            i64 rb = it.fs[i * 8 + 1];
+            i64 fpc = it.fs[i * 8 + 2];
+            registers(mut it, vf, rb, fpc, mut fv);
+            if (used) {
+                shared Closure? clo = it.frames[i].clo;
+                if (clo != null && it.frames[i].envCells.length == 0) {
+                    for (i64 k = clo.envCells.length - 1; k >= 0; k--) {
+                        fv.names.push(clo.envNames[k]);
+                        fv.cells.push(clo.envCells[k]);
+                    }
+                }
             }
             shared FrameView sfv = fv;
             snap.frames.push(sfv);
         }
         shared Snap r = snap;
         return r;
+    }
+
+    // Variablen eines Rahmens der Register-Maschine, die bei pc gelten (innerste zuerst);
+    // Zahlen und Werte als Kopie in einer Zelle, erfasste Variablen mit ihrer Zelle
+    static void registers(mut ByteRuntime it, shared VmFunc vf, i64 rbase, i64 pc, mut FrameView fv) {
+        for (i64 j = vf.vName.length - 1; j >= 0; j--) {
+            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc)) {
+                continue;
+            }
+            i64 r = rbase + vf.vReg[j];
+            i64 k = vf.vKind[j];
+            if (k == Vk::C) {
+                fv.cells.push(it.rc[r]);
+            } else {
+                shared Val v = VmExec::boxed(mut it, r, k, vf.vTag[j]);
+                shared Cell cl = new Cell(v);
+                fv.cells.push(cl);
+            }
+            fv.names.push(vf.vName[j]);
+        }
     }
 
     // Vor dem Abgeben der Sperre: Stapel für die anderen Threads sichtbar machen
@@ -903,6 +931,7 @@ public:
         d.evalNext = end;
         string[] names = [];
         shared Ty[] types = [];
+        shared Cell[] cells = [];
         for (i64 i = 0; i < fv.names.length; i++) {
             if (Program::hasString(names, fv.names[i])) {
                 continue;
@@ -911,6 +940,7 @@ public:
             if (t != null) {
                 names.push(fv.names[i]);
                 types.push(t);
+                cells.push(fv.cells[i]);
             }
         }
         i64 before = ec.p.diags.length;
@@ -943,21 +973,18 @@ public:
         bool ok = true;
         string shown = "";
         shared Val result = none;
-        Frame f = new Frame(it.scopes.length, fv.cls, fv.file, -1, "watch");
-        f.self = fv.self;
-        for (i64 i = fv.names.length - 1; i >= 0; i--) {
-            f.envNames.push(fv.names[i]);
-            f.envCells.push(fv.cells[i]);
-        }
         try {
-            it.enter(f);
-            try {
-                shared ExprProgram watch = ExprMachine::compile(n, false);
-                result = ExprMachine::execute(mut it, watch);
-            } catch (Unwind u) {
-                throw it.leaveFail(u);
+            shared VmFunc wf = VmLower::watch(ec, n, fv.file, fv.cls, fv.self != null, names);
+            Closure cl = new Closure(false, fv.file, fv.cls);
+            for (i64 i = 0; i < names.length; i++) {
+                cl.envNames.push(names[i]);
+                cl.envCells.push(cells[i]);
             }
-            discard it.leave(0);
+            shared Closure scl = cl;
+            shared Val[] none2 = [];
+            i64[] keys = [];
+            shared Ty[] vals = [];
+            result = VmExec::invoke(mut it, wf, fv.self, none2, scl, keys, vals);
         } catch (Unwind u) {
             ok = false;
             if (u.fatal) {
@@ -1166,7 +1193,7 @@ public:
         }
         if (cmd == "continue" || cmd == "next" || cmd == "stepIn" || cmd == "stepOut") {
             d.stepTid = it.tid;
-            d.stepDepth = it.frames.length;
+            d.stepDepth = it.depth;
             d.stepLine = it.lastLine;
             d.stepFile = it.lastFile;
             d.stepMode = 0;

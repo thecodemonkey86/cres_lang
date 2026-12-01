@@ -204,6 +204,10 @@ public:
                 args.push("/Zi");
                 args.push("/Fd" + native(dir) + "\\");
             }
+            if (optimize && !debugInfo) {
+                // sonst optimiert MSVC sehr große Funktionen nicht (etwa VmExec.exec, M24)
+                args.push("/d2OptimizeHugeFunctions");
+            }
             args.push("/link");
             args.push("/STACK:16777216");
             if (debugInfo) {

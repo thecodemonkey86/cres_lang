@@ -601,6 +601,16 @@ int rn_index_slow(int64_t* out, rv obj, int64_t i) {
     return st;
 }
 
+int rn_index_f_slow(double* out, rv obj, int64_t i) {
+    rv v;
+    int st = rt_index_slow(&v, obj, rv_i64(i));
+    if (st == ST_OK) {
+        v = rt_conv_num(v, RT_F64);
+        *out = v.v.f;
+    }
+    return st;
+}
+
 int rn_set_index_slow(rv obj, int64_t i, rv val) {
     rv* p;
     int st = rt_index_slot(&p, obj, rv_i64(i));

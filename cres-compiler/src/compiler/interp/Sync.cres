@@ -151,7 +151,10 @@ public:
     // Zustand des Debuggers (crescc dap); null ohne Debugger
     shared Dbg? dbg = null;
 
-    shared RuntimeImage image = new RuntimeImage();
+    // übersetzte Funktionen der Register-Maschine (VmCode)
+    Map<i64, shared VmFunc> vmFuncs = new Map<i64, shared VmFunc>();
+    // nächste Nummer einer übersetzten Funktion (VmFunc.id)
+    i64 vmNext = 0;
     // C-Anbindung (Kapitel 15): Adressen der Funktionen (Klasse:Name) und der
     // Freigabefunktionen der Handle-Typen
     Map<string, i64> cFuncs = new Map<string, i64>();

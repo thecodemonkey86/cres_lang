@@ -1,0 +1,364 @@
+// Register-Maschine des Interpreters (M24): übersetzte Funktionen und ihre Tabellen.
+//
+// Jede Methode, jeder Konstruktor, jeder Feldinitialisierer und jedes Lambda wird beim ersten
+// Aufruf aus dem geprüften Syntaxbaum in Register-Code übersetzt (VmLower). Lokale Variablen
+// und Zwischenwerte haben feste Registernummern. Ein Register gehört zu einer von drei Bänken
+// des Threads: ganze Zahlen (auch bool, char, byte) als i64, Gleitkommazahlen als f64 und
+// Werte (shared Val) für alles andere. Variablen, die ein normales Lambda erfasst, liegen in
+// Zellen (vierte Bank). Ein Befehl hat fünf Wörter: Befehl, a, b, c, x.
+package compiler.interp;
+
+using compiler.sema.Ty;
+
+// Arten der Register
+export class Vk {
+public:
+    static const i64 I = 0;
+    static const i64 F = 1;
+    static const i64 V = 2;
+    // Zelle (Variable, die ein normales Lambda erfasst)
+    static const i64 C = 3;
+}
+
+// Befehle
+export class Vo {
+public:
+    // Kopieren und Konstanten
+    static const i64 MOVI = 1;
+    static const i64 MOVF = 2;
+    static const i64 MOVV = 3;
+    static const i64 KI = 4;
+    static const i64 KF = 5;
+    static const i64 KV = 6;
+    static const i64 BOXI = 7;
+    static const i64 BOXF = 8;
+    static const i64 UNBOXI = 9;
+    static const i64 UNBOXF = 10;
+    static const i64 CONVI = 11;
+    static const i64 I2F = 12;
+    static const i64 F2F = 13;
+    static const i64 CLEARV = 14;
+    static const i64 CONVX = 15;
+    // Ganzzahlen
+    static const i64 ADD32 = 20;
+    static const i64 SUB32 = 21;
+    static const i64 MUL32 = 22;
+    static const i64 ADD64 = 23;
+    static const i64 SUB64 = 24;
+    static const i64 MUL64 = 25;
+    static const i64 DIVI = 26;
+    static const i64 REMI = 27;
+    static const i64 ANDI = 28;
+    static const i64 ORI = 29;
+    static const i64 XORI = 30;
+    static const i64 SHLI = 31;
+    static const i64 SHRI = 32;
+    static const i64 ARITH = 33;
+    static const i64 NEGI = 34;
+    static const i64 NOTB = 35;
+    static const i64 COMPL = 36;
+    static const i64 INCI = 37;
+    static const i64 ADDK = 38;
+    static const i64 OPV = 39;
+    // Gleitkomma
+    static const i64 ADDF = 40;
+    static const i64 SUBF = 41;
+    static const i64 MULF = 42;
+    static const i64 DIVF = 43;
+    static const i64 REMF = 44;
+    static const i64 NEGF = 45;
+    // Vergleiche und Sprünge
+    static const i64 CMPI = 50;
+    static const i64 CMPF = 51;
+    static const i64 CMPV = 52;
+    static const i64 JMP = 53;
+    static const i64 JF = 54;
+    static const i64 JT = 55;
+    static const i64 JCI = 56;
+    static const i64 JNULL = 57;
+    static const i64 JNNULL = 58;
+    static const i64 ISNULL = 59;
+    static const i64 JCIK = 60;
+    // Texte
+    static const i64 CAT = 65;
+    static const i64 ITOS = 66;
+    static const i64 PRINT = 67;
+    static const i64 TOTEXT = 68;
+    // Objekte, Vektoren, Strings
+    static const i64 FIELD = 70;
+    static const i64 SETFIELD = 71;
+    static const i64 INDEX = 72;
+    static const i64 SETINDEX = 73;
+    static const i64 LEN = 74;
+    static const i64 MEMBER = 75;
+    static const i64 PUSH = 76;
+    // Aufrufe
+    static const i64 CALL = 80;
+    static const i64 NEW = 81;
+    static const i64 LAMBDA = 82;
+    static const i64 LOCKCALL = 83;
+    static const i64 UNLOCKTO = 84;
+    static const i64 BIND = 85;
+    static const i64 LOCKSCOPE = 86;
+    static const i64 UNLOCK = 87;
+    static const i64 CHECKREAD = 88;
+    // Zwischenwerte und Besitz
+    static const i64 MARK = 90;
+    static const i64 REL = 91;
+    static const i64 RELF = 92;
+    static const i64 FORGET = 93;
+    static const i64 TEMP = 94;
+    static const i64 VIEW = 95;
+    static const i64 MOVEV = 96;
+    static const i64 PROMOTE = 97;
+    static const i64 CONVERT = 98;
+    static const i64 DROP = 99;
+    static const i64 DROPV = 100;
+    static const i64 CELLNEW = 101;
+    static const i64 CELLGET = 102;
+    static const i64 CELLSET = 103;
+    static const i64 ENVGET = 104;
+    static const i64 ENVSET = 105;
+    static const i64 THIS = 106;
+    static const i64 MOVECELL = 107;
+    static const i64 MOVEENV = 108;
+    // Steuerung
+    static const i64 TICK = 110;
+    static const i64 LEAVE = 111;
+    static const i64 SETRET = 112;
+    static const i64 TRY = 113;
+    static const i64 STMT = 114;
+    static const i64 CHECKINV = 115;
+    static const i64 THROW = 116;
+    static const i64 FATAL = 117;
+    static const i64 ASSERT = 118;
+    static const i64 INTERNAL = 119;
+    static const i64 SWITCHEND = 120;
+    // weitere Ausdrücke
+    static const i64 CAST = 130;
+    static const i64 AS = 131;
+    static const i64 COPY = 132;
+    static const i64 TUPLE = 133;
+    static const i64 ARRAY = 134;
+    static const i64 ITEM = 135;
+    static const i64 SLICE = 136;
+    static const i64 STATIC = 137;
+    static const i64 STATICFIELD = 138;
+    static const i64 VARIANTIS = 139;
+    static const i64 EQK = 140;
+    static const i64 SAME = 141;
+    static const i64 TAKE = 142;
+    static const i64 BINDTUPLE = 143;
+    static const i64 FORVEC = 144;
+    static const i64 FORNEXT = 145;
+    static const i64 FOROBJ = 146;
+    static const i64 FOROBJNEXT = 147;
+    static const i64 FOROBJADV = 148;
+    static const i64 UNINIT = 149;
+    static const i64 MAINARGS = 150;
+    static const i64 STRCHARS = 151;
+    static const i64 CTORBASE = 152;
+    static const i64 INITFIELDS = 153;
+    static const i64 DROPC = 154;
+    static const i64 CASTI = 155;
+    static const i64 REPLACE = 156;
+    // mit Konstante c als rechtem Operanden
+    static const i64 ADD32K = 160;
+    static const i64 SUB32K = 161;
+    static const i64 MUL32K = 162;
+    static const i64 ADD64K = 163;
+    static const i64 SUB64K = 164;
+    static const i64 MUL64K = 165;
+    static const i64 DIVK = 166;
+    static const i64 REMK = 167;
+    static const i64 ANDK = 168;
+    static const i64 ORK = 169;
+    static const i64 XORK = 170;
+    static const i64 CMPIK = 171;
+    // Aufruf (Art 0, 1, 4) mit Daten im Code: a Ziel, b Aufrufstelle, c Anzahl der Argumente,
+    // x Empfängerregister + 1 (0: keins); danach ARGS retKind, retTag und je zwei Argumente
+    // ARGS r0, k0, r1, k1
+    static const i64 ARGS = 172;
+    static const i64 CALLF = 173;
+    // Rücksprung einer Schleife (prüft wie TICK): JCI und JCIK
+    static const i64 JCIB = 174;
+    static const i64 JCIKB = 175;
+    // Zählschleife: R[a]++ (Art x), dann Sprung nach c, solange R[a] < b (FORLTK: Konstante);
+    // x + 256: solange R[a] <= b
+    static const i64 FORLT = 176;
+    static const i64 FORLTK = 177;
+}
+
+// Aufrufstelle: Ziel, Register der Argumente und was zur Laufzeit gelernt wurde
+export class VmSite {
+public:
+    // Knoten des Aufrufs (Schlüssel für die Wahl virtueller Methoden)
+    i64 id;
+    // 0 Methode (statisch oder virtuell), 1 genau diese Methode, 2 eingebaute Methode,
+    // 3 eingebaute statische Methode, 4 Funktionswert, 5 Variante, 6 lock, 7 Konstruktor,
+    // 8 new T()
+    i64 kind = 0;
+    string name = "";
+    i64 prim = -1;
+    i64 def = -1;
+    i64 index = -1;
+    bool isVirtual = false;
+    bool safe = false;
+    // Empfänger (-1: keiner bzw. this des Rahmens)
+    i64 recv = -1;
+    i64[] args = [];
+    i64[] kinds = [];
+    i64[] tags = [];
+    // Zieltyp des Ergebnisses
+    i64 retKind = Vk::V;
+    i64 retTag = -1;
+    // Typ des Ausdrucks new (Typargumente zur Laufzeit, R-7.26)
+    shared Ty? newTy = null;
+    // aufgelöste Funktion des Ziels (statische Aufrufe) bzw. zuletzt gewählte Fassung
+    shared VmFunc? fn = null;
+    i64 lastCls = -2;
+    shared VmFunc? lastFn = null;
+    i64 lastCode = -1;
+    // nicht virtueller Aufruf ohne Typargumente, schon aufgelöst: Ziel und this (0 keins,
+    // 1 aus dem Register recv, 2 this des Rahmens)
+    shared VmFunc? direct = null;
+    i64 directSelf = 0;
+    // virtueller Aufruf ohne Typargumente: zuletzt gesehene Klasse und ihr Ziel
+    i64 vCls = -2;
+    shared VmFunc? vFn = null;
+    // Ergebnis der letzten Auflösung: 0 unbekannt, 1 Rumpf, 2 nicht übersetzbar (allgemeiner Weg)
+    i64 target = 0;
+    // Typen (Zerlegen eines Tupels: Zieltypen der Variablen)
+    shared Ty?[] tys = [];
+    // Rahmenregister für Marken (Sperren, Bindung)
+    i64 mark = -1;
+    // Sperren: Wurzelregister des Empfängers, der Argumente (-1 keine) und Zeilen
+    i64 recvRoot = -1;
+    i32 recvLine = 0;
+    i64[] argRoots = [];
+    i32[] argLines = [];
+    bool[] argMut = [];
+
+    constructor(i64 id) {
+        this.id = id;
+    }
+}
+
+// Übersetzte Funktion
+export class VmFunc {
+public:
+    string label;
+    // Klasse für den Namen im Stapel (-1: nur label)
+    i64 labelCls;
+    // Klasse des Rumpfs (-1: keine)
+    i64 cls;
+    i64 file;
+    i64[] code = [];
+    i32[] lines = [];
+    i64 nregs = 0;
+    // Parameter liegen in den Registern 0 .. n-1
+    i64[] paramKind = [];
+    i64[] paramTag = [];
+    i64 retKind = Vk::V;
+    i64 retTag = -1;
+    shared Val[] consts = [];
+    f64[] floats = [];
+    string[] texts = [];
+    shared Ty[] types = [];
+    shared VmSite[] sites = [];
+    shared VmLambda[] lambdas = [];
+    shared VmTry[] tries = [];
+    // Aufräumbereiche [start, end): Aktion und Register; innere Bereiche beginnen später
+    i64[] rStart = [];
+    i64[] rEnd = [];
+    i64[] rAct = [];
+    i64[] rReg = [];
+    i64[] rArg = [];
+    // Variablen für Debugger und Invariantenprüfung
+    string[] vName = [];
+    i64[] vReg = [];
+    i64[] vKind = [];
+    i64[] vTag = [];
+    i64[] vStart = [];
+    i64[] vEnd = [];
+    // Lambda: Namen der erfassten Variablen in der Reihenfolge der Umgebung
+    string[] envNames = [];
+    // Register des Rückgabewerts (-1: keiner)
+    i64 retReg = -1;
+    // Rumpf ist eingebaut (Natives) bzw. fehlt
+    bool native = false;
+    // voller Name einer eingebauten Methode (Klasse.Methode), beim ersten Aufruf gesetzt
+    string full = "";
+    // Konstruktor: Register, das nach dem Basisanteil 1 wird
+    i64 baseDone = -1;
+    // Nummer für den Code im Vektor prog jedes Threads (-1: noch keine)
+    i64 id = -1;
+
+    constructor(string label, i64 labelCls, i64 cls, i64 file) {
+        this.label = label;
+        this.labelCls = labelCls;
+        this.cls = cls;
+        this.file = file;
+    }
+}
+
+// Aktionen der Aufräumbereiche
+export class Va {
+public:
+    // Variable freigeben
+    static const i64 DROP = 1;
+    // Zwischenwerte ab der Marke in Register freigeben
+    static const i64 TEMPS = 2;
+    // Sperre eines Blocks lösen (Register mit dem Objekt, arg: schreibend)
+    static const i64 UNLOCK = 3;
+    // Sperren eines Aufrufs bis zur Marke lösen
+    static const i64 UNLOCKTO = 4;
+    // Zelle einer Variablen freigeben
+    static const i64 DROPCELL = 5;
+    // Bindungsmarke zurücksetzen
+    static const i64 UNBIND = 6;
+}
+
+export class VmLambda {
+public:
+    i64 id;
+    bool isOwn;
+    shared VmFunc? fn = null;
+    // Quellen der Erfassungen: Art (0 keine, 1 Register, 2 Zelle, 3 Umgebung), Register,
+    // Registerart und Typ für das Einpacken
+    string[] names = [];
+    i64[] srcKind = [];
+    i64[] srcReg = [];
+    i64[] srcRk = [];
+    i64[] srcTag = [];
+
+    constructor(i64 id, bool isOwn) {
+        this.id = id;
+        this.isOwn = isOwn;
+    }
+}
+
+// try-Anweisung: Bereiche des Rumpfs, der catch-Zweige und von finally
+export class VmTry {
+public:
+    i64 bodyStart = 0;
+    i64 bodyEnd = 0;
+    i64[] catchStart = [];
+    i64[] catchEnd = [];
+    i64[] catchReg = [];
+    shared Ty?[] catchTy = [];
+    i64 finStart = -1;
+    i64 finEnd = -1;
+    // Fortsetzung nach dem try: normal, return, break, continue (-1: weiterreichen)
+    i64 after = 0;
+    i64 onReturn = -1;
+    i64 onBreak = -1;
+    i64 onContinue = -1;
+}
+
+// Gemerkte Typargumente einer generischen Methode in einem Rahmen (R-7.26)
+export class VmTypeArgs {
+public:
+    i64[] keys = [];
+    shared Ty[] vals = [];
+}

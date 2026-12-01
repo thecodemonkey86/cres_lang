@@ -15,9 +15,9 @@
 // - Programmende nach R-12.9: Rückgabewert von main, 1 bei einer Exception, 2 bei einem
 //   Programmfehler.
 //
-// Anweisungen liefern einen Zustand: 0 weiter, 1 return (Wert in retVal), 2 break,
-// 3 continue. Exceptions und Programmfehler des Programms laufen als Ausnahme Unwind
-// durch den Interpreter.
+// Den Code führt die Register-Maschine aus (VmLower, VmExec; M24); hier stehen das
+// Objektmodell, Besitz und Freigabe, Sperren und der Start. Exceptions und Programmfehler des
+// Programms laufen als Ausnahme Unwind durch den Interpreter.
 package compiler.interp;
 
 using cres.io.Console;
@@ -44,42 +44,22 @@ using compiler.sema.Target;
 using compiler.sema.TargetKind;
 using compiler.sema.Captures;
 
-// Gültigkeitsbereich: Namen und Zellen der Variablen
-export class Scope {
-public:
-    string[] names = [];
-    shared Cell[] cells = [];
-}
-
+// Seltene Daten eines Rahmens der Register-Maschine (M24); das Übrige steht in ByteRuntime.fs.
+// Ein Rahmenobjekt ist leer, solange ByteRuntime.fs es nicht als belegt markiert.
 export class Frame {
 public:
-    i64 scopeStart;
+    // Namen und Zellen der erfassten Variablen (nur mit Debugger)
     string[] envNames = [];
     shared Cell[] envCells = [];
-    shared Val? self = null;
-    // Klasse des Rumpfs; -1: keine
-    i64 cls = -1;
-    i64 file = 0;
-    // Name für den Stapel: labelCls < 0: nur label, sonst Klasse.label
-    i64 labelCls = -1;
-    string label = "";
     // Zeile der laufenden Anweisung (nur mit Debugger)
     i32 line = 0;
-    // Sperren bis zum Ende eines Blocks (Tiefe, Objekt, schreibend)
-    i64[] lockDepth = [];
-    shared Obj[] lockObj = [];
-    bool[] lockMut = [];
     // Typargumente der generischen Methode (Typ-Parameter, Typ), R-7.26
     i64[] mtKeys = [];
     shared Ty[] mtVals = [];
+    // Closure eines Lambdas
+    shared Closure? clo = null;
 
-    constructor(i64 scopeStart, i64 cls, i64 file, i64 labelCls, string label) {
-        this.scopeStart = scopeStart;
-        this.cls = cls;
-        this.file = file;
-        this.labelCls = labelCls;
-        this.label = label;
-    }
+    constructor() {}
 }
 
 // Felder einer Klasse mit ihren Basisklassen
@@ -111,16 +91,23 @@ public:
     // Prüfmodus: Invarianten I-1, I-2, I-4, I-5 aus Kapitel 5, Abschnitt 6.2, und Lecks
     bool check = false;
 
+    // Rahmen (M24): je Rahmen acht Wörter in fs — Nummer der Funktion (VmFunc.id), Basis des
+    // Registerfensters (this liegt im Register davor), Befehl des laufenden Aufrufs,
+    // Zielregister des Ergebnisses (absolut) mit Art und Typ, Anfang des Codes in prog und
+    // ob das Rahmenobjekt frames[i] belegt ist (0 nein, 1 nur die Closure, 3 auch anderes).
+    // depth: Anzahl der laufenden Rahmen; frames wächst nur.
+    i64[] fs = [];
+    i64 depth = 0;
     Frame[] frames = [];
-    Scope[] scopes = [];
-    Scope[] spareScopes = [];
+    // je VmFunc.id acht Wörter: Anfang des Codes in prog (-1: noch nicht kopiert), Anzahl der
+    // Register, Register des Ergebnisses mit Art und Typ; dazu die Funktion selbst
+    i64[] fnInfo = [];
+    shared VmFunc[] fns = [];
     // Zwischenwerte der laufenden Anweisungen (Marken wie rt_tmark in der C-Laufzeit)
     shared Val[] temps = [];
     shared Lay?[] layouts = [];
     // vorbereitete Literale je Knoten
     shared Val?[] lits = [];
-    // Operanden der aktuell laufenden Ausdrücke, auch bei verschachtelten Aufrufen.
-    shared Val[] exprValues = [];
     // statische Felder; wie in cresc hat jeder Thread seine eigenen
     Map<string, shared Val> statics = new Map<string, shared Val>();
     // gemeinsamer Zustand aller Threads (Kapitel 16)
@@ -170,14 +157,38 @@ public:
     i64 pollCount = 0;
     // Klassen der catch-Zweige aller laufenden try-Anweisungen (für „nicht gefangen“)
     i64[] catchClasses = [];
-    // Wert eines laufenden return
-    shared Val retVal;
+    // Register-Maschine (M24): Bänke der Register, erstes freies Register, Sperren der
+    // laufenden Aufrufe, Methoden für for über Klassen
+    // Code aller benutzten Funktionen hintereinander (Abruf ohne shared-Zugriff) und der
+    // Anfang je VmFunc.id (-1: noch nicht kopiert)
+    i64[] prog = [];
+    // je Befehl in prog: gelerntes Ziel eines CALLF (Art 0 unbekannt, 1 statisch, 2 this aus
+    // dem Register, 3 this des Rahmens, 4/5 virtuell mit Klasse) und zweites Ziel (virtuell)
+    i64[] callMode = [];
+    i64[] callId = [];
+    i64[] callCls = [];
+    i64[] callId2 = [];
+    i64[] callCls2 = [];
+    i64[] ri = [];
+    f64[] rf = [];
+    shared Val[] rv = [];
+    shared Cell[] rc = [];
+    i64 vtop = 0;
+    shared Obj[] vmLockObj = [];
+    bool[] vmLockMut = [];
+    Map<i64, i64> iterCodes = new Map<i64, i64>();
+    shared Cell noCell = new Cell(Val::simple(Tag::VOID));
+    shared VmFunc noFunc = new VmFunc("", -1, -1, 0);
+    shared Val hostResult = Val::simple(Tag::VOID);
 
     shared Val vVoid;
     shared Val vNull;
     shared Val vMoved;
     shared Val vUninit;
     shared Val vTrue;
+    // gepackte kleine Ganzzahlen -128 .. 1023 (M24)
+    shared Val[] smallI64 = [];
+    shared Val[] smallI32 = [];
     shared Val vFalse;
 
     // nodeCount: Anzahl der Knoten (Workspace.nodeCount), defCount: Anzahl der Typen. Der
@@ -195,7 +206,10 @@ public:
         this.vUninit = Val::simple(Tag::UNINIT);
         this.vTrue = Val::ofBool(true);
         this.vFalse = Val::ofBool(false);
-        this.retVal = Val::simple(Tag::VOID);
+        for (i64 i = -128; i < 1024; i++) {
+            this.smallI64.push(Val::ofInt(Tag::I64, i));
+            this.smallI32.push(Val::ofInt(Tag::I32, i));
+        }
         for (i64 i = 0; i < nodeCount; i++) {
             lits.push(null);
         }
@@ -216,14 +230,24 @@ public:
     string[] trace() {
         string[] out = [];
         shared Checker c = this.c;
-        for (i64 i = frames.length - 1; i >= 0; i--) {
-            if (frames[i].labelCls < 0) {
-                out.push(frames[i].label);
+        for (i64 i = depth - 1; i >= 0; i--) {
+            shared VmFunc f = fns[fs[i * 8]];
+            if (f.labelCls < 0) {
+                out.push(f.label);
             } else {
-                out.push(c.p.defs[frames[i].labelCls].name + "." + frames[i].label);
+                out.push(c.p.defs[f.labelCls].name + "." + f.label);
             }
         }
         return out;
+    }
+
+    // this des Rahmens fi (null: keins)
+    shared Val? selfAt(i64 fi) {
+        shared Val v = rv[fs[fi * 8 + 1] - 1];
+        if (v.k == Tag::VOID) {
+            return null;
+        }
+        return v;
     }
 
     // Programmfehler (R-9.14); der Aufrufer wirft das Ergebnis
@@ -444,22 +468,6 @@ public:
         return false;
     }
 
-    shared Ty? typeAt(i64 id) {
-        if (id < 0) {
-            return null;
-        }
-        shared Checker c = this.c;
-        return c.rt.types[id];
-    }
-
-    shared Ty? declAt(i64 id) {
-        if (id < 0) {
-            return null;
-        }
-        shared Checker c = this.c;
-        return c.rt.decls[id];
-    }
-
     void out(string text) mut {
         if (debug) {
             Debug::output(mut this, "stdout", text);
@@ -479,110 +487,7 @@ public:
 
     // ------------------------------------------------------------ Variablen
 
-    shared Cell? lookup(string name) {
-        if (frames.length == 0) {
-            return null;
-        }
-        i64 fi = frames.length - 1;
-        i64 start = frames[fi].scopeStart;
-        for (i64 s = scopes.length - 1; s >= start; s--) {
-            for (i64 i = scopes[s].names.length - 1; i >= 0; i--) {
-                if (scopes[s].names[i] == name) {
-                    return scopes[s].cells[i];
-                }
-            }
-        }
-        for (i64 i = frames[fi].envNames.length - 1; i >= 0; i--) {
-            if (frames[fi].envNames[i] == name) {
-                return frames[fi].envCells[i];
-            }
-        }
-        return null;
-    }
-
-    void declare(string name, shared Val v) mut {
-        i64 s = scopes.length - 1;
-        scopes[s].names.push(name);
-        shared Cell cl = new Cell(v);
-        scopes[s].cells.push(cl);
-    }
-
-    void pushScope() mut {
-        if (spareScopes.length > 0) {
-            scopes.push(spareScopes.pop());
-        } else {
-            scopes.push(new Scope());
-        }
-    }
-
-    // Verlässt einen Gültigkeitsbereich: Variablen in umgekehrter Reihenfolge freigeben (V-7).
-    // Der Bereich ist danach in jedem Fall verlassen; ein Programmfehler beim Aufräumen
-    // wird am Ende geworfen.
-    void popScope() mut {
-        i64 depth = scopes.length;
-        i64 fi = frames.length - 1;
-        if (fi >= 0) {
-            while (frames[fi].lockDepth.length > 0 && frames[fi].lockDepth[frames[fi].lockDepth.length - 1] >= depth) {
-                discard frames[fi].lockDepth.pop();
-                shared Obj o = frames[fi].lockObj.pop();
-                bool m = frames[fi].lockMut.pop();
-                unlock(o, m);
-            }
-        }
-        // Der Block ist während der Destruktoraufrufe bereits verlassen.
-        Scope vars = scopes.pop();
-        Unwind? err = null;
-        for (i64 i = vars.cells.length - 1; i >= 0; i--) {
-            shared Cell cl = vars.cells[i];
-            shared Val v = cl.v;
-            cl.v = vMoved;
-            if (v.k >= Tag::OBJ) {
-                try {
-                    dropValue(v);
-                } catch (Unwind e) {
-                    err = mergeOpt(err, e);
-                }
-            }
-        }
-        if (spareScopes.length < 64 && vars.names.length <= 64) {
-            vars.names.clear();
-            vars.cells.clear();
-            spareScopes.push(vars);
-        }
-        if (err != null) {
-            throw err;
-        }
-    }
-
-    // Bereich beim Abwickeln verlassen; liefert die Ausnahme, die weiterläuft
-    Unwind scopeFail(own Unwind u) mut {
-        Unwind? d = null;
-        try {
-            popScope();
-        } catch (Unwind e) {
-            d = e;
-        }
-        if (d != null) {
-            return merge(u, d);
-        }
-        return u;
-    }
-
     // ------------------------------------------------------------ Sperren (V-1)
-
-    shared Obj? sharedRootAt(string name) {
-        if (name == "") {
-            return null;
-        }
-        shared Cell? cl = lookup(name);
-        if (cl != null) {
-            shared Val v = cl.v;
-            if (v.k == Tag::OBJ && v.y == Tag::SHARED) {
-                return v.o;
-            }
-        }
-        return null;
-    }
 
     void checkLock(shared Obj o, bool mutable) mut {
         i64 b = o.lock;
@@ -606,37 +511,6 @@ public:
             o.lock = 0;
         } else if (o.lock > 0) {
             o.lock = o.lock - 1;
-        }
-    }
-
-    // Zugriff auf einen Ort mit shared-Wurzel prüfen
-    void checkPlaceAt(string root, i32 line, bool mutable) mut {
-        if (binding) {
-            return;
-        }
-        shared Obj? o = sharedRootAt(root);
-        if (o != null) {
-            try {
-                checkLock(o, mutable);
-            } catch (Unwind u) {
-                throw at(u, line);
-            }
-        }
-    }
-
-    // Sperre bis zum Ende des aktuellen Blocks (ref-Variable, Schleife)
-    void lockScopeAt(string root, i32 line, bool mutable) mut {
-        shared Obj? o = sharedRootAt(root);
-        if (o != null) {
-            try {
-                acquire(o, mutable);
-            } catch (Unwind u) {
-                throw at(u, line);
-            }
-            i64 fi = frames.length - 1;
-            frames[fi].lockDepth.push(scopes.length);
-            frames[fi].lockObj.push(o);
-            frames[fi].lockMut.push(mutable);
         }
     }
 
@@ -714,6 +588,7 @@ public:
             }
         }
         o.alive = false;
+        o.bv = null;
         if (err != null) {
             throw err;
         }
@@ -752,26 +627,10 @@ public:
         }
     }
 
-    shared ClassPlan classPlan(i64 d) mut {
-        shared World world = w;
-        return world.image.classAt(c, ws, d);
-    }
-
     void runDestructor(shared Obj o, i64 d) mut {
-        shared Checker c = this.c;
-        shared ClassPlan plan = classPlan(d);
-        shared FlowProgram? body = plan.destructorBody;
-        if (body == null) {
-            return;
-        }
-        Frame f = new Frame(scopes.length, d, c.p.defs[d].file, d, "destructor");
-        f.self = Val::ofObj(o, Tag::BORROW);
-        enter(f);
         try {
-            i64 st = FlowMachine::execute(mut this, body);
-            discard leave(st);
-        } catch (Unwind u) {
-            Unwind r = leaveFail(u);
+            discard VmCode::runDtor(mut this, o, d);
+        } catch (Unwind r) {
             if (!r.fatal) {
                 // V-11: Eine Exception, die einen Destruktor verlässt, beendet das Programm.
                 shared Val ex = takeExc(r);
@@ -782,75 +641,13 @@ public:
         }
     }
 
-    // ------------------------------------------------------------ Rahmen
-
-    void enter(own Frame f) mut {
-        tick();
-        if (frames.length >= maxDepth) {
-            string limit = maxDepth.toString();
-            throw fatal("StackOverflowError", "More than " + limit + " nested calls");
-        }
-        pushScope();
-        frames.push(f);
-    }
-
-    // Alle Bereiche des Rahmens und den Rahmen verlassen; liefert einen Fehler des Aufräumens
-    Unwind? popFrame() mut {
-        i64 start = frames[frames.length - 1].scopeStart;
-        Unwind? d = null;
-        while (scopes.length > start) {
-            try {
-                popScope();
-            } catch (Unwind e) {
-                d = mergeOpt(d, e);
-            }
-        }
-        discard frames.pop();
-        return d;
-    }
-
-    // Rahmen verlassen: Parameter freigeben; return wird zum Ergebnis
-    shared Val leave(i64 st) mut {
-        shared Val v = vVoid;
-        if (st == 1) {
-            v = retVal;
-            retVal = vVoid;
-        }
-        Unwind? d = popFrame();
-        if (d != null) {
-            throw d;
-        }
-        return v;
-    }
-
-    Unwind leaveFail(own Unwind u) mut {
-        Unwind? d = popFrame();
-        if (d != null) {
-            return merge(u, d);
-        }
-        return u;
-    }
-
-    shared Val evalInitializer(own Frame f, ExprProgram expr) mut {
-        enter(f);
-        shared Val v = vVoid;
-        try {
-            v = ExprMachine::execute(mut this, expr);
-        } catch (Unwind u) {
-            throw leaveFail(u);
-        }
-        discard leave(0);
-        return v;
-    }
-
     // ------------------------------------------------------------ Start
 
     // Führt main aus; liefert den Exit-Code (R-12.9)
     i32 run(string[] args) mut {
         // je Aufruf des Programms mehrere Aufrufe des Interpreters
         Native::callDepth(MAX_DEPTH * 40);
-        EntryPlan? entry = RuntimeImage::entry(c, ws);
-        if (entry == null) {
+        if (!RuntimeImage::hasMain(c, ws)) {
             errLine("Missing main");
             return 2;
         }
@@ -865,21 +662,16 @@ public:
             argv.push(Val::ofStr(a));
         }
         shared Obj vec = newVec(argv);
-        Frame f = new Frame(scopes.length, -1, entry.file, -1, "main");
-        pushScope();
-        frames.push(f);
-        declare(entry.args, Val::ofObj(vec, Tag::OWN));
+        return runVm(vec);
+    }
+
+    i32 runVm(shared Obj vec) mut {
         shared Val result = vVoid;
         Unwind? err = null;
         try {
-            i64 st = FlowMachine::execute(mut this, entry.body);
-            result = leave(st);
+            result = VmCode::entry(mut this, Val::ofObj(vec, Tag::OWN));
         } catch (Unwind u) {
-            if (frames.length > 0) {
-                err = leaveFail(u);
-            } else {
-                err = u;
-            }
+            err = u;
         }
         shared World wd = this.w;
         if (wd.active) {
@@ -961,7 +753,7 @@ public:
             if (m.params.length == 0 && m.hasBody) {
                 try {
                     shared Val[] noArgs = [];
-                    shared Val r = callMethod(m, m.targs, Val::ofObj(o, Tag::BORROW), noArgs);
+                    shared Val r = callMethod(m, m.targs, Val::borrowOf(o), noArgs);
                     if (r.k == Tag::STR) {
                         return r.s;
                     }
@@ -994,42 +786,6 @@ public:
         }
     }
 
-    Unwind tempsFail(i64 mark, own Unwind u) mut {
-        Unwind? d = null;
-        try {
-            releaseTemps(mark);
-        } catch (Unwind e) {
-            d = e;
-        }
-        if (d != null) {
-            return merge(u, d);
-        }
-        return u;
-    }
-
-    bool cond(ExprProgram predicate) mut {
-        i64 mark = temps.length;
-        bool r = false;
-        Unwind? err = null;
-        try {
-            r = ExprMachine::execute(mut this, predicate).truthy();
-        } catch (Unwind u) {
-            err = u;
-        }
-        // in der Reihenfolge ihres Entstehens
-        shared Val[] ts = [];
-        while (temps.length > mark) {
-            ts.push(temps.pop());
-        }
-        for (i64 i = ts.length - 1; i >= 0; i--) {
-            dropValue(ts[i]);
-        }
-        if (err != null) {
-            throw err;
-        }
-        return r;
-    }
-
     // Methode für for über eine Klasse: Besitzer * 100000 + Nummer in methods; -1 ohne
     i64 iterMethod(i64 d, string name, i64 nparams) {
         shared Checker c = this.c;
@@ -1060,85 +816,7 @@ public:
         return callMethod(m, m.targs, self, args);
     }
 
-    void bindTuple(string[] names, i64[] ids, shared Val v) mut {
-        shared Val[] vs = [];
-        shared Obj? o = v.o;
-        if (v.k == Tag::TUPLE) {
-            for (i64 i = 0; i < v.count(); i++) {
-                vs.push(v.item(i));
-            }
-        } else if (v.k == Tag::OBJ && v.y == Tag::OWN && o != null && o.cls >= 0) {
-            // R-5.25: Zerlegen eines own-Objekts; es wird ohne Destruktor freigegeben.
-            for (i64 i = 0; i < names.length && i < o.slots.length; i++) {
-                vs.push(o.slots[i]);
-                o.slots[i] = vMoved;
-            }
-            o.alive = false;
-        } else {
-            throw internal("Tupel oder own-Objekt erwartet");
-        }
-        for (i64 i = 0; i < names.length && i < vs.length; i++) {
-            shared Val x = vs[i];
-            shared Ty? t = declAt(ids[i]);
-            if (t != null) {
-                x = convert(x, t);
-            }
-            declare(names[i], x);
-        }
-    }
-
-    i64 variantIndexOf(string name, i64 enumDef) {
-        shared Checker c = this.c;
-        if (enumDef < 0 || c.p.defs[enumDef].kind != DefKind::Enum) {
-            return -1;
-        }
-        for (i64 i = 0; i < c.p.defs[enumDef].variants.length; i++) {
-            if (c.p.defs[enumDef].variants[i].name == name) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
     // ------------------------------------------------------------ Orte
-
-    Slot slot(PlacePlan place) mut {
-        if (place.kind == PlaceKind::Name) {
-            shared Cell? cl = lookup(place.name);
-            if (cl != null) {
-                Slot s = new Slot();
-                s.cell = cl;
-                return s;
-            }
-            shared Val? self = frames[frames.length - 1].self;
-            if (self != null) {
-                shared Obj? o = self.o;
-                if (o != null) {
-                    return fieldSlot(o, place.name);
-                }
-            }
-            throw internal(place.name + " ist unbekannt");
-        }
-        shared ExprProgram? receiver = place.receiver;
-        if (receiver == null) {
-            throw internal("kein Zuweisungsziel");
-        }
-        shared Val ov = ExprMachine::execute(mut this, receiver);
-        ov = temp(ov);
-        if (place.kind == PlaceKind::Member) {
-            shared Obj? o = ov.o;
-            if (o == null) {
-                throw internal("kein Objekt für ." + place.name);
-            }
-            return fieldSlot(o, place.name);
-        }
-        shared ExprProgram? index = place.index;
-        if (index != null) {
-            shared Val iv = ExprMachine::execute(mut this, index);
-            return slotOfIndex(ov, iv);
-        }
-        throw internal("kein Zuweisungsziel");
-    }
 
     Slot slotOfIndex(shared Val ov, shared Val iv) mut {
         i64 i = -1;
@@ -1209,70 +887,6 @@ public:
         return Val::simple(Tag::NULL);
     }
 
-    // Setzt den Ort; liefert den alten Wert
-    static shared Val slotSet(Slot s, shared Val v) {
-        shared Cell? cl = s.cell;
-        if (cl != null) {
-            shared Val old = cl.v;
-            cl.v = v;
-            return old;
-        }
-        shared Obj? o = s.obj;
-        if (o != null) {
-            shared Val old = o.slots[s.index];
-            o.slots[s.index] = v;
-            return old;
-        }
-        return v;
-    }
-
-    // op: 0 für =, sonst der Operator der Verbundzuweisung (Op)
-    void assign(FlowEffect plan) mut {
-        if (plan.tuple) {
-            shared Val v = ExprMachine::execute(mut this, plan.value);
-            if (v.k != Tag::TUPLE) {
-                throw internal("Tupel erwartet");
-            }
-            for (i64 i = 0; i < plan.targets.length && i < v.count(); i++) {
-                ref PlacePlan t = plan.targets[i];
-                Slot s = slot(t);
-                shared Val x = v.item(i);
-                shared Ty? tt = typeAt(t.id);
-                if (tt != null) {
-                    x = convert(x, tt);
-                }
-                shared Val old = slotSet(s, x);
-                dropValue(old);
-            }
-            return;
-        }
-        // R-8.2: erst das Ziel, dann der Wert
-        ref PlacePlan target = plan.targets[0];
-        if (!target.bareName) {
-            checkPlaceAt(target.root, target.line, true);
-        }
-        Slot s = slot(target);
-        shared Ty? tt = typeAt(target.id);
-        if (plan.operator == 0) {
-            shared Val v = ExprMachine::execute(mut this, plan.value);
-            if (tt != null) {
-                v = convert(v, tt);
-            }
-            shared Val old = slotSet(s, v);
-            if (old.k >= Tag::OBJ) {
-                dropValue(old);
-            }
-            return;
-        }
-        shared Val cur = Val::view(slotRead(s));
-        shared Val rhs = ExprMachine::execute(mut this, plan.value);
-        shared Val res = Ops::arith(mut this, plan.operator, cur, rhs);
-        if (tt != null) {
-            res = Ops::convertExact(mut this, res, tt);
-        }
-        discard slotSet(s, res);
-    }
-
     // ------------------------------------------------------------ Werte
 
     // Ein besitzter temporärer Wert, der nur geliehen gebraucht wird: am Ende der
@@ -1326,42 +940,6 @@ public:
             }
         }
         return true;
-    }
-
-    shared Val moveName(string name) mut {
-        shared Cell? cl = lookup(name);
-        if (cl != null) {
-            shared Val cur = cl.v;
-            if (cur.k == Tag::OBJ) {
-                shared Obj? o = cur.o;
-                if (o != null && (cur.y == Tag::SHARED || cur.y == Tag::BORROW) && o.rc > 0) {
-                    o.rc = o.rc + 1;
-                    return Val::ofObj(o, Tag::SHARED);
-                }
-                if (cur.y == Tag::OWN) {
-                    cl.v = vMoved;
-                }
-                return cur;
-            }
-            if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
-                if (plainValue(cur)) {
-                    return cur;
-                }
-                cl.v = vMoved;
-                return cur;
-            }
-            if (cur.k == Tag::FUNC) {
-                shared Closure? f = cur.fn;
-                if (f != null && f.isOwn && cur.y == Tag::OWN) {
-                    cl.v = vMoved;
-                    return cur;
-                }
-                return ownCopy(cur);
-            }
-            return cur;
-        }
-        shared Val v = evalName(name);
-        return promote(v);
     }
 
     // Ergebnis eines Ausdrucks für einen Besitzer: eine geliehene Sicht auf ein
@@ -1458,139 +1036,18 @@ public:
 
     // ------------------------------------------------------------ Ausdrücke
 
-    shared Val cachedLiteral(ExprLiteral data) mut {
-        i64 id = data.id;
-        shared Val? prev = id >= 0 ? lits[id] : null;
-        if (prev != null) {
-            return prev;
-        }
-        shared Val value = literal(id, data.kind, data.text, data.negative);
-        if (id >= 0) {
-            lits[id] = value;
-        }
-        return value;
-    }
-
-    shared Val evalName(string name) mut {
-        shared Cell? cl = lookup(name);
-        if (cl != null) {
-            shared Val v = cl.v;
-            if (v.k < Tag::OBJ) {
-                if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
-                    throw internal(name + " ist nicht verfügbar");
-                }
-                return v;
-            }
-            return Val::view(v);
-        }
-        i64 fi = frames.length - 1;
-        shared Val? self = frames[fi].self;
-        if (self != null) {
-            shared Obj? o = self.o;
-            if (o != null && o.cls >= 0) {
-                i64 i = fieldIndex(o.cls, name);
-                if (i >= 0) {
-                    return Val::view(o.slots[i]);
-                }
-            }
-        }
-        i64 d = frames[fi].cls;
-        if (d >= 0) {
-            shared Checker c = this.c;
-            shared Ty[] none = [];
-            FieldInfo? f = c.p.fieldOf(Ty::named(d, none), name);
-            if (f != null && f.isStatic) {
-                return staticField(f.owner, name);
-            }
-        }
-        throw internal(name + " ist unbekannt");
-    }
-
-    shared Val literal(i64 id, string k, string text, bool negative) mut {
-        shared Ty? t = typeAt(id);
-        string p = "";
-        if (t != null) {
-            p = primOf(t);
-        }
-        if (k == "int") {
-            (bool ok, ui64 mag) = Num::value(text);
-            i64 tag = Tag::ofPrim(p);
-            if (tag < 0 || !Tag::isNum(tag)) {
-                tag = Tag::ofPrim(Num::defaultInt(negative, mag));
-            }
-            Wide w = new Wide(negative, 0, mag);
-            if (Tag::isFloat(tag)) {
-                return Ops::makeFloat(tag, w.toF64());
-            }
-            return Val::ofInt(tag, w.truncated(tag));
-        }
-        if (k == "float") {
-            string clean = text.replace("_", "");
-            f64 x = Ops::parseFloat(clean);
-            if (negative) {
-                x = -x;
-            }
-            if (p == "f32") {
-                return Ops::makeFloat(Tag::F32, x);
-            }
-            return Val::ofFloat(Tag::F64, x);
-        }
-        if (k == "str") {
-            return Val::ofStr(Ops::unescape(text));
-        }
-        if (k == "char") {
-            string u = Ops::unescape(text);
-            i64 code = 0;
-            for (char ch : u) {
-                code = cast<i64>(ch);
-                break;
-            }
-            return Val::ofInt(Tag::CHAR, code);
-        }
-        if (k == "bool") {
-            return ofBool(text == "true");
-        }
-        return vNull;
-    }
-
-    shared Val staticExpr(ExprStatic data) mut {
-        shared Checker c = this.c;
-        if (data.id >= 0) {
-            ref Target? t = c.rt.calls[data.id];
-            if (t != null) {
-                if (t.kind == TargetKind::Variant) {
-                    shared Val[] none = [];
-                    return Val::variant(t.def, t.index, none);
-                }
-                if (t.kind == TargetKind::StaticField) {
-                    return staticField(t.def, t.name);
-                }
-            }
-        }
-        if (data.primitive >= 0) {
-            return Ops::minMax(data.primitive, data.maximum);
-        }
-        throw internal("statischer Wert");
-    }
-
     shared Val staticField(i64 d, string name) mut {
         string key = d.toString() + ":" + name;
         shared Val? have = statics.get(key);
         if (have != null) {
             return Val::view(have);
         }
-        shared Checker c = this.c;
-        shared ClassPlan plan = classPlan(d);
-        for (FieldPlan field : plan.fields) {
-            shared ExprProgram? initializer = field.value;
-            if (field.isStatic && field.name == name && initializer != null) {
-                Frame f = new Frame(scopes.length, d, c.p.defs[d].file, d, name);
-                shared Val v = evalInitializer(f, initializer);
-                statics.put(key, v);
-                return Val::view(v);
-            }
+        shared Val? v = VmCode::staticInit(mut this, d, name);
+        if (v == null) {
+            throw internal("statisches Feld " + name);
         }
-        throw internal("statisches Feld " + name);
+        statics.put(key, v);
+        return Val::view(v);
     }
 
     shared Val readMember(shared Val receiver, string fname, bool safe) mut {
@@ -1621,38 +1078,6 @@ public:
             return Val::ofInt(Tag::I64, ov.z - ov.y);
         }
         throw internal("Feld " + fname + " auf diesem Wert");
-    }
-
-    shared Val sliceExpr(ExprSlice plan) mut {
-        shared Val ov = ExprMachine::execute(mut this, plan.receiver);
-        ov = temp(ov);
-        shared Obj? o = ov.o;
-        if (o == null || (ov.k != Tag::OBJ && ov.k != Tag::SLICE)) {
-            throw internal("Bereich auf diesem Wert");
-        }
-        i64 start = 0;
-        i64 len = o.slots.length;
-        if (ov.k == Tag::SLICE) {
-            start = ov.y;
-            len = ov.z - ov.y;
-        }
-        Wide a = new Wide(false, 0, 0);
-        shared ExprProgram? lo = plan.start;
-        if (lo != null) {
-            shared Val value = ExprMachine::execute(mut this, lo);
-            a = Ops::wideOf(value);
-        }
-        Wide b = new Wide(false, 0, Wide::bits(len));
-        shared ExprProgram? hi = plan.end;
-        if (hi != null) {
-            shared Val value = ExprMachine::execute(mut this, hi);
-            b = Ops::wideOf(value);
-        }
-        Wide wl = new Wide(false, 0, Wide::bits(len));
-        if (a.neg || Wide::cmp(b, a) < 0 || Wide::cmp(b, wl) > 0) {
-            throw fatal("IndexError", "Range " + a.text() + ".." + b.text() + " is outside 0.." + len.toString());
-        }
-        return Val::slice(o, start + cast<i64>(a.lo), start + cast<i64>(b.lo));
     }
 
     // cast eines i64 für deepCopy u. a.
@@ -1707,32 +1132,23 @@ public:
         for (i64 li = 0; li < lay.levelDef.length; li++) {
             i64 cd = lay.levelDef[li];
             initFields(n, cd);
-            shared ClassPlan plan = classPlan(cd);
-            shared FlowProgram? copyBody = plan.copyBody;
-            if (copyBody != null) {
-                Frame f = new Frame(scopes.length, cd, c.p.defs[cd].file, cd, "copy");
-                f.self = Val::ofObj(n, Tag::BORROW);
-                enter(f);
-                try {
-                    declare(plan.copyArgument, Val::view(v));
-                    i64 st = FlowMachine::execute(mut this, copyBody);
-                    discard leave(st);
-                } catch (Unwind u) {
-                    throw leaveFail(u);
-                }
-            } else {
-                for (i64 k = lay.levelStart[li]; k < lay.levelEnd[li]; k++) {
-                    shared Val x = o.slots[k];
-                    if (x.k == Tag::OBJ && x.y == Tag::OWN) {
-                        x = deepCopy(x);
-                    } else {
-                        x = ownCopy(x);
-                    }
-                    n.slots[k] = x;
-                }
+            if (!VmCode::copyBody(mut this, n, cd, v)) {
+                copyFields(o, n, lay.levelStart[li], lay.levelEnd[li]);
             }
         }
         return Val::ofObj(n, Tag::OWN);
+    }
+
+    void copyFields(shared Obj o, shared Obj n, i64 from, i64 to) mut {
+        for (i64 k = from; k < to; k++) {
+            shared Val x = o.slots[k];
+            if (x.k == Tag::OBJ && x.y == Tag::OWN) {
+                x = deepCopy(x);
+            } else {
+                x = ownCopy(x);
+            }
+            n.slots[k] = x;
+        }
     }
 
     // ------------------------------------------------------------ Objekte
@@ -1741,16 +1157,19 @@ public:
     // gesehen von der Klasse, zu der der Rahmen gehört (auch über Basisklassen).
     Subst tmap() {
         Subst map = new Subst();
-        if (frames.length == 0) {
+        if (depth == 0) {
             return map;
         }
-        i64 fi = frames.length - 1;
-        for (i64 i = 0; i < frames[fi].mtKeys.length; i++) {
-            map.keys.push(frames[fi].mtKeys[i]);
-            map.vals.push(frames[fi].mtVals[i]);
+        i64 fi = depth - 1;
+        if (fs[fi * 8 + 7] != 0) {
+            for (i64 i = 0; i < frames[fi].mtKeys.length; i++) {
+                map.keys.push(frames[fi].mtKeys[i]);
+                map.vals.push(frames[fi].mtVals[i]);
+            }
         }
-        i64 cd = frames[fi].cls;
-        shared Val? self = frames[fi].self;
+        shared VmFunc cf = fns[fs[fi * 8]];
+        i64 cd = cf.cls;
+        shared Val? self = selfAt(fi);
         if (cd < 0 || self == null) {
             return map;
         }
@@ -1786,63 +1205,6 @@ public:
         return map;
     }
 
-    shared Val newExpr(CallPlan plan) mut {
-        shared Checker c = this.c;
-        if (plan.id < 0) {
-            throw internal("new ohne Konstruktor");
-        }
-        ref Target? t = c.rt.calls[plan.id];
-        if (t == null) {
-            throw internal("new ohne Konstruktor");
-        }
-        if (t.kind == TargetKind::Ctor) {
-            i64 d = t.def;
-            i64 member = -1;
-            shared Val[] vals = [];
-            ref MethodInfo? m = t.m;
-            if (m != null) {
-                member = m.member;
-                args(plan, m.params, mut vals);
-            } else {
-                PInfo[] none = [];
-                args(plan, none, mut vals);
-            }
-            // Typargumente mit der Belegung der umgebenden Typ-Parameter (R-7.26)
-            shared Ty[] targs = [];
-            shared Ty? ty = c.rt.types[plan.id];
-            if (ty != null && ty.kind == TK::Named && ty.args.length > 0) {
-                Subst map = tmap();
-                for (shared Ty a : ty.args) {
-                    targs.push(Ty::subst(a, map));
-                }
-            }
-            pendingTargs = targs;
-            shared Obj o = newObject(d, member, vals);
-            return Val::ofObj(o, Tag::OWN);
-        }
-        if (t.kind == TargetKind::NewParam) {
-            // new T() (R-7.24): die Klasse ergibt sich aus der Belegung von T
-            Subst map = tmap();
-            for (i64 i = 0; i < map.keys.length; i++) {
-                if (map.keys[i] == t.def) {
-                    shared Ty tt = map.vals[i];
-                    if (tt.kind == TK::Named) {
-                        shared Ty[] targs = [];
-                        for (shared Ty a : tt.args) {
-                            targs.push(a);
-                        }
-                        pendingTargs = targs;
-                        shared Val[] noArgs = [];
-                        shared Obj o = newObject(tt.id, defaultCtor(tt.id), noArgs);
-                        return Val::ofObj(o, Tag::OWN);
-                    }
-                }
-            }
-            throw internal("new T(): T ist zur Laufzeit nicht bekannt");
-        }
-        throw internal("new ohne Konstruktor");
-    }
-
     // Nummer des parameterlosen Konstruktors unter den Membern; -1: der implizite
     i64 defaultCtor(i64 d) {
         shared Checker c = this.c;
@@ -1871,320 +1233,21 @@ public:
             construct(o, d, ctorMember, args);
         } catch (Unwind u) {
             o.alive = false;
+            o.bv = null;
             throw u;
         }
         return o;
     }
 
     void initFields(shared Obj o, i64 cd) mut {
-        shared Checker c = this.c;
-        shared ClassPlan plan = classPlan(cd);
-        for (FieldPlan field : plan.fields) {
-            if (field.isStatic) {
-                continue;
-            }
-            string fname = field.name;
-            i64 idx = fieldIndex(o.cls, fname);
-            if (idx < 0) {
-                continue;
-            }
-            shared ExprProgram? initializer = field.value;
-            if (initializer != null) {
-                Frame f = new Frame(scopes.length, cd, c.p.defs[cd].file, cd, fname);
-                f.self = Val::ofObj(o, Tag::BORROW);
-                shared Val v = evalInitializer(f, initializer);
-                o.slots[idx] = v;
-            } else {
-                for (FieldInfo x : c.p.defs[cd].fields) {
-                    if (x.name == fname) {
-                        if (isNullableTy(x.ty)) {
-                            o.slots[idx] = vNull;
-                        }
-                        break;
-                    }
-                }
-            }
-        }
+        VmCode::initFields(mut this, o, cd);
     }
 
     void construct(shared Obj o, i64 cd, i64 ctorMember, shared Val[] args) mut {
-        shared Checker c = this.c;
-        shared Lay lay = layout(o.cls);
-        i64 level = 0;
-        for (i64 i = 0; i < lay.levelDef.length; i++) {
-            if (lay.levelDef[i] == cd) {
-                level = i;
-                break;
-            }
-        }
-        i64 file = c.p.defs[cd].file;
-        shared ClassPlan plan = classPlan(cd);
-        shared ConstructorPlan? ctor = ctorMember < 0 ? null : plan.constructors.get(ctorMember);
-        if (ctorMember >= 0 && ctor == null) {
-            throw internal("Konstruktor ohne Rumpf");
-        }
-        Frame f = new Frame(scopes.length, cd, file, cd, "constructor");
-        f.self = Val::ofObj(o, Tag::BORROW);
-        enter(f);
-        bool baseDone = false;
-        Unwind? err = null;
-        try {
-            if (ctor != null) {
-                for (i64 i = 0; i < ctor.params.length && i < args.length; i++) {
-                    declare(ctor.params[i], args[i]);
-                }
-            }
-            // 1. Basisanteil
-            i64 b = baseOf(cd);
-            if (b >= 0) {
-                i64 bmember = defaultCtor(b);
-                shared Val[] bargs = [];
-                if (ctor != null) {
-                    shared CallPlan? arguments = ctor.baseArgs;
-                    if (arguments != null && ctor.id >= 0 && c.rt.hasBase[ctor.id]) {
-                        bmember = -1;
-                        i64 mark = temps.length;
-                        ref MethodInfo? bm = c.rt.baseCtors[ctor.id];
-                        try {
-                            if (bm != null) {
-                                bmember = bm.member;
-                                this.args(arguments, bm.params, mut bargs);
-                            } else {
-                                PInfo[] none = [];
-                                this.args(arguments, none, mut bargs);
-                            }
-                        } catch (Unwind u) {
-                            throw tempsFail(mark, u);
-                        }
-                        // in der Reihenfolge ihres Entstehens
-                        shared Val[] ts = [];
-                        while (temps.length > mark) {
-                            ts.push(temps.pop());
-                        }
-                        for (i64 i = ts.length - 1; i >= 0; i--) {
-                            dropValue(ts[i]);
-                        }
-                    }
-                }
-                construct(o, b, bmember, bargs);
-                baseDone = true;
-            }
-            // 2. Feldinitialisierer, 3. Rumpf
-            initFields(o, cd);
-            if (ctor != null) {
-                discard FlowMachine::execute(mut this, ctor.body);
-            }
-        } catch (Unwind u) {
-            err = leaveFail(u);
-        }
-        if (err == null) {
-            discard leave(0);
-            return;
-        }
-        // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
-        if (baseDone && level > 0) {
-            for (i64 i = level - 1; i >= 0; i--) {
-                runDestructor(o, lay.levelDef[i]);
-            }
-        }
-        dropFields(o, lay.levelEnd[level]);
-        o.dying = true;
-        throw err;
+        VmCode::construct(mut this, o, cd, ctorMember, args);
     }
 
     // ------------------------------------------------------------ Aufrufe
-
-    // Argumente nach den Parametern: own und shared-Ziele übernehmen, sonst leihen
-    void args(CallPlan plan, PInfo[] params, mut shared Val[] out) mut {
-        shared Checker c = this.c;
-        i64[] locked = [];
-        for (i64 x : lockedArgs) {
-            locked.push(x);
-        }
-        lockedArgs.clear();
-        for (i64 i = 0; i < plan.args.length; i++) {
-            ref CallArgument a = plan.args[i];
-            // own- und shared-/weak-Parameter übernehmen den Wert, auch aus a ?? b, c ? a : b, (a)
-            bool takes = false;
-            if (i < params.length) {
-                takes = params[i].mode == Mode::Own || isSharedTy(params[i].ty) || isWeakTy(params[i].ty);
-            }
-            shared Val v = vNull;
-            if (takes || (a.id >= 0 && c.rt.consumes[a.id])) {
-                v = ExprMachine::execute(mut this, a.store);
-            } else {
-                // Ein geliehener Ort mit shared-Wurzel ist für den Aufruf gesperrt; er wird
-                // gebunden, nicht gelesen (wie im FCres-Modell).
-                binding = Program::indexOfInt(locked, i) >= 0;
-                try {
-                    v = ExprMachine::execute(mut this, a.read);
-                } finally {
-                    binding = false;
-                }
-                v = temp(v);
-                if (a.id >= 0) {
-                    shared Ty? st = c.rt.stores[a.id];
-                    if (st != null) {
-                        v = convert(v, st);
-                    }
-                }
-            }
-            if (i < params.length && Tag::isNum(v.k) && primOf(params[i].ty) != "") {
-                v = convert(v, params[i].ty);
-            }
-            out.push(v);
-        }
-    }
-
-    shared Val call(CallPlan plan) mut {
-        shared Checker c = this.c;
-        if (plan.id < 0) {
-            throw internal("Aufruf ohne Nummer");
-        }
-        ref Target? t = c.rt.calls[plan.id];
-        if (t == null) {
-            // direkt aufgerufenes Lambda
-            return invokeValue(plan);
-        }
-        TargetKind k = t.kind;
-        if (k == TargetKind::Method || k == TargetKind::Exact) {
-            ref MethodInfo? mi = t.m;
-            if (mi == null) {
-                throw internal("Methode fehlt");
-            }
-            return methodCall(plan, mi, k == TargetKind::Method);
-        }
-        if (k == TargetKind::BuiltinMethod) {
-            shared Val recv = evalReceiver(plan);
-            if (plan.safe && recv.isNull()) {
-                return vNull;
-            }
-            recv = temp(recv);
-            shared Val[] vals = [];
-            args(plan, t.params, mut vals);
-            return Builtins::method(mut this, recv, t.name, vals);
-        }
-        if (k == TargetKind::Builtin) {
-            return builtin(t.name, plan);
-        }
-        if (k == TargetKind::FuncValue) {
-            return invokeValue(plan);
-        }
-        if (k == TargetKind::Variant) {
-            shared Val[] vs = [];
-            for (CallArgument a : plan.args) {
-                shared Val v = ExprMachine::execute(mut this, a.store);
-                vs.push(v);
-            }
-            return Val::variant(t.def, t.index, vs);
-        }
-        if (k == TargetKind::BuiltinStatic) {
-            shared Val[] vals = [];
-            args(plan, t.params, mut vals);
-            return Builtins::staticMethod(mut this, Tag::ofPrim(t.prim), t.name, vals);
-        }
-        if (k == TargetKind::Lock) {
-            shared Val wv = evalReceiver(plan);
-            if (plan.safe && wv.isNull()) {
-                return vNull;
-            }
-            shared Obj? o = wv.o;
-            if (wv.k == Tag::OBJ && o != null && o.alive && o.rc > 0) {
-                o.rc = o.rc + 1;
-                return Val::ofObj(o, Tag::SHARED);
-            }
-            return vNull;
-        }
-        throw internal("Aufrufziel");
-    }
-
-    shared Val evalReceiver(CallPlan plan) mut {
-        shared ExprProgram? receiver = plan.receiver;
-        if (receiver == null) {
-            throw internal("Aufruf ohne Empfänger");
-        }
-        return ExprMachine::execute(mut this, receiver);
-    }
-
-    shared Val methodCall(CallPlan plan, MethodInfo m, bool isVirtual) mut {
-        shared Val? recv = null;
-        if (!m.isStatic) {
-            if (plan.receiver != null) {
-                shared Val r = evalReceiver(plan);
-                if (plan.safe && r.isNull()) {
-                    return vNull;
-                }
-                recv = temp(r);
-            } else {
-                recv = frames[frames.length - 1].self;
-            }
-        }
-        // V-1: Empfänger und geliehene Argumente mit shared-Wurzel sind während des Aufrufs gesperrt.
-        shared Obj[] held = [];
-        bool[] heldMut = [];
-        try {
-            if (plan.receiverRoot != "") {
-                shared Obj? ro = sharedRootAt(plan.receiverRoot);
-                if (ro != null) {
-                    try {
-                        acquire(ro, m.mutThis);
-                    } catch (Unwind u) {
-                        throw at(u, plan.receiverLine);
-                    }
-                    held.push(ro);
-                    heldMut.push(m.mutThis);
-                }
-            }
-            return lockedCall(plan, m, isVirtual, recv, mut held, mut heldMut);
-        } finally {
-            for (i64 i = held.length - 1; i >= 0; i--) {
-                unlock(held[i], heldMut[i]);
-            }
-        }
-    }
-
-    shared Val lockedCall(CallPlan plan, MethodInfo m, bool isVirtual, shared Val? recv, mut shared Obj[] held, mut bool[] heldMut) mut {
-        shared Checker c = this.c;
-        // Geliehene Objektargumente sperren (R-5.9 zur Laufzeit, V-1); primitive Werte werden gelesen.
-        i64[] locked = [];
-        for (i64 i = 0; i < plan.args.length && i < m.params.length; i++) {
-            ref CallArgument a = plan.args[i];
-            if (m.params[i].mode != Mode::Own && primOf(m.params[i].ty) == "" && !(a.id >= 0 && c.rt.consumes[a.id])) {
-                shared Obj? o = sharedRootAt(a.root);
-                if (o != null) {
-                    bool mutable = m.params[i].mode == Mode::Mut;
-                    try {
-                        acquire(o, mutable);
-                    } catch (Unwind u) {
-                        throw at(u, a.line);
-                    }
-                    held.push(o);
-                    heldMut.push(mutable);
-                    locked.push(i);
-                }
-            }
-        }
-        lockedArgs = locked;
-        shared Val[] vals = [];
-        args(plan, m.params, mut vals);
-        shared Val? self = null;
-        if (recv != null) {
-            self = Val::view(recv);
-            shared Obj? ro = recv.o;
-            if (isVirtual && recv.k == Tag::OBJ && ro != null && ro.cls >= 0) {
-                i64 code = dispatch(plan.id, ro.cls, m);
-                if (code >= 0) {
-                    ref MethodInfo tm = c.p.defs[code / 100000].methods[code % 100000];
-                    // Die statischen Typargumente des Aufrufs gelten auch für den gewählten Rumpf.
-                    if (tm.targs.length == 0 && tm.tparams.length == m.targs.length) {
-                        return callMethod(tm, m.targs, self, vals);
-                    }
-                    return callMethod(tm, tm.targs, self, vals);
-                }
-            }
-        }
-        return callMethod(m, m.targs, self, vals);
-    }
 
     // Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22):
     // Besitzer * 100000 + Nummer in methods; -1 ohne
@@ -2236,229 +1299,35 @@ public:
                 return r;
             }
         }
-        i64 file = c.p.defs[d].file;
-        shared ClassPlan image = classPlan(d);
-        shared MethodPlan? method = image.methods.get(m.member);
-        if (method == null) {
-            throw internal("Methode " + m.name + " ohne Rumpf");
-        }
-        if (method.native) {
+        shared VmFunc fn = VmCode::method(mut this, d, m.member);
+        if (fn.native) {
             return Natives::call(mut this, c.p.defs[d].fullName() + "." + m.name, m, self, args);
         }
-        shared FlowProgram? body = method.body;
-        if (body == null) {
-            throw internal("Methode " + m.name + " ohne Rumpf");
-        }
-        Frame f = new Frame(scopes.length, d, file, d, m.name);
-        f.self = self;
-        // Typargumente einer generischen Methode, gesehen vom Aufrufer (R-7.26)
+        i64[] keys = [];
+        shared Ty[] vals = [];
         if (targs.length > 0 && m.tparams.length > 0) {
             Subst outer = tmap();
             for (i64 i = 0; i < m.tparams.length && i < targs.length; i++) {
-                f.mtKeys.push(m.tparams[i]);
-                f.mtVals.push(Ty::subst(targs[i], outer));
+                keys.push(m.tparams[i]);
+                vals.push(Ty::subst(targs[i], outer));
             }
         }
-        enter(f);
-        shared Val v = vVoid;
-        try {
-            i64 s = scopes.length - 1;
-            for (i64 i = 0; i < m.params.length && i < args.length; i++) {
-                scopes[s].names.push(m.params[i].name);
-                shared Cell cl = new Cell(args[i]);
-                scopes[s].cells.push(cl);
-            }
-            i64 st = FlowMachine::execute(mut this, body);
-            v = leave(st);
-        } catch (Unwind u) {
-            throw leaveFail(u);
+        shared Val r = VmExec::invoke(mut this, fn, self, args, null, keys, vals);
+        if (m.ret.kind == RetKind::Val && Tag::isNum(r.k)) {
+            return convert(r, m.ret.ty);
         }
-        if (m.ret.kind == RetKind::Val && Tag::isNum(v.k)) {
-            return convert(v, m.ret.ty);
-        }
-        return v;
-    }
-
-    shared Val lambda(shared LambdaPlan plan) mut {
-        shared Checker c = this.c;
-        bool isOwn = plan.isOwn;
-        i64 fi = frames.length - 1;
-        Closure cl = new Closure(plan, frames[fi].file, frames[fi].cls);
-        ref Captures? caps = c.rt.captures[plan.id];
-        if (caps != null) {
-            for (string n : caps.names) {
-                if (n == "this") {
-                    continue;
-                }
-                shared Cell? cell = lookup(n);
-                if (cell == null) {
-                    continue;
-                }
-                if (isOwn) {
-                    // R-10.8: Erfassung per Wert, own-Werte werden verschoben
-                    shared Val cur = cell.v;
-                    shared Val v = cur;
-                    if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
-                        if (!plainValue(cur)) {
-                            cell.v = vMoved;
-                        }
-                    } else if (cur.k == Tag::OBJ && cur.y == Tag::OWN) {
-                        cell.v = vMoved;
-                    } else if (cur.k == Tag::FUNC) {
-                        shared Closure? g = cur.fn;
-                        if (g != null && g.isOwn && cur.y == Tag::OWN) {
-                            cell.v = vMoved;
-                        } else {
-                            v = ownCopy(cur);
-                        }
-                    } else {
-                        v = ownCopy(cur);
-                    }
-                    cl.envNames.push(n);
-                    shared Cell nc = new Cell(v);
-                    cl.envCells.push(nc);
-                } else {
-                    cl.envNames.push(n);
-                    cl.envCells.push(cell);
-                }
-            }
-        }
-        if (!isOwn) {
-            cl.self = frames[fi].self;
-        }
-        for (i64 i = 0; i < frames[fi].mtKeys.length; i++) {
-            cl.mtKeys.push(frames[fi].mtKeys[i]);
-            cl.mtVals.push(frames[fi].mtVals[i]);
-        }
-        shared Closure sc = cl;
-        return Val::func(sc);
-    }
-
-    // Aufruf eines Funktionswerts.
-    shared Val invokeValue(CallPlan plan) mut {
-        shared ExprProgram? callee = plan.callee;
-        if (callee == null) {
-            throw internal("Aufruf ohne Funktionswert");
-        }
-        shared Val fv = ExprMachine::execute(mut this, callee);
-        shared Checker c = this.c;
-        shared Closure? cl = fv.fn;
-        if (fv.k != Tag::FUNC || cl == null) {
-            throw internal("Aufruf eines Werts, der keine Funktion ist");
-        }
-        discard temp(fv);
-        shared Ty? ft = typeAt(plan.calleeId);
-        shared Ty? fc = null;
-        if (ft != null) {
-            shared Ty core = Tys::core(ft);
-            if (core.kind == TK::Func) {
-                fc = core;
-            }
-        }
-        shared Val[] vals = [];
-        for (i64 i = 0; i < plan.args.length; i++) {
-            ref CallArgument a = plan.args[i];
-            bool takes = fc != null && i < fc.modes.length && fc.modes[i] == Mode::Own;
-            shared Val v = vNull;
-            if (takes || (a.id >= 0 && c.rt.consumes[a.id])) {
-                v = ExprMachine::execute(mut this, a.store);
-            } else {
-                v = ExprMachine::execute(mut this, a.read);
-                v = temp(v);
-                if (a.id >= 0) {
-                    shared Ty? st = c.rt.stores[a.id];
-                    if (st != null) {
-                        v = convert(v, st);
-                    }
-                }
-            }
-            vals.push(v);
-        }
-        return callClosure(cl, vals);
+        return r;
     }
 
     shared Val callClosure(shared Closure cl, shared Val[] vals) mut {
-        shared LambdaPlan plan = cl.plan;
-        Frame f = new Frame(scopes.length, cl.cls, cl.file, -1, "Lambda");
-        for (i64 i = 0; i < cl.envNames.length; i++) {
-            f.envNames.push(cl.envNames[i]);
-            f.envCells.push(cl.envCells[i]);
+        shared VmFunc? vf = cl.vf;
+        if (vf != null) {
+            return VmExec::invoke(mut this, vf, cl.self, vals, cl, cl.mtKeys, cl.mtVals);
         }
-        f.self = cl.self;
-        for (i64 i = 0; i < cl.mtKeys.length; i++) {
-            f.mtKeys.push(cl.mtKeys[i]);
-            f.mtVals.push(cl.mtVals[i]);
-        }
-        enter(f);
-        shared Val v = vVoid;
-        try {
-            for (i64 i = 0; i < plan.params.length && i < vals.length; i++) {
-                declare(plan.params[i], vals[i]);
-            }
-            shared FlowProgram? body = plan.body;
-            shared ExprProgram? result = plan.result;
-            i64 st = 0;
-            if (body != null) {
-                st = FlowMachine::execute(mut this, body);
-            } else if (result != null) {
-                retVal = ExprMachine::execute(mut this, result);
-                st = 1;
-            } else {
-                throw internal("Lambda ohne Rumpf");
-            }
-            v = leave(st);
-        } catch (Unwind u) {
-            throw leaveFail(u);
-        }
-        return v;
+        throw internal("Lambda ohne Rumpf");
     }
 
     // ------------------------------------------------------------ Eingebautes
-
-    shared Val builtin(string name, CallPlan plan) mut {
-        if (name == "print") {
-            shared Val v = ExprMachine::execute(mut this, plan.args[0].read);
-            out(Ops::toText(v) + "\n");
-            return vVoid;
-        }
-        if (name == "assert") {
-            if (!ExprMachine::execute(mut this, plan.args[0].read).truthy()) {
-                shared Val msg = ExprMachine::execute(mut this, plan.args[1].read);
-                throw fatal("AssertError", Ops::toText(msg));
-            }
-            return vVoid;
-        }
-        if (name == "fail") {
-            shared Val msg = ExprMachine::execute(mut this, plan.args[0].read);
-            throw fatal("FailError", Ops::toText(msg));
-        }
-        if (name == "take") {
-            Slot s = builtinPlace(plan);
-            return slotSet(s, vNull);
-        }
-        if (name == "replace") {
-            shared Val v = ExprMachine::execute(mut this, plan.args[1].store);
-            Slot s = builtinPlace(plan);
-            return slotSet(s, v);
-        }
-        if (name == "same") {
-            shared Val a = ExprMachine::execute(mut this, plan.args[0].read);
-            shared Val b = ExprMachine::execute(mut this, plan.args[1].read);
-            shared Obj? x = a.o;
-            shared Obj? y = b.o;
-            return ofBool(x != null && y != null && same(x, y));
-        }
-        throw internal("eingebaute Funktion " + name);
-    }
-
-    Slot builtinPlace(CallPlan plan) mut {
-        ref PlacePlan? place = plan.firstPlace;
-        if (place == null) {
-            throw internal("kein Zuweisungsziel");
-        }
-        checkPlaceAt(place.root, place.line, true);
-        return slot(place);
-    }
 
     // Exception einer Klasse der Standardbibliothek mit einem Text werfen; der Aufrufer
     // wirft das Ergebnis
