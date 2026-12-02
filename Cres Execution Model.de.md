@@ -69,7 +69,7 @@ Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vo
 
 **R-12.11 (Freigabe).** Objekte werden deterministisch freigegeben, sobald ihr Besitzer sie aufgibt (Kapitel 5); es gibt keine Garbage Collection. Destruktoren laufen in der festgelegten Reihenfolge (V-7). Objekte in Zyklen aus `shared`-Verweisen werden nie freigegeben.
 
-**R-12.12 (Threads).** Ein Programm beginnt in einem Thread und kann mit `cres.sync` weitere starten (Kapitel 16). Jedes Objekt gehört zu genau einem Thread; an einen anderen Thread gehen nur Werte übertragbarer Typen (R-16.7), deren Besitzbaum keine `shared`- oder `weak`-Verweise enthält (Kapitel 5, Abschnitt 7). Strings sind davon ausgenommen und brauchen einen atomaren Zähler.
+**R-12.12 (Threads).** Ein Programm beginnt in einem Thread und kann mit `cres.sync` weitere starten (Kapitel 16). Jedes Objekt gehört zu genau einem Thread oder zu einer Sperre (R-16.38 bis R-16.45); den Zustand einer Sperre benutzt nur der Thread, der sie hält. An einen anderen Thread gehen nur Werte übertragbarer Typen (R-16.7), deren Besitzbaum keine `shared`- oder `weak`-Verweise enthält (Kapitel 5, Abschnitt 7). Strings sind davon ausgenommen und brauchen einen atomaren Zähler, ebenso die Handles von Sperren und atomaren Werten.
 
 ## 5. Konformitätstests
 

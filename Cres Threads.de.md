@@ -2,11 +2,11 @@
 
 [English](Cres%20Threads.md)
 
-Stand: 28.11.2026, Entwurf 0.4. Dieses Dokument füllt Kapitel 16 der „Cres Spezifikationsübersicht“. Es legt fest, wie ein Cres-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle als einziger Weg zum Austausch von Daten, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche, Zeitgrenzen und die Auswahl über mehrere Kanäle und was beobachtbar bleibt, wenn mehrere Threads laufen.
+Stand: 2.12.2026, Entwurf 0.5. Dieses Dokument füllt Kapitel 16 der „Cres Spezifikationsübersicht“. Es legt fest, wie ein Cres-Programm Code in mehreren Threads ausführt: Threads starten und auf sie warten, Bereiche, deren Threads Daten des umgebenden Blocks leihen, welche Werte in einen anderen Thread gelangen dürfen, Kanäle zum Austausch von Daten, Sperren und atomare Werte für geteilten Zustand, Ausnahmen und Programmfehler in Threads, Thread-Pools und begrenzte Bereiche, Zeitgrenzen und die Auswahl über mehrere Kanäle und was beobachtbar bleibt, wenn mehrere Threads laufen.
 
-Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 12, Meilensteine M11, M12 und M14 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen, V-16.16 bis V-16.22 für Zeitgrenzen und Auswahl (Abschnitt 7) mit Meilenstein M14 am 28.11.2026; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
+Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 12, Meilensteine M11, M12, M14 und M25 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen, V-16.9 in geänderter Form (alle Threads werden abgewickelt); V-16.12 bis V-16.15 für Thread-Pools (Abschnitt 6) wurden mit Meilenstein M12 am 28.11.2026 angenommen, V-16.16 bis V-16.22 für Zeitgrenzen und Auswahl (Abschnitt 7) mit Meilenstein M14 am 28.11.2026, V-16.23 bis V-16.29 für geteilten Zustand (Abschnitt 8) mit Meilenstein M25 am 2.12.2026; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-16.n`. Die Konformitätstests liegen in `conformance/ch16_threads/`.
 
-## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026 und 28.11.2026)
+## 0. Ergänzungen aus dem Ausformulieren (angenommen am 27.11.2026, 28.11.2026 und 2.12.2026)
 
 | Nr. | Vorschlag |
 |---|---|
@@ -32,6 +32,13 @@ Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnit
 | V-16.20 | Borrows stehen nie in Feldern (Ownership-Kernkalkül, Grundsatz 2). `Select.add(r)` leiht den Empfänger deshalb nur für den Aufruf und merkt sich seinen Kanal, nicht den Empfänger; `Select` hält keine Leihe. Das ist die Lesart von `add` im Beschluss zu M14. |
 | V-16.21 | Bereit ist ein Kanal, wenn `tryReceive()` jetzt einen Wert liefern würde oder `isClosed()` `true` wäre. Die Bereitschaft bleibt, bis jemand empfängt; `wait()` gefolgt von `tryReceive()` ist deshalb ohne Wettlauf, solange der Thread, der `wait()` aufruft, den Empfänger besitzt oder leiht. Welcher von mehreren bereiten Kanälen gemeldet wird, ist nicht festgelegt; eine Implementierung soll keinen dauerhaft übergehen. |
 | V-16.22 | Ein Kanal, dessen Empfänger freigegeben ist, ist für `Select` nie bereit. Wird der Empfänger nach `add` in einen anderen Thread verschoben, bleibt `Select` sicher, die gemeldete Bereitschaft ist dann aber nur ein Hinweis. |
+| V-16.23 | Geteilter Zustand liegt in einer Sperre, die ihn besitzt (Meilenstein M25; das hebt den Ausschluss von Mutex und atomaren Werten aus Designentscheidungen 12 auf). Code auf dem Zustand läuft nur in dem Thread, der die Sperre hält. Die Sperre wird nie als Objekt herausgegeben; der Zugriff ist ein Aufruf mit einem Lambda, das den Zustand für die Dauer des Aufrufs leiht. Weil Borrows nie in Feldern stehen und ein Lambda keinen Borrow zurückgibt, braucht das keine neue Form von Leihe und keine neue Syntax. |
+| V-16.24 | Sperren und atomare Werte sind Handles wie `Sender` (V-16.3): innen synchronisiert, ohne `mut`-Methoden, verdoppelt mit `clone()`. Den Zustand gibt das letzte Handle frei. |
+| V-16.25 | `Mutex.lockWhen(ready, body)` ersetzt Bedingungsvariablen: Es wartet, bis `ready` auf dem Zustand `true` liefert, und prüft nach jedem Rumpf eines anderen Threads neu. Ein vergessenes Signal gibt es damit nicht. |
+| V-16.26 | Eine Ausnahme in einem Rumpf gibt die Sperre frei und lässt den Zustand, wie er ist; die Sperre wird nicht „vergiftet“. Wer Invarianten über mehrere Schritte hält, stellt sie mit `try`/`finally` im Rumpf her. |
+| V-16.27 | Sperren sind nicht wiedereintretend. Fordert ein Thread eine Sperre an, die er schon hält, würde er auf sich selbst warten; das ist ein `ThreadError` (V-16.7) statt einer stillen Verklemmung. |
+| V-16.28 | Atomare Werte gibt es für `i64` und `bool`, mit sequenziell konsistenter Ordnung. Schwächere Ordnungen und andere Typen sind zurückgestellt. |
+| V-16.29 | Weil `void` kein Typargument ist (V-16.1), haben `lock`, `lockWhen`, `read` und `write` je eine Form für Rümpfe ohne Ergebnis; `lockWhenWithin` liefert in dieser Form `bool`. |
 
 ## 1. Threads
 
@@ -88,7 +95,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 
 **R-16.6 (Programmfehler).** Ein Programmfehler in einem beliebigen Thread bricht alle anderen Threads ab und beendet das Programm, nachdem jeder Thread abgewickelt ist (V-16.9):
 - der fehlerhafte Thread wird wie in R-9.14 abgewickelt;
-- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` oder `Thread::sleep`, in einer Methode mit Zeitgrenze (R-16.31), in `Select.wait()` oder in `Child.wait()` (R-13.67). Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
+- jeder andere Thread wird an seiner nächsten Abbruchstelle abgebrochen: einem Methodenaufruf, dem nächsten Durchlauf einer Schleife oder einem Warten in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` oder `Thread::sleep`, in einer Methode mit Zeitgrenze (R-16.31), in `Select.wait()`, in `Child.wait()` (R-13.67) oder beim Warten auf eine Sperre (R-16.40 bis R-16.42). Ein abgewickelter Rumpf gibt seine Sperre frei. Von dort wird er wie bei einem Programmfehler abgewickelt: Destruktoren und `finally`-Blöcke laufen, kein `catch` wird gewählt;
 - ein Thread, der auf Eingabe wartet oder in einem C-Aufruf steckt, wird abgebrochen, wenn dieser Aufruf zurückkehrt; haben alle anderen Threads ihre Abwicklung beendet und steckt er noch in einem solchen Aufruf, hält er ohne Abwicklung an;
 - dann endet das Programm mit der Meldung des ersten Programmfehlers auf der Fehlerausgabe und Exit-Code 2. Weitere Programmfehler während der Abwicklung werden nicht gemeldet.
 
@@ -99,7 +106,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 - `T?`, `T[]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` und `Select` sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` und `AtomicBool` (R-16.45) sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
 
 Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar (R-12.12).
 
@@ -135,19 +142,21 @@ Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar 
 - alles vor einem `send` geschieht vor allem nach dem `receive`, das diesen Wert nimmt;
 - alles vor der Freigabe des letzten Senders geschieht vor allem nach dem `receive`, das `null` liefert;
 - `tryReceive` und `receiveWithin` ordnen wie `receive`; alles vor der Freigabe des letzten Senders geschieht auch vor allem nach einem `isClosed()`, das `true` liefert;
-- alles in einem Thread geschieht vor der Rückkehr eines `waitWithin` seines Handles, das `true` liefert, und alles in einer Aufgabe vor der Rückkehr eines `ThreadPool.waitWithin`, das `true` liefert (R-16.34, R-16.35).
+- alles in einem Thread geschieht vor der Rückkehr eines `waitWithin` seines Handles, das `true` liefert, und alles in einer Aufgabe vor der Rückkehr eines `ThreadPool.waitWithin`, das `true` liefert (R-16.34, R-16.35);
+- alles vor dem Ende eines Rumpfs, der eine Sperre hält, geschieht vor allem in jedem späteren Rumpf, der dieselbe Sperre hält, und in jedem späteren Aufruf von `ready` an ihr; „später“ heißt: Der Rumpf bekommt die Sperre, nachdem der erste sie freigegeben hat (R-16.40 bis R-16.42);
+- alle Methoden aller atomaren Werte geschehen in einer gemeinsamen Reihenfolge, die zur Programmreihenfolge jedes Threads passt; alles vor einem `store`, `add`, `swap` oder erfolgreichen `compareSet` geschieht vor allem nach einer Methode, die den so geschriebenen Wert sieht (R-16.44).
 
 Wirkungen, die diese Regeln nicht ordnen, dürfen in jeder Reihenfolge geschehen (V-16.8). Ein einzelner Aufruf, der auf die Standard- oder Fehlerausgabe schreibt oder von der Standardeingabe liest, wird nicht mit einem anderen solchen Aufruf verzahnt.
 
-**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` oder in `Select.wait()`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. Aufgaben, die noch nicht angelaufen sind, zählen als wartend (R-16.29). `Thread::sleep`, das Lesen von Eingabe, Methoden mit Zeitgrenze (R-16.31) sowie das Warten auf einen Prozess und das Lesen und Schreiben an seinen Enden (R-13.69) und das Warten auf das Netz (R-13.79) zählen nicht als Warten (V-16.10, V-16.19). `Select.wait()` kann weitermachen, sobald einer seiner Kanäle bereit werden kann (R-16.37).
+**R-16.19 (Verklemmung).** Wartet jeder Thread des Programms in `join()`, bei der Freigabe eines Handles oder Pools, am Ende von `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive`, in `Select.wait()` oder beim Warten auf eine Sperre in `lock`, `lockWhen`, `read` oder `write`, und kann keiner von ihnen weitermachen, ist das ein Programmfehler `ThreadError`. Aufgaben, die noch nicht angelaufen sind, zählen als wartend (R-16.29). `Thread::sleep`, das Lesen von Eingabe, Methoden mit Zeitgrenze (R-16.31) sowie das Warten auf einen Prozess und das Lesen und Schreiben an seinen Enden (R-13.69) und das Warten auf das Netz (R-13.79) zählen nicht als Warten (V-16.10, V-16.19). `Select.wait()` kann weitermachen, sobald einer seiner Kanäle bereit werden kann (R-16.37). Ein Thread, der auf eine Sperre wartet, kann weitermachen, sobald der Thread, der sie hält, weitermachen kann; ein Thread in `lockWhen` erst, wenn ein anderer Thread einen Rumpf an derselben Sperre ausführen kann (R-16.41). `lockWhenWithin` zählt nicht als Warten (V-16.19).
 
 **R-16.20 (Programmende).** R-12.9 gilt unverändert. Weil jeder Thread zu einem Handle, einem Bereich oder einem Pool gehört und die Freigabe der Handles und Pools von `main` auf ihre Threads wartet (R-16.4, R-16.27), endet das Programm erst, wenn alle Threads geendet haben, außer nach einem Programmfehler (R-16.6).
 
 **R-16.21 (Ressourcen).** R-12.10 gilt für jeden Thread: Jeder Thread erlaubt mindestens 10.000 verschachtelte Methodenaufrufe (V-12.2).
 
-**R-16.22 (Destruktoren).** Ein Destruktor läuft in dem Thread, der das Objekt freigibt. Ein Objekt führt deshalb nie in zwei Threads gleichzeitig Code aus.
+**R-16.22 (Destruktoren).** Ein Destruktor läuft in dem Thread, der das Objekt freigibt; den Zustand einer Sperre oder eines atomaren Werts gibt der Thread frei, der das letzte Handle freigibt (R-16.39). Ein Objekt führt deshalb nie in zwei Threads gleichzeitig Code aus.
 
-**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep` und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `crescc` führen ihre Threads parallel aus und verwenden einen Thread des Betriebssystems, dessen Thread geendet hat, für spätere Threads und Aufgaben weiter; der Interpreter `cresc` lässt immer nur einen Thread Cres-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
+**R-16.23 (Beide Modi).** Threads verhalten sich im Debug- und Releasemodus gleich (R-12.5). C-Code darf aus jedem Thread gerufen werden; R-15.16 gilt für jeden Aufruf. Wie eine Implementierung Threads auf das System abbildet, ist ihr überlassen: Sie darf jeden Thread als Thread des Betriebssystems ausführen oder als leichten Thread (Koroutine) mit eigenem Stapel, den ein Scheduler der Laufzeit auf weniger Threads des Betriebssystems verteilt, solange R-16.18 und R-16.19 gelten. Bei leichten Threads lässt das Warten in `join()`, `send`, `receive`, am Ende von `Thread::scope`, in `Thread::sleep`, auf eine Sperre und bei Ein- und Ausgabe andere Threads laufen; ein Thread, der lange rechnet, darf die anderen nicht für immer am Laufen hindern. Damit bleibt der Weg zu vielen gleichzeitigen Wartevorgängen offen, ohne neue Syntax wie `async` und `await`. In der ersten Implementierung nutzen beide Compiler Threads des Betriebssystems: Programme aus `crescc` führen ihre Threads parallel aus und verwenden einen Thread des Betriebssystems, dessen Thread geendet hat, für spätere Threads und Aufgaben weiter; der Interpreter `cresc` lässt immer nur einen Thread Cres-Code ausführen und wechselt beim Warten und regelmäßig an den Abbruchstellen aus R-16.6.
 
 ## 6. Thread-Pools und begrenzte Bereiche
 
@@ -238,7 +247,107 @@ Wie die übrigen Klassen von `cres.sync` gibt es `Select` nur als `own`-Wert; `n
 
 **R-16.37 (Warten auf Bereitschaft).** Ein angemeldeter Kanal ist bereit, wenn er einen Wert enthält oder geschlossen ist (R-16.33); ein Kanal, dessen Empfänger freigegeben ist, ist nie bereit (V-16.21, V-16.22). `wait()` wartet, bis ein angemeldeter Kanal bereit ist, und liefert seinen Index; `waitWithin(timeout)` ebenso, liefert aber nach Ablauf `null` (R-16.32). Sind mehrere bereit, ist nicht festgelegt, welcher Index gemeldet wird. `wait()` und `waitWithin` nehmen keinen Wert; den holt `tryReceive()` am Empfänger. `wait()` auf einem `Select` ohne angemeldeten Kanal ist ein Programmfehler `ThreadError`.
 
-## 8. Beispiel
+## 8. Geteilter Zustand
+
+**R-16.38 (Sperren und atomare Werte).** `cres.sync` stellt außerdem Sperren und atomare Werte bereit (V-16.23 bis V-16.29):
+
+```
+export class Mutex<T : Transferable> {
+public:
+    static own Mutex<T> open(own T value);
+    void lock(Func<mut T, void> body);
+    R lock<R>(Func<mut T, R> body);
+    void lockWhen(Func<T, bool> ready, Func<mut T, void> body);
+    R lockWhen<R>(Func<T, bool> ready, Func<mut T, R> body);
+    nodiscard bool lockWhenWithin(Duration timeout, Func<T, bool> ready, Func<mut T, void> body);
+    R? lockWhenWithin<R>(Duration timeout, Func<T, bool> ready, Func<mut T, R> body);
+    own Mutex<T> clone();
+}
+
+export class RwLock<T : Transferable> {
+public:
+    static own RwLock<T> open(own T value);
+    void read(Func<T, void> body);
+    R read<R>(Func<T, R> body);
+    void write(Func<mut T, void> body);
+    R write<R>(Func<mut T, R> body);
+    own RwLock<T> clone();
+}
+
+export class AtomicI64 {
+public:
+    static own AtomicI64 open(i64 value);
+    nodiscard i64 load();
+    void store(i64 value);
+    i64 add(i64 delta);
+    i64 swap(i64 value);
+    bool compareSet(i64 expected, i64 value);
+    own AtomicI64 clone();
+}
+
+export class AtomicBool {
+public:
+    static own AtomicBool open(bool value);
+    nodiscard bool load();
+    void store(bool value);
+    bool swap(bool value);
+    bool compareSet(bool expected, bool value);
+    own AtomicBool clone();
+}
+```
+
+`Mutex` und `RwLock` heißen zusammen Sperren, `AtomicI64` und `AtomicBool` atomare Werte; der Wert in einer Sperre oder einem atomaren Wert heißt ihr Zustand.
+
+**R-16.39 (Handles).** Sperren und atomare Werte sind Handles auf ihren Zustand. Wie die übrigen Klassen von `cres.sync` gibt es sie nur als `own`-Werte; `new`, Ableiten und `copy` sind Fehler. Keine ihrer Methoden ist eine `mut`-Methode (V-16.24): Auch ein geliehenes Handle lässt sich benutzen, etwa in einem Bereich (R-16.12). `open(value)` übernimmt `value` als Zustand. `clone()` liefert ein weiteres Handle auf denselben Zustand. Der Zustand wird freigegeben, wenn das letzte Handle auf ihn freigegeben wird, in dem Thread, der es freigibt (R-16.22).
+
+**R-16.40 (Sperren).** `lock(body)` wartet, bis kein anderer Thread die Sperre hält, und hält sie dann. Danach ruft es `body` im aufrufenden Thread mit einer veränderlichen Leihe des Zustands auf, gibt die Sperre frei und liefert, was `body` liefert. Die Sperre wird auch freigegeben, wenn `body` mit einer Ausnahme endet oder abgewickelt wird (R-16.6); die Ausnahme geht weiter, und der Zustand bleibt, wie `body` ihn hinterlassen hat (V-16.26). Eine Leihe des Zustands kann den Aufruf nicht überdauern, weil Borrows nie in Feldern stehen und ein Lambda keinen Borrow auf einen Parameter zurückgibt (Ownership-Kernkalkül, Grundsatz 2; R-5.23). Solange ein Thread die Sperre hält, benutzt kein anderer Thread den Zustand.
+
+**R-16.41 (Warten auf eine Bedingung).** `lockWhen(ready, body)` hält die Sperre wie `lock` und ruft dann `ready` mit einer lesenden Leihe des Zustands auf. Liefert `ready` `true`, ruft es `body` auf wie `lock`. Sonst gibt es die Sperre frei und wartet, bis ein anderer Thread einen Rumpf von `lock`, `lockWhen` oder `lockWhenWithin` derselben Sperre beendet hat, und versucht es dann erneut (V-16.25). `ready` läuft im wartenden Thread, während er die Sperre hält, und darf beliebig oft aufgerufen werden. `lockWhenWithin(timeout, ready, body)` wartet ebenso, höchstens `timeout` lang (R-16.32): Ruft es `body` auf, liefert die Form ohne Ergebnis `true` und die Form mit Ergebnis den Wert von `body`; läuft die Zeitgrenze vorher ab, liefern sie `false` bzw. `null`, ohne `body` aufzurufen. Mit einer Dauer von null oder einer negativen Dauer prüft `lockWhenWithin` nur einmal (V-16.16); ist die Sperre gerade gehalten, zählt das als Ablauf.
+
+**R-16.42 (Lesen und Schreiben).** `RwLock.write(body)` verhält sich wie `Mutex.lock` (R-16.40). `read(body)` wartet, bis kein Thread die Sperre zum Schreiben hält, und ruft `body` mit einer lesenden Leihe des Zustands auf; mehrere Threads dürfen gleichzeitig lesen. Welcher wartende Thread als Nächster an die Reihe kommt, ist nicht festgelegt; eine Implementierung soll keinen Schreiber dauerhaft übergehen.
+
+**R-16.43 (Erneutes Anfordern).** Fordert ein Thread eine Sperre an, die er schon hält, ist das ein Programmfehler `ThreadError` (V-16.27): ein Aufruf von `lock`, `lockWhen`, `lockWhenWithin`, `read` oder `write` derselben Sperre über irgendein Handle in `body` oder `ready`, auch `read` in `read`.
+
+**R-16.44 (Atomare Werte).** Jede Methode eines atomaren Werts ist unteilbar. `load()` liefert den Zustand, `store(value)` ersetzt ihn. `add(delta)` addiert `delta` und liefert den neuen Wert; ein Überlauf verhält sich wie bei `+` (R-9.2), und im Debugmodus bleibt der Zustand dann unverändert. `swap(value)` ersetzt den Zustand und liefert den alten. `compareSet(expected, value)` ersetzt den Zustand nur, wenn er gleich `expected` ist, und liefert, ob es ihn ersetzt hat. Alle Methoden sind sequenziell konsistent (V-16.28).
+
+**R-16.45 (Übertragbar).** Sperren und atomare Werte sind übertragbar (R-16.7); ihr Typ-Parameter ist es nach R-16.38 immer. An einen anderen Thread gelangt ein Handle wie jeder übertragbare Wert: als Erfassung eines `own`-Lambdas, über `spawnWith` oder einen Kanal, meist als Ergebnis von `clone()`.
+
+Beispiel: Ein Verbraucher nimmt Werte aus einem gemeinsamen Lager, sobald welche da sind; ein atomarer Wert zählt mit.
+
+```
+using cres.sync.Thread;
+using cres.sync.Mutex;
+using cres.sync.AtomicI64;
+
+class Stock {
+public:
+    i64[] items = [];
+}
+
+i32 main(string[] args) {
+    Mutex<Stock> stock = Mutex<Stock>::open(new Stock());
+    AtomicI64 taken = AtomicI64::open(0);
+    Mutex<Stock> forConsumer = stock.clone();
+    AtomicI64 countForConsumer = taken.clone();
+    Thread consumer = Thread::spawn(own () => {
+        for (i64 i = 0; i < 3; i++) {
+            i64 item = forConsumer.lockWhen((Stock s) => s.items.length > 0,
+                                            (mut Stock s) => s.items.remove(0));
+            discard countForConsumer.add(item);
+        }
+    });
+    for (i64 i = 1; i <= 3; i++) {
+        stock.lock((mut Stock s) => s.items.push(i * 10));
+    }
+    consumer.join();
+    print(taken.load().toString());     // 60
+    return 0;
+}
+```
+
+`lockWhen` ersetzt die Bedingungsvariable: Der Verbraucher wartet ohne eigene Schleife, bis ein `lock` des Hauptthreads das Lager gefüllt hat. Nach `join()` sieht der Hauptthread alle Erhöhungen (R-16.18).
+
+## 9. Beispiel
 
 ```
 using cres.sync.Thread;
@@ -285,7 +394,7 @@ i32 main(string[] args) {
 
 `sumTo` verschiebt den Empfänger mit `spawnWith` in den Thread, weil der Rumpf seine Arbeitsdaten ändert (V-16.2). `produce` besitzt den Sender; wenn es zurückkehrt, wird der Sender freigegeben, das letzte `receive()` liefert `null` (R-16.16), und das Ergebnis kommt über `join()`. In `main` leihen beide Threads des Bereichs `data` lesend; die beiden Zeilen dürfen in beliebiger Reihenfolge erscheinen (R-16.18), jede als Ganzes.
 
-## 9. Änderungen an anderen Kapiteln
+## 10. Änderungen an anderen Kapiteln
 
 Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27.11.2026):
 
@@ -299,13 +408,15 @@ Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27
 | R-12.12 | verweist auf dieses Kapitel statt „Version 1 hat keine Threads“ |
 | Standardbibliothek | neuer Abschnitt `cres.sync` mit der Schnittstelle aus R-16.1 und R-16.24 (diese am 28.11.2026); Fahrplan Phase C |
 | Standardbibliothek, Abschnitt 24 | nebenläufige Prozesse (R-13.62 bis R-13.69); R-16.6, R-16.7 und R-16.19 nennen ihr Warten und ihre Enden (eingetragen am 28.11.2026) |
-| Ownership-Kernkalkül, Abschnitt 7 | Verweis auf R-16.7 und R-16.12 |
+| Ownership-Kernkalkül, Abschnitt 7 | Verweis auf R-16.7 und R-16.12; Sperren besitzen ihren Zustand (R-16.40, eingetragen am 2.12.2026) |
+| R-12.12 | ein Objekt gehört zu einem Thread oder zu einer Sperre (R-16.38 bis R-16.45, eingetragen am 2.12.2026) |
+| Standardbibliothek, Abschnitt 19 | `Mutex`, `RwLock`, `AtomicI64` und `AtomicBool` (eingetragen am 2.12.2026) |
 
-Keine Änderung an `Cres.g4`: Threads, Bereiche, Pools, Kanäle und die Auswahl sind Klassen der Standardbibliothek.
+Keine Änderung an `Cres.g4`: Threads, Bereiche, Pools, Kanäle, die Auswahl, Sperren und atomare Werte sind Klassen der Standardbibliothek.
 
-## 10. Konformitätstests
+## 11. Konformitätstests
 
-Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnung abhängt: Entweder schreibt nur ein Thread, oder die Reihenfolge folgt aus R-16.18. Der Testlauf führt jeden Laufzeittest dieses Kapitels dreimal je Modus aus.
+Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnung abhängt: Entweder schreibt nur ein Thread, oder die Reihenfolge folgt aus R-16.18. Zähler über Sperren und atomare Werte geben erst nach `join()` aus. Der Testlauf führt jeden Laufzeittest dieses Kapitels dreimal je Modus aus.
 
 | Regeln | Angenommen oder Laufzeit | Abgelehnt |
 |---|---|---|
@@ -336,6 +447,13 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.35 | `l36_pool_wait_within` | – |
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |
 | R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
+| R-16.38 bis R-16.40, R-16.45 | `l42_mutex_counter`, `l46_lock_exception_releases`, `l53_lock_value_destructor`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes` |
+| R-16.41 | `l44_lock_when_queue`, `l45_lock_when_within` | `n26_ready_changes_state` |
+| R-16.42 | `l47_rwlock_readers` | – |
+| R-16.39 mit R-16.12 | `l48_lock_in_scope` | – |
+| R-16.43 | `l51_lock_twice` (Laufzeit: `ThreadError`) | – |
+| R-16.44 | `l43_atomic_counter`, `l49_compare_set`, `l50_atomic_overflow` (Laufzeit: `OverflowError`, nur Debugmodus) | – |
+| R-16.19 mit R-16.40 | `l52_lock_deadlock` (Laufzeit: `ThreadError`; die Reihenfolge der Sperren erzwingen Kanäle) | – |
 
 R-16.21 und R-16.23 lassen sich nicht mit einzelnen Programmen prüfen: R-16.21 wiederholt R-12.10 für jeden Thread, und R-16.23 ist dadurch abgedeckt, dass alle Laufzeittests dieses Kapitels in beiden Modi laufen.
 

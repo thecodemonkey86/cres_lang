@@ -333,7 +333,7 @@ Der erste Schnitt bleibt unverändert, bis der Compiler sich selbst übersetzt. 
 | B | `cres.time` | `Duration`, monotone `Instant`, `SystemTime`, `DateTime` in UTC und lokaler Zeit (Abschnitt 20, **festgelegt**, umgesetzt in M13) | Rust `std::time`, Java `java.time` |
 | B | `cres.encoding` | Base64, Hex, UTF-16 (Abschnitt 22, **festgelegt**, umgesetzt in M13) | Go, Rust |
 | B | `cres.hash` | SHA-256 für die Prüfsummen in `cres.lock` (Abschnitt 18, **festgelegt**, M9); offen: weitere Verfahren | Rust `sha2`, Go `crypto/sha256` |
-| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal (Abschnitt 19, **festgelegt**, M11 und M12) | Go, Rust |
+| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal; Sperren und atomare Werte (Abschnitt 19, **festgelegt**, M11, M12 und M25) | Go, Rust |
 | A | `cres.process` | synchrones `Process::run` mit Ein- und Ausgabe als Text (Abschnitt 17, **festgelegt**, gebraucht für `crescc build` und `crescc test`, M8) | Go `os/exec`, Rust `std::process` |
 | C | `cres.process` (Ausbau), `cres.net` | nebenläufige Subprozesse mit Strömen (Abschnitt 24, **festgelegt**, M14); TCP, UDP und Namensauflösung (Abschnitt 25, **festgelegt**, M15); TLS (Abschnitt 26, **festgelegt**, M18); HTTP/1.1-Client und -Server (Abschnitt 27, **festgelegt**, M18) | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
 
@@ -769,7 +769,7 @@ public:
 
 ## 19. cres.sync: Threads und Kanäle (Ausbau)
 
-Das Paket `cres.sync` stellt `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` und die eingebaute Einschränkung `Transferable` bereit. Seine Schnittstelle und alle Regeln stehen in Kapitel 16 („Cres Threads“, R-16.1 bis R-16.37; Pools, begrenzte Bereiche und `Thread::cores()` in Abschnitt 6, Zeitgrenzen und `Select` in Abschnitt 7); dieser Abschnitt führt es nur in der Standardbibliothek auf.
+Das Paket `cres.sync` stellt `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64`, `AtomicBool` und die eingebaute Einschränkung `Transferable` bereit. Seine Schnittstelle und alle Regeln stehen in Kapitel 16 („Cres Threads“, R-16.1 bis R-16.45; Pools, begrenzte Bereiche und `Thread::cores()` in Abschnitt 6, Zeitgrenzen und `Select` in Abschnitt 7, Sperren und atomare Werte in Abschnitt 8); dieser Abschnitt führt es nur in der Standardbibliothek auf.
 
 ## 20. cres.time: Dauern, Uhren und Kalenderzeit (Ausbau)
 

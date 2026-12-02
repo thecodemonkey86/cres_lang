@@ -69,7 +69,7 @@ There is no premature quit function (V-13.3).
 
 **R-12.11 (Release).** Objects are released deterministically as soon as their owner abandons them (chapter 5); there is no garbage collection. Destructors run in the specified order (V-7); objects in cycles out `shared` references are never released.
 
-**R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread; another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter.
+**R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread or to a lock (R-16.38 to R-16.45); the state of a lock is used only by the thread holding it. Another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter, as do the handles of locks and atomics.
 
 ## 5. Conformance tests
 

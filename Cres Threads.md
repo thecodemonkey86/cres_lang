@@ -2,11 +2,11 @@
 
 [Deutsch](Cres%20Threads.de.md)
 
-Status: 28.11.2026, draft 0.4. This document fills Chapter 16 of the "Cres Specification Outline". It specifies how an Cres program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels as the only way to exchange data, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
+Status: 2.12.2026, draft 0.5. This document fills Chapter 16 of the "Cres Specification Outline". It specifies how an Cres program runs code in several threads: starting and joining threads, scopes whose threads borrow data of the enclosing block, which values may cross to another thread, channels to exchange data, locks and atomics for shared state, exceptions and program errors in threads, thread pools and bounded scopes, timeouts and selection over several channels, and what remains observable when several threads run.
 
-The fundamentals are decided (see "Cres Design Decisions", Section 12, milestones M11, M12 and M14 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
+The fundamentals are decided (see "Cres Design Decisions", Section 12, milestones M11, M12, M14 and M25 in the Implementation Plan). The proposals in Section 0 arose while writing out the rules and were accepted on 27.11.2026, V-16.9 in an amended form (all threads unwind); V-16.12 to V-16.15 for thread pools (Section 6) were accepted with milestone M12 on 28.11.2026, V-16.16 to V-16.22 for timeouts and selection (Section 7) with milestone M14 on 28.11.2026, V-16.23 to V-16.29 for shared state (Section 8) with milestone M25 on 2.12.2026; the rules that depend on them name them. Every normative rule carries a number `R-16.n`. The conformance tests are in `conformance/ch16_threads/`.
 
-## 0. Amendments from writing out the rules (adopted on 27.11.2026 and 28.11.2026)
+## 0. Amendments from writing out the rules (adopted on 27.11.2026, 28.11.2026 and 2.12.2026)
 
 | No. | Proposal |
 |---|---|
@@ -32,6 +32,13 @@ The fundamentals are decided (see "Cres Design Decisions", Section 12, milestone
 | V-16.20 | Borrows never live in fields (Ownership Core Calculus, principle 2). `Select.add(r)` therefore borrows the receiver only for the call and remembers its channel, not the receiver; `Select` holds no borrow. This is the reading of `add` in the decision on M14. |
 | V-16.21 | A channel is ready when `tryReceive()` would return a value now or `isClosed()` would be `true`. Readiness stays until someone receives; `wait()` followed by `tryReceive()` is therefore free of races as long as the thread calling `wait()` owns or borrows the receiver. Which of several ready channels is reported is unspecified; an implementation should not pass one over forever. |
 | V-16.22 | A channel whose receiver has been released is never ready for `Select`. If the receiver is moved to another thread after `add`, `Select` stays safe, but the reported readiness is then only a hint. |
+| V-16.23 | Shared state lives in a lock that owns it (milestone M25; this lifts the exclusion of mutexes and atomics from Design Decisions 12). Code on the state runs only in the thread holding the lock. The lock is never handed out as an object; access is a call with a lambda that borrows the state for the duration of the call. Because borrows are never stored in fields and a lambda returns no borrow, this needs no new form of borrow and no new syntax. |
+| V-16.24 | Locks and atomics are handles like `Sender` (V-16.3): synchronized internally, without `mut` methods, duplicated with `clone()`. The last handle releases the state. |
+| V-16.25 | `Mutex.lockWhen(ready, body)` replaces condition variables: it waits until `ready` returns `true` on the state and checks again after every body of another thread. There is no forgotten signal. |
+| V-16.26 | An exception in a body releases the lock and leaves the state as it is; the lock is not "poisoned". Code that keeps invariants across several steps restores them with `try`/`finally` in the body. |
+| V-16.27 | Locks are not reentrant. A thread requesting a lock it already holds would wait for itself; this is a `ThreadError` (V-16.7) instead of a silent deadlock. |
+| V-16.28 | Atomics exist for `i64` and `bool`, with sequentially consistent ordering. Weaker orderings and other types are deferred. |
+| V-16.29 | Because `void` is no type argument (V-16.1), `lock`, `lockWhen`, `read` and `write` each have a form for bodies without a result; `lockWhenWithin` returns `bool` in that form. |
 
 ## 1. Threads
 
@@ -88,7 +95,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 
 **R-16.6 (Program errors).** A program error in any thread cancels all other threads and ends the program after every thread has unwound (V-16.9):
 - the failing thread unwinds as in R-9.14;
-- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` or `Thread::sleep`, in a method with a timeout (R-16.31), in `Select.wait()` or in `Child.wait()` (R-13.67). From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
+- every other thread is cancelled at its next cancellation point: a method call, the next iteration of a loop, or a wait in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, `receive` or `Thread::sleep`, in a method with a timeout (R-16.31), in `Select.wait()`, in `Child.wait()` (R-13.67) or while waiting for a lock (R-16.40 to R-16.42). A body that unwinds releases its lock. From there it unwinds like a program error: destructors and `finally` blocks run, no `catch` is selected;
 - a thread that waits for input or is inside a C call is cancelled when that call returns; if all other threads have unwound and it is still inside such a call, it stops without unwinding;
 - then the program ends with the message of the first program error on standard error and exit code 2. Further program errors during the unwinding are not reported.
 
@@ -99,7 +106,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 - `T?`, `T[]` and tuples are transferable if their element types are;
 - a class type is transferable if no field of the class, of its base classes and of any subclass in the program has a type with `shared` or `weak` or a non-transferable type; for generic classes, with the type arguments substituted;
 - a mixin type is transferable if every class in the program that imports the mixin is;
-- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool` and `Select` as well as `Child`, `ProcessWriter` and `ProcessReader` from `cres.process` are transferable; `Scope` and `Func<…>` are not.
+- `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` and `AtomicBool` (R-16.45) as well as `Child`, `ProcessWriter` and `ProcessReader` from `cres.process` are transferable; `Scope` and `Func<…>` are not.
 
 Strings are shared internally; implementations count their references atomically (R-12.12).
 
@@ -135,19 +142,21 @@ Strings are shared internally; implementations count their references atomically
 - everything before a `send` happens before everything after the `receive` that takes this value;
 - everything before the release of the last sender happens before everything after the `receive` that returns `null`;
 - `tryReceive` and `receiveWithin` order like `receive`; everything before the release of the last sender also happens before everything after an `isClosed()` that returns `true`;
-- everything in a thread happens before the return of a `waitWithin` of its handle that returns `true`, and everything in a task before the return of a `ThreadPool.waitWithin` that returns `true` (R-16.34, R-16.35).
+- everything in a thread happens before the return of a `waitWithin` of its handle that returns `true`, and everything in a task before the return of a `ThreadPool.waitWithin` that returns `true` (R-16.34, R-16.35);
+- everything before the end of a body holding a lock happens before everything in every later body holding the same lock and in every later call of `ready` on it; "later" means: the body gets the lock after the first one released it (R-16.40 to R-16.42);
+- all methods of all atomics happen in one common order consistent with the program order of each thread; everything before a `store`, `add`, `swap` or successful `compareSet` happens before everything after a method that sees the value so written (R-16.44).
 
 Effects that are not ordered by these rules may happen in any order (V-16.8). A single call that writes to standard output or standard error, or reads from standard input, is not interleaved with another such call.
 
-**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive` or in `Select.wait()`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep`, reading input, methods with a timeout (R-16.31) as well as waiting for a process and reading and writing its ends (R-13.69) and waiting on the network (R-13.79) do not count as waiting (V-16.10, V-16.19). `Select.wait()` can continue as soon as one of its channels can become ready (R-16.37).
+**R-16.19 (Deadlock).** If every thread of the program waits in `join()`, at the release of a handle or a pool, at the end of `Thread::scope`, in `ThreadPool.wait()`, in `send`, in `receive`, in `Select.wait()` or while waiting for a lock in `lock`, `lockWhen`, `read` or `write`, and none of them can continue, this is a program error `ThreadError`. Tasks that have not started count as waiting (R-16.29). `Thread::sleep`, reading input, methods with a timeout (R-16.31) as well as waiting for a process and reading and writing its ends (R-13.69) and waiting on the network (R-13.79) do not count as waiting (V-16.10, V-16.19). `Select.wait()` can continue as soon as one of its channels can become ready (R-16.37). A thread waiting for a lock can continue as soon as the thread holding it can continue; a thread in `lockWhen` only when another thread can run a body on the same lock (R-16.41). `lockWhenWithin` does not count as waiting (V-16.19).
 
 **R-16.20 (End of the program).** R-12.9 applies unchanged. Because every thread belongs to a handle, a scope or a pool, and releasing the handles and pools of `main` waits for their threads (R-16.4, R-16.27), the program ends only after all threads have ended, except after a program error (R-16.6).
 
 **R-16.21 (Resources).** R-12.10 applies to every thread: each thread allows at least 10,000 nested method calls (V-12.2).
 
-**R-16.22 (Destructors).** A destructor runs in the thread that releases the object. An object therefore never runs code in two threads at the same time.
+**R-16.22 (Destructors).** A destructor runs in the thread that releases the object; the state of a lock or an atomic is released by the thread that releases the last handle (R-16.39). An object therefore never runs code in two threads at the same time.
 
-**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep` and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `crescc` run their threads in parallel and reuse an operating system thread whose thread has ended for later threads and tasks; the `cresc` interpreter lets only one thread at a time run Cres code and hands over at waits and regularly at the cancellation points of R-16.6.
+**R-16.23 (Both modes).** Threads behave the same in debug and release mode (R-12.5). C code may be called from any thread; R-15.16 applies to each call. How an implementation maps threads onto the system is up to it: it may run each thread as an operating system thread or as a lightweight thread (coroutine) with its own stack that a scheduler of the runtime places on fewer operating system threads, as long as R-16.18 and R-16.19 hold. With lightweight threads, waiting in `join()`, `send`, `receive`, at the end of `Thread::scope`, in `Thread::sleep`, for a lock and in input and output lets other threads run; a thread that computes for a long time must not keep the others from running forever. This keeps the way open to many concurrent waits without new syntax such as `async` and `await`. In the first implementation both compilers use operating system threads: programs from `crescc` run their threads in parallel and reuse an operating system thread whose thread has ended for later threads and tasks; the `cresc` interpreter lets only one thread at a time run Cres code and hands over at waits and regularly at the cancellation points of R-16.6.
 
 ## 6. Thread pools and bounded scopes
 
@@ -238,7 +247,107 @@ Like the other classes of `cres.sync`, `Select` exists only as an `own` value; `
 
 **R-16.37 (Waiting for readiness).** A registered channel is ready if it contains a value or is closed (R-16.33); a channel whose receiver has been released is never ready (V-16.21, V-16.22). `wait()` waits until a registered channel is ready and returns its index; `waitWithin(timeout)` does the same, but returns `null` on expiry (R-16.32). If several are ready, which index is reported is unspecified. `wait()` and `waitWithin` take no value; `tryReceive()` on the receiver fetches it. `wait()` on a `Select` without a registered channel is a program error `ThreadError`.
 
-## 8. Example
+## 8. Shared state
+
+**R-16.38 (Locks and atomics).** `cres.sync` also provides locks and atomics (V-16.23 to V-16.29):
+
+```
+export class Mutex<T : Transferable> {
+public:
+    static own Mutex<T> open(own T value);
+    void lock(Func<mut T, void> body);
+    R lock<R>(Func<mut T, R> body);
+    void lockWhen(Func<T, bool> ready, Func<mut T, void> body);
+    R lockWhen<R>(Func<T, bool> ready, Func<mut T, R> body);
+    nodiscard bool lockWhenWithin(Duration timeout, Func<T, bool> ready, Func<mut T, void> body);
+    R? lockWhenWithin<R>(Duration timeout, Func<T, bool> ready, Func<mut T, R> body);
+    own Mutex<T> clone();
+}
+
+export class RwLock<T : Transferable> {
+public:
+    static own RwLock<T> open(own T value);
+    void read(Func<T, void> body);
+    R read<R>(Func<T, R> body);
+    void write(Func<mut T, void> body);
+    R write<R>(Func<mut T, R> body);
+    own RwLock<T> clone();
+}
+
+export class AtomicI64 {
+public:
+    static own AtomicI64 open(i64 value);
+    nodiscard i64 load();
+    void store(i64 value);
+    i64 add(i64 delta);
+    i64 swap(i64 value);
+    bool compareSet(i64 expected, i64 value);
+    own AtomicI64 clone();
+}
+
+export class AtomicBool {
+public:
+    static own AtomicBool open(bool value);
+    nodiscard bool load();
+    void store(bool value);
+    bool swap(bool value);
+    bool compareSet(bool expected, bool value);
+    own AtomicBool clone();
+}
+```
+
+`Mutex` and `RwLock` together are called locks, `AtomicI64` and `AtomicBool` atomics; the value in a lock or an atomic is called its state.
+
+**R-16.39 (Handles).** Locks and atomics are handles to their state. Like the other classes of `cres.sync` they exist only as `own` values; `new`, deriving and `copy` are errors. None of their methods is a `mut` method (V-16.24): a borrowed handle can be used as well, for example in a scope (R-16.12). `open(value)` takes `value` as the state. `clone()` returns another handle to the same state. The state is released when the last handle to it is released, in the thread that releases it (R-16.22).
+
+**R-16.40 (Locking).** `lock(body)` waits until no other thread holds the lock, and then holds it. It then calls `body` in the calling thread with a mutable borrow of the state, releases the lock and returns what `body` returns. The lock is also released when `body` ends with an exception or unwinds (R-16.6); the exception propagates, and the state stays as `body` left it (V-16.26). A borrow of the state cannot outlive the call, because borrows are never stored in fields and a lambda returns no borrow of a parameter (ownership core calculus, principle 2; R-5.23). While a thread holds the lock, no other thread uses the state.
+
+**R-16.41 (Waiting for a condition).** `lockWhen(ready, body)` holds the lock like `lock` and then calls `ready` with a read borrow of the state. If `ready` returns `true`, it calls `body` like `lock`. Otherwise it releases the lock and waits until another thread has finished a body of `lock`, `lockWhen` or `lockWhenWithin` on the same lock, and then tries again (V-16.25). `ready` runs in the waiting thread while it holds the lock and may be called any number of times. `lockWhenWithin(timeout, ready, body)` waits in the same way, at most `timeout` long (R-16.32): if it calls `body`, the form without a result returns `true` and the form with a result returns the value of `body`; if the timeout expires first, they return `false` or `null` without calling `body`. With a duration of zero or a negative duration `lockWhenWithin` checks only once (V-16.16); if the lock is held at that moment, that counts as expiry.
+
+**R-16.42 (Reading and writing).** `RwLock.write(body)` behaves like `Mutex.lock` (R-16.40). `read(body)` waits until no thread holds the lock for writing and calls `body` with a read borrow of the state; several threads may read at the same time. Which waiting thread goes next is unspecified; an implementation should not pass over a writer forever.
+
+**R-16.43 (Requesting again).** A thread that requests a lock it already holds commits a program error `ThreadError` (V-16.27): a call of `lock`, `lockWhen`, `lockWhenWithin`, `read` or `write` on the same lock through any handle in `body` or `ready`, including `read` within `read`.
+
+**R-16.44 (Atomics).** Every method of an atomic is indivisible. `load()` returns the state, `store(value)` replaces it. `add(delta)` adds `delta` and returns the new value; overflow behaves as with `+` (R-9.2), and in debug mode the state is then left unchanged. `swap(value)` replaces the state and returns the old one. `compareSet(expected, value)` replaces the state only if it equals `expected`, and returns whether it did. All methods are sequentially consistent (V-16.28).
+
+**R-16.45 (Transferable).** Locks and atomics are transferable (R-16.7); by R-16.38 their type parameter always is. A handle reaches another thread like any transferable value: as a capture of an `own` lambda, through `spawnWith` or a channel, usually as the result of `clone()`.
+
+Example: a consumer takes values from a shared stock as soon as there are any; an atomic counts along.
+
+```
+using cres.sync.Thread;
+using cres.sync.Mutex;
+using cres.sync.AtomicI64;
+
+class Stock {
+public:
+    i64[] items = [];
+}
+
+i32 main(string[] args) {
+    Mutex<Stock> stock = Mutex<Stock>::open(new Stock());
+    AtomicI64 taken = AtomicI64::open(0);
+    Mutex<Stock> forConsumer = stock.clone();
+    AtomicI64 countForConsumer = taken.clone();
+    Thread consumer = Thread::spawn(own () => {
+        for (i64 i = 0; i < 3; i++) {
+            i64 item = forConsumer.lockWhen((Stock s) => s.items.length > 0,
+                                            (mut Stock s) => s.items.remove(0));
+            discard countForConsumer.add(item);
+        }
+    });
+    for (i64 i = 1; i <= 3; i++) {
+        stock.lock((mut Stock s) => s.items.push(i * 10));
+    }
+    consumer.join();
+    print(taken.load().toString());     // 60
+    return 0;
+}
+```
+
+`lockWhen` replaces the condition variable: the consumer waits without a loop of its own until a `lock` of the main thread has filled the stock. After `join()` the main thread sees all increments (R-16.18).
+
+## 9. Example
 
 ```
 using cres.sync.Thread;
@@ -285,7 +394,7 @@ i32 main(string[] args) {
 
 `sumTo` moves the receiver into the thread with `spawnWith`, because the body changes its working data (V-16.2). `produce` owns the sender; when it returns, the sender is released, the last `receive()` returns `null` (R-16.16), and the result arrives through `join()`. In `main`, both threads of the scope borrow `data` read-only; the two lines may appear in either order (R-16.18), each as a whole.
 
-## 9. Changes to other chapters
+## 10. Changes to other chapters
 
 With this chapter, the following places have changed (entered on 27.11.2026):
 
@@ -299,13 +408,15 @@ With this chapter, the following places have changed (entered on 27.11.2026):
 | R-12.12 | refers to this chapter instead of "version 1 has no threads" |
 | Standard library | new section `cres.sync` with the interface of R-16.1 and R-16.24 (the latter on 28.11.2026); roadmap phase C |
 | Standard library, Section 24 | concurrent processes (R-13.62 to R-13.69); R-16.6, R-16.7 and R-16.19 name their waiting and their ends (entered on 28.11.2026) |
-| Ownership core calculus, Section 7 | reference to R-16.7 and R-16.12 |
+| Ownership core calculus, Section 7 | reference to R-16.7 and R-16.12; locks own their state (R-16.40, entered on 2.12.2026) |
+| R-12.12 | an object belongs to one thread or to a lock (R-16.38 to R-16.45, entered on 2.12.2026) |
+| Standard library, Section 19 | `Mutex`, `RwLock`, `AtomicI64` and `AtomicBool` (entered on 2.12.2026) |
 
-No change to `Cres.g4`: threads, scopes, pools, channels and selection are classes of the standard library.
+No change to `Cres.g4`: threads, scopes, pools, channels, selection, locks and atomics are classes of the standard library.
 
-## 10. Conformance tests
+## 11. Conformance tests
 
-The runtime tests are written so that their output does not depend on the interleaving: either only one thread writes, or the order follows from R-16.18. The test run executes every runtime test of this chapter three times in each mode.
+The runtime tests are written so that their output does not depend on the interleaving: either only one thread writes, or the order follows from R-16.18. Counters over locks and atomics print only after `join()`. The test run executes every runtime test of this chapter three times in each mode.
 
 | Rules | Accepted or runtime | Rejected |
 |---|---|---|
@@ -336,6 +447,13 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.35 | `l36_pool_wait_within` | – |
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (runtime: `ThreadError`) | `n19_new_select` |
 | R-16.19 with R-16.32 and R-16.37 | `l40_select_deadlock` (runtime: `ThreadError`), `l41_timeout_no_deadlock` | – |
+| R-16.38 to R-16.40, R-16.45 | `l42_mutex_counter`, `l46_lock_exception_releases`, `l53_lock_value_destructor`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes` |
+| R-16.41 | `l44_lock_when_queue`, `l45_lock_when_within` | `n26_ready_changes_state` |
+| R-16.42 | `l47_rwlock_readers` | – |
+| R-16.39 with R-16.12 | `l48_lock_in_scope` | – |
+| R-16.43 | `l51_lock_twice` (runtime: `ThreadError`) | – |
+| R-16.44 | `l43_atomic_counter`, `l49_compare_set`, `l50_atomic_overflow` (runtime: `OverflowError`, debug mode only) | – |
+| R-16.19 with R-16.40 | `l52_lock_deadlock` (runtime: `ThreadError`; channels force the order of the locks) | – |
 
 R-16.21 and R-16.23 cannot be checked by individual programs: R-16.21 repeats R-12.10 for every thread, and R-16.23 is covered by running all runtime tests of this chapter in both modes.
 

@@ -333,7 +333,7 @@ The first cut remains unchanged until the compiler translates itself, and the li
 | B | `cres.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, implemented in M13) | Rust `std::time`, Java `java.time` |
 | B | `cres.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, implemented in M13) | Go, Rust |
 | B | `cres.hash` | SHA-256 for the checksums in `cres.lock` (section 18, **specified**, M9); open: further algorithms | Rust `sha2`, Go `crypto/sha256` |
-| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel (section 19, **specified**, M11 and M12) | Go, Rust |
+| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, channels; values move by `own` through the channel; locks and atomics (section 19, **specified**, M11, M12 and M25) | Go, Rust |
 | A | `cres.process` | synchronous `Process::run` with input and output as text (section 17, **defined**, used for `crescc build` and `crescc test`, M8) | Go `os/exec`, Rust `std::process` |
 | C | `cres.process` (upgrading), `cres.net` | concurrent subprocesses with streams (section 24, **specified**, M14); TCP, UDP and name resolution (section 25, **specified**, M15); TLS (section 26, **specified**, M18); HTTP/1.1 client and server (section 27, **specified**, M18) | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
 
@@ -769,7 +769,7 @@ public:
 
 ## 19. cres.sync: threads and channels (extension)
 
-The package `cres.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("Cres Threads", R-16.1 to R-16.37; pools, bounded scopes and `Thread::cores()` in section 6, timeouts and `Select` in section 7); this section only lists it in the standard library.
+The package `cres.sync` provides `Thread`, `Task<T>`, `Scope`, `ThreadPool`, `Channel<T>`, `Sender<T>`, `Receiver<T>`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64`, `AtomicBool` and the built-in constraint `Transferable`. Its interface and all rules are in Chapter 16 ("Cres Threads", R-16.1 to R-16.45; pools, bounded scopes and `Thread::cores()` in section 6, timeouts and `Select` in section 7, locks and atomics in section 8); this section only lists it in the standard library.
 
 ## 20. cres.time: durations, clocks and calendar time (extension)
 
