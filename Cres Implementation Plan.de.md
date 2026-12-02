@@ -104,6 +104,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M22 | Bytecode-Interpreter: eine Bytecode-Laufzeit für `crescc run --interp`, `crescc test --interp` und `crescc dap`; der AST-Interpreter aus M21 ist entfernt (umgesetzt am 30.11.2026) | `crescc test --interp` besteht alle Konformitätstests; der Bootstrap erreicht den Fixpunkt |
 | M23 | `cresc` als Sicherheitsnetz, M22 nachgezogen: die Rust-Implementierung `cresc` als unabhängige Gegenprobe neben der primären Implementierung `crescc` wiederhergestellt, ab jetzt mit jeder neuen Funktion; Gegenproben und CI-Job `tests` zurück; `Seit: M21` in `cresc` nachgezogen; Messwerte von M22 und Ursache der langsamen Bytecode-Laufzeit; VS Code von Hand ausprobiert (beschlossen, umgesetzt und abgeschlossen am 30.11.2026) | `cargo test`, `cresc test`, `crescc test` und `crescc test --interp` bestehen alle Konformitätstests; `compare.py --cresc`, `compare_c.py` (auch `--interp`) und das FCres-Modell ohne Abweichung; `bench/` läuft vollständig im Interpreter; grüner CI-Lauf unter Ubuntu und Windows einschließlich des Jobs `tests` |
 | M24 | Register-Maschine für den Interpreter von `crescc`: Register-Code je Methode aus dem geprüften Syntaxbaum mit festen Registern für Variablen, unverpackten Zahlen, typisierten Befehlen, direkten und tabellengestützten Aufrufen, Exception-Tabellen, Besitz entschieden wie in `CGen`; entsteht neben der alten Laufzeit (`--vm`) Kapitel für Kapitel, danach wird die alte entfernt (beschlossen am 30.11.2026, umgesetzt und mit dem grünen CI-Lauf abgeschlossen am 2.12.2026) | alle Konformitätstests mit `crescc test --interp` in beiden Modi, auch mit `--check-invariants`; `compare_c.py --interp` gegen `cresc`, `compare_c.py` und FCres-Modell ohne Abweichung; `check.py dap` besteht; auf `bench/` im geometrischen Mittel mindestens zehnmal so schnell wie M22 und bei keinem Programm langsamer als `cresc run`; grüner CI-Lauf |
+| M25 | Geteilter Zustand nach Kapitel 16: `Mutex<T>` und `RwLock<T>` mit Zugriff über ein Lambda (`lock`, `lockWhen`, `lockWhenWithin`, `read`, `write`), `AtomicI64` und `AtomicBool`, alle als innen synchronisierte, übertragbare Handles mit `clone()`; erneutes Anfordern und Verklemmungen über Sperren als `ThreadError`; hebt den Ausschluss aus Designentscheidungen 12 auf (beschlossen am 2.12.2026) | neue Regeln in Kapitel 16 und im Kapitel Standardbibliothek; neue Konformitätstests bestehen mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi und mit `--check-invariants` und liefern bei wiederholten Läufen dasselbe Ergebnis; `compare.py --cresc`, `compare_c.py` (auch `--interp`) und das FCres-Modell ohne Abweichung; ein Zähler aus 8 Threads mit je 10⁶ Erhöhungen endet bei 8·10⁶, eine Sperre ohne Wettbewerb kostet in `crescc` höchstens 100 ns; Fixpunkt und `--check-seed` halten, `diagnose` wird nicht langsamer; grüner CI-Lauf unter Ubuntu und Windows |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -1182,3 +1183,65 @@ Abweichungen vom Beschluss:
 **CI-Läufe (1. und 2.12.2026).** Der erste Stand (Commit 01e6459) hatte die Schleife noch in einer Funktion und setzte für MSVC den Schalter `/d2OptimizeHugeFunctions`, mit dem der Compiler sie trotz ihrer Größe optimiert. Unter Ubuntu war der CI-Lauf grün; auf dem Windows-Runner brach `cl` beim Übersetzen des Startpunkts mit C1002 ab (kein Speicher mehr). Seit Commit 0b58dbc ist die Schleife geteilt und der Schalter entfällt; `cl` braucht für den Startpunkt rund 2,6 GB, und der CI-Lauf war unter Ubuntu und Windows grün. Die Schritte, mit denen kein Programm mehr langsamer ist als `cresc run`, kamen danach (Commit df42740); alle Ergebnisse oben gelten für diesen letzten Stand. In dessen CI-Lauf bestanden unter Ubuntu und Windows alle Schritte, die liefen; der Job der Gegenproben unter Windows wurde im letzten Schritt von der Zeitgrenze von 60 Minuten beendet, weil der Bootstrap auf dem Windows-Runner jetzt knapp 29 Minuten braucht (in M23 gut 10). Die Zeitgrenze der beiden Jobs liegt seitdem bei 90 Minuten. Ohne die erzwungene Einbettung der kleinen Helfer in `cres_rt.h` wäre das Übersetzen ein Drittel kürzer, `b05` und `b07` aber 12 % langsamer; sie bleibt.
 
 **M24 abgeschlossen (2.12.2026).** Der CI-Lauf zu Commit ca7d56a (Jobs `tests` und `self-hosted`, Ubuntu 24.04 und Windows 2025) ist grün; der längste Job brauchte 58 Minuten. Damit sind alle Kriterien des Beschlusses erfüllt.
+
+### M25. Geteilter Zustand: Sperren und atomare Werte
+
+**M25 beschlossen: Sperren und atomare Werte in `cres.sync` (2.12.2026).** Seit M11 tauschen Threads Daten nur über Kanäle, Pools und lesende Leihen in Bereichen; Designentscheidungen 12 schloss Mutex und atomare Werte am 27.11.2026 ausdrücklich aus, und M11, M12 und M14 haben sie jeweils zurückgestellt. Damit lassen sich ein gemeinsamer Zähler, ein Cache oder eine Warteschlange mit mehreren Lesern nur über einen eigenen Thread schreiben, der den Zustand besitzt und Aufträge über Kanäle annimmt. M25 hebt den Ausschluss auf, ohne das Besitzmodell zu ändern: Ein Wert in einer Sperre gehört der Sperre, und Code darauf läuft nur in dem Thread, der die Sperre gerade hält. Die Sperre wird nie als Objekt herausgegeben; der Zugriff ist ein Aufruf mit einem Lambda, das den Wert für die Dauer des Aufrufs veränderlich leiht. Weil Borrows nie in Feldern stehen und ein Lambda eine Leihe nicht über seinen Aufruf hinaus behalten kann, braucht das keine neue Form von Leihe, keine neue Syntax und keine Änderung am Ownership-Kernkalkül.
+
+Vorgeschlagene Schnittstelle (Namen und Einzelheiten werden beim Ausformulieren von Kapitel 16 als V-16.23 ff. festgelegt):
+
+```
+export class Mutex<T : Transferable> {
+public:
+    static own Mutex<T> open(own T value);
+    R lock<R>(Func<mut T, R> body);
+    R lockWhen<R>(Func<T, bool> ready, Func<mut T, R> body);
+    R? lockWhenWithin<R>(Duration timeout, Func<T, bool> ready, Func<mut T, R> body);
+    own Mutex<T> clone();
+}
+
+export class RwLock<T : Transferable> {
+public:
+    static own RwLock<T> open(own T value);
+    R read<R>(Func<T, R> body);
+    R write<R>(Func<mut T, R> body);
+    own RwLock<T> clone();
+}
+
+export class AtomicI64 {
+public:
+    static own AtomicI64 open(i64 value);
+    i64 load();
+    void store(i64 value);
+    i64 add(i64 delta);
+    i64 swap(i64 value);
+    bool compareSet(i64 expected, i64 value);
+    own AtomicI64 clone();
+}
+
+export class AtomicBool { /* open, load, store, swap, compareSet, clone wie AtomicI64 */ }
+```
+
+| Teil | Inhalt |
+|---|---|
+| Handles | `Mutex`, `RwLock`, `AtomicI64` und `AtomicBool` sind Handles wie `Sender` (V-16.3): nur als `own`-Wert, nicht mit `new` zu erzeugen, nicht abzuleiten, `copy` ist ein Fehler; alle Methoden sind keine `mut`-Methoden, weil die Handles innen synchronisiert sind. `clone()` liefert ein weiteres Handle auf denselben Zustand; der Zustand wird freigegeben, wenn das letzte Handle freigegeben wird, und sein Destruktor läuft in diesem Thread (R-16.22). Die Handles sind übertragbar (R-16.7), wenn `T` es ist; über `spawn` gehen sie per `clone()`, in einem Bereich (R-16.12) genügt eine lesende Leihe. Der Zähler der Handles ist atomar wie der von Strings. |
+| Zugriff | `lock(body)` wartet, bis der Thread die Sperre bekommt, ruft `body` mit einer veränderlichen Leihe des Werts auf, gibt die Sperre frei und liefert das Ergebnis von `body`. `R` ist kein geliehener Typ, sonst würde die Leihe den Aufruf überdauern. `lockWhen(ready, body)` wartet zusätzlich, bis `ready` mit einer lesenden Leihe `true` liefert, und prüft `ready` nach jeder Freigabe der Sperre durch einen anderen Thread neu; das ersetzt eine Bedingungsvariable. `lockWhenWithin` liefert `null`, wenn die Zeitgrenze abläuft (V-16.16); mit einer Dauer von null und einem `ready`, das immer `true` liefert, ist es ein `tryLock`. `RwLock.read` lässt mehrere lesende Rümpfe gleichzeitig zu, `write` nur einen ohne Leser. |
+| Fehler | Eine Ausnahme, die `body` verlässt, gibt die Sperre frei und geht weiter; der Wert bleibt, wie `body` ihn hinterlassen hat (kein „Vergiften“ wie in Rust). Ein Thread, der eine Sperre, die er schon hält, erneut anfordert (auch über ein anderes Handle oder `read` in `write`), begeht einen Programmfehler `ThreadError`. Das Warten in `lock`, `lockWhen`, `read` und `write` zählt bei R-16.19 als Warten und ist eine Abbruchstelle nach R-16.6; eine Verklemmung über zwei Sperren in umgekehrter Reihenfolge ist damit ein `ThreadError`, wenn sie eintritt. `lockWhenWithin` zählt nicht als Warten (V-16.19). |
+| Atomare Werte | `add` liefert den neuen Wert und prüft auf Überlauf wie `+` (Programmfehler); `swap` liefert den alten Wert; `compareSet` setzt nur, wenn der Wert `expected` ist, und meldet, ob es gesetzt hat. Alle Operationen sind sequenziell konsistent; schwächere Ordnungen gibt es nicht. |
+| Reihenfolge | R-16.18 bekommt zwei Punkte: Alles vor dem Ende eines Rumpfs von `lock`, `write` oder `read` geschieht vor allem in jedem späteren Rumpf derselben Sperre, der schreibt (bei `read` auch umgekehrt); alle Operationen auf atomaren Werten haben eine gemeinsame Reihenfolge, die zur Programmreihenfolge jedes Threads passt, und alles vor einem Schreiben geschieht vor allem nach einem Lesen, das diesen Wert sieht. |
+| Spezifikation | neuer Abschnitt „Geteilter Zustand“ in Kapitel 16 mit V-16.23 ff. und R-16.38 ff.; Ergänzungen an R-16.6, R-16.7, R-16.18, R-16.19 und R-16.22; R-12.12 („jedes Objekt gehört zu genau einem Thread“) nennt Sperren als Besitzer; Abschnitt `cres.sync` im Kapitel Standardbibliothek; Verweis im Ownership-Kernkalkül, Abschnitt 7; Designentscheidungen 12. Keine Änderung an `Cres.g4`. |
+| `cresc` | Sperren und atomare Werte im Register der Synchronisation neben Kanälen; das Warten auf eine Sperre gibt die Interpretersperre frei und trägt den Thread als wartend ein. Weil `cresc` nur einen Thread Cres-Code ausführen lässt, sind die atomaren Werte dort einfache Zellen unter der Interpretersperre. |
+| `crescc` nativ | `Mutex` und `RwLock` über `SRWLOCK` (Windows) und `pthread_rwlock`/`pthread_mutex` (POSIX) mit Besitzer für die Erkennung des erneuten Anforderns; der schnelle Weg ohne Wettbewerb nimmt keine globale Sperre, erst ein Thread, der warten muss, trägt sich im Register für R-16.19 ein. Atomare Werte über `Interlocked…` bzw. C11-`<stdatomic.h>`. `lockWhen` wartet an einer Bedingungsvariable je Sperre. Der Rumpf ist ein gewöhnlicher Funktionswert; `CGen` darf ihn bei einem Lambda-Ausdruck direkt aufrufen. |
+| `crescc --interp` | in `Sync` wie die Kanäle: Warten gibt die Sperre des Interpreters frei (Regel aus M21: außerhalb dieser Sperre kein `shared`-Verweis), der Rumpf läuft als Aufruf eines Funktionswerts in der Register-Maschine; `check.py dap` zeigt einen in `lock` wartenden Thread mit seinem Stapel. |
+| Tests | `conformance/ch16_threads/`: Laufzeittests für einen Zähler mit `Mutex` und mit `AtomicI64` über mehrere Threads (Ergebnis nach `join` fest), `lockWhen` als Warteschlange zwischen Erzeuger und Verbraucher, `lockWhenWithin` mit Ablauf, Freigabe bei Ausnahme, mehrere Leser bei `RwLock`, Leihe einer Sperre in `Thread::scope`, `compareSet`, Überlauf bei `add` (Programmfehler), erneutes Anfordern (`ThreadError`), eine über Kanäle erzwungene Verklemmung zweier Sperren (`ThreadError`), Destruktor des Werts beim letzten Handle; abgelehnte Tests für ein nicht übertragbares `T`, `new`, `copy`, Ableiten, ein geliehenes `R` und das Ändern in `ready`. |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Verzahnung macht Tests unzuverlässig | Wie in M11: Ausgaben hängen nur von Reihenfolgen nach R-16.18 ab; jeder neue Laufzeittest wird nativ gebaut 30-mal unter Windows und Linux ausgeführt. Die Verklemmung im Test wird über Kanäle erzwungen, nicht dem Zufall überlassen. |
+| Nicht atomare Zähler der Laufzeit | `T` muss übertragbar sein, also enthält der Wert in einer Sperre keine `shared`- oder `weak`-Verweise; nur die Handles selbst und Strings zählen atomar. `--check-invariants` prüft im Interpreter zusätzlich, dass nur der Thread, der die Sperre hält, den Wert berührt. |
+| Erkennung der Verklemmung kostet Tempo | Nur wer warten muss, meldet sich im Register; der schnelle Weg bleibt eine atomare Operation. Gemessen wird ein Zähler, den 8 Threads je 10⁶-mal erhöhen, mit `AtomicI64` und mit `Mutex` in `crescc` (Release, nativ); beide liefern genau 8·10⁶, die Zeiten werden festgehalten, und eine Sperre ohne Wettbewerb kostet höchstens 100 ns je `lock` einschließlich des Rumpfaufrufs. |
+| Leihe entkommt dem Rumpf | Keine neue Regel nötig, aber eigene abgelehnte Tests (Rückgabe, Erfassung, Speichern in einer äußeren Variablen); `fr-model/compare.py` läuft unverändert ohne Abweichung. |
+
+Fertig ist M25, wenn die neuen Regeln in Kapitel 16, im Kapitel Standardbibliothek und die Änderungen an R-12.12 und Designentscheidungen 12 stehen; die neuen Konformitätstests mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi und mit `--check-invariants` bestehen und bei wiederholten Läufen dasselbe Ergebnis liefern; `compare.py --cresc`, `compare_c.py --fr 200` und `compare_c.py --interp --fr 200` sowie `fr-model/compare.py 300 --run` keine Abweichung zeigen; alle Teile von `check.py` bestehen; die Messung oben ihr Ziel erreicht; Fixpunkt und `--check-seed` halten; `diagnose` nicht langsamer wird und der CI-Lauf unter Ubuntu und Windows grün ist.
+
+Zurückgestellt: Bedingungsvariablen als eigene Objekte, `Once` und träge Initialisierung, Barrieren und Semaphoren, atomare Werte anderer Typen und schwächere Speicherordnungen, Sperren als Wächterobjekte oder mit eigener Syntax (`synchronized`), Vergiften nach einer Ausnahme, ein `tryLock` als eigene Methode und das parallele Übersetzen in `crescc` mit den neuen Sperren.

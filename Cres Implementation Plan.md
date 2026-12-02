@@ -104,6 +104,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M22 | Bytecode interpreter: one bytecode runtime for `crescc run --interp`, `crescc test --interp` and `crescc dap`; the AST interpreter of M21 is removed (implemented on 30.11.2026) | `crescc test --interp` passes all conformance tests; the bootstrap reaches the fixpoint |
 | M23 | `cresc` as safety net, M22 completed: the Rust implementation `cresc` restored as independent cross-check next to the primary implementation `crescc`, from now on with every new feature; cross-checks and CI job `tests` back; `Seit: M21` caught up in `cresc`; measurements of M22 and the cause of the slow bytecode runtime; VS Code tried by hand (decided, implemented and completed on 30.11.2026) | `cargo test`, `cresc test`, `crescc test` and `crescc test --interp` pass all conformance tests; `compare.py --cresc`, `compare_c.py` (also `--interp`) and the FCres model without deviation; `bench/` runs completely in the interpreter; green CI run under Ubuntu and Windows including the job `tests` |
 | M24 | Register machine for the interpreter of `crescc`: register code compiled per method from the checked syntax tree with fixed registers for variables, unboxed numbers, typed instructions, direct and table-based calls, exception tables, ownership decided as in `CGen`; built next to the old runtime (`--vm`) chapter by chapter, then the old one is removed (decided on 30.11.2026, implemented and completed with the green CI run on 2.12.2026) | all conformance tests with `crescc test --interp` in both modes, also with `--check-invariants`; `compare_c.py --interp` against `cresc`, `compare_c.py` and FCres model without deviation; `check.py dap` passes; on `bench/` at least ten times as fast as M22 on the geometric mean and on no program slower than `cresc run`; green CI run |
+| M25 | Shared state per chapter 16: `Mutex<T>` and `RwLock<T>` with access through a lambda (`lock`, `lockWhen`, `lockWhenWithin`, `read`, `write`), `AtomicI64` and `AtomicBool`, all as internally synchronized, transferable handles with `clone()`; re-requests and deadlocks over locks as `ThreadError`; lifts the exclusion from Design Decisions 12 (decided on 2.12.2026) | new rules in chapter 16 and the Standard Library chapter; new conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes and with `--check-invariants` and give the same result on repeated runs; `compare.py --cresc`, `compare_c.py` (also `--interp`) and the FCres model without deviation; a counter of 8 threads with 10⁶ increments each ends at 8·10⁶, an uncontended lock costs at most 100 ns in `crescc`; fixed point and `--check-seed` hold, `diagnose` does not get slower; green CI run on Ubuntu and Windows |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -1182,3 +1183,65 @@ Deviations from the decision:
 **CI runs (1 and 2.12.2026).** The first state (commit 01e6459) still had the loop in one function and set the switch `/d2OptimizeHugeFunctions` for MSVC, with which the compiler optimizes it despite its size. Under Ubuntu the CI run was green; on the Windows runner `cl` aborted while compiling the seed with C1002 (out of heap space). Since commit 0b58dbc the loop is split and the switch is gone; `cl` needs about 2.6 GB for the seed, and the CI run was green under Ubuntu and Windows. The steps after which no program is slower than `cresc run` came later (commit df42740); all results above hold for this last state. In its CI run all steps that ran passed under Ubuntu and Windows; the cross-check job under Windows was ended in its last step by the time limit of 60 minutes, because the bootstrap now takes just under 29 minutes on the Windows runner (a good 10 in M23). The time limit of both jobs has been 90 minutes since. Without the forced inlining of the small helpers in `cres_rt.h` compiling would be a third shorter, but `b05` and `b07` 12 % slower; it stays.
 
 **M24 completed (2.12.2026).** The CI run for commit ca7d56a (jobs `tests` and `self-hosted`, Ubuntu 24.04 and Windows 2025) is green; the longest job took 58 minutes. With that all criteria of the decision are met.
+
+### M25. Shared state: locks and atomics
+
+**M25 decided: locks and atomics in `cres.sync` (2.12.2026).** Since M11 threads exchange data only through channels, pools and read borrows in scopes; Design Decisions 12 explicitly ruled out mutexes and atomics on 27.11.2026, and M11, M12 and M14 each deferred them. A shared counter, a cache or a queue with several readers can therefore only be written with a thread of its own that owns the state and takes requests over channels. M25 lifts the exclusion without changing the ownership model: a value in a lock belongs to the lock, and code on it runs only in the thread that currently holds the lock. The lock is never handed out as an object; access is a call with a lambda that borrows the value mutably for the duration of the call. Because borrows are never stored in fields and a lambda cannot keep a borrow beyond its call, this needs no new form of borrow, no new syntax and no change to the ownership core calculus.
+
+Proposed interface (names and details are fixed as V-16.23 ff. when chapter 16 is written out):
+
+```
+export class Mutex<T : Transferable> {
+public:
+    static own Mutex<T> open(own T value);
+    R lock<R>(Func<mut T, R> body);
+    R lockWhen<R>(Func<T, bool> ready, Func<mut T, R> body);
+    R? lockWhenWithin<R>(Duration timeout, Func<T, bool> ready, Func<mut T, R> body);
+    own Mutex<T> clone();
+}
+
+export class RwLock<T : Transferable> {
+public:
+    static own RwLock<T> open(own T value);
+    R read<R>(Func<T, R> body);
+    R write<R>(Func<mut T, R> body);
+    own RwLock<T> clone();
+}
+
+export class AtomicI64 {
+public:
+    static own AtomicI64 open(i64 value);
+    i64 load();
+    void store(i64 value);
+    i64 add(i64 delta);
+    i64 swap(i64 value);
+    bool compareSet(i64 expected, i64 value);
+    own AtomicI64 clone();
+}
+
+export class AtomicBool { /* open, load, store, swap, compareSet, clone as in AtomicI64 */ }
+```
+
+| Part | Content |
+|---|---|
+| Handles | `Mutex`, `RwLock`, `AtomicI64` and `AtomicBool` are handles like `Sender` (V-16.3): only as an `own` value, not created with `new`, not derivable, `copy` is an error; no method is a `mut` method, because the handles are synchronized internally. `clone()` returns another handle to the same state; the state is released when the last handle is released, and its destructor runs in that thread (R-16.22). The handles are transferable (R-16.7) if `T` is; they go through `spawn` via `clone()`, in a scope (R-16.12) a read borrow suffices. The handle count is atomic like that of strings. |
+| Access | `lock(body)` waits until the thread gets the lock, calls `body` with a mutable borrow of the value, releases the lock and returns the result of `body`. `R` is not a borrowed type, otherwise the borrow would outlive the call. `lockWhen(ready, body)` additionally waits until `ready` returns `true` on a read borrow, and checks `ready` again after every release of the lock by another thread; this replaces a condition variable. `lockWhenWithin` returns `null` when the timeout expires (V-16.16); with a duration of zero and a `ready` that always returns `true` it is a `tryLock`. `RwLock.read` admits several reading bodies at once, `write` only one with no readers. |
+| Errors | An exception leaving `body` releases the lock and propagates; the value stays as `body` left it (no poisoning as in Rust). A thread that requests a lock it already holds (also through another handle, or `read` inside `write`) commits a program error `ThreadError`. Waiting in `lock`, `lockWhen`, `read` and `write` counts as waiting for R-16.19 and is a cancellation point per R-16.6; a deadlock over two locks taken in opposite order is therefore a `ThreadError` when it occurs. `lockWhenWithin` does not count as waiting (V-16.19). |
+| Atomics | `add` returns the new value and checks for overflow like `+` (program error); `swap` returns the old value; `compareSet` sets only if the value is `expected` and reports whether it did. All operations are sequentially consistent; there are no weaker orderings. |
+| Ordering | R-16.18 gets two items: everything before the end of a body of `lock`, `write` or `read` happens before everything in every later body of the same lock that writes (for `read` also the other way round); all operations on atomics have one common order consistent with each thread's program order, and everything before a write happens before everything after a read that sees this value. |
+| Specification | new section "Shared state" in chapter 16 with V-16.23 ff. and R-16.38 ff.; additions to R-16.6, R-16.7, R-16.18, R-16.19 and R-16.22; R-12.12 ("every object belongs to exactly one thread") names locks as owners; section `cres.sync` in the Standard Library chapter; reference in the ownership core calculus, section 7; Design Decisions 12. No change to `Cres.g4`. |
+| `cresc` | locks and atomics in the synchronization register next to channels; waiting for a lock releases the interpreter lock and registers the thread as waiting. Because `cresc` lets only one thread run Cres code, atomics there are plain cells under the interpreter lock. |
+| `crescc` native | `Mutex` and `RwLock` via `SRWLOCK` (Windows) and `pthread_rwlock`/`pthread_mutex` (POSIX) with an owner to detect re-requests; the uncontended fast path takes no global lock, only a thread that has to wait registers itself for R-16.19. Atomics via `Interlocked…` or C11 `<stdatomic.h>`. `lockWhen` waits on one condition variable per lock. The body is an ordinary function value; `CGen` may call it directly for a lambda expression. |
+| `crescc --interp` | in `Sync` like the channels: waiting releases the interpreter lock (rule from M21: no `shared` reference outside that lock), the body runs as a call of a function value in the register machine; `check.py dap` shows a thread waiting in `lock` with its stack. |
+| Tests | `conformance/ch16_threads/`: runtime tests for a counter with `Mutex` and with `AtomicI64` across several threads (result fixed after `join`), `lockWhen` as a queue between producer and consumer, `lockWhenWithin` with expiry, release on exception, several readers with `RwLock`, borrowing a lock in `Thread::scope`, `compareSet`, overflow in `add` (program error), re-request (`ThreadError`), a deadlock of two locks forced through channels (`ThreadError`), destructor of the value at the last handle; rejected tests for a non-transferable `T`, `new`, `copy`, deriving, a borrowed `R` and changing the value in `ready`. |
+
+| Risk | Countermeasure |
+|---|---|
+| Interleaving makes tests unreliable | As in M11: output depends only on orderings per R-16.18; every new runtime test is built natively and run 30 times on Windows and Linux. The deadlock in the test is forced through channels, not left to chance. |
+| Non-atomic counters in the runtime | `T` must be transferable, so the value in a lock contains no `shared` or `weak` references; only the handles themselves and strings count atomically. `--check-invariants` additionally checks in the interpreter that only the thread holding the lock touches the value. |
+| Deadlock detection costs speed | Only a thread that has to wait registers itself; the fast path stays one atomic operation. Measured is a counter that 8 threads increment 10⁶ times each, with `AtomicI64` and with `Mutex` in `crescc` (release, native); both yield exactly 8·10⁶, the times are recorded, and an uncontended lock costs at most 100 ns per `lock` including the call of the body. |
+| Borrow escapes the body | No new rule needed, but rejected tests of their own (return, capture, storing in an outer variable); `fr-model/compare.py` runs unchanged without deviation. |
+
+M25 is done when the new rules are in chapter 16 and the Standard Library chapter and the changes to R-12.12 and Design Decisions 12 are made; the new conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes and with `--check-invariants` and give the same result on repeated runs; `compare.py --cresc`, `compare_c.py --fr 200` and `compare_c.py --interp --fr 200` as well as `fr-model/compare.py 300 --run` show no deviation; all parts of `check.py` pass; the measurement above meets its target; the fixed point and `--check-seed` hold; `diagnose` does not get slower and the CI run on Ubuntu and Windows is green.
+
+Deferred: condition variables as objects of their own, `Once` and lazy initialization, barriers and semaphores, atomics of other types and weaker memory orderings, locks as guard objects or with syntax of their own (`synchronized`), poisoning after an exception, a `tryLock` as a method of its own, and parallel compilation in `crescc` with the new locks.
