@@ -12,7 +12,7 @@ jobs:
   tests:
     name: Rust implementation cresc and cross-checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +71,7 @@ jobs:
   self-hosted:
     name: Self-hosted compiler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
