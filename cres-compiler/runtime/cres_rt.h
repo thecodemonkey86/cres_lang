@@ -894,6 +894,7 @@ int rt_prim_mixin(rv* out, const char* name, rv v, rv* args, int* handled);
 int rt_hash(int64_t* out, rv v);
 int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this, int at_cursor);
 /* Sperren und atomare Werte (R-16.38 bis R-16.45); CGen ruft sie direkt auf */
+int rt_sync_lock_call(rv* ret, rv self, rv body, int result, const char* label);
 int rt_sync_Mutex_make(rv* ret, rv self, rv* args);
 int rt_sync_RwLock_make(rv* ret, rv self, rv* args);
 int rt_sync_Mutex_clone(rv* ret, rv self, rv* args);

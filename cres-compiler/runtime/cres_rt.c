@@ -6512,12 +6512,13 @@ static inline int64_t rt_acas(volatile int64_t* p, int64_t e, int64_t v) {
 typedef struct SyncLock {
     rv state;
     int64_t handles;            /* lebende Handles; das letzte gibt den Zustand frei */
-    int64_t holder;             /* Thread, der zum Schreiben hält; -1 ohne */
+    volatile int64_t holder;    /* Thread, der zum Schreiben hält; -1 ohne (atomar) */
     int64_t* readers;           /* Threads, die zum Lesen halten (RwLock) */
     int64_t nreaders, capreaders;
-    int64_t version;            /* beendete Rümpfe; darauf wartet lockWhen (V-16.25) */
+    volatile int64_t version;   /* beendete Rümpfe; darauf wartet lockWhen (V-16.25; atomar) */
     int64_t writers_waiting;    /* wartende Schreiber: Neue Leser warten dann auch (R-16.42) */
-    int64_t waiters;            /* Threads, die auf diese Sperre warten */
+    volatile int64_t waiters;   /* Threads, die auf diese Sperre warten (atomar) */
+    int rw;                     /* RwLock: kein schneller Weg, weil es Leser gibt */
 } SyncLock;
 
 typedef struct SyncAtom {
@@ -6541,6 +6542,7 @@ static int lock_new(rv* ret, rv state, const char* full) {
     l->state = state;
     l->handles = 1;
     l->holder = -1;
+    l->rw = full[10] == 'R';
     return sync_object(ret, full, (int64_t)(intptr_t)l);
 }
 
@@ -6600,56 +6602,72 @@ static int lock_wait(int timed, int64_t end, int* expired) {
     return timed ? sync_wait_timed(end, expired) : sync_wait_change();
 }
 
+/* mit gehaltener Sperre: nimmt die Sperre zum Schreiben, wenn sie frei ist. Ein Mutex wird
+ * auch ohne sync_mu genommen (schneller Weg), deshalb über compareSet. */
+static int lock_take(SyncLock* l) {
+    return l->nreaders == 0 && RT_ALOAD(&l->holder) < 0 && RT_ACAS(&l->holder, -1, sync_tid) == -1;
+}
+
 /* zum Schreiben anfordern (R-16.40, R-16.42); *got = 0 nach Ablauf von nanos */
 static int lock_acquire(SyncLock* l, int timed, int64_t nanos, int* got) {
     *got = 1;
+    if (!l->rw) {
+        /* schneller Weg ohne Wettbewerb: Den eigenen Eintrag in holder setzt nur dieser
+         * Thread, deshalb ist die Prüfung auf erneutes Anfordern auch ohne sync_mu richtig. */
+        int64_t h = RT_ALOAD(&l->holder);
+        if (h == sync_tid) return rt_fatal("ThreadError", "A thread requested a lock that it already holds");
+        if (h < 0 && RT_ACAS(&l->holder, -1, sync_tid) == -1) return ST_OK;
+    }
     mu_lock(&sync_mu);
     int st = lock_reentry(l);
     if (st) return st;
     /* Ein kurzer Rumpf eines anderen Threads ist meist gleich vorbei: einige Male die
      * Rechenzeit abgeben, bevor der Thread schläft. Schlafen und Wecken an sync_cv weckt alle
      * Wartenden und kostet unter Wettbewerb ein Vielfaches. */
-    for (int spin = 0; spin < 256 && !(l->holder < 0 && l->nreaders == 0) && !rt_cancel; spin++) {
+    for (int spin = 0; spin < 256 && !lock_take(l); spin++) {
+        if (rt_cancel) break;
         mu_unlock(&sync_mu);
         lock_yield();
         mu_lock(&sync_mu);
     }
-    if (l->holder < 0 && l->nreaders == 0) {
-        l->holder = sync_tid;
+    if (RT_ALOAD(&l->holder) == sync_tid) {
         mu_unlock(&sync_mu);
         return ST_OK;
     }
     int64_t end = timed ? sync_deadline(nanos) : 0;
     int expired = 0;
     l->writers_waiting++;
-    l->waiters++;
-    while (!(l->holder < 0 && l->nreaders == 0)) {
+    (void)RT_AINC(&l->waiters);
+    /* Wer ohne sync_mu freigibt, liest waiters nach dem Freigeben: Weil waiters vor der
+     * Prüfung in lock_take steigt, sieht er diesen Thread und weckt ihn unter sync_mu. */
+    while (!lock_take(l)) {
         st = lock_wait(timed, end, &expired);
         if (st || expired) break;
     }
     l->writers_waiting--;
-    l->waiters--;
+    (void)RT_ADEC(&l->waiters);
     if (st || expired) {
+        if (RT_ALOAD(&l->holder) == sync_tid) (void)RT_AXCHG(&l->holder, -1);
         /* Leser, die nur auf diesen Schreiber gewartet haben, prüfen erneut */
-        if (l->waiters > 0) sync_bump();
+        if (RT_ALOAD(&l->waiters) > 0) sync_bump();
         mu_unlock(&sync_mu);
         *got = 0;
         return st;
     }
-    l->holder = sync_tid;
     mu_unlock(&sync_mu);
     return ST_OK;
 }
 
 /* gibt frei, wenn dieser Thread die Sperre hält; ended zählt einen beendeten Rumpf (V-16.25) */
 static void lock_release(SyncLock* l, int ended) {
-    mu_lock(&sync_mu);
-    if (l->holder == sync_tid) {
-        l->holder = -1;
-        if (ended) l->version++;
-        if (l->waiters > 0) sync_bump();
+    if (RT_ALOAD(&l->holder) != sync_tid) return;
+    if (ended) (void)RT_AINC(&l->version);
+    (void)RT_AXCHG(&l->holder, -1);
+    if (RT_ALOAD(&l->waiters) > 0) {
+        mu_lock(&sync_mu);
+        sync_bump();
+        mu_unlock(&sync_mu);
     }
-    mu_unlock(&sync_mu);
 }
 
 /* lockWhen: freigeben, auf einen beendeten Rumpf eines anderen Threads warten, wieder halten
@@ -6658,19 +6676,18 @@ static int lock_await(SyncLock* l, int timed, int64_t nanos, int* got) {
     int64_t end = timed ? sync_deadline(nanos) : 0;
     int expired = 0, st = ST_OK;
     mu_lock(&sync_mu);
-    int64_t seen = l->version;
-    if (l->holder == sync_tid) {
-        l->holder = -1;
-        if (l->waiters > 0) sync_bump();
+    int64_t seen = RT_ALOAD(&l->version);
+    (void)RT_AINC(&l->waiters);
+    if (RT_ALOAD(&l->holder) == sync_tid) {
+        (void)RT_AXCHG(&l->holder, -1);
+        if (RT_ALOAD(&l->waiters) > 1) sync_bump();
     }
-    l->waiters++;
-    while (!(l->version != seen && l->holder < 0 && l->nreaders == 0)) {
+    while (!(RT_ALOAD(&l->version) != seen && lock_take(l))) {
         st = lock_wait(timed, end, &expired);
         if (st || expired) break;
     }
-    l->waiters--;
-    *got = !(st || expired);
-    if (*got) l->holder = sync_tid;
+    (void)RT_ADEC(&l->waiters);
+    *got = RT_ALOAD(&l->holder) == sync_tid;
     mu_unlock(&sync_mu);
     return st;
 }
@@ -6679,12 +6696,12 @@ static int lock_acquire_read(SyncLock* l) {
     mu_lock(&sync_mu);
     int st = lock_reentry(l);
     if (st) return st;
-    l->waiters++;
-    while (!(l->holder < 0 && l->writers_waiting == 0)) {
+    (void)RT_AINC(&l->waiters);
+    while (!(RT_ALOAD(&l->holder) < 0 && l->writers_waiting == 0)) {
         st = sync_wait_change();
         if (st) break;
     }
-    l->waiters--;
+    (void)RT_ADEC(&l->waiters);
     if (!st) {
         if (l->nreaders == l->capreaders) {
             l->capreaders = l->capreaders ? l->capreaders * 2 : 4;
@@ -6702,7 +6719,7 @@ static void lock_release_read(SyncLock* l) {
     for (int64_t i = 0; i < l->nreaders; i++) {
         if (l->readers[i] == sync_tid) {
             l->readers[i] = l->readers[--l->nreaders];
-            if (l->waiters > 0) sync_bump();
+            if (RT_ALOAD(&l->waiters) > 0) sync_bump();
             break;
         }
     }
@@ -6768,6 +6785,31 @@ int rt_sync_RwLock_unlockRead(rv* ret, rv self, rv* args) {
     *ret = rv_void();
     lock_release_read(lock_of(self));
     return ST_OK;
+}
+
+/* Rumpf von Mutex.lock und RwLock.write wie in Sync.cres: anfordern, body mit einer
+ * veränderlichen Leihe des Zustands aufrufen, immer freigeben, auch nach einer Exception oder
+ * beim Abwickeln (R-16.40). result: die Form mit Ergebnis; label: Rahmen im Debugmodus. */
+int rt_sync_lock_call(rv* ret, rv self, rv body, int result, const char* label) {
+    int st = label ? rt_enter(label) : rt_enter_rel();
+    if (st) return st;
+    *ret = rv_void();
+    SyncLock* l = lock_of(self);
+    int got;
+    st = lock_acquire(l, 0, 0, &got);
+    if (st == ST_OK) {
+        rv a[1];
+        rv r = rv_void();
+        a[0] = rv_view(l->state);
+        st = rt_call_value(&r, body, a);
+        lock_release(l, 1);
+        if (st == ST_OK) {
+            if (result) *ret = rt_promote(r);
+            else st = rt_drop(r);
+        }
+    }
+    rt_leave();
+    return st;
 }
 
 static int atom_new(rv* ret, int64_t v, const char* full) {

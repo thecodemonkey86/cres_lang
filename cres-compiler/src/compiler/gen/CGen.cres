@@ -1297,6 +1297,25 @@ private:
             protos.append(header + ";\n");
             return;
         }
+        // Mutex.lock und RwLock.write: Der Rumpf in Cres (anfordern, place, Lambda, finally
+        // unlock) steht in C, ohne Rahmen und Zwischenwerte für die drei eingebauten Aufrufe (M25)
+        if (lockBody(d, m.name)) {
+            string mtargs = "";
+            if (m.tparams.length > 0) {
+                mtargs = "    (void)rt_take_mtargs();\n";
+            }
+            string result = "0";
+            if (m.ret.kind != RetKind::Void) {
+                result = "1";
+            }
+            string lab = "NULL";
+            if (!release) {
+                lab = cstr(label);
+            }
+            funcs.append(header + " {\n" + mtargs + "    return rt_sync_lock_call(ret, self, args[0], " + result + ", " + lab + ");\n}\n\n");
+            protos.append(header + ";\n");
+            return;
+        }
         string thisExpr = "self";
         if (m.isStatic) {
             thisExpr = "";
@@ -3934,6 +3953,15 @@ private:
 
     // Fassung einer Methode mit nativen Parametern und nativem Ergebnis (N_…, M17): die Arten
     // der Parameter und am Ende die des Ergebnisses ("v" für void); "" , wenn es keine gibt
+    // Mutex.lock und RwLock.write (beide Formen) erzeugt genMethod als C-Rumpf (M25)
+    bool lockBody(i64 d, string name) {
+        if (c.p.defs[d].pkg != "cres.sync") {
+            return false;
+        }
+        string cls = c.p.defs[d].name;
+        return (cls == "Mutex" && name == "lock") || (cls == "RwLock" && name == "write");
+    }
+
     string fastSig(i64 owner, i64 member) mut {
         i64 key = owner * 1000000 + member;
         string? known = fastVals.get(key);
@@ -3957,6 +3985,9 @@ private:
             if (x.member == member) {
                 found = x.substituted(new Subst());
             }
+        }
+        if (found != null && lockBody(owner, found.name)) {
+            return "";
         }
         if (found == null || !found.hasBody || found.tparams.length > 0) {
             return "";
