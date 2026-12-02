@@ -397,6 +397,483 @@ public:
         return a.id == b.id && a.id >= 0;
     }
 
+    // Seltene Befehle. Sie stehen nicht in exec, damit die Schleife klein bleibt: Der
+    // C-Compiler optimiert sehr große Funktionen nicht oder nur mit sehr viel Speicher.
+    // Liefert den nächsten Befehl, wenn der Befehl springt, sonst -1.
+    static i64 execCold(mut ByteRuntime it, i64 op, i64 a, i64 b, i64 c, i64 x, i64 fb, i64 fr, i64 fid, i64 cur) {
+        i64 pc = -1;
+        switch (op) {
+            case 8: {
+                f64 v = it.rf[fb + b];
+                it.rv[fb + a] = Val::ofFloat(c == Tag::F32 ? Tag::F32 : Tag::F64, v);
+                break;
+            }
+            case 10: {
+                shared Val v = it.rv[fb + b];
+                store(mut it, fb + a, Vk::F, c, v);
+                break;
+            }
+            case 11: it.ri[fb + a] = wrap(it.ri[fb + b], c); break;
+            case 13: {
+                f64 v = it.rf[fb + b];
+                it.rf[fb + a] = c == Tag::F32 ? cast<f64>(cast<f32>(v)) : v;
+                break;
+            }
+            case 14: it.rv[fb + a] = it.vUninit; break;
+            case 15: {
+                // CONVX: exakt in den Grundtyp (R-8.20)
+                i64 v = it.ri[fb + b];
+                if (fits(v, c) && x != Tag::U64) {
+                    it.ri[fb + a] = v;
+                } else {
+                    shared Val r = Ops::intResult(mut it, Wide::of(v, x == Tag::U64), c);
+                    it.ri[fb + a] = r.x;
+                }
+                break;
+            }
+            case 33: {
+                i64 l0 = it.ri[fb + b];
+                i64 r0 = it.ri[fb + c];
+                // ARITH: x = op + ta * 64 + tb * 4096
+                i64 o = x % 64;
+                i64 ta = (x / 64) % 64;
+                i64 tb = x / 4096;
+                { i64 nv = slowArith(mut it, o, ta, l0, tb, r0); it.ri[fb + a] = nv; }
+                break;
+            }
+            case 34: {
+                // NEGI
+                i64 v = it.ri[fb + b];
+                if ((x == Tag::I32 || x == Tag::I64 || x == Tag::I16 || x == Tag::I8) && v != i64::MIN && fits(-v, x)) {
+                    it.ri[fb + a] = -v;
+                } else {
+                    shared Val bv = boxInt(it, x, v);
+                    shared Val r = Ops::neg(mut it, bv);
+                    it.ri[fb + a] = r.x;
+                }
+                break;
+            }
+            case 39: {
+                // OPV
+                shared Val l = it.rv[fb + b];
+                shared Val r = it.rv[fb + c];
+                shared Val res = it.vVoid;
+                if (x <= 18) {
+                    res = Ops::arith(mut it, x, l, r);
+                } else if (x == 100 || x == 101) {
+                    res = Ops::incDec(mut it, l, x == 100 ? 1 : -1);
+                } else if (x == 102) {
+                    res = Ops::neg(mut it, l);
+                } else {
+                    res = Ops::bitNot(l);
+                }
+                it.rv[fb + a] = res;
+                break;
+            }
+            case 67: {
+                // PRINT
+                shared Val v = boxed(mut it, fb + a, b, c);
+                it.out(Ops::toText(v) + "\n");
+                break;
+            }
+            case 75: {
+                shared VmFunc fn = it.fns[fid];
+                shared Val r = it.rv[fb + b];
+                { shared Val nv = it.readMember(r, fn.texts[c], x != 0); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 82: {
+                shared VmFunc fn = it.fns[fid];
+                { shared Val nv = makeLambda(mut it, fn.lambdas[b], fb, fr); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 83: {
+                shared VmFunc fn = it.fns[fid];
+                // LOCKCALL mark, site, mutThis
+                lockCall(mut it, fn.sites[b], fb, fr, a, c != 0);
+                break;
+            }
+            case 84: {
+                i64 mark = it.ri[fb + a];
+                while (it.vmLockObj.length > mark) {
+                    shared Obj o = it.vmLockObj.pop();
+                    bool m = it.vmLockMut.pop();
+                    ByteRuntime::unlock(o, m);
+                }
+                break;
+            }
+            case 85: {
+                // BIND mark, i: das Argument ist gesperrt und wird gebunden
+                if (a < 0) {
+                    it.binding = false;
+                } else {
+                    it.binding = ((it.ri[fb + a + 1] >> b) & 1) != 0;
+                }
+                break;
+            }
+            case 86: {
+                // LOCKSCOPE reg, root, mut, line
+                shared Obj? o = sharedRoot(it, b, fb, fr);
+                if (o != null) {
+                    try {
+                        it.acquire(o, c != 0);
+                    } catch (Unwind u) {
+                        throw ByteRuntime::at(u, cast<i32>(x));
+                    }
+                    it.rv[fb + a] = Val::borrowOf(o);
+                } else {
+                    it.rv[fb + a] = it.vNull;
+                }
+                break;
+            }
+            case 87: {
+                // UNLOCK reg, mut
+                shared Val v = it.rv[fb + a];
+                it.rv[fb + a] = it.vNull;
+                shared Obj? o = v.o;
+                if (v.k == Tag::OBJ && o != null) {
+                    ByteRuntime::unlock(o, b != 0);
+                }
+                break;
+            }
+            case 88: {
+                // CHECKREAD root, mut, -, line
+                if (!it.binding) {
+                    shared Obj? o = sharedRoot(it, a, fb, fr);
+                    if (o != null) {
+                        try {
+                            it.checkLock(o, b != 0);
+                        } catch (Unwind u) {
+                            throw ByteRuntime::at(u, cast<i32>(x));
+                        }
+                    }
+                }
+                break;
+            }
+            case 92: {
+                i64 mark = it.ri[fb + a];
+                if (it.temps.length > mark) {
+                    releaseForward(mut it, mark);
+                }
+                break;
+            }
+            case 93: {
+                i64 mark = it.ri[fb + a];
+                while (it.temps.length > mark) {
+                    discard it.temps.pop();
+                }
+                break;
+            }
+            case 98: {
+                shared VmFunc fn = it.fns[fid];
+                shared Val v = it.rv[fb + b];
+                { shared Val nv = it.convert(v, fn.types[c]); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 101: {
+                // CELLNEW reg, src, kind, tag
+                shared Val v = boxed(mut it, fb + b, c, x);
+                shared Cell cl = new Cell(v);
+                it.rc[fb + a] = cl;
+                break;
+            }
+            case 103, 105: {
+                // CELLSET, ENVSET
+                shared Cell cl = op == 103 ? it.rc[fb + a] : envCell(it, fr, a);
+                shared Val old = cl.v;
+                cl.v = it.rv[fb + b];
+                if (c != 0 && old.k >= Tag::OBJ) {
+                    it.dropValue(old);
+                }
+                break;
+            }
+            case 106: {
+                shared Val? s = selfAt(it, fr);
+                it.rv[fb + a] = s ?? it.vNull;
+                break;
+            }
+            case 107, 108: {
+                // MOVECELL, MOVEENV
+                shared Cell cl = op == 107 ? it.rc[fb + b] : envCell(it, fr, b);
+                (shared Val v, bool moved) = moveOut(mut it, cl.v);
+                if (moved) {
+                    cl.v = it.vMoved;
+                }
+                it.rv[fb + a] = v;
+                break;
+            }
+            case 113: {
+                shared VmFunc fn = it.fns[fid];
+                // TRY
+                shared VmTry t = fn.tries[a];
+                i64 st = protect(mut it, t, fb);
+                if (st == 0) {
+                    pc = t.after;
+                } else if (st == 1) {
+                    pc = t.onReturn;
+                } else if (st == 2) {
+                    pc = t.onBreak;
+                } else {
+                    pc = t.onContinue;
+                }
+                if (pc < 0) {
+                    throw it.internal("Ausgang aus try");
+                }
+                break;
+            }
+            case 114: {
+                if (it.debug) {
+                    it.fs[fr * 8 + 2] = cur;
+                    Debug::onStmt(mut it, cast<i32>(a), b, c != 0);
+                }
+                break;
+            }
+            case 115: {
+                if (it.check && it.tid == 0 && it.depth == 1 && !it.w.syncUsed) {
+                    it.fs[fr * 8 + 2] = cur + 1;
+                    Invariants::check(mut it);
+                }
+                break;
+            }
+            case 116: {
+                shared Val v = it.rv[fb + a];
+                it.rv[fb + a] = it.vMoved;
+                throw it.thrown(v);
+            }
+            case 117: {
+                shared Val msg = it.rv[fb + a];
+                throw it.fatal(b == 0 ? "AssertError" : "FailError", Ops::toText(msg));
+            }
+            case 119: {
+                shared VmFunc fn = it.fns[fid];
+                throw it.internal(fn.texts[a]);
+            }
+            case 130: {
+                shared VmFunc fn = it.fns[fid];
+                shared Val v = it.rv[fb + b];
+                { shared Val nv = c < 0 ? v : Ops::castTo(mut it, v, fn.types[c]); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 131: {
+                shared VmFunc fn = it.fns[fid];
+                shared Val v = it.rv[fb + b];
+                shared Obj? object = v.o;
+                shared Val r = it.vNull;
+                if (c >= 0 && v.k == Tag::OBJ && object != null && object.cls >= 0) {
+                    i64 d = ByteRuntime::classOf(fn.types[c]);
+                    if (d >= 0 && it.isSubclass(object.cls, d)) {
+                        r = Val::view(v);
+                    }
+                }
+                it.rv[fb + a] = r;
+                break;
+            }
+            case 132: {
+                shared Val v = it.rv[fb + b];
+                { shared Val nv = it.deepCopy(v); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 133, 134: {
+                shared Val[] items = [];
+                for (i64 i = 0; i < c; i++) {
+                    items.push(it.rv[fb + b + i]);
+                }
+                if (op == 133) {
+                    it.rv[fb + a] = Val::tuple(items);
+                } else {
+                    it.rv[fb + a] = Val::ofObj(it.newVec(items), Tag::OWN);
+                }
+                break;
+            }
+            case 135: {
+                shared Val v = it.rv[fb + b];
+                shared Val item = v.item(c);
+                it.rv[fb + a] = x != 0 ? Val::view(item) : item;
+                break;
+            }
+            case 136: {
+                { shared Val nv = slice(mut it, fb, b, c, x); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 138: {
+                shared VmFunc fn = it.fns[fid];
+                { shared Val nv = it.staticField(b, fn.texts[c]); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 139: {
+                shared Val v = it.rv[fb + b];
+                it.ri[fb + a] = v.k == Tag::ENUM && v.y == c ? 1 : 0;
+                break;
+            }
+            case 140: {
+                shared VmFunc fn = it.fns[fid];
+                // EQK d, v, const, wide
+                shared Val v = it.rv[fb + b];
+                shared Val k = fn.consts[c];
+                bool eq = false;
+                if (x != 0) {
+                    eq = Tag::isInt(v.k) && Wide::cmp(Wide::ofVal(v), Wide::ofVal(k)) == 0;
+                } else if (k.k == Tag::NULL) {
+                    eq = v.k == Tag::NULL;
+                } else {
+                    eq = Ops::equal(mut it, v, k);
+                }
+                it.ri[fb + a] = eq ? 1 : 0;
+                break;
+            }
+            case 141: {
+                shared Obj? l = it.rv[fb + b].o;
+                shared Obj? r = it.rv[fb + c].o;
+                it.ri[fb + a] = l != null && r != null && same(l, r) ? 1 : 0;
+                break;
+            }
+            case 142: {
+                // TAKE d, obj, idx, value * 4 + Art
+                i64 kind = x % 4;
+                shared Val v = it.rv[fb + x / 4];
+                shared Val old = it.vNull;
+                if (kind == 0) {
+                    shared Val? ov = it.rv[fb + b];
+                    shared Obj? o = ov == null ? null : ov.o;
+                    if (o == null) {
+                        throw it.internal("kein Objekt für ein Feld");
+                    }
+                    old = o.slots[c];
+                    o.slots[c] = v;
+                } else if (kind == 1) {
+                    shared Val ov = it.rv[fb + b];
+                    (shared Obj o, i64 at) = element(mut it, ov, 8, fb + c);
+                    old = o.slots[at];
+                    o.slots[at] = v;
+                } else {
+                    shared Cell cl = kind == 2 ? it.rc[fb + b] : envCell(it, fr, b);
+                    old = cl.v;
+                    cl.v = v;
+                }
+                it.rv[fb + a] = old;
+                break;
+            }
+            case 143: {
+                shared VmFunc fn = it.fns[fid];
+                shared Val tv = it.rv[fb + a];
+                bindTuple(mut it, fn.sites[b], fb, tv);
+                break;
+            }
+            case 146: {
+                // FOROBJ cursor, coll
+                shared Val cv = it.rv[fb + b];
+                shared Obj? o = cv.o;
+                if (cv.k != Tag::OBJ || o == null || o.cls < 0) {
+                    throw it.internal("for über diesen Wert");
+                }
+                i64 begin = iterCode(mut it, o.cls, 0);
+                shared Val[] none = [];
+                shared Val view = Val::view(cv);
+                it.rv[fb + b] = view;
+                { shared Val nv = it.callCode(begin, view, none); it.rv[fb + a] = nv; }
+                break;
+            }
+            case 147: {
+                // FOROBJNEXT item, coll, cursor, Ende * 4 + Art
+                shared Val cv = it.rv[fb + b];
+                shared Obj? o = cv.o;
+                if (o == null) {
+                    throw it.internal("for über diesen Wert");
+                }
+                shared Val[] args = [it.rv[fb + c]];
+                i64 doneCode = iterCode(mut it, o.cls, 1);
+                if (it.callCode(doneCode, cv, args).truthy()) {
+                    pc = x / 4;
+                    break;
+                }
+                shared Val[] atArgs = [it.rv[fb + c]];
+                i64 atCode = iterCode(mut it, o.cls, 2);
+                shared Val item = it.callCode(atCode, cv, atArgs);
+                store(mut it, fb + a, x % 4, -1, item);
+                break;
+            }
+            case 148: {
+                // FOROBJADV cursor, coll
+                shared Val cv = it.rv[fb + b];
+                shared Obj? o = cv.o;
+                if (o == null) {
+                    throw it.internal("for über diesen Wert");
+                }
+                shared Val[] args = [it.rv[fb + a]];
+                i64 nextCode = iterCode(mut it, o.cls, 3);
+                shared Val nv = it.callCode(nextCode, cv, args);
+                it.rv[fb + a] = nv;
+                break;
+            }
+            case 151: {
+                // STRCHARS
+                shared Val sv = it.rv[fb + b];
+                Obj ob = new Obj(-1);
+                for (char ch : sv.s) {
+                    ob.slots.push(Val::ofInt(Tag::CHAR, cast<i64>(ch)));
+                }
+                shared Obj o = ob;
+                it.rv[fb + a] = Val::borrowOf(o);
+                break;
+            }
+            case 152: {
+                shared VmFunc fn = it.fns[fid];
+                // CTORBASE site, baseDone
+                shared VmSite site = fn.sites[a];
+                shared Val[] args = [];
+                for (i64 i = 0; i < site.args.length; i++) {
+                    args.push(boxed(mut it, fb + site.args[i], site.kinds[i], site.tags[i]));
+                }
+                shared Val? self = selfAt(it, fr);
+                shared Obj? o = self == null ? null : self.o;
+                if (o == null) {
+                    throw it.internal("Konstruktor ohne Objekt");
+                }
+                i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
+                it.construct(o, site.def, member, args);
+                it.ri[fb + b] = 1;
+                break;
+            }
+            case 153: {
+                shared Val? self = selfAt(it, fr);
+                shared Obj? o = self == null ? null : self.o;
+                if (o == null) {
+                    throw it.internal("Konstruktor ohne Objekt");
+                }
+                it.initFields(o, a);
+                break;
+            }
+            case 154: {
+                // DROPC
+                shared Cell cl = it.rc[fb + a];
+                shared Val v = cl.v;
+                cl.v = it.vMoved;
+                if (v.k >= Tag::OBJ) {
+                    it.dropValue(v);
+                }
+                break;
+            }
+            case 155: {
+                // CASTI d, s, tag, from
+                shared Val v = Tag::isFloat(x) ? Val::ofFloat(x, it.rf[fb + b]) : boxInt(it, x, it.ri[fb + b]);
+                shared Val r = Ops::castPrim(mut it, v, c);
+                it.ri[fb + a] = r.x;
+                break;
+            }
+            case 156: {
+                // REPLACE reg, value
+                shared Val old = it.rv[fb + a];
+                it.rv[fb + a] = it.rv[fb + b];
+                if (old.k >= Tag::OBJ) {
+                    it.dropValue(old);
+                }
+                break;
+            }
+            default: throw it.internal("Befehl " + op.toString());
+        }
+        return pc;
+    }
+
     // Liefert 0 (Ende), 1 (return), 2 (break), 3 (continue).
     static i64 exec(mut ByteRuntime it, i64 startPc) {
         i64 home = it.depth - 1;
@@ -410,6 +887,8 @@ public:
         i64 fb = it.fs[fr * 8 + 1];
         i64 pc = startPc;
         i64 cur = pc;
+        // der laufende Befehl steht in execCold
+        bool cold = false;
         try {
             while (true) {
                 cur = pc;
@@ -439,11 +918,6 @@ public:
                         it.rv[fb + a] = boxInt(it, c, v);
                         break;
                     }
-                    case 8: {
-                        f64 v = it.rf[fb + b];
-                        it.rv[fb + a] = Val::ofFloat(c == Tag::F32 ? Tag::F32 : Tag::F64, v);
-                        break;
-                    }
                     case 9: {
                         // UNBOXI
                         i64 uk = -1;
@@ -461,12 +935,6 @@ public:
                         store(mut it, fb + a, Vk::I, -1, v);
                         break;
                     }
-                    case 10: {
-                        shared Val v = it.rv[fb + b];
-                        store(mut it, fb + a, Vk::F, c, v);
-                        break;
-                    }
-                    case 11: it.ri[fb + a] = wrap(it.ri[fb + b], c); break;
                     case 12: {
                         // I2F
                         i64 v = it.ri[fb + b];
@@ -475,23 +943,6 @@ public:
                             y = cast<f64>(cast<f32>(y));
                         }
                         it.rf[fb + a] = y;
-                        break;
-                    }
-                    case 13: {
-                        f64 v = it.rf[fb + b];
-                        it.rf[fb + a] = c == Tag::F32 ? cast<f64>(cast<f32>(v)) : v;
-                        break;
-                    }
-                    case 14: it.rv[fb + a] = it.vUninit; break;
-                    case 15: {
-                        // CONVX: exakt in den Grundtyp (R-8.20)
-                        i64 v = it.ri[fb + b];
-                        if (fits(v, c) && x != Tag::U64) {
-                            it.ri[fb + a] = v;
-                        } else {
-                            shared Val r = Ops::intResult(mut it, Wide::of(v, x == Tag::U64), c);
-                            it.ri[fb + a] = r.x;
-                        }
                         break;
                     }
                     case 20: {
@@ -684,28 +1135,6 @@ public:
                         }
                         break;
                     }
-                    case 33: {
-                        i64 l0 = it.ri[fb + b];
-                        i64 r0 = it.ri[fb + c];
-                        // ARITH: x = op + ta * 64 + tb * 4096
-                        i64 o = x % 64;
-                        i64 ta = (x / 64) % 64;
-                        i64 tb = x / 4096;
-                        { i64 nv = slowArith(mut it, o, ta, l0, tb, r0); it.ri[fb + a] = nv; }
-                        break;
-                    }
-                    case 34: {
-                        // NEGI
-                        i64 v = it.ri[fb + b];
-                        if ((x == Tag::I32 || x == Tag::I64 || x == Tag::I16 || x == Tag::I8) && v != i64::MIN && fits(-v, x)) {
-                            it.ri[fb + a] = -v;
-                        } else {
-                            shared Val bv = boxInt(it, x, v);
-                            shared Val r = Ops::neg(mut it, bv);
-                            it.ri[fb + a] = r.x;
-                        }
-                        break;
-                    }
                     case 35: it.ri[fb + a] = it.ri[fb + b] == 0 ? 1 : 0; break;
                     case 36: it.ri[fb + a] = wrap(~it.ri[fb + b], x < 0 ? Tag::I32 : x); break;
                     case 37: {
@@ -722,23 +1151,6 @@ public:
                         break;
                     }
                     case 38: it.ri[fb + a] = it.ri[fb + a] + b; break;
-                    case 39: {
-                        // OPV
-                        shared Val l = it.rv[fb + b];
-                        shared Val r = it.rv[fb + c];
-                        shared Val res = it.vVoid;
-                        if (x <= 18) {
-                            res = Ops::arith(mut it, x, l, r);
-                        } else if (x == 100 || x == 101) {
-                            res = Ops::incDec(mut it, l, x == 100 ? 1 : -1);
-                        } else if (x == 102) {
-                            res = Ops::neg(mut it, l);
-                        } else {
-                            res = Ops::bitNot(l);
-                        }
-                        it.rv[fb + a] = res;
-                        break;
-                    }
                     case 40, 41, 42, 43, 44: {
                         f64 l = it.rf[fb + b];
                         f64 r = it.rf[fb + c];
@@ -868,12 +1280,6 @@ public:
                         break;
                     }
                     case 66: it.rv[fb + a] = Val::ofStr(it.ri[fb + b].toString()); break;
-                    case 67: {
-                        // PRINT
-                        shared Val v = boxed(mut it, fb + a, b, c);
-                        it.out(Ops::toText(v) + "\n");
-                        break;
-                    }
                     case 70: {
                         // FIELD d, obj, idx, kind (+4 sicher)
                         if ((x & 3) != Vk::V) {
@@ -1082,12 +1488,6 @@ public:
                             n = o.slots.length;
                         }
                         it.ri[fb + a] = n;
-                        break;
-                    }
-                    case 75: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        shared Val r = it.rv[fb + b];
-                        { shared Val nv = it.readMember(r, fn.texts[c], x != 0); it.rv[fb + a] = nv; }
                         break;
                     }
                     case 76: {
@@ -1306,93 +1706,11 @@ public:
                         store(mut it, fb + a, site.retKind, site.retTag, r);
                         break;
                     }
-                    case 82: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        { shared Val nv = makeLambda(mut it, fn.lambdas[b], fb, fr); it.rv[fb + a] = nv; }
-                        break;
-                    }
-                    case 83: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        // LOCKCALL mark, site, mutThis
-                        lockCall(mut it, fn.sites[b], fb, fr, a, c != 0);
-                        break;
-                    }
-                    case 84: {
-                        i64 mark = it.ri[fb + a];
-                        while (it.vmLockObj.length > mark) {
-                            shared Obj o = it.vmLockObj.pop();
-                            bool m = it.vmLockMut.pop();
-                            ByteRuntime::unlock(o, m);
-                        }
-                        break;
-                    }
-                    case 85: {
-                        // BIND mark, i: das Argument ist gesperrt und wird gebunden
-                        if (a < 0) {
-                            it.binding = false;
-                        } else {
-                            it.binding = ((it.ri[fb + a + 1] >> b) & 1) != 0;
-                        }
-                        break;
-                    }
-                    case 86: {
-                        // LOCKSCOPE reg, root, mut, line
-                        shared Obj? o = sharedRoot(it, b, fb, fr);
-                        if (o != null) {
-                            try {
-                                it.acquire(o, c != 0);
-                            } catch (Unwind u) {
-                                throw ByteRuntime::at(u, cast<i32>(x));
-                            }
-                            it.rv[fb + a] = Val::borrowOf(o);
-                        } else {
-                            it.rv[fb + a] = it.vNull;
-                        }
-                        break;
-                    }
-                    case 87: {
-                        // UNLOCK reg, mut
-                        shared Val v = it.rv[fb + a];
-                        it.rv[fb + a] = it.vNull;
-                        shared Obj? o = v.o;
-                        if (v.k == Tag::OBJ && o != null) {
-                            ByteRuntime::unlock(o, b != 0);
-                        }
-                        break;
-                    }
-                    case 88: {
-                        // CHECKREAD root, mut, -, line
-                        if (!it.binding) {
-                            shared Obj? o = sharedRoot(it, a, fb, fr);
-                            if (o != null) {
-                                try {
-                                    it.checkLock(o, b != 0);
-                                } catch (Unwind u) {
-                                    throw ByteRuntime::at(u, cast<i32>(x));
-                                }
-                            }
-                        }
-                        break;
-                    }
                     case 90: it.ri[fb + a] = it.temps.length; break;
                     case 91: {
                         i64 mark = it.ri[fb + a];
                         if (it.temps.length > mark) {
                             it.releaseTemps(mark);
-                        }
-                        break;
-                    }
-                    case 92: {
-                        i64 mark = it.ri[fb + a];
-                        if (it.temps.length > mark) {
-                            releaseForward(mut it, mark);
-                        }
-                        break;
-                    }
-                    case 93: {
-                        i64 mark = it.ri[fb + a];
-                        while (it.temps.length > mark) {
-                            discard it.temps.pop();
                         }
                         break;
                     }
@@ -1432,12 +1750,6 @@ public:
                         { shared Val nv = it.promote(v); it.rv[fb + a] = nv; }
                         break;
                     }
-                    case 98: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        shared Val v = it.rv[fb + b];
-                        { shared Val nv = it.convert(v, fn.types[c]); it.rv[fb + a] = nv; }
-                        break;
-                    }
                     case 99: {
                         // DROP
                         i64 dk = 0;
@@ -1467,13 +1779,6 @@ public:
                         }
                         break;
                     }
-                    case 101: {
-                        // CELLNEW reg, src, kind, tag
-                        shared Val v = boxed(mut it, fb + b, c, x);
-                        shared Cell cl = new Cell(v);
-                        it.rc[fb + a] = cl;
-                        break;
-                    }
                     case 102, 104: {
                         // CELLGET, ENVGET
                         shared Cell cl = op == 102 ? it.rc[fb + b] : envCell(it, fr, b);
@@ -1482,31 +1787,6 @@ public:
                             throw it.internal("Variable ist nicht verfügbar");
                         }
                         it.rv[fb + a] = v.k < Tag::OBJ ? v : Val::view(v);
-                        break;
-                    }
-                    case 103, 105: {
-                        // CELLSET, ENVSET
-                        shared Cell cl = op == 103 ? it.rc[fb + a] : envCell(it, fr, a);
-                        shared Val old = cl.v;
-                        cl.v = it.rv[fb + b];
-                        if (c != 0 && old.k >= Tag::OBJ) {
-                            it.dropValue(old);
-                        }
-                        break;
-                    }
-                    case 106: {
-                        shared Val? s = selfAt(it, fr);
-                        it.rv[fb + a] = s ?? it.vNull;
-                        break;
-                    }
-                    case 107, 108: {
-                        // MOVECELL, MOVEENV
-                        shared Cell cl = op == 107 ? it.rc[fb + b] : envCell(it, fr, b);
-                        (shared Val v, bool moved) = moveOut(mut it, cl.v);
-                        if (moved) {
-                            cl.v = it.vMoved;
-                        }
-                        it.rv[fb + a] = v;
                         break;
                     }
                     case 110: {
@@ -1554,163 +1834,6 @@ public:
                         if (it.prog[cp] == 173) {
                             pc = rp + 2 + (it.prog[cp + 3] + 1) / 2;
                         }
-                        break;
-                    }
-                    case 113: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        // TRY
-                        shared VmTry t = fn.tries[a];
-                        i64 st = protect(mut it, t, fb);
-                        if (st == 0) {
-                            pc = t.after;
-                        } else if (st == 1) {
-                            pc = t.onReturn;
-                        } else if (st == 2) {
-                            pc = t.onBreak;
-                        } else {
-                            pc = t.onContinue;
-                        }
-                        if (pc < 0) {
-                            throw it.internal("Ausgang aus try");
-                        }
-                        break;
-                    }
-                    case 114: {
-                        if (it.debug) {
-                            it.fs[fr * 8 + 2] = cur;
-                            Debug::onStmt(mut it, cast<i32>(a), b, c != 0);
-                        }
-                        break;
-                    }
-                    case 115: {
-                        if (it.check && it.tid == 0 && it.depth == 1 && !it.w.syncUsed) {
-                            it.fs[fr * 8 + 2] = pc;
-                            Invariants::check(mut it);
-                        }
-                        break;
-                    }
-                    case 116: {
-                        shared Val v = it.rv[fb + a];
-                        it.rv[fb + a] = it.vMoved;
-                        throw it.thrown(v);
-                    }
-                    case 117: {
-                        shared Val msg = it.rv[fb + a];
-                        throw it.fatal(b == 0 ? "AssertError" : "FailError", Ops::toText(msg));
-                    }
-                    case 119: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        throw it.internal(fn.texts[a]);
-                    }
-                    case 130: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        shared Val v = it.rv[fb + b];
-                        { shared Val nv = c < 0 ? v : Ops::castTo(mut it, v, fn.types[c]); it.rv[fb + a] = nv; }
-                        break;
-                    }
-                    case 131: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        shared Val v = it.rv[fb + b];
-                        shared Obj? object = v.o;
-                        shared Val r = it.vNull;
-                        if (c >= 0 && v.k == Tag::OBJ && object != null && object.cls >= 0) {
-                            i64 d = ByteRuntime::classOf(fn.types[c]);
-                            if (d >= 0 && it.isSubclass(object.cls, d)) {
-                                r = Val::view(v);
-                            }
-                        }
-                        it.rv[fb + a] = r;
-                        break;
-                    }
-                    case 132: {
-                        shared Val v = it.rv[fb + b];
-                        { shared Val nv = it.deepCopy(v); it.rv[fb + a] = nv; }
-                        break;
-                    }
-                    case 133, 134: {
-                        shared Val[] items = [];
-                        for (i64 i = 0; i < c; i++) {
-                            items.push(it.rv[fb + b + i]);
-                        }
-                        if (op == 133) {
-                            it.rv[fb + a] = Val::tuple(items);
-                        } else {
-                            it.rv[fb + a] = Val::ofObj(it.newVec(items), Tag::OWN);
-                        }
-                        break;
-                    }
-                    case 135: {
-                        shared Val v = it.rv[fb + b];
-                        shared Val item = v.item(c);
-                        it.rv[fb + a] = x != 0 ? Val::view(item) : item;
-                        break;
-                    }
-                    case 136: {
-                        { shared Val nv = slice(mut it, fb, b, c, x); it.rv[fb + a] = nv; }
-                        break;
-                    }
-                    case 138: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        { shared Val nv = it.staticField(b, fn.texts[c]); it.rv[fb + a] = nv; }
-                        break;
-                    }
-                    case 139: {
-                        shared Val v = it.rv[fb + b];
-                        it.ri[fb + a] = v.k == Tag::ENUM && v.y == c ? 1 : 0;
-                        break;
-                    }
-                    case 140: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        // EQK d, v, const, wide
-                        shared Val v = it.rv[fb + b];
-                        shared Val k = fn.consts[c];
-                        bool eq = false;
-                        if (x != 0) {
-                            eq = Tag::isInt(v.k) && Wide::cmp(Wide::ofVal(v), Wide::ofVal(k)) == 0;
-                        } else if (k.k == Tag::NULL) {
-                            eq = v.k == Tag::NULL;
-                        } else {
-                            eq = Ops::equal(mut it, v, k);
-                        }
-                        it.ri[fb + a] = eq ? 1 : 0;
-                        break;
-                    }
-                    case 141: {
-                        shared Obj? l = it.rv[fb + b].o;
-                        shared Obj? r = it.rv[fb + c].o;
-                        it.ri[fb + a] = l != null && r != null && same(l, r) ? 1 : 0;
-                        break;
-                    }
-                    case 142: {
-                        // TAKE d, obj, idx, value * 4 + Art
-                        i64 kind = x % 4;
-                        shared Val v = it.rv[fb + x / 4];
-                        shared Val old = it.vNull;
-                        if (kind == 0) {
-                            shared Val? ov = it.rv[fb + b];
-                            shared Obj? o = ov == null ? null : ov.o;
-                            if (o == null) {
-                                throw it.internal("kein Objekt für ein Feld");
-                            }
-                            old = o.slots[c];
-                            o.slots[c] = v;
-                        } else if (kind == 1) {
-                            shared Val ov = it.rv[fb + b];
-                            (shared Obj o, i64 at) = element(mut it, ov, 8, fb + c);
-                            old = o.slots[at];
-                            o.slots[at] = v;
-                        } else {
-                            shared Cell cl = kind == 2 ? it.rc[fb + b] : envCell(it, fr, b);
-                            old = cl.v;
-                            cl.v = v;
-                        }
-                        it.rv[fb + a] = old;
-                        break;
-                    }
-                    case 143: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        shared Val tv = it.rv[fb + a];
-                        bindTuple(mut it, fn.sites[b], fb, tv);
                         break;
                     }
                     case 145: {
@@ -1774,117 +1897,18 @@ public:
                         }
                         break;
                     }
-                    case 146: {
-                        // FOROBJ cursor, coll
-                        shared Val cv = it.rv[fb + b];
-                        shared Obj? o = cv.o;
-                        if (cv.k != Tag::OBJ || o == null || o.cls < 0) {
-                            throw it.internal("for über diesen Wert");
-                        }
-                        i64 begin = iterCode(mut it, o.cls, 0);
-                        shared Val[] none = [];
-                        shared Val view = Val::view(cv);
-                        it.rv[fb + b] = view;
-                        { shared Val nv = it.callCode(begin, view, none); it.rv[fb + a] = nv; }
+                    default: {
+                        // seltene Befehle stehen in execCold
+                        cold = true;
                         break;
                     }
-                    case 147: {
-                        // FOROBJNEXT item, coll, cursor, Ende * 4 + Art
-                        shared Val cv = it.rv[fb + b];
-                        shared Obj? o = cv.o;
-                        if (o == null) {
-                            throw it.internal("for über diesen Wert");
-                        }
-                        shared Val[] args = [it.rv[fb + c]];
-                        i64 doneCode = iterCode(mut it, o.cls, 1);
-                        if (it.callCode(doneCode, cv, args).truthy()) {
-                            pc = x / 4;
-                            break;
-                        }
-                        shared Val[] atArgs = [it.rv[fb + c]];
-                        i64 atCode = iterCode(mut it, o.cls, 2);
-                        shared Val item = it.callCode(atCode, cv, atArgs);
-                        store(mut it, fb + a, x % 4, -1, item);
-                        break;
+                }
+                if (cold) {
+                    cold = false;
+                    i64 np = execCold(mut it, op, a, b, c, x, fb, fr, fid, cur);
+                    if (np >= 0) {
+                        pc = np;
                     }
-                    case 148: {
-                        // FOROBJADV cursor, coll
-                        shared Val cv = it.rv[fb + b];
-                        shared Obj? o = cv.o;
-                        if (o == null) {
-                            throw it.internal("for über diesen Wert");
-                        }
-                        shared Val[] args = [it.rv[fb + a]];
-                        i64 nextCode = iterCode(mut it, o.cls, 3);
-                        shared Val nv = it.callCode(nextCode, cv, args);
-                        it.rv[fb + a] = nv;
-                        break;
-                    }
-                    case 151: {
-                        // STRCHARS
-                        shared Val sv = it.rv[fb + b];
-                        Obj ob = new Obj(-1);
-                        for (char ch : sv.s) {
-                            ob.slots.push(Val::ofInt(Tag::CHAR, cast<i64>(ch)));
-                        }
-                        shared Obj o = ob;
-                        it.rv[fb + a] = Val::borrowOf(o);
-                        break;
-                    }
-                    case 152: {
-                        if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                        // CTORBASE site, baseDone
-                        shared VmSite site = fn.sites[a];
-                        shared Val[] args = [];
-                        for (i64 i = 0; i < site.args.length; i++) {
-                            args.push(boxed(mut it, fb + site.args[i], site.kinds[i], site.tags[i]));
-                        }
-                        shared Val? self = selfAt(it, fr);
-                        shared Obj? o = self == null ? null : self.o;
-                        if (o == null) {
-                            throw it.internal("Konstruktor ohne Objekt");
-                        }
-                        i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
-                        it.construct(o, site.def, member, args);
-                        it.ri[fb + b] = 1;
-                        break;
-                    }
-                    case 153: {
-                        shared Val? self = selfAt(it, fr);
-                        shared Obj? o = self == null ? null : self.o;
-                        if (o == null) {
-                            throw it.internal("Konstruktor ohne Objekt");
-                        }
-                        it.initFields(o, a);
-                        break;
-                    }
-                    case 154: {
-                        // DROPC
-                        shared Cell cl = it.rc[fb + a];
-                        shared Val v = cl.v;
-                        cl.v = it.vMoved;
-                        if (v.k >= Tag::OBJ) {
-                            it.dropValue(v);
-                        }
-                        break;
-                    }
-                    case 155: {
-                        // CASTI d, s, tag, from
-                        shared Val v = Tag::isFloat(x) ? Val::ofFloat(x, it.rf[fb + b]) : boxInt(it, x, it.ri[fb + b]);
-                        shared Val r = Ops::castPrim(mut it, v, c);
-                        it.ri[fb + a] = r.x;
-                        break;
-                    }
-                    case 156: {
-                        // REPLACE reg, value
-                        shared Val old = it.rv[fb + a];
-                        it.rv[fb + a] = it.rv[fb + b];
-                        if (old.k >= Tag::OBJ) {
-                            it.dropValue(old);
-                        }
-                        break;
-                    }
-                    default: throw it.internal("Befehl " + op.toString());
                 }
             }
         } catch (Unwind u) {

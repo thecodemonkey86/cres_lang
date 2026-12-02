@@ -1142,28 +1142,28 @@ Deferred: a JIT, compiling hot methods to C at run time, inline caches for virtu
 **M24 implemented (1.12.2026).** What was done:
 
 - The register machine lives in the package `compiler.interp`: `Vm.cres` (instructions of five words each, and the classes `VmFunc`, `VmSite`, `VmTry`, `VmLambda`), `VmLower.cres` (translator from the checked syntax tree and `RtInfo`), `VmExec.cres` (loop, calls, unwinding) and `VmCode.cres` (translated functions per workspace, on first use). Local variables and temporaries have fixed registers in three banks per thread (`i64`, `f64`, `shared Val`) and one bank for the cells of captured variables; numbers stay unboxed, instructions follow the static type, constants sit in the instruction (`ADD64K`, `JCIK`, `CMPIK`). Ownership, temporaries and the order of release are decided by the translator as in `CGen`; each function has a table of cleanup ranges that runs frame by frame when unwinding, and `try` with `catch` and `finally` runs as a nested run of the loop over a section of the same frame that ends in a state (go on, `return`, `break`, `continue`).
-- Calls between interpreted methods stay inside the loop. A frame is a window into the register banks; its data (function, base, instruction, destination of the result) sits in an `i64` array, `this` in the register below the window, and a frame object exists only for a closure, the type arguments of a generic method and the debugger. The instruction `CALLF` carries the result and argument registers in the code and learns its target per thread: static, non-virtual, virtual with two remembered classes, function value. Built-in methods, `cres.native`, processes, network and TLS go through `Builtins`, `Natives` and `Sync` as before.
+- Calls between interpreted methods stay inside the loop. A frame is a window into the register banks; its data (function, base, instruction, destination of the result) sits in an `i64` array, `this` in the register below the window, and a frame object exists only for a closure, the type arguments of a generic method and the debugger. The instruction `CALLF` carries the result and argument registers in the code and learns its target per thread: static, non-virtual, virtual with two remembered classes, function value. If the receiver of a call, the object of a field or element access or a function value is a local variable, the instruction reads its register itself; a view of its own is made only for temporaries. Built-in methods, `cres.native`, processes, network and TLS go through `Builtins`, `Natives` and `Sync` as before.
 - Counting loops: the condition is repeated at the end of the loop, the back jump itself checks for thread switches and the deadline (`JCIB`, `JCIKB`), and `i++; i < n` is one instruction (`FORLT`, `FORLTK`).
 - The debugger and the invariant checker read the registers through the table of variables per function (name, register, kind, range of instructions); watch expressions are translated by `VmLower::watch` and run in a frame of their own with the cells of the paused frame.
 - The old runtime is removed: `ExprBytecode.cres`, `ExprOperands.cres`, `FlowBytecode.cres`, `FlowOperands.cres` and `PlacePlan.cres` are deleted, `RuntimeImage.cres` keeps only `hasMain` and `isNative`, and `ByteRuntime.cres` shrinks from 2482 to about 1350 lines.
 - `CGen` emits direct C code for more expressions, because the interpreter itself is compiled Cres code: `switch` over integers as a C `switch`; integer `static const` and `MIN`/`MAX` of the integer types as constants; `a ? b : c` with native branches; `x == null` as a check of the kind; number fields through a local `shared` variable with one lock check and a direct read; `f64` elements of a vector; after `rt_promote` and `rt_to_shared` the ineffective `rt_own_str` and the second `rt_to_shared` are omitted. In `cres_rt.h` the smallest helpers (`rv_view`, `rt_tmark`, `rt_trelease`, `rt_shared_root`, `rt_check_lock`, `rt_temp` and the constructors of simple values) are forced inline.
-- MSVC optimizes the function `VmExec.exec` only with `/d2OptimizeHugeFunctions` because of its size; without the switch the interpreter is four to seven times slower. The switch is set in `bootstrap.cmd` and in `Toolchain.link` for optimized builds.
+- The loop is split: `VmExec.exec` holds the frequent instructions, `VmExec.execCold` the rare ones. MSVC no longer optimizes a function above a certain size (in the generated C the limit lay between 10,200 and 11,000 lines); the interpreter was then four to seven times slower. `exec` now has about 7,600 lines.
 - Two bugs of the new machine were found only by `compare_c.py --interp --check-invariants`: when unwinding through several frames, every frame used the instruction of the innermost one, so variables of the caller were not released; and the result of a call compared with `null` was not kept as a temporary.
 
 Measurement on 1.12.2026 under Windows (MSVC), one run each, times in seconds; M22 and `cresc run` (debug build) as measured in M22:
 
 | Program | M22 `--interp` | `cresc run` | M24 `--interp` | M22 / M24 | M24 / `cresc run` |
 |---|---|---|---|---|---|
-| `b01_numbers` | > 300 | 118.05 | 15.97 | > 18.8 | 0.14 |
-| `b02_recursion` | 282.42 | 25.31 | 5.68 | 49.7 | 0.22 |
-| `b03_objects` | 186.64 | 16.11 | 27.06 | 6.9 | 1.68 |
-| `b04_vectors` | 247.65 | 18.28 | 14.77 | 16.8 | 0.81 |
-| `b05_maps` | 57.13 | 7.00 | 15.37 | 3.7 | 2.20 |
-| `b06_strings` | 47.91 | 4.73 | 6.89 | 7.0 | 1.46 |
-| `b07_lambdas` | 294.31 | 23.61 | 35.43 | 8.3 | 1.50 |
-| `b08_threads` | 692 | 55.59 | 10.52 | 65.8 | 0.19 |
+| `b01_numbers` | > 300 | 118.05 | 16.81 | > 17.8 | 0.14 |
+| `b02_recursion` | 282.42 | 25.31 | 5.75 | 49.1 | 0.23 |
+| `b03_objects` | 186.64 | 16.11 | 27.77 | 6.7 | 1.72 |
+| `b04_vectors` | 247.65 | 18.28 | 14.75 | 16.8 | 0.81 |
+| `b05_maps` | 57.13 | 7.00 | 15.57 | 3.7 | 2.22 |
+| `b06_strings` | 47.91 | 4.73 | 6.88 | 7.0 | 1.45 |
+| `b07_lambdas` | 294.31 | 23.61 | 27.67 | 10.6 | 1.17 |
+| `b08_threads` | 692 | 55.59 | 10.74 | 64.4 | 0.19 |
 
-On the geometric mean M24 is 14.1 times as fast as M22 (with 300 s for `b01`, which was cut off in M22). `diagnose cresc/std cres-compiler` takes 0.72 s against 0.75 s with the `crescc` of M23 (median of 11 alternating runs, ratio 0.97); the seed `crescc.c` has 11.65 MB (+7.4 % against 10.84 MB). One stage of the bootstrap takes about four and a half minutes with MSVC and about six with gcc in WSL.
+On the geometric mean M24 is 14.3 times as fast as M22 (with 300 s for `b01`, which was cut off in M22). `diagnose cresc/std cres-compiler` takes 0.67 s against 0.71 s with the `crescc` of M23 (ratio 0.95) and 0.76 s with `cresc` (release build; a factor of 0.89, in M23 0.91), each the median of 11 alternating runs; the seed `crescc.c` has 11.64 MB (+7.4 % against 10.84 MB). The bootstrap takes just under five minutes for both stages with MSVC and a good eleven with gcc in WSL.
 
 Results on 1.12.2026: `crescc test` and `crescc test --interp` pass 494 of 494 tests under Windows (MSVC) and under Linux (gcc in WSL); `compare_c.py --interp --fr 200` 537 equal, also with `--check-invariants`; `compare_c.py --fr 200` 538 equal; `fr-model/compare.py 300 --run` 11/23 test programs and 83/182 random programs equal, of which 11 and 57 run with equal output, 0 different; all eight parts of `check.py` pass, among them `dap` unchanged; fixpoint and `--check-seed` hold.
 
@@ -1177,3 +1177,5 @@ Deviations from the decision:
 - **Exceptions.** Instead of a table with handler and cleanup address per method there is a description of its sections per `try` (`VmTry`) and the table of cleanup ranges per function; an exception travels as the host exception `Unwind` through the nested runs as before.
 - **Overflow.** Instead of `tryAdd` the instructions check the limits of the type themselves; the rare case goes through `Wide` as before.
 - **Bytecode cache.** Its format is unchanged: it holds the code of the numeric fast path (`run --bytecode`), not the register code.
+
+**First CI run (1.12.2026).** The first state (commit 01e6459) still had the loop in one function and set the switch `/d2OptimizeHugeFunctions` for MSVC, with which the compiler optimizes it despite its size. Under Ubuntu the CI run was green; on the Windows runner `cl` aborted while compiling the seed with C1002 (out of heap space). Since then the loop is split and the switch is gone; `cl` needs about 2.6 GB for the seed. All results above hold for the split state.

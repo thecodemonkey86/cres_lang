@@ -1142,28 +1142,28 @@ Zurückgestellt: ein JIT, das Übersetzen heißer Methoden nach C zur Laufzeit, 
 **M24 umgesetzt (1.12.2026).** Was gemacht wurde:
 
 - Die Register-Maschine liegt im Paket `compiler.interp`: `Vm.cres` (Befehle, je fünf Wörter, und die Klassen `VmFunc`, `VmSite`, `VmTry`, `VmLambda`), `VmLower.cres` (Übersetzer aus dem geprüften Syntaxbaum und `RtInfo`), `VmExec.cres` (Schleife, Aufrufe, Abwickeln) und `VmCode.cres` (übersetzte Funktionen je Arbeitsbereich, bei der ersten Benutzung). Lokale Variablen und Zwischenwerte haben feste Register in drei Bänken je Thread (`i64`, `f64`, `shared Val`) und einer Bank für Zellen erfasster Variablen; Zahlen bleiben unverpackt, die Befehle folgen dem statischen Typ, Konstanten stehen im Befehl (`ADD64K`, `JCIK`, `CMPIK`). Besitz, Zwischenwerte und die Reihenfolge der Freigabe entscheidet der Übersetzer wie `CGen`; je Funktion gibt es eine Tabelle der Aufräumbereiche, die beim Abwickeln Rahmen für Rahmen läuft, `try` mit `catch` und `finally` läuft als geschachtelter Lauf der Schleife über einen Abschnitt desselben Rahmens, der mit einem Zustand endet (weiter, `return`, `break`, `continue`).
-- Aufrufe zwischen interpretierten Methoden bleiben in der Schleife. Ein Rahmen ist ein Fenster in den Registerbänken; seine Daten (Funktion, Basis, Befehl, Ziel des Ergebnisses) stehen in einem `i64`-Feld, `this` im Register unter dem Fenster, ein Rahmenobjekt gibt es nur für Closure, Typargumente einer generischen Methode und den Debugger. Der Befehl `CALLF` trägt Ergebnis- und Argumentregister im Code und lernt sein Ziel je Thread: statisch, nicht virtuell, virtuell mit zwei gemerkten Klassen, Funktionswert. Eingebaute Methoden, `cres.native`, Prozesse, Netz und TLS gehen über `Builtins`, `Natives` und `Sync` wie bisher.
+- Aufrufe zwischen interpretierten Methoden bleiben in der Schleife. Ein Rahmen ist ein Fenster in den Registerbänken; seine Daten (Funktion, Basis, Befehl, Ziel des Ergebnisses) stehen in einem `i64`-Feld, `this` im Register unter dem Fenster, ein Rahmenobjekt gibt es nur für Closure, Typargumente einer generischen Methode und den Debugger. Der Befehl `CALLF` trägt Ergebnis- und Argumentregister im Code und lernt sein Ziel je Thread: statisch, nicht virtuell, virtuell mit zwei gemerkten Klassen, Funktionswert. Ist der Empfänger eines Aufrufs, das Objekt eines Feld- oder Elementzugriffs oder ein Funktionswert eine lokale Variable, liest der Befehl ihr Register selbst; eine eigene Sicht entsteht nur für Zwischenwerte. Eingebaute Methoden, `cres.native`, Prozesse, Netz und TLS gehen über `Builtins`, `Natives` und `Sync` wie bisher.
 - Zählschleifen: Die Bedingung steht zusätzlich am Schleifenende, der Rücksprung prüft selbst auf Threadwechsel und Frist (`JCIB`, `JCIKB`), und `i++; i < n` ist ein Befehl (`FORLT`, `FORLTK`).
 - Debugger und Invariantenprüfung lesen die Register über die Tabelle der Variablen je Funktion (Name, Register, Art, Bereich der Befehle); Watch-Ausdrücke übersetzt `VmLower::watch` und führt sie in einem eigenen Rahmen mit den Zellen des angehaltenen Rahmens aus.
 - Die alte Laufzeit ist entfernt: `ExprBytecode.cres`, `ExprOperands.cres`, `FlowBytecode.cres`, `FlowOperands.cres` und `PlacePlan.cres` sind gelöscht, `RuntimeImage.cres` enthält nur noch `hasMain` und `isNative`, `ByteRuntime.cres` schrumpft von 2482 auf rund 1350 Zeilen.
 - `CGen` erzeugt für mehr Ausdrücke direkten C-Code, weil der Interpreter selbst übersetzter Cres-Code ist: `switch` über Ganzzahlen als C-`switch`; ganzzahlige `static const` und `MIN`/`MAX` der Ganzzahltypen als Konstanten; `a ? b : c` mit nativen Zweigen; `x == null` als Prüfung der Art; Zahlenfelder über eine lokale `shared`-Variable mit einer Prüfung der Sperre und direktem Lesen; `f64`-Elemente eines Vektors; nach `rt_promote` und `rt_to_shared` entfallen das wirkungslose `rt_own_str` und das zweite `rt_to_shared`. In `cres_rt.h` sind die kleinsten Helfer (`rv_view`, `rt_tmark`, `rt_trelease`, `rt_shared_root`, `rt_check_lock`, `rt_temp` und die Konstruktoren einfacher Werte) erzwungen eingebettet.
-- MSVC optimiert die Funktion `VmExec.exec` wegen ihrer Größe nur mit `/d2OptimizeHugeFunctions`; ohne den Schalter ist der Interpreter vier- bis siebenmal langsamer. Der Schalter steht in `bootstrap.cmd` und in `Toolchain.link` für optimierte Builds.
+- Die Schleife ist geteilt: `VmExec.exec` enthält die häufigen Befehle, `VmExec.execCold` die seltenen. MSVC optimiert eine Funktion oberhalb einer bestimmten Größe nicht mehr (im erzeugten C lag die Grenze zwischen 10 200 und 11 000 Zeilen); der Interpreter war dann vier- bis siebenmal langsamer. `exec` hat jetzt rund 7 600 Zeilen.
 - Zwei Fehler der neuen Maschine fand erst `compare_c.py --interp --check-invariants`: Beim Abwickeln über mehrere Rahmen galt für jeden Rahmen der Befehl des innersten, sodass Variablen des Aufrufers nicht freigegeben wurden; und das Ergebnis eines Aufrufs im Vergleich mit `null` wurde nicht als Zwischenwert geführt.
 
 Messung am 1.12.2026 unter Windows (MSVC), je ein Lauf, Zeiten in Sekunden; M22 und `cresc run` (Debug-Build) wie in M22 gemessen:
 
 | Programm | M22 `--interp` | `cresc run` | M24 `--interp` | M22 / M24 | M24 / `cresc run` |
 |---|---|---|---|---|---|
-| `b01_numbers` | > 300 | 118,05 | 15,97 | > 18,8 | 0,14 |
-| `b02_recursion` | 282,42 | 25,31 | 5,68 | 49,7 | 0,22 |
-| `b03_objects` | 186,64 | 16,11 | 27,06 | 6,9 | 1,68 |
-| `b04_vectors` | 247,65 | 18,28 | 14,77 | 16,8 | 0,81 |
-| `b05_maps` | 57,13 | 7,00 | 15,37 | 3,7 | 2,20 |
-| `b06_strings` | 47,91 | 4,73 | 6,89 | 7,0 | 1,46 |
-| `b07_lambdas` | 294,31 | 23,61 | 35,43 | 8,3 | 1,50 |
-| `b08_threads` | 692 | 55,59 | 10,52 | 65,8 | 0,19 |
+| `b01_numbers` | > 300 | 118,05 | 16,81 | > 17,8 | 0,14 |
+| `b02_recursion` | 282,42 | 25,31 | 5,75 | 49,1 | 0,23 |
+| `b03_objects` | 186,64 | 16,11 | 27,77 | 6,7 | 1,72 |
+| `b04_vectors` | 247,65 | 18,28 | 14,75 | 16,8 | 0,81 |
+| `b05_maps` | 57,13 | 7,00 | 15,57 | 3,7 | 2,22 |
+| `b06_strings` | 47,91 | 4,73 | 6,88 | 7,0 | 1,45 |
+| `b07_lambdas` | 294,31 | 23,61 | 27,67 | 10,6 | 1,17 |
+| `b08_threads` | 692 | 55,59 | 10,74 | 64,4 | 0,19 |
 
-Im geometrischen Mittel ist M24 14,1-mal so schnell wie M22 (mit 300 s für `b01`, das in M22 abgebrochen wurde). `diagnose cresc/std cres-compiler` braucht 0,72 s gegen 0,75 s mit dem `crescc` aus M23 (Median aus 11 abwechselnden Läufen, Verhältnis 0,97); der Startpunkt `crescc.c` hat 11,65 MB (+7,4 % gegenüber 10,84 MB). Eine Stufe des Bootstraps braucht mit MSVC etwa viereinhalb Minuten, mit gcc in der WSL etwa sechs.
+Im geometrischen Mittel ist M24 14,3-mal so schnell wie M22 (mit 300 s für `b01`, das in M22 abgebrochen wurde). `diagnose cresc/std cres-compiler` braucht 0,67 s gegen 0,71 s mit dem `crescc` aus M23 (Verhältnis 0,95) und 0,76 s mit `cresc` (Release-Build; das 0,89-Fache, in M23 das 0,91-Fache), jeweils der Median aus 11 abwechselnden Läufen; der Startpunkt `crescc.c` hat 11,64 MB (+7,4 % gegenüber 10,84 MB). Der Bootstrap braucht für beide Stufen mit MSVC knapp fünf Minuten, mit gcc in der WSL gut elf.
 
 Ergebnisse am 1.12.2026: `crescc test` und `crescc test --interp` bestehen 494 von 494 Tests unter Windows (MSVC) und unter Linux (gcc in WSL); `compare_c.py --interp --fr 200` 537 gleich, auch mit `--check-invariants`; `compare_c.py --fr 200` 538 gleich; `fr-model/compare.py 300 --run` 11/23 Testprogramme und 83/182 Zufallsprogramme gleich, davon 11 und 57 gleich ausgeführt, 0 verschieden; alle acht Teile von `check.py` bestehen, darunter `dap` unverändert; Fixpunkt und `--check-seed` halten.
 
@@ -1177,3 +1177,5 @@ Abweichungen vom Beschluss:
 - **Exceptions.** Statt einer Tabelle mit Handler- und Aufräumadresse je Methode gibt es je `try` eine Beschreibung seiner Abschnitte (`VmTry`) und je Funktion die Tabelle der Aufräumbereiche; eine Exception läuft wie bisher als Ausnahme `Unwind` des Wirts durch die geschachtelten Läufe.
 - **Überlauf.** Statt `tryAdd` prüfen die Befehle die Grenzen des Typs selbst; der seltene Fall geht über `Wide` wie bisher.
 - **Bytecode-Cache.** Sein Format ist unverändert: Er hält den Code des numerischen Schnellpfads (`run --bytecode`), nicht den Register-Code.
+
+**Erster CI-Lauf (1.12.2026).** Der erste Stand (Commit 01e6459) hatte die Schleife noch in einer Funktion und setzte für MSVC den Schalter `/d2OptimizeHugeFunctions`, mit dem der Compiler sie trotz ihrer Größe optimiert. Unter Ubuntu war der CI-Lauf grün; auf dem Windows-Runner brach `cl` beim Übersetzen des Startpunkts mit C1002 ab (kein Speicher mehr). Seitdem ist die Schleife geteilt und der Schalter entfällt; `cl` braucht für den Startpunkt rund 2,6 GB. Alle Ergebnisse oben gelten für den geteilten Stand.

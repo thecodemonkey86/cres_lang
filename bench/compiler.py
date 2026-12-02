@@ -93,7 +93,7 @@ def profile(a):
         timed([crescc, "c", "--release"] + ARGS + [gen])
         timed([crescc, "c"] + ARGS + [dbg])
         # ohne Optimierung über Funktionsgrenzen hinweg bleiben die Namen der Methoden sichtbar
-        r = subprocess.run(["cl", "/nologo", "/std:c17", "/utf-8", "/O2", "/d2OptimizeHugeFunctions", "/Zi", "/I", rt, gen,
+        r = subprocess.run(["cl", "/nologo", "/std:c17", "/utf-8", "/O2", "/Zi", "/I", rt, gen,
                             os.path.join(rt, "cres_rt.c"), "/Fe:" + exe, "/link", "/STACK:16777216",
                             "/MAP:" + mp], cwd=work, capture_output=True, text=True, errors="replace")
         if r.returncode != 0:

@@ -3309,10 +3309,18 @@ private:
     i64 invokeValue(Node e, shared Ty? none) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 4);
-        i64 fv = value(callee, false, -1);
+        // eine lokale Variable als Funktionswert: der Aufruf liest ihr Register selbst
+        i64 fv = hasArgUpdate(e) ? -1 : ownerReg(callee);
+        if (fv < 0) {
+            fv = value(callee, false, -1);
+        }
         fv = coerce(fv, Vk::V, -1);
-        i64 p = reg(Vk::V, -1);
-        discard emit(Vo::TEMP, p, fv, 0, 0);
+        i64 p = fv;
+        if (!isPlace(callee)) {
+            // ein Zwischenwert (Ergebnis eines Aufrufs) lebt bis zum Ende der Anweisung
+            p = reg(Vk::V, -1);
+            discard emit(Vo::TEMP, p, fv, 0, 0);
+        }
         s.recv = p;
         shared Ty? ft = typeOf(callee.id);
         shared Ty? fc = null;
