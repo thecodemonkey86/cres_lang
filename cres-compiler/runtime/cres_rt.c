@@ -128,17 +128,53 @@ static int native_tls(rv* out, const char* name, rv* args);
  * das Betriebssystem zurück. Freilisten und Stücke hat jeder Thread für sich (Kapitel 16); ein
  * Block darf in einem anderen Thread freigegeben werden und geht dann in dessen Listen. Ein
  * Thread des Betriebssystems, auf dem Cres-Threads laufen, endet nicht (R-16.23) und behält
- * seine Listen für den nächsten. */
+ * seine Listen für den nächsten.
+ * M25-Nachtrag: Legt ein Thread Blöcke an, die ein anderer freigibt (etwa Syntaxbäume, die ein
+ * Pool parst und der Hauptthread freigibt), wüchse die Liste des einen ohne Grenze, während der
+ * andere immer neue Stücke holt. Hat eine Liste 2 * MEM_BATCH Blöcke, geht deshalb ein Stapel
+ * von MEM_BATCH Blöcken in einen gemeinsamen Vorrat; ein Thread mit leerer Liste nimmt sich
+ * zuerst einen Stapel daraus, bevor er ein neues Stück holt. */
 #define MEM_HDR 16
 #define MEM_SMALL 1024
 #define MEM_CLASSES 64              /* Klassen in Schritten von 16 Byte */
 #define MEM_LARGE 0xFFFF
 #define MEM_CHUNK ((size_t)1 << 20)
+#define MEM_BATCH 1024
 
-typedef struct MemFree { struct MemFree* next; } MemFree;
+/* batch verkettet die Stapel im Vorrat (nur am ersten Block eines Stapels gesetzt) */
+typedef struct MemFree { struct MemFree* next; struct MemFree* batch; } MemFree;
 static RT_TLS MemFree* mem_free_list[MEM_CLASSES + 1];
+static RT_TLS int64_t mem_free_count[MEM_CLASSES + 1];
 static RT_TLS char* mem_chunk_cur = NULL;
 static RT_TLS size_t mem_chunk_left = 0;
+static RtMutex mem_mu = RT_MUTEX_INIT;
+static MemFree* mem_depot[MEM_CLASSES + 1];
+
+/* Einen Stapel aus dem Vorrat in die leere Liste der Klasse k; 0, wenn der Vorrat leer ist */
+static int mem_refill(size_t k) {
+    mu_lock(&mem_mu);
+    MemFree* b = mem_depot[k];
+    if (b) mem_depot[k] = b->batch;
+    mu_unlock(&mem_mu);
+    if (!b) return 0;
+    mem_free_list[k] = b;
+    mem_free_count[k] = MEM_BATCH;
+    return 1;
+}
+
+/* Die ersten MEM_BATCH Blöcke der Liste der Klasse k als Stapel in den Vorrat */
+static void mem_spill(size_t k) {
+    MemFree* head = mem_free_list[k];
+    MemFree* tail = head;
+    for (int i = 1; i < MEM_BATCH; i++) tail = tail->next;
+    mem_free_list[k] = tail->next;
+    mem_free_count[k] -= MEM_BATCH;
+    tail->next = NULL;
+    mu_lock(&mem_mu);
+    head->batch = mem_depot[k];
+    mem_depot[k] = head;
+    mu_unlock(&mem_mu);
+}
 
 static void mem_oom(void) {
     fputs("Internal error: out of memory\n", stderr);
@@ -163,8 +199,10 @@ static void* xmalloc(size_t n) {
         size_t k = (n + 15) >> 4;   /* 1..64 */
         MemFree* f = mem_free_list[k];
         char* h;
+        if (!f && mem_depot[k] && mem_refill(k)) f = mem_free_list[k];
         if (f) {
             mem_free_list[k] = f->next;
+            mem_free_count[k]--;
             h = (char*)f;
         } else {
             h = (char*)mem_carve(MEM_HDR + (k << 4));
@@ -211,6 +249,7 @@ static void xfree(void* p) {
     MemFree* f = (MemFree*)h;
     f->next = mem_free_list[k];
     mem_free_list[k] = f;
+    if (++mem_free_count[k] >= 2 * MEM_BATCH) mem_spill(k);
 }
 
 static void* xrealloc(void* p, size_t n) {
