@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.38, R-16.39, R-16.40, R-16.45, R-16.18
+// Erwartet: Ausgabe "4000"; Exit-Code 0
+// M25: Vier Threads erhöhen einen Zähler in einer Sperre; jeder bekommt sein Handle über clone().
+using cres.sync.Thread;
+using cres.sync.Mutex;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Workers {
+public:
+    static own Thread start(own Mutex<Counter> counter) {
+        return Thread::spawnWith(counter, own (own Mutex<Counter> c) => {
+            for (i64 k = 0; k < 1000; k++) {
+                c.lock((mut Counter x) => { x.n += 1; });
+            }
+        });
+    }
+}
+
+i32 main(string[] args) {
+    Mutex<Counter> counter = Mutex<Counter>::open(new Counter());
+    Thread[] threads = [];
+    for (i64 i = 0; i < 4; i++) {
+        threads.push(Workers::start(counter.clone()));
+    }
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    i64 total = counter.lock((mut Counter x) => x.n);
+    print(total.toString());
+    return 0;
+}

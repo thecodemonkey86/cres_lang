@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.43, V-16.27, R-9.2
+// Erwartet: Ausgabe "outer"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+// M25: Ein Thread fordert eine Sperre, die er schon hält, über ein anderes Handle erneut an.
+using cres.sync.Mutex;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+i32 main(string[] args) {
+    Mutex<Counter> first = Mutex<Counter>::open(new Counter());
+    Mutex<Counter> second = first.clone();
+    first.lock((mut Counter c) => {
+        print("outer");
+        second.lock((mut Counter d) => { d.n += 1; });
+        print("inner");
+    });
+    print("not reached");
+    return 0;
+}

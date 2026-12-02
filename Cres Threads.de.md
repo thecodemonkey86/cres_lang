@@ -447,13 +447,13 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.35 | `l36_pool_wait_within` | – |
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |
 | R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
-| R-16.38 bis R-16.40, R-16.45 | `l42_mutex_counter`, `l46_lock_exception_releases`, `l53_lock_value_destructor`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes` |
-| R-16.41 | `l44_lock_when_queue`, `l45_lock_when_within` | `n26_ready_changes_state` |
-| R-16.42 | `l47_rwlock_readers` | – |
-| R-16.39 mit R-16.12 | `l48_lock_in_scope` | – |
-| R-16.43 | `l51_lock_twice` (Laufzeit: `ThreadError`) | – |
-| R-16.44 | `l43_atomic_counter`, `l49_compare_set`, `l50_atomic_overflow` (Laufzeit: `OverflowError`, nur Debugmodus) | – |
-| R-16.19 mit R-16.40 | `l52_lock_deadlock` (Laufzeit: `ThreadError`; die Reihenfolge der Sperren erzwingen Kanäle) | – |
+| R-16.38 bis R-16.40, R-16.45 | `l44_mutex_counter`, `l48_lock_exception_releases`, `l55_lock_value_destructor`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes` |
+| R-16.41 | `l46_lock_when_queue`, `l47_lock_when_within` | `n26_ready_changes_state` |
+| R-16.42 | `l49_rwlock_readers` | – |
+| R-16.39 mit R-16.12 | `l50_lock_in_scope` | – |
+| R-16.43 | `l53_lock_twice` (Laufzeit: `ThreadError`) | – |
+| R-16.44 | `l45_atomic_counter`, `l51_compare_set`, `l52_atomic_overflow` (Laufzeit: `OverflowError`, nur Debugmodus) | – |
+| R-16.19 mit R-16.40 | `l54_lock_deadlock` (Laufzeit: `ThreadError`; die Reihenfolge der Sperren erzwingen Kanäle) | – |
 
 R-16.21 und R-16.23 lassen sich nicht mit einzelnen Programmen prüfen: R-16.21 wiederholt R-12.10 für jeden Thread, und R-16.23 ist dadurch abgedeckt, dass alle Laufzeittests dieses Kapitels in beiden Modi laufen.
 

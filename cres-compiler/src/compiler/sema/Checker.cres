@@ -5207,6 +5207,9 @@ private:
                 if (!assignable(t, rty)) {
                     string msg = "The lambda returns " + show(t) + ", expected " + show(rty);
                     err(body.line, body.col, "R-10.14", msg);
+                } else {
+                    // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20).
+                    consume(body, t, rty, "R-5.3", ["R-5.20"]);
                 }
                 result = rty;
             } else if (hasRet && rk == RetKind::Void) {
@@ -5216,6 +5219,9 @@ private:
                 }
                 result = Ty::simple(TK::Void);
             } else {
+                if (t.kind != TK::Void && !t.isError()) {
+                    consume(body, t, t, "R-5.3", ["R-5.20"]);
+                }
                 result = t;
             }
         } else {

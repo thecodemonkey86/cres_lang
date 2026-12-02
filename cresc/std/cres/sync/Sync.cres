@@ -1,7 +1,9 @@
-// Standardbibliothek: cres.sync (Kapitel 16, R-16.1; Zeitgrenzen und Select R-16.31 bis R-16.37)
+// Standardbibliothek: cres.sync (Kapitel 16, R-16.1; Zeitgrenzen und Select R-16.31 bis R-16.37;
+// Sperren und atomare Werte R-16.38 bis R-16.45)
 package cres.sync;
 
 using cres.time.Duration;
+using cres.time.Instant;
 
 // Eingebaute Einschränkung (R-16.8): Jeder übertragbare Typ (R-16.7) erfüllt sie von selbst;
 // importieren lässt sie sich nicht.
@@ -138,4 +140,206 @@ public:
         return r;
     }
     destructor() { release(); }
+}
+
+// ---------------------------------------------------------------- Geteilter Zustand (R-16.38 bis R-16.45)
+//
+// Den Zustand hält die Laufzeit in einem Eintrag, auf den alle Handles verweisen (Feld id). Die
+// Sperre wird nie als Objekt herausgegeben: lock, lockWhen, read und write fordern sie an,
+// leihen den Zustand über place() oder view() an den Rumpf und geben sie in finally frei
+// (R-16.40, V-16.26). Eingebaut sind nur Anlegen, Verdoppeln und Freigeben der Handles,
+// Anfordern und Freigeben, das Warten auf eine Änderung und die Leihe auf den Zustand.
+// unlock() und unlockRead() geben nur frei, was der aufrufende Thread hält; so bleiben sie
+// richtig, wenn awaitChangeNanos nach Ablauf ohne Sperre zurückkehrt.
+
+// Sperre mit einem Besitzer (R-16.40, R-16.41)
+export class Mutex<T : Transferable> {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void close() mut { fail("eingebaut"); }
+    static own Mutex<T> make(own T value) { fail("eingebaut"); }
+    ref mut T place() { fail("eingebaut"); }
+    ref T view() { fail("eingebaut"); }
+    void acquire() { fail("eingebaut"); }
+    bool acquireNanos(i64 nanos) { fail("eingebaut"); }
+    void unlock() { fail("eingebaut"); }
+    // gibt die Sperre frei, wartet, bis ein anderer Thread einen Rumpf beendet hat, und hält
+    // sie dann wieder (V-16.25)
+    void awaitChange() { fail("eingebaut"); }
+    // ebenso höchstens nanos; false nach Ablauf, dann ohne Sperre
+    bool awaitChangeNanos(i64 nanos) { fail("eingebaut"); }
+public:
+    static own Mutex<T> open(own T value) { return Mutex<T>::make(value); }
+    void lock(Func<mut T, void> body) {
+        acquire();
+        try {
+            body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    R lock<R>(Func<mut T, R> body) {
+        acquire();
+        try {
+            return body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    void lockWhen(Func<T, bool> ready, Func<mut T, void> body) {
+        acquire();
+        try {
+            while (!ready(view())) {
+                awaitChange();
+            }
+            body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    R lockWhen<R>(Func<T, bool> ready, Func<mut T, R> body) {
+        acquire();
+        try {
+            while (!ready(view())) {
+                awaitChange();
+            }
+            return body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    nodiscard bool lockWhenWithin(Duration timeout, Func<T, bool> ready, Func<mut T, void> body) {
+        i64 total = Timeouts::nanos(timeout);
+        Instant start = Instant::now();
+        if (!acquireNanos(total)) {
+            return false;
+        }
+        try {
+            while (!ready(view())) {
+                i64 rest = total - start.elapsed().nanos();
+                if (rest <= 0 || !awaitChangeNanos(rest)) {
+                    return false;
+                }
+            }
+            body(mut place());
+            return true;
+        } finally {
+            unlock();
+        }
+    }
+    R? lockWhenWithin<R>(Duration timeout, Func<T, bool> ready, Func<mut T, R> body) {
+        i64 total = Timeouts::nanos(timeout);
+        Instant start = Instant::now();
+        if (!acquireNanos(total)) {
+            return null;
+        }
+        try {
+            while (!ready(view())) {
+                i64 rest = total - start.elapsed().nanos();
+                if (rest <= 0 || !awaitChangeNanos(rest)) {
+                    return null;
+                }
+            }
+            return body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    own Mutex<T> clone() { fail("eingebaut"); }
+    destructor() { close(); }
+}
+
+// Sperre mit mehreren Lesern oder einem Schreiber (R-16.42)
+export class RwLock<T : Transferable> {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void close() mut { fail("eingebaut"); }
+    static own RwLock<T> make(own T value) { fail("eingebaut"); }
+    ref mut T place() { fail("eingebaut"); }
+    ref T view() { fail("eingebaut"); }
+    void acquire() { fail("eingebaut"); }
+    void unlock() { fail("eingebaut"); }
+    void acquireRead() { fail("eingebaut"); }
+    void unlockRead() { fail("eingebaut"); }
+public:
+    static own RwLock<T> open(own T value) { return RwLock<T>::make(value); }
+    void read(Func<T, void> body) {
+        acquireRead();
+        try {
+            body(view());
+        } finally {
+            unlockRead();
+        }
+    }
+    R read<R>(Func<T, R> body) {
+        acquireRead();
+        try {
+            return body(view());
+        } finally {
+            unlockRead();
+        }
+    }
+    void write(Func<mut T, void> body) {
+        acquire();
+        try {
+            body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    R write<R>(Func<mut T, R> body) {
+        acquire();
+        try {
+            return body(mut place());
+        } finally {
+            unlock();
+        }
+    }
+    own RwLock<T> clone() { fail("eingebaut"); }
+    destructor() { close(); }
+}
+
+// Atomare Ganzzahl (R-16.44); add rechnet mit + und verhält sich bei Überlauf wie + (R-9.2)
+export class AtomicI64 {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void close() mut { fail("eingebaut"); }
+    static own AtomicI64 make(i64 value) { fail("eingebaut"); }
+public:
+    static own AtomicI64 open(i64 value) { return AtomicI64::make(value); }
+    nodiscard i64 load() { fail("eingebaut"); }
+    void store(i64 value) { fail("eingebaut"); }
+    i64 add(i64 delta) {
+        while (true) {
+            i64 old = load();
+            i64 next = old + delta;
+            if (compareSet(old, next)) {
+                return next;
+            }
+        }
+    }
+    i64 swap(i64 value) { fail("eingebaut"); }
+    bool compareSet(i64 expected, i64 value) { fail("eingebaut"); }
+    own AtomicI64 clone() { fail("eingebaut"); }
+    destructor() { close(); }
+}
+
+// Atomarer Wahrheitswert (R-16.44)
+export class AtomicBool {
+private:
+    i64 id;
+    constructor() { this.id = 0; }
+    void close() mut { fail("eingebaut"); }
+    static own AtomicBool make(bool value) { fail("eingebaut"); }
+public:
+    static own AtomicBool open(bool value) { return AtomicBool::make(value); }
+    nodiscard bool load() { fail("eingebaut"); }
+    void store(bool value) { fail("eingebaut"); }
+    bool swap(bool value) { fail("eingebaut"); }
+    bool compareSet(bool expected, bool value) { fail("eingebaut"); }
+    own AtomicBool clone() { fail("eingebaut"); }
+    destructor() { close(); }
 }

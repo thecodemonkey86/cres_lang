@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.44, R-9.2, R-12.5
+// Erwartet (debug): Ausgabe "before"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "before\n-9223372036854775808"; Exit-Code 0
+// M25: Ein Überlauf bei add verhält sich wie bei +.
+using cres.sync.AtomicI64;
+
+i32 main(string[] args) {
+    AtomicI64 a = AtomicI64::open(i64::MAX);
+    print("before");
+    i64 next = a.add(1);
+    print(next.toString());
+    return 0;
+}

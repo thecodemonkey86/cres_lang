@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.40, V-16.26, R-16.5
+// Erwartet: Ausgabe "caught half\n1\nthread got it\n2"; Exit-Code 0
+// M25: Eine Ausnahme im Rumpf gibt die Sperre frei und geht weiter; der Zustand bleibt, wie der
+// Rumpf ihn hinterlassen hat (kein Vergiften). Danach bekommt auch ein anderer Thread die Sperre.
+using cres.sync.Thread;
+using cres.sync.Mutex;
+
+class Half : Exception {
+public:
+    constructor() : base("half") { }
+}
+
+class Pair {
+public:
+    i64 done = 0;
+}
+
+class Steps {
+public:
+    static void firstThenFail(mut Pair p) {
+        p.done = 1;
+        throw new Half();
+    }
+}
+
+i32 main(string[] args) {
+    Mutex<Pair> pair = Mutex<Pair>::open(new Pair());
+    try {
+        pair.lock((mut Pair p) => Steps::firstThenFail(mut p));
+    } catch (Half e) {
+        print("caught " + e.message);
+    }
+    print(pair.lock((mut Pair p) => p.done).toString());
+    Mutex<Pair> other = pair.clone();
+    Thread t = Thread::spawn(own () => {
+        other.lock((mut Pair p) => { p.done = 2; });
+        print("thread got it");
+    });
+    t.join();
+    print(pair.lock((mut Pair p) => p.done).toString());
+    return 0;
+}

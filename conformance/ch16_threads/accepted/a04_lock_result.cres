@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.38, R-16.39, R-16.41, R-16.42, R-16.45, V-16.29
+// M25: Formen mit und ohne Ergebnis; ein geliehenes Handle genügt für alle Methoden; Sperren und
+// atomare Werte sind übertragbar und erfüllen Transferable.
+package conformance.ch16;
+
+using cres.sync.Mutex;
+using cres.sync.RwLock;
+using cres.sync.AtomicI64;
+using cres.sync.AtomicBool;
+using cres.sync.Transferable;
+using cres.time.Duration;
+
+class Names {
+public:
+    string[] all = [];
+}
+
+class Use {
+public:
+    static own T keep<T : Transferable>(own T value) {
+        return value;
+    }
+
+    // ein geliehenes Handle: lock ist keine mut-Methode
+    static i64 add(Mutex<Names> names, string name) {
+        names.lock((mut Names n) => n.all.push(name));
+        return names.lock((mut Names n) => n.all.length);
+    }
+
+    static string? firstWithin(Mutex<Names> names) {
+        return names.lockWhenWithin(Duration::ofMillis(5), (Names n) => n.all.length > 0,
+                                    (mut Names n) => n.all[0]);
+    }
+
+    static bool clearWithin(Mutex<Names> names) {
+        return names.lockWhenWithin(Duration::ofMillis(5), (Names n) => true,
+                                    (mut Names n) => n.all.clear());
+    }
+
+    static i64 run() {
+        Mutex<Names> names = Mutex<Names>::open(new Names());
+        i64 count = Use::add(names, "a");
+        string? first = Use::firstWithin(names);
+        bool cleared = Use::clearWithin(names);
+        Mutex<Names> moved = Use::keep(names);
+
+        RwLock<Names> table = RwLock<Names>::open(new Names());
+        table.write((mut Names n) => n.all.push("x"));
+        i64 rows = table.read((Names n) => n.all.length);
+        RwLock<Names> table2 = Use::keep(table.clone());
+
+        AtomicI64 hits = Use::keep(AtomicI64::open(count));
+        AtomicBool flag = Use::keep(AtomicBool::open(cleared));
+        return hits.load() + rows + (flag.load() ? 1 : 0) + (first == null ? 0 : 1);
+    }
+}

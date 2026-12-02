@@ -893,6 +893,40 @@ int rt_builtin_static(rv* out, uint8_t ptag, const char* name, int n, rv* args);
 int rt_prim_mixin(rv* out, const char* name, rv v, rv* args, int* handled);
 int rt_hash(int64_t* out, rv v);
 int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this, int at_cursor);
+/* Sperren und atomare Werte (R-16.38 bis R-16.45); CGen ruft sie direkt auf */
+int rt_sync_Mutex_make(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_make(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_clone(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_clone(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_close(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_close(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_place(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_place(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_view(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_view(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_acquire(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_acquire(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_acquireNanos(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_unlock(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_unlock(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_awaitChange(rv* ret, rv self, rv* args);
+int rt_sync_Mutex_awaitChangeNanos(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_acquireRead(rv* ret, rv self, rv* args);
+int rt_sync_RwLock_unlockRead(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_make(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_make(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_clone(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_clone(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_close(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_close(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_load(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_load(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_store(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_store(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_swap(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_swap(rv* ret, rv self, rv* args);
+int rt_sync_AtomicI64_compareSet(rv* ret, rv self, rv* args);
+int rt_sync_AtomicBool_compareSet(rv* ret, rv self, rv* args);
 
 /* Hilfen für den erzeugten Code */
 /* convert in einen Zahltyp */

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.38, R-16.39, R-16.44, R-16.45, R-16.18
+// Erwartet: Ausgabe "4000\ntrue"; Exit-Code 0
+// M25: Vier Threads erhöhen einen atomaren Wert; ein AtomicBool meldet, dass jemand fertig ist.
+using cres.sync.Thread;
+using cres.sync.AtomicI64;
+using cres.sync.AtomicBool;
+
+class Workers {
+public:
+    static own Thread start(own AtomicI64 count, own AtomicBool done) {
+        return Thread::spawn(own () => {
+            for (i64 k = 0; k < 1000; k++) {
+                discard count.add(1);
+            }
+            done.store(true);
+        });
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 count = AtomicI64::open(0);
+    AtomicBool done = AtomicBool::open(false);
+    Thread[] threads = [];
+    for (i64 i = 0; i < 4; i++) {
+        threads.push(Workers::start(count.clone(), done.clone()));
+    }
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    print(count.load().toString());
+    print(done.load().toString());
+    return 0;
+}

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.41, R-16.40, R-16.18
+// Erwartet: Ausgabe "10 20 30\n60"; Exit-Code 0
+// M25: lockWhen als Warteschlange zwischen Erzeuger und Verbraucher (V-16.25); der Verbraucher
+// wartet ohne eigene Schleife, bis das Lager etwas enthält.
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Mutex;
+
+class Stock {
+public:
+    i64[] items = [];
+}
+
+i32 main(string[] args) {
+    Mutex<Stock> stock = Mutex<Stock>::open(new Stock());
+    Mutex<Stock> forConsumer = stock.clone();
+    Task<string> consumer = Thread::spawn(own () => {
+        string seen = "";
+        for (i64 i = 0; i < 3; i++) {
+            i64 item = forConsumer.lockWhen((Stock s) => s.items.length > 0,
+                                            (mut Stock s) => s.items.remove(0));
+            seen = i == 0 ? item.toString() : seen + " " + item.toString();
+        }
+        return seen;
+    });
+    for (i64 i = 1; i <= 3; i++) {
+        stock.lock((mut Stock s) => s.items.push(i * 10));
+    }
+    string seen = consumer.join();
+    print(seen);
+    i64 rest = stock.lock((mut Stock s) => s.items.length);
+    print((rest == 0 ? 60 : -1).toString());
+    return 0;
+}

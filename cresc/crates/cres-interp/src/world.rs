@@ -64,6 +64,21 @@ pub(crate) struct Chan {
     pub receiver: bool,
 }
 
+/// Zustand einer Sperre (R-16.39 bis R-16.43)
+pub(crate) struct LockRec {
+    pub state: Value,
+    /// lebende Handles; das letzte gibt den Zustand frei
+    pub handles: usize,
+    /// Thread, der die Sperre zum Schreiben hält
+    pub holder: Option<i64>,
+    /// Threads, die die Sperre zum Lesen halten (RwLock)
+    pub readers: Vec<i64>,
+    /// zählt beendete Rümpfe; darauf wartet lockWhen (V-16.25)
+    pub version: u64,
+    /// Schreiber, die warten: Neue Leser warten dann auch (R-16.42)
+    pub writers_waiting: usize,
+}
+
 pub(crate) struct FirstFatal {
     pub tid: i64,
     pub name: &'static str,
@@ -84,6 +99,10 @@ pub(crate) struct State {
     pub channels: HashMap<i64, Chan>,
     /// angemeldete Kanäle je `Select` und die Stelle, an der die Suche das nächste Mal beginnt (V-16.21)
     pub selects: HashMap<i64, (Vec<i64>, usize)>,
+    /// Sperren (Mutex, RwLock)
+    pub locks: HashMap<i64, LockRec>,
+    /// atomare Werte und die Zahl ihrer Handles
+    pub atomics: HashMap<i64, (Value, usize)>,
     /// laufende Prozesse und ihre Enden (Standardbibliothek, Abschnitt 24)
     pub procs: crate::child::Procs,
     /// Sockets (Standardbibliothek, Abschnitt 25)
@@ -128,7 +147,7 @@ impl World {
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
                 console, save_files: HashMap::new(), text_readers: HashMap::new(), natives: None, literals,
-                threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
+                threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, sync_used: false,
             }),
         }))

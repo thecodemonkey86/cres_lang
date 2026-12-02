@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-5.20, R-16.40, R-5.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Leihe des Zustands kann den Aufruf nicht überdauern).
+package conformance.ch16;
+
+using cres.sync.Mutex;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Use {
+public:
+    static void run(Mutex<Counter> m) {
+        Counter c = m.lock((mut Counter x) => x);   // FEHLER
+        print(c.n.toString());
+    }
+}

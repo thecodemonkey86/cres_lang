@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.44, R-16.18
+// Erwartet: Ausgabe "false 5\ntrue 9\n9 1\n3\nfalse true true\n1 winner"; Exit-Code 0
+// M25: compareSet setzt nur bei Gleichheit, swap liefert den alten Wert, add den neuen; von vier
+// Threads, die denselben Wert setzen wollen, gewinnt genau einer.
+using cres.sync.Thread;
+using cres.sync.AtomicI64;
+using cres.sync.AtomicBool;
+
+class Racers {
+public:
+    static own Thread start(own AtomicI64 slot, own AtomicI64 winners, i64 id) {
+        return Thread::spawn(own () => {
+            if (slot.compareSet(0, id)) {
+                discard winners.add(1);
+            }
+        });
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 a = AtomicI64::open(5);
+    bool first = a.compareSet(4, 9);
+    print(first.toString() + " " + a.load().toString());
+    bool second = a.compareSet(5, 9);
+    print(second.toString() + " " + a.load().toString());
+    i64 old = a.swap(1);
+    print(old.toString() + " " + a.load().toString());
+    print(a.add(2).toString());
+
+    AtomicBool b = AtomicBool::open(false);
+    bool was = b.swap(true);
+    bool set = b.compareSet(true, true);
+    print(was.toString() + " " + set.toString() + " " + b.load().toString());
+
+    AtomicI64 slot = AtomicI64::open(0);
+    AtomicI64 winners = AtomicI64::open(0);
+    Thread[] threads = [];
+    for (i64 i = 1; i <= 4; i++) {
+        threads.push(Racers::start(slot.clone(), winners.clone(), i));
+    }
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    print(winners.load().toString() + " winner");
+    return 0;
+}

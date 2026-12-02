@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.39, R-16.22
+// Erwartet: Ausgabe "thread done 1\nstate released 2\nafter block"; Exit-Code 0
+// M25: Der Zustand lebt, solange ein Handle lebt; das letzte Handle gibt ihn frei, und sein
+// Destruktor läuft in dem Thread, der es freigibt.
+using cres.sync.Thread;
+using cres.sync.Mutex;
+
+class Resource {
+public:
+    i64 uses = 0;
+    destructor() {
+        print("state released " + uses.toString());
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Mutex<Resource> res = Mutex<Resource>::open(new Resource());
+        Thread t = Thread::spawnWith(res.clone(), own (own Mutex<Resource> h) => {
+            h.lock((mut Resource r) => { r.uses += 1; });
+        });
+        t.join();
+        print("thread done " + res.lock((mut Resource r) => r.uses).toString());
+        res.lock((mut Resource r) => { r.uses += 1; });
+    }
+    print("after block");
+    return 0;
+}

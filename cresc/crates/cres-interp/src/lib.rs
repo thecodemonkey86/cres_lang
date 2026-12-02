@@ -2716,11 +2716,18 @@ impl Interp {
     /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22).
     fn dispatch(&mut self, site: Key, d: DefId, m: &MethodInfo) -> Option<Rc<MethodInfo>> {
         self.virtual_methods.entry((site, d)).or_insert_with(|| {
-            let mut target = self.p.methods_of(&Ty::Named(d, Vec::new()), &m.name).into_iter().find(|c| {
+            let fits = |c: &MethodInfo| {
                 c.has_body
                     && c.params.len() == m.params.len()
                     && c.params.iter().zip(&m.params).all(|(a, b)| a.mode == b.mode && (a.ty.unformed() == b.ty.unformed() || a.ty.mentions_param() || b.ty.mentions_param()))
-            })?;
+            };
+            // Überladungen, die sich nur in Typ-Parametern unterscheiden (etwa void- und
+            // Ergebnisform von Mutex.lock): die mit gleich vielen Typ-Parametern und gleicher
+            // Art von Ergebnis zuerst.
+            let same_shape = |c: &MethodInfo| c.tparams.len() == m.tparams.len() && matches!(c.ret.ty(), Ty::Void) == matches!(m.ret.ty(), Ty::Void);
+            let all = self.p.methods_of(&Ty::Named(d, Vec::new()), &m.name);
+            let pick = all.iter().position(|c| fits(c) && same_shape(c)).or_else(|| all.iter().position(fits))?;
+            let mut target = all.into_iter().nth(pick)?;
             // Die statischen Typargumente des Aufrufs gelten auch für den gewählten Rumpf.
             if target.targs.is_empty() && target.tparams.len() == m.targs.len() {
                 target.targs.clone_from(&m.targs);

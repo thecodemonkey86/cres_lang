@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.19, R-16.40, R-9.2
+// Erwartet: Ausgabe "main holds a\nthread holds b"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+// M25: Zwei Threads fordern zwei Sperren in umgekehrter Reihenfolge an. Kanäle erzwingen, dass
+// jeder seine erste Sperre hält, bevor er die zweite anfordert; dann wartet jeder auf den anderen.
+using cres.sync.Thread;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.Mutex;
+
+class Box {
+public:
+    i64 n = 0;
+}
+
+i32 main(string[] args) {
+    Mutex<Box> a = Mutex<Box>::open(new Box());
+    Mutex<Box> b = Mutex<Box>::open(new Box());
+    (Sender<i64> goTx, Receiver<i64> goRx) = Channel<i64>::open(1);
+    (Sender<i64> heldTx, Receiver<i64> heldRx) = Channel<i64>::open(1);
+    Mutex<Box> a2 = a.clone();
+    Mutex<Box> b2 = b.clone();
+    Thread t = Thread::spawn(own () => {
+        discard goRx.receive();
+        b2.lock((mut Box y) => {
+            print("thread holds b");
+            discard heldTx.send(1);
+            a2.lock((mut Box x) => { x.n += 1; });
+        });
+    });
+    a.lock((mut Box x) => {
+        print("main holds a");
+        discard goTx.send(1);
+        discard heldRx.receive();
+        b.lock((mut Box y) => { y.n += 1; });
+    });
+    t.join();
+    print("not reached");
+    return 0;
+}

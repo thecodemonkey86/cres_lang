@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-5.13, R-16.41, R-10.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ready leiht den Zustand nur lesend).
+package conformance.ch16;
+
+using cres.sync.Mutex;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Use {
+public:
+    static void run(Mutex<Counter> m) {
+        m.lockWhen((Counter c) => {
+            c.n += 1;   // FEHLER
+            return true;
+        }, (mut Counter c) => { c.n = 0; });
+    }
+}

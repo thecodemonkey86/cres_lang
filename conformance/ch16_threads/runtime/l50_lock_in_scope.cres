@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.39, R-16.12, R-16.40, R-16.44, R-16.18
+// Erwartet: Ausgabe "40 4"; Exit-Code 0
+// M25: Threads eines Bereichs leihen eine Sperre und einen atomaren Wert lesend; weil deren
+// Methoden keine mut-Methoden sind, genügt das zum Ändern des Zustands.
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Mutex;
+using cres.sync.AtomicI64;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+i32 main(string[] args) {
+    Mutex<Counter> counter = Mutex<Counter>::open(new Counter());
+    AtomicI64 calls = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        for (i64 i = 0; i < 4; i++) {
+            s.spawn(() => {
+                counter.lock((mut Counter c) => { c.n += 10; });
+                discard calls.add(1);
+            });
+        }
+    });
+    i64 total = counter.lock((mut Counter c) => c.n);
+    print(total.toString() + " " + calls.load().toString());
+    return 0;
+}

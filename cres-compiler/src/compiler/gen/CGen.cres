@@ -285,7 +285,8 @@ private:
             string full = c.p.defs[d].fullName();
             bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
                 || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
-                || full == "cres.sync.Select" || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
+                || full == "cres.sync.Select" || full == "cres.sync.Mutex" || full == "cres.sync.RwLock" || full == "cres.sync.AtomicI64" || full == "cres.sync.AtomicBool"
+                || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
                 || full == "cres.net.Sockets" || full == "cres.tls.TlsSockets" || full == "cres.native.Native" || full == "cres.native.Parcel";
             if (dk != DefKind::Enum) {
                 i64 fileIdx = c.p.defs[d].file;
@@ -1277,6 +1278,13 @@ private:
             if (full == "cres.sync.Thread.scope" && m.params.length == 2) {
                 full = full + "Limit";
             }
+            // Sperren und atomare Werte: direkt, ohne den Namen in rt_native zu suchen (M25)
+            string cls = c.p.defs[d].name;
+            if (c.p.defs[d].pkg == "cres.sync" && (cls == "Mutex" || cls == "RwLock" || cls == "AtomicI64" || cls == "AtomicBool")) {
+                funcs.append(header + " {\n    return rt_sync_" + cls + "_" + m.name + "(ret, self, args);\n}\n\n");
+                protos.append(header + ";\n");
+                return;
+            }
             string mt = "0";
             if (m.mutThis) {
                 mt = "1";
@@ -1956,21 +1964,28 @@ private:
     (bool, i64, i64) dispatch(i64 d, MethodInfo m) {
         shared Ty[] none = [];
         MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), m.name);
-        for (MethodInfo x : ms) {
-            // gleiche Parameterzahl und gleicher mut-Modus (Map.at(i64) neben Map.at(K) mut)
-            if (!x.hasBody || x.params.length != m.params.length || x.mutThis != m.mutThis) {
-                continue;
-            }
-            bool ok = true;
-            for (i64 i = 0; i < x.params.length; i++) {
-                if (x.params[i].mode != m.params[i].mode) {
-                    ok = false;
-                } else if (!(Ty::unformed(x.params[i].ty).same(Ty::unformed(m.params[i].ty)) || x.params[i].ty.mentionsParam() || m.params[i].ty.mentionsParam())) {
-                    ok = false;
+        // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
+        // (void- und Ergebnisform von Mutex.lock), dann alle
+        for (i32 pass = 0; pass < 2; pass++) {
+            for (MethodInfo x : ms) {
+                // gleiche Parameterzahl und gleicher mut-Modus (Map.at(i64) neben Map.at(K) mut)
+                if (!x.hasBody || x.params.length != m.params.length || x.mutThis != m.mutThis) {
+                    continue;
                 }
-            }
-            if (ok) {
-                return (true, x.owner, x.member);
+                if (pass == 0 && !Program::sameShape(x, m)) {
+                    continue;
+                }
+                bool ok = true;
+                for (i64 i = 0; i < x.params.length; i++) {
+                    if (x.params[i].mode != m.params[i].mode) {
+                        ok = false;
+                    } else if (!(Ty::unformed(x.params[i].ty).same(Ty::unformed(m.params[i].ty)) || x.params[i].ty.mentionsParam() || m.params[i].ty.mentionsParam())) {
+                        ok = false;
+                    }
+                }
+                if (ok) {
+                    return (true, x.owner, x.member);
+                }
             }
         }
         return (false, -1, -1);

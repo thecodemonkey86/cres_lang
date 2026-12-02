@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.39, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Handle lässt sich nicht kopieren; dafür gibt es clone()).
+package conformance.ch16;
+
+using cres.sync.AtomicI64;
+
+class Use {
+public:
+    static i64 run(AtomicI64 a) {
+        AtomicI64 b = copy(a);   // FEHLER
+        return b.load();
+    }
+}

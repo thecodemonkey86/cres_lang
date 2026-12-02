@@ -30,6 +30,7 @@
 #include <sys/stat.h>
 #else
 #include <pthread.h>
+#include <sched.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <dirent.h>
@@ -6481,6 +6482,361 @@ static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
     }
 #undef SY
     return rt_internal("cres.sync");
+}
+
+/* ================================================================ Sperren und atomare Werte (R-16.38 bis R-16.45)
+ *
+ * Eine Sperre ist ein Eintrag SyncLock, auf den alle Handles verweisen; das Feld id des Handles
+ * trägt den Zeiger. Ihr Zustand (Besitzer, Leser, Version, Wartende) steht unter sync_mu, und
+ * gewartet wird wie bei Kanälen an sync_cv: So zählt das Warten auf eine Sperre bei R-16.19.
+ * Freigeben weckt nur, wenn jemand auf diese Sperre wartet. Den Zustand selbst benutzt nur der
+ * Thread, der die Sperre hält; sync_mu ordnet die Speicherzugriffe der Threads. Atomare Werte
+ * sind ein Wort mit den atomaren Operationen des Prozessors (sequenziell konsistent, V-16.28).
+ * CGen ruft diese Funktionen direkt auf, ohne den Namen über rt_native zu suchen.
+ */
+
+#if defined(_MSC_VER)
+#define RT_ALOAD(p) _InterlockedOr64((volatile __int64*)(p), 0)
+#define RT_AXCHG(p, v) _InterlockedExchange64((volatile __int64*)(p), (v))
+#define RT_ACAS(p, e, v) _InterlockedCompareExchange64((volatile __int64*)(p), (v), (e))
+#else
+#define RT_ALOAD(p) __atomic_load_n((p), __ATOMIC_SEQ_CST)
+#define RT_AXCHG(p, v) __atomic_exchange_n((p), (v), __ATOMIC_SEQ_CST)
+static inline int64_t rt_acas(volatile int64_t* p, int64_t e, int64_t v) {
+    __atomic_compare_exchange_n(p, &e, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    return e;
+}
+#define RT_ACAS(p, e, v) rt_acas((p), (e), (v))
+#endif
+
+typedef struct SyncLock {
+    rv state;
+    int64_t handles;            /* lebende Handles; das letzte gibt den Zustand frei */
+    int64_t holder;             /* Thread, der zum Schreiben hält; -1 ohne */
+    int64_t* readers;           /* Threads, die zum Lesen halten (RwLock) */
+    int64_t nreaders, capreaders;
+    int64_t version;            /* beendete Rümpfe; darauf wartet lockWhen (V-16.25) */
+    int64_t writers_waiting;    /* wartende Schreiber: Neue Leser warten dann auch (R-16.42) */
+    int64_t waiters;            /* Threads, die auf diese Sperre warten */
+} SyncLock;
+
+typedef struct SyncAtom {
+    volatile int64_t v;
+    volatile int64_t handles;
+} SyncAtom;
+
+static SyncLock* lock_of(rv self) {
+    RObj* o = (RObj*)self.v.p;
+    return (SyncLock*)(intptr_t)o->slots[0].v.i;
+}
+
+static SyncAtom* atom_of(rv self) {
+    RObj* o = (RObj*)self.v.p;
+    return (SyncAtom*)(intptr_t)o->slots[0].v.i;
+}
+
+static int lock_new(rv* ret, rv state, const char* full) {
+    SyncLock* l = (SyncLock*)calloc(1, sizeof(SyncLock));
+    if (!l) mem_oom();
+    l->state = state;
+    l->handles = 1;
+    l->holder = -1;
+    return sync_object(ret, full, (int64_t)(intptr_t)l);
+}
+
+static int lock_clone(rv* ret, rv self, const char* full) {
+    SyncLock* l = lock_of(self);
+    mu_lock(&sync_mu);
+    l->handles++;
+    mu_unlock(&sync_mu);
+    return sync_object(ret, full, (int64_t)(intptr_t)l);
+}
+
+/* Handle freigeben; das letzte gibt den Zustand frei, in diesem Thread (R-16.39, R-16.22) */
+static int lock_close(rv* ret, rv self) {
+    *ret = rv_void();
+    SyncLock* l = lock_of(self);
+    if (!l) return ST_OK;
+    ((RObj*)self.v.p)->slots[0].v.i = 0;
+    mu_lock(&sync_mu);
+    int last = --l->handles == 0;
+    mu_unlock(&sync_mu);
+    if (!last) return ST_OK;
+    rv s = l->state;
+    free(l->readers);
+    free(l);
+    return rt_drop(s);
+}
+
+static int lock_reading(SyncLock* l, int64_t tid) {
+    for (int64_t i = 0; i < l->nreaders; i++)
+        if (l->readers[i] == tid) return 1;
+    return 0;
+}
+
+static void lock_yield(void) {
+#ifdef _WIN32
+    for (int i = 0; i < 40; i++) YieldProcessor();
+#elif defined(__x86_64__) || defined(__i386__)
+    for (int i = 0; i < 40; i++) __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    for (int i = 0; i < 40; i++) __asm__ __volatile__("yield");
+#else
+    sched_yield();
+#endif
+}
+
+/* mit gehaltener Sperre: R-16.43 */
+static int lock_reentry(SyncLock* l) {
+    if (l->holder == sync_tid || lock_reading(l, sync_tid)) {
+        mu_unlock(&sync_mu);
+        return rt_fatal("ThreadError", "A thread requested a lock that it already holds");
+    }
+    return ST_OK;
+}
+
+/* mit gehaltener Sperre: auf eine Änderung warten; mit timed höchstens bis end */
+static int lock_wait(int timed, int64_t end, int* expired) {
+    return timed ? sync_wait_timed(end, expired) : sync_wait_change();
+}
+
+/* zum Schreiben anfordern (R-16.40, R-16.42); *got = 0 nach Ablauf von nanos */
+static int lock_acquire(SyncLock* l, int timed, int64_t nanos, int* got) {
+    *got = 1;
+    mu_lock(&sync_mu);
+    int st = lock_reentry(l);
+    if (st) return st;
+    /* Ein kurzer Rumpf eines anderen Threads ist meist gleich vorbei: einige Male die
+     * Rechenzeit abgeben, bevor der Thread schläft. Schlafen und Wecken an sync_cv weckt alle
+     * Wartenden und kostet unter Wettbewerb ein Vielfaches. */
+    for (int spin = 0; spin < 256 && !(l->holder < 0 && l->nreaders == 0) && !rt_cancel; spin++) {
+        mu_unlock(&sync_mu);
+        lock_yield();
+        mu_lock(&sync_mu);
+    }
+    if (l->holder < 0 && l->nreaders == 0) {
+        l->holder = sync_tid;
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    int64_t end = timed ? sync_deadline(nanos) : 0;
+    int expired = 0;
+    l->writers_waiting++;
+    l->waiters++;
+    while (!(l->holder < 0 && l->nreaders == 0)) {
+        st = lock_wait(timed, end, &expired);
+        if (st || expired) break;
+    }
+    l->writers_waiting--;
+    l->waiters--;
+    if (st || expired) {
+        /* Leser, die nur auf diesen Schreiber gewartet haben, prüfen erneut */
+        if (l->waiters > 0) sync_bump();
+        mu_unlock(&sync_mu);
+        *got = 0;
+        return st;
+    }
+    l->holder = sync_tid;
+    mu_unlock(&sync_mu);
+    return ST_OK;
+}
+
+/* gibt frei, wenn dieser Thread die Sperre hält; ended zählt einen beendeten Rumpf (V-16.25) */
+static void lock_release(SyncLock* l, int ended) {
+    mu_lock(&sync_mu);
+    if (l->holder == sync_tid) {
+        l->holder = -1;
+        if (ended) l->version++;
+        if (l->waiters > 0) sync_bump();
+    }
+    mu_unlock(&sync_mu);
+}
+
+/* lockWhen: freigeben, auf einen beendeten Rumpf eines anderen Threads warten, wieder halten
+ * (R-16.41); mit timed höchstens nanos, nach Ablauf ohne Sperre (*got = 0) */
+static int lock_await(SyncLock* l, int timed, int64_t nanos, int* got) {
+    int64_t end = timed ? sync_deadline(nanos) : 0;
+    int expired = 0, st = ST_OK;
+    mu_lock(&sync_mu);
+    int64_t seen = l->version;
+    if (l->holder == sync_tid) {
+        l->holder = -1;
+        if (l->waiters > 0) sync_bump();
+    }
+    l->waiters++;
+    while (!(l->version != seen && l->holder < 0 && l->nreaders == 0)) {
+        st = lock_wait(timed, end, &expired);
+        if (st || expired) break;
+    }
+    l->waiters--;
+    *got = !(st || expired);
+    if (*got) l->holder = sync_tid;
+    mu_unlock(&sync_mu);
+    return st;
+}
+
+static int lock_acquire_read(SyncLock* l) {
+    mu_lock(&sync_mu);
+    int st = lock_reentry(l);
+    if (st) return st;
+    l->waiters++;
+    while (!(l->holder < 0 && l->writers_waiting == 0)) {
+        st = sync_wait_change();
+        if (st) break;
+    }
+    l->waiters--;
+    if (!st) {
+        if (l->nreaders == l->capreaders) {
+            l->capreaders = l->capreaders ? l->capreaders * 2 : 4;
+            l->readers = (int64_t*)realloc(l->readers, (size_t)l->capreaders * sizeof(int64_t));
+            if (!l->readers) mem_oom();
+        }
+        l->readers[l->nreaders++] = sync_tid;
+    }
+    mu_unlock(&sync_mu);
+    return st;
+}
+
+static void lock_release_read(SyncLock* l) {
+    mu_lock(&sync_mu);
+    for (int64_t i = 0; i < l->nreaders; i++) {
+        if (l->readers[i] == sync_tid) {
+            l->readers[i] = l->readers[--l->nreaders];
+            if (l->waiters > 0) sync_bump();
+            break;
+        }
+    }
+    mu_unlock(&sync_mu);
+}
+
+int rt_sync_Mutex_make(rv* ret, rv self, rv* args) { (void)self; return lock_new(ret, args[0], "cres.sync.Mutex"); }
+int rt_sync_RwLock_make(rv* ret, rv self, rv* args) { (void)self; return lock_new(ret, args[0], "cres.sync.RwLock"); }
+int rt_sync_Mutex_clone(rv* ret, rv self, rv* args) { (void)args; return lock_clone(ret, self, "cres.sync.Mutex"); }
+int rt_sync_RwLock_clone(rv* ret, rv self, rv* args) { (void)args; return lock_clone(ret, self, "cres.sync.RwLock"); }
+int rt_sync_Mutex_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
+int rt_sync_RwLock_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
+int rt_sync_Mutex_place(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
+int rt_sync_RwLock_place(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
+int rt_sync_Mutex_view(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
+int rt_sync_RwLock_view(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
+
+int rt_sync_Mutex_acquire(rv* ret, rv self, rv* args) {
+    (void)args;
+    int got;
+    *ret = rv_void();
+    return lock_acquire(lock_of(self), 0, 0, &got);
+}
+int rt_sync_RwLock_acquire(rv* ret, rv self, rv* args) { return rt_sync_Mutex_acquire(ret, self, args); }
+
+int rt_sync_Mutex_acquireNanos(rv* ret, rv self, rv* args) {
+    int got;
+    int st = lock_acquire(lock_of(self), 1, args[0].v.i, &got);
+    *ret = rv_bool(got);
+    return st;
+}
+
+int rt_sync_Mutex_unlock(rv* ret, rv self, rv* args) {
+    (void)args;
+    *ret = rv_void();
+    lock_release(lock_of(self), 1);
+    return ST_OK;
+}
+int rt_sync_RwLock_unlock(rv* ret, rv self, rv* args) { return rt_sync_Mutex_unlock(ret, self, args); }
+
+int rt_sync_Mutex_awaitChange(rv* ret, rv self, rv* args) {
+    (void)args;
+    int got;
+    *ret = rv_void();
+    return lock_await(lock_of(self), 0, 0, &got);
+}
+
+int rt_sync_Mutex_awaitChangeNanos(rv* ret, rv self, rv* args) {
+    int got;
+    int st = lock_await(lock_of(self), 1, args[0].v.i, &got);
+    *ret = rv_bool(got);
+    return st;
+}
+
+int rt_sync_RwLock_acquireRead(rv* ret, rv self, rv* args) {
+    (void)args;
+    *ret = rv_void();
+    return lock_acquire_read(lock_of(self));
+}
+
+int rt_sync_RwLock_unlockRead(rv* ret, rv self, rv* args) {
+    (void)args;
+    *ret = rv_void();
+    lock_release_read(lock_of(self));
+    return ST_OK;
+}
+
+static int atom_new(rv* ret, int64_t v, const char* full) {
+    SyncAtom* a = (SyncAtom*)calloc(1, sizeof(SyncAtom));
+    if (!a) mem_oom();
+    a->v = v;
+    a->handles = 1;
+    return sync_object(ret, full, (int64_t)(intptr_t)a);
+}
+
+static int atom_close(rv* ret, rv self) {
+    *ret = rv_void();
+    SyncAtom* a = atom_of(self);
+    if (!a) return ST_OK;
+    ((RObj*)self.v.p)->slots[0].v.i = 0;
+    if (RT_ADEC(&a->handles) == 0) free((void*)a);
+    return ST_OK;
+}
+
+static int atom_clone(rv* ret, rv self, const char* full) {
+    SyncAtom* a = atom_of(self);
+    (void)RT_AINC(&a->handles);
+    return sync_object(ret, full, (int64_t)(intptr_t)a);
+}
+
+int rt_sync_AtomicI64_make(rv* ret, rv self, rv* args) { (void)self; return atom_new(ret, args[0].v.i, "cres.sync.AtomicI64"); }
+int rt_sync_AtomicBool_make(rv* ret, rv self, rv* args) { (void)self; return atom_new(ret, args[0].v.i != 0, "cres.sync.AtomicBool"); }
+int rt_sync_AtomicI64_clone(rv* ret, rv self, rv* args) { (void)args; return atom_clone(ret, self, "cres.sync.AtomicI64"); }
+int rt_sync_AtomicBool_clone(rv* ret, rv self, rv* args) { (void)args; return atom_clone(ret, self, "cres.sync.AtomicBool"); }
+int rt_sync_AtomicI64_close(rv* ret, rv self, rv* args) { (void)args; return atom_close(ret, self); }
+int rt_sync_AtomicBool_close(rv* ret, rv self, rv* args) { (void)args; return atom_close(ret, self); }
+
+int rt_sync_AtomicI64_load(rv* ret, rv self, rv* args) {
+    (void)args;
+    *ret = rn_box(RT_ALOAD(&atom_of(self)->v), RT_I64);
+    return ST_OK;
+}
+int rt_sync_AtomicBool_load(rv* ret, rv self, rv* args) {
+    (void)args;
+    *ret = rv_bool(RT_ALOAD(&atom_of(self)->v) != 0);
+    return ST_OK;
+}
+int rt_sync_AtomicI64_store(rv* ret, rv self, rv* args) {
+    (void)RT_AXCHG(&atom_of(self)->v, args[0].v.i);
+    *ret = rv_void();
+    return ST_OK;
+}
+int rt_sync_AtomicBool_store(rv* ret, rv self, rv* args) {
+    (void)RT_AXCHG(&atom_of(self)->v, args[0].v.i != 0);
+    *ret = rv_void();
+    return ST_OK;
+}
+int rt_sync_AtomicI64_swap(rv* ret, rv self, rv* args) {
+    *ret = rn_box(RT_AXCHG(&atom_of(self)->v, args[0].v.i), RT_I64);
+    return ST_OK;
+}
+int rt_sync_AtomicBool_swap(rv* ret, rv self, rv* args) {
+    *ret = rv_bool(RT_AXCHG(&atom_of(self)->v, args[0].v.i != 0) != 0);
+    return ST_OK;
+}
+int rt_sync_AtomicI64_compareSet(rv* ret, rv self, rv* args) {
+    int64_t e = args[0].v.i;
+    *ret = rv_bool(RT_ACAS(&atom_of(self)->v, e, args[1].v.i) == e);
+    return ST_OK;
+}
+int rt_sync_AtomicBool_compareSet(rv* ret, rv self, rv* args) {
+    int64_t e = args[0].v.i != 0;
+    *ret = rv_bool(RT_ACAS(&atom_of(self)->v, e, (int64_t)(args[1].v.i != 0)) == e);
+    return ST_OK;
 }
 
 /* ---------------------------------------------------------------- Nebenläufige Prozesse (R-13.62 bis R-13.69)

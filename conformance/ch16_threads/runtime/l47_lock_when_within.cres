@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.41, R-16.32, V-16.16, V-16.29
+// Erwartet: Ausgabe "false\nwaited\nnull\nchecked once\ntrue\n7"; Exit-Code 0
+// M25: lockWhenWithin läuft ab, ohne body aufzurufen; mit einer Dauer von null prüft es nur einmal;
+// wird die Bedingung durch einen anderen Thread wahr, ruft es body auf.
+using cres.sync.Thread;
+using cres.sync.Mutex;
+using cres.time.Duration;
+using cres.time.Instant;
+
+class Flag {
+public:
+    bool up = false;
+    i64 value = 0;
+}
+
+i32 main(string[] args) {
+    Mutex<Flag> flag = Mutex<Flag>::open(new Flag());
+    // die Bedingung wird nie wahr: false nach Ablauf, frühestens nach der Zeitgrenze
+    Instant start = Instant::now();
+    bool ran = flag.lockWhenWithin(Duration::ofMillis(30), (Flag f) => f.up, (mut Flag f) => { f.value = 1; });
+    print(ran.toString());
+    if (start.elapsed().millis() >= 30) {
+        print("waited");
+    }
+    // Form mit Ergebnis: null nach Ablauf
+    i64? none = flag.lockWhenWithin(Duration::ofMillis(10), (Flag f) => f.up, (mut Flag f) => f.value);
+    print(none == null ? "null" : "value");
+    // Dauer null: ready wird einmal geprüft, body läuft, wenn es true liefert
+    bool once = flag.lockWhenWithin(Duration::ofNanos(0), (Flag f) => !f.up, (mut Flag f) => { f.value = 2; });
+    print(once && flag.lock((mut Flag f) => f.value) == 2 ? "checked once" : "wrong");
+    // ein anderer Thread setzt die Bedingung nach einer Weile
+    Mutex<Flag> setter = flag.clone();
+    Thread t = Thread::spawn(own () => {
+        Thread::sleep(Duration::ofMillis(20));
+        setter.lock((mut Flag f) => {
+            f.up = true;
+            f.value = 7;
+        });
+    });
+    i64? got = flag.lockWhenWithin(Duration::ofSeconds(30), (Flag f) => f.up, (mut Flag f) => f.value);
+    print((got != null).toString());
+    t.join();
+    print((got ?? -1).toString());
+    return 0;
+}

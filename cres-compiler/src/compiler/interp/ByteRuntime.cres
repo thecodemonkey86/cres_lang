@@ -1346,26 +1346,33 @@ public:
         i64 code = -1;
         shared Ty[] none = [];
         MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), m.name);
-        for (MethodInfo x : ms) {
-            if (!x.hasBody || x.params.length != m.params.length) {
-                continue;
-            }
-            bool ok = true;
-            for (i64 i = 0; i < x.params.length; i++) {
-                if (x.params[i].mode != m.params[i].mode) {
-                    ok = false;
+        // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
+        // (void- und Ergebnisform von Mutex.lock), dann alle
+        for (i32 pass = 0; pass < 2 && code < 0; pass++) {
+            for (MethodInfo x : ms) {
+                if (!x.hasBody || x.params.length != m.params.length) {
+                    continue;
+                }
+                if (pass == 0 && !Program::sameShape(x, m)) {
+                    continue;
+                }
+                bool ok = true;
+                for (i64 i = 0; i < x.params.length; i++) {
+                    if (x.params[i].mode != m.params[i].mode) {
+                        ok = false;
+                        break;
+                    }
+                    shared Ty a = Ty::unformed(x.params[i].ty);
+                    shared Ty b = Ty::unformed(m.params[i].ty);
+                    if (!(a.same(b) || a.mentionsParam() || b.mentionsParam())) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    code = methodCode(x.owner, x.member);
                     break;
                 }
-                shared Ty a = Ty::unformed(x.params[i].ty);
-                shared Ty b = Ty::unformed(m.params[i].ty);
-                if (!(a.same(b) || a.mentionsParam() || b.mentionsParam())) {
-                    ok = false;
-                    break;
-                }
-            }
-            if (ok) {
-                code = methodCode(x.owner, x.member);
-                break;
             }
         }
         dispatchCache.put(key, code);

@@ -3607,6 +3607,9 @@ impl<'p> Checker<'p> {
                         if !self.assignable(&t, &r) {
                             let msg = format!("The lambda returns {}, expected {}", self.show(&t), self.show(&r));
                             self.err(x.span, "R-10.14", msg);
+                        } else {
+                            // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20).
+                            self.consume(x, &t, &r, "R-5.3", &["R-5.20"]);
                         }
                         r
                     }
@@ -3617,7 +3620,12 @@ impl<'p> Checker<'p> {
                         }
                         Ty::Void
                     }
-                    _ => t,
+                    _ => {
+                        if t != Ty::Void && !t.is_error() {
+                            self.consume(x, &t, &t, "R-5.3", &["R-5.20"]);
+                        }
+                        t
+                    }
                 }
             }
             ast::LambdaBody::Block(b) => {

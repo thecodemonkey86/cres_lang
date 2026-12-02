@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (von einer Sperre lässt sich nicht ableiten).
+package conformance.ch16;
+
+using cres.sync.RwLock;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Mine : RwLock<Counter> {   // FEHLER
+public:
+    i64 id2 = 0;
+}

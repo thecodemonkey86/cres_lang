@@ -383,6 +383,12 @@ public:
         return false;
     }
 
+    // gleich viele Typ-Parameter und gleiche Art von Ergebnis: unterscheidet Überladungen, deren
+    // Parameter nur über Typ-Parameter verschieden sind, beim virtuellen Aufruf
+    static bool sameShape(MethodInfo x, MethodInfo m) {
+        return x.tparams.length == m.tparams.length && (x.ret.kind == RetKind::Void) == (m.ret.kind == RetKind::Void);
+    }
+
     static i64 indexOfInt(i64[] list, i64 x) {
         for (i64 i = 0; i < list.length; i++) {
             if (list[i] == x) {
@@ -1216,6 +1222,10 @@ public:
         if (defs[d].name == "Select") {
             return "R-16.36";
         }
+        string n = defs[d].name;
+        if (n == "Mutex" || n == "RwLock" || n == "AtomicI64" || n == "AtomicBool") {
+            return "R-16.39";
+        }
         return "R-16.1";
     }
 
@@ -1267,7 +1277,8 @@ public:
         i64 d = t.id;
         if (defs[d].pkg == "cres.sync" && projStd[defs[d].project]) {
             string n = defs[d].name;
-            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select";
+            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select"
+                || n == "Mutex" || n == "RwLock" || n == "AtomicI64" || n == "AtomicBool";
         }
         if (defs[d].isExtern) {
             return true;

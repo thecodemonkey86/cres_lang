@@ -26,6 +26,7 @@ using cres.io.Console;
 using compiler.project.Workspace;
 using compiler.sema.Checker;
 using compiler.sema.MethodInfo;
+using compiler.sema.Program;
 
 export class ThreadRec {
 public:
@@ -83,6 +84,35 @@ public:
 }
 
 // Weckkanal eines Threads
+// Zustand einer Sperre (R-16.39 bis R-16.43)
+export class LockRec {
+public:
+    shared Val state;
+    // lebende Handles; das letzte gibt den Zustand frei
+    i64 handles = 1;
+    // Thread, der die Sperre zum Schreiben hält; -1 ohne
+    i64 holder = -1;
+    // Threads, die die Sperre zum Lesen halten (RwLock)
+    i64[] readers = [];
+    // zählt beendete Rümpfe; darauf wartet lockWhen (V-16.25)
+    i64 version = 0;
+    // wartende Schreiber: Neue Leser warten dann auch (R-16.42)
+    i64 writersWaiting = 0;
+    constructor(shared Val state) {
+        this.state = state;
+    }
+}
+
+// atomarer Wert (R-16.44)
+export class AtomRec {
+public:
+    shared Val value;
+    i64 handles = 1;
+    constructor(shared Val value) {
+        this.value = value;
+    }
+}
+
 export class Wake {
 public:
     Sender<i64> tx;
@@ -131,6 +161,8 @@ public:
     Map<i64, shared Group> groups = new Map<i64, shared Group>();
     Map<i64, shared Chan> channels = new Map<i64, shared Chan>();
     Map<i64, shared Sel> selects = new Map<i64, shared Sel>();
+    Map<i64, shared LockRec> locks = new Map<i64, shared LockRec>();
+    Map<i64, shared AtomRec> atomics = new Map<i64, shared AtomRec>();
     i64 nextId = 1;
     // laufende Threads einschließlich main
     i64 alive = 1;
@@ -458,6 +490,9 @@ public:
     static const i64 CHAN_SPACE = 2;
     static const i64 CHAN_DATA = 3;
     static const i64 SELECT_READY = 4;
+    static const i64 LOCK_FREE = 5;
+    static const i64 LOCK_READ = 6;
+    static const i64 LOCK_CHANGED = 7;
 
     // Ist der Thread fertig? Beim Abwickeln nach einem Programmfehler gilt auch ein Thread als
     // fertig, der auf Eingabe wartet (R-16.6).
@@ -491,7 +526,7 @@ public:
         return -1;
     }
 
-    static bool ready(shared World w, i64 kind, i64 id, bool flag) {
+    static bool ready(shared World w, i64 kind, i64 id, bool flag, i64 extra) {
         if (kind == THREAD_DONE) {
             return threadDone(w, id, flag);
         }
@@ -507,6 +542,16 @@ public:
             shared Chan? c = w.channels.get(id);
             return c == null || c.queue.length > 0 || c.senders == 0;
         }
+        if (kind == LOCK_FREE || kind == LOCK_READ || kind == LOCK_CHANGED) {
+            shared LockRec? l = w.locks.get(id);
+            if (l == null) {
+                return true;
+            }
+            if (kind == LOCK_READ) {
+                return l.holder < 0 && l.writersWaiting == 0;
+            }
+            return l.holder < 0 && l.readers.length == 0 && (kind == LOCK_FREE || l.version != extra);
+        }
         return selectReady(w, id) >= 0;
     }
 
@@ -514,9 +559,13 @@ public:
     // dass sich noch etwas ändern kann, ist das ein Programmfehler). Ein Thread, der schon wegen
     // eines Programmfehlers abgewickelt wird, wartet ohne weitere Fehler.
     static void waitUntil(mut ByteRuntime it, i64 kind, i64 id, bool flag) {
+        waitUntilWith(mut it, kind, id, flag, 0);
+    }
+
+    static void waitUntilWith(mut ByteRuntime it, i64 kind, i64 id, bool flag, i64 extra) {
         shared World w = it.w;
         while (true) {
-            if (ready(w, kind, id, flag)) {
+            if (ready(w, kind, id, flag, extra)) {
                 return;
             }
             bool unwinding = it.fatals > 0;
@@ -564,11 +613,15 @@ public:
     // Wartet höchstens nanos, bis die Bedingung gilt (R-16.32). Das zählt bei R-16.19 nicht als
     // Warten (V-16.19); eine Abbruchstelle ist es (R-16.6).
     static bool waitTimed(mut ByteRuntime it, i64 nanos, i64 kind, i64 id) {
+        return waitTimedWith(mut it, nanos, kind, id, 0);
+    }
+
+    static bool waitTimedWith(mut ByteRuntime it, i64 nanos, i64 kind, i64 id, i64 extra) {
         shared World w = it.w;
         i64 total = nanos < 0 ? 0 : nanos;
         i64 start = w.clock.elapsed().nanos();
         while (true) {
-            if (ready(w, kind, id, false)) {
+            if (ready(w, kind, id, false, extra)) {
                 return true;
             }
             if (w.cancel && it.fatals == 0) {
@@ -1231,10 +1284,228 @@ public:
         throw it.internal(what);
     }
 
+    // ------------------------------------------------------------ Sperren und atomare Werte
+
+    static shared LockRec lockRec(mut ByteRuntime it, i64 id) {
+        shared World w = it.w;
+        shared LockRec? l = w.locks.get(id);
+        if (l == null) {
+            throw it.internal("Sperre fehlt");
+        }
+        return l;
+    }
+
+    // R-16.43: Ein Thread fordert eine Sperre an, die er schon hält.
+    static void checkReentry(mut ByteRuntime it, shared LockRec l) {
+        if (l.holder == it.tid || Program::indexOfInt(l.readers, it.tid) >= 0) {
+            throw threadError(mut it, "A thread requested a lock that it already holds");
+        }
+    }
+
+    // Sperre zum Schreiben anfordern; mit nanos >= 0 höchstens so lange (R-16.40, R-16.42)
+    static bool lockAcquire(mut ByteRuntime it, i64 id, bool timed, i64 nanos) {
+        shared LockRec l = lockRec(mut it, id);
+        checkReentry(mut it, l);
+        if (l.holder >= 0 || l.readers.length > 0) {
+            l.writersWaiting = l.writersWaiting + 1;
+            bool ok = true;
+            try {
+                if (timed) {
+                    ok = waitTimed(mut it, nanos, LOCK_FREE, id);
+                } else {
+                    waitUntil(mut it, LOCK_FREE, id, false);
+                }
+            } finally {
+                l.writersWaiting = l.writersWaiting - 1;
+            }
+            if (!ok) {
+                return false;
+            }
+        }
+        l.holder = it.tid;
+        return true;
+    }
+
+    // Gibt die Sperre frei, wenn der aufrufende Thread sie hält; ended zählt einen beendeten
+    // Rumpf (V-16.25).
+    static void lockRelease(mut ByteRuntime it, i64 id, bool ended) {
+        shared LockRec l = lockRec(mut it, id);
+        if (l.holder == it.tid) {
+            l.holder = -1;
+            if (ended) {
+                l.version = l.version + 1;
+            }
+            bump(mut it);
+        }
+    }
+
+    // lockWhen: freigeben, auf einen beendeten Rumpf eines anderen Threads warten und wieder
+    // halten (R-16.41); mit timed höchstens nanos, nach Ablauf ohne Sperre.
+    static bool lockAwait(mut ByteRuntime it, i64 id, bool timed, i64 nanos) {
+        shared LockRec l = lockRec(mut it, id);
+        i64 seen = l.version;
+        lockRelease(mut it, id, false);
+        if (timed) {
+            if (!waitTimedWith(mut it, nanos, LOCK_CHANGED, id, seen)) {
+                return false;
+            }
+        } else {
+            waitUntilWith(mut it, LOCK_CHANGED, id, false, seen);
+        }
+        l.holder = it.tid;
+        return true;
+    }
+
+    // Handle freigeben; das letzte gibt den Zustand frei (R-16.39, R-16.22)
+    static shared Val closeShared(mut ByteRuntime it, i64 id, bool atomic) {
+        shared World w = it.w;
+        if (atomic) {
+            shared AtomRec? a = w.atomics.get(id);
+            if (a != null) {
+                a.handles = a.handles - 1;
+                if (a.handles == 0) {
+                    shared AtomRec? old = w.atomics.remove(id);
+                }
+            }
+            return it.vVoid;
+        }
+        shared LockRec? l = w.locks.get(id);
+        if (l != null) {
+            l.handles = l.handles - 1;
+            if (l.handles == 0) {
+                shared LockRec? old = w.locks.remove(id);
+                it.dropValue(l.state);
+            }
+        }
+        return it.vVoid;
+    }
+
+    static shared AtomRec atom(mut ByteRuntime it, i64 id) {
+        shared World w = it.w;
+        shared AtomRec? a = w.atomics.get(id);
+        if (a == null) {
+            throw it.internal("atomarer Wert fehlt");
+        }
+        return a;
+    }
+
+    static shared Val atomArg(mut ByteRuntime it, string name, shared Val[] args, i64 i) {
+        if (name.startsWith("AtomicI64")) {
+            return Val::ofInt(Tag::I64, Natives::intArg(args, i));
+        }
+        return it.ofBool(i < args.length && args[i].k == Tag::BOOL && args[i].x != 0);
+    }
+
+    static shared Val lockCall(mut ByteRuntime it, string name, i64 id, shared Val[] args) {
+        shared World w = it.w;
+        string cls = name.startsWith("Mutex.") ? "cres.sync.Mutex" : "cres.sync.RwLock";
+        string op = name.substring((name.indexOf(".") ?? 0) + 1, name.length);
+        if (op == "make") {
+            i64 lid = w.nextId;
+            w.nextId = lid + 1;
+            shared LockRec l = new LockRec(args[0]);
+            w.locks.put(lid, l);
+            return syncObject(mut it, cls, lid);
+        }
+        if (op == "clone") {
+            shared LockRec l = lockRec(mut it, id);
+            l.handles = l.handles + 1;
+            return syncObject(mut it, cls, id);
+        }
+        if (op == "close") {
+            return closeShared(mut it, id, false);
+        }
+        if (op == "place" || op == "view") {
+            return Val::view(lockRec(mut it, id).state);
+        }
+        if (op == "acquire") {
+            discard lockAcquire(mut it, id, false, 0);
+            return it.vVoid;
+        }
+        if (op == "acquireNanos") {
+            bool got = lockAcquire(mut it, id, true, Natives::intArg(args, 0));
+            return it.ofBool(got);
+        }
+        if (op == "unlock") {
+            lockRelease(mut it, id, true);
+            return it.vVoid;
+        }
+        if (op == "awaitChange") {
+            discard lockAwait(mut it, id, false, 0);
+            return it.vVoid;
+        }
+        if (op == "awaitChangeNanos") {
+            bool got = lockAwait(mut it, id, true, Natives::intArg(args, 0));
+            return it.ofBool(got);
+        }
+        if (op == "acquireRead") {
+            shared LockRec l = lockRec(mut it, id);
+            checkReentry(mut it, l);
+            waitUntil(mut it, LOCK_READ, id, false);
+            l.readers.push(it.tid);
+            return it.vVoid;
+        }
+        if (op == "unlockRead") {
+            shared LockRec l = lockRec(mut it, id);
+            i64 i = Program::indexOfInt(l.readers, it.tid);
+            if (i >= 0) {
+                discard l.readers.remove(i);
+                bump(mut it);
+            }
+            return it.vVoid;
+        }
+        throw it.internal("cres.sync." + name);
+    }
+
+    static shared Val atomicCall(mut ByteRuntime it, string name, i64 id, shared Val[] args) {
+        shared World w = it.w;
+        string cls = name.startsWith("AtomicI64.") ? "cres.sync.AtomicI64" : "cres.sync.AtomicBool";
+        string op = name.substring((name.indexOf(".") ?? 0) + 1, name.length);
+        if (op == "make") {
+            i64 aid = w.nextId;
+            w.nextId = aid + 1;
+            shared AtomRec a = new AtomRec(atomArg(mut it, name, args, 0));
+            w.atomics.put(aid, a);
+            return syncObject(mut it, cls, aid);
+        }
+        if (op == "clone") {
+            shared AtomRec a = atom(mut it, id);
+            a.handles = a.handles + 1;
+            return syncObject(mut it, cls, id);
+        }
+        if (op == "close") {
+            return closeShared(mut it, id, true);
+        }
+        shared AtomRec a = atom(mut it, id);
+        if (op == "load") {
+            return a.value;
+        }
+        if (op == "store" || op == "swap") {
+            shared Val old = a.value;
+            a.value = atomArg(mut it, name, args, 0);
+            return op == "swap" ? old : it.vVoid;
+        }
+        if (op == "compareSet") {
+            shared Val expected = atomArg(mut it, name, args, 0);
+            bool same = a.value.k == expected.k && a.value.x == expected.x;
+            if (same) {
+                a.value = atomArg(mut it, name, args, 1);
+            }
+            return it.ofBool(same);
+        }
+        throw it.internal("cres.sync." + name);
+    }
+
     static shared Val call(mut ByteRuntime it, string name, MethodInfo m, shared Obj? o, shared Val[] args) {
         shared World w = it.w;
         i64 id = objId(o);
         w.syncUsed = true;
+        if (name.startsWith("Mutex.") || name.startsWith("RwLock.")) {
+            return lockCall(mut it, name, id, args);
+        }
+        if (name.startsWith("Atomic")) {
+            return atomicCall(mut it, name, id, args);
+        }
         if (name == "Thread.spawn" || name == "Thread.spawnWith") {
             bool with = name == "Thread.spawnWith";
             shared Val? input = null;

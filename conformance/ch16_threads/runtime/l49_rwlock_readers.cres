@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.42, R-16.38, R-16.39, R-16.18
+// Erwartet: Ausgabe "3 readers at once\n15"; Exit-Code 0
+// M25: Drei Threads lesen gleichzeitig: Jeder Leser bleibt im Rumpf von read, bis alle drei darin
+// sind. Hielte read die Sperre allein, käme der Zähler nie auf drei; nach 10 s gibt der Test auf.
+// Danach schreibt write, und ein späteres read sieht den neuen Wert.
+using cres.sync.Thread;
+using cres.sync.RwLock;
+using cres.sync.AtomicI64;
+using cres.time.Duration;
+
+class Table {
+public:
+    i64 start = 5;
+}
+
+class Readers {
+public:
+    static own Thread start(own RwLock<Table> table, own AtomicI64 inside, own AtomicI64 together) {
+        return Thread::spawn(own () => {
+            table.read((Table t) => {
+                discard inside.add(1);
+                i64 waited = 0;
+                while (inside.load() < 3 && waited < 10000) {
+                    Thread::sleep(Duration::ofMillis(1));
+                    waited++;
+                }
+                if (inside.load() >= 3) {
+                    discard together.add(1);
+                }
+            });
+        });
+    }
+}
+
+i32 main(string[] args) {
+    RwLock<Table> table = RwLock<Table>::open(new Table());
+    AtomicI64 inside = AtomicI64::open(0);
+    AtomicI64 together = AtomicI64::open(0);
+    Thread[] threads = [];
+    for (i64 i = 0; i < 3; i++) {
+        threads.push(Readers::start(table.clone(), inside.clone(), together.clone()));
+    }
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    print(together.load().toString() + " readers at once");
+    table.write((mut Table t) => { t.start *= 3; });
+    print(table.read((Table t) => t.start).toString());
+    return 0;
+}

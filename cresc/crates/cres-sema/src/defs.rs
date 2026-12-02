@@ -855,6 +855,7 @@ impl Program {
             ("cres.net", _) => "R-13.70",
             ("cres.tls", _) => "R-13.80",
             (_, "Select") => "R-16.36",
+            (_, "Mutex" | "RwLock" | "AtomicI64" | "AtomicBool") => "R-16.39",
             _ => "R-16.1",
         }
     }
@@ -879,7 +880,7 @@ impl Program {
                 seen.push(t.clone());
                 let def = &self.defs[*d];
                 if def.package == "cres.sync" && self.ws.projects[def.project].is_std {
-                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select");
+                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select" | "Mutex" | "RwLock" | "AtomicI64" | "AtomicBool");
                 }
                 if def.ext.is_some() {
                     return true;

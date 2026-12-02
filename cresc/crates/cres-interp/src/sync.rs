@@ -3,10 +3,11 @@
 //! Ein Cres-Thread läuft in einem eigenen Thread des Betriebssystems mit einem eigenen `Interp`;
 //! Cres-Code führt immer nur der Thread aus, der die Sperre der `World` hält (siehe `world.rs`).
 //! Die Objekte `Thread`, `Task`, `Scope`, `ThreadPool`, `Sender` und `Receiver` tragen in ihrem Feld `id`
-//! die Nummer des Eintrags in der `World`.
+//! die Nummer des Eintrags in der `World`, ebenso `Mutex`, `RwLock`, `AtomicI64` und `AtomicBool`
+//! (R-16.38 bis R-16.45).
 
 use super::*;
-use crate::world::{Chan, Group, Pending, SendBox, State, ThreadRec};
+use crate::world::{Chan, Group, LockRec, Pending, SendBox, State, ThreadRec};
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -568,6 +569,125 @@ impl Interp {
         }
     }
 
+    fn lock_rec(&mut self, id: i64) -> R<&'static mut LockRec> {
+        match self.w.st().locks.get_mut(&id) {
+            Some(l) => Ok(l),
+            None => Err(self.internal("Sperre fehlt")),
+        }
+    }
+
+    /// R-16.43: Ein Thread fordert eine Sperre an, die er schon hält.
+    fn check_reentry(&mut self, id: i64) -> R<()> {
+        let tid = self.tid;
+        let l = self.lock_rec(id)?;
+        if l.holder == Some(tid) || l.readers.contains(&tid) {
+            return Err(self.thread_error("A thread requested a lock that it already holds"));
+        }
+        Ok(())
+    }
+
+    fn lock_free(st: &State, id: i64) -> bool {
+        st.locks.get(&id).is_none_or(|l| l.holder.is_none() && l.readers.is_empty())
+    }
+
+    /// Sperre zum Schreiben anfordern; mit `nanos` höchstens so lange (R-16.40, R-16.42)
+    fn lock_acquire(&mut self, id: i64, nanos: Option<i64>) -> R<bool> {
+        self.check_reentry(id)?;
+        if !Self::lock_free(self.w.st(), id) {
+            self.lock_rec(id)?.writers_waiting += 1;
+            let r = match nanos {
+                None => self.wait_until(|st| Self::lock_free(st, id)).map(|_| true),
+                Some(n) => self.wait_timed(n, |st| Self::lock_free(st, id)),
+            };
+            if let Some(l) = self.w.st().locks.get_mut(&id) {
+                l.writers_waiting -= 1;
+            }
+            if !r? {
+                return Ok(false);
+            }
+        }
+        self.lock_rec(id)?.holder = Some(self.tid);
+        Ok(true)
+    }
+
+    /// Sperre zum Lesen anfordern; wartende Schreiber gehen vor (R-16.42)
+    fn lock_acquire_read(&mut self, id: i64) -> R<()> {
+        self.check_reentry(id)?;
+        self.wait_until(|st| st.locks.get(&id).is_none_or(|l| l.holder.is_none() && l.writers_waiting == 0))?;
+        let tid = self.tid;
+        self.lock_rec(id)?.readers.push(tid);
+        Ok(())
+    }
+
+    /// Gibt die Sperre frei, wenn der aufrufende Thread sie hält; `ended` zählt einen beendeten
+    /// Rumpf (V-16.25).
+    fn lock_release(&mut self, id: i64, ended: bool) -> R<()> {
+        let tid = self.tid;
+        let l = self.lock_rec(id)?;
+        if l.holder == Some(tid) {
+            l.holder = None;
+            if ended {
+                l.version += 1;
+            }
+            self.w.bump();
+        }
+        Ok(())
+    }
+
+    /// lockWhen: freigeben, auf einen beendeten Rumpf eines anderen Threads warten und wieder
+    /// halten (R-16.41). Mit `nanos` höchstens so lange; nach Ablauf ohne Sperre.
+    fn lock_await(&mut self, id: i64, nanos: Option<i64>) -> R<bool> {
+        let seen = self.lock_rec(id)?.version;
+        self.lock_release(id, false)?;
+        let ready = move |st: &State| st.locks.get(&id).is_none_or(|l| l.version != seen && l.holder.is_none() && l.readers.is_empty());
+        let ok = match nanos {
+            None => self.wait_until(ready).map(|_| true)?,
+            Some(n) => self.wait_timed(n, ready)?,
+        };
+        if ok {
+            self.lock_rec(id)?.holder = Some(self.tid);
+        }
+        Ok(ok)
+    }
+
+    /// Handle einer Sperre oder eines atomaren Werts freigeben; das letzte gibt den Zustand frei
+    /// (R-16.39, R-16.22).
+    fn close_shared(&mut self, id: i64, atomic: bool) -> R<Value> {
+        let st = self.w.st();
+        let last = if atomic {
+            match st.atomics.get_mut(&id) {
+                Some(a) => {
+                    a.1 -= 1;
+                    a.1 == 0
+                }
+                None => false,
+            }
+        } else {
+            match st.locks.get_mut(&id) {
+                Some(l) => {
+                    l.handles -= 1;
+                    l.handles == 0
+                }
+                None => false,
+            }
+        };
+        if !last {
+            return Ok(Value::Void);
+        }
+        let state = if atomic { st.atomics.remove(&id).map(|a| a.0) } else { st.locks.remove(&id).map(|l| l.state) };
+        if let Some(v) = state {
+            self.drop_value(v)?;
+        }
+        Ok(Value::Void)
+    }
+
+    fn atomic(&mut self, id: i64) -> R<&'static mut Value> {
+        match self.w.st().atomics.get_mut(&id) {
+            Some(a) => Ok(&mut a.0),
+            None => Err(self.internal("atomarer Wert fehlt")),
+        }
+    }
+
     pub(crate) fn native_sync(&mut self, name: &str, m: &MethodInfo, o: Option<ORef>, args: &mut [Value]) -> R<Value> {
         let id = o.as_ref().map(obj_id).unwrap_or(0);
         self.w.st().sync_used = true;
@@ -711,6 +831,79 @@ impl Interp {
                     r = Self::combine(r, self.drop_value(v));
                 }
                 r.map(|_| Value::Void)
+            }
+            "Mutex.make" | "RwLock.make" => {
+                let state = take_argument(&mut args[0]);
+                let st = self.w.st();
+                let lid = st.next_id;
+                st.next_id += 1;
+                st.locks.insert(lid, LockRec { state, handles: 1, holder: None, readers: Vec::new(), version: 0, writers_waiting: 0 });
+                self.sync_object(if name == "Mutex.make" { "cres.sync.Mutex" } else { "cres.sync.RwLock" }, lid)
+            }
+            "Mutex.clone" | "RwLock.clone" => {
+                self.lock_rec(id)?.handles += 1;
+                self.sync_object(if name == "Mutex.clone" { "cres.sync.Mutex" } else { "cres.sync.RwLock" }, id)
+            }
+            "Mutex.close" | "RwLock.close" => self.close_shared(id, false),
+            "Mutex.place" | "RwLock.place" | "Mutex.view" | "RwLock.view" => Ok(self.lock_rec(id)?.state.view()),
+            "Mutex.acquire" | "RwLock.acquire" => self.lock_acquire(id, None).map(|_| Value::Void),
+            "Mutex.acquireNanos" => {
+                let n = args.first().and_then(Value::as_i128).unwrap_or(0) as i64;
+                self.lock_acquire(id, Some(n)).map(Value::Bool)
+            }
+            "Mutex.unlock" | "RwLock.unlock" => self.lock_release(id, true).map(|_| Value::Void),
+            "Mutex.awaitChange" => self.lock_await(id, None).map(|_| Value::Void),
+            "Mutex.awaitChangeNanos" => {
+                let n = args.first().and_then(Value::as_i128).unwrap_or(0) as i64;
+                self.lock_await(id, Some(n)).map(Value::Bool)
+            }
+            "RwLock.acquireRead" => self.lock_acquire_read(id).map(|_| Value::Void),
+            "RwLock.unlockRead" => {
+                let tid = self.tid;
+                let l = self.lock_rec(id)?;
+                if let Some(i) = l.readers.iter().position(|r| *r == tid) {
+                    l.readers.swap_remove(i);
+                    self.w.bump();
+                }
+                Ok(Value::Void)
+            }
+            "AtomicI64.make" | "AtomicBool.make" => {
+                let v = if name == "AtomicI64.make" { Value::I64(args[0].as_i128().unwrap_or(0) as i64) } else { Value::Bool(args[0].as_bool()) };
+                let st = self.w.st();
+                let aid = st.next_id;
+                st.next_id += 1;
+                st.atomics.insert(aid, (v, 1));
+                self.sync_object(if name == "AtomicI64.make" { "cres.sync.AtomicI64" } else { "cres.sync.AtomicBool" }, aid)
+            }
+            "AtomicI64.clone" | "AtomicBool.clone" => {
+                if let Some(a) = self.w.st().atomics.get_mut(&id) {
+                    a.1 += 1;
+                }
+                self.sync_object(if name == "AtomicI64.clone" { "cres.sync.AtomicI64" } else { "cres.sync.AtomicBool" }, id)
+            }
+            "AtomicI64.close" | "AtomicBool.close" => self.close_shared(id, true),
+            "AtomicI64.load" | "AtomicBool.load" => Ok(self.atomic(id)?.clone()),
+            "AtomicI64.store" | "AtomicBool.store" | "AtomicI64.swap" | "AtomicBool.swap" => {
+                let v = if name.starts_with("AtomicI64") { Value::I64(args[0].as_i128().unwrap_or(0) as i64) } else { Value::Bool(args[0].as_bool()) };
+                let old = std::mem::replace(self.atomic(id)?, v);
+                Ok(if name.ends_with("swap") { old } else { Value::Void })
+            }
+            "AtomicI64.compareSet" | "AtomicBool.compareSet" => {
+                let (expected, v) = if name == "AtomicI64.compareSet" {
+                    (Value::I64(args[0].as_i128().unwrap_or(0) as i64), Value::I64(args[1].as_i128().unwrap_or(0) as i64))
+                } else {
+                    (Value::Bool(args[0].as_bool()), Value::Bool(args[1].as_bool()))
+                };
+                let cur = self.atomic(id)?;
+                let same = match (&*cur, &expected) {
+                    (Value::I64(a), Value::I64(b)) => a == b,
+                    (Value::Bool(a), Value::Bool(b)) => a == b,
+                    _ => false,
+                };
+                if same {
+                    *cur = v;
+                }
+                Ok(Value::Bool(same))
             }
             _ => Err(self.internal(format!("cres.sync.{name}"))),
         }

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Sperre entsteht nur mit open).
+package conformance.ch16;
+
+using cres.sync.Mutex;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Use {
+public:
+    static void make() {
+        Mutex<Counter> m = new Mutex<Counter>(); // FEHLER
+    }
+}
