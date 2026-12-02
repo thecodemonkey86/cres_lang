@@ -62,6 +62,8 @@ public:
     i64 maxInts = 0;
     i64 ptrs = 0;
     i64 maxPtrs = 0;
+    // Zeiger für ref-Variablen, die ein Platz sind (R[k]; M24), nicht wiederverwendet
+    i64 refPtrs = 0;
     i64 lockCount = 0;
     // Felder A0, A1, … für Argumente (Größe je Nummer, wiederverwendet je Anweisung; M7)
     i64 arrs = 0;
@@ -1131,6 +1133,9 @@ private:
         b.append("    int64_t M[" + max1(f.marks).toString() + "];\n");
         b.append("    int B[" + max1(f.maxInts).toString() + "];\n");
         b.append("    rv* P[" + max1(f.maxPtrs).toString() + "];\n");
+        if (f.refPtrs > 0) {
+            b.append("    rv* R[" + f.refPtrs.toString() + "];\n");
+        }
         b.append("    RObj* K[" + max1(f.lockCount).toString() + "];\n");
         string[] ix = [];
         string[] dx = [];
@@ -1749,6 +1754,11 @@ private:
         funcs.append(b.toString());
     }
 
+    // Zahl, bool, char oder String als Literal (ohne Vorzeichen)
+    static bool isPlainLiteral(Node e) {
+        return e.kind == "int" || e.kind == "float" || e.kind == "bool" || e.kind == "char" || e.kind == "str";
+    }
+
     void genFieldInit(i64 d, Node members) mut {
         string dn = c.p.defs[d].name;
         beginFn(d, "self");
@@ -1762,7 +1772,18 @@ private:
             if (idx < 0) {
                 continue;
             }
-            if (m.kids.length > 2) {
+            if (m.kids.length > 2 && m.kids[2].kind == "null") {
+                // null als Anfangswert: direkt, ohne Rahmen (M24)
+                emit("rv_o(self)->slots[" + idx.toString() + "] = rv_null();");
+            } else if (m.kids.length > 2 && isPlainLiteral(m.kids[2])) {
+                // ein Literal kann nicht scheitern: ohne Rahmen für den Stapel (M24)
+                string lab = newLabel();
+                f.targets.push(lab);
+                string v = store(m.kids[2]);
+                discard f.targets.pop();
+                emit("rv_o(self)->slots[" + idx.toString() + "] = " + v + ";");
+                emit("if (0) { " + lab + ": return st; }");
+            } else if (m.kids.length > 2) {
                 string lab = newLabel();
                 emit("if ((st = " + enterCall(cstr(dn + "." + fname)) + ") != 0) return st;");
                 f.targets.push(lab);
@@ -2507,9 +2528,81 @@ private:
     }
 
     // ref T x = e: Sperre bis zum Blockende (R-5.24), Sicht auf den Wert
+    // Kann ein lesender ref auf e als Zeiger auf den Platz geführt werden (M24)? Nur für
+    // shared-Werte (sie werden nie aus dem Platz verschoben): Element eines Vektors mit
+    // nativem Index oder Feld, jeweils über einen Ort ohne Aufruf.
+    bool aliasOk(Node e) mut {
+        if (e.kind == "paren") {
+            return aliasOk(e.kids[0]);
+        }
+        shared Ty? t = typeOf(e);
+        if (t == null || !isSharedTy(t)) {
+            return false;
+        }
+        if (e.kind == "index") {
+            ref Node obj = e.kids[0];
+            ref Node ix = e.kids[1];
+            shared Ty? ot = typeOf(obj);
+            if (ot == null || ot.kind != TK::Vector || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
+                return false;
+            }
+            return aliasBaseOk(obj);
+        }
+        if (e.kind == "member" && e.text != "safe") {
+            return aliasBaseOk(e);
+        }
+        return false;
+    }
+
+    // Ort ohne Anweisungen: rvPlace oder Feld über eine lokale Variable
+    bool aliasBaseOk(Node e) {
+        if (e.kind == "paren") {
+            return aliasBaseOk(e.kids[0]);
+        }
+        if (e.kind != "member" || e.text == "safe") {
+            return false;
+        }
+        return rvPlace(e) != "" || sharedField(e) != "";
+    }
+
+    string aliasBase(Node e) mut {
+        if (e.kind == "paren") {
+            return aliasBase(e.kids[0]);
+        }
+        string p = rvPlace(e);
+        if (p != "") {
+            return p;
+        }
+        checkPlace(e, false);
+        return sharedField(e);
+    }
+
+    // C-Ort zu aliasOk(e); gibt die Prüfungen aus (Sperre, Grenzen)
+    string aliasEx(Node e) mut {
+        if (e.kind == "paren") {
+            return aliasEx(e.kids[0]);
+        }
+        if (e.kind == "index") {
+            string obj = aliasBase(e.kids[0]);
+            string iv = nat(e.kids[1]);
+            string pt = ptrTmp();
+            call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
+            return "(*" + pt + ")";
+        }
+        return aliasBase(e);
+    }
+
     void refStmt(Node s) mut {
         bool mutable = s.text == "mut";
         ref Node init = s.kids[2];
+        if (!mutable && aliasOk(init)) {
+            string ap = aliasEx(init);
+            i64 rk = f.refPtrs;
+            f.refPtrs++;
+            emit("R[" + rk.toString() + "] = &" + ap + ";");
+            bindName(s.kids[1].text, "(*R[" + rk.toString() + "])");
+            return;
+        }
         string v = eval(init);
         Node target = unwrap(init);
         if (target.kind == "call") {
@@ -3448,8 +3541,13 @@ private:
         if (object.kind != "name") {
             return "";
         }
-        shared Ty? ot = typeOf(object);
-        if (ot == null || ot.kind != TK::Named || c.p.defs[ot.id].kind == DefKind::Enum) {
+        shared Ty? ot0 = typeOf(object);
+        if (ot0 == null) {
+            return "";
+        }
+        // auch shared T (nicht nullbar, nicht weak): der Wert ist ein Objekt
+        shared Ty ot = ot0.kind == TK::Shared ? ot0.args[0] : ot0;
+        if (ot.kind != TK::Named || c.p.defs[ot.id].kind == DefKind::Enum) {
             return "";
         }
         string r = rootVar(object);

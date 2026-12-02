@@ -70,6 +70,8 @@ public:
     i64[] levelDef = [];
     i64[] levelStart = [];
     i64[] levelEnd = [];
+    // Freigabe ohne Destruktor und ohne Handle: -1 unbekannt, 0 nein, 1 ja
+    i64 plain = -1;
 }
 
 // Ort eines Werts: Zelle einer Variablen oder Fach eines Objekts
@@ -189,7 +191,16 @@ public:
     // gepackte kleine Ganzzahlen -128 .. 1023 (M24)
     shared Val[] smallI64 = [];
     shared Val[] smallI32 = [];
+    // die Zeichen 0 .. 255 (für Schleifen über Strings)
+    shared Val[] smallChars = [];
     shared Val vFalse;
+    // Klasse cres.collections.Entry (-1: noch nicht gesucht)
+    i64 entryCls = -1;
+    // Pläne für VmCode.initFields je Klasse des Objekts und Stufe
+    Map<i64, shared InitPlan> initPlans = new Map<i64, shared InitPlan>();
+    // je Klasse: 1, wenn Felder beim Anlegen zu setzen sind, + 2, wenn der Konstruktor ohne
+    // Argumente etwas tut (ein eigener Rumpf, Felder oder die Basisklasse)
+    Map<i64, i64> ctorWorks = new Map<i64, i64>();
 
     // nodeCount: Anzahl der Knoten (Workspace.nodeCount), defCount: Anzahl der Typen. Der
     // Konstruktor fasst keine shared-Objekte an (ein neuer Thread hält die Sperre noch nicht).
@@ -209,6 +220,9 @@ public:
         for (i64 i = -128; i < 1024; i++) {
             this.smallI64.push(Val::ofInt(Tag::I64, i));
             this.smallI32.push(Val::ofInt(Tag::I32, i));
+            if (i >= 0 && i < 256) {
+                this.smallChars.push(Val::ofInt(Tag::CHAR, i));
+            }
         }
         for (i64 i = 0; i < nodeCount; i++) {
             lits.push(null);
@@ -582,7 +596,20 @@ public:
             }
         } else {
             try {
-                destructObject(o);
+                shared Lay? pl = layouts[o.cls];
+                if (pl != null && pl.plain == 1) {
+                    // kein Destruktor und kein Handle: nur Wirtsinhalt und Felder
+                    if (o.host != null) {
+                        Natives::dropNative(mut this, o);
+                    }
+                    i64 pn = o.slots.length;
+                    if (pl.names.length > pn) {
+                        pn = pl.names.length;
+                    }
+                    dropFields(o, pn);
+                } else {
+                    destructObject(o);
+                }
             } catch (Unwind e) {
                 err = e;
             }
@@ -595,13 +622,26 @@ public:
     }
 
     void destructObject(shared Obj o) mut {
+        shared Lay lay = layout(o.cls);
+        if (lay.plain < 0) {
+            lay.plain = plainRelease(o.cls, lay) ? 1 : 0;
+        }
+        if (lay.plain == 1) {
+            // kein Destruktor in der Klasse und ihren Basisklassen: nur die Felder
+            Natives::dropNative(mut this, o);
+            i64 pn = o.slots.length;
+            if (lay.names.length > pn) {
+                pn = lay.names.length;
+            }
+            dropFields(o, pn);
+            return;
+        }
         shared Checker c = this.c;
         if (c.p.defs[o.cls].isHandle()) {
             // R-15.10: Freigabefunktion genau einmal
             Natives::freeHandle(mut this, o);
             return;
         }
-        shared Lay lay = layout(o.cls);
         // V-7: zuerst die Destruktoren (von der Klasse zur Basis), dann die Felder in
         // umgekehrter Deklarationsreihenfolge, die Felder der Basisklasse zuletzt
         for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
@@ -616,9 +656,33 @@ public:
         dropFields(o, n);
     }
 
+    // Hat die Klasse d weder Handle noch Destruktor (auch nicht in einer Basisklasse)?
+    bool plainRelease(i64 d, shared Lay lay) mut {
+        shared Checker c = this.c;
+        if (c.p.defs[d].isHandle()) {
+            return false;
+        }
+        for (i64 i = 0; i < lay.levelDef.length; i++) {
+            shared VmFunc df = VmCode::special(mut this, lay.levelDef[i], VmCode::DTOR);
+            if (!df.native) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void dropFields(shared Obj o, i64 upto) mut {
         for (i64 k = upto - 1; k >= 0; k--) {
             if (k >= o.slots.length) {
+                continue;
+            }
+            i64 fk = 0;
+            {
+                ref Val rf = o.slots[k];
+                fk = rf.k;
+            }
+            if (fk < Tag::OBJ) {
+                // Zahlen und Strings geben nichts frei
                 continue;
             }
             shared Val x = o.slots[k];
@@ -1206,6 +1270,27 @@ public:
     }
 
     // Nummer des parameterlosen Konstruktors unter den Membern; -1: der implizite
+    // Was beim Anlegen für die Klasse d zu tun ist (siehe ctorWorks)
+    i64 ctorWork(i64 d) mut {
+        i64? have = ctorWorks.get(d);
+        if (have != null) {
+            return have;
+        }
+        i64 work = 0;
+        shared InitPlan plan = VmCode::initPlan(mut this, d, d);
+        for (i64 j = 0; j < plan.idx.length; j++) {
+            if (plan.member[j] >= 0 || plan.nullable[j]) {
+                work = 1;
+            }
+        }
+        i64 b = baseOf(d);
+        if (work != 0 || defaultCtor(d) >= 0 || (b >= 0 && (ctorWork(b) & 2) != 0)) {
+            work = work + 2;
+        }
+        ctorWorks.put(d, work);
+        return work;
+    }
+
     i64 defaultCtor(i64 d) {
         shared Checker c = this.c;
         for (CtorInfo k : c.p.defs[d].ctors) {

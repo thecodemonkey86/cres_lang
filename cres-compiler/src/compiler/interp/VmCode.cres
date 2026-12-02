@@ -164,6 +164,34 @@ public:
 
     // Feldinitialisierer der Klasse cd für das Objekt o (R-7.6)
     static void initFields(mut ByteRuntime it, shared Obj o, i64 cd) {
+        i64 key = o.cls * 100000 + cd;
+        shared InitPlan? have = it.initPlans.get(key);
+        if (have == null) {
+            shared InitPlan made = initPlan(mut it, o.cls, cd);
+            it.initPlans.put(key, made);
+            have = made;
+        }
+        shared InitPlan plan = have;
+        i64 n = plan.idx.length;
+        for (i64 j = 0; j < n; j++) {
+            i64 idx = plan.idx[j];
+            i64 member = plan.member[j];
+            if (member >= 0) {
+                shared VmFunc fn = field(mut it, cd, member);
+                shared Val[] none = [];
+                i64[] keys = [];
+                shared Ty[] vals = [];
+                shared Val v = VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
+                o.slots[idx] = v;
+            } else if (plan.nullable[j]) {
+                o.slots[idx] = it.vNull;
+            }
+        }
+    }
+
+    // Felder der Stufe cd eines Objekts der Klasse cls, in der Reihenfolge der Deklaration
+    static shared InitPlan initPlan(mut ByteRuntime it, i64 cls, i64 cd) {
+        InitPlan plan = new InitPlan();
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
         i64 file = c.p.defs[cd].file;
@@ -187,28 +215,25 @@ public:
                 fname = item.kids[1].text;
                 init = item.kids.length > 2;
             }
-            i64 idx = it.fieldIndex(o.cls, fname);
+            i64 idx = it.fieldIndex(cls, fname);
             if (idx < 0) {
                 continue;
             }
-            if (init) {
-                shared VmFunc fn = field(mut it, cd, i);
-                shared Val[] none = [];
-                i64[] keys = [];
-                shared Ty[] vals = [];
-                shared Val v = VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
-                o.slots[idx] = v;
-            } else {
+            bool nullable = false;
+            if (!init) {
                 for (FieldInfo x : c.p.defs[cd].fields) {
                     if (x.name == fname) {
-                        if (ByteRuntime::isNullableTy(x.ty)) {
-                            o.slots[idx] = it.vNull;
-                        }
+                        nullable = ByteRuntime::isNullableTy(x.ty);
                         break;
                     }
                 }
             }
+            plan.idx.push(idx);
+            plan.member.push(init ? i : -1);
+            plan.nullable.push(nullable);
         }
+        shared InitPlan r = plan;
+        return r;
     }
 
     // Wert eines statischen Felds beim ersten Zugriff; null, wenn es keinen Initialisierer hat
@@ -242,14 +267,6 @@ public:
 
     // Konstruktor der Klasse cd für o (Basisanteil und Felder im Register-Code, R-9.13 hier)
     static void construct(mut ByteRuntime it, shared Obj o, i64 cd, i64 ctorMember, shared Val[] args) {
-        shared Lay lay = it.layout(o.cls);
-        i64 level = 0;
-        for (i64 i = 0; i < lay.levelDef.length; i++) {
-            if (lay.levelDef[i] == cd) {
-                level = i;
-                break;
-            }
-        }
         shared VmFunc fn = ctor(mut it, cd, ctorMember);
         if (fn.native) {
             throw it.internal("Konstruktor ohne Rumpf");
@@ -269,6 +286,14 @@ public:
         VmExec::pop(mut it);
         if (err == null) {
             return;
+        }
+        shared Lay lay = it.layout(o.cls);
+        i64 level = 0;
+        for (i64 i = 0; i < lay.levelDef.length; i++) {
+            if (lay.levelDef[i] == cd) {
+                level = i;
+                break;
+            }
         }
         // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
         if (baseDone && level > 0) {

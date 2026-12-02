@@ -187,6 +187,17 @@ public:
     // x + 256: solange R[a] <= b
     static const i64 FORLT = 176;
     static const i64 FORLTK = 177;
+    // Ende einer for-Schleife über eine Folge: R[a]++, prüfen wie TICK, Sprung nach b
+    static const i64 FORSTEP = 178;
+}
+
+// Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
+// Objekts und Stufe ermittelt): Platz, Member mit Initialisierer (-1: keiner), nullbar
+export class InitPlan {
+public:
+    i64[] idx = [];
+    i64[] member = [];
+    bool[] nullable = [];
 }
 
 // Aufrufstelle: Ziel, Register der Argumente und was zur Laufzeit gelernt wurde
@@ -226,6 +237,10 @@ public:
     // virtueller Aufruf ohne Typargumente: zuletzt gesehene Klasse und ihr Ziel
     i64 vCls = -2;
     shared VmFunc? vFn = null;
+    // eingebaute Methode eines nicht virtuellen Aufrufs (ohne Umweg über enterMethod)
+    shared VmFunc? nat = null;
+    // dasselbe für einen virtuellen Aufruf: gilt für die Klasse lastCls
+    shared VmFunc? natV = null;
     // Ergebnis der letzten Auflösung: 0 unbekannt, 1 Rumpf, 2 nicht übersetzbar (allgemeiner Weg)
     i64 target = 0;
     // Typen (Zerlegen eines Tupels: Zieltypen der Variablen)
@@ -289,6 +304,10 @@ public:
     bool native = false;
     // voller Name einer eingebauten Methode (Klasse.Methode), beim ersten Aufruf gesetzt
     string full = "";
+    // dazu der Name der Methode und die Gruppe (1: cres.text.StringBuilder,
+    // 2: cres.collections, sonst 0)
+    string mname = "";
+    i64 family = 0;
     // Konstruktor: Register, das nach dem Basisanteil 1 wird
     i64 baseDone = -1;
     // Nummer für den Code im Vektor prog jedes Threads (-1: noch keine)

@@ -382,6 +382,8 @@ public:
 // Zustand eines eingebauten Objekts im Wirt
 export class Host {
 public:
+    // Index einer Map oder eines Set: erste Position je Hashwert (weitere in index)
+    Map<i64, i64> first = new Map<i64, i64>();
     StringBuilder sb = new StringBuilder();
     TextReader? reader = null;
     SaveFile? save = null;

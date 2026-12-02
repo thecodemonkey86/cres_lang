@@ -821,6 +821,10 @@ private:
         if (rk[r] != Vk::V || isPlace(e)) {
             return r;
         }
+        if (!mayOwn(typeOf(e.id))) {
+            // Zahlen und Strings besitzen nichts: kein Zwischenwert nötig
+            return r;
+        }
         i64 d = reg(Vk::V, -1);
         discard emit(Vo::TEMP, d, r, 0, 0);
         return d;
@@ -979,7 +983,9 @@ private:
         if (ByteRuntime::isSharedTy(t) || ByteRuntime::isWeakTy(t) || tag >= 0) {
             i64 d = reg(Vk::V, -1);
             i64 h2 = typeIndex(t);
-            discard emit(Vo::CONVERT, d, r, h2, 0);
+            // x: Zahltyp + 1, wenn nur Zahlen umzuwandeln sind (schneller Weg), sonst 0
+            bool plainNum = tag >= 0 && Tag::isNum(tag) && !ByteRuntime::isSharedTy(t) && !ByteRuntime::isWeakTy(t);
+            discard emit(Vo::CONVERT, d, r, h2, plainNum ? tag + 1 : 0);
             return d;
         }
         return r;
@@ -1465,18 +1471,22 @@ private:
             if (root >= 0) {
                 discard emit(Vo::CHECKREAD, root, mutable ? 1 : 0, 0, t.kids[0].line);
             }
+            // this.x: das Register von this direkt (wie ein Feld ohne Empfänger)
+            bool viaThis = hasSelf && t.kids[0].kind == "this";
             i64 recv = directObj ? ownerReg(t.kids[0]) : -1;
-            if (recv < 0) {
+            if (recv < 0 && !viaThis) {
                 recv = value(t.kids[0], false, -1);
             }
-            recv = pin(t.kids[0], recv);
+            if (!viaThis) {
+                recv = pin(t.kids[0], recv);
+            }
             i64 d = classOf(typeOf(t.kids[0].id));
             i64 fi = fieldIndex(d, t.kids[1].text);
             if (fi < 0) {
                 return false;
             }
             pKind = 4;
-            pObj = coerce(recv, Vk::V, -1);
+            pObj = viaThis ? -1 : coerce(recv, Vk::V, -1);
             pIdx = fi;
             pVk = kindOf(tt);
             pTag = tagOf(tt);
@@ -1895,6 +1905,8 @@ private:
                 t = f.code[q + 2];
             } else if (o == Vo::JCI || o == Vo::JCIK || (o >= Vo::JCIB && o <= Vo::FORLTK)) {
                 t = f.code[q + 3];
+            } else if (o == Vo::FORSTEP) {
+                t = f.code[q + 2];
             } else if (o == Vo::FORNEXT || o == Vo::FOROBJNEXT) {
                 t = f.code[q + 4] / 4;
             }
@@ -2232,12 +2244,13 @@ private:
         closeScope();
         i64 cont = here();
         if (seq) {
-            discard emit(Vo::ADDK, cursor, 1, 0, 0);
+            // Zähler, Prüfung und Rücksprung in einem Befehl
+            discard emit(Vo::FORSTEP, cursor, start, 0, 0);
         } else {
             discard emit(Vo::FOROBJADV, cursor, cv, site, 0);
+            discard emit(Vo::TICK, 0, 0, 0, 0);
+            discard emit(Vo::JMP, start, 0, 0, 0);
         }
-        discard emit(Vo::TICK, 0, 0, 0, 0);
-        discard emit(Vo::JMP, start, 0, 0, 0);
         i64 end = here();
         // FORNEXT/FOROBJNEXT: Ende der Schleife im Wort x (Ziel * 4 + Art)
         if (seq) {
@@ -2584,6 +2597,16 @@ private:
         }
         i64 b = value(r, false, -1);
         b = pin(r, b);
+        // ein Operand, der nach der Verengung eine Zahl ist (etwa i64? nach != null), wird
+        // ausgepackt: die Operation läuft dann auf den Zahlenregistern
+        shared Ty? lt0 = typeOf(l.id);
+        shared Ty? rt0 = typeOf(r.id);
+        if (rk[a] == Vk::V && rk[b] != Vk::V && lt0 != null && lt0.kind == TK::Prim && kindOf(lt0) != Vk::V && tagOf(lt0) >= 0) {
+            a = coerce(a, kindOf(lt0), tagOf(lt0));
+        }
+        if (rk[b] == Vk::V && rk[a] != Vk::V && rt0 != null && rt0.kind == TK::Prim && kindOf(rt0) != Vk::V && tagOf(rt0) >= 0) {
+            b = coerce(b, kindOf(rt0), tagOf(rt0));
+        }
         return arith(op, a, b, dst, e.id);
     }
 
@@ -2767,6 +2790,16 @@ private:
         i64 root = rootOf(recvNode);
         if (root >= 0) {
             discard emit(Vo::CHECKREAD, root, 0, 0, recvNode.line);
+        }
+        if (!safe && hasSelf && recvNode.kind == "this") {
+            // this.x: das Register von this direkt
+            i64 tfi = fieldIndex(classOf(typeOf(recvNode.id)), fname);
+            if (tfi >= 0) {
+                i64 tk = kindOf(t);
+                i64 td = dest(tk, tagOf(t), dst);
+                discard emit(Vo::FIELD, td, -1, tfi, tk);
+                return td;
+            }
         }
         // eine lokale Variable als Empfänger: der Befehl liest ihr Register selbst
         i64 r = ownerReg(recvNode);
@@ -3459,13 +3492,6 @@ private:
             } else {
                 PInfo[] none = [];
                 args(e.kids[1], none, s);
-            }
-            for (i64 i = 0; i < s.args.length; i++) {
-                if (s.kinds[i] != Vk::V) {
-                    i64 v = coerce(s.args[i], Vk::V, s.tags[i]);
-                    s.args[i] = v;
-                    s.kinds[i] = Vk::V;
-                }
             }
             return finishCall(s, null, -1);
         }

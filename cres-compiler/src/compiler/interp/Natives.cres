@@ -873,6 +873,7 @@ public:
             h.reader = null;
             h.save = null;
             h.index.clear();
+            h.first.clear();
         }
     }
 
@@ -1021,6 +1022,13 @@ export class Collections {
 public:
     // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
     static i64 hashValue(mut ByteRuntime it, shared Val v) {
+        if (v.k >= Tag::BOOL && v.k <= Tag::U64) {
+            // Ganzzahlen, bool, char, byte: der Wert selbst (wie Builtins.primMixin)
+            return v.x;
+        }
+        if (v.k == Tag::STR) {
+            return Builtins::hashOf(v.s);
+        }
         if (v.k < Tag::OBJ) {
             shared Val[] none = [];
             shared Val? r = Builtins::primMixin(mut it, "hash", v, none);
@@ -1063,13 +1071,25 @@ public:
     static void addToIndex(mut ByteRuntime it, shared Obj o, shared Val key, i64 pos) {
         i64 hv = hashValue(mut it, key);
         shared Host h = Natives::hostOf(o);
-        h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
+        addH(h, hv, pos);
+    }
+
+    // Position pos unter dem Hashwert hv in den Index eintragen
+    static void addH(shared Host h, i64 hv, i64 pos) {
+        // die erste Position je Hashwert steht in first, weitere (Kollisionen) im Bucket
+        i64? fp = h.first.get(hv);
+        if (fp == null) {
+            h.first.put(hv, pos);
+        } else {
+            h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
+        }
     }
 
     // Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen)
     static void reindex(mut ByteRuntime it, shared Obj o, bool map) {
         shared Host h = Natives::hostOf(o);
         h.index.clear();
+        h.first.clear();
         i64 n = o.slots.length;
         for (i64 i = 0; i < n; i++) {
             shared Val k = keyAt(mut it, o, i, map);
@@ -1077,11 +1097,109 @@ public:
         }
     }
 
+    // Steht an Position p der Schlüssel mit dem Ganzzahltyp kk und dem Wert kx?
+    static bool intKeyAt(shared Obj o, i64 p, bool map, i64 kk, i64 kx) {
+        if (p < 0 || p >= o.slots.length) {
+            return false;
+        }
+        ref Val e = o.slots[p];
+        if (e.k == Tag::OBJ) {
+            ref Obj? eo = e.o;
+            if (eo != null && eo.slots.length > 0) {
+                ref Val kv = eo.slots[0];
+                return kv.k == kk && kv.x == kx;
+            }
+            return false;
+        }
+        return !map && e.k == kk && e.x == kx;
+    }
+
+    // Steht an Position p der String ks als Schlüssel?
+    static bool strKeyAt(shared Obj o, i64 p, bool map, string ks) {
+        if (p < 0 || p >= o.slots.length) {
+            return false;
+        }
+        ref Val e = o.slots[p];
+        if (e.k == Tag::OBJ) {
+            ref Obj? eo = e.o;
+            if (eo != null && eo.slots.length > 0) {
+                ref Val kv = eo.slots[0];
+                return kv.k == Tag::STR && kv.s == ks;
+            }
+            return false;
+        }
+        return !map && e.k == Tag::STR && e.s == ks;
+    }
+
     // Position des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set); -1 ohne
     static i64 find(mut ByteRuntime it, shared Obj o, shared Val key, bool map) {
         i64 hv = hashValue(mut it, key);
         shared Host h = Natives::hostOf(o);
+        return findH(mut it, o, h, hv, key, map);
+    }
+
+    // wie find, mit dem Index h und dem Hashwert hv des Schlüssels
+    static i64 findH(mut ByteRuntime it, shared Obj o, shared Host h, i64 hv, shared Val key, bool map) {
+        i64 kk = key.k;
+        if (kk >= Tag::BOOL && kk <= Tag::U64) {
+            // Schlüssel mit Ganzzahltyp: gleicher Typ und Wert, über geliehene Verweise
+            i64 kx = key.x;
+            i64? first = h.first.get(hv);
+            if (first == null) {
+                return -1;
+            }
+            if (intKeyAt(o, first, map, kk, kx)) {
+                return first;
+            }
+            i64 hit = -1;
+            {
+                ref Bucket? fb0 = h.index.get(hv);
+                if (fb0 != null) {
+                    for (i64 p : fb0.pos) {
+                        if (intKeyAt(o, p, map, kk, kx)) {
+                            hit = p;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (hit >= 0) {
+                return hit;
+            }
+        }
+        if (kk == Tag::STR) {
+            // Schlüssel ist ein String: derselbe Text, über geliehene Verweise
+            string ks = key.s;
+            i64? first = h.first.get(hv);
+            if (first == null) {
+                return -1;
+            }
+            if (strKeyAt(o, first, map, ks)) {
+                return first;
+            }
+            i64 hit = -1;
+            {
+                ref Bucket? sb0 = h.index.get(hv);
+                if (sb0 != null) {
+                    for (i64 p : sb0.pos) {
+                        if (strKeyAt(o, p, map, ks)) {
+                            hit = p;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (hit >= 0) {
+                return hit;
+            }
+        }
         i64[] cands = [];
+        {
+            i64? first = h.first.get(hv);
+            if (first != null) {
+                cands.push(first);
+            }
+        }
         {
             ref Bucket? b = h.index.get(hv);
             if (b != null) {
@@ -1114,19 +1232,21 @@ public:
         bool map = full.startsWith("cres.collections.Map.");
         string method = m.name;
         i64 len = o.slots.length;
-        if (method == "length") {
+        // get, put und add (drei Buchstaben) sind die häufigsten: an den Namen davor vorbei
+        bool three = method.length == 3;
+        if (!three && method == "length") {
             return Val::ofInt(Tag::I64, len);
         }
-        if (method == "begin") {
+        if (!three && method == "begin") {
             return Val::ofInt(Tag::I64, 0);
         }
-        if (method == "done") {
+        if (!three && method == "done") {
             return it.ofBool(Natives::intArg(args, 0) >= len);
         }
-        if (method == "next") {
+        if (!three && method == "next") {
             return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
         }
-        if (method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(m.params[0].ty) == "i64") {
+        if (!three && method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(m.params[0].ty) == "i64") {
             i64 i = Natives::intArg(args, 0);
             if (i < 0 || i >= len) {
                 throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
@@ -1136,9 +1256,25 @@ public:
             }
             return keyAt(mut it, o, i, false);
         }
-        if (method == "contains") {
+        if (!three && method == "contains") {
             i64 f = find(mut it, o, args[0], map);
             return it.ofBool(f >= 0);
+        }
+        if (three && method == "get") {
+            // Schlüssel mit Ganzzahltyp: Hashwert ist der Wert, meist trifft die erste Position
+            shared Val gk = args[0];
+            i64 gkk = gk.k;
+            if (gkk >= Tag::BOOL && gkk <= Tag::U64) {
+                shared Host gh = Natives::hostOf(o);
+                i64 gx = gk.x;
+                i64? g1 = gh.first.get(gx);
+                if (g1 == null) {
+                    return it.vNull;
+                }
+                if (intKeyAt(o, g1, true, gkk, gx)) {
+                    return entryValue(mut it, o, g1);
+                }
+            }
         }
         if (method == "get" || method == "at") {
             i64 f = find(mut it, o, args[0], true);
@@ -1153,7 +1289,15 @@ public:
         if (method == "put") {
             shared Val key = args[0];
             shared Val value = args[1];
-            i64 f = find(mut it, o, key, true);
+            i64 hv = hashValue(mut it, key);
+            shared Host h = Natives::hostOf(o);
+            // ein neuer Hashwert: der Schlüssel fehlt sicher (ein Zugriff auf den Index)
+            bool fresh = false;
+            {
+                i64? fp = h.first.get(hv);
+                fresh = fp == null;
+            }
+            i64 f = fresh ? -1 : findH(mut it, o, h, hv, key, true);
             if (f >= 0) {
                 // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
                 shared Obj? e = o.slots[f].o;
@@ -1165,10 +1309,21 @@ public:
                 it.dropValue(key);
             } else {
                 i64 pos = o.slots.length;
-                addToIndex(mut it, o, key, pos);
-                shared Val[] fields = [key, value];
-                i64 entryClass = Natives::stdDef(mut it, "cres.collections.Entry");
-                shared Obj e = Natives::rawObject(mut it, entryClass, fields);
+                if (fresh) {
+                    h.first.put(hv, pos);
+                } else {
+                    addH(h, hv, pos);
+                }
+                if (it.entryCls < 0) {
+                    it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");
+                }
+                Obj ob = new Obj(it.entryCls);
+                ob.slots.push(key);
+                ob.slots.push(value);
+                shared Obj e = ob;
+                if (it.check) {
+                    it.register(e);
+                }
                 o.slots.push(Val::ofObj(e, Tag::OWN));
             }
             return it.vVoid;
@@ -1190,7 +1345,10 @@ public:
                 f = o.slots.length;
                 addToIndex(mut it, o, key, f);
                 shared Val[] fields = [key, value];
-                i64 entryClass = Natives::stdDef(mut it, "cres.collections.Entry");
+                if (it.entryCls < 0) {
+                    it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");
+                }
+                i64 entryClass = it.entryCls;
                 shared Obj e = Natives::rawObject(mut it, entryClass, fields);
                 o.slots.push(Val::ofObj(e, Tag::OWN));
             }
@@ -1198,12 +1356,23 @@ public:
         }
         if (method == "add") {
             shared Val x = args[args.length - 1];
-            i64 f = find(mut it, o, x, false);
+            i64 hv = hashValue(mut it, x);
+            shared Host h = Natives::hostOf(o);
+            bool fresh = false;
+            {
+                i64? fp = h.first.get(hv);
+                fresh = fp == null;
+            }
+            i64 f = fresh ? -1 : findH(mut it, o, h, hv, x, false);
             if (f >= 0) {
                 it.dropValue(x);
             } else {
                 i64 pos = o.slots.length;
-                addToIndex(mut it, o, x, pos);
+                if (fresh) {
+                    h.first.put(hv, pos);
+                } else {
+                    addH(h, hv, pos);
+                }
                 if (it.plainValue(x)) {
                     o.slots.push(x);
                 } else {
@@ -1254,6 +1423,7 @@ public:
         if (method == "clear") {
             shared Host h = Natives::hostOf(o);
             h.index.clear();
+            h.first.clear();
             shared Val[] items = [];
             for (shared Val x : o.slots) {
                 items.push(x);
