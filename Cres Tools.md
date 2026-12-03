@@ -59,9 +59,9 @@ The style applies to `cres-compiler/src` (CI checks it with `crescc fmt --check`
 
 **T-2.1 (Start).** `crescc lsp` speaks the Language Server Protocol over standard input and output (`Content-Length` headers, JSON-RPC 2.0). It finds the standard library like `crescc build`; `--std DIR` names it explicitly. A thread reads the messages with `Console::readLine` and `Console::read` (R-13.21) and passes them to the main thread through a channel.
 
-**T-2.2 (Capabilities).** The server announces full text synchronisation, diagnostics, hover, go to definition, document symbols and formatting of a whole document.
+**T-2.2 (Capabilities).** The server announces full text synchronisation, diagnostics, hover, go to definition, document symbols, formatting of a whole document, completion (also triggered by `.` and `:`), signature help (triggered by `(` and `,`), references, highlighting and rename with a prepare step (M26).
 
-**T-2.3 (Diagnostics).** After a change the server waits until no message has arrived for 150 ms, then checks the whole project of the file again: the directory with the nearest `cres.yaml` above the file, otherwise the file alone. It uses the text from the editor for open files, including unsaved changes, and the files on disk for all others. The messages are those of `crescc diagnose`; severity 1 for errors, 2 for warnings; `code` is the rule. A file with a syntax error yields only that error for the file, as `diagnose` does. Files that had messages before and have none now, and open files without messages, receive an empty list.
+**T-2.3 (Diagnostics).** After a change the server waits until no message has arrived for 150 ms, then checks the whole project of the file again: the directory with the nearest `cres.yaml` above the file, otherwise the file alone. It uses the text from the editor for open files, including unsaved changes, and the files on disk for all others. The messages are those of `crescc diagnose`; severity 1 for errors, 2 for warnings; `code` is the rule. After a syntax error the server keeps parsing (T-2.9) and reports every syntax error as well as the messages of the check for the rest of the file; messages on lines the recovery repaired are left out. Files that had messages before and have none now, and open files without messages, receive an empty list.
 
 **T-2.4 (Positions).** Lines and columns are counted from 0, columns in UTF-16 code units. A message covers the name at its position, or one character.
 
@@ -71,7 +71,19 @@ The style applies to `cres-compiler/src` (CI checks it with `crescc fmt --check`
 
 **T-2.7 (Errors).** A message that is not JSON is answered with error -32700, an unknown request with -32601. An exception while answering a request is answered with error -32603 and written to standard error; the server keeps running. `exit` ends the server with code 0 after `shutdown`, otherwise with code 1.
 
-**T-2.8 (Not included).** Completion, renaming, finding references, incremental checking and continuing to parse after a syntax error are not part of M20.
+**T-2.8 (Not included).** Code actions, quick fixes, semantic highlighting, inlay hints and renaming files or packages are not part of the language server; changes are always sent as the whole text.
+
+**T-2.9 (Error recovery).** The server parses a file with error recovery. When a statement, a member or a top-level declaration fails, the error is recorded with the same message as in `diagnose` and the unit is read once more leniently: a missing `;`, `)` or `]` at the end of a line or before `}` counts as inserted, a missing name or expression as an error node. If that fails too, the parser resumes at the next line that starts after the error, at the next `;` or balanced block, or before the closing `}`. An end of file before `}` counts as a missing `}`. A file without syntax errors yields the same tree as without recovery; a file with errors yields the same first error as without recovery. Errors of the preprocessor and of the package line end the parsing of the file. `CRES_RECOVER=1 crescc ast` shows the tree with recovery and then one line per error.
+
+**T-2.10 (Incremental check).** The server keeps the syntax trees of the last check and parses again only files whose text changed. If a change touches only the bodies of methods, constructors, destructors and `main` of one file of the project (the shape of the declarations is the same), it checks only the bodies of that file again and keeps the messages and references of the other files; otherwise it checks the whole project. The result is the same as that of a full check; `CRES_LSP_FULL=1` checks fully every time.
+
+**T-2.11 (Completion).** After `using` the server offers packages and types, after `expression.` the accessible fields and methods of the type of the expression (including inherited ones), after `Type::` the static methods, constructors and variants, otherwise the local variables and parameters visible at that point, the fields and methods of the enclosing class, the types of the file and the keywords. The list is complete (`isIncomplete` is false); the editor filters by the name being typed.
+
+**T-2.12 (Signature help).** Inside the parentheses of a call the server shows the overloads of the called method or constructor, the matching one first; the active parameter is the number of commas before the cursor on the same parenthesis level.
+
+**T-2.13 (References and highlighting).** References return every place in the project that means the same declaration: type, field, method (with the methods of the same name that override it or that it overrides), constructor, variant, local variable or parameter, with the declaration if asked; uses through an alias (`using X = …`) are not included. Highlighting returns the same places within the file.
+
+**T-2.14 (Rename).** Rename changes every place from T-2.13. It is refused (error -32803 with the reason) for a name from the standard library or a dependency, for a new name that is not an identifier or is a keyword, and when the check of the project would give other messages after the rename than before (for example because the new name hides another one or is declared twice). The prepare step returns the range and the old name.
 
 ## 3. Debug information
 

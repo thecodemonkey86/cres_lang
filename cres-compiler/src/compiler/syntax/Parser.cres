@@ -15,6 +15,27 @@ public:
     constructor() : base("Syntax error") { }
 }
 
+// Ergebnis der Fehlererholung (M26): Syntaxfehler in der Reihenfolge des Lesens und die Zeilen
+// der Einheiten, die nachsichtig gelesen wurden
+export class Recovery {
+public:
+    i32[] lines = [];
+    i32[] cols = [];
+    string[] messages = [];
+    i32[] repairFrom = [];
+    i32[] repairTo = [];
+
+    // Liegt die Zeile in einer nachsichtig gelesenen Einheit?
+    bool repaired(i32 line) {
+        for (i64 i = 0; i < repairFrom.length; i++) {
+            if (line >= repairFrom[i] && line <= repairTo[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
 export class Parser {
 private:
     Token[] toks;
@@ -28,6 +49,20 @@ private:
     // Text je Sym (für Meldungen) und welche Syms einfache Typen sind
     string[] symTexts = Syms::texts();
     bool[] primSyms = [];
+    // Fehlererholung (M26, nur für den Sprachserver): recover schaltet sie ein. lenient gilt
+    // während des zweiten, nachsichtigen Versuchs einer gescheiterten Anweisung; dann werden
+    // fehlende ';', ')', ']', Namen und Ausdrücke an einer Grenze (Zeilenende, schließende
+    // Klammer) ergänzt. spec > 0 während eines Versuchs mit Rücksetzen: dort wird nicht erholt,
+    // damit korrekter Code denselben Baum ergibt.
+    bool recover = false;
+    bool lenient = false;
+    i64 spec = 0;
+    i32[] issueLines = [];
+    i32[] issueCols = [];
+    string[] issueMsgs = [];
+    // Zeilen der Anweisungen und Member, die nachsichtig gelesen wurden (Anfang, Ende)
+    i32[] repairFrom = [];
+    i32[] repairTo = [];
 
     // ------------------------------------------------------------ Hilfen
 
@@ -145,8 +180,208 @@ private:
     void expectP(Sym p) mut {
         if (!eatP(p)) {
             string what = "'" + symTexts[cast<i64>(p)] + "'";
+            if (lenient && (p == Sym::Semi || p == Sym::RParen || p == Sym::RBracket) && softStop()) {
+                issueHere(what);
+                return;
+            }
             throw failure(what);
         }
+    }
+
+    // ------------------------------------------------------------ Fehlererholung (M26)
+
+    // Steht pos an einer Grenze, an der etwas fehlen darf: Ende, schließende Klammer, ';', ','
+    // oder das erste Token einer neuen Zeile
+    bool softStop() {
+        if (atEof()) {
+            return true;
+        }
+        Sym s = toks[pos].sym;
+        if (s == Sym::RParen || s == Sym::RBracket || s == Sym::RBrace || s == Sym::Semi || s == Sym::Comma) {
+            return true;
+        }
+        return pos > 0 && toks[pos].line > toks[pos - 1].line;
+    }
+
+    void addIssue(i32 l, i32 c, string msg) mut {
+        i64 n = issueMsgs.length;
+        // höchstens 20 Syntaxfehler je Datei
+        if (n >= 20 || (n > 0 && issueLines[n - 1] == l && issueCols[n - 1] == c)) {
+            return;
+        }
+        issueLines.push(l);
+        issueCols.push(c);
+        issueMsgs.push(msg);
+    }
+
+    // Ergänzt, was an pos fehlt, und hält es als Fehler fest
+    void issueHere(string expected) mut {
+        string found = "found " + shownAt(pos);
+        if (toks[pos].kind == Kind::Error) {
+            found = toks[pos].text;
+        }
+        i32 l = toks[pos].line;
+        i32 c = toks[pos].col;
+        addIssue(l, c, "Expected " + expected + ", " + found);
+    }
+
+    // Stand der Fehlerliste vor einem Versuch mit Rücksetzen; rollback nimmt zurück, was der
+    // Versuch festgehalten hat
+    i64 mark() {
+        return issueMsgs.length;
+    }
+
+    void rollback(i64 m) mut {
+        while (issueMsgs.length > m) {
+            discard issueLines.pop();
+            discard issueCols.pop();
+            discard issueMsgs.pop();
+        }
+    }
+
+    // Was an einer Stelle gelesen wird: 0 Anweisung, 1 Member einer Klasse, 2 Member eines
+    // Mixins, 3 Deklaration der obersten Ebene (using, main, Typ)
+    Node parseUnit(i32 what) mut {
+        if (what == 0) {
+            return statement();
+        }
+        if (what == 1) {
+            return classMember();
+        }
+        if (what == 2) {
+            return mixinMember();
+        }
+        if (isK(Sym::Using)) {
+            return usingDecl();
+        }
+        if (isK(Sym::I32)) {
+            return mainDecl();
+        }
+        return typeDecl();
+    }
+
+    // Liest eine Einheit mit Fehlererholung: Scheitert sie, wird der Fehler festgehalten (dieselbe
+    // Meldung wie ohne Erholung) und die Einheit nachsichtig noch einmal gelesen; scheitert auch
+    // das, geht es nach dem nächsten sicheren Punkt weiter. null: nichts gelesen.
+    Node? recovering(i32 what) mut {
+        i64 save = pos;
+        i64 m = mark();
+        try {
+            return parseUnit(what);
+        } catch (ParseFail e) {
+        }
+        rollback(m);
+        i64 failAt = farPos >= 0 ? farPos : pos;
+        (i32 el, i32 ec, string msg) = error();
+        farPos = -1;
+        addIssue(el, ec, msg);
+        i64 m2 = mark();
+        pos = save;
+        bool was = lenient;
+        lenient = true;
+        Node? fixed = null;
+        try {
+            fixed = parseUnit(what);
+        } catch (ParseFail e) {
+            fixed = null;
+        }
+        lenient = was;
+        farPos = -1;
+        if (fixed != null && pos > save) {
+            repairFrom.push(toks[save].line);
+            repairTo.push(toks[pos - 1].line);
+            return fixed;
+        }
+        rollback(m2);
+        pos = save;
+        resync(what, save, failAt);
+        return null;
+    }
+
+    static bool startsStatement(Sym s) {
+        return s == Sym::If || s == Sym::While || s == Sym::For || s == Sym::Do || s == Sym::Return || s == Sym::Throw
+            || s == Sym::Try || s == Sym::Switch || s == Sym::Break || s == Sym::Continue || s == Sym::Discard;
+    }
+
+    static bool startsDecl(Sym s) {
+        return s == Sym::Export || s == Sym::Class || s == Sym::Abstract || s == Sym::Mixin || s == Sym::Enum
+            || s == Sym::Extern || s == Sym::Using;
+    }
+
+    // Weiter nach einem Fehler, den kein zweiter Versuch beheben konnte. Liegt der Fehler am
+    // Anfang einer späteren Zeile, geht es dort weiter (die Zeile davor war unvollständig);
+    // sonst nach dem nächsten ';' oder Block auf derselben Tiefe, vor einer schließenden '}'
+    // oder (oberste Ebene) vor der nächsten Deklaration. Liest mindestens ein Token, außer vor '}'.
+    void resync(i32 what, i64 save, i64 failAt) mut {
+        i64 start = failAt > save ? failAt : save;
+        if (start >= toks.length) {
+            start = toks.length - 1;
+        }
+        if (what != 3 && start > save && toks[start].line > toks[start - 1].line && toks[start].sym != Sym::RParen
+            && toks[start].sym != Sym::RBracket) {
+            pos = start;
+            return;
+        }
+        pos = start;
+        if (pos == save && !isP(Sym::RBrace)) {
+            bump();
+        }
+        i64 depth = 0;
+        while (!atEof()) {
+            Sym s = toks[pos].sym;
+            bool lineStart = pos > 0 && toks[pos].line > toks[pos - 1].line;
+            if (depth == 0 && lineStart) {
+                if (what == 3 && (startsDecl(s) || s == Sym::I32)) {
+                    return;
+                }
+                if (what == 0 && startsStatement(s)) {
+                    return;
+                }
+            }
+            if (s == Sym::LBrace) {
+                depth++;
+            } else if (s == Sym::RBrace) {
+                if (depth == 0) {
+                    if (what == 3) {
+                        bump();
+                    }
+                    return;
+                }
+                depth--;
+                if (depth == 0 && what != 3) {
+                    bump();
+                    return;
+                }
+            } else if (s == Sym::Semi && depth == 0) {
+                bump();
+                return;
+            }
+            bump();
+        }
+    }
+
+    // Ende einer Folge in Klammern { … } aus Einheiten der Art what (siehe parseUnit): true, wenn
+    // '}' folgt (wird nicht gelesen). Mit Fehlererholung endet die Folge auch am Ende der Datei;
+    // festgehalten wird der Fehler, den der Parser ohne Erholung dort meldet.
+    bool closes(i32 what) mut {
+        if (isP(Sym::RBrace)) {
+            return true;
+        }
+        if (recover && spec == 0 && atEof()) {
+            i64 save = pos;
+            i64 m = mark();
+            try {
+                discard parseUnit(what);
+            } catch (ParseFail e) {
+            }
+            rollback(m);
+            pos = save;
+            // farPos bleibt stehen: scheitert danach ein umgebender Versuch hier, meldet er dasselbe
+            (i32 l, i32 c, string msg) = error();
+            addIssue(l, c, msg);
+            return true;
+        }
+        return false;
     }
 
     void expectK(Sym k) mut {
@@ -177,6 +412,11 @@ private:
             bump();
             return n;
         }
+        if (lenient && softStop()) {
+            // fehlender Name (etwa nach "a."): ein leerer Name an dieser Stelle
+            issueHere("name");
+            return new Node("id", "", toks[i].line, toks[i].col);
+        }
         throw failure("name");
     }
 
@@ -191,6 +431,19 @@ private:
     }
 
     // ------------------------------------------------------------ Dateien
+
+    Node usingDecl() mut {
+        Node u = new Node("using", "", line(), col());
+        bump();
+        if (isIdent(0) && isPAt(1, Sym::Assign)) {
+            u.text = "alias";
+            u.add(ident());
+            bump();
+        }
+        u.add(qualifiedName());
+        expectP(Sym::Semi);
+        return u;
+    }
 
     Node mainDecl() mut {
         Node m = new Node("main", "", line(), col());
@@ -254,9 +507,17 @@ private:
             }
             expectP(Sym::LBrace);
             Node ms = node("members", "");
-            while (!eatP(Sym::RBrace)) {
-                ms.add(classMember());
+            while (!closes(1)) {
+                if (recover && spec == 0) {
+                    Node? m = recovering(1);
+                    if (m != null) {
+                        ms.add(m);
+                    }
+                } else {
+                    ms.add(classMember());
+                }
             }
+            bump();
             inExtern = wasExtern;
             n.add(ms);
             if (ext != null) {
@@ -270,9 +531,17 @@ private:
             n.add(typeParamsOpt());
             expectP(Sym::LBrace);
             Node ms = node("members", "");
-            while (!eatP(Sym::RBrace)) {
-                ms.add(mixinMember());
+            while (!closes(2)) {
+                if (recover && spec == 0) {
+                    Node? m = recovering(2);
+                    if (m != null) {
+                        ms.add(m);
+                    }
+                } else {
+                    ms.add(mixinMember());
+                }
             }
+            bump();
             n.add(ms);
             return n;
         }
@@ -407,9 +676,15 @@ private:
         // sicher scheitert, wird derselbe Fehlschlag festgehalten und gleich methodDecl gelesen.
         i64 save = pos;
         if (isK(Sym::Const) || (isK(Sym::Static) && isKAt(1, Sym::Const))) {
+            i64 m = mark();
+            spec++;
             try {
-                return fieldDecl();
+                Node f = fieldDecl();
+                spec--;
+                return f;
             } catch (ParseFail e) {
+                spec--;
+                rollback(m);
                 pos = save;
             }
             return methodDecl(false);
@@ -601,9 +876,11 @@ private:
             n.add(node("targs", ""));
         } else if (afterAs) {
             i64 save = pos;
+            i64 m = mark();
             try {
                 n.add(typeArgs());
             } catch (ParseFail e) {
+                rollback(m);
                 pos = save;
                 n.add(node("targs", ""));
             }
@@ -667,9 +944,11 @@ private:
             return n;
         }
         i64 save = pos;
+        i64 m = mark();
         try {
             return staticRef();
         } catch (ParseFail e) {
+            rollback(m);
             pos = save;
         }
         return ident();
@@ -704,8 +983,15 @@ private:
     Node block() mut {
         Node b = new Node("block", "", line(), col());
         expectP(Sym::LBrace);
-        while (!isP(Sym::RBrace)) {
-            b.add(statement());
+        while (!closes(0)) {
+            if (recover && spec == 0) {
+                Node? s = recovering(0);
+                if (s != null) {
+                    b.add(s);
+                }
+            } else {
+                b.add(statement());
+            }
         }
         b.text = "end=" + line().toString() + ":" + col().toString();
         bump();
@@ -790,21 +1076,30 @@ private:
         // localVarDecl, tupleDecl und exprStatement: die erste Alternative, die die
         // ganze Anweisung liest, gewinnt.
         i64 save = pos;
+        i64 m = mark();
         if (mayBeLocalDecl()) {
+            spec++;
             try {
                 Node d = localVarDecl(l, c);
                 expectP(Sym::Semi);
+                spec--;
                 return d;
             } catch (ParseFail e) {
+                spec--;
+                rollback(m);
                 pos = save;
             }
         }
         if (isP(Sym::LParen)) {
+            spec++;
             try {
                 Node d = tupleDecl(l, c);
                 expectP(Sym::Semi);
+                spec--;
                 return d;
             } catch (ParseFail e) {
+                spec--;
+                rollback(m);
                 pos = save;
             }
         }
@@ -938,6 +1233,7 @@ private:
     // forEachStmt : FOR '(' MUT? (type | VAR) identifier ':' MUT? expression ')' statement
     Node? forEachHead(i32 l, i32 c) mut {
         i64 save = pos;
+        i64 m = mark();
         try {
             Node f = new Node("foreach", "", l, c);
             if (eatK(Sym::Mut)) {
@@ -952,6 +1248,7 @@ private:
             expectP(Sym::Colon);
             return f;
         } catch (ParseFail e) {
+            rollback(m);
             pos = save;
             return null;
         }
@@ -995,14 +1292,19 @@ private:
 
     Node forInit() mut {
         i64 save = pos;
+        i64 m = mark();
         if (mayBeLocalDecl()) {
+            spec++;
             try {
                 Node d = localVarDecl(0, 0);
                 if (!isP(Sym::Semi)) {
                     throw failure("';'");
                 }
+                spec--;
                 return d;
             } catch (ParseFail e) {
+                spec--;
+                rollback(m);
                 pos = save;
             }
         }
@@ -1011,13 +1313,17 @@ private:
             noteFailure("'('");
             return exprStatementList();
         }
+        spec++;
         try {
             Node d = tupleDecl(0, 0);
             if (!isP(Sym::Semi)) {
                 throw failure("';'");
             }
+            spec--;
             return d;
         } catch (ParseFail e) {
+            spec--;
+            rollback(m);
             pos = save;
         }
         return exprStatementList();
@@ -1104,9 +1410,11 @@ private:
         }
         Node p = node("pname", "");
         i64 save = pos;
+        i64 m = mark();
         try {
             p.add(staticRef());
         } catch (ParseFail e) {
+            rollback(m);
             pos = save;
             p.add(ident());
         }
@@ -1168,6 +1476,7 @@ private:
     // OWN? '(' paramList? ')' '=>'
     Node? lambdaHead(i32 l, i32 c) mut {
         i64 save = pos;
+        i64 m = mark();
         try {
             bool isOwn = eatK(Sym::Own);
             Node ps = params();
@@ -1176,6 +1485,7 @@ private:
             n.add(ps);
             return n;
         } catch (ParseFail e) {
+            rollback(m);
             pos = save;
             return null;
         }
@@ -1370,9 +1680,11 @@ private:
             owner.add(qualifiedName());
             if (isP(Sym::Lt)) {
                 i64 save = pos;
+                i64 m = mark();
                 try {
                     owner.add(typeArgs());
                 } catch (ParseFail e) {
+                    rollback(m);
                     pos = save;
                     owner.add(node("targs", ""));
                 }
@@ -1461,11 +1773,13 @@ private:
                 after = after + 2;
             }
             if (isPAt(after, Sym::ColonColon) || isPAt(after, Sym::Lt)) {
+                i64 m = mark();
                 try {
                     Node s = new Node("static", "", l, c);
                     s.add(staticRef());
                     return s;
                 } catch (ParseFail e) {
+                    rollback(m);
                     pos = save;
                 }
             } else {
@@ -1480,6 +1794,10 @@ private:
             Node s = new Node("static", "", l, c);
             s.add(staticRef());
             return s;
+        }
+        if (lenient && softStop()) {
+            issueHere("expression");
+            return new Node("error", "", l, c);
         }
         throw failure("expression");
     }
@@ -1518,6 +1836,28 @@ public:
         return a;
     }
 
+    // Fehlererholung einschalten (M26, nur für den Sprachserver)
+    void enableRecovery() mut {
+        recover = true;
+    }
+
+    // Festgehaltene Syntaxfehler (mit Fehlererholung) und die Zeilen nachsichtig gelesener
+    // Einheiten; danach sind die Listen des Parsers leer
+    own Recovery takeRecovery() mut {
+        Recovery r = new Recovery();
+        i32[] noInts = [];
+        r.lines = replace(mut issueLines, noInts);
+        i32[] noInts2 = [];
+        r.cols = replace(mut issueCols, noInts2);
+        string[] noStrings = [];
+        r.messages = replace(mut issueMsgs, noStrings);
+        i32[] noInts3 = [];
+        r.repairFrom = replace(mut repairFrom, noInts3);
+        i32[] noInts4 = [];
+        r.repairTo = replace(mut repairTo, noInts4);
+        return r;
+    }
+
     // compilationUnit; wirft ParseFail, die Meldung liefert errorText()
     Node compilationUnit() mut {
         Node unit = node("unit", "");
@@ -1527,17 +1867,26 @@ public:
             expectP(Sym::Semi);
             unit.add(p);
         }
-        while (isK(Sym::Using)) {
-            Node u = new Node("using", "", line(), col());
-            bump();
-            if (isIdent(0) && isPAt(1, Sym::Assign)) {
-                u.text = "alias";
-                u.add(ident());
-                bump();
+        if (recover) {
+            // M26: using, main und Typen mit Fehlererholung; ein späteres using ist ein Fehler,
+            // wird aber gelesen
+            bool decls = false;
+            while (!atEof()) {
+                if (decls && isK(Sym::Using)) {
+                    issueHere("type declaration");
+                }
+                Node? d = recovering(3);
+                if (d != null) {
+                    if (d.kind != "using") {
+                        decls = true;
+                    }
+                    unit.add(d);
+                }
             }
-            u.add(qualifiedName());
-            expectP(Sym::Semi);
-            unit.add(u);
+            return unit;
+        }
+        while (isK(Sym::Using)) {
+            unit.add(usingDecl());
         }
         while (!atEof()) {
             if (isK(Sym::I32)) {

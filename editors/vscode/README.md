@@ -1,6 +1,6 @@
 # Cres for Visual Studio Code
 
-Syntax highlighting for `.cres` files and the `crescc` language server: diagnostics while you type, go to definition, hover, the outline of a file and formatting (`crescc fmt`). It also runs and debugs Cres programs.
+Syntax highlighting for `.cres` files and the `crescc` language server: diagnostics while you type (also after a syntax error), completion, signature help, go to definition, find references, highlighting of a name, renaming, hover, the outline of a file and formatting (`crescc fmt`). It also runs and debugs Cres programs.
 
 ## Use it from the repository
 

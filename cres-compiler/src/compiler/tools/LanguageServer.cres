@@ -11,6 +11,7 @@ using cres.io.File;
 using cres.io.Path;
 using cres.env.Env;
 using cres.env.Os;
+using cres.env.ElapsedTimer;
 using cres.json.Json;
 using cres.json.JsonKind;
 using cres.collections.Map;
@@ -30,10 +31,25 @@ using compiler.lexer.Sym;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
+using compiler.syntax.Recovery;
 using compiler.project.Workspace;
+using compiler.project.SourceFile;
+using compiler.project.CachedTree;
+using compiler.project.Project;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.CtorInfo;
+using compiler.sema.PInfo;
+using compiler.sema.VariantInfo;
+using compiler.sema.TypeDef;
+using compiler.sema.DefKind;
+using compiler.sema.Access;
+using compiler.sema.Tys;
+using compiler.sema.TK;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.RtInfo;
 using compiler.sema.Ty;
 
 // Ergebnis der letzten Prüfung: geladene Dateien, Deklarationen, Angaben je Knoten
@@ -42,11 +58,19 @@ public:
     string root;
     Workspace ws;
     Checker checker;
+    // Zahl der Meldungen vor der Prüfung der Rümpfe (Syntax und Deklarationen); die übrigen
+    // gehören zu Rümpfen (M26)
+    i64 declDiags;
+    // Knoten nach dem letzten vollständigen Laden; wächst die Nummerierung weit darüber, wird
+    // ganz neu geladen (M26)
+    i64 fullCount;
 
-    constructor(string root, own Workspace ws, own Checker checker) {
+    constructor(string root, own Workspace ws, own Checker checker, i64 declDiags, i64 fullCount) {
         this.root = root;
         this.ws = ws;
         this.checker = checker;
+        this.declDiags = declDiags;
+        this.fullCount = fullCount;
     }
 
     // Nummer der Datei im Arbeitsbereich; -1, wenn sie nicht dazugehört
@@ -386,13 +410,153 @@ private:
         }
     }
 
+    // Prüft das Projekt root (M26 inkrementell): Bäume von Dateien mit unverändertem Text kommen
+    // aus der letzten Prüfung desselben Projekts. Haben alle geänderten Dateien noch dieselben
+    // Deklarationen (Fingerabdruck), werden nur ihre Rümpfe neu geprüft; die Angaben und
+    // Meldungen der übrigen Rümpfe bleiben. Sonst wird das Projekt ganz neu geprüft (ohne die
+    // Rümpfe der Standardbibliothek). CRES_LSP_FULL=1 prüft jedes Mal ganz neu.
     void analyze(string root) mut {
-        Workspace ws = Workspace::loadEdited(root, stdDir, texts);
+        Analysis? old = take(mut last);
+        bool full = Env::get("CRES_LSP_FULL") != null;
+        // CRES_LSP_TIMINGS=1: Dauer der Abschnitte auf der Standardfehlerausgabe
+        ElapsedTimer? timer = Env::get("CRES_LSP_TIMINGS") != null ? new ElapsedTimer() : null;
+        bool sameRoot = old != null && old.root == root && !full;
+        Map<string, CachedTree> cache = new Map<string, CachedTree>();
+        i64 idBase = 0;
+        i64 fullCount = 0;
+        if (old != null && sameRoot && old.ws.nodeCount <= 2 * old.fullCount + 100000) {
+            for (mut SourceFile f : mut old.ws.files) {
+                Node dummy = new Node("unit", "", 0, 0);
+                Node u = replace(mut f.unit, dummy);
+                cache.put(Workspace::pathKey(f.path), new CachedTree(f.text, u, take(mut f.recovery)));
+            }
+            idBase = old.ws.nodeCount;
+            fullCount = old.fullCount;
+        } else {
+            sameRoot = false;
+        }
+        Workspace ws = Workspace::loadCached(root, stdDir, texts, cache, idBase);
+        if (!sameRoot) {
+            fullCount = ws.nodeCount;
+        }
+        i64 tLoad = timer?.restart() ?? 0;
         Program p = Program::buildWith(ws, true);
+        i64 declDiags = p.diags.length;
+        i64 tDecls = timer?.restart() ?? 0;
+        // Welche Dateien sind neu gelesen, und haben sie dieselben Deklarationen wie vorher?
+        bool incr = sameRoot && old != null && old.ws.files.length == ws.files.length;
+        bool[] only = [];
+        Map<i64, i64>[] moves = [];
+        i64[] movedFiles = [];
+        for (i64 i = 0; i < ws.files.length; i++) {
+            only.push(false);
+        }
+        if (incr && old != null) {
+            for (i64 i = 0; i < ws.files.length && incr; i++) {
+                ref SourceFile f = ws.files[i];
+                if (Workspace::pathKey(f.path) != Workspace::pathKey(old.ws.files[i].path)) {
+                    incr = false;
+                } else if (!f.reused) {
+                    ref CachedTree? before = ws.treeCache.get(Workspace::pathKey(f.path));
+                    if (p.projStd[f.project] || before == null || fingerprint(before.unit) != fingerprint(f.unit)) {
+                        incr = false;
+                    } else {
+                        only[i] = true;
+                        Map<i64, i64> m = new Map<i64, i64>();
+                        movedPositions(before.unit, f.unit, mut m);
+                        moves.push(m);
+                        movedFiles.push(i);
+                    }
+                }
+            }
+        }
+        ws.treeCache.clear();
+        i64 tCompare = timer?.restart() ?? 0;
+        if (incr && old != null) {
+            Checker c = new Checker(p);
+            c.rt = replace(mut old.checker.rt, new RtInfo(0));
+            c.p.inheritRefs(old.checker.p, idBase);
+            for (i64 k = 0; k < movedFiles.length; k++) {
+                c.p.moveRefs(movedFiles[k], moves[k]);
+            }
+            // Meldungen der Rümpfe unveränderter Dateien übernehmen
+            Set<string> changed = new Set<string>();
+            for (i64 k : movedFiles) {
+                changed.add(Workspace::pathKey(ws.files[k].path));
+            }
+            ref Program op = old.checker.p;
+            for (i64 k = old.declDiags; k < op.diags.length; k++) {
+                ref Diag d = op.diags[k];
+                if (!changed.contains(Workspace::pathKey(d.file))) {
+                    Diag kept = new Diag(d.file, d.line, d.col, d.rule, d.message);
+                    kept.warning = d.warning;
+                    for (string a : d.also) {
+                        kept.also.push(a);
+                    }
+                    c.p.diags.push(kept);
+                }
+            }
+            c.runFiles(ws, only);
+            i64 tBodies = timer?.restart() ?? 0;
+            publish(root, ws, c);
+            if (timer != null) {
+                timings("incremental", tLoad, tDecls, tCompare, tBodies, timer.elapsed());
+            }
+            last = new Analysis(root, ws, c, declDiags, fullCount);
+            return;
+        }
         Checker c = new Checker(p);
         c.run(ws);
+        i64 tBodies = timer?.restart() ?? 0;
         publish(root, ws, c);
-        last = new Analysis(root, ws, c);
+        if (timer != null) {
+            timings("full", tLoad, tDecls, tCompare, tBodies, timer.elapsed());
+        }
+        last = new Analysis(root, ws, c, declDiags, fullCount);
+    }
+
+    static void timings(string kind, i64 load, i64 decls, i64 compare, i64 bodies, i64 publish) {
+        Console::error("lsp check (" + kind + "): load " + load.toString() + " ms, declarations " + decls.toString()
+            + " ms, compare " + compare.toString() + " ms, bodies " + bodies.toString() + " ms, publish "
+            + publish.toString() + " ms");
+    }
+
+    // Fingerabdruck der Deklarationen einer Datei (M26): Art und Text aller Knoten außerhalb von
+    // Blöcken (Rümpfe von Methoden, Konstruktoren, main und Lambdas), ohne Positionen
+    static string fingerprint(Node unit) {
+        StringBuilder b = new StringBuilder();
+        printShape(unit, mut b);
+        return b.toString();
+    }
+
+    static void printShape(Node n, mut StringBuilder b) {
+        b.append(n.kind);
+        b.appendChar(':');
+        b.append(n.text.length.toString());
+        b.appendChar(':');
+        b.append(n.text);
+        b.appendChar('(');
+        for (Node k : n.kids) {
+            if (k.kind == "block") {
+                b.append("{}");
+            } else {
+                printShape(k, mut b);
+            }
+        }
+        b.appendChar(')');
+    }
+
+    // Alte Stelle → neue Stelle (zeile * 2^32 + spalte) für alle Knoten außerhalb von Blöcken
+    // zweier Bäume mit demselben Fingerabdruck
+    static void movedPositions(Node a, Node b, mut Map<i64, i64> out) {
+        if (a.line > 0 && (a.line != b.line || a.col != b.col)) {
+            out.put(cast<i64>(a.line) * 4294967296 + cast<i64>(a.col), cast<i64>(b.line) * 4294967296 + cast<i64>(b.col));
+        }
+        for (i64 i = 0; i < a.kids.length && i < b.kids.length; i++) {
+            if (a.kids[i].kind != "block") {
+                movedPositions(a.kids[i], b.kids[i], mut out);
+            }
+        }
     }
 
     Json diagnostic(Diag d, string[] lines) {
@@ -425,8 +589,24 @@ private:
         string[] paths = [];
         Json[] lists = [];
         Set<string> seen = new Set<string>();
+        // Dateien mit nachsichtig gelesenen Einheiten (M26): dort keine Meldungen der Prüfung,
+        // nur die Syntaxfehler
+        Map<string, i64> repairedIn = new Map<string, i64>();
+        for (i64 i = 0; i < ws.files.length; i++) {
+            ref Recovery? r = ws.files[i].recovery;
+            if (r != null && r.repairFrom.length > 0) {
+                repairedIn.put(Workspace::pathKey(ws.files[i].path), i);
+            }
+        }
         for (Diag d : c.p.diags) {
             string key = Workspace::pathKey(d.file);
+            i64? ri = repairedIn.get(key);
+            if (ri != null && d.rule != "Syntax") {
+                ref Recovery? r = ws.files[ri].recovery;
+                if (r != null && r.repaired(d.line)) {
+                    continue;
+                }
+            }
             string dup = key + ":" + d.line.toString() + ":" + d.col.toString() + ":" + d.rule + ":" + d.message;
             if (seen.contains(dup)) {
                 continue;
@@ -541,6 +721,10 @@ private:
                 return id;
             }
         }
+        // der Name einer Deklaration (Klasse, Feld, Methode …) hat weder Verweis noch Typ
+        if (found.length > 0) {
+            return found[found.length - 1];
+        }
         return -1;
     }
 
@@ -554,9 +738,9 @@ private:
             string text = "";
             if (id >= 0) {
                 ref Program p = a.checker.p;
-                if (p.refFile[id] >= 0) {
+                if (id < p.refFile.length && p.refFile[id] >= 0) {
                     text = p.refText[id];
-                } else {
+                } else if (id < a.checker.rt.decls.length && id < a.checker.rt.types.length) {
                     shared Ty? d = a.checker.rt.decls[id];
                     shared Ty? t = a.checker.rt.types[id];
                     if (d != null) {
@@ -585,7 +769,7 @@ private:
         Json result = Json::newNull();
         if (a != null) {
             i64 id = nodeAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
-            if (id >= 0 && a.checker.p.refFile[id] >= 0) {
+            if (id >= 0 && id < a.checker.p.refFile.length && a.checker.p.refFile[id] >= 0) {
                 ref Program p = a.checker.p;
                 string target = p.paths[p.refFile[id]];
                 i64 line = cast<i64>(p.refLine[id]) - 1;
@@ -598,6 +782,1058 @@ private:
             }
         }
         last = a;
+        return result;
+    }
+
+    // ------------------------------------------------------------ Vervollständigung (M26)
+
+    static const string[] KEYWORDS = ["abstract", "base", "bool", "break", "byte", "case", "cast", "catch", "char",
+        "class", "const", "constructor", "continue", "copy", "default", "destructor", "discard", "do", "else", "enum",
+        "export", "extern", "f32", "f64", "false", "finally", "for", "i16", "i32", "i64", "i8", "if", "import", "mixin",
+        "mut", "new", "null", "own", "package", "private", "protected", "public", "ref", "return", "shared", "static",
+        "string", "switch", "this", "throw", "true", "try", "ui16", "ui32", "ui64", "ui8", "using", "var", "void",
+        "weak", "while"];
+
+    static Json item(string label, i64 kind, string detail) {
+        Json o = Json::newObject();
+        o.addMember("label", Json::fromString(label));
+        o.addMember("kind", Json::fromNumber(kind.toString()));
+        if (detail.length > 0) {
+            o.addMember("detail", Json::fromString(detail));
+        }
+        return o;
+    }
+
+    // Beginn (Zeichen) des Ausdrucks vor dem Punkt an dot: Namen, Punkte, '?.' und Klammern
+    // ( ) [ ] über diese Zeile hinweg; davor ein "new "; -1, wenn dort nichts steht
+    static i64 receiverStart(string text, i64 dot) {
+        i64 i = dot;
+        bool any = false;
+        while (i > 0) {
+            char c = text[i - 1];
+            if (identChar(c)) {
+                i--;
+                any = true;
+            } else if (c == ')' || c == ']') {
+                char open = c == ')' ? '(' : '[';
+                i64 depth = 0;
+                i64 j = i - 1;
+                while (j >= 0) {
+                    if (text[j] == c) {
+                        depth++;
+                    } else if (text[j] == open) {
+                        depth--;
+                        if (depth == 0) {
+                            break;
+                        }
+                    }
+                    j--;
+                }
+                if (j < 0) {
+                    return -1;
+                }
+                i = j;
+                any = true;
+            } else if (c == '.' && any) {
+                i--;
+                if (i > 0 && text[i - 1] == '?') {
+                    i--;
+                }
+            } else {
+                break;
+            }
+        }
+        if (!any) {
+            return -1;
+        }
+        if (i >= 4 && text.substring(i - 4, i) == "new ") {
+            return i - 4;
+        }
+        return i;
+    }
+
+    // Empfänger eines Zugriffs, dessen Ausdruck bei (line, col) beginnt und dessen Name prefix
+    // heißt und bei nameCol steht (leer: vom Parser ergänzt)
+    static void findMembers(Node n, i32 line, i64 col, i64 nameCol, string prefix, mut i64[] out) {
+        if (n.kind == "member" && n.line == line && cast<i64>(n.col) == col && n.kids.length > 1) {
+            ref Node name = n.kids[1];
+            // Der Cursor kann auch mitten in einem schon geschriebenen Namen stehen
+            bool here = name.line == line && cast<i64>(name.col) == nameCol && name.text.startsWith(prefix);
+            if (here || (name.text.length == 0 && prefix.length == 0)) {
+                out.push(n.kids[0].id);
+            }
+        }
+        for (Node k : n.kids) {
+            findMembers(k, line, col, nameCol, prefix, mut out);
+        }
+    }
+
+    // Typ der Datei mit dem (einfachen oder vollen) Namen; -1 ohne
+    static i64 typeNamed(Program p, i64 file, string name) {
+        i64 mine = p.ownType(file, name);
+        if (mine >= 0) {
+            return mine;
+        }
+        for (i64 k = 0; k < p.fileInfos[file].usingSimple.length; k++) {
+            if (p.fileInfos[file].usingSimple[k] == name) {
+                return p.lookupFull(p.fileInfos[file].usingFull[k]);
+            }
+        }
+        i64 core = p.lookupFull("cres.core." + name);
+        if (core >= 0) {
+            return core;
+        }
+        return p.lookupFull(name);
+    }
+
+    // Klasse, Mixin oder Enum, in deren Deklaration die Zeile liegt; -1 außerhalb
+    static i64 enclosingDef(Program p, Workspace ws, i64 fi, i32 line) {
+        ref Node unit = ws.files[fi].unit;
+        i64 found = -1;
+        for (i64 k = 0; k < unit.kids.length; k++) {
+            ref Node d = unit.kids[k];
+            if (d.line > 0 && d.line <= line && (d.kind == "class" || d.kind == "mixin" || d.kind == "enum")) {
+                found = k;
+            } else if (d.line > 0 && d.line <= line) {
+                found = -1;
+            }
+        }
+        if (found < 0) {
+            return -1;
+        }
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].file == fi && p.defs[i].decl == found) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static i64 posKey(i32 line, i64 col) {
+        return cast<i64>(line) * 4294967296 + col;
+    }
+
+    // Liegt (line, col) im Block b (zwischen '{' und '}' laut b.text "end=l:c")?
+    static bool inBlock(Node b, i32 line, i64 col) {
+        i64 here = posKey(line, col);
+        if (here <= posKey(b.line, cast<i64>(b.col))) {
+            return false;
+        }
+        if (!b.text.startsWith("end=")) {
+            return true;
+        }
+        string[] parts = b.text.substring(4, b.text.length).split(":");
+        if (parts.length != 2) {
+            return true;
+        }
+        i64 el = i64::tryParse(parts[0]) ?? 0;
+        i64 ec = i64::tryParse(parts[1]) ?? 0;
+        return here <= el * 4294967296 + ec;
+    }
+
+    static bool binder(string k) {
+        return k == "local" || k == "param" || k == "tvar" || k == "foreach" || k == "catch" || k == "ref";
+    }
+
+    // Lokale Variablen und Parameter, die an (line, col) sichtbar sind: Namen und Knotennummern
+    // der Namen, äußere zuerst
+    static void visibleLocals(Node n, i32 line, i64 col, mut string[] names, mut i64[] ids) {
+        string k = n.kind;
+        if (k == "block" && !inBlock(n, line, col)) {
+            return;
+        }
+        if (k == "method" || k == "ctor" || k == "dtor" || k == "lambda" || k == "main" || k == "catch" || k == "foreach"
+            || k == "copy") {
+            bool inside = false;
+            for (Node c : n.kids) {
+                if (c.kind == "block" && inBlock(c, line, col)) {
+                    inside = true;
+                }
+            }
+            if (!inside) {
+                return;
+            }
+        }
+        if (k == "main" && n.kids.length > 0 && n.kids[0].kind == "id") {
+            names.push(n.kids[0].text);
+            ids.push(n.kids[0].id);
+        }
+        if (binder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0
+            && posKey(n.kids[1].line, cast<i64>(n.kids[1].col)) < posKey(line, col)) {
+            names.push(n.kids[1].text);
+            ids.push(n.kids[1].id);
+        }
+        for (Node c : n.kids) {
+            visibleLocals(c, line, col, mut names, mut ids);
+        }
+    }
+
+    // Felder und Methoden eines Typs als Einträge; statics: nur statische (T::), sonst nur
+    // Instanzmember; private nur in der eigenen Klasse (inside)
+    static void memberItems(Program p, shared Ty t, bool statics, i64 inside, mut Json items, mut Set<string> seen) {
+        for (FieldInfo f : p.allFields(t)) {
+            if (f.isStatic != statics || (f.access == Access::Private && f.owner != inside)) {
+                continue;
+            }
+            if (!seen.contains("f:" + f.name)) {
+                seen.add("f:" + f.name);
+                items.append(item(f.name, f.isConst ? 21 : 5, p.fieldText(f)));
+            }
+        }
+        for (MethodInfo m : p.allMethods(t)) {
+            if (m.isStatic != statics || (m.access == Access::Private && m.owner != inside)) {
+                continue;
+            }
+            string detail = p.methodText(m);
+            if (!seen.contains("m:" + detail)) {
+                seen.add("m:" + detail);
+                items.append(item(m.name, 2, detail));
+            }
+        }
+    }
+
+    void completeIn(Analysis a, string path, i64 line0, i64 units, mut Json items) {
+        i64 fi = a.fileIndex(Workspace::pathKey(path));
+        string[] lines = linesOf(path);
+        if (fi < 0 || line0 < 0 || line0 >= lines.length) {
+            return;
+        }
+        string text = lines[line0];
+        i64 c = charIndex(text, units);
+        i64 s = c;
+        while (s > 0 && identChar(text[s - 1])) {
+            s--;
+        }
+        string prefix = text.substring(s, c);
+        i32 line = cast<i32>(line0 + 1);
+        ref Program p = a.checker.p;
+        i64 inside = enclosingDef(p, a.ws, fi, line);
+        Set<string> seen = new Set<string>();
+        string head = text.substring(0, s).trim();
+        // using a.b.c
+        if (head.startsWith("using ") || head == "using") {
+            string typed = head.length > 5 ? head.substring(5, head.length).trim() : "";
+            Set<string> parts = new Set<string>();
+            for (i64 i = 0; i < p.defs.length; i++) {
+                string full = p.defs[i].fullName();
+                if (!full.startsWith(typed)) {
+                    continue;
+                }
+                string rest = full.substring(typed.length, full.length);
+                i64 dot = rest.indexOf(".") ?? -1;
+                string next = dot >= 0 ? rest.substring(0, dot) : rest;
+                if (!parts.contains(next)) {
+                    parts.add(next);
+                    items.append(item(next, dot >= 0 ? 9 : 7, dot >= 0 ? typed + next : full));
+                }
+            }
+            return;
+        }
+        // ausdruck.name
+        i64 dot = s - 1;
+        if (dot >= 0 && text[dot] == '.') {
+            i64 rs = receiverStart(text, dot);
+            if (rs < 0) {
+                return;
+            }
+            i64[] found = [];
+            findMembers(a.ws.files[fi].unit, line, rs, s, prefix, mut found);
+            for (i64 id : found) {
+                if (id >= 0 && id < a.checker.rt.types.length) {
+                    shared Ty? t = a.checker.rt.types[id];
+                    if (t != null) {
+                        memberItems(p, Tys::core(t), false, inside, mut items, mut seen);
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+        // Typ::name
+        if (s >= 2 && text[s - 1] == ':' && text[s - 2] == ':') {
+            i64 b = s - 2;
+            while (b > 0 && (identChar(text[b - 1]) || text[b - 1] == '.')) {
+                b--;
+            }
+            string tname = text.substring(b, s - 2);
+            i64 def = typeNamed(p, fi, tname);
+            if (def < 0) {
+                return;
+            }
+            shared Ty[] none = [];
+            memberItems(p, Ty::named(def, none), true, inside, mut items, mut seen);
+            for (VariantInfo v : p.defs[def].variants) {
+                items.append(item(v.name, 20, p.defs[def].name + "::" + v.name));
+            }
+            return;
+        }
+        // Namen an der Stelle: lokale Variablen, Member von this, Typen, Schlüsselwörter
+        string[] names = [];
+        i64[] ids = [];
+        visibleLocals(a.ws.files[fi].unit, line, s, mut names, mut ids);
+        for (i64 i = names.length - 1; i >= 0; i--) {
+            if (seen.contains("l:" + names[i])) {
+                continue;
+            }
+            seen.add("l:" + names[i]);
+            string detail = names[i];
+            if (ids[i] >= 0 && ids[i] < a.checker.rt.decls.length) {
+                shared Ty? t = a.checker.rt.decls[ids[i]];
+                if (t != null) {
+                    detail = p.show(t) + " " + names[i];
+                }
+            }
+            items.append(item(names[i], 6, detail));
+        }
+        if (inside >= 0) {
+            shared Ty[] tps = [];
+            for (i64 tp : p.defs[inside].tparams) {
+                tps.push(Ty::param(tp));
+            }
+            shared Ty self = Ty::named(inside, tps);
+            memberItems(p, self, false, inside, mut items, mut seen);
+            memberItems(p, self, true, inside, mut items, mut seen);
+        }
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (seen.contains("t:" + d.name) || typeNamed(p, fi, d.name) != i) {
+                continue;
+            }
+            seen.add("t:" + d.name);
+            i64 kind = d.kind == DefKind::Enum ? 13 : (d.kind == DefKind::Mixin ? 8 : 7);
+            items.append(item(d.name, kind, p.defText(i)));
+        }
+        for (string k : KEYWORDS) {
+            items.append(item(k, 14, ""));
+        }
+    }
+
+    Json completion(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json items = Json::newArray();
+        if (a != null) {
+            completeIn(a, path, num2(params, "position", "line"), num2(params, "position", "character"), mut items);
+        }
+        last = a;
+        Json r = Json::newObject();
+        r.addMember("isIncomplete", Json::fromBoolean(false));
+        r.addMember("items", items);
+        return r;
+    }
+
+    // ------------------------------------------------------------ Signaturhilfe (M26)
+
+    // Innerster offener Aufruf vor (line0, c): Zeile und Spalte (Zeichen) der '(' und Zahl der
+    // Kommas davor auf derselben Tiefe; Zeile -1 ohne
+    static (i64, i64, i64) openCall(string[] lines, i64 line0, i64 c) {
+        i64 depth = 0;
+        i64 commas = 0;
+        i64 l = line0;
+        i64 i = c;
+        i64 limit = line0 - 30;
+        while (l >= 0 && l > limit) {
+            string t = lines[l];
+            if (i > t.length) {
+                i = t.length;
+            }
+            while (i > 0) {
+                i--;
+                char ch = t[i];
+                if (ch == ')' || ch == ']') {
+                    depth++;
+                } else if (ch == '(' || ch == '[') {
+                    if (depth == 0) {
+                        if (ch == '(') {
+                            return (l, i, commas);
+                        }
+                        return (-1, 0, 0);
+                    }
+                    depth--;
+                } else if (ch == ',' && depth == 0) {
+                    commas++;
+                } else if ((ch == ';' || ch == '{' || ch == '}') && depth == 0) {
+                    return (-1, 0, 0);
+                }
+            }
+            l--;
+            if (l >= 0) {
+                i = lines[l].length;
+            }
+        }
+        return (-1, 0, 0);
+    }
+
+    static void findNamed(Node n, i32 line, i64 col, mut i64[] out) {
+        if (n.line == line && cast<i64>(n.col) == col && n.id >= 0) {
+            out.push(n.id);
+        }
+        for (Node k : n.kids) {
+            findNamed(k, line, col, mut out);
+        }
+    }
+
+    Json signature(string label, PInfo[] ps, Program p) {
+        Json s = Json::newObject();
+        s.addMember("label", Json::fromString(label));
+        Json list = Json::newArray();
+        for (PInfo x : ps) {
+            PInfo[] one = [];
+            one.push(new PInfo(x.name, x.ty, x.mode));
+            Json pj = Json::newObject();
+            pj.addMember("label", Json::fromString(p.paramText(one)));
+            list.append(pj);
+        }
+        s.addMember("parameters", list);
+        return s;
+    }
+
+    Json signatureHelp(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newNull();
+        if (a != null) {
+            result = signaturesIn(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+        }
+        last = a;
+        return result;
+    }
+
+    Json signaturesIn(Analysis a, string path, i64 line0, i64 units) {
+        i64 fi = a.fileIndex(Workspace::pathKey(path));
+        string[] lines = linesOf(path);
+        if (fi < 0 || line0 < 0 || line0 >= lines.length) {
+            return Json::newNull();
+        }
+        (i64 cl, i64 cc, i64 commas) = openCall(lines, line0, charIndex(lines[line0], units));
+        if (cl < 0) {
+            return Json::newNull();
+        }
+        string t = lines[cl];
+        i64 e = cc;
+        while (e > 0 && t[e - 1] == ' ') {
+            e--;
+        }
+        i64 s = e;
+        while (s > 0 && identChar(t[s - 1])) {
+            s--;
+        }
+        if (s == e) {
+            return Json::newNull();
+        }
+        string name = t.substring(s, e);
+        i32 line = cast<i32>(cl + 1);
+        ref Program p = a.checker.p;
+        i64 inside = enclosingDef(p, a.ws, fi, line);
+        Json sigs = Json::newArray();
+        string chosen = "";
+        i64[] at = [];
+        findNamed(a.ws.files[fi].unit, line, s, mut at);
+        for (i64 id : at) {
+            if (id < p.refFile.length && p.refFile[id] >= 0) {
+                chosen = p.refText[id];
+            }
+        }
+        string before = t.substring(0, s).trim();
+        string[] labels = [];
+        PInfo[][] plists = [];
+        if (before.endsWith("new")) {
+            i64 def = typeNamed(p, fi, name);
+            if (def >= 0) {
+                for (CtorInfo k : p.defs[def].ctors) {
+                    labels.push(name + "(" + p.paramText(k.params) + ")");
+                    PInfo[] ps = [];
+                    for (PInfo x : k.params) {
+                        ps.push(new PInfo(x.name, x.ty, x.mode));
+                    }
+                    plists.push(ps);
+                }
+            }
+        } else {
+            MethodInfo[] ms = [];
+            if (s > 0 && t[s - 1] == '.') {
+                i64 rs = receiverStart(t, s - 1);
+                i64[] found = [];
+                if (rs >= 0) {
+                    findMembers(a.ws.files[fi].unit, line, rs, s, name, mut found);
+                }
+                for (i64 id : found) {
+                    if (id >= 0 && id < a.checker.rt.types.length) {
+                        shared Ty? rt = a.checker.rt.types[id];
+                        if (rt != null && ms.length == 0) {
+                            ms = p.methodsOf(Tys::core(rt), name);
+                        }
+                    }
+                }
+            } else if (s >= 2 && t[s - 1] == ':' && t[s - 2] == ':') {
+                i64 b = s - 2;
+                while (b > 0 && (identChar(t[b - 1]) || t[b - 1] == '.')) {
+                    b--;
+                }
+                i64 def = typeNamed(p, fi, t.substring(b, s - 2));
+                if (def >= 0) {
+                    shared Ty[] none = [];
+                    ms = p.methodsOf(Ty::named(def, none), name);
+                }
+            } else if (inside >= 0) {
+                shared Ty[] tps = [];
+                for (i64 tp : p.defs[inside].tparams) {
+                    tps.push(Ty::param(tp));
+                }
+                ms = p.methodsOf(Ty::named(inside, tps), name);
+            }
+            for (MethodInfo m : ms) {
+                labels.push(p.methodText(m));
+                PInfo[] ps = [];
+                for (PInfo x : m.params) {
+                    ps.push(new PInfo(x.name, x.ty, x.mode));
+                }
+                plists.push(ps);
+            }
+        }
+        if (labels.length == 0) {
+            return Json::newNull();
+        }
+        // die Überladung, die die Prüfung gewählt hat, zuerst
+        i64 first = 0;
+        for (i64 i = 0; i < labels.length; i++) {
+            if (labels[i] == chosen) {
+                first = i;
+            }
+        }
+        sigs.append(signature(labels[first], plists[first], p));
+        for (i64 i = 0; i < labels.length; i++) {
+            if (i != first) {
+                sigs.append(signature(labels[i], plists[i], p));
+            }
+        }
+        Json r = Json::newObject();
+        r.addMember("signatures", sigs);
+        r.addMember("activeSignature", Json::fromNumber("0"));
+        r.addMember("activeParameter", Json::fromNumber(commas.toString()));
+        return r;
+    }
+
+    // ------------------------------------------------------------ Verweise und Umbenennen (M26)
+
+    static string targetKey(i64 file, i32 line, i32 col) {
+        return file.toString() + ":" + line.toString() + ":" + col.toString();
+    }
+
+    // Knoten mit dieser Nummer: (Art, Text, Zeile, Spalte) und die Art, Zeile und Spalte seines
+    // Elternknotens; Art "" ohne
+    static bool locate(Node n, i64 id, mut string[] info, mut i32[] pos) {
+        for (Node k : n.kids) {
+            if (k.id == id) {
+                info.push(k.kind);
+                info.push(k.text);
+                info.push(n.kind);
+                pos.push(k.line);
+                pos.push(k.col);
+                pos.push(n.line);
+                pos.push(n.col);
+                return true;
+            }
+            if (locate(k, id, mut info, mut pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Ziele (Datei:Zeile:Spalte) des Namens an der Stelle: die Deklaration, auf die er zeigt
+    // oder die er selbst ist, bei Methoden mit allen Methoden, die einander überschreiben. Leer,
+    // wenn dort kein umbenennbarer Name steht.
+    string[] targetsAt(Analysis a, string path, i64 line0, i64 units) {
+        string[] out = [];
+        i64 id = nodeAt(a, path, line0, units);
+        i64 fi = a.fileIndex(Workspace::pathKey(path));
+        if (id < 0 || fi < 0) {
+            return out;
+        }
+        ref Program p = a.checker.p;
+        string key = "";
+        if (id < p.refFile.length && p.refFile[id] >= 0) {
+            key = targetKey(p.refFile[id], p.refLine[id], p.refCol[id]);
+        } else {
+            string[] info = [];
+            i32[] pos = [];
+            if (!locate(a.ws.files[fi].unit, id, mut info, mut pos) || info[0] != "id") {
+                return out;
+            }
+            string parent = info[2];
+            if ((parent == "class" || parent == "mixin" || parent == "enum" || parent == "handle")) {
+                key = targetKey(fi, pos[2], pos[3]);
+            } else {
+                key = targetKey(fi, pos[0], pos[1]);
+            }
+        }
+        out.push(key);
+        // Methodenfamilie: gleicher Name und gleiche Parameter in verwandten Typen
+        for (i64 d = 0; d < p.defs.length; d++) {
+            for (MethodInfo m : p.defs[d].methods) {
+                if (targetKey(p.defs[d].file, m.line, m.col) != key) {
+                    continue;
+                }
+                // Kandidaten: Typen mit einer Methode gleichen Namens und gleicher Stelligkeit;
+                // nur deren Obertypen werden bestimmt
+                i64[] cands = [];
+                string[] candKeys = [];
+                i64[][] supers = [];
+                for (i64 e = 0; e < p.defs.length; e++) {
+                    if (e == d) {
+                        continue;
+                    }
+                    for (MethodInfo x : p.defs[e].methods) {
+                        if (x.name == m.name && x.params.length == m.params.length && !cands.contains(e)) {
+                            cands.push(e);
+                            candKeys.push(targetKey(p.defs[e].file, x.line, x.col));
+                            supers.push(supertypesOf(p, e));
+                        }
+                    }
+                }
+                i64[] family = [d];
+                i64[][] familySupers = [supertypesOf(p, d)];
+                bool[] taken = [];
+                for (i64 i = 0; i < cands.length; i++) {
+                    taken.push(false);
+                }
+                bool grew = true;
+                while (grew) {
+                    grew = false;
+                    for (i64 i = 0; i < cands.length; i++) {
+                        if (taken[i]) {
+                            continue;
+                        }
+                        bool related = false;
+                        for (i64 k = 0; k < family.length; k++) {
+                            if (supers[i].contains(family[k]) || familySupers[k].contains(cands[i])) {
+                                related = true;
+                            }
+                        }
+                        if (related) {
+                            taken[i] = true;
+                            grew = true;
+                            family.push(cands[i]);
+                            familySupers.push(supertypesOf(p, cands[i]));
+                            out.push(candKeys[i]);
+                        }
+                    }
+                }
+                return out;
+            }
+        }
+        return out;
+    }
+
+    // Echte Obertypen (Klassen und Mixins) eines Typs
+    static i64[] supertypesOf(Program p, i64 def) {
+        i64[] out = [];
+        shared Ty[] none = [];
+        for (shared Ty t : p.typeAndSupertypes(Ty::named(def, none))) {
+            if (t.kind == TK::Named && t.id != def && !out.contains(t.id)) {
+                out.push(t.id);
+            }
+        }
+        return out;
+    }
+
+    // Ziel als Zahl (Datei, Zeile, Spalte), damit der Gang über alle Knoten keine Texte baut
+    static i64 targetNumber(i64 file, i32 line, i32 col) {
+        return file * 1099511627776 + cast<i64>(line) * 1048576 + cast<i64>(col);
+    }
+
+    // Stellen eines Namens: (Datei, Zeile, Spalte, Länge), Zeilen ab 1, Spalten in Zeichen
+
+    // Nur Knoten, deren Text einer der Namen ist (leer: jeder); ein Alias aus using X = … zeigt
+    // zwar auf die Deklaration, heißt aber anders und bleibt beim Umbenennen stehen
+    static void usesIn(Node n, Program p, i64 file, Set<i64> keys, string[] names, mut string[] files, mut i32[] spots) {
+        if (n.id >= 0 && n.id < p.refFile.length && p.refFile[n.id] >= 0 && n.text.length > 0
+            && keys.contains(targetNumber(p.refFile[n.id], p.refLine[n.id], p.refCol[n.id]))
+            && (names.length == 0 || names.contains(n.text))) {
+            files.push(p.paths[file]);
+            spots.push(n.line);
+            spots.push(n.col);
+            spots.push(cast<i32>(n.text.length));
+        }
+        for (Node k : n.kids) {
+            usesIn(k, p, file, keys, names, mut files, mut spots);
+        }
+    }
+
+    // Name einer Deklaration bei (line, col) in n: der Name selbst oder der erste Name einer
+    // Klasse, eines Mixins oder Enums, die dort beginnt
+    static void declsIn(Node n, i32 line, i32 col, mut i32[] spots, mut string[] names) {
+        if (n.line == line && n.col == col) {
+            if (n.kind == "id" && n.text.length > 0) {
+                spots.push(n.line);
+                spots.push(n.col);
+                spots.push(cast<i32>(n.text.length));
+                names.push(n.text);
+                return;
+            }
+            if ((n.kind == "class" || n.kind == "mixin" || n.kind == "enum" || n.kind == "handle") && n.kids.length > 0) {
+                ref Node id = n.kids[0];
+                spots.push(id.line);
+                spots.push(id.col);
+                spots.push(cast<i32>(id.text.length));
+                names.push(id.text);
+                return;
+            }
+        }
+        for (Node k : n.kids) {
+            declsIn(k, line, col, mut spots, mut names);
+        }
+    }
+
+    // Alle Stellen der Ziele: Deklarationen und Verwendungen in Dateien, die nicht zur
+    // Standardbibliothek gehören; ohne doppelte
+    void spotsOf(Analysis a, string[] targets, mut string[] files, mut i32[] spots) {
+        ref Program p = a.checker.p;
+        Set<i64> keys = new Set<i64>();
+        for (string t : targets) {
+            string[] parts = t.split(":");
+            if (parts.length == 3) {
+                keys.add(targetNumber(i64::tryParse(parts[0]) ?? -1, cast<i32>(i64::tryParse(parts[1]) ?? 0),
+                    cast<i32>(i64::tryParse(parts[2]) ?? 0)));
+            }
+        }
+        string[] f1 = [];
+        i32[] s1 = [];
+        // Namen der Deklarationen: eine Datei, deren Text keinen davon enthält, verweist nicht
+        // auf sie (auch ein Alias nennt den Namen in seiner using-Zeile); leer: alle Dateien
+        string[] names = [];
+        bool allNamed = true;
+        for (string t : targets) {
+            string[] parts = t.split(":");
+            i64 file = i64::tryParse(parts[0]) ?? -1;
+            if (file < 0 || file >= a.ws.files.length) {
+                continue;
+            }
+            i32[] sp = [];
+            string[] nm = [];
+            declsIn(a.ws.files[file].unit, cast<i32>(i64::tryParse(parts[1]) ?? 0), cast<i32>(i64::tryParse(parts[2]) ?? 0), mut sp, mut nm);
+            if (sp.length >= 3) {
+                f1.push(p.paths[file]);
+                s1.push(sp[0]);
+                s1.push(sp[1]);
+                s1.push(sp[2]);
+                if (!names.contains(nm[0])) {
+                    names.push(nm[0]);
+                }
+            } else {
+                allNamed = false;
+            }
+        }
+        for (i64 f = 0; f < a.ws.files.length; f++) {
+            ref SourceFile sf = a.ws.files[f];
+            if (p.projStd[sf.project]) {
+                continue;
+            }
+            bool mentions = !allNamed || names.length == 0;
+            for (string n : names) {
+                if (!mentions && sf.text.contains(n)) {
+                    mentions = true;
+                }
+            }
+            if (mentions) {
+                if (allNamed) {
+                    usesIn(sf.unit, p, f, keys, names, mut f1, mut s1);
+                } else {
+                    string[] none = [];
+                    usesIn(sf.unit, p, f, keys, none, mut f1, mut s1);
+                }
+            }
+        }
+        Set<string> seen = new Set<string>();
+        for (i64 i = 0; i < f1.length; i++) {
+            string k = Workspace::pathKey(f1[i]) + ":" + s1[3 * i].toString() + ":" + s1[3 * i + 1].toString();
+            if (!seen.contains(k)) {
+                seen.add(k);
+                files.push(f1[i]);
+                spots.push(s1[3 * i]);
+                spots.push(s1[3 * i + 1]);
+                spots.push(s1[3 * i + 2]);
+            }
+        }
+    }
+
+    static Json spotRange(string[] lines, i32 line, i32 col, i32 len) {
+        i64 l = cast<i64>(line) - 1;
+        string text = l >= 0 && l < lines.length ? lines[l] : "";
+        i64 c = cast<i64>(col);
+        return range(l, utf16Col(text, c), l, utf16Col(text, c + cast<i64>(len)));
+    }
+
+    Json references(Json params, bool highlight) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null) {
+            ElapsedTimer? timer = Env::get("CRES_LSP_TIMINGS") != null ? new ElapsedTimer() : null;
+            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            i64 tTargets = timer?.restart() ?? 0;
+            string[] files = [];
+            i32[] spots = [];
+            if (targets.length > 0) {
+                spotsOf(a, targets, mut files, mut spots);
+            }
+            if (timer != null) {
+                Console::error("lsp references: targets " + tTargets.toString() + " ms, places " + timer.elapsed().toString() + " ms");
+            }
+            string here = Workspace::pathKey(path);
+            // die Zeilen einer Datei nur einmal lesen (die Stellen kommen nach Dateien geordnet)
+            string linesPath = "";
+            string[] lines = [];
+            for (i64 i = 0; i < files.length; i++) {
+                if (files[i] != linesPath) {
+                    linesPath = files[i];
+                    lines = linesOf(linesPath);
+                }
+                Json r = spotRange(lines, spots[3 * i], spots[3 * i + 1], spots[3 * i + 2]);
+                if (highlight) {
+                    if (Workspace::pathKey(files[i]) == here) {
+                        Json h = Json::newObject();
+                        h.addMember("range", r);
+                        h.addMember("kind", Json::fromNumber("1"));
+                        out.append(h);
+                    }
+                } else {
+                    Json loc = Json::newObject();
+                    loc.addMember("uri", Json::fromString(uriFor(files[i])));
+                    loc.addMember("range", r);
+                    out.append(loc);
+                }
+            }
+        }
+        last = a;
+        return out;
+    }
+
+    // Grund, warum die Ziele nicht umbenannt werden können; "" wenn sie es können
+    string renameRefusal(Analysis a, string[] targets) {
+        if (targets.length == 0) {
+            return "There is no name here that can be renamed";
+        }
+        ref Program p = a.checker.p;
+        for (string t : targets) {
+            i64 file = i64::tryParse(t.split(":")[0]) ?? -1;
+            if (file < 0 || file >= a.ws.files.length) {
+                return "The declaration of this name is not part of the project";
+            }
+            ref Project pr = a.ws.projects[a.ws.files[file].project];
+            if (pr.isStd || Workspace::pathKey(pr.dir) != Workspace::pathKey(a.root) && !Workspace::pathKey(a.ws.files[file].path).startsWith(Workspace::pathKey(a.root))) {
+                return "Names from the standard library or a dependency cannot be renamed";
+            }
+        }
+        return "";
+    }
+
+    static bool validName(string name) {
+        if (name.length == 0 || !(identChar(name[0]) && !(name[0] >= '0' && name[0] <= '9'))) {
+            return false;
+        }
+        for (char c : name) {
+            if (!identChar(c)) {
+                return false;
+            }
+        }
+        for (string k : KEYWORDS) {
+            if (k == name) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    Json prepareRename(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newNull();
+        string refusal = "";
+        if (a != null) {
+            i64 line0 = num2(params, "position", "line");
+            i64 units = num2(params, "position", "character");
+            string[] targets = targetsAt(a, path, line0, units);
+            refusal = renameRefusal(a, targets);
+            if (refusal.length == 0) {
+                // der Name unter dem Cursor
+                string[] lines = linesOf(path);
+                string text = line0 >= 0 && line0 < lines.length ? lines[line0] : "";
+                i64 c = charIndex(text, units);
+                i64 s = c;
+                while (s > 0 && identChar(text[s - 1])) {
+                    s--;
+                }
+                i64 e = c;
+                while (e < text.length && identChar(text[e])) {
+                    e++;
+                }
+                result = Json::newObject();
+                result.addMember("range", range(line0, utf16Col(text, s), line0, utf16Col(text, e)));
+                result.addMember("placeholder", Json::fromString(text.substring(s, e)));
+            }
+        }
+        last = a;
+        if (refusal.length > 0) {
+            throw new RenameRefused(refusal);
+        }
+        return result;
+    }
+
+    // Text mit den Ersetzungen (Zeilen ab 1, Spalten in Zeichen) an den Stellen spots
+    static string applyRename(string text, i32[] spots, string name) {
+        string[] lines = text.split("\n");
+        // von hinten nach vorn, damit frühere Spalten gelten
+        i64 n = spots.length / 3;
+        bool[] done = [];
+        for (i64 i = 0; i < n; i++) {
+            done.push(false);
+        }
+        for (i64 round = 0; round < n; round++) {
+            i64 best = -1;
+            for (i64 i = 0; i < n; i++) {
+                if (!done[i] && (best < 0 || spots[3 * i] > spots[3 * best] || (spots[3 * i] == spots[3 * best] && spots[3 * i + 1] > spots[3 * best + 1]))) {
+                    best = i;
+                }
+            }
+            done[best] = true;
+            i64 l = cast<i64>(spots[3 * best]) - 1;
+            if (l < 0 || l >= lines.length) {
+                continue;
+            }
+            string t = lines[l];
+            i64 c = cast<i64>(spots[3 * best + 1]);
+            i64 e = c + cast<i64>(spots[3 * best + 2]);
+            if (e <= t.length) {
+                lines[l] = t.substring(0, c) + name + t.substring(e, t.length);
+            }
+        }
+        return string::join("\n", lines);
+    }
+
+    // Meldungen eines Prüflaufs als sortierte Liste (Datei, Regel, Meldung) ohne Stellen
+    static string[] diagSummary(Checker c, string oldName, string newName) {
+        string[] out = [];
+        for (Diag d : c.p.diags) {
+            out.push(Workspace::pathKey(d.file) + "|" + d.rule + "|" + replaceWord(d.message, newName, oldName));
+        }
+        out.sort();
+        return out;
+    }
+
+    // from durch to ersetzen, nur wo from ein ganzer Name ist
+    static string replaceWord(string s, string from, string to) {
+        if (from == to || from.length == 0) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder();
+        i64 i = 0;
+        while (i < s.length) {
+            i64 rel = s.substring(i, s.length).indexOf(from) ?? -1;
+            if (rel < 0) {
+                break;
+            }
+            i64 at = i + rel;
+            i64 end = at + from.length;
+            bool whole = (at == 0 || !identChar(s[at - 1])) && (end >= s.length || !identChar(s[end]));
+            b.append(s.substring(i, at));
+            b.append(whole ? to : from);
+            i = end;
+        }
+        b.append(s.substring(i, s.length));
+        return b.toString();
+    }
+
+    Json rename(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        string name = str(params, "newName");
+        ensure(path);
+        Analysis? a = take(mut last);
+        string refusal = "";
+        Json result = Json::newNull();
+        if (a == null) {
+            refusal = "The file could not be checked";
+        } else if (!validName(name)) {
+            refusal = "'" + name + "' is not a valid name";
+        } else {
+            i64 line0 = num2(params, "position", "line");
+            i64 units = num2(params, "position", "character");
+            string[] targets = targetsAt(a, path, line0, units);
+            refusal = renameRefusal(a, targets);
+            if (refusal.length == 0) {
+                string[] files = [];
+                i32[] spots = [];
+                spotsOf(a, targets, mut files, mut spots);
+                string oldName = "";
+                // Texte nach der Umbenennung je Datei
+                Map<string, string> edited = new Map<string, string>();
+                for (Entry<string, string> e : texts) {
+                    edited.put(e.key, e.value);
+                }
+                string[] keys = [];
+                string[] paths = [];
+                for (i64 i = 0; i < files.length; i++) {
+                    string k = Workspace::pathKey(files[i]);
+                    if (!keys.contains(k)) {
+                        keys.push(k);
+                        paths.push(files[i]);
+                    }
+                }
+                Json changes = Json::newObject();
+                for (i64 j = 0; j < keys.length; j++) {
+                    i32[] mine = [];
+                    for (i64 i = 0; i < files.length; i++) {
+                        if (Workspace::pathKey(files[i]) == keys[j]) {
+                            mine.push(spots[3 * i]);
+                            mine.push(spots[3 * i + 1]);
+                            mine.push(spots[3 * i + 2]);
+                        }
+                    }
+                    string before = textOf(paths[j]);
+                    string[] spotLines = linesOf(paths[j]);
+                    if (oldName.length == 0 && mine.length >= 3) {
+                        string[] ls = before.split("\n");
+                        i64 l = cast<i64>(mine[0]) - 1;
+                        if (l >= 0 && l < ls.length) {
+                            i64 c = cast<i64>(mine[1]);
+                            oldName = ls[l].substring(c, c + cast<i64>(mine[2]));
+                        }
+                    }
+                    edited.put(keys[j], applyRename(before, mine, name));
+                    Json list = Json::newArray();
+                    for (i64 i = 0; i < mine.length / 3; i++) {
+                        Json te = Json::newObject();
+                        te.addMember("range", spotRange(spotLines, mine[3 * i], mine[3 * i + 1], mine[3 * i + 2]));
+                        te.addMember("newText", Json::fromString(name));
+                        list.append(te);
+                    }
+                    changes.addMember(uriFor(paths[j]), list);
+                }
+                // Probe: das Projekt mit den umbenannten Texten prüfen; andere Meldungen als
+                // vorher (Verdeckung, Doppelung) lehnen die Umbenennung ab
+                Workspace ws = Workspace::loadEdited(a.root, stdDir, edited, true);
+                Program p = Program::buildWith(ws, false);
+                Checker c = new Checker(p);
+                c.run(ws);
+                string[] after = diagSummary(c, oldName, name);
+                string[] now = diagSummary(a.checker, oldName, oldName);
+                if (string::join("|", after) != string::join("|", now)) {
+                    refusal = "Renaming " + oldName + " to " + name + " would change the meaning of the program";
+                } else {
+                    result = Json::newObject();
+                    result.addMember("changes", changes);
+                }
+            }
+        }
+        last = a;
+        if (refusal.length > 0) {
+            throw new RenameRefused(refusal);
+        }
         return result;
     }
 
@@ -729,6 +1965,24 @@ private:
         caps.addMember("definitionProvider", Json::fromBoolean(true));
         caps.addMember("documentSymbolProvider", Json::fromBoolean(true));
         caps.addMember("documentFormattingProvider", Json::fromBoolean(true));
+        // M26
+        Json completion = Json::newObject();
+        Json triggers = Json::newArray();
+        triggers.append(Json::fromString("."));
+        triggers.append(Json::fromString(":"));
+        completion.addMember("triggerCharacters", triggers);
+        caps.addMember("completionProvider", completion);
+        Json sig = Json::newObject();
+        Json sigTriggers = Json::newArray();
+        sigTriggers.append(Json::fromString("("));
+        sigTriggers.append(Json::fromString(","));
+        sig.addMember("triggerCharacters", sigTriggers);
+        caps.addMember("signatureHelpProvider", sig);
+        caps.addMember("referencesProvider", Json::fromBoolean(true));
+        caps.addMember("documentHighlightProvider", Json::fromBoolean(true));
+        Json ren = Json::newObject();
+        ren.addMember("prepareProvider", Json::fromBoolean(true));
+        caps.addMember("renameProvider", ren);
         Json info = Json::newObject();
         info.addMember("name", Json::fromString("crescc"));
         Json r = Json::newObject();
@@ -789,6 +2043,18 @@ private:
             return symbols(params);
         } else if (method == "textDocument/formatting") {
             return formatting(params);
+        } else if (method == "textDocument/completion") {
+            return completion(params);
+        } else if (method == "textDocument/signatureHelp") {
+            return signatureHelp(params);
+        } else if (method == "textDocument/references") {
+            return references(params, false);
+        } else if (method == "textDocument/documentHighlight") {
+            return references(params, true);
+        } else if (method == "textDocument/prepareRename") {
+            return prepareRename(params);
+        } else if (method == "textDocument/rename") {
+            return rename(params);
         } else if (request) {
             throw new UnsupportedException(method);
         }
@@ -829,6 +2095,11 @@ private:
             Json? eid = idOf(m);
             if (eid != null) {
                 respondError(eid, -32601, "Method not found: " + method);
+            }
+        } catch (RenameRefused e) {
+            Json? eid = idOf(m);
+            if (eid != null) {
+                respondError(eid, -32803, e.message);
             }
         } catch (Exception e) {
             Console::error("crescc lsp: " + method + ": " + e.message);
@@ -876,6 +2147,12 @@ public:
         }
         return exitCode;
     }
+}
+
+// Eine Umbenennung, die nicht möglich ist (Antwort -32803 mit dem Grund, M26)
+class RenameRefused : Exception {
+public:
+    constructor(string reason) : base(reason) { }
 }
 
 // Eine Anfrage, die der Server nicht kennt (Antwort -32601)

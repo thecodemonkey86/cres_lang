@@ -18,6 +18,7 @@ using compiler.lexer.Lexer;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
+using compiler.syntax.Recovery;
 using cres.sync.Thread;
 using cres.sync.ThreadPool;
 using cres.sync.Task;
@@ -66,6 +67,11 @@ public:
     Node unit;
     // Paket laut Verzeichnis (R-11.2); null bei Einzeldateien
     string? expected;
+    // mit Fehlererholung gelesen (M26): Syntaxfehler und nachsichtig gelesene Zeilen
+    Recovery? recovery = null;
+    // Text der Datei (nur mit Fehlererholung) und ob der Baum aus dem Zwischenspeicher kam
+    string text = "";
+    bool reused = false;
 
     constructor(string path, i64 project, own Node unit, string? expected) {
         this.path = path;
@@ -165,6 +171,26 @@ public:
     string message = "";
     i32 line = 0;
     i32 col = 0;
+    // mit Fehlererholung (M26): die festgehaltenen Syntaxfehler
+    Recovery? recovery = null;
+    // gelesener Text; reused: Baum aus dem Zwischenspeicher des Sprachservers (M26)
+    string text = "";
+    bool reused = false;
+}
+
+// Ein Syntaxbaum aus der letzten Prüfung des Sprachservers (M26) mit dem Text, aus dem er
+// entstand; die Knoten behalten ihre Nummern
+export class CachedTree {
+public:
+    string text;
+    Node unit;
+    Recovery? recovery;
+
+    constructor(string text, own Node unit, own Recovery? recovery) {
+        this.text = text;
+        this.unit = unit;
+        this.recovery = recovery;
+    }
 }
 
 export class Workspace {
@@ -176,6 +202,14 @@ public:
     bool release = false;
     // Anzahl der nummerierten Knoten aller Dateien (Node.id)
     i64 nodeCount = 0;
+    // Dateien mit Fehlererholung lesen (M26, nur der Sprachserver): eine Datei mit Syntaxfehlern
+    // gehört dann trotzdem zum Arbeitsbereich, alle ihre Syntaxfehler stehen in diags
+    bool recoverSyntax = false;
+    // Sprachserver (M26): Bäume der letzten Prüfung je pathKey. Eine Datei mit demselben Text
+    // wird nicht neu gelesen, ihr Baum behält seine Knotennummern; neue Bäume werden ab der
+    // Nummer idBase nummeriert. Nach dem Laden stehen hier nur noch die Bäume der Dateien,
+    // deren Text sich geändert hat (oder die es nicht mehr gibt).
+    Map<string, CachedTree> treeCache = new Map<string, CachedTree>();
     // Bibliotheken aus dem Verzeichnis mit Version und Prüfsumme, nach Namen sortiert
     string[] resolvedNames = [];
     string[] resolvedVersions = [];
@@ -196,8 +230,23 @@ public:
 
     // Für den Sprachserver (M20): wie load, aber Quelldateien, die in edited stehen (Schlüssel
     // nach pathKey), werden mit diesem Text statt aus der Datei gelesen
-    static Workspace loadEdited(string input, string stdDir, Map<string, string> edited) {
+    // Für den Sprachserver (M26): wie loadEdited mit Fehlererholung, mit den Bäumen aus cache,
+    // wo der Text gleich geblieben ist; neue Bäume ab der Knotennummer idBase
+    static Workspace loadCached(string input, string stdDir, Map<string, string> edited, own Map<string, CachedTree> cache, i64 idBase) {
         Workspace ws = new Workspace();
+        ws.recoverSyntax = true;
+        ws.treeCache = cache;
+        ws.nodeCount = idBase;
+        for (Entry<string, string> e : edited) {
+            ws.edits.put(e.key, e.value);
+        }
+        ws.loadAll(input, stdDir);
+        return ws;
+    }
+
+    static Workspace loadEdited(string input, string stdDir, Map<string, string> edited, bool recover) {
+        Workspace ws = new Workspace();
+        ws.recoverSyntax = recover;
         for (Entry<string, string> e : edited) {
             ws.edits.put(e.key, e.value);
         }
@@ -330,13 +379,50 @@ private:
 
     void parseFile(string path, i64 project, string? expected, string[] symbols) mut {
         bool rel = release;
+        ParsedFile? hit = fromCache(path);
+        if (hit != null) {
+            addParsed(path, project, expected, hit);
+            return;
+        }
         string? text = editedText(path);
-        ParsedFile r = Workspace::parseOne(path, text, symbols, rel);
+        ParsedFile r = Workspace::parseOne(path, text, symbols, rel, recoverSyntax);
         addParsed(path, project, expected, r);
     }
 
+    // Baum aus treeCache, wenn die Datei denselben Text hat wie damals (M26); sonst null
+    ParsedFile? fromCache(string path) mut {
+        if (treeCache.length() == 0) {
+            return null;
+        }
+        string key = Workspace::pathKey(path);
+        CachedTree? entry = treeCache.remove(key);
+        if (entry == null) {
+            return null;
+        }
+        string? text = editedText(path);
+        if (text == null) {
+            try {
+                File f = File::open(path);
+                text = f.readAllText();
+            } catch (Exception e) {
+                text = null;
+            }
+        }
+        CachedTree c = entry;
+        if (text == null || text != c.text) {
+            treeCache.put(key, c);
+            return null;
+        }
+        ParsedFile r = new ParsedFile();
+        r.text = c.text;
+        r.reused = true;
+        r.unit = replace(mut c.unit, new Node("unit", "", 0, 0));
+        r.recovery = take(mut c.recovery);
+        return r;
+    }
+
     // Liest und parst eine Datei; läuft auch in einem Arbeitsthread (M19)
-    static ParsedFile parseOne(string path, string? edited, string[] symbols, bool release) {
+    static ParsedFile parseOne(string path, string? edited, string[] symbols, bool release, bool recover) {
         ParsedFile r = new ParsedFile();
         string source = edited ?? "";
         if (edited == null) {
@@ -359,8 +445,15 @@ private:
         for (string s : symbols) {
             syms.add(s);
         }
+        r.text = recover ? source : "";
         try {
-            r.unit = Source::parse(source, syms);
+            if (recover) {
+                Recovery rec = new Recovery();
+                r.unit = Source::parseRecovering(source, syms, mut rec);
+                r.recovery = rec;
+            } else {
+                r.unit = Source::parse(source, syms);
+            }
         } catch (SyntaxError e) {
             r.line = e.line;
             r.col = e.col;
@@ -382,14 +475,59 @@ private:
             return;
         }
         Node u = unit;
-        nodeCount = Node::number(mut u, nodeCount);
-        files.push(new SourceFile(path, project, u, expected));
+        if (!r.reused) {
+            nodeCount = Node::number(mut u, nodeCount);
+        }
+        SourceFile sf = new SourceFile(path, project, u, expected);
+        sf.text = r.text;
+        sf.reused = r.reused;
+        Recovery? rec = take(mut r.recovery);
+        if (rec != null) {
+            for (i64 i = 0; i < rec.messages.length; i++) {
+                diags.push(new Diag(path, rec.lines[i], rec.cols[i], "Syntax", rec.messages[i]));
+            }
+            sf.recovery = rec;
+        }
+        files.push(sf);
     }
 
     // Liest und parst die Dateien in einem Pool von Threads (Kapitel 16); die Ergebnisse
     // stehen in der Reihenfolge der Pfade, sodass Nummern und Meldungen dieselben sind wie
     // beim Lesen nacheinander (M19)
-    ParsedFile[] parseAll(string[] paths, string[] symbols) {
+    ParsedFile[] parseAll(string[] paths, string[] symbols) mut {
+        ParsedFile?[] hits = [];
+        bool anyHit = false;
+        for (string p : paths) {
+            ParsedFile? h = fromCache(p);
+            anyHit = anyHit || h != null;
+            hits.push(h);
+        }
+        if (!anyHit) {
+            return parseFresh(paths, symbols);
+        }
+        // nur die übrigen Dateien lesen, dann in der Reihenfolge der Pfade zusammensetzen
+        string[] rest = [];
+        for (i64 i = 0; i < paths.length; i++) {
+            if (hits[i] == null) {
+                rest.push(paths[i]);
+            }
+        }
+        ParsedFile[] fresh = parseFresh(rest, symbols);
+        ParsedFile[] out = [];
+        i64 k = 0;
+        for (i64 i = 0; i < paths.length; i++) {
+            ParsedFile? h = take(mut hits[i]);
+            if (h != null) {
+                out.push(h);
+            } else {
+                out.push(replace(mut fresh[k], new ParsedFile()));
+                k++;
+            }
+        }
+        return out;
+    }
+
+    ParsedFile[] parseFresh(string[] paths, string[] symbols) {
         ParsedFile[] out = [];
         i64 n = Thread::cores();
         if (n > 8) {
@@ -401,13 +539,14 @@ private:
         if (n < 2) {
             for (string p : paths) {
                 string? text = editedText(p);
-                out.push(Workspace::parseOne(p, text, symbols, release));
+                out.push(Workspace::parseOne(p, text, symbols, release, recoverSyntax));
             }
             return out;
         }
         ThreadPool pool = ThreadPool::open(n);
         Task<ParsedFile>[] tasks = [];
         bool rel = release;
+        bool rec = recoverSyntax;
         for (string p : paths) {
             string path = p;
             string[] syms = [];
@@ -415,7 +554,7 @@ private:
                 syms.push(s);
             }
             string? text = editedText(p);
-            tasks.push(pool.submit(own () => Workspace::parseOne(path, text, syms, rel)));
+            tasks.push(pool.submit(own () => Workspace::parseOne(path, text, syms, rel, rec)));
         }
         for (i64 i = 0; i < tasks.length; i++) {
             out.push(tasks[i].join());

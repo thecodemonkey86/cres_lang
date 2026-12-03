@@ -302,6 +302,31 @@ public:
         }
     }
 
+    // Sprachserver (M26): prüft nur die Rümpfe der Dateien mit only[f]; die Angaben je Knoten
+    // (rt) bleiben, wie sie sind, und wachsen auf die Knoten des Arbeitsbereichs
+    void runFiles(Workspace ws, bool[] only) mut {
+        rt.grow(ws.nodeCount);
+        for (i64 def = 0; def < p.defs.length; def++) {
+            i64 f = p.defs[def].file;
+            if (p.projStd[p.defs[def].project] || f < 0 || f >= only.length || !only[f]) {
+                continue;
+            }
+            checkDef(ws, def);
+        }
+        for (i64 f = 0; f < ws.files.length; f++) {
+            if (p.projStd[ws.files[f].project] || f >= only.length || !only[f]) {
+                continue;
+            }
+            for (Node d : ws.files[f].unit.kids) {
+                if (d.kind == "main") {
+                    i64[] none = [];
+                    reset(f, -1, true, none);
+                    mainBody(d);
+                }
+            }
+        }
+    }
+
 private:
     void checkDef(Workspace ws, i64 def) mut {
         i64 f = p.defs[def].file;
@@ -2760,6 +2785,11 @@ private:
             df = d.file;
             dl = d.line;
             dc = d.col;
+            if (t.index >= 0 && t.index < d.variants.length && d.variants[t.index].line > 0) {
+                // M26: der Name der Variante, nicht der Enum
+                dl = d.variants[t.index].line;
+                dc = d.variants[t.index].col;
+            }
             text = d.name + "::" + vname;
         } else if (t.kind == TargetKind::StaticField && t.def >= 0) {
             ref TypeDef d = p.defs[t.def];
@@ -2934,6 +2964,10 @@ private:
         }
         if (k == "slice") {
             return sliceExpr(e);
+        }
+        if (k == "error") {
+            // fehlender Ausdruck, vom Parser mit Fehlererholung ergänzt (M26, Sprachserver)
+            return Ty::error();
         }
         // postinc, postdec
         return incDec(e.kids[0], e.line, e.col);

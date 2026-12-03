@@ -35,9 +35,10 @@ def cresc():
     return None
 
 
-def run(command, *, cwd=ROOT):
+def run(command, *, cwd=ROOT, env=None):
     result = subprocess.run(command, cwd=cwd, input="", encoding="utf-8",
-                            capture_output=True, timeout=120)
+                            capture_output=True, timeout=120,
+                            env=dict(os.environ, **env) if env else None)
     return result.returncode, result.stdout, result.stderr
 
 
@@ -548,12 +549,13 @@ def check_fmt(crescc):
 class LspClient:
     """A minimal client for crescc lsp: JSON-RPC with Content-Length over the pipes."""
 
-    def __init__(self, crescc):
+    def __init__(self, crescc, env=None):
         import json, queue, threading
         self.json = json
         self.process = subprocess.Popen([str(crescc), "lsp", "--std", str(STD)], cwd=ROOT,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE)
+                                        stderr=subprocess.PIPE,
+                                        env=dict(os.environ, **env) if env else None)
         self.messages = queue.Queue()
         self.next_id = 0
         self.stderr = []
@@ -615,6 +617,14 @@ def file_uri(path):
     return Path(path).resolve().as_uri()
 
 
+def uri_path(uri):
+    from urllib.parse import unquote, urlparse
+    path = unquote(urlparse(uri).path)
+    if WINDOWS and path.startswith("/"):
+        path = path[1:]
+    return Path(path).resolve()
+
+
 DIAGNOSTIC = re.compile(r"^(error|warning) (.+?):(\d+):(\d+) \[([^\]]+)\] (.*)$")
 
 
@@ -655,9 +665,9 @@ def check_lsp(crescc):
                                                  "contentChanges": [{"text": good}]})
         if client.diagnostics(uri):
             raise RuntimeError("diagnostics not cleared after the fix")
-        # A syntax error: only that one message
+        # A syntax error: only that one message (M26: the rest of the file is checked as well)
         client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
-                                                 "contentChanges": [{"text": "i32 main(string[] args) {\n    i32 x = ;\n}\n"}]})
+                                                 "contentChanges": [{"text": "i32 main(string[] args) {\n    i32 x = ;\n    return 0;\n}\n"}]})
         syntax = client.diagnostics(uri)
         if len(syntax) != 1 or syntax[0]["range"]["start"]["line"] != 1:
             raise RuntimeError(f"syntax error: {syntax!r}")
@@ -752,6 +762,252 @@ def check_lsp(crescc):
             raise RuntimeError(f"crescc lsp exited with {code}")
     print(f"crescc lsp: diagnostics as diagnose, definition, hover, symbols, formatting, bad input; "
           f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
+    check_lsp_tools(crescc)
+    check_recovery(crescc)
+
+
+ERROR_LINE = re.compile(r"^Line \d+:\d+ .*$", re.M)
+
+
+def recovered(crescc, symbols, path):
+    """crescc ast with the error recovery of the language server (M26)."""
+    code, out, err = run([str(crescc), "ast", symbols, str(path)], env={"CRES_RECOVER": "1"})
+    return code, out + err
+
+
+def compare_recovery(crescc, path):
+    """None when the recovering parser agrees with the plain one on this file, else the problem."""
+    code, plain, err = run([str(crescc), "ast", "debug,windows", str(path)])
+    plain += err
+    code2, rec = recovered(crescc, "debug,windows", path)
+    if code != 0 or code2 != 0:
+        return f"exit {code}/{code2}"
+    plain_errors = ERROR_LINE.findall(plain)
+    if not plain_errors:
+        return None if rec == plain else "tree differs"
+    rec_errors = ERROR_LINE.findall(rec)
+    if not rec_errors or rec_errors[0] != plain_errors[0]:
+        return f"first error {rec_errors[:1]!r}, expected {plain_errors[0]!r}"
+    return None
+
+
+def check_recovery(crescc):
+    """Error recovery of the parser (M26): the same tree as without recovery on every file
+    that parses, the same first error on every file that does not, and no hang or crash on
+    files with a deleted token."""
+    import random
+    files = [p for tree in FMT_TREES for p in sorted((ROOT / tree).rglob("*.cres"))]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        problems = [f"{p.relative_to(ROOT)}: {r}" for p, r in
+                    zip(files, pool.map(lambda p: compare_recovery(crescc, p), files)) if r]
+    if problems:
+        raise RuntimeError("recovering parser differs:\n  " + "\n  ".join(problems[:20]))
+    # Ein gelöschtes Token je Variante
+    rng = random.Random(26)
+    sample = rng.sample([p for p in files if "rejected" not in p.parts], 120)
+    token = re.compile(r"\w+|\S")
+    with tempfile.TemporaryDirectory(prefix="cres-recover-") as tmp:
+        variants = []
+        for n, path in enumerate(sample):
+            text = path.read_text(encoding="utf-8")
+            spans = [m.span() for m in token.finditer(text)]
+            for k in range(3):
+                s, e = rng.choice(spans)
+                target = Path(tmp) / f"v{n}_{k}.cres"
+                target.write_text(text[:s] + text[e:], encoding="utf-8")
+                variants.append(target)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            problems = [f"{p.name}: {r}" for p, r in
+                        zip(variants, pool.map(lambda p: compare_recovery(crescc, p), variants)) if r]
+        if problems:
+            raise RuntimeError("recovering parser on files with a deleted token:\n  " + "\n  ".join(problems[:20]))
+    print(f"recovering parser: {len(files)} files as without recovery, {len(variants)} variants with a deleted token")
+
+
+def lsp_open(client, path, text):
+    uri = file_uri(path)
+    client.notify("textDocument/didOpen", {"textDocument": {"uri": uri, "languageId": "cres", "version": 1, "text": text}})
+    return uri, client.diagnostics(uri)
+
+
+def diag_set(diagnostics):
+    return sorted((d["range"]["start"]["line"], d["range"]["start"]["character"], d.get("code"), d["message"])
+                  for d in diagnostics)
+
+
+def check_lsp_tools(crescc):
+    """Completion, signature help, references, rename and the incremental check of the
+    language server (M26) on a copy of cres-compiler."""
+    import json, random, time
+    with tempfile.TemporaryDirectory(prefix="cres-lsp26-") as tmp:
+        work = Path(tmp) / "cres-compiler"
+        shutil.copytree(COMPILER, work, ignore=shutil.ignore_patterns("build", "bootstrap"))
+        main = work / "src" / "main.cres"
+        formatter = work / "src" / "compiler" / "tools" / "Formatter.cres"
+        text = main.read_text(encoding="utf-8")
+        lines = text.splitlines()
+
+        def place(needle, word, after=0):
+            for number, line in enumerate(lines):
+                if needle in line:
+                    return {"line": number, "character": line.index(needle) + needle.index(word) + after}
+            raise RuntimeError(f"{needle!r} not in main.cres")
+
+        client = LspClient(crescc)
+        caps = client.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})["result"]["capabilities"]
+        for key in ("completionProvider", "signatureHelpProvider", "referencesProvider",
+                    "documentHighlightProvider", "renameProvider"):
+            if not caps.get(key):
+                raise RuntimeError(f"initialize: {key} missing in {caps!r}")
+        client.notify("initialized", {})
+        started = time.monotonic()
+        uri, diags = lsp_open(client, main, text)
+        if diags:
+            raise RuntimeError(f"copy of cres-compiler has diagnostics: {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+        times = {}
+
+        def timed(name, method, params):
+            begin = time.monotonic()
+            answer = client.request(method, params)
+            times[name] = max(times.get(name, 0.0), time.monotonic() - begin)
+            return answer
+
+        # Vervollständigung nach dem Punkt, nach Type:: und für einen Namen
+        items = timed("completion", "textDocument/completion", dict(doc, position=place("server.run()", "run", 3)))["result"]["items"]
+        if "run" not in {i["label"] for i in items}:
+            raise RuntimeError(f"completion after 'server.': {sorted(i['label'] for i in items)[:30]!r}")
+        items = timed("completion", "textDocument/completion", dict(doc, position=place("Formatter::format(", "format")))["result"]["items"]
+        if "format" not in {i["label"] for i in items}:
+            raise RuntimeError(f"completion after 'Formatter::': {sorted(i['label'] for i in items)[:30]!r}")
+        items = timed("completion", "textDocument/completion", dict(doc, position=place("server.run()", "server", 3)))["result"]["items"]
+        labels = {i["label"] for i in items}
+        if "server" not in labels or "return" not in labels:
+            raise RuntimeError(f"completion of a name: {sorted(labels)[:40]!r}")
+        # Signaturhilfe in einem Aufruf
+        help = timed("signature", "textDocument/signatureHelp", dict(doc, position=place("Formatter::format(", "(", 1)))["result"]
+        if not help or "format(" not in help["signatures"][0]["label"] or help.get("activeParameter", 0) != 0:
+            raise RuntimeError(f"signature help in Formatter::format(: {help!r}")
+        # Verweise: die Deklaration in Formatter.cres und der Aufruf in main.cres
+        refs = timed("references", "textDocument/references",
+                     dict(doc, position=place("Formatter::format(", "format"), context={"includeDeclaration": True}))["result"]
+        names = {Path(r["uri"]).name for r in refs}
+        if not {"main.cres", "Formatter.cres"} <= names:
+            raise RuntimeError(f"references of Formatter::format: {refs!r}")
+        lights = client.request("textDocument/documentHighlight", dict(doc, position=place("server.run()", "server")))["result"]
+        if len(lights) < 2:
+            raise RuntimeError(f"highlight of a local: {lights!r}")
+        # Umbenennen über Dateien: eine Methode, eine Klasse, ein Feld, eine lokale Variable;
+        # danach prüft diagnose die Kopie ohne Meldung
+        def rename(path, needle, old, new, timing=False):
+            text_lines = path.read_text(encoding="utf-8").split("\n")
+            number = next(n for n, line in enumerate(text_lines) if needle in line)
+            position = {"line": number, "character": text_lines[number].index(needle) + needle.index(old)}
+            target_doc = {"textDocument": {"uri": file_uri(path)}}
+            prepared = client.request("textDocument/prepareRename", dict(target_doc, position=position))["result"]
+            if not prepared or prepared.get("placeholder") != old:
+                raise RuntimeError(f"prepareRename of {old}: {prepared!r}")
+            begin = time.monotonic()
+            answer = client.request("textDocument/rename", dict(target_doc, position=position, newName=new))
+            if timing:
+                times["rename"] = time.monotonic() - begin
+            changes = answer.get("result", {}).get("changes")
+            if not changes:
+                raise RuntimeError(f"rename of {old}: {answer!r}")
+            for target, edits in changes.items():
+                changed = uri_path(target)
+                body = changed.read_bytes().decode("utf-8").split("\n")
+                for edit in sorted(edits, key=lambda e: (e["range"]["start"]["line"], e["range"]["start"]["character"]), reverse=True):
+                    s, e = edit["range"]["start"], edit["range"]["end"]
+                    line = body[s["line"]]
+                    if s["line"] != e["line"] or line[s["character"]:e["character"]] != old:
+                        raise RuntimeError(f"rename of {old}: edit {edit!r} on {line!r} in {changed.name}")
+                    body[s["line"]] = line[:s["character"]] + edit["newText"] + line[e["character"]:]
+                changed.write_bytes("\n".join(body).encode("utf-8"))
+                if changed == main.resolve():
+                    client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": len(times) + 10},
+                                                             "contentChanges": [{"text": main.read_text(encoding="utf-8")}]})
+                    client.diagnostics(uri)
+            return sum(len(v) for v in changes.values())
+
+        rename(main, "Formatter::format(", "format", "formatSource", timing=True)
+        rename(formatter, "class Frame {", "Frame", "Rahmen")
+        rename(formatter, "bool caseSeen", "caseSeen", "caseFound")
+        if rename(main, "LanguageServer server", "server", "sprachServer") < 2:
+            raise RuntimeError("rename of a local changed one place only")
+        code, out, err = run([str(crescc), "diagnose", str(STD), str(work)])
+        if code != 0 or out.strip() or err.strip():
+            raise RuntimeError(f"diagnose after the renames: {(code, out, err)!r}")
+        # Abgelehnt: ein Name aus std, ein Schlüsselwort, eine Verdeckung
+        small = Path(tmp) / "klein.cres"
+        small_text = "i32 main(string[] args) {\n    i32 a = 1;\n    i32 b = 2;\n    print(a.toString());\n    return a + b;\n}\n"
+        small.write_text(small_text, encoding="utf-8")
+        suri, _ = lsp_open(client, small, small_text)
+        sdoc = {"textDocument": {"uri": suri}}
+        a_pos = {"line": 1, "character": 8}
+        for position, name in ((a_pos, "b"), (a_pos, "class"), ({"line": 3, "character": 4}, "drucke")):
+            answer = client.request("textDocument/rename", dict(sdoc, position=position, newName=name))
+            if answer.get("error", {}).get("code") not in (-32803, -32602) and answer.get("result") is not None:
+                raise RuntimeError(f"rename to {name!r} was not refused: {answer!r}")
+        answer = client.request("textDocument/rename", dict(sdoc, position=a_pos, newName="c"))
+        edits = answer.get("result", {}).get("changes", {}).get(suri, [])
+        if len(edits) != 3:
+            raise RuntimeError(f"rename of a local: {answer!r}")
+        small.unlink()
+        client.notify("textDocument/didClose", sdoc)
+
+        # Inkrementell gegen vollständig: dieselbe Folge von Änderungen in main.cres
+        full = LspClient(crescc, env={"CRES_LSP_FULL": "1"})
+        full.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})
+        full.notify("initialized", {})
+        text = main.read_text(encoding="utf-8")
+        lsp_open(full, main, text)
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 50},
+                                                 "contentChanges": [{"text": text}]})
+        client.diagnostics(uri)
+        rng = random.Random(2026)
+        body = [n for n, line in enumerate(text.split("\n")) if line.startswith("        ") and line.rstrip().endswith(";")]
+        inserts = ["        i32 neu = \"x\";", "        // nur ein Kommentar", "        unbekannt();",
+                   "        i32 = ;", "        string s = 1;", ""]
+        # Signaturen: eine neue Methode nach dem Ende einer Methode
+        members = [n + 1 for n, line in enumerate(text.split("\n")) if line == "    }"]
+        current = text.split("\n")
+        body_times = []
+        for version in range(51, 72):
+            draw = rng.random()
+            if version == 71 or draw < 0.2:
+                current = text.split("\n")
+            elif draw < 0.35:
+                at = rng.choice(members)
+                current = current[:at] + ["    static i32 neu%d(i32 a) { return a; }" % version] + current[at:]
+            else:
+                at = rng.choice(body)
+                current = current[:at] + [rng.choice(inserts)] + current[at:]
+            new_text = "\n".join(current)
+            got = []
+            for c in (client, full):
+                begin = time.monotonic()
+                c.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                                                    "contentChanges": [{"text": new_text}]})
+                got.append(diag_set(c.diagnostics(uri)))
+                if c is client:
+                    body_times.append(time.monotonic() - begin)
+            if got[0] != got[1]:
+                raise RuntimeError(f"incremental check differs from a full check after change {version}:\n"
+                                   f"  incremental: {got[0]!r}\n  full:        {got[1]!r}")
+        if got[0]:
+            raise RuntimeError(f"diagnostics after returning to the original text: {got[0]!r}")
+        for c in (client, full):
+            c.request("shutdown", None)
+            c.notify("exit", None)
+            c.process.stdin.close()
+            if c.process.wait(timeout=10) != 0:
+                raise RuntimeError("crescc lsp did not exit cleanly")
+    body_times.sort()
+    print(f"crescc lsp tools: completion {times['completion']*1000:.0f} ms, signature help {times['signature']*1000:.0f} ms, "
+          f"references {times['references']*1000:.0f} ms, rename {times['rename']:.2f} s; "
+          f"21 changes incremental as full, median re-check {body_times[len(body_times)//2]*1000:.0f} ms "
+          f"(incl. 150 ms collecting changes)")
 
 
 DEBUG_PROGRAM = """class Rechner {

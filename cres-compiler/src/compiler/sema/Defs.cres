@@ -162,6 +162,9 @@ public:
     PInfo[] fields = [];
     bool hasValue = false;
     i64 value = 0;
+    // Stelle des Namens (Sprachserver, M26)
+    i32 line = 0;
+    i32 col = 0;
     constructor(string name) {
         this.name = name;
     }

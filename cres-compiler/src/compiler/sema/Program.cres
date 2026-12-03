@@ -60,6 +60,99 @@ public:
         refText[node] = text;
     }
 
+    // Sprachserver (M26): Typ dieses Namens im Paket und Projekt der Datei (ohne Meldung)
+    i64 ownType(i64 file, string name) {
+        return lookupOwn(file, name);
+    }
+
+    // Sprachserver (M26): alle Felder eines Typs (eigene und geerbte, ein Name nur einmal)
+    FieldInfo[] allFields(shared Ty t) {
+        FieldInfo[] out = [];
+        if (t.kind != TK::Named) {
+            return out;
+        }
+        Set<string> seen = new Set<string>();
+        for (shared Ty ty : typeAndSupertypes(t)) {
+            if (ty.kind != TK::Named || ty.id < 0 || ty.id >= defs.length) {
+                continue;
+            }
+            for (FieldInfo f : defs[ty.id].fields) {
+                if (!seen.contains(f.name)) {
+                    seen.add(f.name);
+                    FieldInfo? g = fieldOf(t, f.name);
+                    if (g != null) {
+                        out.push(g);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Sprachserver (M26): alle Methoden eines Typs mit eingesetzten Typargumenten, je Name alle
+    // Überladungen (wie methodsOf)
+    MethodInfo[] allMethods(shared Ty t) {
+        MethodInfo[] out = [];
+        if (t.kind != TK::Named) {
+            return out;
+        }
+        Set<string> seen = new Set<string>();
+        for (shared Ty ty : typeAndSupertypes(t)) {
+            if (ty.kind != TK::Named || ty.id < 0 || ty.id >= defs.length) {
+                continue;
+            }
+            for (MethodInfo m : defs[ty.id].methods) {
+                if (!seen.contains(m.name)) {
+                    seen.add(m.name);
+                    MethodInfo[] ms = methodsOf(t, m.name);
+                    while (ms.length > 0) {
+                        MethodInfo? x = ms.pop();
+                        if (x != null) {
+                            out.push(x);
+                        }
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Sprachserver (M26): Verweise der Knoten unter limit aus einer früheren Prüfung übernehmen,
+    // soweit diese Prüfung keinen eigenen hat (Verweise aus Rümpfen, die nicht neu geprüft werden)
+    void inheritRefs(Program old, i64 limit) mut {
+        i64 n = limit;
+        if (n > old.refFile.length) {
+            n = old.refFile.length;
+        }
+        if (n > refFile.length) {
+            n = refFile.length;
+        }
+        for (i64 id = 0; id < n; id++) {
+            if (refFile[id] < 0 && old.refFile[id] >= 0) {
+                refFile[id] = old.refFile[id];
+                refLine[id] = old.refLine[id];
+                refCol[id] = old.refCol[id];
+                refText[id] = old.refText[id];
+            }
+        }
+    }
+
+    // Verweise in die Datei file an neue Stellen: moved bildet zeile * 2^32 + spalte der alten
+    // Stelle auf die neue ab (M26, Deklarationen, die sich nur verschoben haben)
+    void moveRefs(i64 file, Map<i64, i64> moved) mut {
+        for (i64 id = 0; id < refFile.length; id++) {
+            if (refFile[id] != file) {
+                continue;
+            }
+            i64 key = cast<i64>(refLine[id]) * 4294967296 + cast<i64>(refCol[id]);
+            i64? to = moved.get(key);
+            if (to != null) {
+                refLine[id] = cast<i32>(to / 4294967296);
+                refCol[id] = cast<i32>(to % 4294967296);
+            }
+        }
+    }
+
     // Text für Hover über einem Typnamen
     string defText(i64 def) {
         string word = "class";
@@ -1092,6 +1185,8 @@ private:
                 names.push(nm.text);
             }
             VariantInfo vi = new VariantInfo(nm.text);
+            vi.line = nm.line;
+            vi.col = nm.col;
             if (v.kids.length > 1) {
                 if (hasValue) {
                     error(file, nm.line, nm.col, "R-4.25", "An enum with numeric values cannot have variants with payloads");

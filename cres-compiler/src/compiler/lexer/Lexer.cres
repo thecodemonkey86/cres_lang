@@ -394,4 +394,42 @@ public:
             }
         }
     }
+
+    // Wie lex, aber nach einem Fehler weiter (M26, Fehlererholung des Sprachservers): nach
+    // einem unerwarteten Zeichen beim nächsten, nach einem ungültigen Literal in der nächsten
+    // Zeile; ein offener Blockkommentar beendet die Folge. Das letzte Token ist immer Eof.
+    Token[] lexRecovering() mut {
+        Token[] tokens = [];
+        while (true) {
+            Token? err = skipTrivia();
+            if (err != null) {
+                i32 el = err.line;
+                i32 ec = err.col;
+                tokens.push(err);
+                tokens.push(new Token(Kind::Eof, "", Sym::None, el, ec));
+                return tokens;
+            }
+            i32 l = line;
+            i32 k = col;
+            if (!inside(0)) {
+                tokens.push(new Token(Kind::Eof, "", Sym::None, l, k));
+                return tokens;
+            }
+            i64 start = pos;
+            Token t = next(l, k);
+            if (t.kind == Kind::Error) {
+                pos = start;
+                line = l;
+                col = k;
+                i64 n = 1;
+                if (!t.text.startsWith("unexpected character")) {
+                    while (inside(n) && at(n) != '\n' && at(n) != '\r') {
+                        n++;
+                    }
+                }
+                discard take(n);
+            }
+            tokens.push(t);
+        }
+    }
 }

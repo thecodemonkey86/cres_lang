@@ -33,6 +33,54 @@ public:
         }
     }
 
+    // Wie parse, aber mit Fehlererholung (M26, Sprachserver): liefert immer einen Baum, die
+    // Syntaxfehler stehen in rec (der erste ist derselbe wie bei parse). Nur ein Fehler einer
+    // Direktive ergibt keinen Baum (SyntaxError).
+    static Node parseRecovering(string source, Set<string> symbols, mut Recovery rec) {
+        string text = "";
+        try {
+            text = Preprocessor::run(source, symbols);
+        } catch (DirectiveError e) {
+            throw new SyntaxError(e.line, 0, "Directive: " + e.message);
+        }
+        Lexer lx = new Lexer(text);
+        Token[] tokens = lx.lexRecovering();
+        Parser p = new Parser(tokens);
+        p.enableRecovery();
+        Node unit = new Node("unit", "", 0, 0);
+        bool failed = false;
+        try {
+            unit = p.compilationUnit();
+        } catch (ParseFail e) {
+            // nur bei einem Fehler in der package-Zeile
+            failed = true;
+        }
+        if (failed) {
+            (i32 l, i32 c, string msg) = p.error();
+            rec.lines.push(l);
+            rec.cols.push(c);
+            rec.messages.push(msg);
+            return unit;
+        }
+        Recovery r = p.takeRecovery();
+        for (i64 i = 0; i < r.messages.length; i++) {
+            rec.lines.push(r.lines[i]);
+            rec.cols.push(r.cols[i]);
+            rec.messages.push(r.messages[i]);
+        }
+        for (i64 i = 0; i < r.repairFrom.length; i++) {
+            rec.repairFrom.push(r.repairFrom[i]);
+            rec.repairTo.push(r.repairTo[i]);
+        }
+        (i32 bl, i32 bc) = Parser::firstBad(unit, 0, 0);
+        if (bl > 0 && rec.messages.length == 0) {
+            rec.lines.push(bl);
+            rec.cols.push(bc);
+            rec.messages.push(Parser::badStatement());
+        }
+        return unit;
+    }
+
     static Node parse(string source, Set<string> symbols) {
         string text = "";
         try {

@@ -44,6 +44,7 @@ using compiler.pre.DirectiveError;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
+using compiler.syntax.Recovery;
 using cres.text.StringBuilder;
 using compiler.project.Workspace;
 using compiler.project.Project;
@@ -525,6 +526,23 @@ public:
         }
         File f = File::open(path);
         string source = f.readAllText();
+        if (Env::get("CRES_RECOVER") != null) {
+            // M26: mit der Fehlererholung des Sprachservers; der Baum, danach je Syntaxfehler
+            // eine Zeile wie ohne Erholung
+            try {
+                Recovery rec = new Recovery();
+                Node unit = Source::parseRecovering(source, symbols, mut rec);
+                StringBuilder out = new StringBuilder();
+                unit.dump(mut out, 0);
+                Console::write(out.toString());
+                for (i64 i = 0; i < rec.messages.length; i++) {
+                    print("Line " + rec.lines[i].toString() + ":" + rec.cols[i].toString() + " " + rec.messages[i]);
+                }
+            } catch (SyntaxError e) {
+                print("Line " + e.line.toString() + ":" + e.col.toString() + " " + e.message);
+            }
+            return 0;
+        }
         try {
             Node unit = Source::parse(source, symbols);
             StringBuilder out = new StringBuilder();
@@ -989,7 +1007,7 @@ public:
                 }
             }
             Workspace ws = cache == null ? Workspace::load(input, tc.stdDir, release)
-                : Workspace::loadEdited(input, tc.stdDir, cache.sources);
+                : Workspace::loadEdited(input, tc.stdDir, cache.sources, false);
             Program p = Program::build(ws);
             Checker c = new Checker(p);
             c.withStd = true;
