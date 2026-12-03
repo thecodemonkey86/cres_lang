@@ -1344,7 +1344,7 @@ Measurement on 3.12.2026 (Windows, MSVC, release; median of 11 runs; time from s
 
 For (a) the time splits like this: loading 50 ms (reading and comparing all files, parsing the changed one), declarations 40 ms, comparing fingerprints 10 ms, bodies of `Checker.cres` 95 ms; the rest is reading the message with the whole text. For a small file such as `main.cres` the check arrives after 125 ms (median of the 21 changes in `check.py`, including new methods).
 
-Results on 3.12.2026: `crescc test` and `crescc test --interp` (513 of 513 each on Windows), `compare.py --cresc --fr 100` without difference, `compare_c.py --fr 200` 562 matched, `compare_c.py --interp --fr 200` 561 matched, 0 mismatched each, the grammar tests and all eight parts of `check.py` pass; fixpoint and `--check-seed` hold; the seed grows from 11.77 MB to 12.24 MB (+4.0 %). `diagnose cresc/std cres-compiler` takes 0.753 s against 0.735 s with the compiler before M26 on the same source (median of 7 alternating runs); the difference lies in checking the bodies, whose path without the language server is unchanged (probably code layout).
+Results on 3.12.2026: `crescc test` and `crescc test --interp` (513 of 513 each on Windows), `compare.py --cresc --fr 100` without difference, `compare_c.py --fr 200` 562 matched, `compare_c.py --interp --fr 200` 561 matched, 0 mismatched each, the grammar tests and all eight parts of `check.py` pass; fixpoint and `--check-seed` hold; the seed grows from 11.77 MB to 12.24 MB (+4.0 %). `diagnose cresc/std cres-compiler` takes 0.747 s; the state before M26 (5edbda1), built with the same command and the same runtime, takes 0.757 s on the same source (median of 11 alternating runs), so M26 is not slower. Against the compiler built before the free-list fix of M25 (50ffb82) it is 0.735 s; the 12 ms are spent freeing memory at the end, not in the phases loading, declarations and bodies.
 
 Deviations from the decision:
 
@@ -1354,3 +1354,5 @@ Deviations from the decision:
 - **Error recovery.** Missing types are not filled in (the unit is skipped); an incomplete access `a.` gets an empty name only at the end of a line or before a closing character. The check with deleted tokens compares the first error of the parser, not the messages of the server before that place.
 - **Rename.** The check does not compile the renamed copy with `crescc build`; `diagnose` without messages counts as evidence. Uses through an alias (`using X = …`) do not count as references and stay unchanged by a rename.
 - **Hand test in VS Code** is still open.
+
+**M26 completed (3.12.2026).** The CI run for commit 877fbab (jobs `tests` and `self-hosted`, Ubuntu 24.04 and Windows 2025) is green; it took 61 minutes. The deviations named above remain open: targets (a) and (b) of the measurement and the hand test in VS Code.

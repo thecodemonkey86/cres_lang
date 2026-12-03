@@ -1344,7 +1344,7 @@ Messung am 3.12.2026 (Windows, MSVC, Release; Median aus 11 Läufen; Zeit vom Se
 
 Bei (a) teilt sich die Zeit so auf: Laden 50 ms (alle Dateien lesen und vergleichen, die geänderte parsen), Deklarationen 40 ms, Vergleich der Fingerabdrücke 10 ms, Rümpfe von `Checker.cres` 95 ms, der Rest ist das Lesen der Nachricht mit dem ganzen Text. Bei einer kleinen Datei wie `main.cres` kommt die Prüfung nach 125 ms an (Median der 21 Änderungen in `check.py`, mit neuen Methoden).
 
-Ergebnisse am 3.12.2026: `crescc test` und `crescc test --interp` (je 513 von 513 unter Windows), `compare.py --cresc --fr 100` ohne Abweichung, `compare_c.py --fr 200` 562 gleich, `compare_c.py --interp --fr 200` 561 gleich, je 0 verschieden, die Grammatiktests und alle acht Teile von `check.py` bestehen; Fixpunkt und `--check-seed` halten; der Startpunkt wächst von 11,77 MB auf 12,24 MB (+4,0 %). `diagnose cresc/std cres-compiler` braucht 0,753 s gegen 0,735 s mit dem Compiler vor M26 auf demselben Quelltext (Median aus 7 abwechselnden Läufen); der Unterschied liegt im Prüfen der Rümpfe, deren Pfad ohne Sprachserver unverändert ist (vermutlich die Lage des Codes).
+Ergebnisse am 3.12.2026: `crescc test` und `crescc test --interp` (je 513 von 513 unter Windows), `compare.py --cresc --fr 100` ohne Abweichung, `compare_c.py --fr 200` 562 gleich, `compare_c.py --interp --fr 200` 561 gleich, je 0 verschieden, die Grammatiktests und alle acht Teile von `check.py` bestehen; Fixpunkt und `--check-seed` halten; der Startpunkt wächst von 11,77 MB auf 12,24 MB (+4,0 %). `diagnose cresc/std cres-compiler` braucht 0,747 s; der Stand vor M26 (5edbda1), mit demselben Befehl und derselben Laufzeit gebaut, braucht auf demselben Quelltext 0,757 s (Median aus 11 abwechselnden Läufen), M26 ist also nicht langsamer. Gegen den Compiler, der vor der Freilisten-Korrektur aus M25 (50ffb82) gebaut wurde, sind es 0,735 s; die 12 ms fallen beim Freigeben am Ende an, nicht in den Abschnitten Laden, Deklarationen und Rümpfe.
 
 Abweichungen vom Beschluss:
 
@@ -1354,3 +1354,5 @@ Abweichungen vom Beschluss:
 - **Fehlererholung.** Fehlende Typen werden nicht ergänzt (die Einheit wird übersprungen), ein unvollständiger Zugriff `a.` bekommt einen leeren Namen nur am Zeilenende oder vor einem schließenden Zeichen. Die Probe mit gelöschten Tokens vergleicht den ersten Fehler des Parsers, nicht die Meldungen des Servers vor dieser Stelle.
 - **Umbenennen.** Die Probe übersetzt die umbenannte Kopie nicht mit `crescc build`; `diagnose` ohne Meldung gilt als Beleg. Verwendungen über einen Alias (`using X = …`) zählen nicht zu den Verweisen und bleiben beim Umbenennen stehen.
 - **Handtest in VS Code** steht noch aus.
+
+**M26 abgeschlossen (3.12.2026).** Der CI-Lauf zu Commit 877fbab (Jobs `tests` und `self-hosted`, Ubuntu 24.04 und Windows 2025) ist grün; er brauchte 61 Minuten. Offen bleiben die oben genannten Abweichungen: die Ziele (a) und (b) der Messung und der Handtest in VS Code.
