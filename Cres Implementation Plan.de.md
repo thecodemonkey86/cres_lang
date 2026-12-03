@@ -1353,6 +1353,6 @@ Abweichungen vom Beschluss:
 - **Standardbibliothek.** Sie wird nicht einmal beim Start deklariert, sondern ihre Bäume kommen wie alle anderen aus dem Zwischenspeicher; deklariert wird bei jeder Prüfung alles (40 ms).
 - **Fehlererholung.** Fehlende Typen werden nicht ergänzt (die Einheit wird übersprungen), ein unvollständiger Zugriff `a.` bekommt einen leeren Namen nur am Zeilenende oder vor einem schließenden Zeichen. Die Probe mit gelöschten Tokens vergleicht den ersten Fehler des Parsers, nicht die Meldungen des Servers vor dieser Stelle.
 - **Umbenennen.** Die Probe übersetzt die umbenannte Kopie nicht mit `crescc build`; `diagnose` ohne Meldung gilt als Beleg. Verwendungen über einen Alias (`using X = …`) zählen nicht zu den Verweisen und bleiben beim Umbenennen stehen.
-- **Handtest in VS Code** steht noch aus.
+- **Handtest in VS Code** am 3.12.2026 vom Nutzer durchgeführt: Die neuen Funktionen arbeiten in der Erweiterung.
 
-**M26 abgeschlossen (3.12.2026).** Der CI-Lauf zu Commit 877fbab (Jobs `tests` und `self-hosted`, Ubuntu 24.04 und Windows 2025) ist grün; er brauchte 61 Minuten. Offen bleiben die oben genannten Abweichungen: die Ziele (a) und (b) der Messung und der Handtest in VS Code.
+**M26 abgeschlossen (3.12.2026).** Der CI-Lauf zu Commit 877fbab (Jobs `tests` und `self-hosted`, Ubuntu 24.04 und Windows 2025) ist grün; er brauchte 61 Minuten. Der Handtest in VS Code ist gelungen. Offen bleiben die Ziele (a) und (b) der Messung (siehe Abweichungen).

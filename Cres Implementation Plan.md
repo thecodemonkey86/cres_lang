@@ -1353,6 +1353,6 @@ Deviations from the decision:
 - **Standard library.** It is not declared once at start; its trees come from the cache like all others, and every check declares everything (40 ms).
 - **Error recovery.** Missing types are not filled in (the unit is skipped); an incomplete access `a.` gets an empty name only at the end of a line or before a closing character. The check with deleted tokens compares the first error of the parser, not the messages of the server before that place.
 - **Rename.** The check does not compile the renamed copy with `crescc build`; `diagnose` without messages counts as evidence. Uses through an alias (`using X = …`) do not count as references and stay unchanged by a rename.
-- **Hand test in VS Code** is still open.
+- **Hand test in VS Code** done by the user on 3.12.2026: the new features work in the extension.
 
-**M26 completed (3.12.2026).** The CI run for commit 877fbab (jobs `tests` and `self-hosted`, Ubuntu 24.04 and Windows 2025) is green; it took 61 minutes. The deviations named above remain open: targets (a) and (b) of the measurement and the hand test in VS Code.
+**M26 completed (3.12.2026).** The CI run for commit 877fbab (jobs `tests` and `self-hosted`, Ubuntu 24.04 and Windows 2025) is green; it took 61 minutes. The hand test in VS Code succeeded. Targets (a) and (b) of the measurement remain open (see deviations).
