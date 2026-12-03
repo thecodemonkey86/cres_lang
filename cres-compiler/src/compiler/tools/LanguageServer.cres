@@ -44,13 +44,12 @@ using compiler.sema.VariantInfo;
 using compiler.sema.TypeDef;
 using compiler.sema.DefKind;
 using compiler.sema.Access;
-using compiler.sema.Tys;
 using compiler.sema.TK;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.RtInfo;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 
 // Ergebnis der letzten Prüfung: geladene Dateien, Deklarationen, Angaben je Knoten
 class Analysis {
@@ -440,7 +439,8 @@ private:
             fullCount = ws.nodeCount;
         }
         i64 tLoad = timer?.restart() ?? 0;
-        Program p = Program::buildWith(ws, true);
+        Types tys_p = new Types();
+        Program p = Program::buildWith(ws, true, mut tys_p);
         i64 declDiags = p.diags.length;
         i64 tDecls = timer?.restart() ?? 0;
         // Welche Dateien sind neu gelesen, und haben sie dieselben Deklarationen wie vorher?
@@ -448,6 +448,7 @@ private:
         bool[] only = [];
         Map<i64, i64>[] moves = [];
         i64[] movedFiles = [];
+        Set<string> names = new Set<string>();
         for (i64 i = 0; i < ws.files.length; i++) {
             only.push(false);
         }
@@ -458,12 +459,11 @@ private:
                     incr = false;
                 } else if (!f.reused) {
                     ref CachedTree? before = ws.treeCache.get(Workspace::pathKey(f.path));
-                    if (p.projStd[f.project] || before == null || fingerprint(before.unit) != fingerprint(f.unit)) {
+                    Map<i64, i64> m = new Map<i64, i64>();
+                    if (p.projStd[f.project] || before == null || !sameDecls(before.unit, f.unit, mut names, mut m)) {
                         incr = false;
                     } else {
                         only[i] = true;
-                        Map<i64, i64> m = new Map<i64, i64>();
-                        movedPositions(before.unit, f.unit, mut m);
                         moves.push(m);
                         movedFiles.push(i);
                     }
@@ -471,18 +471,40 @@ private:
             }
         }
         ws.treeCache.clear();
+        // Geänderte Member (M27, aus M26 zurückgestellt): auch die Rümpfe der Dateien prüfen, in
+        // deren Text einer ihrer Namen vorkommt, wie die Verweissuche (T-2.10)
+        i64[] usersOf = [];
+        if (incr && names.length() > 0) {
+            for (i64 i = 0; i < ws.files.length; i++) {
+                if (only[i] || p.projStd[ws.files[i].project]) {
+                    continue;
+                }
+                for (string n : names) {
+                    if (ws.files[i].text.contains(n)) {
+                        only[i] = true;
+                        usersOf.push(i);
+                        break;
+                    }
+                }
+            }
+        }
         i64 tCompare = timer?.restart() ?? 0;
         if (incr && old != null) {
-            Checker c = new Checker(p);
+            Checker c = new Checker(p, tys_p);
             c.rt = replace(mut old.checker.rt, new RtInfo(0));
             c.p.inheritRefs(old.checker.p, idBase);
             for (i64 k = 0; k < movedFiles.length; k++) {
                 c.p.moveRefs(movedFiles[k], moves[k]);
             }
-            // Meldungen der Rümpfe unveränderter Dateien übernehmen
+            // Meldungen der Rümpfe der übrigen Dateien übernehmen; Dateien, die neu geprüft
+            // werden, verlieren ihre alten Verweise
             Set<string> changed = new Set<string>();
             for (i64 k : movedFiles) {
                 changed.add(Workspace::pathKey(ws.files[k].path));
+            }
+            for (i64 k : usersOf) {
+                changed.add(Workspace::pathKey(ws.files[k].path));
+                c.p.clearRefs(ws.files[k].unit);
             }
             ref Program op = old.checker.p;
             for (i64 k = old.declDiags; k < op.diags.length; k++) {
@@ -505,7 +527,7 @@ private:
             last = new Analysis(root, ws, c, declDiags, fullCount);
             return;
         }
-        Checker c = new Checker(p);
+        Checker c = new Checker(p, tys_p);
         c.run(ws);
         i64 tBodies = timer?.restart() ?? 0;
         publish(root, ws, c);
@@ -519,6 +541,107 @@ private:
         Console::error("lsp check (" + kind + "): load " + load.toString() + " ms, declarations " + decls.toString()
             + " ms, compare " + compare.toString() + " ms, bodies " + bodies.toString() + " ms, publish "
             + publish.toString() + " ms");
+    }
+
+    // Haben zwei Bäume einer Datei dieselben Deklarationen bis auf Member von Klassen und Mixins
+    // (M26)? Dann stehen in moved die alten und neuen Stellen der gleich gebliebenen (wie bei
+    // movedPositions) und in names die Namen der hinzugekommenen, weggefallenen und geänderten
+    // Methoden, Felder und Konstruktoren (der Name der Klasse). false bei anderen Unterschieden.
+    static bool sameDecls(Node a, Node b, mut Set<string> names, mut Map<i64, i64> moved) {
+        if (a.kids.length != b.kids.length) {
+            return false;
+        }
+        for (i64 k = 0; k < a.kids.length; k++) {
+            ref Node x = a.kids[k];
+            ref Node y = b.kids[k];
+            if (x.kind != y.kind) {
+                return false;
+            }
+            i64 mk = x.kind == "class" || x.kind == "mixin" ? Program::kidIndex(x, "members") : -1;
+            if (mk < 0 || mk != Program::kidIndex(y, "members") || x.kids.length != y.kids.length) {
+                if (fingerprint(x) != fingerprint(y)) {
+                    return false;
+                }
+                movedPositions(x, y, mut moved);
+                continue;
+            }
+            if (x.kind != y.kind || x.text != y.text) {
+                return false;
+            }
+            for (i64 h = 0; h < x.kids.length; h++) {
+                if (h != mk) {
+                    if (fingerprint(x.kids[h]) != fingerprint(y.kids[h])) {
+                        return false;
+                    }
+                    movedPositions(x.kids[h], y.kids[h], mut moved);
+                }
+            }
+            if (x.line > 0 && (x.line != y.line || x.col != y.col)) {
+                moved.put(cast<i64>(x.line) * 4294967296 + cast<i64>(x.col), cast<i64>(y.line) * 4294967296 + cast<i64>(y.col));
+            }
+            // Member mit gleichem Abdruck (samt dem Zugriff davor) einander zuordnen
+            string cls = x.kids.length > 0 ? x.kids[0].text : "";
+            string[] oldShapes = memberShapes(x.kids[mk]);
+            string[] newShapes = memberShapes(y.kids[mk]);
+            // je Abdruck der erste freie neue Member, nxt verkettet die übrigen
+            Map<string, i64> free = new Map<string, i64>();
+            i64[] nxt = [];
+            bool[] used = [];
+            for (i64 j = 0; j < newShapes.length; j++) {
+                nxt.push(-1);
+                used.push(false);
+            }
+            for (i64 j = newShapes.length - 1; j >= 0; j--) {
+                nxt[j] = free.get(newShapes[j]) ?? -1;
+                free.put(newShapes[j], j);
+            }
+            for (i64 j = 0; j < oldShapes.length; j++) {
+                i64 to = free.get(oldShapes[j]) ?? -1;
+                if (to >= 0) {
+                    free.put(oldShapes[j], nxt[to]);
+                    used[to] = true;
+                    movedPositions(x.kids[mk].kids[j], y.kids[mk].kids[to], mut moved);
+                } else if (!memberName(x.kids[mk].kids[j], cls, mut names)) {
+                    return false;
+                }
+            }
+            for (i64 j = 0; j < newShapes.length; j++) {
+                if (!used[j] && !memberName(y.kids[mk].kids[j], cls, mut names)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Abdruck je Member, mit dem Zugriff (public/private/protected), unter dem er steht
+    static string[] memberShapes(Node members) {
+        string[] out = [];
+        string access = "";
+        for (Node m : members.kids) {
+            if (m.kind == "access") {
+                access = m.text;
+            }
+            out.push(access + "|" + fingerprint(m));
+        }
+        return out;
+    }
+
+    // Name eines geänderten Members in names; false bei Membern, die ohne Namen wirken (Kopie,
+    // Destruktor, import)
+    static bool memberName(Node m, string cls, mut Set<string> names) {
+        if (m.kind == "method" || m.kind == "field") {
+            if (m.kids.length < 2 || m.kids[1].text.length == 0) {
+                return false;
+            }
+            names.add(m.kids[1].text);
+            return true;
+        }
+        if (m.kind == "ctor") {
+            names.add(cls);
+            return true;
+        }
+        return m.kind == "access";
     }
 
     // Fingerabdruck der Deklarationen einer Datei (M26): Art und Text aller Knoten außerhalb von
@@ -712,12 +835,12 @@ private:
             }
         }
         for (i64 id : found) {
-            if (id < a.checker.rt.decls.length && a.checker.rt.decls[id] != null) {
+            if (id < a.checker.rt.decls.length && a.checker.rt.decls[id] >= 0) {
                 return id;
             }
         }
         for (i64 id : found) {
-            if (id < a.checker.rt.types.length && a.checker.rt.types[id] != null) {
+            if (id < a.checker.rt.types.length && a.checker.rt.types[id] >= 0) {
                 return id;
             }
         }
@@ -741,12 +864,12 @@ private:
                 if (id < p.refFile.length && p.refFile[id] >= 0) {
                     text = p.refText[id];
                 } else if (id < a.checker.rt.decls.length && id < a.checker.rt.types.length) {
-                    shared Ty? d = a.checker.rt.decls[id];
-                    shared Ty? t = a.checker.rt.types[id];
-                    if (d != null) {
-                        text = p.show(d);
-                    } else if (t != null) {
-                        text = p.show(t);
+                    i64 d = a.checker.rt.decls[id];
+                    i64 t = a.checker.rt.types[id];
+                    if (d >= 0) {
+                        text = p.show(a.checker.types, d);
+                    } else if (t >= 0) {
+                        text = p.show(a.checker.types, t);
                     }
                 }
             }
@@ -970,21 +1093,21 @@ private:
 
     // Felder und Methoden eines Typs als Einträge; statics: nur statische (T::), sonst nur
     // Instanzmember; private nur in der eigenen Klasse (inside)
-    static void memberItems(Program p, shared Ty t, bool statics, i64 inside, mut Json items, mut Set<string> seen) {
-        for (FieldInfo f : p.allFields(t)) {
+    static void memberItems(Program p, mut Types T, i64 t, bool statics, i64 inside, mut Json items, mut Set<string> seen) {
+        for (FieldInfo f : p.allFields(mut T, t)) {
             if (f.isStatic != statics || (f.access == Access::Private && f.owner != inside)) {
                 continue;
             }
             if (!seen.contains("f:" + f.name)) {
                 seen.add("f:" + f.name);
-                items.append(item(f.name, f.isConst ? 21 : 5, p.fieldText(f)));
+                items.append(item(f.name, f.isConst ? 21 : 5, p.fieldText(T, f)));
             }
         }
-        for (MethodInfo m : p.allMethods(t)) {
+        for (MethodInfo m : p.allMethods(mut T, t)) {
             if (m.isStatic != statics || (m.access == Access::Private && m.owner != inside)) {
                 continue;
             }
-            string detail = p.methodText(m);
+            string detail = p.methodText(T, m);
             if (!seen.contains("m:" + detail)) {
                 seen.add("m:" + detail);
                 items.append(item(m.name, 2, detail));
@@ -992,7 +1115,7 @@ private:
         }
     }
 
-    void completeIn(Analysis a, string path, i64 line0, i64 units, mut Json items) {
+    void completeIn(mut Analysis a, string path, i64 line0, i64 units, mut Json items) {
         i64 fi = a.fileIndex(Workspace::pathKey(path));
         string[] lines = linesOf(path);
         if (fi < 0 || line0 < 0 || line0 >= lines.length) {
@@ -1007,6 +1130,7 @@ private:
         string prefix = text.substring(s, c);
         i32 line = cast<i32>(line0 + 1);
         ref Program p = a.checker.p;
+        ref mut Types T = mut a.checker.types;
         i64 inside = enclosingDef(p, a.ws, fi, line);
         Set<string> seen = new Set<string>();
         string head = text.substring(0, s).trim();
@@ -1040,9 +1164,10 @@ private:
             findMembers(a.ws.files[fi].unit, line, rs, s, prefix, mut found);
             for (i64 id : found) {
                 if (id >= 0 && id < a.checker.rt.types.length) {
-                    shared Ty? t = a.checker.rt.types[id];
-                    if (t != null) {
-                        memberItems(p, Tys::core(t), false, inside, mut items, mut seen);
+                    i64 t = a.checker.rt.types[id];
+                    if (t >= 0) {
+                        i64 ct = T.core(t);
+                        memberItems(p, mut T, ct, false, inside, mut items, mut seen);
                         return;
                     }
                 }
@@ -1060,8 +1185,9 @@ private:
             if (def < 0) {
                 return;
             }
-            shared Ty[] none = [];
-            memberItems(p, Ty::named(def, none), true, inside, mut items, mut seen);
+            i64[] none = [];
+            i64 plain = T.named(def, none);
+            memberItems(p, mut T, plain, true, inside, mut items, mut seen);
             for (VariantInfo v : p.defs[def].variants) {
                 items.append(item(v.name, 20, p.defs[def].name + "::" + v.name));
             }
@@ -1078,21 +1204,21 @@ private:
             seen.add("l:" + names[i]);
             string detail = names[i];
             if (ids[i] >= 0 && ids[i] < a.checker.rt.decls.length) {
-                shared Ty? t = a.checker.rt.decls[ids[i]];
-                if (t != null) {
-                    detail = p.show(t) + " " + names[i];
+                i64 t = a.checker.rt.decls[ids[i]];
+                if (t >= 0) {
+                    detail = p.show(T, t) + " " + names[i];
                 }
             }
             items.append(item(names[i], 6, detail));
         }
         if (inside >= 0) {
-            shared Ty[] tps = [];
+            i64[] tps = [];
             for (i64 tp : p.defs[inside].tparams) {
-                tps.push(Ty::param(tp));
+                tps.push(T.param(tp));
             }
-            shared Ty self = Ty::named(inside, tps);
-            memberItems(p, self, false, inside, mut items, mut seen);
-            memberItems(p, self, true, inside, mut items, mut seen);
+            i64 self = T.named(inside, tps);
+            memberItems(p, mut T, self, false, inside, mut items, mut seen);
+            memberItems(p, mut T, self, true, inside, mut items, mut seen);
         }
         for (i64 i = 0; i < p.defs.length; i++) {
             ref TypeDef d = p.defs[i];
@@ -1114,7 +1240,7 @@ private:
         Analysis? a = take(mut last);
         Json items = Json::newArray();
         if (a != null) {
-            completeIn(a, path, num2(params, "position", "line"), num2(params, "position", "character"), mut items);
+            completeIn(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"), mut items);
         }
         last = a;
         Json r = Json::newObject();
@@ -1174,7 +1300,7 @@ private:
         }
     }
 
-    Json signature(string label, PInfo[] ps, Program p) {
+    Json signature(string label, PInfo[] ps, Program p, Types T) {
         Json s = Json::newObject();
         s.addMember("label", Json::fromString(label));
         Json list = Json::newArray();
@@ -1182,7 +1308,7 @@ private:
             PInfo[] one = [];
             one.push(new PInfo(x.name, x.ty, x.mode));
             Json pj = Json::newObject();
-            pj.addMember("label", Json::fromString(p.paramText(one)));
+            pj.addMember("label", Json::fromString(p.paramText(T, one)));
             list.append(pj);
         }
         s.addMember("parameters", list);
@@ -1195,13 +1321,13 @@ private:
         Analysis? a = take(mut last);
         Json result = Json::newNull();
         if (a != null) {
-            result = signaturesIn(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            result = signaturesIn(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
         }
         last = a;
         return result;
     }
 
-    Json signaturesIn(Analysis a, string path, i64 line0, i64 units) {
+    Json signaturesIn(mut Analysis a, string path, i64 line0, i64 units) {
         i64 fi = a.fileIndex(Workspace::pathKey(path));
         string[] lines = linesOf(path);
         if (fi < 0 || line0 < 0 || line0 >= lines.length) {
@@ -1226,6 +1352,7 @@ private:
         string name = t.substring(s, e);
         i32 line = cast<i32>(cl + 1);
         ref Program p = a.checker.p;
+        ref mut Types T = mut a.checker.types;
         i64 inside = enclosingDef(p, a.ws, fi, line);
         Json sigs = Json::newArray();
         string chosen = "";
@@ -1243,7 +1370,7 @@ private:
             i64 def = typeNamed(p, fi, name);
             if (def >= 0) {
                 for (CtorInfo k : p.defs[def].ctors) {
-                    labels.push(name + "(" + p.paramText(k.params) + ")");
+                    labels.push(name + "(" + p.paramText(T, k.params) + ")");
                     PInfo[] ps = [];
                     for (PInfo x : k.params) {
                         ps.push(new PInfo(x.name, x.ty, x.mode));
@@ -1261,9 +1388,10 @@ private:
                 }
                 for (i64 id : found) {
                     if (id >= 0 && id < a.checker.rt.types.length) {
-                        shared Ty? rt = a.checker.rt.types[id];
-                        if (rt != null && ms.length == 0) {
-                            ms = p.methodsOf(Tys::core(rt), name);
+                        i64 rt = a.checker.rt.types[id];
+                        if (rt >= 0 && ms.length == 0) {
+                            i64 ct = T.core(rt);
+                            ms = p.methodsOf(mut T, ct, name);
                         }
                     }
                 }
@@ -1274,18 +1402,20 @@ private:
                 }
                 i64 def = typeNamed(p, fi, t.substring(b, s - 2));
                 if (def >= 0) {
-                    shared Ty[] none = [];
-                    ms = p.methodsOf(Ty::named(def, none), name);
+                    i64[] none = [];
+                    i64 plain = T.named(def, none);
+                    ms = p.methodsOf(mut T, plain, name);
                 }
             } else if (inside >= 0) {
-                shared Ty[] tps = [];
+                i64[] tps = [];
                 for (i64 tp : p.defs[inside].tparams) {
-                    tps.push(Ty::param(tp));
+                    tps.push(T.param(tp));
                 }
-                ms = p.methodsOf(Ty::named(inside, tps), name);
+                i64 self = T.named(inside, tps);
+                ms = p.methodsOf(mut T, self, name);
             }
             for (MethodInfo m : ms) {
-                labels.push(p.methodText(m));
+                labels.push(p.methodText(T, m));
                 PInfo[] ps = [];
                 for (PInfo x : m.params) {
                     ps.push(new PInfo(x.name, x.ty, x.mode));
@@ -1303,10 +1433,10 @@ private:
                 first = i;
             }
         }
-        sigs.append(signature(labels[first], plists[first], p));
+        sigs.append(signature(labels[first], plists[first], p, T));
         for (i64 i = 0; i < labels.length; i++) {
             if (i != first) {
-                sigs.append(signature(labels[i], plists[i], p));
+                sigs.append(signature(labels[i], plists[i], p, T));
             }
         }
         Json r = Json::newObject();
@@ -1390,12 +1520,12 @@ private:
                         if (x.name == m.name && x.params.length == m.params.length && !cands.contains(e)) {
                             cands.push(e);
                             candKeys.push(targetKey(p.defs[e].file, x.line, x.col));
-                            supers.push(supertypesOf(p, e));
+                            supers.push(supertypesOf(p, a.checker.types, e));
                         }
                     }
                 }
                 i64[] family = [d];
-                i64[][] familySupers = [supertypesOf(p, d)];
+                i64[][] familySupers = [supertypesOf(p, a.checker.types, d)];
                 bool[] taken = [];
                 for (i64 i = 0; i < cands.length; i++) {
                     taken.push(false);
@@ -1417,7 +1547,7 @@ private:
                             taken[i] = true;
                             grew = true;
                             family.push(cands[i]);
-                            familySupers.push(supertypesOf(p, cands[i]));
+                            familySupers.push(supertypesOf(p, a.checker.types, cands[i]));
                             out.push(candKeys[i]);
                         }
                     }
@@ -1429,12 +1559,11 @@ private:
     }
 
     // Echte Obertypen (Klassen und Mixins) eines Typs
-    static i64[] supertypesOf(Program p, i64 def) {
+    static i64[] supertypesOf(Program p, Types T, i64 def) {
         i64[] out = [];
-        shared Ty[] none = [];
-        for (shared Ty t : p.typeAndSupertypes(Ty::named(def, none))) {
-            if (t.kind == TK::Named && t.id != def && !out.contains(t.id)) {
-                out.push(t.id);
+        for (i64 t : p.supersOfDef(def)) {
+            if (T.kind(t) == TK::Named && T.idOf(t) != def && !out.contains(T.idOf(t))) {
+                out.push(T.idOf(t));
             }
         }
         return out;
@@ -1817,8 +1946,9 @@ private:
                 // Probe: das Projekt mit den umbenannten Texten prüfen; andere Meldungen als
                 // vorher (Verdeckung, Doppelung) lehnen die Umbenennung ab
                 Workspace ws = Workspace::loadEdited(a.root, stdDir, edited, true);
-                Program p = Program::buildWith(ws, false);
-                Checker c = new Checker(p);
+                Types tys_p = new Types();
+                Program p = Program::buildWith(ws, false, mut tys_p);
+                Checker c = new Checker(p, tys_p);
                 c.run(ws);
                 string[] after = diagSummary(c, oldName, name);
                 string[] now = diagSummary(a.checker, oldName, oldName);

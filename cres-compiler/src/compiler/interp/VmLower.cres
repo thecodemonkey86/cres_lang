@@ -10,9 +10,8 @@ package compiler.interp;
 
 using compiler.sema.Checker;
 using compiler.sema.Program;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
-using compiler.sema.Tys;
 using compiler.sema.Num;
 using compiler.sema.Mode;
 using compiler.sema.PInfo;
@@ -52,7 +51,7 @@ public:
         for (i64 i = 0; i < m.params.length; i++) {
             l.param(m.params[i].name, m.params[i].ty);
         }
-        l.setRet(m.ret.kind == RetKind::Void ? null : m.ret.ty);
+        l.setRet(m.ret.kind == RetKind::Void ? -1 : m.ret.ty);
         l.body(node.kids[4]);
         return l.finish();
     }
@@ -65,14 +64,14 @@ public:
         if (node != null) {
             l.collectCells(node.kids[node.kids.length - 1]);
             for (Node p : node.kids[0].kids) {
-                shared Ty? t = l.declTy(p.kids[1].id);
-                if (t == null) {
+                i64 t = l.declTy(p.kids[1].id);
+                if (t < 0) {
                     t = l.ctorParamTy(cls, node, p.kids[1].text);
                 }
                 l.param(p.kids[1].text, t);
             }
         }
-        l.setRet(null);
+        l.setRet(-1);
         l.f.baseDone = l.reg(Vk::I, Tag::BOOL);
         i64 bd = l.f.baseDone;
         discard l.emit(Vo::KI, bd, 0, 0, 0);
@@ -95,9 +94,9 @@ public:
         l.collectCells(bodyNode);
         l.openScope();
         if (arg != "") {
-            l.param(arg, null);
+            l.param(arg, -1);
         }
-        l.setRet(null);
+        l.setRet(-1);
         l.body(bodyNode);
         return l.finish();
     }
@@ -108,7 +107,7 @@ public:
         l.hasSelf = !isStatic;
         l.collectCells(value);
         l.openScope();
-        l.setRet(null);
+        l.setRet(-1);
         l.f.retKind = Vk::V;
         l.retReg = l.reg(Vk::V, -1);
         l.f.retReg = l.retReg;
@@ -133,7 +132,7 @@ public:
             l.f.envNames.push(n);
         }
         l.openScope();
-        l.setRet(null);
+        l.setRet(-1);
         l.f.retKind = Vk::V;
         l.retReg = l.reg(Vk::V, -1);
         l.f.retReg = l.retReg;
@@ -152,8 +151,8 @@ public:
         VmLower l = new VmLower(c, "main", -1, -1, file, debug, check);
         l.collectCells(node.kids[1]);
         l.openScope();
-        l.param(node.kids[0].text, null);
-        shared Ty mainRet = Ty::ofPrim("i32");
+        l.param(node.kids[0].text, -1);
+        i64 mainRet = c.table().ofPrim("i32");
         l.setRet(mainRet);
         l.mainTop = true;
         l.body(node.kids[1]);
@@ -175,7 +174,7 @@ private:
     i64[] vRegs = [];
     i64[] vKinds = [];
     i64[] vTags = [];
-    shared Ty?[] vTys = [];
+    i64[] vTys = [];
     i64[] vInfo = [];
     // Bereiche: Höhen von vNames und vom Aufräumstapel, next beim Öffnen
     i64[] scopeVars = [];
@@ -298,7 +297,7 @@ private:
         return f.texts.length - 1;
     }
 
-    i64 typeIndex(shared Ty t) mut {
+    i64 typeIndex(i64 t) mut {
         f.types.push(t);
         return f.types.length - 1;
     }
@@ -312,11 +311,11 @@ private:
 
     // ---------------------------------------------------------- Typen
 
-    static i64 kindOf(shared Ty? t) {
-        if (t == null || t.kind != TK::Prim) {
+    i64 kindOf(i64 t) {
+        if (t < 0 || c.live.kind(t) != TK::Prim) {
             return Vk::V;
         }
-        i64 g = Tag::ofPrim(t.prim);
+        i64 g = Tag::ofPrim(c.live.rawPrim(t));
         if (g < 0 || g == Tag::STR) {
             return Vk::V;
         }
@@ -327,67 +326,67 @@ private:
     }
 
     // Grundtyp als Tag (auch unter ?, shared, weak); -1 sonst
-    static i64 tagOf(shared Ty? t) {
-        if (t == null) {
+    i64 tagOf(i64 t) {
+        if (t < 0) {
             return -1;
         }
-        if (t.kind == TK::Prim) {
-            i64 g = Tag::ofPrim(t.prim);
+        if (c.live.kind(t) == TK::Prim) {
+            i64 g = Tag::ofPrim(c.live.rawPrim(t));
             return g == Tag::STR ? -1 : g;
         }
-        if (t.kind == TK::Nullable || t.kind == TK::Shared || t.kind == TK::Weak) {
-            return tagOf(t.args[0]);
+        if (c.live.kind(t) == TK::Nullable || c.live.kind(t) == TK::Shared || c.live.kind(t) == TK::Weak) {
+            return tagOf(c.live.arg(t, 0));
         }
         return -1;
     }
 
     // Kann ein Wert dieses Typs etwas besitzen, das freigegeben werden muss?
-    static bool mayOwn(shared Ty? t) {
-        if (t == null) {
+    bool mayOwn(i64 t) {
+        if (t < 0) {
             return true;
         }
-        if (t.kind == TK::Prim) {
+        if (c.live.kind(t) == TK::Prim) {
             return false;
         }
-        if (t.kind == TK::Nullable) {
-            return mayOwn(t.args[0]);
+        if (c.live.kind(t) == TK::Nullable) {
+            return mayOwn(c.live.arg(t, 0));
         }
         return true;
     }
 
     // Kann eine Variable dieses Typs einen shared-Verweis halten (Wurzel einer Sperre, V-1)?
-    static bool maybeShared(shared Ty? t) {
-        if (t == null) {
+    bool maybeShared(i64 t) {
+        if (t < 0) {
             return true;
         }
-        if (t.kind == TK::Shared || t.kind == TK::Param) {
+        if (c.live.kind(t) == TK::Shared || c.live.kind(t) == TK::Param) {
             return true;
         }
-        if (t.kind == TK::Nullable) {
-            return maybeShared(t.args[0]);
+        if (c.live.kind(t) == TK::Nullable) {
+            return maybeShared(c.live.arg(t, 0));
         }
         return false;
     }
 
-    shared Ty? typeOf(i64 id) {
+    i64 typeOf(i64 id) {
         if (id < 0) {
-            return null;
+            return -1;
         }
         shared Checker c = this.c;
         return c.rt.types[id];
     }
 
-    shared Ty? storeOf(i64 id) {
+    i64 storeOf(i64 id) {
         if (id < 0) {
-            return null;
+            return -1;
         }
         shared Checker c = this.c;
         return c.rt.stores[id];
     }
 
-    shared Ty? declTy(i64 id) {
+    i64 declTy(i64 id) {
         if (id < 0) {
-            return null;
+            return -1;
         }
         shared Checker c = this.c;
         return c.rt.decls[id];
@@ -401,7 +400,7 @@ private:
         return c.rt.consumes[id];
     }
 
-    shared Ty? ctorParamTy(i64 d, Node node, string name) {
+    i64 ctorParamTy(i64 d, Node node, string name) {
         shared Checker c = this.c;
         for (CtorInfo k : c.p.defs[d].ctors) {
             for (PInfo p : k.params) {
@@ -410,35 +409,35 @@ private:
                 }
             }
         }
-        return null;
+        return -1;
     }
 
     // Klasse eines Typs (auch unter ?, shared, weak); -1 sonst
-    static i64 classOf(shared Ty? t) {
-        if (t == null) {
+    i64 classOf(i64 t) {
+        if (t < 0) {
             return -1;
         }
-        shared Ty k = Tys::core(t);
-        if (k.kind == TK::Named) {
-            return k.id;
+        i64 k = c.live.core(t);
+        if (c.live.kind(k) == TK::Named) {
+            return c.live.idOf(k);
         }
         return -1;
     }
 
-    static bool isString(shared Ty? t) {
-        if (t == null) {
+    bool isString(i64 t) {
+        if (t < 0) {
             return false;
         }
-        shared Ty k = Tys::core(t);
-        return k.kind == TK::Prim && k.prim == "string";
+        i64 k = c.live.core(t);
+        return c.live.kind(k) == TK::Prim && c.live.rawPrim(k) == "string";
     }
 
-    static bool isSeq(shared Ty? t) {
-        if (t == null) {
+    bool isSeq(i64 t) {
+        if (t < 0) {
             return false;
         }
-        shared Ty k = Tys::core(t);
-        return k.kind == TK::Vector || k.kind == TK::Array || k.kind == TK::Slice;
+        i64 k = c.live.core(t);
+        return c.live.kind(k) == TK::Vector || c.live.kind(k) == TK::Array || c.live.kind(k) == TK::Slice;
     }
 
     // Index eines Felds in den Fächern eines Objekts der Klasse d (geerbte zuerst); -1 ohne
@@ -453,15 +452,15 @@ private:
         i64[] chain = [d];
         i64 cur = d;
         while (true) {
-            shared Ty? b = c.p.defs[cur].baseType;
-            if (b == null) {
+            i64 b = c.p.defs[cur].baseType;
+            if (b < 0) {
                 break;
             }
-            shared Ty bc = Tys::core(b);
-            if (bc.kind != TK::Named) {
+            i64 bc = c.live.core(b);
+            if (c.live.kind(bc) != TK::Named) {
                 break;
             }
-            cur = bc.id;
+            cur = c.live.idOf(bc);
             chain.push(cur);
         }
         i64 n = 0;
@@ -571,7 +570,7 @@ private:
         }
     }
 
-    void declareVar(string name, i64 r, i64 k, i64 tag, shared Ty? t) mut {
+    void declareVar(string name, i64 r, i64 k, i64 tag, i64 t) mut {
         vNames.push(name);
         vRegs.push(r);
         vKinds.push(k);
@@ -636,7 +635,7 @@ private:
         }
     }
 
-    void param(string name, shared Ty? t) mut {
+    void param(string name, i64 t) mut {
         i64 k = kindOf(t);
         i64 tag = tagOf(t);
         i64 r = reg(k, tag);
@@ -650,8 +649,8 @@ private:
         }
     }
 
-    void setRet(shared Ty? t) mut {
-        if (t == null) {
+    void setRet(i64 t) mut {
+        if (t < 0) {
             f.retKind = Vk::V;
             f.retTag = -1;
             return;
@@ -962,8 +961,8 @@ private:
     }
 
     // Wert, der gespeichert oder übergeben wird: in den Zieltyp (R-4.6, V-9)
-    i64 storeConvert(i64 r, shared Ty? t) mut {
-        if (t == null) {
+    i64 storeConvert(i64 r, i64 t) mut {
+        if (t < 0) {
             return r;
         }
         i64 k = kindOf(t);
@@ -980,11 +979,11 @@ private:
         if (isString(t)) {
             return r;
         }
-        if (ByteRuntime::isSharedTy(t) || ByteRuntime::isWeakTy(t) || tag >= 0) {
+        if (ByteRuntime::isSharedTy(c.live, t) || ByteRuntime::isWeakTy(c.live, t) || tag >= 0) {
             i64 d = reg(Vk::V, -1);
             i64 h2 = typeIndex(t);
             // x: Zahltyp + 1, wenn nur Zahlen umzuwandeln sind (schneller Weg), sonst 0
-            bool plainNum = tag >= 0 && Tag::isNum(tag) && !ByteRuntime::isSharedTy(t) && !ByteRuntime::isWeakTy(t);
+            bool plainNum = tag >= 0 && Tag::isNum(tag) && !ByteRuntime::isSharedTy(c.live, t) && !ByteRuntime::isWeakTy(c.live, t);
             discard emit(Vo::CONVERT, d, r, h2, plainNum ? tag + 1 : 0);
             return d;
         }
@@ -1234,7 +1233,7 @@ private:
 
     void local(Node s) mut {
         ref Node id = s.kids[1];
-        shared Ty? t = declTy(id.id);
+        i64 t = declTy(id.id);
         string name = id.text;
         bool cell = isCellName(name);
         i64 k = kindOf(t);
@@ -1264,10 +1263,10 @@ private:
         shared VmSite site = new VmSite(s.id);
         i64[] regs = [];
         string[] names = [];
-        shared Ty?[] tys = [];
+        i64[] tys = [];
         for (Node part : s.kids[0].kids) {
             ref Node id = part.kids[1];
-            shared Ty? t = declTy(id.id);
+            i64 t = declTy(id.id);
             i64 r = reg(kindOf(t), tagOf(t));
             regs.push(r);
             names.push(id.text);
@@ -1288,7 +1287,7 @@ private:
         next = top;
         for (i64 i = 0; i < regs.length; i++) {
             i64 r = regs[i];
-            shared Ty? t = tys[i];
+            i64 t = tys[i];
             if (isCellName(names[i])) {
                 i64 rk2 = rk[r];
                 i64 rt2 = rtag[r];
@@ -1330,7 +1329,7 @@ private:
             pushCleanup(Va::UNLOCK, lr, s.text == "mut" ? 1 : 0);
         }
         next = r + 1;
-        shared Ty? t = declTy(s.kids[1].id);
+        i64 t = declTy(s.kids[1].id);
         // Sichten werden nicht freigegeben
         vNames.push(name);
         vRegs.push(r);
@@ -1404,8 +1403,8 @@ private:
             return;
         }
         i64 r = value(x, false, -1);
-        shared Ty? xt = typeOf(x.id);
-        bool isVoid = xt != null && xt.kind == TK::Void;
+        i64 xt = typeOf(x.id);
+        bool isVoid = xt >= 0 && c.live.kind(xt) == TK::Void;
         if (rk[r] == Vk::V && !isVoid && mayOwn(xt)) {
             discard emit(Vo::DROPV, r, 0, 0, 0);
         }
@@ -1424,14 +1423,14 @@ private:
     i64 pIdx = -1;
     i64 pVk = Vk::V;
     i64 pTag = -1;
-    shared Ty? pTy = null;
+    i64 pTy = -1;
 
     // Ort auswerten (Empfänger, Index); mutable: für eine Schreibung (CHECKREAD schreibend)
     bool place(Node t, bool mutable) mut {
         if (t.kind == "paren") {
             return place(t.kids[0], mutable);
         }
-        shared Ty? tt = typeOf(t.id);
+        i64 tt = typeOf(t.id);
         pTy = tt;
         if (t.kind == "name") {
             i64 vi = lookupVar(t.text);
@@ -1440,7 +1439,7 @@ private:
                 pReg = vRegs[vi];
                 pVk = vKinds[vi] == Vk::C ? Vk::V : vKinds[vi];
                 pTag = vTags[vi];
-                if (pTy == null) {
+                if (pTy < 0) {
                     pTy = vTys[vi];
                 }
                 return true;
@@ -1605,7 +1604,7 @@ private:
                     discard internal("kein Zuweisungsziel");
                     continue;
                 }
-                shared Ty? pt0 = pTy;
+                i64 pt0 = pTy;
                 i64 x = storeConvert(item, pt0);
                 placeWrite(x, true);
             }
@@ -1626,7 +1625,7 @@ private:
             i64 i0 = pIdx;
             i64 vk0 = pVk;
             i64 t0 = pTag;
-            shared Ty? ty0 = pTy;
+            i64 ty0 = pTy;
             i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
             i64 v = value(e.kids[1], true, hint);
             v = storeConvert(v, ty0);
@@ -1655,7 +1654,7 @@ private:
         i64 i0 = pIdx;
         i64 vk0 = pVk;
         i64 t0 = pTag;
-        shared Ty? ty0 = pTy;
+        i64 ty0 = pTy;
         i64 cur = placeRead();
         i64 rhs = value(e.kids[1], false, -1);
         i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
@@ -1672,9 +1671,9 @@ private:
     }
 
     // Ergebnis einer Verbundzuweisung exakt in den Zieltyp (Ops::convertExact)
-    i64 exact(i64 r, shared Ty? t) mut {
+    i64 exact(i64 r, i64 t) mut {
         i64 tag = tagOf(t);
-        if (tag < 0 || t == null || t.kind != TK::Prim) {
+        if (tag < 0 || t < 0 || c.live.kind(t) != TK::Prim) {
             return r;
         }
         if (rk[r] == Vk::I && Tag::isInt(tag)) {
@@ -1706,7 +1705,7 @@ private:
         i64 i0 = pIdx;
         i64 vk0 = pVk;
         i64 t0 = pTag;
-        shared Ty? ty0 = pTy;
+        i64 ty0 = pTy;
         if (k0 == 1 && vk0 == Vk::I) {
             i64 old = -1;
             if (postfix && want) {
@@ -1825,8 +1824,8 @@ private:
                     out.push(emit(jumpIfNull ? Vo::JNULL : Vo::JNNULL, v, 0, 0, 0));
                     return;
                 }
-                shared Ty? lt = typeOf(l.id);
-                shared Ty? rt = typeOf(r.id);
+                i64 lt = typeOf(l.id);
+                i64 rt = typeOf(r.id);
                 if (kindOf(lt) == Vk::I && kindOf(rt) == Vk::I && tagOf(lt) != Tag::U64 && tagOf(rt) != Tag::U64) {
                     i64 a = value(l, false, -1);
                     a = sameI(a);
@@ -2001,7 +2000,7 @@ private:
         i64 m = markTemps(s.kids[0]);
         i64 v = value(s.kids[0], false, -1);
         v = pin(s.kids[0], v);
-        shared Ty? vt = typeOf(s.kids[0].id);
+        i64 vt = typeOf(s.kids[0].id);
         i64 enumDef = classOf(vt);
         discard pushExit(2);
         i64[] caseJumps = [];
@@ -2058,7 +2057,7 @@ private:
                             vRegs.push(r);
                             vKinds.push(Vk::V);
                             vTags.push(-1);
-                            vTys.push(null);
+                            vTys.push(-1);
                             vInfo.push(f.vName.length);
                             f.vName.push(bn);
                             f.vReg.push(r);
@@ -2168,7 +2167,7 @@ private:
     void foreach(Node s) mut {
         ref Node coll = s.kids[2];
         string name = s.kids[1].text;
-        shared Ty? ct = typeOf(coll.id);
+        i64 ct = typeOf(coll.id);
         i64 m = reg(Vk::I, -1);
         discard emit(Vo::MARK, m, 0, 0, 0);
         pushCleanup(Va::TEMPS, m, 0);
@@ -2184,7 +2183,7 @@ private:
         v = coerce(v, Vk::V, -1);
         i64 cv = reg(Vk::V, -1);
         discard emit(Vo::TEMP, cv, v, 0, 0);
-        shared Ty? itemTy = declTy(s.kids[1].id);
+        i64 itemTy = declTy(s.kids[1].id);
         i64 ik = kindOf(itemTy);
         i64 itag = tagOf(itemTy);
         bool seq = isSeq(ct);
@@ -2330,8 +2329,8 @@ private:
                 i64 v = value(e.kids[0], false, -1);
                 v = coerce(v, Vk::V, -1);
                 i64 d = reg(Vk::V, -1);
-                shared Ty? t = typeOf(e.id);
-                i64 h4 = t == null ? -1 : typeIndex(t);
+                i64 t = typeOf(e.id);
+                i64 h4 = t < 0 ? -1 : typeIndex(t);
                 discard emit(Vo::AS, d, v, h4, 0);
                 return d;
             }
@@ -2342,7 +2341,7 @@ private:
                 discard emit(Vo::TEMP, p, v, 0, 0);
                 i64 d = reg(Vk::V, -1);
                 discard emit(Vo::COPY, d, p, 0, 0);
-                shared Ty? t = typeOf(e.id);
+                i64 t = typeOf(e.id);
                 if (kindOf(t) != Vk::V) {
                     return coerce(d, kindOf(t), tagOf(t));
                 }
@@ -2355,7 +2354,7 @@ private:
     // Name lesen; move: Wert für einen Besitzer (moveName in M22)
     i64 nameValue(Node e, bool move) mut {
         string name = e.text;
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 vi = lookupVar(name);
         if (vi >= 0) {
             i64 r = vRegs[vi];
@@ -2399,8 +2398,9 @@ private:
         }
         if (cls >= 0) {
             shared Checker c = this.c;
-            shared Ty[] none = [];
-            FieldInfo? fi = c.p.fieldOf(Ty::named(cls, none), name);
+            i64[] none = [];
+            i64 nc = c.plainNamed(cls);
+            FieldInfo? fi = c.fieldOf(nc, name);
             if (fi != null && fi.isStatic) {
                 i64 d = reg(Vk::V, tagOf(t));
                 i64 h5 = text(name);
@@ -2422,7 +2422,7 @@ private:
 
     // Literal; lit: der Literal-Knoten, e: der Knoten mit dem Typ (bei -x der unäre Ausdruck)
     i64 literal(Node e, Node lit, bool negative, i64 dst) mut {
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         string k = lit.kind;
         if (k == "int" || k == "float") {
             i64 tag = tagOf(t);
@@ -2481,8 +2481,8 @@ private:
     }
 
     // Ergebnis in die Art des statischen Typs bringen (ein Grundwert, wo ein Wert erwartet wird)
-    i64 wantKind(i64 r, shared Ty? t) mut {
-        if (t == null) {
+    i64 wantKind(i64 r, i64 t) mut {
+        if (t < 0) {
             return r;
         }
         i64 k = kindOf(t);
@@ -2494,7 +2494,7 @@ private:
     }
 
     i64 conditional(Node e, bool store, i64 dst) mut {
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 k = kindOf(t);
         i64 tag = tagOf(t);
         i64 d = dest(k, tag, dst);
@@ -2511,7 +2511,7 @@ private:
     }
 
     i64 coalesce(Node e, bool store, i64 dst) mut {
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 k = kindOf(t);
         i64 tag = tagOf(t);
         i64 d = dest(k, tag, dst);
@@ -2599,12 +2599,12 @@ private:
         b = pin(r, b);
         // ein Operand, der nach der Verengung eine Zahl ist (etwa i64? nach != null), wird
         // ausgepackt: die Operation läuft dann auf den Zahlenregistern
-        shared Ty? lt0 = typeOf(l.id);
-        shared Ty? rt0 = typeOf(r.id);
-        if (rk[a] == Vk::V && rk[b] != Vk::V && lt0 != null && lt0.kind == TK::Prim && kindOf(lt0) != Vk::V && tagOf(lt0) >= 0) {
+        i64 lt0 = typeOf(l.id);
+        i64 rt0 = typeOf(r.id);
+        if (rk[a] == Vk::V && rk[b] != Vk::V && lt0 >= 0 && c.live.kind(lt0) == TK::Prim && kindOf(lt0) != Vk::V && tagOf(lt0) >= 0) {
             a = coerce(a, kindOf(lt0), tagOf(lt0));
         }
-        if (rk[b] == Vk::V && rk[a] != Vk::V && rt0 != null && rt0.kind == TK::Prim && kindOf(rt0) != Vk::V && tagOf(rt0) >= 0) {
+        if (rk[b] == Vk::V && rk[a] != Vk::V && rt0 >= 0 && c.live.kind(rt0) == TK::Prim && kindOf(rt0) != Vk::V && tagOf(rt0) >= 0) {
             b = coerce(b, kindOf(rt0), tagOf(rt0));
         }
         return arith(op, a, b, dst, e.id);
@@ -2722,7 +2722,7 @@ private:
         }
         i64 d = reg(Vk::V, -1);
         discard emit(Vo::OPV, d, x, y, op);
-        shared Ty? t = typeOf(id);
+        i64 t = typeOf(id);
         if (kindOf(t) != Vk::V) {
             i64 k = kindOf(t);
             i64 r = dest(k, tagOf(t), dst);
@@ -2733,13 +2733,13 @@ private:
     }
 
     i64 castExpr(Node e, i64 dst) mut {
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 v = value(e.kids[1], false, -1);
         i64 k = kindOf(t);
         i64 tag = tagOf(t);
         i64 vk = rk[v];
         i64 vt = rtag[v];
-        if (t != null && t.kind == TK::Prim && vk != Vk::V && vt >= 0) {
+        if (t >= 0 && c.live.kind(t) == TK::Prim && vk != Vk::V && vt >= 0) {
             if (k == Vk::I && vk == Vk::I && Tag::isInt(tag) && Tag::isInt(vt) && vt != Tag::U64 && tag != Tag::U64) {
                 if (vt == tag || widens(vt, tag)) {
                     i64 d = dest(Vk::I, tag, dst);
@@ -2772,7 +2772,7 @@ private:
         }
         i64 x = coerce(v, Vk::V, vt);
         i64 d = reg(Vk::V, -1);
-        i64 h6 = t == null ? -1 : typeIndex(t);
+        i64 h6 = t < 0 ? -1 : typeIndex(t);
         discard emit(Vo::CAST, d, x, h6, 0);
         if (k != Vk::V) {
             i64 r = dest(k, tag, dst);
@@ -2786,7 +2786,7 @@ private:
         ref Node recvNode = e.kids[0];
         string fname = e.kids[1].text;
         bool safe = e.text == "safe";
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 root = rootOf(recvNode);
         if (root >= 0) {
             discard emit(Vo::CHECKREAD, root, 0, 0, recvNode.line);
@@ -2808,7 +2808,7 @@ private:
         }
         r = pin(recvNode, r);
         r = coerce(r, Vk::V, -1);
-        shared Ty? rt = typeOf(recvNode.id);
+        i64 rt = typeOf(recvNode.id);
         i64 k = kindOf(t);
         if (!safe && isString(rt) && (fname == "length" || fname == "byteLength")) {
             i64 d = dest(Vk::I, Tag::I64, dst);
@@ -2836,7 +2836,7 @@ private:
     }
 
     i64 index(Node e, i64 dst) mut {
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         i64 r = ownerReg(e.kids[0]);
         if (r < 0) {
             r = value(e.kids[0], false, -1);
@@ -2861,7 +2861,7 @@ private:
 
     i64 staticValue(Node e, i64 dst) mut {
         shared Checker c = this.c;
-        shared Ty? t = typeOf(e.id);
+        i64 t = typeOf(e.id);
         if (e.id >= 0) {
             ref Target? tg = c.rt.calls[e.id];
             if (tg != null) {
@@ -2982,21 +2982,21 @@ private:
         }
         l.collectCells(e.kids[1]);
         l.openScope();
-        shared Ty? ft = typeOf(e.id);
-        shared Ty? fcore = ft == null ? null : Tys::core(ft);
+        i64 ft = typeOf(e.id);
+        i64 fcore = ft < 0 ? -1 : c.live.core(ft);
         for (i64 i = 0; i < e.kids[0].kids.length; i++) {
             ref Node p = e.kids[0].kids[i];
-            shared Ty? pt = l.declTy(p.kids[1].id);
-            if (pt == null && fcore != null && fcore.kind == TK::Func && i < fcore.args.length - 1) {
-                pt = fcore.args[i];
+            i64 pt = l.declTy(p.kids[1].id);
+            if (pt < 0 && fcore >= 0 && c.live.kind(fcore) == TK::Func && i < c.live.nargs(fcore) - 1) {
+                pt = c.live.arg(fcore, i);
             }
             l.param(p.kids[1].text, pt);
         }
-        shared Ty? rt = null;
-        if (fcore != null && fcore.kind == TK::Func && fcore.args.length > 0) {
-            rt = fcore.args[fcore.args.length - 1];
-            if (rt.kind == TK::Void) {
-                rt = null;
+        i64 rt = -1;
+        if (fcore >= 0 && c.live.kind(fcore) == TK::Func && c.live.nargs(fcore) > 0) {
+            rt = c.live.arg(fcore, c.live.nargs(fcore) - 1);
+            if (c.live.kind(rt) == TK::Void) {
+                rt = -1;
             }
         }
         ref Node body = e.kids[1];
@@ -3004,10 +3004,10 @@ private:
             l.setRet(rt);
             l.body(body);
         } else {
-            if (rt == null) {
+            if (rt < 0) {
                 rt = l.typeOf(body.id);
-                if (rt != null && rt.kind == TK::Void) {
-                    rt = null;
+                if (rt >= 0 && c.live.kind(rt) == TK::Void) {
+                    rt = -1;
                 }
             }
             l.setRet(rt);
@@ -3051,9 +3051,9 @@ private:
     i64 call(Node e, i64 dst) mut {
         shared Checker c = this.c;
         ref Target? t = c.rt.calls[e.id];
-        shared Ty? rty = typeOf(e.id);
+        i64 rty = typeOf(e.id);
         if (t == null) {
-            return invokeValue(e, null);
+            return invokeValue(e, -1);
         }
         TargetKind k = t.kind;
         if (k == TargetKind::Method || k == TargetKind::Exact) {
@@ -3070,7 +3070,7 @@ private:
             return builtin(e, t.name);
         }
         if (k == TargetKind::FuncValue) {
-            return invokeValue(e, null);
+            return invokeValue(e, -1);
         }
         if (k == TargetKind::Variant) {
             shared VmSite s = newSite(e.id, 5);
@@ -3110,10 +3110,10 @@ private:
     }
 
     // Aufruf mit allen Registern in s; Ergebnis in der Art des Typs rty
-    i64 finishCall(shared VmSite s, shared Ty? rty, i64 lockMark) mut {
+    i64 finishCall(shared VmSite s, i64 rty, i64 lockMark) mut {
         i64 k = kindOf(rty);
         i64 tag = tagOf(rty);
-        if (rty != null && rty.kind == TK::Void) {
+        if (rty >= 0 && c.live.kind(rty) == TK::Void) {
             k = Vk::V;
             tag = -1;
         }
@@ -3154,7 +3154,7 @@ private:
         return vRegs[vi];
     }
 
-    i64 methodCall(Node e, MethodInfo m, bool isVirtual, shared Ty? rty) mut {
+    i64 methodCall(Node e, MethodInfo m, bool isVirtual, i64 rty) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, isVirtual ? 0 : 1);
         s.isVirtual = isVirtual && !m.isStatic;
@@ -3187,7 +3187,7 @@ private:
         for (i64 i = 0; i < argList.kids.length; i++) {
             ref Node a = argList.kids[i].kids[0];
             i64 root = -1;
-            if (i < m.params.length && m.params[i].mode != Mode::Own && ByteRuntime::primOf(m.params[i].ty) == "" && !consumes(a.id)) {
+            if (i < m.params.length && m.params[i].mode != Mode::Own && ByteRuntime::primOf(c.live, m.params[i].ty) == "" && !consumes(a.id)) {
                 root = rootOf(a);
             }
             s.argRoots.push(root);
@@ -3240,10 +3240,10 @@ private:
         for (i64 i = 0; i < n; i++) {
             ref Node a = list.kids[i].kids[0];
             bool takes = false;
-            shared Ty? pt = null;
+            i64 pt = -1;
             if (i < params.length) {
                 pt = params[i].ty;
-                takes = params[i].mode == Mode::Own || ByteRuntime::isSharedTy(params[i].ty) || ByteRuntime::isWeakTy(params[i].ty);
+                takes = params[i].mode == Mode::Own || ByteRuntime::isSharedTy(c.live, params[i].ty) || ByteRuntime::isWeakTy(c.live, params[i].ty);
             }
             i64 v = -1;
             if (takes || consumes(a.id)) {
@@ -3261,9 +3261,9 @@ private:
                 v = pin(a, v);
                 v = storeConvert(v, storeOf(a.id));
             }
-            if (pt != null && rk[v] != Vk::V) {
+            if (pt >= 0 && rk[v] != Vk::V) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
-            } else if (pt != null && kindOf(pt) != Vk::V) {
+            } else if (pt >= 0 && kindOf(pt) != Vk::V) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
             }
             // ein späteres Argument könnte die Variable ändern (++)
@@ -3284,14 +3284,14 @@ private:
         }
     }
 
-    i64 builtinMethod(Node e, string name, PInfo[] params, shared Ty? rty) mut {
+    i64 builtinMethod(Node e, string name, PInfo[] params, i64 rty) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 2);
         s.name = name;
         ref Node recvNode = callee.kids[0];
         s.safe = callee.text == "safe";
         i64 r = value(recvNode, false, -1);
-        shared Ty? recvTy = typeOf(recvNode.id);
+        i64 recvTy = typeOf(recvNode.id);
         // schnelle Wege
         if (!s.safe && name == "toString" && e.kids[1].kids.length == 0 && rk[r] == Vk::I && (rtag[r] == Tag::I32 || rtag[r] == Tag::I64 || rtag[r] == Tag::I16 || rtag[r] == Tag::I8)) {
             i64 d = reg(Vk::V, -1);
@@ -3339,7 +3339,7 @@ private:
         return d;
     }
 
-    i64 invokeValue(Node e, shared Ty? none) mut {
+    i64 invokeValue(Node e, i64 none) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 4);
         // eine lokale Variable als Funktionswert: der Aufruf liest ihr Register selbst
@@ -3355,18 +3355,18 @@ private:
             discard emit(Vo::TEMP, p, fv, 0, 0);
         }
         s.recv = p;
-        shared Ty? ft = typeOf(callee.id);
-        shared Ty? fc = null;
-        if (ft != null) {
-            shared Ty core = Tys::core(ft);
-            if (core.kind == TK::Func) {
+        i64 ft = typeOf(callee.id);
+        i64 fc = -1;
+        if (ft >= 0) {
+            i64 core = c.live.core(ft);
+            if (c.live.kind(core) == TK::Func) {
                 fc = core;
             }
         }
         ref Node list = e.kids[1];
         for (i64 i = 0; i < list.kids.length; i++) {
             ref Node a = list.kids[i].kids[0];
-            bool takes = fc != null && i < fc.modes.length && fc.modes[i] == Mode::Own;
+            bool takes = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Own;
             i64 v = -1;
             if (takes || consumes(a.id)) {
                 v = value(a, true, -1);
@@ -3375,8 +3375,8 @@ private:
                 v = pin(a, v);
                 v = storeConvert(v, storeOf(a.id));
             }
-            if (fc != null && i < fc.args.length - 1) {
-                shared Ty pt = fc.args[i];
+            if (fc >= 0 && i < c.live.nargs(fc) - 1) {
+                i64 pt = c.live.arg(fc, i);
                 if (kindOf(pt) != rk[v] || (rk[v] == Vk::I && tagOf(pt) != rtag[v])) {
                     v = coerce(v, kindOf(pt), tagOf(pt));
                 }
@@ -3480,7 +3480,7 @@ private:
         if (t == null) {
             return internal("new ohne Konstruktor");
         }
-        shared Ty? ty = typeOf(e.id);
+        i64 ty = typeOf(e.id);
         if (t.kind == TargetKind::Ctor) {
             shared VmSite s = newSite(e.id, 7);
             s.def = t.def;
@@ -3493,12 +3493,12 @@ private:
                 PInfo[] none = [];
                 args(e.kids[1], none, s);
             }
-            return finishCall(s, null, -1);
+            return finishCall(s, -1, -1);
         }
         if (t.kind == TargetKind::NewParam) {
             shared VmSite s = newSite(e.id, 8);
             s.def = t.def;
-            return finishCall(s, null, -1);
+            return finishCall(s, -1, -1);
         }
         return internal("new ohne Konstruktor");
     }

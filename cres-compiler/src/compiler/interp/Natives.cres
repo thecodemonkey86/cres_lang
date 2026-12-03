@@ -24,8 +24,7 @@ using cres.env.Os;
 using cres.collections.Map;
 using compiler.project.Workspace;
 using compiler.sema.Program;
-using compiler.sema.Ty;
-using compiler.sema.Tys;
+using compiler.sema.Types;
 using compiler.sema.TK;
 using compiler.sema.Mode;
 using cres.fmt.Fmt;
@@ -787,15 +786,15 @@ public:
                 throw it.internal("Argument " + m.params[i].name + " von " + m.name + " lässt sich nicht nach C umwandeln");
             }
         }
-        shared Ty rt = Tys::core(m.ret.ty);
+        i64 rt = c.live.core(m.ret.ty);
         string ret = "ptr";
-        if (rt.kind == TK::Void) {
+        if (c.live.kind(rt) == TK::Void) {
             ret = "void";
-        } else if (rt.kind == TK::Prim) {
-            ret = rt.prim == "string" ? "str" : rt.prim;
+        } else if (c.live.kind(rt) == TK::Prim) {
+            ret = c.live.rawPrim(rt) == "string" ? "str" : c.live.rawPrim(rt);
         }
-        bool nullable = ByteRuntime::isNullableTy(m.ret.ty);
-        i64 retClass = ByteRuntime::classOf(m.ret.ty);
+        bool nullable = ByteRuntime::isNullableTy(it.c.live, m.ret.ty);
+        i64 retClass = ByteRuntime::classOf(it.c.live, m.ret.ty);
         // 3. und 4. Ausgaben leeren (V-15.6) und aufrufen. Mit mehreren Threads ist die Sperre
         // während des Aufrufs abgegeben; der Thread gilt solange als außerhalb von Cres (R-16.6).
         Sync::leave(mut it);
@@ -1253,7 +1252,7 @@ public:
         if (!three && method == "next") {
             return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
         }
-        if (!three && method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(m.params[0].ty) == "i64") {
+        if (!three && method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(it.c.live, m.params[0].ty) == "i64") {
             i64 i = Natives::intArg(args, 0);
             if (i < 0 || i >= len) {
                 throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());

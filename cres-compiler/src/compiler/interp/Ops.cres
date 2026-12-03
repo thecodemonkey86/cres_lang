@@ -3,7 +3,7 @@
 package compiler.interp;
 
 using cres.text.StringBuilder;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
 using compiler.sema.MethodInfo;
 
@@ -304,8 +304,8 @@ public:
     }
 
     // Wie convert, aber für Ergebnisse von Verbundzuweisungen (R-8.20): exakt in den Zieltyp
-    static shared Val convertExact(mut ByteRuntime it, shared Val v, shared Ty t) {
-        string pn = ByteRuntime::primOf(t);
+    static shared Val convertExact(mut ByteRuntime it, shared Val v, i64 t) {
+        string pn = ByteRuntime::primOf(it.c.live, t);
         if (pn == "") {
             return v;
         }
@@ -325,8 +325,9 @@ public:
     // Methode name mit nparams Parametern und Rumpf in der Klasse d; Stelle wie ByteRuntime.methodCode
     static i64 findMethod(mut ByteRuntime it, i64 d, string name, i64 nparams) {
         shared compiler.sema.Checker c = it.c;
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
+        i64[] none = [];
+        i64 nd = c.plainNamed(d);
+        MethodInfo[] ms = c.methodsOf(nd, name);
         for (MethodInfo m : ms) {
             if (m.params.length == nparams && m.hasBody) {
                 return it.methodCode(m.owner, m.member);
@@ -438,9 +439,9 @@ public:
     }
 
     // cast<T>(e) (R-4.8 bis R-4.10, R-12.5)
-    static shared Val castTo(mut ByteRuntime it, shared Val v, shared Ty t) {
+    static shared Val castTo(mut ByteRuntime it, shared Val v, i64 t) {
         shared compiler.sema.Checker c = it.c;
-        i64 d = ByteRuntime::classOf(t);
+        i64 d = ByteRuntime::classOf(it.c.live, t);
         if (d >= 0) {
             // Ganzzahl → Enum ohne Daten
             Wide n = new Wide(true, 0, 1);
@@ -456,7 +457,7 @@ public:
             }
             throw it.fatal("CastError", n.text() + " is not a value of " + c.p.defs[d].name);
         }
-        string pn = ByteRuntime::primOf(t);
+        string pn = ByteRuntime::primOf(it.c.live, t);
         if (pn == "") {
             return v;
         }

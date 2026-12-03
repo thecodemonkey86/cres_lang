@@ -143,6 +143,14 @@ jobs:
         run: python .github/scripts/check.py fmt
       - name: Check the language server crescc lsp
         run: python .github/scripts/check.py lsp
+      - name: Check that results do not depend on the number of threads (CRES_JOBS)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py jobs
+          exit $LASTEXITCODE
       - name: Install gdb
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gdb

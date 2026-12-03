@@ -1400,6 +1400,54 @@ def check_dap(crescc):
     print("dap: breakpoints, stepping, threads, variables and evaluation passed")
 
 
+def check_jobs(crescc):
+    """Messages, generated C code and test results do not depend on CRES_JOBS (T-7.2, M27)."""
+    repeat = 10
+    with tempfile.TemporaryDirectory(prefix="cres-jobs-") as tmp:
+        work = Path(tmp)
+        # the compiler itself with errors in many classes, so that messages come from many units
+        project = work / "project"
+        shutil.copytree(COMPILER / "src", project / "src")
+        shutil.copy(COMPILER / "cres.yaml", project / "cres.yaml")
+        files = sorted((project / "src").rglob("*.cres"))
+        for i, path in enumerate(files[::4]):
+            with open(path, "a", encoding="utf-8", newline="") as f:
+                f.write(f"\nclass M27Jobs{i} {{\npublic:\n    i64 f(string s) {{\n        i32 a = s;\n"
+                        f"        missing{i}();\n        return s;\n    }}\n}}\n")
+        commands = {
+            "diagnose with errors": [str(crescc), "diagnose", str(STD), str(project)],
+            "diagnose": [str(crescc), "diagnose", str(STD), str(COMPILER)],
+            "c --release": [str(crescc), "c", "--release", str(STD), str(COMPILER), str(work / "out.c")],
+        }
+        for name, command in commands.items():
+            seen = {}
+            for jobs in (1, 2, 8):
+                for _ in range(repeat):
+                    code, out, err = run(command, env={"CRES_JOBS": str(jobs)})
+                    if name == "c --release":
+                        out = (work / "out.c").read_text(encoding="utf-8")
+                    seen.setdefault((code, out, err), []).append(jobs)
+            if len(seen) != 1:
+                raise RuntimeError(f"{name}: the result depends on CRES_JOBS: {[sorted(set(v)) for v in seen.values()]}")
+            (code, out, err), = seen
+            if name == "diagnose with errors" and out.count("error ") < len(files[::4]):
+                raise RuntimeError(f"{name}: expected messages from every changed file, got {out[:400]!r}")
+            print(f"jobs: {name} the same with CRES_JOBS=1, 2 and 8 ({repeat} runs each)")
+        seen = {}
+        for jobs in (1, 2, 8):
+            for _ in range(3):
+                result = subprocess.run([str(crescc), "test", "-v", "--check-only"], cwd=ROOT, input="",
+                                        encoding="utf-8", capture_output=True, timeout=600,
+                                        env=dict(os.environ, CRES_JOBS=str(jobs)))
+                seen.setdefault((result.returncode, result.stdout, result.stderr), []).append(jobs)
+        if len(seen) != 1:
+            raise RuntimeError(f"test --check-only: the result depends on CRES_JOBS: {[sorted(set(v)) for v in seen.values()]}")
+        (code, out, err), = seen
+        if code != 0:
+            raise RuntimeError(f"test --check-only failed: {out[-2000:]}{err[-2000:]}")
+        print("jobs: test --check-only the same with CRES_JOBS=1, 2 and 8 (3 runs each)")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -1411,7 +1459,7 @@ if __name__ == "__main__":
     checks = {
         "cli": check_cli, "native": check_native, "registry": check_registry,
         "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
-        "debug": check_debug, "dap": check_dap,
+        "debug": check_debug, "dap": check_dap, "jobs": check_jobs,
     }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)

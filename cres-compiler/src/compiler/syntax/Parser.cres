@@ -267,12 +267,25 @@ private:
         i64 save = pos;
         i64 m = mark();
         try {
-            return parseUnit(what);
+            Node unit = parseUnit(what);
+            // innerhalb eines nachsichtigen Versuchs kann die Einheit ohne gelesenes Token
+            // enden; dann käme die umgebende Schleife nicht weiter
+            if (pos > save) {
+                return unit;
+            }
+            throw failure("'}'");
         } catch (ParseFail e) {
         }
-        rollback(m);
         i64 failAt = farPos >= 0 ? farPos : pos;
         (i32 el, i32 ec, string msg) = error();
+        // Hat sich eine innere Einheit des Versuchs erholt, las er hinter ihrem Fehler weiter;
+        // ohne Erholung endete das Parsen dort, also gilt ihr Fehler
+        if (issueMsgs.length > m) {
+            el = issueLines[m];
+            ec = issueCols[m];
+            msg = issueMsgs[m];
+        }
+        rollback(m);
         farPos = -1;
         addIssue(el, ec, msg);
         i64 m2 = mark();
@@ -990,7 +1003,13 @@ private:
                     b.add(s);
                 }
             } else {
+                i64 before = pos;
                 b.add(statement());
+                // nachsichtig (M26) kann eine Anweisung ohne gelesenes Token enden; dann käme
+                // die Schleife nicht weiter
+                if (pos == before) {
+                    throw failure("'}'");
+                }
             }
         }
         b.text = "end=" + line().toString() + ":" + col().toString();
@@ -1358,7 +1377,11 @@ private:
             expectP(Sym::Colon);
             Node body = node("body", "");
             while (!(isK(Sym::Case) || isK(Sym::Default) || isP(Sym::RBrace))) {
+                i64 before = pos;
                 body.add(statement());
+                if (pos == before) {
+                    throw failure("'}'");
+                }
             }
             cl.add(pats);
             cl.add(body);

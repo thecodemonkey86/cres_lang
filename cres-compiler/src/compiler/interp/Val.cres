@@ -12,7 +12,7 @@ using cres.text.StringBuilder;
 using cres.io.TextReader;
 using cres.io.SaveFile;
 using cres.collections.Map;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.Mode;
 
 // Operatoren als Zahl
@@ -403,7 +403,7 @@ public:
     // Sperre eines shared-Objekts (V-1): 0 frei, n > 0 lesend, -1 schreibend
     i64 lock = 0;
     // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
-    shared Ty[] targs = [];
+    i64[] targs = [];
     // laufende Nummer im Prüfmodus (Schlüssel der Zählung)
     i64 id = 0;
     // Zustand eingebauter Klassen (Map, Set, StringBuilder, TextReader, SaveFile)
@@ -437,7 +437,7 @@ public:
     shared Val? self = null;
     // Typargumente der generischen Methode, in der das Lambda steht
     i64[] mtKeys = [];
-    shared Ty[] mtVals = [];
+    i64[] mtVals = [];
     // Anzahl der besitzenden Verweise (Val mit Form OWN)
     i64 rc = 1;
     // übersetzter Rumpf (Register-Maschine, M24)

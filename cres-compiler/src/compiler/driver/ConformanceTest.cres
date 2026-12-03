@@ -26,6 +26,7 @@ using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.Types;
 using compiler.gen.CGen;
 
 class Unit {
@@ -519,8 +520,9 @@ private:
 
     own Outcome judge(Unit u) {
         Workspace ws = Workspace::load(u.path, tc.stdDir, false);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.run(ws);
         string errors = "";
         i64 errorCount = 0;
@@ -796,8 +798,9 @@ private:
             runtimeObj = tc.compileRuntime(work, false);
         }
         Workspace ws = Workspace::load(path, tc.stdDir, release);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.withStd = true;
         c.run(ws);
         for (Diag d : c.p.diags) {

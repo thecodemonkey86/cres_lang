@@ -50,6 +50,16 @@ public:
         }
     }
 
+    // Sprachserver (M26): Verweise aller Knoten des Baums vergessen (er wird neu geprüft)
+    void clearRefs(Node n) mut {
+        if (n.id >= 0 && n.id < refFile.length) {
+            refFile[n.id] = -1;
+        }
+        for (Node k : n.kids) {
+            clearRefs(k);
+        }
+    }
+
     void setRef(i64 node, i64 file, i32 line, i32 col, string text) mut {
         if (!trackRefs || node < 0 || node >= refFile.length) {
             return;
@@ -66,20 +76,20 @@ public:
     }
 
     // Sprachserver (M26): alle Felder eines Typs (eigene und geerbte, ein Name nur einmal)
-    FieldInfo[] allFields(shared Ty t) {
+    FieldInfo[] allFields(mut Types T, i64 t) {
         FieldInfo[] out = [];
-        if (t.kind != TK::Named) {
+        if (T.kind(t) != TK::Named) {
             return out;
         }
         Set<string> seen = new Set<string>();
-        for (shared Ty ty : typeAndSupertypes(t)) {
-            if (ty.kind != TK::Named || ty.id < 0 || ty.id >= defs.length) {
+        for (i64 ty : typeAndSupertypes(mut T, t)) {
+            if (T.kind(ty) != TK::Named || T.idOf(ty) < 0 || T.idOf(ty) >= defs.length) {
                 continue;
             }
-            for (FieldInfo f : defs[ty.id].fields) {
+            for (FieldInfo f : defs[T.idOf(ty)].fields) {
                 if (!seen.contains(f.name)) {
                     seen.add(f.name);
-                    FieldInfo? g = fieldOf(t, f.name);
+                    FieldInfo? g = fieldOf(mut T, t, f.name);
                     if (g != null) {
                         out.push(g);
                     }
@@ -91,20 +101,20 @@ public:
 
     // Sprachserver (M26): alle Methoden eines Typs mit eingesetzten Typargumenten, je Name alle
     // Überladungen (wie methodsOf)
-    MethodInfo[] allMethods(shared Ty t) {
+    MethodInfo[] allMethods(mut Types T, i64 t) {
         MethodInfo[] out = [];
-        if (t.kind != TK::Named) {
+        if (T.kind(t) != TK::Named) {
             return out;
         }
         Set<string> seen = new Set<string>();
-        for (shared Ty ty : typeAndSupertypes(t)) {
-            if (ty.kind != TK::Named || ty.id < 0 || ty.id >= defs.length) {
+        for (i64 ty : typeAndSupertypes(mut T, t)) {
+            if (T.kind(ty) != TK::Named || T.idOf(ty) < 0 || T.idOf(ty) >= defs.length) {
                 continue;
             }
-            for (MethodInfo m : defs[ty.id].methods) {
+            for (MethodInfo m : defs[T.idOf(ty)].methods) {
                 if (!seen.contains(m.name)) {
                     seen.add(m.name);
-                    MethodInfo[] ms = methodsOf(t, m.name);
+                    MethodInfo[] ms = methodsOf(mut T, t, m.name);
                     while (ms.length > 0) {
                         MethodInfo? x = ms.pop();
                         if (x != null) {
@@ -167,7 +177,7 @@ public:
         return word + " " + defs[def].fullName();
     }
 
-    string paramText(PInfo[] ps) {
+    string paramText(Types T, PInfo[] ps) {
         string[] parts = [];
         for (PInfo x : ps) {
             string m = "";
@@ -176,28 +186,28 @@ public:
             } else if (x.mode == Mode::Own) {
                 m = "own ";
             }
-            parts.push(m + show(x.ty) + " " + x.name);
+            parts.push(m + show(T, x.ty) + " " + x.name);
         }
         return string::join(", ", parts);
     }
 
     // Text für Hover über einem Methodennamen: Signatur mit Besitzer
-    string methodText(MethodInfo m) {
+    string methodText(Types T, MethodInfo m) {
         string ret = "void";
         if (m.ret.kind == RetKind::Val) {
-            ret = show(m.ret.ty);
+            ret = show(T, m.ret.ty);
         } else if (m.ret.kind == RetKind::Ref) {
-            ret = (m.ret.mutable ? "ref mut " : "ref ") + show(m.ret.ty);
+            ret = (m.ret.mutable ? "ref mut " : "ref ") + show(T, m.ret.ty);
         }
         string pre = m.isStatic ? "static " : "";
         string owner = m.owner >= 0 ? defs[m.owner].name + "." : "";
-        return pre + ret + " " + owner + m.name + "(" + paramText(m.params) + ")";
+        return pre + ret + " " + owner + m.name + "(" + paramText(T, m.params) + ")";
     }
 
-    string fieldText(FieldInfo f) {
+    string fieldText(Types T, FieldInfo f) {
         string pre = f.isStatic ? "static " : "";
         string owner = f.owner >= 0 ? defs[f.owner].name + "." : "";
-        return pre + show(f.ty) + " " + owner + f.name;
+        return pre + show(T, f.ty) + " " + owner + f.name;
     }
 
 private:
@@ -210,12 +220,12 @@ private:
     MemberIndex[] memberIndex = [];
 
 public:
-    static Program build(Workspace ws) {
-        return buildWith(ws, false);
+    static Program build(Workspace ws, mut Types T) {
+        return buildWith(ws, false, mut T);
     }
 
     // refs: Verweise für den Sprachserver sammeln (M20)
-    static Program buildWith(Workspace ws, bool refs) {
+    static Program buildWith(Workspace ws, bool refs, mut Types T) {
         Program p = new Program();
         if (refs) {
             p.startRefs(ws.nodeCount);
@@ -254,12 +264,12 @@ public:
             p.diags.push(new Diag(d.file, d.line, d.col, d.rule, d.message));
         }
         p.collect(ws);
-        p.resolveHeaders(ws);
-        p.resolveMembers(ws);
-        p.buildMemberIndex();
-        p.checkPending();
+        p.resolveHeaders(mut T, ws);
+        p.resolveMembers(mut T, ws);
+        p.buildMemberIndex(mut T);
+        p.checkPending(mut T);
         p.checkFiles(ws);
-        p.checkDefs(ws);
+        p.checkDefs(mut T, ws);
         return p;
     }
 
@@ -267,79 +277,79 @@ public:
         return byFull.get(full) ?? -1;
     }
 
-    string show(Ty t) {
-        if (t.kind == TK::Error) {
+    string show(Types T, i64 t) {
+        if (T.kind(t) == TK::Error) {
             return "?";
         }
-        if (t.kind == TK::Void) {
+        if (T.kind(t) == TK::Void) {
             return "void";
         }
-        if (t.kind == TK::Null) {
+        if (T.kind(t) == TK::Null) {
             return "null";
         }
-        if (t.kind == TK::Prim) {
-            return t.prim;
+        if (T.kind(t) == TK::Prim) {
+            return T.rawPrim(t);
         }
-        if (t.kind == TK::Named) {
-            string s = defs[t.id].name;
-            if (t.args.length > 0) {
-                s = s + "<" + showList(t.args, 0, t.args.length) + ">";
+        if (T.kind(t) == TK::Named) {
+            string s = defs[T.idOf(t)].name;
+            if (T.nargs(t) > 0) {
+                s = s + "<" + showList(T, T.args(t), 0, T.nargs(t)) + ">";
             }
             return s;
         }
-        if (t.kind == TK::Param) {
-            return tparams[t.id].name;
+        if (T.kind(t) == TK::Param) {
+            return tparams[T.idOf(t)].name;
         }
-        if (t.kind == TK::Vector) {
-            return show(t.args[0]) + "[]";
+        if (T.kind(t) == TK::Vector) {
+            return show(T, T.arg(t, 0)) + "[]";
         }
-        if (t.kind == TK::Array) {
+        if (T.kind(t) == TK::Array) {
             string n = "N";
-            if (t.size >= 0) {
-                n = t.size.toString();
+            if (T.size(t) >= 0) {
+                n = T.size(t).toString();
             }
-            return show(t.args[0]) + "[" + n + "]";
+            return show(T, T.arg(t, 0)) + "[" + n + "]";
         }
-        if (t.kind == TK::Slice) {
-            return "Slice<" + show(t.args[0]) + ">";
+        if (T.kind(t) == TK::Slice) {
+            return "Slice<" + show(T, T.arg(t, 0)) + ">";
         }
-        if (t.kind == TK::Tuple) {
-            return "(" + showList(t.args, 0, t.args.length) + ")";
+        if (T.kind(t) == TK::Tuple) {
+            return "(" + showList(T, T.args(t), 0, T.nargs(t)) + ")";
         }
-        if (t.kind == TK::Func) {
+        if (T.kind(t) == TK::Func) {
             string[] parts = [];
-            for (i64 i = 0; i < t.modes.length; i++) {
-                string p = show(t.args[i]);
-                if (t.modes[i] == Mode::Mut) {
+            for (i64 i = 0; i < T.nmodes(t); i++) {
+                string p = show(T, T.arg(t, i));
+                if (T.mode(t, i) == Mode::Mut) {
                     p = "mut " + p;
-                } else if (t.modes[i] == Mode::Own) {
+                } else if (T.mode(t, i) == Mode::Own) {
                     p = "own " + p;
                 }
                 parts.push(p);
             }
-            parts.push(show(t.args[t.args.length - 1]));
+            parts.push(show(T, T.arg(t, T.nargs(t) - 1)));
             return "Func<" + string::join(", ", parts) + ">";
         }
-        if (t.kind == TK::Nullable) {
-            return show(t.args[0]) + "?";
+        if (T.kind(t) == TK::Nullable) {
+            return show(T, T.arg(t, 0)) + "?";
         }
-        if (t.kind == TK::Shared) {
-            return "shared " + show(t.args[0]);
+        if (T.kind(t) == TK::Shared) {
+            return "shared " + show(T, T.arg(t, 0));
         }
-        return "weak " + show(t.args[0]);
+        return "weak " + show(T, T.arg(t, 0));
     }
 
-    string showList(shared Ty[] ts, i64 from, i64 to) {
+    string showList(Types T, i64[] ts, i64 from, i64 to) {
         string[] parts = [];
         for (i64 i = from; i < to; i++) {
-            parts.push(show(ts[i]));
+            parts.push(show(T, ts[i]));
         }
         return string::join(", ", parts);
     }
 
     // Löst einen Typnamen (Knoten "typename") auf, wie ein Typ ohne Besitzform und Suffixe
-    shared Ty resolveTypeName(i64 file, i64[] scope, Node tn, i32 line, i32 col) mut {
-        return resolveNamed(file, scope, tn, line, col);
+    i64 resolveTypeName(mut Types T, i64 file, i64[] scope, Node tn, i32 line, i32 col) mut {
+        return resolveNamed(mut T, file, scope, tn, line, col);
     }
 
     // Verwirft noch nicht geprüfte Verwendungen (nach einer Probeprüfung)
@@ -367,27 +377,27 @@ public:
     }
 
     // Feld eines Typs (eigenes oder geerbtes) mit eingesetzten Typargumenten
-    FieldInfo? fieldOf(shared Ty t, string name) {
-        if (t.kind != TK::Named) {
+    FieldInfo? fieldOf(mut Types T, i64 t, string name) {
+        if (T.kind(t) != TK::Named) {
             return null;
         }
         // Mit dem Index (M7-Nachtrag): ohne Feld dieses Namens in Typ und Obertypen sofort
         // fertig; je Typ nur das erste Feld des Namens statt aller Felder.
-        bool indexed = t.id < memberIndex.length;
-        if (indexed && !memberIndex[t.id].fieldNames.contains(name)) {
+        bool indexed = T.idOf(t) < memberIndex.length;
+        if (indexed && !memberIndex[T.idOf(t)].fieldNames.contains(name)) {
             return null;
         }
-        shared Ty[] types = typeAndSupertypes(t);
-        for (shared Ty ty : types) {
-            if (ty.kind != TK::Named) {
+        i64[] chain = typeAndSupertypes(mut T, t);
+        for (i64 ty : chain) {
+            if (T.kind(ty) != TK::Named) {
                 continue;
             }
             i64 k = -1;
             if (indexed) {
-                k = memberIndex[ty.id].firstField.get(name) ?? -1;
+                k = memberIndex[T.idOf(ty)].firstField.get(name) ?? -1;
             } else {
-                for (i64 i = 0; i < defs[ty.id].fields.length; i++) {
-                    if (defs[ty.id].fields[i].name == name) {
+                for (i64 i = 0; i < defs[T.idOf(ty)].fields.length; i++) {
+                    if (defs[T.idOf(ty)].fields[i].name == name) {
                         k = i;
                         break;
                     }
@@ -396,44 +406,44 @@ public:
             if (k < 0) {
                 continue;
             }
-            Subst map = substMap(ty.id, ty.args);
-            ref FieldInfo f = defs[ty.id].fields[k];
-            FieldInfo c = new FieldInfo(f.name, Ty::subst(f.ty, map), f.access, f.line, f.col);
+            Subst map = substMap(T.idOf(ty), T.args(ty));
+            ref FieldInfo f = defs[T.idOf(ty)].fields[k];
+            FieldInfo c = new FieldInfo(f.name, T.subst(f.ty, map), f.access, f.line, f.col);
             c.isStatic = f.isStatic;
             c.isConst = f.isConst;
             c.hasInit = f.hasInit;
-            c.owner = ty.id;
+            c.owner = T.idOf(ty);
             return c;
         }
         return null;
     }
 
     // [t] und seine Obertypen; für einen Typ ohne Typargumente aus dem Index
-    shared Ty[] typeAndSupertypes(shared Ty t) {
-        shared Ty[] types = [];
-        types.push(t);
-        if (t.kind == TK::Named && t.args.length == 0 && t.id < memberIndex.length) {
-            for (shared Ty s : memberIndex[t.id].supers) {
-                types.push(s);
+    i64[] typeAndSupertypes(mut Types T, i64 t) {
+        i64[] chain = [];
+        chain.push(t);
+        if (T.kind(t) == TK::Named && T.nargs(t) == 0 && T.idOf(t) < memberIndex.length) {
+            for (i64 s : memberIndex[T.idOf(t)].supers) {
+                chain.push(s);
             }
-            return types;
+            return chain;
         }
-        for (shared Ty s : supertypes(t)) {
-            types.push(s);
+        for (i64 s : supertypes(mut T, t)) {
+            chain.push(s);
         }
-        return types;
+        return chain;
     }
 
-    bool isSubclass(i64 sub, i64 sup) {
+    bool isSubclass(Types T, i64 sub, i64 sup) {
         i64 cur = sub;
         while (cur >= 0) {
             if (cur == sup) {
                 return true;
             }
-            shared Ty? b = defs[cur].baseType;
+            i64 b = defs[cur].baseType;
             cur = -1;
-            if (b != null) {
-                cur = b.id;
+            if (b >= 0) {
+                cur = T.idOf(b);
             }
         }
         return false;
@@ -491,9 +501,9 @@ public:
         return -1;
     }
 
-    static bool hasTy(shared Ty[] list, Ty t) {
-        for (shared Ty x : list) {
-            if (x.same(t)) {
+    static bool hasTy(i64[] list, i64 t) {
+        for (i64 x : list) {
+            if ((x == t)) {
                 return true;
             }
         }
@@ -542,12 +552,12 @@ public:
     }
 
     // Gleiche Parametertypen (ohne Markierungen)
-    static bool sameParamTypes(PInfo[] a, PInfo[] b) {
+    bool sameParamTypes(Types T, PInfo[] a, PInfo[] b) {
         if (a.length != b.length) {
             return false;
         }
         for (i64 i = 0; i < a.length; i++) {
-            bool ok = Ty::unformed(a[i].ty).same(Ty::unformed(b[i].ty)) || a[i].ty.isError() || b[i].ty.isError();
+            bool ok = T.unformed(a[i].ty) == T.unformed(b[i].ty) || T.isError(a[i].ty) || T.isError(b[i].ty);
             if (!ok) {
                 return false;
             }
@@ -556,8 +566,8 @@ public:
     }
 
     // Gleiche Parametertypen und Markierungen
-    static bool sameParams(PInfo[] a, PInfo[] b) {
-        if (!sameParamTypes(a, b)) {
+    bool sameParams(Types T, PInfo[] a, PInfo[] b) {
+        if (!sameParamTypes(T, a, b)) {
             return false;
         }
         for (i64 i = 0; i < a.length; i++) {
@@ -568,12 +578,12 @@ public:
         return true;
     }
 
-    static void collectNamed(Ty t, mut i64[] out) {
-        if (t.kind == TK::Named) {
-            out.push(t.id);
+    void collectNamed(Types T, i64 t, mut i64[] out) {
+        if (T.kind(t) == TK::Named) {
+            out.push(T.idOf(t));
         }
-        for (shared Ty a : t.args) {
-            collectNamed(a, mut out);
+        for (i64 a : T.args(t)) {
+            collectNamed(T, a, mut out);
         }
     }
 
@@ -740,31 +750,31 @@ private:
 public:
     // Löst einen Typ aus dem Syntaxbaum auf (Knoten "type"). Fehler werden gemeldet;
     // das Ergebnis ist dann der Fehlertyp.
-    shared Ty resolveType(i64 file, i64[] scope, Node t) mut {
+    i64 resolveType(mut Types T, i64 file, i64[] scope, Node t) mut {
         ref Node b = t.kids[0];
-        shared Ty ty = Ty::error();
+        i64 ty = T.error();
         if (b.kind == "prim") {
-            ty = Ty::ofPrim(b.text);
+            ty = T.ofPrim(b.text);
         } else if (b.kind == "tuple") {
-            shared Ty[] items = [];
+            i64[] items = [];
             for (Node x : b.kids) {
-                items.push(resolveType(file, scope, x));
+                items.push(resolveType(mut T, file, scope, x));
             }
-            ty = Ty::list(TK::Tuple, items);
+            ty = T.list(TK::Tuple, items);
         } else {
-            ty = resolveNamed(file, scope, b, t.line, t.col);
+            ty = resolveNamed(mut T, file, scope, b, t.line, t.col);
         }
         if (t.text == "shared") {
-            ty = Ty::wrap(TK::Shared, ty);
+            ty = T.wrap(TK::Shared, ty);
         } else if (t.text == "weak") {
-            ty = Ty::wrap(TK::Weak, ty);
+            ty = T.wrap(TK::Weak, ty);
         }
         for (i64 i = 1; i < t.kids.length; i++) {
             ref Node s = t.kids[i];
             if (s.kind == "nullable") {
-                ty = Ty::nullable(ty);
+                ty = T.nullable(ty);
             } else if (s.kind == "vector") {
-                ty = Ty::wrap(TK::Vector, ty);
+                ty = T.wrap(TK::Vector, ty);
             } else {
                 i64 size = -1;
                 if (s.kids[0].kind == "int") {
@@ -773,45 +783,45 @@ public:
                         size = v;
                     }
                 }
-                ty = Ty::array(ty, size);
+                ty = T.array(ty, size);
             }
         }
         // vor :: und nach new löst der Checker Typnamen ohne diesen Weg auf
-        checkExternUse(file, ty, t.line, t.col);
+        checkExternUse(T, file, ty, t.line, t.col);
         return ty;
     }
 
     // R-15.2: Eine extern-Klasse ist kein Typ für Werte; R-15.10: Handles gibt es nur als own.
-    void checkExternUse(i64 file, shared Ty ty, i32 line, i32 col) mut {
-        shared Ty t = ty;
-        while (t.kind == TK::Nullable || t.kind == TK::Vector || t.kind == TK::Array) {
-            t = t.args[0];
+    void checkExternUse(Types T, i64 file, i64 ty, i32 line, i32 col) mut {
+        i64 t = ty;
+        while (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array) {
+            t = T.arg(t, 0);
         }
-        if (t.kind == TK::Named && defs[t.id].isExternClass()) {
-            string n = defs[t.id].name;
+        if (T.kind(t) == TK::Named && defs[T.idOf(t)].isExternClass()) {
+            string n = defs[T.idOf(t)].name;
             error(file, line, col, "R-15.2", "The extern class " + n + " cannot be used as a type");
-        } else if (t.kind == TK::Named && isTransferableMixin(t.id)) {
+        } else if (T.kind(t) == TK::Named && isTransferableMixin(T.idOf(t))) {
             error(file, line, col, "R-16.8", "Transferable is a built-in constraint, not a type of values");
-        } else if ((t.kind == TK::Shared || t.kind == TK::Weak) && t.args[0].kind == TK::Named && defs[t.args[0].id].isHandle()) {
-            string f = t.kind == TK::Shared ? "shared" : "weak";
-            string n = defs[t.args[0].id].name;
+        } else if ((T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) && T.kind(T.arg(t, 0)) == TK::Named && defs[T.idOf(T.arg(t, 0))].isHandle()) {
+            string f = T.kind(t) == TK::Shared ? "shared" : "weak";
+            string n = defs[T.idOf(T.arg(t, 0))].name;
             error(file, line, col, "R-15.10", "The handle type " + n + " exists only as own, not as " + f);
         }
     }
 
 private:
-    shared Ty resolveTypeArg(i64 file, i64[] scope, Node a, i32 line, i32 col) mut {
+    i64 resolveTypeArg(mut Types T, i64 file, i64[] scope, Node a, i32 line, i32 col) mut {
         if (a.kind == "void") {
             error(file, line, col, "R-4.45", "void cannot be used as a type argument here");
-            return Ty::error();
+            return T.error();
         }
         if (a.text == "mut") {
             error(file, a.kids[0].line, a.kids[0].col, "R-10.13", "mut is allowed only on Func parameters");
         }
-        return resolveType(file, scope, a.kids[0]);
+        return resolveType(mut T, file, scope, a.kids[0]);
     }
 
-    shared Ty resolveNamed(i64 file, i64[] scope, Node tn, i32 line, i32 col) mut {
+    i64 resolveNamed(mut Types T, i64 file, i64[] scope, Node tn, i32 line, i32 col) mut {
         ref Node q = tn.kids[0];
         ref Node targs = tn.kids[1];
         ref Node first = q.kids[0];
@@ -819,14 +829,15 @@ private:
             string name = first.text;
             for (i64 i = scope.length - 1; i >= 0; i--) {
                 if (tparams[scope[i]].name == name) {
-                    return Ty::param(scope[i]);
+                    return T.param(scope[i]);
                 }
             }
             if (name == "Func" && targs.kids.length > 0 && lookupSimpleSilent(file, name) < 0) {
-                return resolveFunc(file, scope, targs, line, col);
+                return resolveFunc(mut T, file, scope, targs, line, col);
             }
             if (name == "Slice" && targs.kids.length == 1 && lookupSimpleSilent(file, name) < 0) {
-                return Ty::wrap(TK::Slice, resolveTypeArg(file, scope, targs.kids[0], line, col));
+                i64 inner = resolveTypeArg(mut T, file, scope, targs.kids[0], line, col);
+                return T.wrap(TK::Slice, inner);
             }
         }
         string full = dotted(q);
@@ -839,7 +850,7 @@ private:
                 string rule = visibility(def, fileInfos[file].project);
                 if (rule.length > 0) {
                     error(file, first.line, first.col, rule, full + " cannot be used here");
-                    return Ty::error();
+                    return T.error();
                 }
             }
         }
@@ -853,7 +864,7 @@ private:
             if (!seen) {
                 error(file, first.line, first.col, "R-11.8", "Unknown type " + full);
             }
-            return Ty::error();
+            return T.error();
         }
         if (trackRefs) {
             i64 node = q.kids[q.kids.length - 1].id;
@@ -863,30 +874,30 @@ private:
             string text = defText(def);
             setRef(node, df, dl, dc, text);
         }
-        shared Ty[] args = [];
+        i64[] args = [];
         for (Node a : targs.kids) {
-            args.push(resolveTypeArg(file, scope, a, line, col));
+            args.push(resolveTypeArg(mut T, file, scope, a, line, col));
         }
         i64 want = defs[def].tparams.length;
         if (args.length != want) {
             string msg = defs[def].name + " expects " + want.toString() + " type arguments, got " + args.length.toString();
             error(file, first.line, first.col, "R-7.23", msg);
-            return Ty::error();
+            return T.error();
         }
         if (args.length > 0) {
             Pending p = new Pending(file, first.line, first.col, def);
-            for (shared Ty a : args) {
+            for (i64 a : args) {
                 p.args.push(a);
             }
             pending.push(p);
         }
-        return Ty::named(def, args);
+        return T.named(def, args);
     }
 
     // Func<P1, …, Pn, R> (R-4.37, R-10.13)
-    shared Ty resolveFunc(i64 file, i64[] scope, Node targs, i32 line, i32 col) mut {
+    i64 resolveFunc(mut Types T, i64 file, i64[] scope, Node targs, i32 line, i32 col) mut {
         i64 n = targs.kids.length;
-        shared Ty[] ps = [];
+        i64[] ps = [];
         Mode[] modes = [];
         for (i64 i = 0; i < n; i++) {
             ref Node a = targs.kids[i];
@@ -894,18 +905,19 @@ private:
             if (a.kind == "void") {
                 if (!last) {
                     error(file, line, col, "R-4.37", "void is allowed only as the last type argument to Func");
-                    return Ty::error();
+                    return T.error();
                 }
-                return Ty::func(ps, modes, Ty::simple(TK::Void));
+                var voidTy = T.simple(TK::Void);
+                return T.func(ps, modes, voidTy);
             }
             ref Node ty = a.kids[0];
-            shared Ty t = resolveType(file, scope, ty);
+            i64 t = resolveType(mut T, file, scope, ty);
             if (last) {
                 if (a.text == "mut") {
                     error(file, ty.line, ty.col, "R-10.13", "mut is not allowed on the return type of Func");
-                    return Ty::error();
+                    return T.error();
                 }
-                return Ty::func(ps, modes, t);
+                return T.func(ps, modes, t);
             }
             Mode m = Mode::Read;
             if (a.text == "mut") {
@@ -916,13 +928,13 @@ private:
             ps.push(t);
             modes.push(m);
         }
-        return Ty::error();
+        return T.error();
     }
 
     // ------------------------------------------------------------ Phase 2
 
     // Constraints der Typ-Parameter (Knoten "tparams") an die Nummern ids
-    void constraints(i64 file, i64[] scope, Node tps, i64[] ids) mut {
+    void constraints(mut Types T, i64 file, i64[] scope, Node tps, i64[] ids) mut {
         for (i64 i = 0; i < tps.kids.length; i++) {
             ref Node tp = tps.kids[i];
             i64 id = ids[i];
@@ -931,7 +943,7 @@ private:
                 if (c.kind == "new") {
                     tparams[id].needsNew = true;
                 } else {
-                    shared Ty t = resolveNamed(file, scope, c, tp.kids[0].line, tp.kids[0].col);
+                    i64 t = resolveNamed(mut T, file, scope, c, tp.kids[0].line, tp.kids[0].col);
                     tparams[id].constraints.push(t);
                 }
             }
@@ -939,7 +951,7 @@ private:
     }
 
     // Basisklasse, Importe und Constraints
-    void resolveHeaders(Workspace ws) mut {
+    void resolveHeaders(mut Types T, Workspace ws) mut {
         for (i64 def = 0; def < defs.length; def++) {
             i64 file = defs[def].file;
             i64[] scope = [];
@@ -950,19 +962,19 @@ private:
             if (decl.kind != "class" && decl.kind != "mixin") {
                 continue;
             }
-            constraints(file, scope, decl.kids[1], scope);
+            constraints(mut T, file, scope, decl.kids[1], scope);
             i64 bi = kidIndex(decl, "base");
             if (bi >= 0) {
                 ref Node b = decl.kids[bi].kids[0];
                 ref Node bf = b.kids[0].kids[0];
-                shared Ty t = resolveNamed(file, scope, b, bf.line, bf.col);
-                if (t.kind == TK::Named) {
-                    if (defs[t.id].kind != DefKind::Class) {
-                        string msg = defs[t.id].name + " is not a class";
+                i64 t = resolveNamed(mut T, file, scope, b, bf.line, bf.col);
+                if (T.kind(t) == TK::Named) {
+                    if (defs[T.idOf(t)].kind != DefKind::Class) {
+                        string msg = defs[T.idOf(t)].name + " is not a class";
                         error(file, bf.line, bf.col, "R-7.12", msg);
-                    } else if (isSyncClass(t.id)) {
-                        string msg = defs[t.id].name + " cannot be a base class";
-                        error(file, bf.line, bf.col, syncClassRule(t.id), msg);
+                    } else if (isSyncClass(T.idOf(t))) {
+                        string msg = defs[T.idOf(t)].name + " cannot be a base class";
+                        error(file, bf.line, bf.col, syncClassRule(T.idOf(t)), msg);
                     } else {
                         defs[def].baseType = t;
                     }
@@ -974,14 +986,14 @@ private:
                 }
                 ref Node tn = m.kids[0];
                 ref Node tf = tn.kids[0].kids[0];
-                shared Ty t = resolveNamed(file, scope, tn, tf.line, tf.col);
-                if (t.kind == TK::Named) {
-                    if (defs[t.id].kind != DefKind::Mixin) {
-                        string msg = defs[t.id].name + " is not a mixin";
+                i64 t = resolveNamed(mut T, file, scope, tn, tf.line, tf.col);
+                if (T.kind(t) == TK::Named) {
+                    if (defs[T.idOf(t)].kind != DefKind::Mixin) {
+                        string msg = defs[T.idOf(t)].name + " is not a mixin";
                         error(file, tf.line, tf.col, "R-7.20", msg);
                         continue;
                     }
-                    if (isTransferableMixin(t.id)) {
+                    if (isTransferableMixin(T.idOf(t))) {
                         error(file, tf.line, tf.col, "R-16.8", "Transferable is a built-in constraint and cannot be imported");
                         continue;
                     }
@@ -996,11 +1008,11 @@ private:
             i64[] seen = [def];
             i64 cur = def;
             while (true) {
-                shared Ty? b = defs[cur].baseType;
-                if (b == null) {
+                i64 b = defs[cur].baseType;
+                if (b < 0) {
                     break;
                 }
-                i64 bid = b.id;
+                i64 bid = T.idOf(b);
                 i64 at = indexOfInt(seen, bid);
                 if (at >= 0) {
                     i64 last = seen[at];
@@ -1027,25 +1039,25 @@ private:
             i64[] seen = [];
             i64 cur = def;
             while (true) {
-                shared Ty? b = defs[cur].baseType;
-                if (b == null) {
+                i64 b = defs[cur].baseType;
+                if (b < 0) {
                     break;
                 }
                 if (indexOfInt(seen, cur) >= 0) {
-                    defs[cur].baseType = null;
+                    defs[cur].baseType = -1;
                     break;
                 }
                 seen.push(cur);
-                cur = b.id;
+                cur = T.idOf(b);
             }
         }
     }
 
-    PInfo[] params(i64 file, i64[] scope, Node ps) mut {
+    PInfo[] params(mut Types T, i64 file, i64[] scope, Node ps) mut {
         PInfo[] out = [];
         for (Node p : ps.kids) {
             ref Node t = p.kids[0];
-            shared Ty ty = resolveType(file, scope, t);
+            i64 ty = resolveType(mut T, file, scope, t);
             Mode mode = Mode::Read;
             if (p.text == "mut") {
                 mode = Mode::Mut;
@@ -1057,18 +1069,18 @@ private:
         return out;
     }
 
-    Ret resolveRet(i64 file, i64[] scope, Node r) mut {
+    Ret resolveRet(mut Types T, i64 file, i64[] scope, Node r) mut {
         if (r.kind == "void") {
-            return new Ret(RetKind::Void, Ty::simple(TK::Void), false);
+            return new Ret(RetKind::Void, T.simple(TK::Void), false);
         }
         if (r.kind == "type") {
-            return new Ret(RetKind::Val, resolveType(file, scope, r), false);
+            return new Ret(RetKind::Val, resolveType(mut T, file, scope, r), false);
         }
-        return new Ret(RetKind::Ref, resolveType(file, scope, r.kids[0]), r.text == "mut");
+        return new Ret(RetKind::Ref, resolveType(mut T, file, scope, r.kids[0]), r.text == "mut");
     }
 
     // Felder, Methoden, Konstruktoren und Varianten
-    void resolveMembers(Workspace ws) mut {
+    void resolveMembers(mut Types T, Workspace ws) mut {
         for (i64 def = 0; def < defs.length; def++) {
             i64 file = defs[def].file;
             i64[] classScope = [];
@@ -1077,7 +1089,7 @@ private:
             }
             ref Node decl = ws.files[file].unit.kids[defs[def].decl];
             if (decl.kind == "enum") {
-                enumVariants(ws, def, file, decl.kids[1]);
+                enumVariants(mut T, ws, def, file, decl.kids[1]);
                 continue;
             }
             if (decl.kind == "handle") {
@@ -1101,9 +1113,9 @@ private:
                     }
                 } else if (m.kind == "field") {
                     ref Node nm = m.kids[1];
-                    shared Ty ty = resolveType(file, classScope, m.kids[0]);
+                    i64 ty = resolveType(mut T, file, classScope, m.kids[0]);
                     bool isStatic = flag(m, "static");
-                    if (isStatic && ty.mentionsParam()) {
+                    if (isStatic && T.mentionsParam(ty)) {
                         error(file, nm.line, nm.col, "R-7.27", "A static constant cannot depend on a type parameter");
                     }
                     FieldInfo fi = new FieldInfo(nm.text, ty, access, nm.line, nm.col);
@@ -1124,9 +1136,9 @@ private:
                         tps.push(id);
                         scope.push(id);
                     }
-                    constraints(file, scope, m.kids[2], tps);
-                    PInfo[] ps = params(file, scope, m.kids[3]);
-                    Ret ret = resolveRet(file, scope, m.kids[0]);
+                    constraints(mut T, file, scope, m.kids[2], tps);
+                    PInfo[] ps = params(mut T, file, scope, m.kids[3]);
+                    Ret ret = resolveRet(mut T, file, scope, m.kids[0]);
                     string modifier = "";
                     for (string x : ["static", "virtual", "override", "abstract"]) {
                         if (flag(m, x)) {
@@ -1148,7 +1160,7 @@ private:
                     defs[def].methods.push(info);
                 } else if (m.kind == "ctor") {
                     CtorInfo c = new CtorInfo(access, m.line, m.col, mi);
-                    c.params = params(file, classScope, m.kids[0]);
+                    c.params = params(mut T, file, classScope, m.kids[0]);
                     c.callsBase = kidIndex(m, "baseargs") >= 0;
                     defs[def].ctors.push(c);
                 } else if (m.kind == "dtor") {
@@ -1162,7 +1174,7 @@ private:
         }
     }
 
-    void enumVariants(Workspace ws, i64 def, i64 file, Node variants) mut {
+    void enumVariants(mut Types T, Workspace ws, i64 def, i64 file, Node variants) mut {
         i64 next = 0;
         i64[] seenVals = [];
         string[] seenNames = [];
@@ -1192,7 +1204,7 @@ private:
                     error(file, nm.line, nm.col, "R-4.25", "An enum with numeric values cannot have variants with payloads");
                 }
                 i64[] none = [];
-                vi.fields = params(file, none, v.kids[1]);
+                vi.fields = params(mut T, file, none, v.kids[1]);
             } else if (v.text.length > 0) {
                 // Text "= wert"
                 string s = v.text.substring(2, v.text.length);
@@ -1235,48 +1247,48 @@ public:
     // ------------------------------------------------------------ Constraints
 
     // Erfüllt t das Mixin m (R-4.42, R-7.26)?
-    bool satisfies(shared Ty t, shared Ty m) {
-        if (m.kind != TK::Named) {
+    bool satisfies(mut Types T, i64 t, i64 m) {
+        if (T.kind(m) != TK::Named) {
             return true;
         }
-        string mname = defs[m.id].fullName();
-        if (t.isError()) {
+        string mname = defs[T.idOf(m)].fullName();
+        if (T.isError(t)) {
             return true;
         }
         if (mname == "cres.sync.Transferable") {
-            return transferable(t);
+            return transferable(mut T, t);
         }
-        shared Ty u = Ty::unformed(t);
-        bool selfArg = m.args.length == 0 || m.args[0].isError() || m.args[0].same(u);
+        i64 u = T.unformed(t);
+        bool selfArg = T.nargs(m) == 0 || T.isError(T.arg(m, 0)) || (T.arg(m, 0) == u);
         bool eqOrHash = mname == "cres.core.Equatable" || mname == "cres.core.Hashable";
-        if (u.kind == TK::Prim) {
+        if (T.kind(u) == TK::Prim) {
             if (eqOrHash) {
                 return selfArg;
             }
             if (mname == "cres.core.Comparable") {
-                return selfArg && u.prim != "bool";
+                return selfArg && T.rawPrim(u) != "bool";
             }
             return false;
         }
-        if (u.kind == TK::Named && defs[u.id].kind == DefKind::Enum) {
+        if (T.kind(u) == TK::Named && defs[T.idOf(u)].kind == DefKind::Enum) {
             bool plain = true;
-            for (VariantInfo v : defs[u.id].variants) {
+            for (VariantInfo v : defs[T.idOf(u)].variants) {
                 if (v.fields.length > 0) {
                     plain = false;
                 }
             }
             return plain && selfArg && eqOrHash;
         }
-        if (u.kind == TK::Param) {
-            for (shared Ty c : tparams[u.id].constraints) {
-                if (mixinIncludes(c, m)) {
+        if (T.kind(u) == TK::Param) {
+            for (i64 c : tparams[T.idOf(u)].constraints) {
+                if (mixinIncludes(mut T, c, m)) {
                     return true;
                 }
             }
             return false;
         }
-        if (u.kind == TK::Named) {
-            return upcasts(t, m);
+        if (T.kind(u) == TK::Named) {
+            return upcasts(mut T, t, m);
         }
         return false;
     }
@@ -1325,41 +1337,42 @@ public:
     }
 
     // R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
-    bool transferable(shared Ty t) {
-        shared Ty[] seen = [];
-        return transferableIn(t, mut seen);
+    bool transferable(mut Types T, i64 t) {
+        i64[] seen = [];
+        return transferableIn(mut T, t, mut seen);
     }
 
     // eigener Typ einer Klasse mit ihren Typ-Parametern als Argumenten
-    shared Ty selfType(i64 d) {
-        shared Ty[] args = [];
+    i64 selfType(mut Types T, i64 d) {
+        i64[] args = [];
         for (i64 tp : defs[d].tparams) {
-            args.push(Ty::param(tp));
+            args.push(T.param(tp));
         }
-        return Ty::named(d, args);
+        return T.named(d, args);
     }
 
-    bool transferableIn(shared Ty t, mut shared Ty[] seen) {
-        if (t.kind == TK::Error || t.kind == TK::Null || t.kind == TK::Prim) {
+    bool transferableIn(mut Types T, i64 t, mut i64[] seen) {
+        if (T.kind(t) == TK::Error || T.kind(t) == TK::Null || T.kind(t) == TK::Prim) {
             return true;
         }
-        if (t.kind == TK::Void || t.kind == TK::Func || t.kind == TK::Shared || t.kind == TK::Weak) {
+        if (T.kind(t) == TK::Void || T.kind(t) == TK::Func || T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
             return false;
         }
-        if (t.kind == TK::Nullable || t.kind == TK::Vector || t.kind == TK::Array || t.kind == TK::Slice) {
-            return transferableIn(t.args[0], mut seen);
+        if (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) {
+            var tArg = T.arg(t, 0);
+            return transferableIn(mut T, tArg, mut seen);
         }
-        if (t.kind == TK::Tuple) {
-            for (shared Ty x : t.args) {
-                if (!transferableIn(x, mut seen)) {
+        if (T.kind(t) == TK::Tuple) {
+            for (i64 x : T.args(t)) {
+                if (!transferableIn(mut T, x, mut seen)) {
                     return false;
                 }
             }
             return true;
         }
-        if (t.kind == TK::Param) {
-            for (shared Ty c : tparams[t.id].constraints) {
-                if (c.kind == TK::Named && isTransferableMixin(c.id)) {
+        if (T.kind(t) == TK::Param) {
+            for (i64 c : tparams[T.idOf(t)].constraints) {
+                if (T.kind(c) == TK::Named && isTransferableMixin(T.idOf(c))) {
                     return true;
                 }
             }
@@ -1369,7 +1382,7 @@ public:
             return true;
         }
         seen.push(t);
-        i64 d = t.id;
+        i64 d = T.idOf(t);
         if (defs[d].pkg == "cres.sync" && projStd[defs[d].project]) {
             string n = defs[d].name;
             return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select"
@@ -1379,10 +1392,11 @@ public:
             return true;
         }
         if (defs[d].kind == DefKind::Enum) {
-            Subst map = substMap(d, t.args);
+            Subst map = substMap(d, T.args(t));
             for (VariantInfo v : defs[d].variants) {
                 for (PInfo f : v.fields) {
-                    if (!transferableIn(Ty::subst(f.ty, map), mut seen)) {
+                    var substTy = T.subst(f.ty, map);
+                    if (!transferableIn(mut T, substTy, mut seen)) {
                         return false;
                     }
                 }
@@ -1390,15 +1404,16 @@ public:
             return true;
         }
         if (defs[d].kind == DefKind::Class) {
-            if (!fieldsTransferable(t, mut seen)) {
+            if (!fieldsTransferable(mut T, t, mut seen)) {
                 return false;
             }
             // jede Unterklasse im Programm: Der Wert kann zur Laufzeit eine sein
             for (i64 s = 0; s < defs.length; s++) {
-                if (s == d || defs[s].kind != DefKind::Class || !isSubclass(s, d)) {
+                if (s == d || defs[s].kind != DefKind::Class || !isSubclass(T, s, d)) {
                     continue;
                 }
-                if (!ownFieldsTransferable(selfType(s), mut seen)) {
+                i64 st = selfType(mut T, s);
+                if (!ownFieldsTransferable(mut T, st, mut seen)) {
                     return false;
                 }
             }
@@ -1409,14 +1424,14 @@ public:
             if (defs[c].kind != DefKind::Class) {
                 continue;
             }
-            shared Ty ct = selfType(c);
+            i64 ct = selfType(mut T, c);
             bool imports = false;
-            for (shared Ty s : supertypes(ct)) {
-                if (s.kind == TK::Named && s.id == d) {
+            for (i64 s : supertypes(mut T, ct)) {
+                if (T.kind(s) == TK::Named && T.idOf(s) == d) {
                     imports = true;
                 }
             }
-            if (imports && !fieldsTransferable(ct, mut seen)) {
+            if (imports && !fieldsTransferable(mut T, ct, mut seen)) {
                 return false;
             }
         }
@@ -1424,17 +1439,18 @@ public:
     }
 
     // Felder der Klasse selbst (mit eingesetzten Typargumenten)
-    bool ownFieldsTransferable(shared Ty t, mut shared Ty[] seen) {
-        if (t.kind != TK::Named) {
+    bool ownFieldsTransferable(mut Types T, i64 t, mut i64[] seen) {
+        if (T.kind(t) != TK::Named) {
             return true;
         }
-        Subst map = substMap(t.id, t.args);
-        for (i64 i = 0; i < defs[t.id].fields.length; i++) {
-            if (defs[t.id].fields[i].isStatic) {
+        Subst map = substMap(T.idOf(t), T.args(t));
+        for (i64 i = 0; i < defs[T.idOf(t)].fields.length; i++) {
+            if (defs[T.idOf(t)].fields[i].isStatic) {
                 continue;
             }
-            shared Ty ft = Ty::subst(defs[t.id].fields[i].ty, map);
-            if (!transferableIn(ft, mut seen)) {
+            var tId = T.idOf(t);
+            i64 ft = T.subst(defs[tId].fields[i].ty, map);
+            if (!transferableIn(mut T, ft, mut seen)) {
                 return false;
             }
         }
@@ -1442,41 +1458,44 @@ public:
     }
 
     // Felder der Klasse und ihrer Basisklassen
-    bool fieldsTransferable(shared Ty t, mut shared Ty[] seen) {
-        shared Ty cur = t;
+    bool fieldsTransferable(mut Types T, i64 t, mut i64[] seen) {
+        i64 cur = t;
         while (true) {
-            if (!ownFieldsTransferable(cur, mut seen)) {
+            if (!ownFieldsTransferable(mut T, cur, mut seen)) {
                 return false;
             }
-            if (cur.kind != TK::Named) {
+            if (T.kind(cur) != TK::Named) {
                 return true;
             }
-            shared Ty? b = defs[cur.id].baseType;
-            if (b == null) {
+            i64 b = defs[T.idOf(cur)].baseType;
+            if (b < 0) {
                 return true;
             }
-            cur = Ty::subst(b, substMap(cur.id, cur.args));
+            var curArgs = T.args(cur);
+            var curId = T.idOf(cur);
+            cur = T.subst(b, substMap(curId, curArgs));
         }
     }
 
     // Bringt das Mixin a (mit seinen Importen) das Mixin b mit?
-    bool mixinIncludes(shared Ty a, shared Ty b) {
-        if (a.same(b)) {
+    bool mixinIncludes(mut Types T, i64 a, i64 b) {
+        if ((a == b)) {
             return true;
         }
-        if (a.kind != TK::Named) {
+        if (T.kind(a) != TK::Named) {
             return false;
         }
-        Subst map = substMap(a.id, a.args);
-        for (shared Ty i : defs[a.id].imports) {
-            if (mixinIncludes(Ty::subst(i, map), b)) {
+        Subst map = substMap(T.idOf(a), T.args(a));
+        for (i64 i : defs[T.idOf(a)].imports) {
+            var substTy = T.subst(i, map);
+            if (mixinIncludes(mut T, substTy, b)) {
                 return true;
             }
         }
         return false;
     }
 
-    Subst substMap(i64 def, shared Ty[] args) {
+    Subst substMap(i64 def, i64[] args) {
         Subst s = new Subst();
         for (i64 i = 0; i < defs[def].tparams.length && i < args.length; i++) {
             s.keys.push(defs[def].tparams[i]);
@@ -1486,26 +1505,26 @@ public:
     }
 
     // Alle Obertypen (Basisklassen und Mixins) eines Klassentyps, mit eingesetzten Typargumenten
-    shared Ty[] supertypes(shared Ty t) {
-        shared Ty[] out = [];
-        shared Ty[] stack = [];
+    i64[] supertypes(mut Types T, i64 t) {
+        i64[] out = [];
+        i64[] stack = [];
         stack.push(t);
         while (stack.length > 0) {
-            shared Ty cur = stack.pop();
-            if (cur.kind != TK::Named) {
+            i64 cur = stack.pop();
+            if (T.kind(cur) != TK::Named) {
                 continue;
             }
-            Subst map = substMap(cur.id, cur.args);
-            shared Ty? b = defs[cur.id].baseType;
-            if (b != null) {
-                shared Ty bt = Ty::subst(b, map);
+            Subst map = substMap(T.idOf(cur), T.args(cur));
+            i64 b = defs[T.idOf(cur)].baseType;
+            if (b >= 0) {
+                i64 bt = T.subst(b, map);
                 if (!hasTy(out, bt)) {
                     out.push(bt);
                     stack.push(bt);
                 }
             }
-            for (shared Ty i : defs[cur.id].imports) {
-                shared Ty it = Ty::subst(i, map);
+            for (i64 i : defs[T.idOf(cur)].imports) {
+                i64 it = T.subst(i, map);
                 if (!hasTy(out, it)) {
                     out.push(it);
                     stack.push(it);
@@ -1516,14 +1535,14 @@ public:
     }
 
     // C <: D für Klassen- und Mixin-Typen (R-4.22, R-4.43)
-    bool upcasts(shared Ty from, shared Ty to) {
-        return from.same(to) || hasTy(supertypes(from), to);
+    bool upcasts(mut Types T, i64 from, i64 to) {
+        return (from == to) || hasTy(supertypes(mut T, from), to);
     }
 
-    bool hasDefaultCtor(i64 def) {
+    bool hasDefaultCtor(Types T, i64 def) {
         if (defs[def].ctors.length == 0) {
             for (FieldInfo f : defs[def].fields) {
-                if (!f.isStatic && !f.hasInit && f.ty.kind != TK::Nullable) {
+                if (!f.isStatic && !f.hasInit && T.kind(f.ty) != TK::Nullable) {
                     return false;
                 }
             }
@@ -1537,40 +1556,40 @@ public:
         return false;
     }
 
-    bool satisfiesNew(shared Ty t) {
-        if (t.kind == TK::Named) {
-            return defs[t.id].kind == DefKind::Class && !defs[t.id].isAbstract && hasDefaultCtor(t.id);
+    bool satisfiesNew(Types T, i64 t) {
+        if (T.kind(t) == TK::Named) {
+            return defs[T.idOf(t)].kind == DefKind::Class && !defs[T.idOf(t)].isAbstract && hasDefaultCtor(T, T.idOf(t));
         }
-        if (t.kind == TK::Param) {
-            return tparams[t.id].needsNew;
+        if (T.kind(t) == TK::Param) {
+            return tparams[T.idOf(t)].needsNew;
         }
-        return t.kind == TK::Error;
+        return T.kind(t) == TK::Error;
     }
 
     // Prüft die Constraints aller seit dem letzten Aufruf aufgelösten generischen Typen
-    void checkPending() mut {
+    void checkPending(mut Types T) mut {
         Diag[] found = [];
         for (Pending p : pending) {
             Subst map = substMap(p.def, p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
             string pn = defs[p.def].name;
-            if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && p.args[0].kind == TK::Nullable) {
+            if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && T.kind(p.args[0]) == TK::Nullable) {
                 found.push(mk(p.file, p.line, p.col, "R-16.14", "The element type of " + pn + " cannot be nullable"));
             }
             for (i64 i = 0; i < defs[p.def].tparams.length; i++) {
                 i64 tp = defs[p.def].tparams[i];
-                shared Ty arg = p.args[i];
-                if (arg.isError() || (arg.kind == TK::Param && tparams[tp].constraints.length == 0)) {
+                i64 arg = p.args[i];
+                if (T.isError(arg) || (T.kind(arg) == TK::Param && tparams[tp].constraints.length == 0)) {
                     continue;
                 }
-                if (tparams[tp].needsNew && !satisfiesNew(arg)) {
+                if (tparams[tp].needsNew && !satisfiesNew(T, arg)) {
                     found.push(mk(p.file, p.line, p.col, "R-7.25",
-                        show(arg) + " has no accessible parameterless constructor (new())"));
+                        show(T, arg) + " has no accessible parameterless constructor (new())"));
                 }
-                for (shared Ty c0 : tparams[tp].constraints) {
-                    shared Ty c = Ty::subst(c0, map);
-                    if (!satisfies(arg, c)) {
-                        found.push(mk(p.file, p.line, p.col, "R-7.26", show(arg) + " does not satisfy " + show(c)));
+                for (i64 c0 : tparams[tp].constraints) {
+                    i64 c = T.subst(c0, map);
+                    if (!satisfies(mut T, arg, c)) {
+                        found.push(mk(p.file, p.line, p.col, "R-7.26", show(T, arg) + " does not satisfy " + show(T, c)));
                     }
                 }
             }
@@ -1690,40 +1709,40 @@ public:
 
     // Alle Methoden mit diesem Namen, die ein Typ hat: eigene, aus Mixins, geerbte
     // (überschriebene nur einmal), mit eingesetzten Typargumenten
-    MethodInfo[] methodsOf(shared Ty t, string name) {
+    MethodInfo[] methodsOf(mut Types T, i64 t, string name) {
         MethodInfo[] out = [];
-        if (t.kind != TK::Named) {
+        if (T.kind(t) != TK::Named) {
             return out;
         }
         // Mit dem Index (M7-Nachtrag): ohne Methode dieses Namens in Typ und Obertypen sofort
         // fertig; je Typ nur die Methoden des Namens statt aller Methoden.
-        bool indexed = t.id < memberIndex.length;
-        if (indexed && !memberIndex[t.id].methodNames.contains(name)) {
+        bool indexed = T.idOf(t) < memberIndex.length;
+        if (indexed && !memberIndex[T.idOf(t)].methodNames.contains(name)) {
             return out;
         }
-        shared Ty[] types = typeAndSupertypes(t);
-        for (shared Ty ty : types) {
-            if (ty.kind != TK::Named) {
+        i64[] chain = typeAndSupertypes(mut T, t);
+        for (i64 ty : chain) {
+            if (T.kind(ty) != TK::Named) {
                 continue;
             }
             i64 mi = -1;
             if (indexed) {
-                mi = memberIndex[ty.id].firstMethod.get(name) ?? -1;
+                mi = memberIndex[T.idOf(ty)].firstMethod.get(name) ?? -1;
             } else {
-                mi = nextMethod(ty.id, -1, name, false);
-                if (mi == defs[ty.id].methods.length) {
+                mi = nextMethod(T.idOf(ty), -1, name, false);
+                if (mi == defs[T.idOf(ty)].methods.length) {
                     mi = -1;
                 }
             }
             if (mi < 0) {
                 continue;
             }
-            Subst map = substMap(ty.id, ty.args);
-            for (; mi < defs[ty.id].methods.length; mi = nextMethod(ty.id, mi, name, indexed)) {
-                MethodInfo m = defs[ty.id].methods[mi].substituted(map);
+            Subst map = substMap(T.idOf(ty), T.args(ty));
+            for (; mi < defs[T.idOf(ty)].methods.length; mi = nextMethod(T.idOf(ty), mi, name, indexed)) {
+                MethodInfo m = defs[T.idOf(ty)].methods[mi].substituted(mut T, map);
                 i64 k = -1;
                 for (i64 j = 0; j < out.length; j++) {
-                    if (sameParams(out[j].params, m.params)) {
+                    if (sameParams(T, out[j].params, m.params)) {
                         k = j;
                         break;
                     }
@@ -1758,9 +1777,20 @@ public:
     }
 
     // Baut memberIndex, wenn die Membertabellen fertig sind (M7-Nachtrag)
-    void buildMemberIndex() mut {
+    // Obertypen des Typs def ohne Typargumente (aus dem Index)
+    i64[] supersOfDef(i64 def) {
+        i64[] out = [];
+        if (def >= 0 && def < memberIndex.length) {
+            for (i64 t : memberIndex[def].supers) {
+                out.push(t);
+            }
+        }
+        return out;
+    }
+
+    void buildMemberIndex(mut Types T) mut {
         MemberIndex[] index = [];
-        shared Ty[] none = [];
+        i64[] none = [];
         for (i64 def = 0; def < defs.length; def++) {
             MemberIndex ix = new MemberIndex();
             ref TypeDef d = defs[def];
@@ -1779,7 +1809,8 @@ public:
             for (i64 i = d.fields.length - 1; i >= 0; i--) {
                 ix.firstField.put(d.fields[i].name, i);
             }
-            ix.supers = supertypes(Ty::named(def, none));
+            var namedTy = T.named(def, none);
+            ix.supers = supertypes(mut T, namedTy);
             index.push(ix);
         }
         // Namen aus Typ und Obertypen (welche Obertypen erreicht werden, hängt nicht von den
@@ -1788,9 +1819,9 @@ public:
             Set<string> ms = new Set<string>();
             Set<string> fs = new Set<string>();
             addMemberNames(mut ms, mut fs, def);
-            for (shared Ty s : index[def].supers) {
-                if (s.kind == TK::Named) {
-                    addMemberNames(mut ms, mut fs, s.id);
+            for (i64 s : index[def].supers) {
+                if (T.kind(s) == TK::Named) {
+                    addMemberNames(mut ms, mut fs, T.idOf(s));
                 }
             }
             index[def].methodNames = ms;
@@ -1809,7 +1840,7 @@ public:
     }
 
 private:
-    void checkDefs(Workspace ws) mut {
+    void checkDefs(mut Types T, Workspace ws) mut {
         // R-15.3: Bibliothek und Symbol → Signatur der ersten Deklaration
         Map<string, string> symbols = new Map<string, string>();
         for (i64 def = 0; def < defs.length; def++) {
@@ -1817,29 +1848,29 @@ private:
                 continue;
             }
             if (defs[def].isExtern) {
-                checkExtern(ws, def, mut symbols);
+                checkExtern(T, ws, def, mut symbols);
                 if (defs[def].exported) {
-                    Diag[] ex = exportFindings(def);
+                    Diag[] ex = exportFindings(T, def);
                     flush(ex);
                 }
                 continue;
             }
             Diag[] found = [];
             if (defs[def].kind == DefKind::Class) {
-                found = classFindings(def);
+                found = classFindings(mut T, def);
             } else if (defs[def].kind == DefKind::Mixin) {
                 found = mixinFindings(def);
             }
             flush(found);
             if (defs[def].exported) {
-                Diag[] ex = exportFindings(def);
+                Diag[] ex = exportFindings(T, def);
                 flush(ex);
             }
         }
     }
 
     // Kapitel 15: extern-Klassen und Handle-Typen
-    void checkExtern(Workspace ws, i64 def, mut Map<string, string> symbols) mut {
+    void checkExtern(Types T, Workspace ws, i64 def, mut Map<string, string> symbols) mut {
         i64 file = defs[def].file;
         string name = defs[def].name;
         string lib = defs[def].extLib;
@@ -1874,7 +1905,7 @@ private:
         if (defs[def].tparams.length > 0) {
             error(file, dl, dc, "R-15.2", "An extern class cannot have type parameters");
         }
-        if (defs[def].baseType != null) {
+        if (defs[def].baseType >= 0) {
             error(file, dl, dc, "R-15.2", "An extern class cannot have a base class");
         }
         ref Node decl = ws.files[file].unit.kids[defs[def].decl];
@@ -1933,12 +1964,12 @@ private:
                 continue;
             }
             // R-15.6, R-15.9
-            (string rule, string reason) = externSignatureProblem(defs[def].methods[i]);
+            (string rule, string reason) = externSignatureProblem(T, defs[def].methods[i]);
             if (rule.length > 0) {
                 error(file, ml, mc, rule, "Method " + mname + ": " + reason);
                 continue;
             }
-            string sig = externSignature(defs[def].methods[i]);
+            string sig = externSignature(T, defs[def].methods[i]);
             string key = lib + "\n" + mname;
             string? other = symbols.get(key);
             if (other == null) {
@@ -1951,7 +1982,7 @@ private:
     }
 
     // Textform einer Signatur zum Vergleich nach R-15.3
-    string externSignature(MethodInfo m) {
+    string externSignature(Types T, MethodInfo m) {
         string[] ps = [];
         for (PInfo p : m.params) {
             string mode = "Read";
@@ -1960,29 +1991,29 @@ private:
             } else if (p.mode == Mode::Own) {
                 mode = "Own";
             }
-            ps.push(mode + " " + show(p.ty));
+            ps.push(mode + " " + show(T, p.ty));
         }
-        return show(m.ret.ty) + "(" + string::join(", ", ps) + ")";
+        return show(T, m.ret.ty) + "(" + string::join(", ", ps) + ")";
     }
 
-    bool isByteArray(shared Ty t) {
-        if (t.kind == TK::Nullable) {
-            return isByteArray(t.args[0]);
+    bool isByteArray(Types T, i64 t) {
+        if (T.kind(t) == TK::Nullable) {
+            return isByteArray(T, T.arg(t, 0));
         }
-        return t.kind == TK::Vector && t.args[0].kind == TK::Prim && t.args[0].prim == "byte";
+        return T.kind(t) == TK::Vector && T.kind(T.arg(t, 0)) == TK::Prim && T.rawPrim(T.arg(t, 0)) == "byte";
     }
 
     // Regel und Grund, falls die Signatur nicht nach C passt (R-15.6; byte[] nach R-15.9);
     // ("", "") sonst
-    (string, string) externSignatureProblem(MethodInfo m) {
+    (string, string) externSignatureProblem(Types T, MethodInfo m) {
         for (PInfo p : m.params) {
             bool ok = false;
-            if (p.ty.kind == TK::Prim) {
-                ok = p.ty.prim != "char" && p.mode != Mode::Mut;
-            } else if (p.ty.kind == TK::Vector) {
-                ok = isByteArray(p.ty) && p.mode != Mode::Own;
-            } else if (p.ty.kind == TK::Named) {
-                ok = defs[p.ty.id].isHandle();
+            if (T.kind(p.ty) == TK::Prim) {
+                ok = T.rawPrim(p.ty) != "char" && p.mode != Mode::Mut;
+            } else if (T.kind(p.ty) == TK::Vector) {
+                ok = isByteArray(T, p.ty) && p.mode != Mode::Own;
+            } else if (T.kind(p.ty) == TK::Named) {
+                ok = defs[T.idOf(p.ty)].isHandle();
             }
             if (!ok) {
                 string mode = "";
@@ -1991,27 +2022,27 @@ private:
                 } else if (p.mode == Mode::Own) {
                     mode = "own ";
                 }
-                string rule = isByteArray(p.ty) ? "R-15.9" : "R-15.6";
-                return (rule, "parameter " + p.name + " of type " + mode + show(p.ty) + " cannot be passed to C");
+                string rule = isByteArray(T, p.ty) ? "R-15.9" : "R-15.6";
+                return (rule, "parameter " + p.name + " of type " + mode + show(T, p.ty) + " cannot be passed to C");
             }
         }
         bool ok = false;
-        shared Ty t = m.ret.ty;
+        i64 t = m.ret.ty;
         if (m.ret.kind == RetKind::Void) {
             ok = true;
         } else if (m.ret.kind == RetKind::Val) {
-            if (t.kind == TK::Prim) {
-                ok = t.prim != "char";
-            } else if (t.kind == TK::Nullable) {
-                shared Ty x = t.args[0];
-                ok = (x.kind == TK::Prim && x.prim == "string") || (x.kind == TK::Named && defs[x.id].isHandle());
-            } else if (t.kind == TK::Named) {
-                ok = defs[t.id].isHandle();
+            if (T.kind(t) == TK::Prim) {
+                ok = T.rawPrim(t) != "char";
+            } else if (T.kind(t) == TK::Nullable) {
+                i64 x = T.arg(t, 0);
+                ok = (T.kind(x) == TK::Prim && T.rawPrim(x) == "string") || (T.kind(x) == TK::Named && defs[T.idOf(x)].isHandle());
+            } else if (T.kind(t) == TK::Named) {
+                ok = defs[T.idOf(t)].isHandle();
             }
         }
         if (!ok) {
-            string rule = isByteArray(t) ? "R-15.9" : "R-15.6";
-            return (rule, "return type " + show(t) + " cannot be returned from C");
+            string rule = isByteArray(T, t) ? "R-15.9" : "R-15.6";
+            return (rule, "return type " + show(T, t) + " cannot be returned from C");
         }
         return ("", "");
     }
@@ -2031,33 +2062,33 @@ private:
     }
 
     // [t] und alle Obertypen
-    shared Ty[] withSupertypes(shared Ty t) {
-        shared Ty[] ts = [];
+    i64[] withSupertypes(mut Types T, i64 t) {
+        i64[] ts = [];
         ts.push(t);
-        for (shared Ty s : supertypes(t)) {
+        for (i64 s : supertypes(mut T, t)) {
             ts.push(s);
         }
         return ts;
     }
 
-    Diag[] classFindings(i64 def) {
+    Diag[] classFindings(mut Types T, i64 def) {
         Diag[] out = [];
         ref TypeDef d = defs[def];
         i64 file = d.file;
         Subst none = new Subst();
-        shared Ty[] selfArgs = [];
+        i64[] selfArgs = [];
         for (i64 p : d.tparams) {
-            selfArgs.push(Ty::param(p));
+            selfArgs.push(T.param(p));
         }
-        shared Ty selfTy = Ty::named(def, selfArgs);
-        shared Ty? b = d.baseType;
+        i64 selfTy = T.named(def, selfArgs);
+        i64 b = d.baseType;
 
         // R-7.1: eindeutige Namen
         string[] seenFields = [];
-        if (b != null) {
-            for (shared Ty t : withSupertypes(b)) {
-                if (t.kind == TK::Named) {
-                    for (FieldInfo f : defs[t.id].fields) {
+        if (b >= 0) {
+            for (i64 t : withSupertypes(mut T, b)) {
+                if (T.kind(t) == TK::Named) {
+                    for (FieldInfo f : defs[T.idOf(t)].fields) {
                         if (!hasString(seenFields, f.name)) {
                             seenFields.push(f.name);
                         }
@@ -2090,9 +2121,9 @@ private:
         // R-16.10: Eine Exception kann mit join() in einen anderen Thread gelangen.
         if (d.kind == DefKind::Class) {
             i64 ex = lookupFull("cres.core.Exception");
-            if (ex >= 0 && isSubclass(def, ex)) {
+            if (ex >= 0 && isSubclass(T, def, ex)) {
                 for (FieldInfo f : d.fields) {
-                    if (!f.isStatic && !transferable(f.ty)) {
+                    if (!f.isStatic && !transferable(mut T, f.ty)) {
                         out.push(mk(file, f.line, f.col, "R-16.10", "Field " + f.name + " of the exception class " + d.name
                             + " is not transferable to another thread (no shared, weak or function values)"));
                     }
@@ -2112,11 +2143,11 @@ private:
             ref MethodInfo m = d.methods[i];
             for (i64 j = 0; j < i; j++) {
                 ref MethodInfo o = d.methods[j];
-                if (o.name != m.name || o.isStatic != m.isStatic || !sameParamTypes(o.params, m.params)) {
+                if (o.name != m.name || o.isStatic != m.isStatic || !sameParamTypes(T, o.params, m.params)) {
                     continue;
                 }
                 string msg = "is declared more than once";
-                if (!sameParams(o.params, m.params)) {
+                if (!sameParams(T, o.params, m.params)) {
                     msg = "differs only in the ownership or borrowing of its parameters";
                 } else if (!o.ret.same(m.ret)) {
                     msg = "differs only in return type";
@@ -2127,7 +2158,7 @@ private:
         }
         for (i64 i = 0; i < d.ctors.length; i++) {
             for (i64 j = 0; j < i; j++) {
-                if (sameParamTypes(d.ctors[j].params, d.ctors[i].params)) {
+                if (sameParamTypes(T, d.ctors[j].params, d.ctors[i].params)) {
                     out.push(mk(file, d.ctors[i].line, d.ctors[i].col, "R-7.16", "A constructor with the same parameter types is already declared"));
                     break;
                 }
@@ -2136,20 +2167,20 @@ private:
 
         // R-7.13: Überschreiben
         MethodInfo[] inherited = [];
-        if (b != null) {
+        if (b >= 0) {
             for (MethodInfo m : d.methods) {
-                for (MethodInfo x : methodsOf(b, m.name)) {
-                    inherited.push(x.substituted(none));
+                for (MethodInfo x : methodsOf(mut T, b, m.name)) {
+                    inherited.push(x.substituted(mut T, none));
                 }
             }
         }
         MethodInfo[] mixinMethods = [];
-        for (shared Ty it : d.imports) {
-            for (shared Ty t : withSupertypes(it)) {
-                if (t.kind == TK::Named) {
-                    Subst map = substMap(t.id, t.args);
-                    for (MethodInfo m : defs[t.id].methods) {
-                        mixinMethods.push(m.substituted(map));
+        for (i64 it : d.imports) {
+            for (i64 t : withSupertypes(mut T, it)) {
+                if (T.kind(t) == TK::Named) {
+                    Subst map = substMap(T.idOf(t), T.args(t));
+                    for (MethodInfo m : defs[T.idOf(t)].methods) {
+                        mixinMethods.push(m.substituted(mut T, map));
                     }
                 }
             }
@@ -2160,14 +2191,14 @@ private:
             }
             i64 bi = -1;
             for (i64 k = 0; k < inherited.length; k++) {
-                if (inherited[k].name == m.name && sameParamTypes(inherited[k].params, m.params)) {
+                if (inherited[k].name == m.name && sameParamTypes(T, inherited[k].params, m.params)) {
                     bi = k;
                     break;
                 }
             }
             i64 xi = -1;
             for (i64 k = 0; k < mixinMethods.length; k++) {
-                if (mixinMethods[k].name == m.name && sameParamTypes(mixinMethods[k].params, m.params)) {
+                if (mixinMethods[k].name == m.name && sameParamTypes(T, mixinMethods[k].params, m.params)) {
                     xi = k;
                     break;
                 }
@@ -2181,7 +2212,7 @@ private:
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " is not virtual in the base class"));
                 } else if (!isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides an inherited method and requires override"));
-                } else if (!sameParams(bm.params, m.params) || bm.mutThis != m.mutThis) {
+                } else if (!sameParams(T, bm.params, m.params) || bm.mutThis != m.mutThis) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different borrowing"));
                 } else if (accessRank(m.access) < accessRank(bm.access)) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " cannot reduce visibility when overriding a method"));
@@ -2198,20 +2229,20 @@ private:
         // R-7.21: Konflikte zwischen Mixins; R-7.20: Anforderungen
         MethodInfo[] bodies = [];
         for (i64 ii = 0; ii < d.imports.length; ii++) {
-            for (shared Ty t : withSupertypes(d.imports[ii])) {
-                if (t.kind != TK::Named) {
+            for (i64 t : withSupertypes(mut T, d.imports[ii])) {
+                if (T.kind(t) != TK::Named) {
                     continue;
                 }
-                Subst map = substMap(t.id, t.args);
-                for (MethodInfo m0 : defs[t.id].methods) {
+                Subst map = substMap(T.idOf(t), T.args(t));
+                for (MethodInfo m0 : defs[T.idOf(t)].methods) {
                     if (!m0.hasBody) {
                         continue;
                     }
-                    MethodInfo m = m0.substituted(map);
+                    MethodInfo m = m0.substituted(mut T, map);
                     bool conflict = false;
                     bool known = false;
                     for (MethodInfo o : bodies) {
-                        if (o.name == m.name && sameParamTypes(o.params, m.params)) {
+                        if (o.name == m.name && sameParamTypes(T, o.params, m.params)) {
                             if (o.owner != m.owner) {
                                 conflict = true;
                             } else {
@@ -2221,7 +2252,7 @@ private:
                     }
                     bool resolved = false;
                     for (MethodInfo c : d.methods) {
-                        if (c.name == m.name && sameParamTypes(c.params, m.params) && c.modifier == "override") {
+                        if (c.name == m.name && sameParamTypes(T, c.params, m.params) && c.modifier == "override") {
                             resolved = true;
                         }
                     }
@@ -2235,25 +2266,25 @@ private:
             }
         }
         for (i64 ii = 0; ii < d.imports.length; ii++) {
-            for (shared Ty t : withSupertypes(d.imports[ii])) {
-                if (t.kind != TK::Named) {
+            for (i64 t : withSupertypes(mut T, d.imports[ii])) {
+                if (T.kind(t) != TK::Named) {
                     continue;
                 }
-                Subst map = substMap(t.id, t.args);
-                for (MethodInfo r0 : defs[t.id].methods) {
+                Subst map = substMap(T.idOf(t), T.args(t));
+                for (MethodInfo r0 : defs[T.idOf(t)].methods) {
                     if (r0.hasBody) {
                         continue;
                     }
-                    MethodInfo r = r0.substituted(map);
+                    MethodInfo r = r0.substituted(mut T, map);
                     bool ok = d.isAbstract;
-                    for (MethodInfo c : methodsOf(selfTy, r.name)) {
-                        if (c.hasBody && sameParamTypes(c.params, r.params) && (c.ret.same(r.ret) || c.ret.ty.isError())) {
+                    for (MethodInfo c : methodsOf(mut T, selfTy, r.name)) {
+                        if (c.hasBody && sameParamTypes(T, c.params, r.params) && (c.ret.same(r.ret) || T.isError(c.ret.ty))) {
                             ok = true;
                         }
                     }
                     if (!ok) {
                         out.push(mk(file, d.importLines[ii], d.importCols[ii], "R-7.20",
-                            "The requirement " + r.name + " of " + defs[t.id].name + " is not satisfied"));
+                            "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
                     }
                 }
             }
@@ -2269,11 +2300,11 @@ private:
             }
             if (ai >= 0) {
                 out.push(mk(file, d.methods[ai].line, d.methods[ai].col, "R-7.14", d.methods[ai].name + " is abstract, but its class is not"));
-            } else if (b != null) {
+            } else if (b >= 0) {
                 string[] names = [];
-                for (shared Ty t : withSupertypes(b)) {
-                    if (t.kind == TK::Named) {
-                        for (MethodInfo m : defs[t.id].methods) {
+                for (i64 t : withSupertypes(mut T, b)) {
+                    if (T.kind(t) == TK::Named) {
+                        for (MethodInfo m : defs[T.idOf(t)].methods) {
                             if (m.modifier == "abstract") {
                                 names.push(m.name);
                             }
@@ -2282,7 +2313,7 @@ private:
                 }
                 for (string n : names) {
                     bool implemented = true;
-                    for (MethodInfo m : methodsOf(selfTy, n)) {
+                    for (MethodInfo m : methodsOf(mut T, selfTy, n)) {
                         if (!m.hasBody) {
                             implemented = false;
                         }
@@ -2297,8 +2328,8 @@ private:
 
         // R-7.10, R-7.11: copy
         i64 baseDef = -1;
-        if (b != null) {
-            baseDef = b.id;
+        if (b >= 0) {
+            baseDef = T.idOf(b);
         }
         bool ancestorCopy = false;
         i64 cur = baseDef;
@@ -2307,10 +2338,10 @@ private:
                 ancestorCopy = true;
                 break;
             }
-            shared Ty? cb = defs[cur].baseType;
+            i64 cb = defs[cur].baseType;
             cur = -1;
-            if (cb != null) {
-                cur = cb.id;
+            if (cb >= 0) {
+                cur = T.idOf(cb);
             }
         }
         if (ancestorCopy && !d.hasCopy) {
@@ -2321,7 +2352,7 @@ private:
         }
 
         // R-7.5, R-7.6: Konstruktoren und Basiskonstruktor
-        if (baseDef >= 0 && !hasDefaultCtor(baseDef)) {
+        if (baseDef >= 0 && !hasDefaultCtor(T, baseDef)) {
             for (CtorInfo c : d.ctors) {
                 if (!c.callsBase) {
                     out.push(mk(file, c.line, c.col, "R-7.6",
@@ -2337,14 +2368,14 @@ private:
     }
 
     // R-11.11: Die öffentliche Schnittstelle eines exportierten Typs nennt nur exportierte Typen
-    Diag[] exportFindings(i64 def) {
+    Diag[] exportFindings(Types T, i64 def) {
         Diag[] out = [];
         ref TypeDef d = defs[def];
-        shared Ty[] uses = [];
+        i64[] uses = [];
         i32[] lines = [];
         i32[] cols = [];
-        shared Ty? b = d.baseType;
-        if (b != null) {
+        i64 b = d.baseType;
+        if (b >= 0) {
             uses.push(b);
             lines.push(d.line);
             cols.push(d.col);
@@ -2387,7 +2418,7 @@ private:
         string[] reported = [];
         for (i64 k = 0; k < uses.length; k++) {
             i64[] named = [];
-            collectNamed(uses[k], mut named);
+            collectNamed(T, uses[k], mut named);
             for (i64 n : named) {
                 string key = lines[k].toString() + ":" + cols[k].toString();
                 if (defs[n].project == d.project && !defs[n].exported && !hasString(reported, key)) {
@@ -2430,5 +2461,5 @@ public:
     Set<string> methodNames = new Set<string>();
     Set<string> fieldNames = new Set<string>();
     // supertypes des Typs ohne Typargumente
-    shared Ty[] supers = [];
+    i64[] supers = [];
 }

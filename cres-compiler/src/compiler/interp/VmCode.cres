@@ -6,7 +6,7 @@ package compiler.interp;
 using compiler.project.Workspace;
 using compiler.sema.Checker;
 using compiler.sema.Program;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.MethodInfo;
 using compiler.sema.FieldInfo;
 using compiler.syntax.Node;
@@ -180,7 +180,7 @@ public:
                 shared VmFunc fn = field(mut it, cd, member);
                 shared Val[] none = [];
                 i64[] keys = [];
-                shared Ty[] vals = [];
+                i64[] vals = [];
                 shared Val v = VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
                 o.slots[idx] = v;
             } else if (plan.nullable[j]) {
@@ -223,7 +223,7 @@ public:
             if (!init) {
                 for (FieldInfo x : c.p.defs[cd].fields) {
                     if (x.name == fname) {
-                        nullable = ByteRuntime::isNullableTy(x.ty);
+                        nullable = ByteRuntime::isNullableTy(it.c.live, x.ty);
                         break;
                     }
                 }
@@ -261,7 +261,7 @@ public:
         shared VmFunc fn = field(mut it, d, member);
         shared Val[] none = [];
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         return VmExec::invoke(mut it, fn, null, none, null, keys, vals);
     }
 
@@ -314,7 +314,7 @@ public:
         }
         shared Val[] none = [];
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         discard VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
         return true;
     }
@@ -327,7 +327,7 @@ public:
         }
         shared Val[] args = [Val::view(v)];
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         discard VmExec::invoke(mut it, fn, Val::borrowOf(n), args, null, keys, vals);
         return true;
     }
@@ -356,7 +356,7 @@ public:
         }
         shared Val[] args = [argv];
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         return VmExec::invoke(mut it, fn, null, args, null, keys, vals);
     }
 }

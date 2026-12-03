@@ -11,7 +11,7 @@ using compiler.sema.RetKind;
 using compiler.sema.TargetKind;
 using compiler.sema.Target;
 using compiler.sema.TypeDef;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.syntax.Node;
 using cres.core.Exception;
 
@@ -148,11 +148,11 @@ private:
     }
 
     i64 typeOf(Node node) {
-        shared Ty? ty = checker.rt.types[node.id];
-        if (ty == null) {
+        i64 ty = checker.rt.types[node.id];
+        if (ty < 0) {
             throw unsupported(node);
         }
-        return Tag::ofPrim(ByteRuntime::primOf(ty));
+        return Tag::ofPrim(ByteRuntime::primOf(checker.live, ty));
     }
 
     static bool integer(i64 k) {
@@ -223,11 +223,11 @@ private:
             clearLocals(mark);
         } else if (node.kind == "local" && node.kids.length == 3) {
             ref Node id = node.kids[1];
-            shared Ty? ty = checker.rt.decls[id.id];
-            if (ty == null) {
+            i64 ty = checker.rt.decls[id.id];
+            if (ty < 0) {
                 throw unsupported(node);
             }
-            i64 k = Tag::ofPrim(ByteRuntime::primOf(ty));
+            i64 k = Tag::ofPrim(ByteRuntime::primOf(checker.live, ty));
             i64 src = expression(node.kids[2]);
             i64 dest = bind(id.text, k);
             i64 srcKind = typeOf(node.kids[2]);
@@ -461,7 +461,7 @@ private:
                 return i;
             }
         }
-        i64 k = Tag::ofPrim(ByteRuntime::primOf(m.ret.ty));
+        i64 k = Tag::ofPrim(ByteRuntime::primOf(checker.live, m.ret.ty));
         ref TypeDef decl = checker.p.defs[m.owner];
         if (!m.isStatic || !m.hasBody || m.ret.kind != RetKind::Val
             || m.tparams.length != 0 || decl.tparams.length != 0
@@ -470,7 +470,7 @@ private:
         }
         i64[] params = [];
         for (compiler.sema.PInfo p : m.params) {
-            i64 paramKind = Tag::ofPrim(ByteRuntime::primOf(p.ty));
+            i64 paramKind = Tag::ofPrim(ByteRuntime::primOf(checker.live, p.ty));
             if (!scalar(paramKind) || p.mode != Mode::Read) {
                 throw unsupported(origin);
             }

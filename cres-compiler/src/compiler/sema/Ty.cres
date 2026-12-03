@@ -1,5 +1,6 @@
-// Semantische Typen, gleichwertig zu cresc/crates/cres-sema/src/ty.rs. Ein Typ ist nach
-// seinem Aufbau unveränderlich und wird als shared Ty geteilt.
+// Semantische Typen, gleichwertig zu cresc/crates/cres-sema/src/ty.rs. Seit M27 ist ein Typ
+// seine Nummer in einer Tabelle (Types), die Program besitzt: Die Einträge sind interniert,
+// gleiche Typen haben also dieselbe Nummer, und die Tabelle ist übertragbar (R-16.7).
 package compiler.sema;
 
 export enum TK {
@@ -29,144 +30,325 @@ export enum Mode {
     Own,
 }
 
-export class Ty {
+// Tabelle der Typen. Je Eintrag: Art; bei Prim der Name des Grundtyps; bei Named die
+// Typ-Nummer, bei Param die Nummer des Typ-Parameters; bei Array die Länge oder -1; die
+// Nummern der Argumente (Named: Typargumente; Tuple: Elemente; Func: Parametertypen und zuletzt
+// der Rückgabetyp; Vector, Array, Slice, Nullable, Shared, Weak: der innere Typ) und bei Func
+// die Markierungen der Parameter. Die Nummern 0, 1 und 2 sind Fehler, void und null.
+export class Types {
 public:
-    TK kind;
-    // bei Prim: Name des Grundtyps
-    string prim = "";
-    // bei Named: Typ-Nummer; bei Param: Nummer des Typ-Parameters
-    i64 id = -1;
-    // bei Array: Länge oder -1
-    i64 size = -1;
-    // Named: Typargumente; Tuple: Elemente; Func: Parametertypen und zuletzt der
-    // Rückgabetyp; Vector, Array, Slice, Nullable, Shared, Weak: der innere Typ
-    shared Ty[] args = [];
-    // Func: Markierungen der Parameter
-    Mode[] modes = [];
+    TK[] kinds = [];
+    string[] prims = [];
+    i64[] ids = [];
+    i64[] sizes = [];
+    i64[] argFrom = [];
+    i64[] argLen = [];
+    i64[] argPool = [];
+    i64[] modeFrom = [];
+    i64[] modeLen = [];
+    Mode[] modePool = [];
+    // offene Streutabelle: Nummer des Eintrags oder -1; Länge eine Zweierpotenz
+    i64[] slots = [];
+    i64[] hashes = [];
 
-    constructor(TK kind) {
-        this.kind = kind;
-    }
-
-    static shared Ty simple(TK kind) {
-        shared Ty t = new Ty(kind);
-        return t;
-    }
-
-    static shared Ty error() {
-        return simple(TK::Error);
-    }
-
-    static shared Ty ofPrim(string p) {
-        Ty t = new Ty(TK::Prim);
-        t.prim = p;
-        shared Ty s = t;
-        return s;
-    }
-
-    static shared Ty param(i64 id) {
-        Ty t = new Ty(TK::Param);
-        t.id = id;
-        shared Ty s = t;
-        return s;
-    }
-
-    static shared Ty named(i64 id, shared Ty[] args) {
-        Ty t = new Ty(TK::Named);
-        t.id = id;
-        for (shared Ty a : args) {
-            t.args.push(a);
+    constructor() {
+        for (i64 i = 0; i < 64; i++) {
+            slots.push(-1);
         }
-        shared Ty s = t;
-        return s;
+        i64[] none = [];
+        Mode[] noModes = [];
+        discard make(TK::Error, "", -1, -1, none, noModes);
+        discard make(TK::Void, "", -1, -1, none, noModes);
+        discard make(TK::Null, "", -1, -1, none, noModes);
     }
 
-    static shared Ty list(TK kind, shared Ty[] items) {
-        Ty t = new Ty(kind);
-        for (shared Ty a : items) {
-            t.args.push(a);
+    copy(Types o) {
+        kinds = copy(o.kinds);
+        prims = copy(o.prims);
+        ids = copy(o.ids);
+        sizes = copy(o.sizes);
+        argFrom = copy(o.argFrom);
+        argLen = copy(o.argLen);
+        argPool = copy(o.argPool);
+        modeFrom = copy(o.modeFrom);
+        modeLen = copy(o.modeLen);
+        modePool = copy(o.modePool);
+        slots = copy(o.slots);
+        hashes = copy(o.hashes);
+    }
+
+    i64 count() {
+        return kinds.length;
+    }
+
+    // ------------------------------------------------------------ Bestandteile
+
+    TK kind(i64 t) {
+        return kinds[t];
+    }
+
+    // Name des Grundtyps bei Prim, sonst ""
+    string rawPrim(i64 t) {
+        return prims[t];
+    }
+
+    // Typ-Nummer (Named) bzw. Nummer des Typ-Parameters (Param)
+    i64 idOf(i64 t) {
+        return ids[t];
+    }
+
+    i64 size(i64 t) {
+        return sizes[t];
+    }
+
+    i64 nargs(i64 t) {
+        return argLen[t];
+    }
+
+    i64 arg(i64 t, i64 i) {
+        return argPool[argFrom[t] + i];
+    }
+
+    i64[] args(i64 t) {
+        i64[] r = [];
+        i64 from = argFrom[t];
+        for (i64 i = 0; i < argLen[t]; i++) {
+            r.push(argPool[from + i]);
         }
-        shared Ty s = t;
-        return s;
+        return r;
     }
 
-    // Vector, Slice, Shared, Weak, Nullable (ohne Prüfung): ein innerer Typ
-    static shared Ty wrap(TK kind, shared Ty inner) {
-        Ty t = new Ty(kind);
-        t.args.push(inner);
-        shared Ty s = t;
-        return s;
+    i64 nmodes(i64 t) {
+        return modeLen[t];
     }
 
-    static shared Ty array(shared Ty inner, i64 size) {
-        Ty t = new Ty(TK::Array);
-        t.args.push(inner);
-        t.size = size;
-        shared Ty s = t;
-        return s;
+    Mode mode(i64 t, i64 i) {
+        return modePool[modeFrom[t] + i];
     }
 
-    static shared Ty func(shared Ty[] params, Mode[] modes, shared Ty ret) {
-        Ty t = new Ty(TK::Func);
-        for (shared Ty a : params) {
-            t.args.push(a);
+    Mode[] modes(i64 t) {
+        Mode[] r = [];
+        i64 from = modeFrom[t];
+        for (i64 i = 0; i < modeLen[t]; i++) {
+            r.push(modePool[from + i]);
+        }
+        return r;
+    }
+
+    bool isError(i64 t) {
+        return kinds[t] == TK::Error;
+    }
+
+    // ------------------------------------------------------------ Internieren
+
+    static i64 mix(i64 h, i64 v) {
+        i64 x = v % 1000000007;
+        if (x < 0) {
+            x = x + 1000000007;
+        }
+        return (h * 31 + x) % 1000000007;
+    }
+
+    static i64 hashOf(TK k, string prim, i64 id, i64 size, i64[] args, Mode[] modes) {
+        i64 h = cast<i64>(k) + 1;
+        for (i64 i = 0; i < prim.length; i++) {
+            h = mix(h, cast<i64>(prim[i]));
+        }
+        h = mix(h, id + 2);
+        h = mix(h, size + 2);
+        for (i64 a : args) {
+            h = mix(h, a);
         }
         for (Mode m : modes) {
-            t.modes.push(m);
+            h = mix(h, cast<i64>(m) + 7);
         }
-        t.args.push(ret);
-        shared Ty s = t;
-        return s;
+        return h;
     }
 
-    // T? (bleibt bei T?, Fehler, null und void unverändert)
-    static shared Ty nullable(shared Ty t) {
-        if (t.kind == TK::Nullable || t.kind == TK::Error || t.kind == TK::Null || t.kind == TK::Void) {
-            return t;
-        }
-        return wrap(TK::Nullable, t);
-    }
-
-    // ohne Besitzform (aber mit ?)
-    static shared Ty unformed(shared Ty t) {
-        shared Ty cur = t;
-        while (cur.kind == TK::Shared || cur.kind == TK::Weak) {
-            cur = cur.args[0];
-        }
-        return cur;
-    }
-
-    bool isError() {
-        return kind == TK::Error;
-    }
-
-    // strukturelle Gleichheit
-    bool same(Ty o) {
-        if (kind != o.kind || prim != o.prim || id != o.id || size != o.size) {
+    bool equal(i64 t, TK k, string prim, i64 id, i64 size, i64[] args, Mode[] modes) {
+        if (kinds[t] != k || ids[t] != id || sizes[t] != size || argLen[t] != args.length || modeLen[t] != modes.length || prims[t] != prim) {
             return false;
         }
-        if (args.length != o.args.length || modes.length != o.modes.length) {
-            return false;
-        }
+        i64 af = argFrom[t];
         for (i64 i = 0; i < args.length; i++) {
-            if (!args[i].same(o.args[i])) {
+            if (argPool[af + i] != args[i]) {
                 return false;
             }
         }
+        i64 mf = modeFrom[t];
         for (i64 i = 0; i < modes.length; i++) {
-            if (modes[i] != o.modes[i]) {
+            if (modePool[mf + i] != modes[i]) {
                 return false;
             }
         }
         return true;
     }
 
-    bool mentionsParam() {
-        if (kind == TK::Param) {
+    // Nummer des Typs mit diesen Bestandteilen; legt ihn an, wenn es ihn noch nicht gibt
+    i64 make(TK k, string prim, i64 id, i64 size, i64[] args, Mode[] modes) mut {
+        i64 h = hashOf(k, prim, id, size, args, modes);
+        i64 mask = slots.length - 1;
+        i64 s = h & mask;
+        while (slots[s] >= 0) {
+            i64 t = slots[s];
+            if (hashes[t] == h && equal(t, k, prim, id, size, args, modes)) {
+                return t;
+            }
+            s = (s + 1) & mask;
+        }
+        i64 n = kinds.length;
+        kinds.push(k);
+        prims.push(prim);
+        ids.push(id);
+        sizes.push(size);
+        argFrom.push(argPool.length);
+        argLen.push(args.length);
+        for (i64 a : args) {
+            argPool.push(a);
+        }
+        modeFrom.push(modePool.length);
+        modeLen.push(modes.length);
+        for (Mode m : modes) {
+            modePool.push(m);
+        }
+        hashes.push(h);
+        slots[s] = n;
+        if ((n + 1) * 2 > slots.length) {
+            grow();
+        }
+        return n;
+    }
+
+    // Gleicher Typ in einer anderen Tabelle: legt ihn hier an (mit seinen Argumenten) und
+    // liefert seine Nummer hier
+    // n, wenn die ersten n Einträge von o mit denen dieser Tabelle übereinstimmen, sonst 0
+    i64 samePrefix(Types o, i64 n) {
+        if (n > kinds.length || n > o.kinds.length) {
+            return 0;
+        }
+        for (i64 t = 0; t < n; t++) {
+            if (hashes[t] != o.hashes[t] || kinds[t] != o.kinds[t] || ids[t] != o.ids[t] || argLen[t] != o.argLen[t]) {
+                return 0;
+            }
+        }
+        return n;
+    }
+
+    i64 importFrom(Types o, i64 t) mut {
+        i64[] targs = [];
+        for (i64 i = 0; i < o.argLen[t]; i++) {
+            targs.push(importFrom(o, o.argPool[o.argFrom[t] + i]));
+        }
+        return make(o.kinds[t], o.prims[t], o.ids[t], o.sizes[t], targs, o.modes(t));
+    }
+
+private:
+    void grow() mut {
+        i64 n = slots.length * 2;
+        slots = [];
+        for (i64 i = 0; i < n; i++) {
+            slots.push(-1);
+        }
+        i64 mask = n - 1;
+        for (i64 t = 0; t < kinds.length; t++) {
+            i64 s = hashes[t] & mask;
+            while (slots[s] >= 0) {
+                s = (s + 1) & mask;
+            }
+            slots[s] = t;
+        }
+    }
+
+public:
+    // ------------------------------------------------------------ Bilden
+
+    i64 simple(TK kind) mut {
+        if (kind == TK::Error) {
+            return 0;
+        }
+        if (kind == TK::Void) {
+            return 1;
+        }
+        if (kind == TK::Null) {
+            return 2;
+        }
+        i64[] none = [];
+        Mode[] noModes = [];
+        return make(kind, "", -1, -1, none, noModes);
+    }
+
+    i64 error() {
+        return 0;
+    }
+
+    i64 ofPrim(string p) mut {
+        i64[] none = [];
+        Mode[] noModes = [];
+        return make(TK::Prim, p, -1, -1, none, noModes);
+    }
+
+    i64 param(i64 id) mut {
+        i64[] none = [];
+        Mode[] noModes = [];
+        return make(TK::Param, "", id, -1, none, noModes);
+    }
+
+    i64 named(i64 id, i64[] args) mut {
+        Mode[] noModes = [];
+        return make(TK::Named, "", id, -1, args, noModes);
+    }
+
+    i64 list(TK kind, i64[] items) mut {
+        Mode[] noModes = [];
+        return make(kind, "", -1, -1, items, noModes);
+    }
+
+    // Vector, Slice, Shared, Weak, Nullable (ohne Prüfung): ein innerer Typ
+    i64 wrap(TK kind, i64 inner) mut {
+        i64[] one = [inner];
+        Mode[] noModes = [];
+        return make(kind, "", -1, -1, one, noModes);
+    }
+
+    i64 array(i64 inner, i64 size) mut {
+        i64[] one = [inner];
+        Mode[] noModes = [];
+        return make(TK::Array, "", -1, size, one, noModes);
+    }
+
+    i64 func(i64[] params, Mode[] modes, i64 ret) mut {
+        i64[] all = [];
+        for (i64 a : params) {
+            all.push(a);
+        }
+        all.push(ret);
+        return make(TK::Func, "", -1, -1, all, modes);
+    }
+
+    // T? (bleibt bei T?, Fehler, null und void unverändert)
+    i64 nullable(i64 t) mut {
+        TK k = kinds[t];
+        if (k == TK::Nullable || k == TK::Error || k == TK::Null || k == TK::Void) {
+            return t;
+        }
+        return wrap(TK::Nullable, t);
+    }
+
+    // ohne Besitzform (aber mit ?)
+    i64 unformed(i64 t) {
+        i64 cur = t;
+        while (kinds[cur] == TK::Shared || kinds[cur] == TK::Weak) {
+            cur = arg(cur, 0);
+        }
+        return cur;
+    }
+
+    bool mentionsParam(i64 t) {
+        if (kinds[t] == TK::Param) {
             return true;
         }
-        for (shared Ty a : args) {
-            if (a.mentionsParam()) {
+        for (i64 i = 0; i < argLen[t]; i++) {
+            if (mentionsParam(arg(t, i))) {
                 return true;
             }
         }
@@ -174,36 +356,131 @@ public:
     }
 
     // Setzt Typargumente ein
-    static shared Ty subst(shared Ty t, Subst m) {
+    i64 subst(i64 t, Subst m) mut {
         if (m.keys.length == 0) {
             return t;
         }
-        if (t.kind == TK::Param) {
+        if (kinds[t] == TK::Param) {
             for (i64 i = 0; i < m.keys.length; i++) {
-                if (m.keys[i] == t.id) {
+                if (m.keys[i] == ids[t]) {
                     return m.vals[i];
                 }
             }
             return t;
         }
-        if (t.args.length == 0) {
+        if (argLen[t] == 0) {
             return t;
         }
-        if (t.kind == TK::Nullable) {
-            return nullable(subst(t.args[0], m));
+        if (kinds[t] == TK::Nullable) {
+            i64 inner = subst(arg(t, 0), m);
+            return nullable(inner);
         }
-        Ty c = new Ty(t.kind);
-        c.prim = t.prim;
-        c.id = t.id;
-        c.size = t.size;
-        for (shared Ty a : t.args) {
-            c.args.push(subst(a, m));
+        i64[] targs = [];
+        bool changed = false;
+        for (i64 i = 0; i < argLen[t]; i++) {
+            i64 a = arg(t, i);
+            i64 b = subst(a, m);
+            if (b != a) {
+                changed = true;
+            }
+            targs.push(b);
         }
-        for (Mode md : t.modes) {
-            c.modes.push(md);
+        if (!changed) {
+            return t;
         }
-        shared Ty s = c;
-        return s;
+        TK k = kinds[t];
+        string pr = prims[t];
+        i64 id = ids[t];
+        i64 sz = sizes[t];
+        Mode[] ms = modes(t);
+        return make(k, pr, id, sz, targs, ms);
+    }
+
+    // ------------------------------------------------------------ Hilfen für die Prüfung
+
+    // ohne ? und ohne Besitzform
+    i64 core(i64 t) {
+        i64 cur = t;
+        while (kinds[cur] == TK::Nullable || kinds[cur] == TK::Shared || kinds[cur] == TK::Weak) {
+            cur = arg(cur, 0);
+        }
+        return cur;
+    }
+
+    // Grundtyp ohne Besitzform; "" , wenn keiner
+    string prim(i64 t) {
+        if (kinds[t] == TK::Shared || kinds[t] == TK::Weak) {
+            return prim(arg(t, 0));
+        }
+        if (kinds[t] == TK::Prim) {
+            return prims[t];
+        }
+        return "";
+    }
+
+    bool isBool(i64 t) {
+        return prim(t) == "bool";
+    }
+
+    bool isNumeric(i64 t) {
+        return Num::isNumeric(prim(t));
+    }
+
+    bool isInteger(i64 t) {
+        return Num::isInteger(prim(t));
+    }
+
+    bool isString(i64 t) {
+        return prim(t) == "string";
+    }
+
+    // nullbar, auch hinter einer Besitzform
+    bool isNullable(i64 t) {
+        if (kinds[t] == TK::Nullable || kinds[t] == TK::Null) {
+            return true;
+        }
+        if (kinds[t] == TK::Shared || kinds[t] == TK::Weak) {
+            return isNullable(arg(t, 0));
+        }
+        return false;
+    }
+
+    // der verengte Typ (R-6.5): ohne ?, mit derselben Besitzform
+    i64 stripNull(i64 t) mut {
+        if (kinds[t] == TK::Nullable) {
+            return arg(t, 0);
+        }
+        if (kinds[t] == TK::Shared || kinds[t] == TK::Weak) {
+            TK k = kinds[t];
+            i64 inner = stripNull(arg(t, 0));
+            return wrap(k, inner);
+        }
+        return t;
+    }
+
+    bool isShared(i64 t) {
+        if (kinds[t] == TK::Shared) {
+            return true;
+        }
+        if (kinds[t] == TK::Nullable) {
+            return isShared(arg(t, 0));
+        }
+        return false;
+    }
+
+    // Ziel eines weak-Verweises (auch hinter ?); -1, wenn keiner
+    i64 weakInner(i64 t) {
+        if (kinds[t] == TK::Weak) {
+            return arg(t, 0);
+        }
+        if (kinds[t] == TK::Nullable) {
+            return weakInner(arg(t, 0));
+        }
+        return -1;
+    }
+
+    bool isVoid(i64 t) {
+        return kinds[t] == TK::Void;
     }
 }
 
@@ -211,95 +488,7 @@ public:
 export class Subst {
 public:
     i64[] keys = [];
-    shared Ty[] vals = [];
-}
-
-// Hilfen über Typen für die Prüfung der Rümpfe (wie die Methoden von Ty in ty.rs und die
-// statischen Hilfen in body.rs)
-export class Tys {
-public:
-    // ohne ? und ohne Besitzform
-    static shared Ty core(shared Ty t) {
-        shared Ty cur = t;
-        while (cur.kind == TK::Nullable || cur.kind == TK::Shared || cur.kind == TK::Weak) {
-            cur = cur.args[0];
-        }
-        return cur;
-    }
-
-    // Grundtyp ohne Besitzform; "" , wenn keiner
-    static string prim(Ty t) {
-        if (t.kind == TK::Shared || t.kind == TK::Weak) {
-            return prim(t.args[0]);
-        }
-        if (t.kind == TK::Prim) {
-            return t.prim;
-        }
-        return "";
-    }
-
-    static bool isBool(Ty t) {
-        return prim(t) == "bool";
-    }
-
-    static bool isNumeric(Ty t) {
-        return Num::isNumeric(prim(t));
-    }
-
-    static bool isInteger(Ty t) {
-        return Num::isInteger(prim(t));
-    }
-
-    static bool isString(Ty t) {
-        return prim(t) == "string";
-    }
-
-    // nullbar, auch hinter einer Besitzform
-    static bool nullable(Ty t) {
-        if (t.kind == TK::Nullable || t.kind == TK::Null) {
-            return true;
-        }
-        if (t.kind == TK::Shared || t.kind == TK::Weak) {
-            return nullable(t.args[0]);
-        }
-        return false;
-    }
-
-    // der verengte Typ (R-6.5): ohne ?, mit derselben Besitzform
-    static shared Ty stripNull(shared Ty t) {
-        if (t.kind == TK::Nullable) {
-            return t.args[0];
-        }
-        if (t.kind == TK::Shared || t.kind == TK::Weak) {
-            return Ty::wrap(t.kind, stripNull(t.args[0]));
-        }
-        return t;
-    }
-
-    static bool isShared(Ty t) {
-        if (t.kind == TK::Shared) {
-            return true;
-        }
-        if (t.kind == TK::Nullable) {
-            return isShared(t.args[0]);
-        }
-        return false;
-    }
-
-    // Ziel eines weak-Verweises (auch hinter ?)
-    static shared Ty? weakInner(shared Ty t) {
-        if (t.kind == TK::Weak) {
-            return t.args[0];
-        }
-        if (t.kind == TK::Nullable) {
-            return weakInner(t.args[0]);
-        }
-        return null;
-    }
-
-    static bool isVoid(Ty t) {
-        return t.kind == TK::Void;
-    }
+    i64[] vals = [];
 }
 
 // Zahlregeln aus Kapitel 4 (R-4.6, R-4.7, R-4.12), gleichwertig zu ty.rs

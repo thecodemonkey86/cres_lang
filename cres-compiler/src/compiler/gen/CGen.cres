@@ -20,9 +20,8 @@ using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Target;
 using compiler.sema.TargetKind;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
-using compiler.sema.Tys;
 using compiler.sema.Mode;
 using compiler.sema.PInfo;
 using compiler.sema.MethodInfo;
@@ -141,7 +140,7 @@ private:
     i64[] specMembers = [];
     string[] specNames = [];
     i64[] specStart = [];
-    shared Ty[] specTys = [];
+    i64[] specTys = [];
     i64 specDone = 0;
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
@@ -426,13 +425,13 @@ private:
     }
 
     i64 baseOf(i64 d) {
-        shared Ty? b = c.p.defs[d].baseType;
-        if (b == null) {
+        i64 b = c.p.defs[d].baseType;
+        if (b < 0) {
             return -1;
         }
-        shared Ty bc = Tys::core(b);
-        if (bc.kind == TK::Named) {
-            return bc.id;
+        i64 bc = c.types.core(b);
+        if (c.types.kind(bc) == TK::Named) {
+            return c.types.idOf(bc);
         }
         return -1;
     }
@@ -458,50 +457,50 @@ private:
 
     // ================================================================ Hilfen über Typen
 
-    static string primOf(Ty t) {
-        if (t.kind == TK::Prim) {
-            return t.prim;
+    string primOf(i64 t) {
+        if (c.types.kind(t) == TK::Prim) {
+            return c.types.rawPrim(t);
         }
-        if (t.kind == TK::Nullable || t.kind == TK::Shared || t.kind == TK::Weak) {
-            return primOf(t.args[0]);
+        if (c.types.kind(t) == TK::Nullable || c.types.kind(t) == TK::Shared || c.types.kind(t) == TK::Weak) {
+            return primOf(c.types.arg(t, 0));
         }
         return "";
     }
 
-    static i64 classOf(shared Ty t) {
-        shared Ty k = Tys::core(t);
-        if (k.kind == TK::Named) {
-            return k.id;
+    i64 classOf(i64 t) {
+        i64 k = c.types.core(t);
+        if (c.types.kind(k) == TK::Named) {
+            return c.types.idOf(k);
         }
         return -1;
     }
 
-    static bool isSharedTy(Ty t) {
-        if (t.kind == TK::Shared) {
+    bool isSharedTy(i64 t) {
+        if (c.types.kind(t) == TK::Shared) {
             return true;
         }
-        if (t.kind == TK::Nullable) {
-            return isSharedTy(t.args[0]);
+        if (c.types.kind(t) == TK::Nullable) {
+            return isSharedTy(c.types.arg(t, 0));
         }
         return false;
     }
 
-    static bool isWeakTy(Ty t) {
-        if (t.kind == TK::Weak) {
+    bool isWeakTy(i64 t) {
+        if (c.types.kind(t) == TK::Weak) {
             return true;
         }
-        if (t.kind == TK::Nullable) {
-            return isWeakTy(t.args[0]);
+        if (c.types.kind(t) == TK::Nullable) {
+            return isWeakTy(c.types.arg(t, 0));
         }
         return false;
     }
 
-    static bool isNullableTy(Ty t) {
-        if (t.kind == TK::Nullable) {
+    bool isNullableTy(i64 t) {
+        if (c.types.kind(t) == TK::Nullable) {
             return true;
         }
-        if (t.kind == TK::Shared || t.kind == TK::Weak) {
-            return isNullableTy(t.args[0]);
+        if (c.types.kind(t) == TK::Shared || c.types.kind(t) == TK::Weak) {
+            return isNullableTy(c.types.arg(t, 0));
         }
         return false;
     }
@@ -553,21 +552,21 @@ private:
     }
 
     // Grundwert ohne Freigabe (nicht string, nicht nullbar): temp, promote und own_str entfallen
-    bool plainPrim(Node e) {
-        shared Ty? t = typeOf(e);
-        return t != null && t.kind == TK::Prim && t.prim != "string";
+    bool plainPrim(Node e) mut {
+        i64 t = typeOf(e);
+        return t >= 0 && c.types.kind(t) == TK::Prim && c.types.rawPrim(t) != "string";
     }
 
     // kann der Wert ein shared-Verweis sein (Sperren, V-1)?
-    static bool mayBeShared(shared Ty? t) {
-        if (t == null) {
+    bool mayBeShared(i64 t) {
+        if (t < 0) {
             return true;
         }
-        shared Ty u = t;
-        while (u.kind == TK::Nullable) {
-            u = u.args[0];
+        i64 u = t;
+        while (c.types.kind(u) == TK::Nullable) {
+            u = c.types.arg(u, 0);
         }
-        return u.kind == TK::Shared || u.kind == TK::Param || u.kind == TK::Error;
+        return c.types.kind(u) == TK::Shared || c.types.kind(u) == TK::Param || c.types.kind(u) == TK::Error;
     }
 
     void tempOf(string v, Node e) mut {
@@ -577,47 +576,50 @@ private:
     }
 
     // convert, außer der Wert hat schon den Grundtyp des Ziels
-    void convertFrom(string v, shared Ty t, Node e) mut {
+    void convertFrom(string v, i64 t, Node e) mut {
         string p = primOf(t);
-        shared Ty? vt = typeOf(e);
-        if (p != "" && vt != null && vt.kind == TK::Prim && vt.prim == p) {
+        i64 vt = typeOf(e);
+        if (p != "" && vt >= 0 && c.types.kind(vt) == TK::Prim && c.types.rawPrim(vt) == p) {
             return;
         }
         convert(v, t);
     }
 
-    shared Ty? typeOf(Node e) {
+    i64 typeOf(Node e) mut {
         if (e.id < 0) {
-            return null;
+            return -1;
         }
-        return substOf(c.rt.types[e.id]);
+        var exprTy = c.rt.types[e.id];
+        return substOf(exprTy);
     }
 
     // Typ im Rumpf einer Spezialisierung (M17)
-    shared Ty? substOf(shared Ty? t) {
-        if (t == null || f.sub.keys.length == 0) {
+    i64 substOf(i64 t) mut {
+        if (t < 0 || f.sub.keys.length == 0) {
             return t;
         }
-        shared Ty u = t;
-        return Ty::subst(u, f.sub);
+        i64 u = t;
+        return c.types.subst(u, f.sub);
     }
 
-    shared Ty? storeOf(Node e) {
+    i64 storeOf(Node e) mut {
         if (e.id < 0) {
-            return null;
+            return -1;
         }
-        return substOf(c.rt.stores[e.id]);
+        i64 t = c.rt.stores[e.id];
+        return substOf(t);
     }
 
     bool consumes(Node e) {
         return e.id >= 0 && c.rt.consumes[e.id];
     }
 
-    shared Ty? declOf(Node name) {
+    i64 declOf(Node name) mut {
         if (name.id < 0) {
-            return null;
+            return -1;
         }
-        return substOf(c.rt.decls[name.id]);
+        i64 t = c.rt.decls[name.id];
+        return substOf(t);
     }
 
     // Kopie des Aufrufziels (damit kein Borrow auf this.c bleibt)
@@ -639,7 +641,7 @@ private:
         }
         ref MethodInfo? m = t.m;
         if (m != null) {
-            r.m = m.substituted(new Subst());
+            r.m = m.copied();
         }
         return r;
     }
@@ -944,8 +946,8 @@ private:
     // Bereichs ist nichts freizugeben, rt_scope_drop entfällt (M7)
     // Liefert den C-Ort: "V[k]" oder eine native C-Variable "x…" (i8–i64, char, bool; M7),
     // wenn die Funktion das erlaubt und kein Lambda, take/replace oder Tupelziel den Namen braucht.
-    string declareTyped(string name, shared Ty? t) mut {
-        if (t == null || t.kind != TK::Prim || t.prim == "string") {
+    string declareTyped(string name, i64 t) mut {
+        if (t < 0 || c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
             i64 d = declare(name);
             return "V[" + d.toString() + "]";
         }
@@ -954,8 +956,8 @@ private:
             string x = "x" + f.xvars.toString();
             f.xvars++;
             f.cvars.push(x);
-            f.ntags.push(ctag(t.prim));
-            f.xtags.push(ctag(t.prim));
+            f.ntags.push(ctag(c.types.rawPrim(t)));
+            f.xtags.push(ctag(c.types.rawPrim(t)));
             return x;
         }
         i64 k = f.vars;
@@ -1199,7 +1201,7 @@ private:
         }
         if (c.p.defs[d].isExternClass()) {
             for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
-                MethodInfo em = c.p.defs[d].methods[mi].substituted(new Subst());
+                MethodInfo em = c.p.defs[d].methods[mi].copied();
                 genExternCall(d, em);
             }
         }
@@ -1210,7 +1212,7 @@ private:
         string dn = c.p.defs[d].name;
         // Methoden mit Rumpf
         for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
-            MethodInfo m = c.p.defs[d].methods[mi].substituted(new Subst());
+            MethodInfo m = c.p.defs[d].methods[mi].copied();
             ref Node md = members.kids[m.member];
             if (md.kids.length > 4) {
                 genMethod(d, m, md.kids[4]);
@@ -1269,8 +1271,8 @@ private:
             string full = c.p.defs[d].fullName() + "." + m.name;
             // Thread::spawn und spawnWith gibt es mit und ohne Ergebnis (V-16.1)
             if (full == "cres.sync.Thread.spawn" || full == "cres.sync.Thread.spawnWith") {
-                shared Ty rt0 = Tys::core(m.ret.ty);
-                if (rt0.kind == TK::Named && c.p.defs[rt0.id].name == "Task") {
+                i64 rt0 = c.types.core(m.ret.ty);
+                if (c.types.kind(rt0) == TK::Named && c.p.defs[c.types.idOf(rt0)].name == "Task") {
                     full = full + "Task";
                 }
             }
@@ -1404,7 +1406,7 @@ private:
             s.keys.push(c.p.defs[d].methods[mi].tparams[i]);
             s.vals.push(specTys[specStart[k] + i]);
         }
-        MethodInfo m = c.p.defs[d].methods[mi].substituted(s);
+        MethodInfo m = c.p.defs[d].methods[mi].substituted(mut c.types, s);
         string label = c.p.defs[d].name + "." + m.name;
         genPlain(d, m, md.kids[4], header, label, "", s);
     }
@@ -1424,13 +1426,13 @@ private:
     // Name der Spezialisierung für einen Aufruf; "" , wenn ein Typargument nicht primitiv ist
     string specFor(MethodInfo m) mut {
         string key = "";
-        shared Ty[] tys = [];
-        for (shared Ty ta0 : m.targs) {
-            shared Ty ta = Ty::subst(ta0, f.sub);
-            if (ta.kind != TK::Prim || nkindOf(ta) == "") {
+        i64[] tys = [];
+        for (i64 ta0 : m.targs) {
+            i64 ta = c.types.subst(ta0, f.sub);
+            if (c.types.kind(ta) != TK::Prim || nkindOf(ta) == "") {
                 return "";
             }
-            key = key + "_" + ta.prim;
+            key = key + "_" + c.types.rawPrim(ta);
             tys.push(ta);
         }
         string name = "M_" + m.owner.toString() + "_" + m.member.toString() + "_S" + key;
@@ -1443,7 +1445,7 @@ private:
         specMembers.push(m.member);
         specNames.push(name);
         specStart.push(specTys.length);
-        for (shared Ty ta : tys) {
+        for (i64 ta : tys) {
             specTys.push(ta);
         }
         return name;
@@ -1532,13 +1534,13 @@ private:
     // ================================================================ C-Anbindung (Kapitel 15)
 
     // C-Typ eines Parameters oder Rückgabewerts einer extern-Methode (R-15.6)
-    string cType(shared Ty t, Mode mode) {
-        shared Ty x = t;
-        if (x.kind == TK::Nullable) {
-            x = x.args[0];
+    string cType(i64 t, Mode mode) {
+        i64 x = t;
+        if (c.types.kind(x) == TK::Nullable) {
+            x = c.types.arg(x, 0);
         }
-        if (x.kind == TK::Prim) {
-            string p = x.prim;
+        if (c.types.kind(x) == TK::Prim) {
+            string p = c.types.rawPrim(x);
             if (p == "i8") { return "int8_t"; }
             if (p == "i16") { return "int16_t"; }
             if (p == "i32") { return "int32_t"; }
@@ -1552,7 +1554,7 @@ private:
             if (p == "bool") { return "_Bool"; }
             if (p == "string") { return "const char*"; }
         }
-        if (x.kind == TK::Vector) {
+        if (c.types.kind(x) == TK::Vector) {
             return mode == Mode::Mut ? "uint8_t*" : "const uint8_t*";
         }
         return "void*";
@@ -1563,7 +1565,7 @@ private:
         string[] ps = [];
         for (PInfo p : m.params) {
             ps.push(cType(p.ty, p.mode));
-            if (p.ty.kind == TK::Vector) {
+            if (c.types.kind(p.ty) == TK::Vector) {
                 ps.push("size_t");
             }
         }
@@ -1610,8 +1612,8 @@ private:
         for (i64 i = 0; i < m.params.length; i++) {
             string a = "args[" + i.toString() + "]";
             string v = "a" + i.toString();
-            shared Ty t = m.params[i].ty;
-            if (t.kind == TK::Prim && t.prim == "string") {
+            i64 t = m.params[i].ty;
+            if (c.types.kind(t) == TK::Prim && c.types.rawPrim(t) == "string") {
                 b.append("    const char* " + v + " = NULL;\n");
                 b.append("    if ((st = rt_native_str(&" + v + ", " + a + ", " + cstr(m.params[i].name) + ", " + sym + ")) != ST_OK) goto XD;\n");
             }
@@ -1619,10 +1621,10 @@ private:
         for (i64 i = 0; i < m.params.length; i++) {
             string a = "args[" + i.toString() + "]";
             string v = "a" + i.toString();
-            shared Ty t = m.params[i].ty;
+            i64 t = m.params[i].ty;
             string ct = cType(t, m.params[i].mode);
-            if (t.kind == TK::Prim) {
-                string p = t.prim;
+            if (c.types.kind(t) == TK::Prim) {
+                string p = c.types.rawPrim(t);
                 if (p == "string") {
                     cargs.push(v);
                 } else if (p == "f32") {
@@ -1636,7 +1638,7 @@ private:
                 } else {
                     cargs.push("(" + ct + ")" + a + ".v.i");
                 }
-            } else if (t.kind == TK::Vector) {
+            } else if (c.types.kind(t) == TK::Vector) {
                 b.append("    size_t n" + i.toString() + ";\n");
                 b.append("    uint8_t* " + v + " = rt_native_bytes(" + a + ", &n" + i.toString() + ");\n");
                 cargs.push(v);
@@ -1656,21 +1658,21 @@ private:
         // Puffer zurückschreiben (mut byte[]) und freigeben; own H geht an C
         for (i64 i = 0; i < m.params.length; i++) {
             string a = "args[" + i.toString() + "]";
-            shared Ty t = m.params[i].ty;
-            if (t.kind == TK::Vector) {
+            i64 t = m.params[i].ty;
+            if (c.types.kind(t) == TK::Vector) {
                 string w = m.params[i].mode == Mode::Mut ? "1" : "0";
                 b.append("    rt_native_bytes_end(" + a + ", a" + i.toString() + ", n" + i.toString() + ", " + w + ");\n");
-            } else if (t.kind == TK::Named && m.params[i].mode == Mode::Own) {
+            } else if (c.types.kind(t) == TK::Named && m.params[i].mode == Mode::Own) {
                 b.append("    st = rt_combine(st, rt_native_give(" + a + "));\n");
                 b.append("    " + a + " = rv_moved();\n");
             }
         }
         if (m.ret.kind != RetKind::Void) {
-            shared Ty rt0 = m.ret.ty;
-            string nullable = rt0.kind == TK::Nullable ? "1" : "0";
-            shared Ty x = rt0.kind == TK::Nullable ? rt0.args[0] : rt0;
-            if (x.kind == TK::Prim) {
-                string p = x.prim;
+            i64 rt0 = m.ret.ty;
+            string nullable = c.types.kind(rt0) == TK::Nullable ? "1" : "0";
+            i64 x = c.types.kind(rt0) == TK::Nullable ? c.types.arg(rt0, 0) : rt0;
+            if (c.types.kind(x) == TK::Prim) {
+                string p = c.types.rawPrim(x);
                 if (p == "string") {
                     b.append("    if (st == ST_OK) st = rt_native_ret_str(ret, r, " + nullable + ", " + sym + ");\n");
                 } else if (p == "f32") {
@@ -1686,14 +1688,14 @@ private:
                 } else {
                     b.append("    *ret = rv_int((int64_t)r, " + ctag(p) + ");\n");
                 }
-            } else if (x.kind == TK::Named) {
-                b.append("    if (st == ST_OK) st = rt_native_handle(ret, &CL_" + x.id.toString() + ", r, " + nullable + ", " + sym + ");\n");
+            } else if (c.types.kind(x) == TK::Named) {
+                b.append("    if (st == ST_OK) st = rt_native_handle(ret, &CL_" + c.types.idOf(x).toString() + ", r, " + nullable + ", " + sym + ");\n");
             }
         }
         b.append("XD:\n");
         for (i64 i = 0; i < m.params.length; i++) {
-            shared Ty t = m.params[i].ty;
-            if (t.kind != TK::Prim || t.prim == "string") {
+            i64 t = m.params[i].ty;
+            if (c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
                 b.append("    st = rt_combine(st, rt_drop(args[" + i.toString() + "]));\n");
             }
         }
@@ -1820,7 +1822,7 @@ private:
                 emit("rv_o(self)->slots[" + idx.toString() + "] = " + v + ";");
                 emit("if (0) { " + lab + ": rt_leave(); return st; }");
             } else {
-                shared Ty fty = Ty::error();
+                i64 fty = c.types.error();
                 for (FieldInfo x : c.p.defs[d].fields) {
                     if (x.name == fname) {
                         fty = x.ty;
@@ -1980,9 +1982,10 @@ private:
     }
 
     // Fassung der Methode in der Klasse d (dispatch im Interpreter)
-    (bool, i64, i64) dispatch(i64 d, MethodInfo m) {
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), m.name);
+    (bool, i64, i64) dispatch(i64 d, MethodInfo m) mut {
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, m.name);
         // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
         // (void- und Ergebnisform von Mutex.lock), dann alle
         for (i32 pass = 0; pass < 2; pass++) {
@@ -1998,7 +2001,7 @@ private:
                 for (i64 i = 0; i < x.params.length; i++) {
                     if (x.params[i].mode != m.params[i].mode) {
                         ok = false;
-                    } else if (!(Ty::unformed(x.params[i].ty).same(Ty::unformed(m.params[i].ty)) || x.params[i].ty.mentionsParam() || m.params[i].ty.mentionsParam())) {
+                    } else if (!((c.types.unformed(x.params[i].ty) == c.types.unformed(m.params[i].ty)) || c.types.mentionsParam(x.params[i].ty) || c.types.mentionsParam(m.params[i].ty))) {
                         ok = false;
                     }
                 }
@@ -2011,14 +2014,14 @@ private:
     }
 
     // Empfänger ist sicher ein Objekt einer Klasse (kein Grundwert über ein Mixin, kein Typ-Parameter)
-    bool recvIsClass(Node callee) {
+    bool recvIsClass(Node callee) mut {
         i64 d = -1;
         if (callee.kind == "member") {
             if (callee.kids[0].kind == "base") {
                 return false;
             }
-            shared Ty? ot = typeOf(callee.kids[0]);
-            if (ot == null) {
+            i64 ot = typeOf(callee.kids[0]);
+            if (ot < 0) {
                 return false;
             }
             d = classOf(ot);
@@ -2044,7 +2047,7 @@ private:
     // je Klasse die lebenden Klassen, die sie als Obertyp haben (M19: vorher je Methode neu)
     void computeSubclasses() mut {
         subclassesDone = true;
-        shared Ty[] none = [];
+        i64[] none = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
             i64[] empty = [];
             subclasses.push(empty);
@@ -2053,10 +2056,10 @@ private:
             if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
                 continue;
             }
-            shared Ty dt = Ty::named(d, none);
-            for (shared Ty s : c.p.supertypes(dt)) {
-                if (s.kind == TK::Named && s.id != d && (subclasses[s.id].length == 0 || subclasses[s.id][subclasses[s.id].length - 1] != d)) {
-                    subclasses[s.id].push(d);
+            i64 dt = c.types.named(d, none);
+            for (i64 s : c.p.supertypes(mut c.types, dt)) {
+                if (c.types.kind(s) == TK::Named && c.types.idOf(s) != d && (subclasses[c.types.idOf(s)].length == 0 || subclasses[c.types.idOf(s)][subclasses[c.types.idOf(s)].length - 1] != d)) {
+                    subclasses[c.types.idOf(s)].push(d);
                 }
             }
         }
@@ -2066,7 +2069,7 @@ private:
         MethodInfo? found = null;
         for (MethodInfo x : c.p.defs[owner].methods) {
             if (x.member == member) {
-                found = x.substituted(new Subst());
+                found = x.copied();
             }
         }
         if (found == null) {
@@ -2085,7 +2088,8 @@ private:
                 return true;
             }
         }
-        for (i64 d : subclasses[owner]) {
+        for (i64 si = 0; si < subclasses[owner].length; si++) {
+            i64 d = subclasses[owner][si];
             (bool ok, i64 io, i64 im) = dispatch(d, found);
             if (ok && !(io == owner && im == member)) {
                 return true;
@@ -2098,7 +2102,7 @@ private:
         MethodInfo? found = null;
         for (MethodInfo x : c.p.defs[owner].methods) {
             if (x.member == member) {
-                found = x.substituted(new Subst());
+                found = x.copied();
             }
         }
         if (found == null) {
@@ -2109,16 +2113,16 @@ private:
         b.append(header + " {\n");
         b.append("    if (rt_is_prim(self)) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
-        shared Ty[] none = [];
-        shared Ty ownerTy = Ty::named(owner, none);
+        i64[] none = [];
+        i64 ownerTy = c.types.named(owner, none);
         for (i64 d = 0; d < c.p.defs.length; d++) {
             if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
                 continue;
             }
-            shared Ty dt = Ty::named(d, none);
+            i64 dt = c.types.named(d, none);
             bool sub = d == owner;
-            for (shared Ty s : c.p.supertypes(dt)) {
-                if (s.kind == TK::Named && s.id == owner) {
+            for (i64 s : c.p.supertypes(mut c.types, dt)) {
+                if (c.types.kind(s) == TK::Named && c.types.idOf(s) == owner) {
                     sub = true;
                 }
             }
@@ -2143,9 +2147,10 @@ private:
 
     // ================================================================ Tabellen
 
-    string methodRef(i64 d, string name, i64 nparams) {
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
+    string methodRef(i64 d, string name, i64 nparams) mut {
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
         for (MethodInfo m : ms) {
             if (m.params.length == nparams && m.hasBody) {
                 return "M_" + m.owner.toString() + "_" + m.member.toString();
@@ -2188,13 +2193,14 @@ private:
             if (dk != DefKind::Class || !live[d]) {
                 continue;
             }
-            shared Ty[] none = [];
-            shared Ty[] sups = c.p.supertypes(Ty::named(d, none));
+            i64[] none = [];
+            var namedTy = c.types.named(d, none);
+            i64[] sups = c.p.supertypes(mut c.types, namedTy);
             string supers = "";
             i64 ns = 0;
-            for (shared Ty s : sups) {
-                if (s.kind == TK::Named) {
-                    supers = supers + s.id.toString() + ", ";
+            for (i64 s : sups) {
+                if (c.types.kind(s) == TK::Named) {
+                    supers = supers + c.types.idOf(s).toString() + ", ";
                     ns++;
                 }
             }
@@ -2281,20 +2287,21 @@ private:
     // Typargumente einer Basisklasse oder eines Mixins aus Sicht der Klasse d (tmap im
     // Interpreter): Funktion TM_d(targs, n, c, idx); NULL, wenn d keine generischen Obertypen hat
     string tmapFn(i64 d) mut {
-        shared Ty[] ownArgs = [];
+        i64[] ownArgs = [];
         for (i64 tp : c.p.defs[d].tparams) {
-            ownArgs.push(Ty::param(tp));
+            ownArgs.push(c.types.param(tp));
         }
         StringBuilder b = new StringBuilder();
         bool any = false;
-        for (shared Ty s : c.p.supertypes(Ty::named(d, ownArgs))) {
-            if (s.kind != TK::Named || s.args.length == 0) {
+        i64 self = c.types.named(d, ownArgs);
+        for (i64 s : c.p.supertypes(mut c.types, self)) {
+            if (c.types.kind(s) != TK::Named || c.types.nargs(s) == 0) {
                 continue;
             }
             any = true;
-            b.append("    if (c == " + s.id.toString() + ") switch (idx) {\n");
-            for (i64 i = 0; i < s.args.length; i++) {
-                b.append("    case " + i.toString() + ": return " + tyFrom(s.args[i], d) + ";\n");
+            b.append("    if (c == " + c.types.idOf(s).toString() + ") switch (idx) {\n");
+            for (i64 i = 0; i < c.types.nargs(s); i++) {
+                b.append("    case " + i.toString() + ": return " + tyFrom(c.types.arg(s, i), d) + ";\n");
             }
             b.append("    default: return NULL;\n    }\n");
         }
@@ -2308,22 +2315,22 @@ private:
     }
 
     // Laufzeittyp aus den Typargumenten (targs, n) der Klasse d
-    string tyFrom(shared Ty t0, i64 d) {
-        shared Ty t = Tys::core(t0);
-        if (t.kind == TK::Param) {
+    string tyFrom(i64 t0, i64 d) {
+        i64 t = c.types.core(t0);
+        if (c.types.kind(t) == TK::Param) {
             for (i64 i = 0; i < c.p.defs[d].tparams.length; i++) {
-                if (c.p.defs[d].tparams[i] == t.id) {
+                if (c.p.defs[d].tparams[i] == c.types.idOf(t)) {
                     return "(" + i.toString() + " < n ? targs[" + i.toString() + "] : NULL)";
                 }
             }
             return "NULL";
         }
-        if (t.kind == TK::Named) {
+        if (c.types.kind(t) == TK::Named) {
             string args = "";
-            for (shared Ty a : t.args) {
+            for (i64 a : c.types.args(t)) {
                 args = args + ", " + tyFrom(a, d);
             }
-            return "rt_tyv(" + t.id.toString() + ", " + t.args.length.toString() + args + ")";
+            return "rt_tyv(" + c.types.idOf(t).toString() + ", " + c.types.nargs(t).toString() + args + ")";
         }
         return "rt_ty(0, 0, 0, NULL)";
     }
@@ -2489,7 +2496,8 @@ private:
             if (natReturnOk(s)) {
                 ref Node rv0 = s.kids[0];
                 string x = nat(rv0);
-                emit("*ret = " + rnBox(x, ctag(natTargetPrim(rv0))) + ";");
+                string tp = natTargetPrim(rv0);
+                emit("*ret = " + rnBox(x, ctag(tp)) + ";");
             } else if (s.kids.length > 0) {
                 string v = store(s.kids[0]);
                 emit("*ret = " + v + ";");
@@ -2532,27 +2540,28 @@ private:
         if (natLocalOk(d)) {
             ref Node init = d.kids[2];
             string x = nat(init);
-            shared Ty? dt = declOf(nameNode);
+            i64 dt = declOf(nameNode);
             string tag = "0";
-            if (dt != null) {
-                tag = ctag(dt.prim);
+            if (dt >= 0) {
+                tag = ctag(c.types.rawPrim(dt));
             }
             string xv = declareTyped(nameNode.text, dt);
             emit(natSet(xv, x, tag));
         } else if (d.kids.length > 2) {
             string v = store(d.kids[2]);
-            shared Ty? dt = declOf(nameNode);
-            if (dt != null) {
+            i64 dt = declOf(nameNode);
+            if (dt >= 0) {
                 convertFrom(v, dt, d.kids[2]);
             }
             string tag = "0";
-            if (dt != null) {
-                tag = ctag(dt.prim);
+            if (dt >= 0) {
+                tag = ctag(c.types.rawPrim(dt));
             }
             string x = declareTyped(nameNode.text, dt);
             emit(assignRv(x, v, tag));
         } else {
-            string x = declareTyped(nameNode.text, declOf(nameNode));
+            i64 dt = declOf(nameNode);
+            string x = declareTyped(nameNode.text, dt);
             if (x.startsWith("x")) {
                 emit(x + " = 0;");
             } else {
@@ -2569,15 +2578,15 @@ private:
         if (e.kind == "paren") {
             return aliasOk(e.kids[0]);
         }
-        shared Ty? t = typeOf(e);
-        if (t == null || !isSharedTy(t)) {
+        i64 t = typeOf(e);
+        if (t < 0 || !isSharedTy(t)) {
             return false;
         }
         if (e.kind == "index") {
             ref Node obj = e.kids[0];
             ref Node ix = e.kids[1];
-            shared Ty? ot = typeOf(obj);
-            if (ot == null || ot.kind != TK::Vector || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
+            i64 ot = typeOf(obj);
+            if (ot < 0 || c.types.kind(ot) != TK::Vector || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
                 return false;
             }
             return aliasBaseOk(obj);
@@ -2589,7 +2598,7 @@ private:
     }
 
     // Ort ohne Anweisungen: rvPlace oder Feld über eine lokale Variable
-    bool aliasBaseOk(Node e) {
+    bool aliasBaseOk(Node e) mut {
         if (e.kind == "paren") {
             return aliasBaseOk(e.kids[0]);
         }
@@ -2687,8 +2696,8 @@ private:
             string x = "(" + arr + ")[" + i.toString() + "]";
             string xv = tmp();
             emit(xv + " = " + x + ";");
-            shared Ty? dt = declOf(tv.kids[1]);
-            if (dt != null) {
+            i64 dt = declOf(tv.kids[1]);
+            if (dt >= 0) {
                 convert(xv, dt);
             }
             i64 k = declare(tv.kids[1].text);
@@ -2766,9 +2775,9 @@ private:
         lockScope(iter, borrowMut);
         string coll = eval(iter);
         tempEmit(coll);
-        shared Ty? it = typeOf(iter);
+        i64 it = typeOf(iter);
         i64 cd = -1;
-        if (it != null) {
+        if (it >= 0) {
             cd = classOf(it);
             if (cd >= 0 && c.p.defs[cd].kind == DefKind::Enum) {
                 cd = -1;
@@ -2776,13 +2785,14 @@ private:
         }
         string end = newLabel();
         string etag = "";
-        if (cd < 0 && !borrowMut && it != null && f.natVars && !hasStr(f.noNat, nameNode.text)) {
-            shared Ty itn = it;
-            etag = natElemTag(itn, declOf(nameNode));
+        if (cd < 0 && !borrowMut && it >= 0 && f.natVars && !hasStr(f.noNat, nameNode.text)) {
+            i64 itn = it;
+            i64 dt = declOf(nameNode);
+            etag = natElemTag(itn, dt);
         }
         if (cd >= 0) {
             forIterable(cd, coll, nameNode.text, body, end);
-        } else if (etag != "" && it != null) {
+        } else if (etag != "" && it >= 0) {
             // M17: Elemente eines Vektors, Arrays oder Slices primitiver Art direkt in eine
             // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
             string i = intTmp();
@@ -2790,8 +2800,8 @@ private:
             string head = newLabel();
             emit(head + ":;");
             pushScope();
-            shared Ty itn = it;
-            shared Ty ety = Tys::core(Tys::core(itn).args[0]);
+            i64 itn = it;
+            i64 ety = c.types.core(c.types.arg(c.types.core(itn), 0));
             string xv = declareTyped(nameNode.text, ety);
             emit("if (" + coll + ".tag == RT_SLICE) {");
             emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
@@ -2844,27 +2854,27 @@ private:
 
     // Laufzeitart der Elemente, wenn eine for-Schleife sie in eine C-Variable lesen kann (M17);
     // "" sonst. Die Schleifenvariable muss denselben Grundtyp haben wie die Elemente.
-    string natElemTag(shared Ty it0, shared Ty? decl) {
-        shared Ty it = Tys::core(it0);
-        if ((it.kind != TK::Vector && it.kind != TK::Array && it.kind != TK::Slice) || it.args.length == 0) {
+    string natElemTag(i64 it0, i64 decl) {
+        i64 it = c.types.core(it0);
+        if ((c.types.kind(it) != TK::Vector && c.types.kind(it) != TK::Array && c.types.kind(it) != TK::Slice) || c.types.nargs(it) == 0) {
             return "";
         }
-        shared Ty et = it.args[0];
-        if (et.kind != TK::Prim || et.prim == "string" || nkindOf(et) == "") {
+        i64 et = c.types.arg(it, 0);
+        if (c.types.kind(et) != TK::Prim || c.types.rawPrim(et) == "string" || nkindOf(et) == "") {
             return "";
         }
-        if (decl != null) {
-            shared Ty dt = decl;
-            if (dt.kind != TK::Prim || dt.prim != et.prim) {
+        if (decl >= 0) {
+            i64 dt = decl;
+            if (c.types.kind(dt) != TK::Prim || c.types.rawPrim(dt) != c.types.rawPrim(et)) {
                 return "";
             }
         }
-        return ctag(et.prim);
+        return ctag(c.types.rawPrim(et));
     }
 
     // R-13.10: for über eine Klasse mit Iterable (begin, done, at, next)
     void forIterable(i64 d, string coll, string name, Node body, string end) mut {
-        shared Ty[] none = [];
+        i64[] none = [];
         string begin = iterMethod(d, "begin", 0);
         string done = iterMethod(d, "done", 1);
         string next = iterMethod(d, "next", 1);
@@ -2897,8 +2907,9 @@ private:
     }
 
     string iterMethod(i64 d, string name, i64 nparams) mut {
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
         for (MethodInfo m : ms) {
             if (m.params.length == nparams && !m.mutThis) {
                 // Der Interpreter nimmt die Klasse des Werts (for_iterable). Ohne Rumpf
@@ -2920,9 +2931,9 @@ private:
         }
         string v = eval(s.kids[0]);
         tempEmit(v);
-        shared Ty? st0 = typeOf(s.kids[0]);
+        i64 st0 = typeOf(s.kids[0]);
         i64 enumDef = -1;
-        if (st0 != null) {
+        if (st0 >= 0) {
             enumDef = classOf(st0);
         }
         string sel = intTmp();
@@ -3129,9 +3140,9 @@ private:
                 fin = i;
                 continue;
             }
-            shared Ty? ct = declOf(cc.kids[1]);
+            i64 ct = declOf(cc.kids[1]);
             i64 cd = -1;
-            if (ct != null) {
+            if (ct >= 0) {
                 cd = classOf(ct);
             }
             string pre = "} else if";
@@ -3199,8 +3210,8 @@ private:
                 string s = slot(t);
                 string x = tmp();
                 emit(x + " = (" + arr + ")[" + i.toString() + "];");
-                shared Ty? tt = typeOf(t);
-                if (tt != null) {
+                i64 tt = typeOf(t);
+                if (tt >= 0) {
                     convert(x, tt);
                 }
                 string old = tmp();
@@ -3219,10 +3230,10 @@ private:
             checkPlace(target, true);
         }
         string s = slot(target);
-        shared Ty? tt = typeOf(target);
+        i64 tt = typeOf(target);
         if (op == "=") {
             string v = store(value);
-            if (tt != null) {
+            if (tt >= 0) {
                 convert(v, tt);
             }
             string old = tmp();
@@ -3235,7 +3246,7 @@ private:
         string rhs = eval(value);
         string res = tmp();
         call("rt_arith(&" + res + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
-        if (tt != null) {
+        if (tt >= 0) {
             string p = primOf(tt);
             if (Num::isNumeric(p)) {
                 call("rt_convert_exact(&" + res + ", " + ctag(p) + ")");
@@ -3326,8 +3337,8 @@ private:
             string ov = eval(e.kids[0]);
             tempEmit(ov);
             i64 d = -1;
-            shared Ty? ot = typeOf(e.kids[0]);
-            if (ot != null) {
+            i64 ot = typeOf(e.kids[0]);
+            if (ot >= 0) {
                 d = classOf(ot);
             }
             i64 idx = fieldIndex(d, e.kids[1].text);
@@ -3357,14 +3368,14 @@ private:
     // Laufzeitfunktionen und verhalten sich damit wie dort.
 
     // "i" Ganzzahl mit Vorzeichen, "c" char, "b" bool; "" nicht nativ
-    static string nkindOf(shared Ty? t) {
-        if (t == null) {
+    string nkindOf(i64 t) {
+        if (t < 0) {
             return "";
         }
-        if (t.kind != TK::Prim) {
+        if (c.types.kind(t) != TK::Prim) {
             return "";
         }
-        string p = t.prim;
+        string p = c.types.rawPrim(t);
         if (p == "i8" || p == "i16" || p == "i32" || p == "i64") {
             return "i";
         }
@@ -3381,8 +3392,9 @@ private:
         return "";
     }
 
-    string nkind(Node e) {
-        return nkindOf(typeOf(e));
+    string nkind(Node e) mut {
+        i64 t = typeOf(e);
+        return nkindOf(t);
     }
 
     // static const mit ganzzahligem Literal merken (wird eingesetzt statt gelesen; M24)
@@ -3393,7 +3405,7 @@ private:
         }
         for (FieldInfo fi : c.p.defs[d].fields) {
             if (fi.name == name && fi.isStatic) {
-                if (fi.ty.kind == TK::Prim && nkindOf(fi.ty) == "i" && fi.ty.prim != "u64") {
+                if (c.types.kind(fi.ty) == TK::Prim && nkindOf(fi.ty) == "i" && c.types.rawPrim(fi.ty) != "u64") {
                     constInts.put(d.toString() + "_" + name, lit);
                 }
                 return;
@@ -3423,7 +3435,7 @@ private:
     }
 
     // C-Literal, wenn e eine eingesetzte Konstante ist, sonst ""
-    string constOf(Node e) {
+    string constOf(Node e) mut {
         if (e.kind == "static") {
             Target? t = targetOf(e);
             if (t != null && t.kind == TargetKind::StaticField) {
@@ -3439,7 +3451,8 @@ private:
             return "";
         }
         if (e.kind == "name" && f.cls >= 0 && lookup(e.text) == "" && fieldIndex(f.cls, e.text) < 0) {
-            FieldInfo? fi = c.p.fieldOf(Ty::named(f.cls, typeArgsNone()), e.text);
+            i64 owner = c.types.named(f.cls, typeArgsNone());
+            FieldInfo? fi = c.p.fieldOf(mut c.types, owner, e.text);
             if (fi != null && fi.isStatic) {
                 return constInts.get(fi.owner.toString() + "_" + e.text) ?? "";
             }
@@ -3473,12 +3486,12 @@ private:
         return "";
     }
 
-    string natPrim(Node e) {
-        shared Ty? t = typeOf(e);
-        if (t == null) {
+    string natPrim(Node e) mut {
+        i64 t = typeOf(e);
+        if (t < 0) {
             return "";
         }
-        return t.prim;
+        return c.types.rawPrim(t);
     }
 
     static i64 intRank(string p) {
@@ -3498,28 +3511,28 @@ private:
     }
 
     // Wert von e passt ohne Umwandlung (außer Verbreiterung) in den Typ t
-    bool natFits(Node e, shared Ty? t) {
+    bool natFits(Node e, i64 t) mut {
         string a = nkind(e);
         if (a == "" || a != nkindOf(t)) {
             return false;
         }
-        if (a != "i" || t == null) {
+        if (a != "i" || t < 0) {
             return true;
         }
-        return intRank(t.prim) >= intRank(natPrim(e));
+        return intRank(c.types.rawPrim(t)) >= intRank(natPrim(e));
     }
 
     // Grundtyp, in dem ein nativer Wert gespeichert wird (storeOf, sonst der eigene)
-    string natTargetPrim(Node e) {
-        shared Ty? st = storeOf(e);
-        if (st != null && st.kind == TK::Prim) {
-            return st.prim;
+    string natTargetPrim(Node e) mut {
+        i64 st = storeOf(e);
+        if (st >= 0 && c.types.kind(st) == TK::Prim) {
+            return c.types.rawPrim(st);
         }
         return natPrim(e);
     }
 
     // C-Ort (rv) ohne Auswertung: lokale Variable, Feld von this oder Feldkette ohne Sperre; "" sonst
-    string rvPlace(Node e) {
+    string rvPlace(Node e) mut {
         if (e.kind == "paren") {
             return rvPlace(e.kids[0]);
         }
@@ -3542,14 +3555,14 @@ private:
         }
         if (e.kind == "member" && e.text != "safe") {
             ref Node object = e.kids[0];
-            shared Ty? ot = typeOf(object);
-            if (ot == null) {
+            i64 ot = typeOf(object);
+            if (ot < 0) {
                 return "";
             }
-            if (ot.kind != TK::Named || rootVar(object) != "") {
+            if (c.types.kind(ot) != TK::Named || rootVar(object) != "") {
                 return "";
             }
-            i64 idx = fieldIndex(ot.id, e.kids[1].text);
+            i64 idx = fieldIndex(c.types.idOf(ot), e.kids[1].text);
             if (idx < 0) {
                 return "";
             }
@@ -3564,7 +3577,7 @@ private:
 
     // Feld über eine lokale Variable, deren Objekt shared sein kann (M24): der Ort des Felds;
     // wer ihn liest, prüft vorher die Sperre (checkPlace). "": kein solcher Zugriff
-    string sharedField(Node e) {
+    string sharedField(Node e) mut {
         if (e.kind == "paren") {
             return sharedField(e.kids[0]);
         }
@@ -3575,20 +3588,20 @@ private:
         if (object.kind != "name") {
             return "";
         }
-        shared Ty? ot0 = typeOf(object);
-        if (ot0 == null) {
+        i64 ot0 = typeOf(object);
+        if (ot0 < 0) {
             return "";
         }
         // auch shared T (nicht nullbar, nicht weak): der Wert ist ein Objekt
-        shared Ty ot = ot0.kind == TK::Shared ? ot0.args[0] : ot0;
-        if (ot.kind != TK::Named || c.p.defs[ot.id].kind == DefKind::Enum) {
+        i64 ot = c.types.kind(ot0) == TK::Shared ? c.types.arg(ot0, 0) : ot0;
+        if (c.types.kind(ot) != TK::Named || c.p.defs[c.types.idOf(ot)].kind == DefKind::Enum) {
             return "";
         }
         string r = rootVar(object);
         if (r == "" || r.startsWith("x")) {
             return "";
         }
-        i64 idx = fieldIndex(ot.id, e.kids[1].text);
+        i64 idx = fieldIndex(c.types.idOf(ot), e.kids[1].text);
         if (idx < 0) {
             return "";
         }
@@ -3596,7 +3609,7 @@ private:
     }
 
     // x == null oder x != null mit einem Ort x (M24): der Ort, sonst ""
-    string nullCmpPlace(Node e) {
+    string nullCmpPlace(Node e) mut {
         if (e.kind != "binary" || (e.text != "==" && e.text != "!=")) {
             return "";
         }
@@ -3609,7 +3622,7 @@ private:
     }
 
     // Ort eines Werts: lokale Variable (auch shared) oder rvPlace
-    string valuePlace(Node x) {
+    string valuePlace(Node x) mut {
         if (x.kind == "paren") {
             return valuePlace(x.kids[0]);
         }
@@ -3623,7 +3636,7 @@ private:
     }
 
     // Ort mit nativem Typ als Ziel einer Zuweisung (ohne Prüfung der Sperre, wie slot)
-    string natPlace(Node t) {
+    string natPlace(Node t) mut {
         if (t.kind != "name" && t.kind != "member" && t.kind != "paren") {
             return "";
         }
@@ -3641,12 +3654,12 @@ private:
     }
 
     // Vektor, Array, Bereich oder string ohne Sperre (für Index und length)
-    bool natSeq(Node o) {
-        shared Ty? t = typeOf(o);
-        if (t == null) {
+    bool natSeq(Node o) mut {
+        i64 t = typeOf(o);
+        if (t < 0) {
             return false;
         }
-        if (t.kind != TK::Vector && t.kind != TK::Array && t.kind != TK::Slice && !(t.kind == TK::Prim && t.prim == "string")) {
+        if (c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array && c.types.kind(t) != TK::Slice && !(c.types.kind(t) == TK::Prim && c.types.rawPrim(t) == "string")) {
             return false;
         }
         return rootVar(o) == "" && rvPlace(o) != "";
@@ -3654,12 +3667,12 @@ private:
 
     // Vektor oder Array ohne Sperre mit Elementen einer Klasse oder eines Enums (nicht nullbar,
     // nicht shared): v[i] ist dann ein Ort ohne Temporäre (M19)
-    bool refSeq(Node o) {
-        shared Ty? t = typeOf(o);
-        if (t == null || (t.kind != TK::Vector && t.kind != TK::Array)) {
+    bool refSeq(Node o) mut {
+        i64 t = typeOf(o);
+        if (t < 0 || (c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array)) {
             return false;
         }
-        if (t.args.length == 0 || t.args[0].kind != TK::Named) {
+        if (c.types.nargs(t) == 0 || c.types.kind(c.types.arg(t, 0)) != TK::Named) {
             return false;
         }
         return rootVar(o) == "" && rvPlace(o) != "";
@@ -3677,11 +3690,11 @@ private:
         }
         if (e.kind == "member" && e.text != "safe") {
             ref Node object = e.kids[0];
-            shared Ty? ot = typeOf(object);
-            if (ot == null || ot.kind != TK::Named || rootVar(object) != "") {
+            i64 ot = typeOf(object);
+            if (ot < 0 || c.types.kind(ot) != TK::Named || rootVar(object) != "") {
                 return false;
             }
-            if (c.p.defs[ot.id].kind == DefKind::Enum || fieldIndex(ot.id, e.kids[1].text) < 0) {
+            if (c.p.defs[c.types.idOf(ot)].kind == DefKind::Enum || fieldIndex(c.types.idOf(ot), e.kids[1].text) < 0) {
                 return false;
             }
             return rvPlace(object) != "" || idxPlaceOk(object);
@@ -3706,23 +3719,23 @@ private:
             return "(*" + pt + ")";
         }
         ref Node object = e.kids[0];
-        shared Ty? ot = typeOf(object);
+        i64 ot = typeOf(object);
         i64 idx = -1;
-        if (ot != null) {
-            idx = fieldIndex(ot.id, e.kids[1].text);
+        if (ot >= 0) {
+            idx = fieldIndex(c.types.idOf(ot), e.kids[1].text);
         }
         return "rv_o(" + placeEx(object) + ")->slots[" + idx.toString() + "]";
     }
 
     // Enum, dessen Varianten keine Daten tragen: der Wert ist die Variante in v.i (M19)
-    bool plainEnumTy(shared Ty? t) {
-        if (t == null || t.kind != TK::Named) {
+    bool plainEnumTy(i64 t) {
+        if (t < 0 || c.types.kind(t) != TK::Named) {
             return false;
         }
-        if (c.p.defs[t.id].kind != DefKind::Enum) {
+        if (c.p.defs[c.types.idOf(t)].kind != DefKind::Enum) {
             return false;
         }
-        for (VariantInfo v : c.p.defs[t.id].variants) {
+        for (VariantInfo v : c.p.defs[c.types.idOf(t)].variants) {
             if (v.fields.length > 0) {
                 return false;
             }
@@ -3766,9 +3779,9 @@ private:
         }
         ref Node a = e.kids[0];
         ref Node b = e.kids[1];
-        shared Ty? ta = typeOf(a);
-        shared Ty? tb = typeOf(b);
-        if (!plainEnumTy(ta) || !plainEnumTy(tb) || ta == null || tb == null || ta.id != tb.id) {
+        i64 ta = typeOf(a);
+        i64 tb = typeOf(b);
+        if (!plainEnumTy(ta) || !plainEnumTy(tb) || ta < 0 || tb < 0 || c.types.idOf(ta) != c.types.idOf(tb)) {
             return false;
         }
         return enumOperandOk(a) && enumOperandOk(b);
@@ -3935,8 +3948,8 @@ private:
 
     // cast zwischen Ganzzahlen mit Vorzeichen und f64 (R-4.9, R-4.10; M17)
     bool natCastOk(Node e) mut {
-        shared Ty? t = typeOf(e);
-        if (t == null || classOf(t) >= 0) {
+        i64 t = typeOf(e);
+        if (t < 0 || classOf(t) >= 0) {
             return false;
         }
         string tk = nkindOf(t);
@@ -3983,7 +3996,7 @@ private:
         MethodInfo? found = null;
         for (MethodInfo x : c.p.defs[owner].methods) {
             if (x.member == member) {
-                found = x.substituted(new Subst());
+                found = x.copied();
             }
         }
         if (found != null && lockBody(owner, found.name)) {
@@ -4019,15 +4032,15 @@ private:
     }
 
     // Typ eines Parameters, den ein Aufruf als Sicht übergibt (M19)
-    static bool borrowedRv(shared Ty t) {
-        shared Ty u = t;
-        if (u.kind == TK::Nullable) {
-            u = u.args[0];
+    bool borrowedRv(i64 t) {
+        i64 u = t;
+        if (c.types.kind(u) == TK::Nullable) {
+            u = c.types.arg(u, 0);
         }
-        if (u.kind == TK::Func || u.kind == TK::Named || u.kind == TK::Vector || u.kind == TK::Array) {
+        if (c.types.kind(u) == TK::Func || c.types.kind(u) == TK::Named || c.types.kind(u) == TK::Vector || c.types.kind(u) == TK::Array) {
             return true;
         }
-        return u.kind == TK::Prim && u.prim == "string";
+        return c.types.kind(u) == TK::Prim && c.types.rawPrim(u) == "string";
     }
 
     // Argument für einen r-Parameter: lokale Variable oder Feld ohne Sperre, this, Variante
@@ -4134,9 +4147,9 @@ private:
         if (callee.kind != "name" || rvPlace(callee) == "") {
             return false;
         }
-        shared Ty? ct0 = typeOf(callee);
+        i64 ct0 = typeOf(callee);
         string sig = funcSig(ct0);
-        if (sig == "" || ct0 == null) {
+        if (sig == "" || ct0 < 0) {
             return false;
         }
         string rt = sigRet(sig);
@@ -4147,15 +4160,16 @@ private:
         } else if (rt == "v" || nkind(e) == "" || ctag(natPrim(e)) != rt) {
             return false;
         }
-        shared Ty ct1 = ct0;
-        shared Ty ft = Tys::core(ct1);
+        i64 ct1 = ct0;
+        i64 ft = c.types.core(ct1);
         ref Node argsNode = e.kids[1];
-        if (argsNode.kids.length != ft.args.length - 1) {
+        if (argsNode.kids.length != c.types.nargs(ft) - 1) {
             return false;
         }
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
-            if (!natOk(a) || !natFits(a, ft.args[i])) {
+            i64 fa = c.types.arg(ft, i);
+            if (!natOk(a) || !natFits(a, fa)) {
                 return false;
             }
         }
@@ -4167,7 +4181,8 @@ private:
     string natValueCall(Node e) mut {
         ref Node callee = e.kids[0];
         string fv = rvPlace(callee);
-        string sig = funcSig(typeOf(callee));
+        i64 ct = typeOf(callee);
+        string sig = funcSig(ct);
         string rt = sigRet(sig);
         string[] ptags = sigParams(sig);
         ref Node argsNode = e.kids[1];
@@ -4290,7 +4305,7 @@ private:
     }
 
     // nativer Ausdruck ohne eigene Anweisungen (nichts, was scheitern kann)
-    bool natFlat(Node e) {
+    bool natFlat(Node e) mut {
         string k = e.kind;
         if (k == "paren") {
             return natFlat(e.kids[0]);
@@ -4401,7 +4416,8 @@ private:
         }
         if (k == "cond") {
             string cb = cond(e.kids[0]);
-            string n = natTmpOf(nkind(e));
+            string nk = nkind(e);
+            string n = natTmpOf(nk);
             emit("if (" + cb + ") {");
             string ca = nat(e.kids[1]);
             emit(n + " = " + ca + ";");
@@ -4452,7 +4468,8 @@ private:
             }
             string a = nat(x);
             string n = natTmp();
-            call(rnFn("rn_neg") + "(&" + n + ", " + a + ", " + ctag(natPrim(e)) + ")");
+            string np = natPrim(e);
+            call(rnFn("rn_neg") + "(&" + n + ", " + a + ", " + ctag(np) + ")");
             return n;
         }
         // binary
@@ -4486,7 +4503,8 @@ private:
         }
         if (natHasCall(rhs) && !xa.startsWith("x") && !xa.startsWith("((int64_t)")) {
             // R-8.2: der linke Operand steht fest, bevor rechts ein Aufruf läuft
-            string n = natTmpOf(nkind(lhs));
+            string nk = nkind(lhs);
+            string n = natTmpOf(nk);
             emit(n + " = " + xa + ";");
             xa = n;
         }
@@ -4503,12 +4521,14 @@ private:
         }
         if (op == "<<" || op == ">>") {
             string n = natTmp();
-            call("rn_shift(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(natPrim(e)) + ")");
+            string ep = natPrim(e);
+            call("rn_shift(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(ep) + ")");
             return n;
         }
         if (isArithOp(op)) {
             string n = natTmp();
-            call(rnFn("rn_arith") + "(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(natPrim(e)) + ")");
+            string ep = natPrim(e);
+            call(rnFn("rn_arith") + "(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(ep) + ")");
             return n;
         }
         return "(" + xa + " " + op + " " + xb + ")";
@@ -4521,7 +4541,11 @@ private:
             return false;
         }
         ref Node init = d.kids[2];
-        return natOk(init) && natFits(init, declOf(d.kids[1]));
+        if (!natOk(init)) {
+            return false;
+        }
+        i64 dt = declOf(d.kids[1]);
+        return natFits(init, dt);
     }
 
     bool natReturnOk(Node s) mut {
@@ -4532,8 +4556,8 @@ private:
         if (!natOk(x)) {
             return false;
         }
-        shared Ty? st = storeOf(x);
-        if (st == null) {
+        i64 st = storeOf(x);
+        if (st < 0) {
             return true;
         }
         return natFits(x, st);
@@ -4554,7 +4578,8 @@ private:
             bool hasCall = natHasCall(v);
             if (op == "=") {
                 // mit einem Aufruf im Wert nur an eine lokale C-Variable (R-8.2: Ziel vor Wert; M17)
-                return natFits(v, typeOf(t)) && (!hasCall || natPlace(t).startsWith("x"));
+                i64 tt = typeOf(t);
+                return natFits(v, tt) && (!hasCall || natPlace(t).startsWith("x"));
             }
             if (hasCall || op.length != 2 || !op.endsWith("=")) {
                 return false;
@@ -4593,15 +4618,19 @@ private:
         }
         ref Node o = t.kids[0];
         ref Node ix = t.kids[1];
-        shared Ty? ot = typeOf(o);
-        if (ot == null || (ot.kind == TK::Prim && ot.prim == "string")) {
+        i64 ot = typeOf(o);
+        if (ot < 0 || (c.types.kind(ot) == TK::Prim && c.types.rawPrim(ot) == "string")) {
             return false;
         }
         string nk = nkind(t);
         if (nk == "" || !natSeq(o) || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
             return false;
         }
-        return natOk(v) && !natHasCall(v) && natFits(v, typeOf(t));
+        if (!natOk(v) || natHasCall(v)) {
+            return false;
+        }
+        i64 tt = typeOf(t);
+        return natFits(v, tt);
     }
 
     void natExprStmt(Node es) mut {
@@ -4610,7 +4639,8 @@ private:
             string ov = rvPlace(t.kids[0]);
             string iv = nat(t.kids[1]);
             string x = nat(es.kids[1]);
-            call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(natPrim(t))) + ")");
+            string np = natPrim(t);
+            call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
             return;
         }
         if (es.kind == "assign") {
@@ -4673,12 +4703,13 @@ private:
     // ================================================================ Sperren (V-1)
 
     // C-Variable der Wurzel eines Orts (Paren, Member, Index), wenn sie lokal ist
-    string rootVar(Node e) {
+    string rootVar(Node e) mut {
         if (e.kind == "paren" || e.kind == "member" || e.kind == "index") {
             return rootVar(e.kids[0]);
         }
         if (e.kind == "name") {
-            if (!mayBeShared(typeOf(e))) {
+            i64 tt = typeOf(e);
+            if (!mayBeShared(tt)) {
                 return "";
             }
             return lookup(e.text);
@@ -4722,7 +4753,7 @@ private:
     // ================================================================ Werte
 
     // Umwandlung in den Zieltyp (convert): own → shared, shared → weak, Zahlen
-    void convert(string v, shared Ty t) mut {
+    void convert(string v, i64 t) mut {
         if (isSharedTy(t)) {
             // zweimal hintereinander ändert nichts
             if (f.lastLine != v + " = rt_to_shared(" + v + ");") {
@@ -4773,8 +4804,8 @@ private:
         } else {
             v = eval(e);
         }
-        shared Ty? st = storeOf(e);
-        if (st != null) {
+        i64 st = storeOf(e);
+        if (st >= 0) {
             convertFrom(v, st, e);
         }
         if (!plainPrim(e)) {
@@ -4813,7 +4844,8 @@ private:
         if ((k == "binary" || k == "unary" || k == "index" || k == "cast" || k == "call") && natOk(e)) {
             string x = nat(e);
             string r = tmp();
-            emit(r + " = " + rnBox(x, ctag(natPrim(e))) + ";");
+            string np = natPrim(e);
+            emit(r + " = " + rnBox(x, ctag(np)) + ";");
             return r;
         }
         if (k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
@@ -4858,9 +4890,9 @@ private:
         }
         if (k == "cast") {
             string v = eval(e.kids[1]);
-            shared Ty? t = typeOf(e);
+            i64 t = typeOf(e);
             string r = tmp();
-            if (t == null) {
+            if (t < 0) {
                 emit(r + " = " + v + ";");
                 return r;
             }
@@ -4898,9 +4930,9 @@ private:
         }
         if (k == "as") {
             string v = eval(e.kids[0]);
-            shared Ty? t = typeOf(e);
+            i64 t = typeOf(e);
             i64 d = -1;
-            if (t != null) {
+            if (t >= 0) {
                 d = classOf(t);
             }
             string r = tmp();
@@ -5010,9 +5042,9 @@ private:
 
     string literal(Node e, Node lit, bool negative) mut {
         string r = tmp();
-        shared Ty? t = typeOf(e);
+        i64 t = typeOf(e);
         string p = "";
-        if (t != null) {
+        if (t >= 0) {
             p = primOf(t);
         }
         string k = lit.kind;
@@ -5098,11 +5130,13 @@ private:
             return r;
         }
         if (f.cls >= 0) {
-            FieldInfo? fi = c.p.fieldOf(Ty::named(f.cls, typeArgsNone()), n.text);
+            i64 owner = c.types.named(f.cls, typeArgsNone());
+            FieldInfo? fi = c.p.fieldOf(mut c.types, owner, n.text);
             if (fi != null && fi.isStatic) {
                 string kv = constInts.get(fi.owner.toString() + "_" + n.text) ?? "";
                 if (kv != "") {
-                    emit(r + " = " + rnBox(kv, ctag(natPrim(n))) + ";");
+                    string np = natPrim(n);
+                    emit(r + " = " + rnBox(kv, ctag(np)) + ";");
                     return r;
                 }
                 call("G_" + fi.owner.toString() + "_" + n.text + "(&" + r + ")");
@@ -5113,8 +5147,8 @@ private:
         return r;
     }
 
-    static shared Ty[] typeArgsNone() {
-        shared Ty[] none = [];
+    static i64[] typeArgsNone() {
+        i64[] none = [];
         return none;
     }
 
@@ -5123,7 +5157,8 @@ private:
         string r = tmp();
         string cv = constOf(e);
         if (cv != "") {
-            emit(r + " = " + rnBox(cv, ctag(natPrim(e))) + ";");
+            string np = natPrim(e);
+            emit(r + " = " + rnBox(cv, ctag(np)) + ";");
             return r;
         }
         if (t != null && t.kind == TargetKind::Variant) {
@@ -5261,8 +5296,8 @@ private:
         }
         tempEmit(ov);
         i64 d = -1;
-        shared Ty? ot = typeOf(object);
-        if (ot != null) {
+        i64 ot = typeOf(object);
+        if (ot >= 0) {
             d = classOf(ot);
         }
         i64 idx = -1;
@@ -5309,8 +5344,8 @@ private:
                 v = eval(a);
                 f.binding = saved;
                 tempOf(v, a);
-                shared Ty? st = storeOf(a);
-                if (st != null) {
+                i64 st = storeOf(a);
+                if (st >= 0) {
                     convertFrom(v, st, a);
                 }
             }
@@ -5352,7 +5387,8 @@ private:
             return r;
         }
         if (t.kind == TargetKind::NewParam) {
-            string ta = rtTyExpr(Ty::param(t.def));
+            var paramTy = c.types.param(t.def);
+            string ta = rtTyExpr(paramTy);
             call("rt_new_param(&" + r + ", " + ta + ")");
             return r;
         }
@@ -5362,12 +5398,12 @@ private:
 
     // Typargumente eines new (R-7.26), als Laufzeittypen; NULL ohne Typargumente
     string typeArgsExpr(Node e) mut {
-        shared Ty? t = typeOf(e);
-        if (t == null || t.kind != TK::Named || t.args.length == 0) {
+        i64 t = typeOf(e);
+        if (t < 0 || c.types.kind(t) != TK::Named || c.types.nargs(t) == 0) {
             return "NULL, 0";
         }
         string[] parts = [];
-        for (shared Ty a : t.args) {
+        for (i64 a : c.types.args(t)) {
             parts.push(rtTyExpr(a));
         }
         i64 n = parts.length;
@@ -5381,34 +5417,36 @@ private:
     }
 
     // Laufzeittyp; Typ-Parameter über die Typargumente von this
-    string rtTyExpr(shared Ty t0) mut {
-        shared Ty t = Tys::core(t0);
-        if (t.kind == TK::Param && f.mtExpr != "") {
+    string rtTyExpr(i64 t0) mut {
+        i64 t = c.types.core(t0);
+        if (c.types.kind(t) == TK::Param && f.mtExpr != "") {
             for (i64 i = 0; i < f.mparams.length; i++) {
-                if (f.mparams[i] == t.id) {
+                if (f.mparams[i] == c.types.idOf(t)) {
                     return "(" + f.mtExpr + " ? " + f.mtExpr + "[" + i.toString() + "] : NULL)";
                 }
             }
         }
-        if (t.kind == TK::Param) {
+        if (c.types.kind(t) == TK::Param) {
             string self0 = f.thisExpr;
             if (self0 == "") {
                 self0 = "rv_null()";
             }
-            return "rt_targ(" + self0 + ", " + f.cls.toString() + ", " + paramIndex(t.id).toString() + ")";
+            return "rt_targ(" + self0 + ", " + f.cls.toString() + ", " + paramIndex(c.types.idOf(t)).toString() + ")";
         }
-        if (t.kind == TK::Named) {
-            if (t.args.length == 0) {
-                return "rt_ty(1, " + t.id.toString() + ", 0, NULL)";
+        if (c.types.kind(t) == TK::Named) {
+            if (c.types.nargs(t) == 0) {
+                return "rt_ty(1, " + c.types.idOf(t).toString() + ", 0, NULL)";
             }
             string arr = "TB" + f.labels.toString();
             f.labels++;
-            emit("const RTy* " + arr + "[" + t.args.length.toString() + "];");
-            for (i64 i = 0; i < t.args.length; i++) {
-                string x = rtTyExpr(t.args[i]);
+            string len = c.types.nargs(t).toString();
+            emit("const RTy* " + arr + "[" + len + "];");
+            for (i64 i = 0; i < c.types.nargs(t); i++) {
+                var tArg = c.types.arg(t, i);
+                string x = rtTyExpr(tArg);
                 emit(arr + "[" + i.toString() + "] = " + x + ";");
             }
-            return "rt_ty(1, " + t.id.toString() + ", " + t.args.length.toString() + ", " + arr + ")";
+            return "rt_ty(1, " + c.types.idOf(t).toString() + ", " + c.types.nargs(t).toString() + ", " + arr + ")";
         }
         return "rt_ty(0, 0, 0, NULL)";
     }
@@ -5514,7 +5552,7 @@ private:
             emit("st = rt_internal(\"Methode fehlt\"); goto " + target() + ";");
             return;
         }
-        MethodInfo m = mi.substituted(new Subst());
+        MethodInfo m = mi.copied();
         bool exact = t.kind == TargetKind::Exact;
         string recv = "rv_null()";
         bool safe = false;
@@ -5594,7 +5632,7 @@ private:
         if (m.targs.length > 0) {
             // Typargumente der generischen Methode für den Aufruf (R-7.26)
             string[] parts = [];
-            for (shared Ty ta : m.targs) {
+            for (i64 ta : m.targs) {
                 parts.push(rtTyExpr(ta));
             }
             string ma = "MA" + f.labels.toString();
@@ -5626,12 +5664,12 @@ private:
 
     // Aufruf eines Funktionswerts (call_value)
     void callValue(string r, string fv, Node callee, Node argsNode) mut {
-        shared Ty? ft = typeOf(callee);
+        i64 ft = typeOf(callee);
         Mode[] modes = [];
-        if (ft != null) {
-            shared Ty fc = Tys::core(ft);
-            if (fc.kind == TK::Func) {
-                for (Mode md : fc.modes) {
+        if (ft >= 0) {
+            i64 fc = c.types.core(ft);
+            if (c.types.kind(fc) == TK::Func) {
+                for (Mode md : c.types.modes(fc)) {
                     modes.push(md);
                 }
             }
@@ -5647,8 +5685,8 @@ private:
             } else {
                 v = eval(a);
                 tempOf(v, a);
-                shared Ty? st = storeOf(a);
-                if (st != null) {
+                i64 st = storeOf(a);
+                if (st >= 0) {
                     convertFrom(v, st, a);
                 }
             }
@@ -5806,48 +5844,48 @@ private:
 
     // Signatur eines Funktionstyps mit primitiven Parametern (nicht mut) und primitivem oder
     // leerem Ergebnis, etwa "RT_I64,RT_I64>RT_BOOL"; "" sonst (M17)
-    string funcSig(shared Ty? t0) {
-        if (t0 == null) {
+    string funcSig(i64 t0) {
+        if (t0 < 0) {
             return "";
         }
-        shared Ty t1 = t0;
-        shared Ty t = Tys::core(t1);
-        if (t.kind != TK::Func || t.args.length == 0) {
+        i64 t1 = t0;
+        i64 t = c.types.core(t1);
+        if (c.types.kind(t) != TK::Func || c.types.nargs(t) == 0) {
             return "";
         }
-        i64 np = t.args.length - 1;
-        if (t.modes.length != np) {
+        i64 np = c.types.nargs(t) - 1;
+        if (c.types.nmodes(t) != np) {
             return "";
         }
         string[] ps = [];
         for (i64 i = 0; i < np; i++) {
-            shared Ty p = t.args[i];
-            if (p.kind != TK::Prim || nkindOf(p) == "" || t.modes[i] == Mode::Mut) {
+            i64 p = c.types.arg(t, i);
+            if (c.types.kind(p) != TK::Prim || nkindOf(p) == "" || c.types.mode(t, i) == Mode::Mut) {
                 return "";
             }
-            ps.push(ctag(p.prim));
+            ps.push(ctag(c.types.rawPrim(p)));
         }
-        shared Ty rt = t.args[np];
+        i64 rt = c.types.arg(t, np);
         string rs = "v";
-        if (rt.kind == TK::Prim && nkindOf(rt) != "") {
-            rs = ctag(rt.prim);
-        } else if (rt.kind != TK::Void) {
+        if (c.types.kind(rt) == TK::Prim && nkindOf(rt) != "") {
+            rs = ctag(c.types.rawPrim(rt));
+        } else if (c.types.kind(rt) != TK::Void) {
             return "";
         }
         return string::join(",", ps) + ">" + rs;
     }
 
     // Signatur eines Lambdas, wenn es einen nativen Einstieg bekommt
-    string lambdaSig(Node e) {
-        shared Ty? t0 = typeOf(e);
+    string lambdaSig(Node e) mut {
+        i64 t0 = typeOf(e);
         string s = funcSig(t0);
-        if (s == "" || t0 == null) {
+        if (s == "" || t0 < 0) {
             return "";
         }
-        shared Ty t1 = t0;
-        shared Ty t = Tys::core(t1);
+        i64 t1 = t0;
+        i64 t = c.types.core(t1);
         ref Node params = e.kids[0];
-        if (params.kids.length != t.args.length - 1) {
+        if (params.kids.length != c.types.nargs(t) - 1) {
             return "";
         }
         return s;
@@ -5894,12 +5932,12 @@ private:
         ref Node params = e.kids[0];
         ref Node body = e.kids[1];
         string sig = lambdaSig(e);
-        shared Ty? t0 = typeOf(e);
-        if (t0 == null) {
+        i64 t0 = typeOf(e);
+        if (t0 < 0) {
             return;
         }
-        shared Ty t1 = t0;
-        shared Ty ft = Tys::core(t1);
+        i64 t1 = t0;
+        i64 ft = c.types.core(t1);
         string retTag = sigRet(sig);
         string[] ptags = sigParams(sig);
         string id = e.id.toString();
@@ -5917,7 +5955,8 @@ private:
         enableNat(body);
         pushScope();
         for (i64 i = 0; i < params.kids.length; i++) {
-            string v = declareTyped(params.kids[i].kids[1].text, ft.args[i]);
+            var ftArg = c.types.arg(ft, i);
+            string v = declareTyped(params.kids[i].kids[1].text, ftArg);
             if (v.startsWith("x")) {
                 emit(v + " = a" + i.toString() + ";");
             } else {
@@ -5925,12 +5964,13 @@ private:
             }
         }
         bool direct = false;
+        i64 bodyRet = c.types.arg(ft, c.types.nargs(ft) - 1);
         if (body.kind == "block") {
             block(body);
         } else if (retTag == "v") {
             string v = store(body);
             call("rt_drop(" + v + ")");
-        } else if (natOk(body) && natFits(body, ft.args[ft.args.length - 1])) {
+        } else if (natOk(body) && natFits(body, bodyRet)) {
             // Ausdruck ganz nativ: Ergebnis ohne Umweg über rv
             direct = true;
             string x = nat(body);
@@ -5945,7 +5985,9 @@ private:
         if (retTag != "v" && !direct) {
             f.targets.push("XR");
             emit("if (st == ST_OK) {");
-            convert("(*ret)", ft.args[ft.args.length - 1]);
+            var lastArg = c.types.nargs(ft) - 1;
+            var ftArg2 = c.types.arg(ft, lastArg);
+            convert("(*ret)", ftArg2);
             emit("*nret = " + rnRead("(*ret)", retTag) + ";");
             emit("}");
             discard f.targets.pop();

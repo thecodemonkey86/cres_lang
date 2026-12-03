@@ -1,0 +1,65 @@
+// Prüfeinheiten und ihre Ergebnisse für die parallele Prüfung der Rümpfe (M27): Eine Einheit
+// ist eine Klasse oder ein Mixin oder der Rumpf von main einer Datei. Alle Klassen hier sind
+// übertragbar (R-16.7), damit Ergebnisse über einen Kanal zurückkommen.
+package compiler.sema;
+
+using compiler.project.Diag;
+
+export class Units {
+public:
+    // je Einheit: Nummer der Deklaration (-1 bei main) bzw. Datei und Nummer des main-Knotens
+    i64[] defs = [];
+    i64[] files = [];
+    i64[] kids = [];
+    // Zahl der Knoten je Einheit und die Reihenfolge, in der die Arbeitsthreads sie nehmen
+    // (größte zuerst, damit am Ende keine große Einheit allein läuft)
+    i64[] sizes = [];
+    i64[] order = [];
+
+    void add(i64 def, i64 file, i64 kid, i64 size) mut {
+        defs.push(def);
+        files.push(file);
+        kids.push(kid);
+        sizes.push(size);
+        i64 k = order.length;
+        order.push(k);
+    }
+
+    void sortBySize() mut {
+        i64[] sizes = copy(this.sizes);
+        order.sortBy((i64 a, i64 b) => sizes[a] != sizes[b] ? (sizes[a] > sizes[b] ? -1 : 1) : (a < b ? -1 : (a > b ? 1 : 0)));
+    }
+
+    i64 count() {
+        return defs.length;
+    }
+}
+
+export class UnitResult {
+public:
+    // Nummer der Einheit und erste Knotennummer ihres Bereichs
+    i64 index;
+    i64 first;
+    // Angaben je Knoten ab first; die Typen sind Nummern in der Tabelle des Arbeitsthreads
+    RtInfo rt = new RtInfo(0);
+    Diag[] diags = [];
+    // Verweise für den Sprachserver ab first (nur mit trackRefs)
+    i64[] refFile = [];
+    i32[] refLine = [];
+    i32[] refCol = [];
+    string[] refText = [];
+
+    constructor(i64 index, i64 first) {
+        this.index = index;
+        this.first = first;
+    }
+}
+
+export class WorkResult {
+public:
+    // Typtabelle des Arbeitsthreads und die Ergebnisse seiner Einheiten
+    Types types = new Types();
+    // Zahl der Typen vor der ersten Einheit (aus den Deklarationen)
+    i64 fromDecls = 0;
+    UnitResult[] units = [];
+}

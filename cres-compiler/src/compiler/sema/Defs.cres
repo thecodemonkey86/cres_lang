@@ -17,7 +17,7 @@ export enum Access {
 export class TParam {
 public:
     string name;
-    shared Ty[] constraints = [];
+    i64[] constraints = [];
     bool needsNew = false;
     constructor(string name) {
         this.name = name;
@@ -27,9 +27,9 @@ public:
 export class PInfo {
 public:
     string name;
-    shared Ty ty;
+    i64 ty;
     Mode mode;
-    constructor(string name, shared Ty ty, Mode mode) {
+    constructor(string name, i64 ty, Mode mode) {
         this.name = name;
         this.ty = ty;
         this.mode = mode;
@@ -47,9 +47,9 @@ export class Ret {
 public:
     RetKind kind;
     // bei Void der Typ void
-    shared Ty ty;
+    i64 ty;
     bool mutable = false;
-    constructor(RetKind kind, shared Ty ty, bool mutable) {
+    constructor(RetKind kind, i64 ty, bool mutable) {
         this.kind = kind;
         this.ty = ty;
         this.mutable = mutable;
@@ -58,14 +58,14 @@ public:
         if (kind != o.kind || mutable != o.mutable) {
             return false;
         }
-        return kind == RetKind::Void || ty.same(o.ty);
+        return kind == RetKind::Void || (ty == o.ty);
     }
 }
 
 export class FieldInfo {
 public:
     string name;
-    shared Ty ty;
+    i64 ty;
     bool isStatic = false;
     bool isConst = false;
     Access access;
@@ -74,7 +74,7 @@ public:
     i32 col;
     // Typ, der das Feld deklariert
     i64 owner = -1;
-    constructor(string name, shared Ty ty, Access access, i32 line, i32 col) {
+    constructor(string name, i64 ty, Access access, i32 line, i32 col) {
         this.name = name;
         this.ty = ty;
         this.access = access;
@@ -91,7 +91,7 @@ public:
     Ret ret;
     i64[] tparams = [];
     // abgeleitete Typargumente einer generischen Methode (Reihenfolge wie tparams), am Aufruf
-    shared Ty[] targs = [];
+    i64[] targs = [];
     bool isStatic = false;
     // "", "static", "virtual", "override" oder "abstract"
     string modifier = "";
@@ -118,18 +118,46 @@ public:
         return modifier == "virtual" || modifier == "abstract" || modifier == "override" || (!hasBody && !isStatic);
     }
 
-    // Kopie mit eingesetzten Typargumenten
-    MethodInfo substituted(Subst m) {
-        Ret r = new Ret(ret.kind, Ty::subst(ret.ty, m), ret.mutable);
+    // Kopie ohne Änderung der Typen
+    MethodInfo copied() {
+        Ret r = new Ret(ret.kind, ret.ty, ret.mutable);
         MethodInfo c = new MethodInfo(name, owner, r, access, line, col, member);
         for (PInfo p : params) {
-            c.params.push(new PInfo(p.name, Ty::subst(p.ty, m), p.mode));
+            c.params.push(new PInfo(p.name, p.ty, p.mode));
         }
         for (i64 t : tparams) {
             c.tparams.push(t);
         }
-        for (shared Ty t : targs) {
-            c.targs.push(Ty::subst(t, m));
+        for (i64 t : targs) {
+            c.targs.push(t);
+        }
+        c.copyFlags(this);
+        return c;
+    }
+
+    void copyFlags(MethodInfo o) mut {
+        isStatic = o.isStatic;
+        modifier = o.modifier;
+        isNodiscard = o.isNodiscard;
+        mutThis = o.mutThis;
+        hasBody = o.hasBody;
+    }
+
+    // Kopie mit eingesetzten Typargumenten (neue Typen in types)
+    MethodInfo substituted(mut Types types, Subst m) {
+        if (m.keys.length == 0) {
+            return copied();
+        }
+        Ret r = new Ret(ret.kind, types.subst(ret.ty, m), ret.mutable);
+        MethodInfo c = new MethodInfo(name, owner, r, access, line, col, member);
+        for (PInfo p : params) {
+            c.params.push(new PInfo(p.name, types.subst(p.ty, m), p.mode));
+        }
+        for (i64 t : tparams) {
+            c.tparams.push(t);
+        }
+        for (i64 t : targs) {
+            c.targs.push(types.subst(t, m));
         }
         c.isStatic = isStatic;
         c.modifier = modifier;
@@ -182,9 +210,9 @@ public:
     bool exported = false;
     bool isAbstract = false;
     i64[] tparams = [];
-    shared Ty? baseType = null;
+    i64 baseType = -1;
     // direkte Mixin-Importe mit Position
-    shared Ty[] imports = [];
+    i64[] imports = [];
     i32[] importLines = [];
     i32[] importCols = [];
     FieldInfo[] fields = [];
@@ -241,7 +269,7 @@ public:
     i32 line;
     i32 col;
     i64 def;
-    shared Ty[] args = [];
+    i64[] args = [];
     constructor(i64 file, i32 line, i32 col, i64 def) {
         this.file = file;
         this.line = line;

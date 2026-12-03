@@ -1515,7 +1515,7 @@ public:
             shared Closure body = closureArg(mut it, args, with ? 1 : 0, "Thread ohne Rumpf");
             i64 tid = startThread(mut it, body, input, -1);
             string cls = "cres.sync.Thread";
-            i64 rd = ByteRuntime::classOf(m.ret.ty);
+            i64 rd = ByteRuntime::classOf(it.c.live, m.ret.ty);
             if (rd >= 0) {
                 shared Checker c = it.c;
                 if (c.p.defs[rd].name == "Task") {

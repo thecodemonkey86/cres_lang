@@ -13,9 +13,8 @@
 package compiler.interp;
 
 using compiler.sema.Checker;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
-using compiler.sema.Tys;
 using compiler.sema.Subst;
 using compiler.sema.Program;
 using compiler.sema.MethodInfo;
@@ -274,7 +273,7 @@ public:
     }
 
     // Funktion über den Wirt aufrufen: neuer Rahmen, Ausführung bis zum Ende, Ergebnis als Val
-    static shared Val invoke(mut ByteRuntime it, shared VmFunc fn, shared Val? self, shared Val[] args, shared Closure? clo, i64[] mtKeys, shared Ty[] mtVals) {
+    static shared Val invoke(mut ByteRuntime it, shared VmFunc fn, shared Val? self, shared Val[] args, shared Closure? clo, i64[] mtKeys, i64[] mtVals) {
         i64 b = push(mut it, fn, self);
         i64 fi = it.depth - 1;
         if (clo != null || mtKeys.length > 0) {
@@ -660,7 +659,7 @@ public:
                 shared Obj? object = v.o;
                 shared Val r = it.vNull;
                 if (c >= 0 && v.k == Tag::OBJ && object != null && object.cls >= 0) {
-                    i64 d = ByteRuntime::classOf(fn.types[c]);
+                    i64 d = ByteRuntime::classOf(it.c.live, fn.types[c]);
                     if (d >= 0 && it.isSubclass(object.cls, d)) {
                         r = Val::view(v);
                     }
@@ -2267,8 +2266,8 @@ public:
         }
         for (i64 i = 0; i < site.args.length && i < vs.length; i++) {
             shared Val x = vs[i];
-            shared Ty? t = site.tys[i];
-            if (t != null) {
+            i64 t = site.tys[i];
+            if (t >= 0) {
                 x = it.convert(x, t);
             }
             store(mut it, fb + site.args[i], site.kinds[i], site.tags[i], x);
@@ -2344,7 +2343,7 @@ public:
     // new: Objekt anlegen und den Konstruktor laufen lassen; die Argumente gehen von den
     // Registern des Aufrufers direkt in die des Konstruktors (wie ByteRuntime.newObject und
     // VmCode.construct, ohne sie zu verpacken)
-    static shared Obj newDirect(mut ByteRuntime it, shared VmSite site, i64 fb, shared Ty[] targs) {
+    static shared Obj newDirect(mut ByteRuntime it, shared VmSite site, i64 fb, i64[] targs) {
         i64 d = site.def;
         shared Lay lay = it.layout(d);
         Obj ob = new Obj(d);
@@ -2352,7 +2351,7 @@ public:
         for (i64 i = 0; i < nf; i++) {
             ob.slots.push(it.vUninit);
         }
-        for (shared Ty t : targs) {
+        for (i64 t : targs) {
             ob.targs.push(t);
         }
         shared Obj o = ob;
@@ -2608,13 +2607,13 @@ public:
                 }
             }
         }
-        shared Ty[] targs = [];
+        i64[] targs = [];
         if (useStatic) {
-            for (shared Ty t : m0.targs) {
+            for (i64 t : m0.targs) {
                 targs.push(t);
             }
         } else {
-            for (shared Ty t : m.targs) {
+            for (i64 t : m.targs) {
                 targs.push(t);
             }
         }
@@ -2648,12 +2647,12 @@ public:
         }
         // Typargumente einer generischen Methode, gesehen vom Aufrufer (R-7.26)
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         if (targs.length > 0 && m.tparams.length > 0) {
             Subst outer = it.tmap();
             for (i64 i = 0; i < m.tparams.length && i < targs.length; i++) {
                 keys.push(m.tparams[i]);
-                vals.push(Ty::subst(targs[i], outer));
+                vals.push(c.table().subst(targs[i], outer));
             }
         }
         if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && site.kind != 4) {
@@ -2759,12 +2758,12 @@ public:
             return it.vNull;
         }
         if (site.kind == 7) {
-            shared Ty[] targs = [];
-            shared Ty? ty = site.newTy;
-            if (ty != null && ty.kind == TK::Named && ty.args.length > 0) {
+            i64[] targs = [];
+            i64 ty = site.newTy;
+            if (ty >= 0 && c.live.kind(ty) == TK::Named && c.live.nargs(ty) > 0) {
                 Subst map = it.tmap();
-                for (shared Ty a : ty.args) {
-                    targs.push(Ty::subst(a, map));
+                for (i64 a : c.live.args(ty)) {
+                    targs.push(c.table().subst(a, map));
                 }
             }
             shared Obj o = newDirect(mut it, site, fb, targs);
@@ -2775,16 +2774,16 @@ public:
             Subst map = it.tmap();
             for (i64 i = 0; i < map.keys.length; i++) {
                 if (map.keys[i] == site.def) {
-                    shared Ty tt = map.vals[i];
-                    if (tt.kind == TK::Named) {
-                        shared Ty[] targs = [];
-                        for (shared Ty a : tt.args) {
+                    i64 tt = map.vals[i];
+                    if (c.live.kind(tt) == TK::Named) {
+                        i64[] targs = [];
+                        for (i64 a : c.live.args(tt)) {
                             targs.push(a);
                         }
                         it.pendingTargs = targs;
                         shared Val[] noArgs = [];
-                        i64 dc = it.defaultCtor(tt.id);
-                        shared Obj o = it.newObject(tt.id, dc, noArgs);
+                        i64 dc = it.defaultCtor(c.live.idOf(tt));
+                        shared Obj o = it.newObject(c.live.idOf(tt), dc, noArgs);
                         return Val::ofObj(o, Tag::OWN);
                     }
                 }
@@ -2865,9 +2864,9 @@ public:
         Unwind? pending = null;
         i64 catchMark = it.catchClasses.length;
         if (it.debug) {
-            for (shared Ty? ct : t.catchTy) {
-                if (ct != null) {
-                    it.catchClasses.push(ByteRuntime::classOf(ct));
+            for (i64 ct : t.catchTy) {
+                if (ct >= 0) {
+                    it.catchClasses.push(ByteRuntime::classOf(it.c.live, ct));
                 }
             }
         }
@@ -2892,9 +2891,9 @@ public:
             }
             i64 chosen = -1;
             for (i64 i = 0; i < t.catchTy.length && chosen < 0; i++) {
-                shared Ty? ct = t.catchTy[i];
-                if (ct != null && cls >= 0) {
-                    i64 cd = ByteRuntime::classOf(ct);
+                i64 ct = t.catchTy[i];
+                if (ct >= 0 && cls >= 0) {
+                    i64 cd = ByteRuntime::classOf(it.c.live, ct);
                     if (cd >= 0 && it.isSubclass(cls, cd)) {
                         chosen = i;
                     }

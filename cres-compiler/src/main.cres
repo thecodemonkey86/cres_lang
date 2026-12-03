@@ -73,7 +73,7 @@ using cres.env.Env;
 using cres.text.Text;
 using compiler.sema.Program;
 using compiler.sema.Checker;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TypeDef;
 using compiler.sema.DefKind;
 using compiler.sema.TParam;
@@ -142,21 +142,21 @@ public:
         return "private";
     }
 
-    static string paramList(Program p, PInfo[] ps) {
+    static string paramList(Program p, Types T, PInfo[] ps) {
         string[] parts = [];
         for (PInfo x : ps) {
             if (x.mode == Mode::Mut) {
-                parts.push("mut " + p.show(x.ty) + " " + x.name);
+                parts.push("mut " + p.show(T, x.ty) + " " + x.name);
             } else if (x.mode == Mode::Own) {
-                parts.push("own " + p.show(x.ty) + " " + x.name);
+                parts.push("own " + p.show(T, x.ty) + " " + x.name);
             } else {
-                parts.push(p.show(x.ty) + " " + x.name);
+                parts.push(p.show(T, x.ty) + " " + x.name);
             }
         }
         return string::join(", ", parts);
     }
 
-    static string tparamList(Program p, i64[] ids) {
+    static string tparamList(Program p, Types T, i64[] ids) {
         string[] parts = [];
         for (i64 id : ids) {
             string s = p.tparams[id].name;
@@ -164,7 +164,7 @@ public:
                 s = s + " new";
             }
             if (p.tparams[id].constraints.length > 0) {
-                s = s + " : " + p.showList(p.tparams[id].constraints, 0, p.tparams[id].constraints.length);
+                s = s + " : " + p.showList(T, p.tparams[id].constraints, 0, p.tparams[id].constraints.length);
             }
             parts.push(s);
         }
@@ -257,9 +257,10 @@ public:
     // Deklarationsphase; Ausgabe wie `cresc defs`
     static i32 defs(string stdDir, string input, bool release) {
         Workspace ws = Workspace::load(input, stdDir, release);
-        Program p = Program::build(ws);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
         for (i64 i = 0; i < p.defs.length; i++) {
-            for (string line : defLines(p, i)) {
+            for (string line : defLines(p, tys_p, i)) {
                 print(line);
             }
         }
@@ -270,7 +271,7 @@ public:
     }
 
     // Die Zeilen eines Typs in der Ausgabe von defs: Kopfzeile, dann eingerückt die Teile
-    static string[] defLines(Program p, i64 i) {
+    static string[] defLines(Program p, Types T, i64 i) {
         string[] out = [];
         {
             ref TypeDef d = p.defs[i];
@@ -289,14 +290,14 @@ public:
             }
             out.push("typ " + i.toString() + " " + d.fullName() + " " + kind + flags + " projekt=" + d.project.toString());
             if (d.tparams.length > 0) {
-                out.push("  tparams " + tparamList(p, d.tparams));
+                out.push("  tparams " + tparamList(p, T, d.tparams));
             }
-            shared Ty? b = d.baseType;
-            if (b != null) {
-                out.push("  basis " + p.show(b));
+            i64 b = d.baseType;
+            if (b >= 0) {
+                out.push("  basis " + p.show(T, b));
             }
             for (i64 k = 0; k < d.imports.length; k++) {
-                out.push("  import " + p.show(d.imports[k]) + pos(d.importLines[k], d.importCols[k]));
+                out.push("  import " + p.show(T, d.imports[k]) + pos(d.importLines[k], d.importCols[k]));
             }
             for (FieldInfo f : d.fields) {
                 string fl = "";
@@ -309,7 +310,7 @@ public:
                 if (f.hasInit) {
                     fl = fl + " init";
                 }
-                out.push("  feld " + accessName(f.access) + fl + " " + f.name + ": " + p.show(f.ty) + pos(f.line, f.col));
+                out.push("  feld " + accessName(f.access) + fl + " " + f.name + ": " + p.show(T, f.ty) + pos(f.line, f.col));
             }
             for (MethodInfo m : d.methods) {
                 string fl = "";
@@ -327,25 +328,25 @@ public:
                 }
                 string ret = "void";
                 if (m.ret.kind == RetKind::Val) {
-                    ret = p.show(m.ret.ty);
+                    ret = p.show(T, m.ret.ty);
                 } else if (m.ret.kind == RetKind::Ref) {
-                    ret = "ref " + p.show(m.ret.ty);
+                    ret = "ref " + p.show(T, m.ret.ty);
                     if (m.ret.mutable) {
-                        ret = "ref mut " + p.show(m.ret.ty);
+                        ret = "ref mut " + p.show(T, m.ret.ty);
                     }
                 }
                 string tps = "";
                 if (m.tparams.length > 0) {
-                    tps = "<" + tparamList(p, m.tparams) + ">";
+                    tps = "<" + tparamList(p, T, m.tparams) + ">";
                 }
-                out.push("  methode " + accessName(m.access) + fl + " " + m.name + tps + "(" + paramList(p, m.params) + ") -> " + ret + pos(m.line, m.col));
+                out.push("  methode " + accessName(m.access) + fl + " " + m.name + tps + "(" + paramList(p, T, m.params) + ") -> " + ret + pos(m.line, m.col));
             }
             for (CtorInfo c : d.ctors) {
                 string bs = "";
                 if (c.callsBase) {
                     bs = " base";
                 }
-                out.push("  konstruktor " + accessName(c.access) + "(" + paramList(p, c.params) + ")" + bs + pos(c.line, c.col));
+                out.push("  konstruktor " + accessName(c.access) + "(" + paramList(p, T, c.params) + ")" + bs + pos(c.line, c.col));
             }
             if (d.hasDtor) {
                 out.push("  destruktor");
@@ -358,7 +359,7 @@ public:
                 if (v.hasValue) {
                     value = " = " + v.value.toString();
                 }
-                out.push("  variante " + v.name + "(" + paramList(p, v.fields) + ")" + value);
+                out.push("  variante " + v.name + "(" + paramList(p, T, v.fields) + ")" + value);
             }
         }
         return out;
@@ -370,9 +371,10 @@ public:
         if (zeiten) { timer = new ElapsedTimer(); }
         Workspace ws = Workspace::load(input, stdDir, false);
         i64 laden = timer?.restart() ?? 0;
-        Program p = Program::build(ws);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
         i64 deklarationen = timer?.restart() ?? 0;
-        Checker c = new Checker(p);
+        Checker c = new Checker(p, tys_p);
         c.run(ws);
         if (timer != null) {
             i64 ruempfe = timer.elapsed();
@@ -399,8 +401,9 @@ public:
         // und den Generator freigibt; vor ihnen vereinbart, wird das Handle zuletzt freigegeben.
         Thread? cleanup = null;
         Workspace ws = Workspace::load(input, stdDir, release);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.withStd = true;
         c.run(ws);
         bool failed = false;
@@ -632,14 +635,14 @@ public:
 
     // Exportierte Schnittstelle eines Projekts (R-11.10): exportierte Typen mit ihren public-
     // und protected-Teilen, in der Form von defs, ohne Positionen und Nummern
-    static string[] exportedInterface(Program p, i64 project) {
+    static string[] exportedInterface(Program p, Types T, i64 project) {
         string[] out = [];
         for (i64 i = 0; i < p.defs.length; i++) {
             if (p.defs[i].project != project || !p.defs[i].exported) {
                 continue;
             }
             string full = p.defs[i].fullName();
-            for (string line : defLines(p, i)) {
+            for (string line : defLines(p, T, i)) {
                 string text = line;
                 if (text.startsWith("typ ")) {
                     // "typ N name art flags projekt=P" -> "art flags"
@@ -757,8 +760,9 @@ public:
             return 1;
         }
         Workspace ws = Workspace::loadIn(dir, stdDir, reg);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.run(ws);
         if (reportDiags(c.p.diags, input)) {
             Console::error("publish: the library has errors");
@@ -772,9 +776,10 @@ public:
         }
         if (previous != null) {
             Workspace old = Workspace::loadIn(Path::join(libDir, previous), stdDir, reg);
-            Program op = Program::build(old);
-            string[] before = exportedInterface(op, 1);
-            string[] after = exportedInterface(c.p, 1);
+            Types tys_op = new Types();
+            Program op = Program::build(old, mut tys_op);
+            string[] before = exportedInterface(op, tys_op, 1);
+            string[] after = exportedInterface(c.p, c.types, 1);
             string[] removed = missingFrom(before, after);
             string[] added = missingFrom(after, before);
             i64 pm = Registry::major(previous);
@@ -1009,8 +1014,9 @@ public:
             }
             Workspace ws = cache == null ? Workspace::load(input, tc.stdDir, release)
                 : Workspace::loadEdited(input, tc.stdDir, cache.sources, false);
-            Program p = Program::build(ws);
-            Checker c = new Checker(p);
+            Types tys_p = new Types();
+            Program p = Program::build(ws, mut tys_p);
+            Checker c = new Checker(p, tys_p);
             c.withStd = true;
             c.run(ws);
             bool failed = false;
@@ -1025,6 +1031,7 @@ public:
                 }
                 return 1;
             }
+            c.shareTypes();
             shared Checker sc = c;
             shared Workspace sw = ws;
             if (numeric) {

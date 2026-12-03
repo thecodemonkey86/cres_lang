@@ -46,7 +46,7 @@ public:
 
     static Target method(TargetKind kind, MethodInfo m) {
         Target t = new Target(kind);
-        t.m = m.substituted(new Subst());
+        t.m = m.copied();
         return t;
     }
 
@@ -72,9 +72,9 @@ public:
 export class RtInfo {
 public:
     // statischer Typ jedes Ausdrucks (nach Verengung)
-    shared Ty?[] types = [];
+    i64[] types = [];
     // Zieltyp eines Werts, der gespeichert oder übergeben wird
-    shared Ty?[] stores = [];
+    i64[] stores = [];
     // Ausdrücke, deren Wert an einen Besitzer geht
     bool[] consumes = [];
     Target?[] calls = [];
@@ -84,23 +84,37 @@ public:
     MethodInfo?[] baseCtors = [];
     bool[] hasBase = [];
     // Typen lokaler Deklarationen (Knoten des Namens)
-    shared Ty?[] decls = [];
+    i64[] decls = [];
 
     constructor(i64 n) {
         grow(n);
     }
 
+    // Setzt die Angaben der Knoten from bis to - 1 zurück (erneute Prüfung im Sprachserver, M27)
+    void clear(i64 from, i64 to) mut {
+        for (i64 i = from; i < to && i < types.length; i++) {
+            types[i] = -1;
+            stores[i] = -1;
+            consumes[i] = false;
+            calls[i] = null;
+            captures[i] = null;
+            baseCtors[i] = null;
+            hasBase[i] = false;
+            decls[i] = -1;
+        }
+    }
+
     // Platz für weitere Knoten bis zur Nummer n - 1 (Ausdrücke des Debuggers, M21)
     void grow(i64 n) mut {
         for (i64 i = types.length; i < n; i++) {
-            types.push(null);
-            stores.push(null);
+            types.push(-1);
+            stores.push(-1);
             consumes.push(false);
             calls.push(null);
             captures.push(null);
             baseCtors.push(null);
             hasBase.push(false);
-            decls.push(null);
+            decls.push(-1);
         }
     }
 }

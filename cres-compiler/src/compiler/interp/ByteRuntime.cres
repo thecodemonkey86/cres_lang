@@ -28,9 +28,8 @@ using cres.sync.Receiver;
 using compiler.project.Workspace;
 using compiler.sema.Program;
 using compiler.sema.Checker;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
-using compiler.sema.Tys;
 using compiler.sema.Num;
 using compiler.sema.Mode;
 using compiler.sema.Subst;
@@ -55,7 +54,7 @@ public:
     i32 line = 0;
     // Typargumente der generischen Methode (Typ-Parameter, Typ), R-7.26
     i64[] mtKeys = [];
-    shared Ty[] mtVals = [];
+    i64[] mtVals = [];
     // Closure eines Lambdas
     shared Closure? clo = null;
 
@@ -138,7 +137,7 @@ public:
     // Argumente des nächsten args, die der Aufruf gesperrt hat
     i64[] lockedArgs = [];
     // Typargumente für das nächste newObject
-    shared Ty[] pendingTargs = [];
+    i64[] pendingTargs = [];
     // Werte der Exceptions, die gerade abgewickelt werden (Unwind.exc)
     shared Val?[] excVals = [];
     // erlaubte Tiefe verschachtelter Aufrufe (R-12.10; Native::callDepth erhöht sie)
@@ -369,13 +368,13 @@ public:
 
     i64 baseOf(i64 d) {
         shared Checker c = this.c;
-        shared Ty? b = c.p.defs[d].baseType;
-        if (b == null) {
+        i64 b = c.p.defs[d].baseType;
+        if (b < 0) {
             return -1;
         }
-        shared Ty bc = Tys::core(b);
-        if (bc.kind == TK::Named) {
-            return bc.id;
+        i64 bc = c.live.core(b);
+        if (c.live.kind(bc) == TK::Named) {
+            return c.live.idOf(bc);
         }
         return -1;
     }
@@ -427,57 +426,59 @@ public:
             return true;
         }
         shared Checker c = this.c;
-        if (c.p.isSubclass(sub, sup)) {
+        if (c.p.isSubclass(c.live, sub, sup)) {
             return true;
         }
-        shared Ty[] none = [];
-        return c.p.upcasts(Ty::named(sub, none), Ty::named(sup, none));
+        i64[] none = [];
+        var namedTy = c.table().named(sup, none);
+        var namedTy2 = c.table().named(sub, none);
+        return c.upcastsTo(namedTy2, namedTy);
     }
 
-    static i64 classOf(shared Ty t) {
-        shared Ty k = Tys::core(t);
-        if (k.kind == TK::Named) {
-            return k.id;
+    static i64 classOf(Types T, i64 t) {
+        i64 k = T.core(t);
+        if (T.kind(k) == TK::Named) {
+            return T.idOf(k);
         }
         return -1;
     }
 
-    static string primOf(Ty t) {
-        if (t.kind == TK::Prim) {
-            return t.prim;
+    static string primOf(Types T, i64 t) {
+        if (T.kind(t) == TK::Prim) {
+            return T.rawPrim(t);
         }
-        if (t.kind == TK::Nullable || t.kind == TK::Shared || t.kind == TK::Weak) {
-            return primOf(t.args[0]);
+        if (T.kind(t) == TK::Nullable || T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
+            return primOf(T, T.arg(t, 0));
         }
         return "";
     }
 
-    static bool isSharedTy(Ty t) {
-        if (t.kind == TK::Shared) {
+    static bool isSharedTy(Types T, i64 t) {
+        if (T.kind(t) == TK::Shared) {
             return true;
         }
-        if (t.kind == TK::Nullable) {
-            return isSharedTy(t.args[0]);
+        if (T.kind(t) == TK::Nullable) {
+            return isSharedTy(T, T.arg(t, 0));
         }
         return false;
     }
 
-    static bool isWeakTy(Ty t) {
-        if (t.kind == TK::Weak) {
+    static bool isWeakTy(Types T, i64 t) {
+        if (T.kind(t) == TK::Weak) {
             return true;
         }
-        if (t.kind == TK::Nullable) {
-            return isWeakTy(t.args[0]);
+        if (T.kind(t) == TK::Nullable) {
+            return isWeakTy(T, T.arg(t, 0));
         }
         return false;
     }
 
-    static bool isNullableTy(Ty t) {
-        if (t.kind == TK::Nullable) {
+    static bool isNullableTy(Types T, i64 t) {
+        if (T.kind(t) == TK::Nullable) {
             return true;
         }
-        if (t.kind == TK::Shared || t.kind == TK::Weak) {
-            return isNullableTy(t.args[0]);
+        if (T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
+            return isNullableTy(T, T.arg(t, 0));
         }
         return false;
     }
@@ -811,8 +812,9 @@ public:
             return "";
         }
         shared Checker c = this.c;
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(o.cls, none), "describe");
+        i64[] none = [];
+        var namedTy = c.table().named(o.cls, none);
+        MethodInfo[] ms = c.methodsOf(namedTy, "describe");
         for (MethodInfo m : ms) {
             if (m.params.length == 0 && m.hasBody) {
                 try {
@@ -853,8 +855,9 @@ public:
     // Methode für for über eine Klasse: Besitzer * 100000 + Nummer in methods; -1 ohne
     i64 iterMethod(i64 d, string name, i64 nparams) {
         shared Checker c = this.c;
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), name);
+        i64[] none = [];
+        var namedTy = c.table().named(d, none);
+        MethodInfo[] ms = c.methodsOf(namedTy, name);
         for (MethodInfo m : ms) {
             if (m.params.length == nparams && !m.mutThis) {
                 return methodCode(m.owner, m.member);
@@ -1063,7 +1066,7 @@ public:
     }
 
     // Umwandlung in den Zieltyp: Zahlen (R-4.6), own → shared (V-9), shared → weak
-    shared Val convert(shared Val v, shared Ty t) mut {
+    shared Val convert(shared Val v, i64 t) mut {
         if (v.k <= Tag::UNINIT) {
             return v;
         }
@@ -1072,12 +1075,12 @@ public:
             if (o == null) {
                 return v;
             }
-            if (v.y == Tag::OWN && isSharedTy(t)) {
+            if (v.y == Tag::OWN && isSharedTy(c.live, t)) {
                 o.rc = o.rc + 1;
                 w.sharedUsed = true;
                 return Val::ofObj(o, Tag::SHARED);
             }
-            if ((v.y == Tag::SHARED || v.y == Tag::BORROW) && isWeakTy(t)) {
+            if ((v.y == Tag::SHARED || v.y == Tag::BORROW) && isWeakTy(c.live, t)) {
                 shared Val w = Val::ofObj(o, Tag::WEAK);
                 if (v.y == Tag::SHARED) {
                     dropValue(v);
@@ -1087,7 +1090,7 @@ public:
             return v;
         }
         if (Tag::isNum(v.k)) {
-            string p = primOf(t);
+            string p = primOf(c.live, t);
             if (p != "") {
                 i64 k = Tag::ofPrim(p);
                 if (k != v.k && Tag::isNum(k)) {
@@ -1186,7 +1189,7 @@ public:
         for (i64 i = 0; i < lay.names.length; i++) {
             nb.slots.push(vUninit);
         }
-        for (shared Ty t : o.targs) {
+        for (i64 t : o.targs) {
             nb.targs.push(t);
         }
         shared Obj n = nb;
@@ -1252,16 +1255,17 @@ public:
             }
             return map;
         }
-        shared Ty[] ta = [];
-        for (shared Ty t : o.targs) {
+        i64[] ta = [];
+        for (i64 t : o.targs) {
             ta.push(t);
         }
-        shared Ty[] sups = c.p.supertypes(Ty::named(o.cls, ta));
-        for (shared Ty s : sups) {
-            if (s.kind == TK::Named && s.id == cd) {
-                for (i64 i = 0; i < c.p.defs[cd].tparams.length && i < s.args.length; i++) {
+        var namedTy = c.table().named(o.cls, ta);
+        i64[] sups = c.supertypesOf(namedTy);
+        for (i64 s : sups) {
+            if (c.live.kind(s) == TK::Named && c.live.idOf(s) == cd) {
+                for (i64 i = 0; i < c.p.defs[cd].tparams.length && i < c.live.nargs(s); i++) {
                     map.keys.push(c.p.defs[cd].tparams[i]);
-                    map.vals.push(s.args[i]);
+                    map.vals.push(c.live.arg(s, i));
                 }
                 break;
             }
@@ -1308,7 +1312,7 @@ public:
         for (i64 i = 0; i < lay.names.length; i++) {
             ob.slots.push(vUninit);
         }
-        for (shared Ty t : pendingTargs) {
+        for (i64 t : pendingTargs) {
             ob.targs.push(t);
         }
         pendingTargs.clear();
@@ -1344,8 +1348,9 @@ public:
             return have;
         }
         i64 code = -1;
-        shared Ty[] none = [];
-        MethodInfo[] ms = c.p.methodsOf(Ty::named(d, none), m.name);
+        i64[] none = [];
+        var namedTy = c.table().named(d, none);
+        MethodInfo[] ms = c.methodsOf(namedTy, m.name);
         // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
         // (void- und Ergebnisform von Mutex.lock), dann alle
         for (i32 pass = 0; pass < 2 && code < 0; pass++) {
@@ -1362,9 +1367,9 @@ public:
                         ok = false;
                         break;
                     }
-                    shared Ty a = Ty::unformed(x.params[i].ty);
-                    shared Ty b = Ty::unformed(m.params[i].ty);
-                    if (!(a.same(b) || a.mentionsParam() || b.mentionsParam())) {
+                    i64 a = c.live.unformed(x.params[i].ty);
+                    i64 b = c.live.unformed(m.params[i].ty);
+                    if (!((a == b) || c.live.mentionsParam(a) || c.live.mentionsParam(b))) {
                         ok = false;
                         break;
                     }
@@ -1379,7 +1384,7 @@ public:
         return code;
     }
 
-    shared Val callMethod(MethodInfo m, shared Ty[] targs, shared Val? self, shared Val[] args) mut {
+    shared Val callMethod(MethodInfo m, i64[] targs, shared Val? self, shared Val[] args) mut {
         shared Checker c = this.c;
         i64 d = m.owner;
         if (c.p.defs[d].isExternClass()) {
@@ -1396,12 +1401,12 @@ public:
             return Natives::call(mut this, c.p.defs[d].fullName() + "." + m.name, m, self, args);
         }
         i64[] keys = [];
-        shared Ty[] vals = [];
+        i64[] vals = [];
         if (targs.length > 0 && m.tparams.length > 0) {
             Subst outer = tmap();
             for (i64 i = 0; i < m.tparams.length && i < targs.length; i++) {
                 keys.push(m.tparams[i]);
-                vals.push(Ty::subst(targs[i], outer));
+                vals.push(c.table().subst(targs[i], outer));
             }
         }
         shared Val r = VmExec::invoke(mut this, fn, self, args, null, keys, vals);

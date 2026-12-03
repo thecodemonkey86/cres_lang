@@ -30,7 +30,7 @@ using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
-using compiler.sema.Ty;
+using compiler.sema.Types;
 using compiler.sema.TK;
 
 // Haltepunkt, wie ihn der Editor gesetzt hat
@@ -822,81 +822,85 @@ public:
     // ------------------------------------------------------------ Auswertung
 
     // Typ eines Werts zur Laufzeit; null, wenn die Variable nicht benutzbar ist
-    static shared Ty? tyOf(mut ByteRuntime it, shared Val v) {
+    static i64 tyOf(mut ByteRuntime it, shared Val v) {
         if (v.k == Tag::MOVED || v.k == Tag::UNINIT || v.k == Tag::VOID) {
-            return null;
+            return -1;
         }
         if (v.k == Tag::NULL) {
-            return Ty::simple(TK::Null);
+            return it.c.table().simple(TK::Null);
         }
         if (v.k < Tag::OBJ) {
-            return Ty::ofPrim(Tag::primName(v.k));
+            return it.c.table().ofPrim(Tag::primName(v.k));
         }
         shared Obj? o = v.o;
         if (v.k == Tag::OBJ && o != null) {
             if (o.cls < 0) {
-                shared Ty elem = Ty::error();
+                i64 elem = it.c.live.error();
                 if (o.slots.length > 0) {
-                    shared Ty? et = tyOf(mut it, o.slots[0]);
-                    if (et != null) {
+                    i64 et = tyOf(mut it, o.slots[0]);
+                    if (et >= 0) {
                         elem = et;
                     }
                 }
-                return Ty::wrap(TK::Vector, elem);
+                return it.c.table().wrap(TK::Vector, elem);
             }
-            shared Ty[] targs = [];
-            for (shared Ty t : o.targs) {
+            i64[] targs = [];
+            for (i64 t : o.targs) {
                 targs.push(t);
             }
-            shared Ty named = Ty::named(o.cls, targs);
+            i64 named = it.c.table().named(o.cls, targs);
             if (v.y == Tag::SHARED || (v.y == Tag::BORROW && o.rc > 0)) {
-                return Ty::wrap(TK::Shared, named);
+                return it.c.table().wrap(TK::Shared, named);
             }
             if (v.y == Tag::WEAK) {
-                return Ty::wrap(TK::Weak, named);
+                return it.c.table().wrap(TK::Weak, named);
             }
             return named;
         }
         if (v.k == Tag::SLICE && o != null) {
-            shared Ty elem = Ty::error();
+            i64 elem = it.c.live.error();
             if (v.y < v.z && v.y < o.slots.length) {
-                shared Ty? et = tyOf(mut it, o.slots[v.y]);
-                if (et != null) {
+                i64 et = tyOf(mut it, o.slots[v.y]);
+                if (et >= 0) {
                     elem = et;
                 }
             }
-            return Ty::wrap(TK::Slice, elem);
+            return it.c.table().wrap(TK::Slice, elem);
         }
         if (v.k == Tag::TUPLE) {
-            shared Ty[] items = [];
+            i64[] items = [];
             for (i64 i = 0; i < v.count(); i++) {
-                shared Ty? x = tyOf(mut it, v.item(i));
-                if (x == null) {
-                    return null;
+                i64 x = tyOf(mut it, v.item(i));
+                if (x < 0) {
+                    return -1;
                 }
                 items.push(x);
             }
-            return Ty::list(TK::Tuple, items);
+            return it.c.table().list(TK::Tuple, items);
         }
         if (v.k == Tag::ENUM) {
-            shared Ty[] none = [];
-            return Ty::named(v.x, none);
+            i64[] none = [];
+            return it.c.table().named(v.x, none);
         }
-        return Ty::error();
+        return it.c.live.error();
     }
 
     // Zweiter Prüfer desselben Programms: Der erste ist während des Laufs nur lesbar.
-    static shared Checker evalChecker(shared Dbg d) {
+    // Seine Typtabelle beginnt als Kopie der Tabelle des Laufs (M27): Die Typen aus der
+    // Deklaration und den Rümpfen finden sich dort wieder, ihre Nummern gelten in beiden.
+    static shared Checker evalChecker(shared Dbg d, shared Checker main) {
         shared Checker? have = d.evalChecker;
         if (have != null) {
             return have;
         }
         Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = copy(main.live);
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.withStd = true;
         c.run(ws);
         d.evalNext = ws.nodeCount;
+        c.shareTypes();
         shared Checker sc = c;
         d.evalChecker = sc;
         return sc;
@@ -915,7 +919,7 @@ public:
                 break;
             }
         }
-        shared Checker ec = evalChecker(d);
+        shared Checker ec = evalChecker(d, it.c);
         Node? parsed = null;
         string syntax = "";
         try {
@@ -930,21 +934,22 @@ public:
         i64 end = Node::number(mut n, d.evalNext);
         d.evalNext = end;
         string[] names = [];
-        shared Ty[] types = [];
+        i64[] types = [];
         shared Cell[] cells = [];
         for (i64 i = 0; i < fv.names.length; i++) {
             if (Program::hasString(names, fv.names[i])) {
                 continue;
             }
-            shared Ty? t = tyOf(mut it, fv.cells[i].v);
-            if (t != null) {
+            i64 t = tyOf(mut it, fv.cells[i].v);
+            if (t >= 0) {
                 names.push(fv.names[i]);
-                types.push(t);
+                shared Checker main = it.c;
+                types.push(ec.table().importFrom(main.live, t));
                 cells.push(fv.cells[i]);
             }
         }
         i64 before = ec.p.diags.length;
-        shared Ty ty = ec.checkWatch(fv.file, fv.cls, fv.self == null, names, types, n, end);
+        i64 ty = ec.checkWatch(fv.file, fv.cls, fv.self == null, names, types, n, end);
         string problem = "";
         for (i64 i = before; i < ec.p.diags.length; i++) {
             if (!ec.p.diags[i].warning && problem == "") {
@@ -983,7 +988,7 @@ public:
             shared Closure scl = cl;
             shared Val[] none2 = [];
             i64[] keys = [];
-            shared Ty[] vals = [];
+            i64[] vals = [];
             result = VmExec::invoke(mut it, wf, fv.self, none2, scl, keys, vals);
         } catch (Unwind u) {
             ok = false;
@@ -1449,8 +1454,9 @@ public:
     // Prüft das Programm und führt es im Interpreter mit Debugger aus
     static i32 runProgram(shared Dbg d, string[] programArgs) {
         Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
-        Program p = Program::build(ws);
-        Checker c = new Checker(p);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
         c.withStd = true;
         c.run(ws);
         bool failed = false;
@@ -1463,6 +1469,7 @@ public:
         if (failed) {
             return 1;
         }
+        c.shareTypes();
         shared Checker sc = c;
         shared Workspace sw = ws;
         index(d, sw);

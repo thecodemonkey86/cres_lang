@@ -8,7 +8,7 @@
 // Zellen (vierte Bank). Ein Befehl hat fünf Wörter: Befehl, a, b, c, x.
 package compiler.interp;
 
-using compiler.sema.Ty;
+using compiler.sema.Types;
 
 // Arten der Register
 export class Vk {
@@ -224,7 +224,7 @@ public:
     i64 retKind = Vk::V;
     i64 retTag = -1;
     // Typ des Ausdrucks new (Typargumente zur Laufzeit, R-7.26)
-    shared Ty? newTy = null;
+    i64 newTy = -1;
     // aufgelöste Funktion des Ziels (statische Aufrufe) bzw. zuletzt gewählte Fassung
     shared VmFunc? fn = null;
     i64 lastCls = -2;
@@ -244,7 +244,7 @@ public:
     // Ergebnis der letzten Auflösung: 0 unbekannt, 1 Rumpf, 2 nicht übersetzbar (allgemeiner Weg)
     i64 target = 0;
     // Typen (Zerlegen eines Tupels: Zieltypen der Variablen)
-    shared Ty?[] tys = [];
+    i64[] tys = [];
     // Rahmenregister für Marken (Sperren, Bindung)
     i64 mark = -1;
     // Sperren: Wurzelregister des Empfängers, der Argumente (-1 keine) und Zeilen
@@ -279,7 +279,7 @@ public:
     shared Val[] consts = [];
     f64[] floats = [];
     string[] texts = [];
-    shared Ty[] types = [];
+    i64[] types = [];
     shared VmSite[] sites = [];
     shared VmLambda[] lambdas = [];
     shared VmTry[] tries = [];
@@ -365,7 +365,7 @@ public:
     i64[] catchStart = [];
     i64[] catchEnd = [];
     i64[] catchReg = [];
-    shared Ty?[] catchTy = [];
+    i64[] catchTy = [];
     i64 finStart = -1;
     i64 finEnd = -1;
     // Fortsetzung nach dem try: normal, return, break, continue (-1: weiterreichen)
@@ -379,5 +379,5 @@ public:
 export class VmTypeArgs {
 public:
     i64[] keys = [];
-    shared Ty[] vals = [];
+    i64[] vals = [];
 }

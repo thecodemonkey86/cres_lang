@@ -3,7 +3,7 @@
 // Übertragen aus builtin_method, vec_method, builtin_static und prim_mixin in cresc.
 package compiler.interp;
 
-using compiler.sema.Ty;
+using compiler.sema.Types;
 
 export class Builtins {
 public:
