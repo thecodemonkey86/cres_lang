@@ -7849,6 +7849,33 @@ static int net_conn_object(rv* out, RtSock s, const char* target) {
 }
 
 /* Sockets.connect: die Adressen des Namens der Reihe nach (R-13.72) */
+/* Windows wertet ein RST auf das SYN nicht sofort als Abweisung, sondern wiederholt das SYN; ein
+ * abgewiesener Verbindungsaufbau dauert so etwa 2 s, auch über Loopback (unter "localhost" zuerst
+ * ::1, auch wenn der Server nur an 127.0.0.1 lauscht). Auf Loopback geht kein Paket verloren:
+ * Dort schaltet SIO_TCP_INITIAL_RTO die Wiederholungen ab, die Abweisung kommt sofort und bleibt
+ * eine Abweisung. Im übrigen Netz bleiben sie gegen Paketverlust. Die Werte stehen in mstcpip.h
+ * (ab Windows 8); sie sind hier nachgebildet, weil nicht jede Fassung der Header sie kennt. */
+static void net_loopback_fast(RtSock s, const struct sockaddr* a) {
+#ifdef _WIN32
+    int loop = 0;
+    if (a->sa_family == AF_INET) {
+        loop = (ntohl(((const struct sockaddr_in*)a)->sin_addr.s_addr) >> 24) == 127;
+    } else if (a->sa_family == AF_INET6) {
+        const unsigned char* b = ((const struct sockaddr_in6*)a)->sin6_addr.s6_addr;
+        static const unsigned char one[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+        static const unsigned char mapped[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff };
+        loop = memcmp(b, one, 16) == 0 || (memcmp(b, mapped, 12) == 0 && b[12] == 127);
+    }
+    if (!loop) return;
+    struct { unsigned short rtt; unsigned char max_syn; } rto = { 0xFFFF, 0xFE };  /* Standard-RTT, keine SYN-Wiederholungen */
+    DWORD got = 0;
+    WSAIoctl(s, 0x98000011 /* SIO_TCP_INITIAL_RTO */, &rto, sizeof rto, NULL, 0, &got, NULL, NULL);
+#else
+    (void)s;
+    (void)a;
+#endif
+}
+
 /* Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf (R-13.72) */
 static int net_connect_raw(const char* host, int64_t port, int64_t end, const char* target, RtSock* result) {
     *result = RT_NO_SOCK;
@@ -7864,6 +7891,7 @@ static int net_connect_raw(const char* host, int64_t port, int64_t end, const ch
             continue;
         }
         net_blocking(s, 0);
+        net_loopback_fast(s, ai->ai_addr);
         int r = connect(s, ai->ai_addr, (int)ai->ai_addrlen);
         if (r != 0) {
             int e = net_errno();

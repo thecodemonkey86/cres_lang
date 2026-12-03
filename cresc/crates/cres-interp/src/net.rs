@@ -163,10 +163,10 @@ impl Interp {
         let mut timed_out = false;
         for a in addrs {
             let r = match deadline {
-                None => self.net_outside(move || TcpStream::connect(a)),
+                None => self.net_outside(move || crate::loopback::connect(a, None)),
                 Some(d) => {
                     let rest = d.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
-                    self.net_outside(move || TcpStream::connect_timeout(&a, rest))
+                    self.net_outside(move || crate::loopback::connect(a, Some(rest)))
                 }
             };
             self.net_cancel_point()?;
