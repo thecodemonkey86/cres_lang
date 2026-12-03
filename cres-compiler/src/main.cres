@@ -16,7 +16,7 @@
 //   crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //   crescc run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //                                 im Interpreter ausführen (M21)
-//   crescc test [-v] [--check-only] [--interp] [WURZEL]
+//   crescc test [-v] [--check-only] [--interp] [-j N] [WURZEL]
 //                                 Konformitätstests wie `cresc test`, Laufzeittests nativ in beiden Modi (M8),
 //                                 mit --interp im Interpreter (M21)
 //   crescc lock [--stdout] PROJEKT
@@ -70,6 +70,7 @@ using compiler.project.YNode;
 using compiler.project.YKind;
 using compiler.project.YamlError;
 using cres.env.Env;
+using cres.text.Text;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Ty;
@@ -1094,12 +1095,41 @@ public:
         return code;
     }
 
-    static i32 test(string? root, bool verbose, bool runtime, bool interp) {
+    // Zahl der Prozesse für crescc test: NUMBER_OF_PROCESSORS (Windows), sonst die Einträge in
+    // /proc/cpuinfo, sonst 4; höchstens 16
+    static i64 processors() {
+        i64 n = 0;
+        string? env = Env::get("NUMBER_OF_PROCESSORS");
+        if (env != null) {
+            i64? x = i64::tryParse(env.trim());
+            if (x != null) {
+                n = x;
+            }
+        }
+        if (n <= 0 && File::exists("/proc/cpuinfo")) {
+            for (string line : Text::lines(File::open("/proc/cpuinfo").readAllText())) {
+                if (line.startsWith("processor")) {
+                    n++;
+                }
+            }
+        }
+        if (n <= 0) {
+            n = 4;
+        }
+        return n > 16 ? 16 : n;
+    }
+
+    static i32 test(string? root, bool verbose, bool runtime, bool interp, i64 jobs, i64 shard, i64 shards, string results, string prebuilt) {
         try {
             Toolchain tc = Toolchain::locate();
             string dir = root ?? tc.home;
             ConformanceTest t = new ConformanceTest(tc, verbose, runtime);
             t.interp = interp;
+            t.jobs = jobs;
+            t.shard = shard;
+            t.shards = shards;
+            t.results = results;
+            t.prebuilt = prebuilt;
             return t.run(dir);
         } catch (ToolchainError e) {
             Console::error(e.message);
@@ -1121,7 +1151,7 @@ i32 main(string[] args) {
         + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
         + "  crescc run --interp [--release] [--check-invariants] PATH [-- ARGS...]\n"
         + "  crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
-        + "  crescc test [-v] [--check-only] [--interp] [ROOT]\n"
+        + "  crescc test [-v] [--check-only] [--interp] [-j N] [ROOT]\n"
         + "  crescc fmt [--check] PATH...\n"
         + "  crescc lsp [--std DIR]\n"
         + "  crescc dap [--std DIR]\n"
@@ -1243,21 +1273,52 @@ i32 main(string[] args) {
         bool runtime = true;
         bool interp = false;
         string? root = null;
-        for (string a : args[1..]) {
+        i64 jobs = Main::processors();
+        i64 shard = 0;
+        i64 shards = 0;
+        string results = "";
+        string prebuilt = "";
+        i64 i = 1;
+        while (i < args.length) {
+            string a = args[i];
+            string next = i + 1 < args.length ? args[i + 1] : "";
             if (a == "-v") {
                 verbose = true;
             } else if (a == "--interp") {
                 interp = true;
             } else if (a == "--check-only") {
                 runtime = false;
+            } else if (a == "-j" && i64::tryParse(next) != null) {
+                i64? n = i64::tryParse(next);
+                jobs = n != null && n > 0 ? n : 1;
+                i++;
+            } else if (a == "--shard" && next.contains("/")) {
+                // intern: Teilprozess von crescc test mit mehreren Prozessen
+                string[] parts = next.split("/");
+                i64? k = i64::tryParse(parts[0]);
+                i64? n = i64::tryParse(parts[1]);
+                if (k == null || n == null || n < 1 || k < 0 || k >= n) {
+                    Console::error("bad shard " + next);
+                    return 2;
+                }
+                shard = k;
+                shards = n;
+                i++;
+            } else if (a == "--results" && next.length > 0) {
+                results = next;
+                i++;
+            } else if (a == "--prebuilt" && next.length > 0) {
+                prebuilt = next;
+                i++;
             } else if (root == null && !a.startsWith("-")) {
                 root = a;
             } else {
                 Console::error("unexpected argument " + a + "\n" + usage);
                 return 2;
             }
+            i++;
         }
-        return Main::test(root, verbose, runtime, interp);
+        return Main::test(root, verbose, runtime, interp, jobs, shard, shards, results, prebuilt);
     }
     if (command == "dap") {
         string stdDir = "";

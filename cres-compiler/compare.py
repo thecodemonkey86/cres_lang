@@ -1,7 +1,7 @@
 """Compare the inspection output of crescc with cresc or with another crescc build.
 
 Run from the repository root:
-    python cres-compiler/compare.py (--cresc | --baseline EXE) [--exe EXE] [-v]
+    python cres-compiler/compare.py (--cresc | --baseline EXE) [--exe EXE] [-v] [-j N]
                                    [--fr N] [tokens pre ast project lock defs diagnose]
 
 --cresc compares with the Rust implementation (cresc/target/debug/cresc, built with
@@ -13,6 +13,7 @@ import argparse
 import os
 import pathlib
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import tempfile
 
@@ -299,6 +300,17 @@ def both(compilers, part, args):
     return run([str(baseline), part, *args]), run([str(current), part, *args])
 
 
+# Zahl der Threads für die Stufen, die nur lesen (-j); project und lock laufen nacheinander,
+# weil sie den gemeinsamen Zwischenspeicher CRES_CACHE beschreiben können.
+JOBS = 1
+
+
+def many(compilers, part, arg_lists):
+    """both() für viele Eingaben, in JOBS Threads; Ergebnisse in der Reihenfolge der Eingaben."""
+    with ThreadPoolExecutor(JOBS) as pool:
+        return list(pool.map(lambda args: both(compilers, part, args), arg_lists))
+
+
 def report(name, a, b, verbose):
     if a == b:
         if verbose:
@@ -360,8 +372,8 @@ def defs(compilers, tmp, verbose):
         f = tmp / f"defs_{name}.cres"
         f.write_bytes(text.encode("utf-8"))
         inputs.append((f"Grenzfall {name}", f))
-    for name, path in inputs:
-        a, b = both(compilers, "defs", [std, str(path)])
+    results = many(compilers, "defs", [[std, str(path)] for _, path in inputs])
+    for (name, _), (a, b) in zip(inputs, results):
         if report(name, a, b, verbose):
             ok += 1
         else:
@@ -400,8 +412,8 @@ def pruefe(compilers, tmp, verbose, fr_count):
     std = str(ROOT / "cresc" / "std")
     inputs = [(p.relative_to(ROOT).as_posix(), p) for p in defs_inputs()]
     inputs += fr_programs(tmp, fr_count)
-    for name, path in inputs:
-        a, b = both(compilers, "diagnose", [std, str(path)])
+    results = many(compilers, "diagnose", [[std, str(path)] for _, path in inputs])
+    for (name, _), (a, b) in zip(inputs, results):
         if report(name, a, b, verbose):
             ok += 1
         else:
@@ -418,6 +430,7 @@ def main():
     parser.add_argument("--exe", default=DEFAULT_EXE, type=pathlib.Path)
     parser.add_argument("-v", action="store_true")
     parser.add_argument("--fr", type=int, default=300)
+    parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16), help="threads (default: processors, at most 16)")
     parser.add_argument("parts", nargs="*", metavar="STAGE")
     options = parser.parse_intermixed_args()
     baseline = CRESC if options.cresc else options.baseline
@@ -435,6 +448,8 @@ def main():
         if part not in stages:
             parser.error(f"unknown stage: {part}")
     verbose, fr_count = options.v, options.fr
+    global JOBS
+    JOBS = max(1, options.j)
     total = {}
     with tempfile.TemporaryDirectory() as tmp:
         # der lange Pfad: unter Windows kann TEMP einen 8.3-Namen enthalten (RUNNER~1), den
@@ -468,15 +483,17 @@ def main():
                 f = pathlib.Path(tmp) / f"{part}_{name}.cres"
                 f.write_bytes(text.encode("utf-8"))
                 inputs.append((f"Grenzfall {name}", f))
+            labelled = []
             for name, f in inputs:
                 variants = [[str(f)]] if part == "tokens" else [[s, str(f)] for s in SYMBOLE]
                 for args in variants:
-                    label = name if part == "tokens" else f"{name} [{args[0]}]"
-                    a, b = both(compilers, part, args)
-                    if report(label, a, b, verbose):
-                        ok += 1
-                    else:
-                        bad += 1
+                    labelled.append((name if part == "tokens" else f"{name} [{args[0]}]", args))
+            results = many(compilers, part, [args for _, args in labelled])
+            for (label, _), (a, b) in zip(labelled, results):
+                if report(label, a, b, verbose):
+                    ok += 1
+                else:
+                    bad += 1
             total[part] = (ok, bad)
     print()
     for part, (ok, bad) in total.items():

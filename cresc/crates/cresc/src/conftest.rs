@@ -367,12 +367,13 @@ fn parse_expect(spec: &str) -> Expect {
     e
 }
 
-/// Kopfzeilen eines Laufzeittests: Erwartung je Modus, Argumente, Eingabe.
-fn runtime_header(header: &Path) -> ([Option<Expect>; 2], Vec<String>, String) {
+/// Kopfzeilen eines Laufzeittests: Erwartung je Modus, Argumente, Eingabe, Höchstdauer in Sekunden.
+fn runtime_header(header: &Path) -> ([Option<Expect>; 2], Vec<String>, String, Option<u64>) {
     let text = fs::read_to_string(header).unwrap_or_default();
     let mut exp: [Option<Expect>; 2] = [None, None];
     let mut args = Vec::new();
     let mut input = String::new();
+    let mut limit = None;
     for l in text.lines().take(12) {
         let l = l.trim_start_matches("//").trim_start_matches('#').trim();
         if let Some(x) = l.strip_prefix("Erwartet (debug):") {
@@ -386,14 +387,17 @@ fn runtime_header(header: &Path) -> ([Option<Expect>; 2], Vec<String>, String) {
             args = x.split_whitespace().map(str::to_string).collect();
         } else if let Some(x) = l.strip_prefix("Eingabe:") {
             input = unquote(x);
+        } else if let Some(x) = l.strip_prefix("Höchstdauer:") {
+            // V-14.4: `Höchstdauer: N s`
+            limit = x.trim().trim_end_matches('s').trim().parse().ok();
         }
     }
-    (exp, args, input)
+    (exp, args, input, limit)
 }
 
 /// Führt einen Laufzeittest in beiden Modi aus (R-14.7).
 fn run_runtime(u: &Unit) -> Outcome {
-    let (exp, args, input) = runtime_header(&u.header);
+    let (exp, args, input, limit) = runtime_header(&u.header);
     // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
     let threads = u.files.iter().any(|f| fs::read_to_string(f).is_ok_and(|s| s.contains("cres.sync")));
     let rounds = if threads { 3 } else { 1 };
@@ -406,12 +410,21 @@ fn run_runtime(u: &Unit) -> Outcome {
         let _ = fs::remove_dir_all(&work);
         let previous = std::env::current_dir().ok();
         let ran = fs::create_dir_all(&work).and_then(|_| std::env::set_current_dir(&work));
+        let mut took = std::time::Duration::ZERO;
         let result = match ran {
             Ok(()) => match checked_program(&path, mode == 1) {
-                Ok(p) if has_natives(p) => execute_process(&path, mode == 1, &args, &input).map_err(|e| {
-                    vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
-                }),
-                Ok(p) => Ok(cres_interp::run(p, cres_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() })),
+                Ok(p) => {
+                    let started = std::time::Instant::now();
+                    let r = if has_natives(p) {
+                        execute_process(&path, mode == 1, &args, &input).map_err(|e| {
+                            vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
+                        })
+                    } else {
+                        Ok(cres_interp::run(p, cres_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() }))
+                    };
+                    took = started.elapsed();
+                    r
+                }
                 Err(d) => Err(d),
             },
             Err(e) => return Outcome::Fail(format!("{name}: working directory {}: {e}", work.display())),
@@ -427,6 +440,11 @@ fn run_runtime(u: &Unit) -> Outcome {
             Err(diags) => return Outcome::Fail(format!("{name}: compilation failed: {}", diags.first().map(|d| d.to_string()).unwrap_or_default())),
         };
         let mut problems = Vec::new();
+        if let Some(n) = limit {
+            if took.as_secs_f64() > n as f64 {
+                problems.push(format!("took {:.1} s, more than {n} s", took.as_secs_f64()));
+            }
+        }
         if let Some(s) = &e.stdout {
             let got = o.stdout.strip_suffix('\n').unwrap_or(&o.stdout);
             if got != s {

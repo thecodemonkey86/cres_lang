@@ -94,12 +94,12 @@ Build and run programs with the C toolchain.
 ```
 crescc build [--release] [-o OUTPUT] PATH      # Check, generate C, and invoke the C compiler
 crescc run [--release] PATH [-- ARGS…]          # Build in a temporary directory and run
-crescc test [-v] [--check-only] [ROOT]           # Run the conformance suite
+crescc test [-v] [--check-only] [-j N] [ROOT]    # Run the conformance suite
 ```
 
 The parts are in `src/compiler/driver/`: `Toolchain.cres` search the root (the directory with `cresc/std` and `cres-compiler/runtime`: `CRES_HOME`, otherwise up from the current `crescc` directory) and call the C compiler (`CRES_CC`, otherwise `cl` under Windows and `cc` otherwise; for `cl` apply the switches of MSVC, otherwise those of gcc and clang). `build` without `-o` places the program in the current directory, named after the file or the project directory. `--release` selects the Cres semantics of the release mode and translates the C with `/O2` or `-O2` otherwise with `/O1` or `-O1`. `run` the program starts with `Process::call`; it inherits the console, and its exit code becomes that of `crescc`.
 
-The conformance suite checks acceptance, error locations, rules, and warnings. It executes runtime cases in both language modes in fresh working directories. Use `crescc test --interp` to run those cases with the bytecode interpreter.
+The conformance suite checks acceptance, error locations, rules, and warnings. It executes runtime cases in both language modes in fresh working directories. Use `crescc test --interp` to run those cases with the bytecode interpreter. `crescc test` spreads the tests over N processes (`-j N`, default: number of processors, at most 16; each runs every N-th test with `--shard I/N` and writes its results to a file). Runtime tests whose result depends on time (durations, time limits, waiting with a timeout) run afterwards in the parent process one at a time. A header `// Höchstdauer: N s` limits how long a run may take (V-14.4).
 
 The standard library gained `cres.process` (`Process::run`, `Process::call`), `Env::executablePath`, and `Dir::removeAll` to support this workflow (R-13.43 through R-13.45).
 

@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.68, R-16.6, R-9.2
 // Erwartet: Ausgabe "started"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Höchstdauer: 10 s
 using cres.process.Process;
 using cres.process.Child;
 using cres.env.Env;

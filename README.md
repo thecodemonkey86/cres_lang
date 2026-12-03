@@ -265,7 +265,7 @@ To generate the C file yourself, use `crescc c [--release] cresc/std hello hello
 | `crescc lock [--stdout] PROJECT` | Resolve registry dependencies and write `cres.lock` or print it. |
 | `crescc build [--release] [-g] [-o OUTPUT] PATH` | Check a program, generate C, and compile it to a native executable. `-g` adds debug information that refers to `.cres` lines. |
 | `crescc run [--release] [-g] PATH [-- ARGS…]` | Build into a temporary directory and run the executable with the console attached. |
-| `crescc test [-v] [--check-only] [ROOT]` | Run the conformance suite. Runtime cases are built natively and run in debug and release mode. `--check-only` skips them. |
+| `crescc test [-v] [--check-only] [-j N] [ROOT]` | Run the conformance suite. Runtime cases are built natively and run in debug and release mode. `--check-only` skips them. The cases run in N processes (default: number of processors, at most 16); cases whose result depends on time run afterwards one at a time. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
 | `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter of `crescc`, without a C compiler. `crescc test --interp` runs the runtime cases this way. |

@@ -12,6 +12,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 |---|---|
 | V-14.1 | Laufzeittests können Kommandozeilenargumente (`// Argumente: …`) und die Standardeingabe (`// Eingabe: "…"`) festlegen (R-14.5). |
 | V-14.3 | (angenommen am 22.11.2026, aus Meilenstein M5) Jeder Laufzeittest läuft je Modus in einem frischen, leeren Arbeitsverzeichnis. Er darf dort Dateien und Verzeichnisse anlegen, lesen und löschen; relative Pfade beziehen sich darauf. Danach wird das Verzeichnis gelöscht. Außerhalb davon schreibt ein Test nichts. Damit lassen sich `cres.io` (R-13.19, R-13.20) ohne vorbereitete Dateien prüfen, und Tests stören sich nicht gegenseitig. |
+| V-14.4 | (angenommen am 3.12.2026) Ein Laufzeittest kann mit `// Höchstdauer: N s` festlegen, wie lange ein Lauf je Modus höchstens dauern darf; dauert er länger, ist der Test nicht bestanden (R-14.5). So fällt auf, wenn ein Programm zwar das Erwartete ausgibt, aber auf etwas wartet, das nach der Spezifikation sofort endet, etwa ein Prozess, den die Freigabe beendet (R-13.68). |
 | V-14.2 | (angenommen am 21.11.2026, aus Meilenstein M3) Eine Fehlermeldung darf mehrere Regeln nennen: die verletzte Regel und die Regeln, die begründen, warum sie verletzt ist. Beispiel: `x.run()` nach `x = null;` verletzt R-6.2, begründet durch R-6.11; die Meldung nennt `[R-6.2, R-6.11]`. Ein abgelehnter Test ist erfüllt, wenn eine der genannten Regeln die erwartete ist (R-14.7). Ohne diese Klarstellung müsste die Hauptregel je nach Ursache wechseln, obwohl der Verstoß derselbe ist. |
 
 ## 1. Aufbau
@@ -48,16 +49,17 @@ Genau eine Zeile trägt am Ende `// FEHLER`, in YAML-Dateien eines Projekttests 
 
 Ein Laufzeittest startet je Modus in einem frischen, leeren Arbeitsverzeichnis, das er beschreiben darf und das danach gelöscht wird (V-14.3).
 
-Optional legen zwei weitere Kopfzeilen fest, womit das Programm gestartet wird (V-14.1):
+Optional legen drei weitere Kopfzeilen fest, womit das Programm gestartet wird (V-14.1):
 
 ```
 // Argumente: eins zwei
 // Eingabe: "a\nb\n"
+// Höchstdauer: 10 s
 ```
 
 Ein Test kann die Kopfzeile `// Seit: M21` (oder einen anderen Meilenstein) tragen: Sie hält fest, mit welchem Meilenstein kam, was der Test braucht. Kein Werkzeug überspringt einen solchen Test; seit M23 wird jede neue Funktion in `crescc` und `cresc` gleichermaßen umgesetzt, und beide führen alle Tests aus.
 
-`Argumente` sind durch Leerzeichen getrennte Wörter, die `main` in `args` erhält; `Eingabe` ist der vollständige Text der Standardeingabe in der Schreibweise eines String-Literals. Fehlen sie, gibt es keine Argumente und eine leere Eingabe.
+`Argumente` sind durch Leerzeichen getrennte Wörter, die `main` in `args` erhält; `Eingabe` ist der vollständige Text der Standardeingabe in der Schreibweise eines String-Literals. Fehlen sie, gibt es keine Argumente und eine leere Eingabe. `Höchstdauer` ist eine ganze Zahl von Sekunden, die ein Lauf je Modus höchstens dauern darf, gemessen vom Start bis zum Ende des Programms ohne das Übersetzen (V-14.4); fehlt sie, gibt es keine Grenze.
 
 Ohne Modus gilt die Erwartung für beide Modi. `Ausgabe` ist der vollständige Text der Standardausgabe; Zeilen werden durch `\n` getrennt, der letzte Zeilenumbruch fehlt. In den Texten in Anführungszeichen bei `Erwartet` und `Eingabe` stehen `\n`, `\r` und `\t` für Zeilenvorschub, Wagenrücklauf und Tabulator, ein Backslash vor einem anderen Zeichen für dieses Zeichen. `Fehlerausgabe enthält` prüft nur, ob der Text vorkommt, weil Meldungen sonst je Implementierung abweichen dürfen. Fehlt `Ausgabe`, wird die Standardausgabe nicht geprüft.
 

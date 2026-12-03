@@ -94,12 +94,12 @@ Geschwindigkeit (26.11.2026, übersetzter `crescc.exe`, MSVC `/O2`): `diagnose c
 ```
 crescc build [--release] [-o AUSGABE] PFAD     # prüfen, C erzeugen, mit dem C-Compiler übersetzen
 crescc run [--release] PFAD [-- ARGUMENTE]     # in ein temporäres Verzeichnis bauen und ausführen
-crescc test [-v] [--check-only] [WURZEL]
+crescc test [-v] [--check-only] [-j N] [WURZEL]
 ```
 
 Die Teile stehen in `src/compiler/driver/`: `Toolchain.cres` sucht die Wurzel (das Verzeichnis mit `cresc/std` und `cres-compiler/runtime`: `CRES_HOME`, sonst aufwärts vom Verzeichnis des laufenden `crescc`) und ruft den C-Compiler auf (`CRES_CC`, sonst `cl` unter Windows und `cc` sonst; für `cl` gelten die Schalter von MSVC, sonst die von gcc und clang). `build` ohne `-o` legt das Programm im aktuellen Verzeichnis ab, benannt nach der Datei bzw. dem Projektverzeichnis. `--release` wählt die Cres-Semantik des Releasemodus und übersetzt das C mit `/O2` bzw. `-O2`, sonst mit `/O1` bzw. `-O1`. `run` startet das Programm mit `Process::call`; es erbt die Konsole, und sein Exit-Code wird der von `crescc`.
 
-Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den Bytecode-Interpreter.
+Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den Bytecode-Interpreter. `crescc test` verteilt die Tests auf N Prozesse (`-j N`, voreingestellt die Zahl der Prozessoren, höchstens 16; jeder führt mit `--shard I/N` jeden N-ten Test aus und schreibt seine Ergebnisse in eine Datei). Laufzeittests, deren Ergebnis von der Zeit abhängt (Dauern, Zeitgrenzen, Warten mit Frist), laufen danach einzeln im Elternprozess. Die Kopfzeile `// Höchstdauer: N s` begrenzt, wie lange ein Lauf dauern darf (V-14.4).
 
 Dafür kam die Standardbibliothek um `cres.process` (`Process::run`, `Process::call`), `Env::executablePath` und `Dir::removeAll` hinzu (R-13.43 bis R-13.45).
 

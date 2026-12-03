@@ -19,6 +19,9 @@ using cres.fmt.Fmt;
 using cres.text.Text;
 using cres.process.Process;
 using cres.process.ProcessResult;
+using cres.process.Child;
+using cres.process.ProcessReader;
+using cres.time.Instant;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
@@ -83,6 +86,17 @@ private:
 public:
     // Laufzeittests im Interpreter statt nativ (crescc test --interp, M21)
     bool interp = false;
+    // Anzahl der Prozesse, auf die die Tests verteilt werden (crescc test -j N)
+    i64 jobs = 1;
+    // Als Teilprozess: nur jeden shards-ten Test ab shard ausführen und die Ergebnisse in die
+    // Datei results schreiben (crescc test --shard I/N --results DATEI)
+    i64 shard = 0;
+    i64 shards = 0;
+    string results = "";
+    // Ordner mit vorab gebauten Programmen der zeitabhängigen Tests: NUMMER-MODUS/test(.exe)
+    string prebuilt = "";
+    // Nummer des laufenden Tests in der Liste aller Tests, -1 ohne
+    i64 current = -1;
 
 public:
     constructor(own Toolchain tc, bool verbose, bool runtime) {
@@ -98,6 +112,9 @@ public:
             print("No conformance tests in " + conformance);
             return 2;
         }
+        if (shards > 0) {
+            return runShard(conformance);
+        }
         if (runtime) {
             try {
                 buildNativeLibs(conformance);
@@ -106,17 +123,34 @@ public:
                 return 1;
             }
         }
+        Unit[] all = units(conformance);
+        // Ergebnis je Test; kind -1: noch nicht ausgeführt
+        Outcome[] outcomes = [];
+        for (i64 i = 0; i < all.length; i++) {
+            outcomes.push(new Outcome(-1, ""));
+        }
         string[] chapters = [];
         i64[] passed = [];
         i64[] failed = [];
         i64[] pending = [];
         i64 failures = 0;
+        string shardDir = "";
         try {
-            for (Unit u : units(conformance)) {
-                Outcome o = judge(u);
-                if (o.kind == 0 && u.kind == "runtime" && runtime) {
-                    o = runRuntime(u);
+            if (jobs > 1) {
+                shardDir = tc.freshDir("crescc-shards");
+                runShards(root, shardDir, all, mut outcomes);
+            }
+            // Zeitabhängige Tests und alles, was die Teilprozesse nicht erledigt haben, laufen hier
+            for (i64 i = 0; i < all.length; i++) {
+                if (outcomes[i].kind < 0) {
+                    current = i;
+                    outcomes[i] = execute(all[i]);
                 }
+            }
+            current = -1;
+            for (i64 n = 0; n < all.length; n++) {
+                ref Unit u = all[n];
+                ref Outcome o = outcomes[n];
                 string label = displayName(u.path, conformance);
                 i64 at = chapters.length;
                 for (i64 i = 0; i < chapters.length; i++) {
@@ -150,6 +184,9 @@ public:
             if (work.length > 0 && Dir::exists(work)) {
                 Dir::removeAll(work);
             }
+            if (shardDir.length > 0 && Dir::exists(shardDir)) {
+                Dir::removeAll(shardDir);
+            }
         }
         print("");
         print("Chapter                   passed          failed     pending");
@@ -165,6 +202,128 @@ public:
     }
 
 private:
+    own Outcome execute(Unit u) mut {
+        Outcome o = judge(u);
+        if (o.kind == 0 && u.kind == "runtime" && runtime) {
+            o = runRuntime(u);
+        }
+        return o;
+    }
+
+    // Ein Laufzeittest, dessen Ergebnis von der Zeit abhängt (Zeitgrenzen, Warten, Dauern),
+    // läuft nicht in einem Teilprozess, sondern danach allein, damit die Last ihn nicht verfälscht.
+    bool alone(Unit u) {
+        if (!runtime || u.kind != "runtime") {
+            return false;
+        }
+        for (string f : u.files) {
+            string text = File::open(f).readAllText();
+            for (string w : ["Duration", "sleep", "Within", "Instant", "timeout", "Höchstdauer"]) {
+                if (text.contains(w)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Teilprozess: Tests shard, shard + shards, ... ausführen; je Zeile Nummer, Art und Grund
+    i32 runShard(string conformance) mut {
+        Unit[] all = units(conformance);
+        string out = "";
+        try {
+            for (i64 i = shard; i < all.length; i = i + shards) {
+                if (alone(all[i])) {
+                    prebuild(all[i], i);
+                    continue;
+                }
+                Outcome o = execute(all[i]);
+                out = out + i.toString() + "\t" + o.kind.toString() + "\t" + quote(o.why.replace("\r", "\\r")) + "\n";
+            }
+        } finally {
+            if (work.length > 0 && Dir::exists(work)) {
+                Dir::removeAll(work);
+            }
+        }
+        File::writeText(results, out);
+        return 0;
+    }
+
+    // Baut die Programme eines zeitabhängigen Tests in beiden Modi vorab; ausgeführt werden sie
+    // danach einzeln im Elternprozess. Scheitert etwas, baut der Elternprozess selbst und meldet es.
+    void prebuild(Unit u, i64 index) mut {
+        if (interp || prebuilt.length == 0 || Dir::exists(Path::join(Path::parent(Path::parent(u.path)), "native"))) {
+            return;
+        }
+        if (judge(u).kind != 0) {
+            return;
+        }
+        for (i64 mode = 0; mode < 2; mode++) {
+            try {
+                string? built = build(u.path, mode == 1);
+                if (built != null) {
+                    string dir = Path::join(prebuilt, index.toString() + "-" + (mode == 0 ? "debug" : "release"));
+                    Dir::create(dir);
+                    File::moveFile(built, Path::join(dir, tc.exeName("test")));
+                }
+            } catch (ToolchainError x) {
+            }
+        }
+    }
+
+    // Verteilt die Tests auf jobs Teilprozesse und übernimmt deren Ergebnisse (im Ordner dir)
+    void runShards(string root, string dir, Slice<Unit> all, mut Outcome[] outcomes) mut {
+        if (!interp && runtime) {
+            prebuilt = Path::join(dir, "prebuilt");
+            Dir::create(prebuilt);
+        }
+        Child[] kids = [];
+        string[] files = [];
+        for (i64 k = 0; k < jobs; k++) {
+            string file = Path::join(dir, "shard-" + k.toString() + ".txt");
+            string[] args = ["test", "--shard", k.toString() + "/" + jobs.toString(), "--results", file];
+            if (prebuilt.length > 0) {
+                args.push("--prebuilt");
+                args.push(prebuilt);
+            }
+            if (interp) {
+                args.push("--interp");
+            }
+            if (!runtime) {
+                args.push("--check-only");
+            }
+            args.push(Path::absolute(root));
+            files.push(file);
+            kids.push(Process::start(Env::executablePath(), args, null));
+        }
+        for (i64 k = 0; k < jobs; k++) {
+            ref mut Child kid = mut kids[k];
+            string errors = "";
+            ProcessReader? err = kid.takeErrorOutput();
+            if (err != null) {
+                errors = err.readAll();
+            }
+            i32 code = kid.wait();
+            if (code != 0 || !File::exists(files[k])) {
+                // Die Tests dieses Teilprozesses laufen danach hier (kind bleibt -1).
+                string first = Text::lines(errors).length > 0 ? Text::lines(errors)[0] : "";
+                print("  worker " + k.toString() + " ended with exit code " + code.toString() + " (" + first + "); running its tests here");
+                continue;
+            }
+            for (string line : fileLines(files[k])) {
+                string[] parts = line.split("\t");
+                if (parts.length < 3) {
+                    continue;
+                }
+                i64? at = i64::tryParse(parts[0]);
+                i64? kind = i64::tryParse(parts[1]);
+                if (at != null && kind != null && at >= 0 && at < all.length) {
+                    outcomes[at] = new Outcome(cast<i32>(kind), unquote(parts[2]));
+                }
+            }
+        }
+    }
+
     static string row(string name, i64 a, i64 b, i64 c) {
         return "  " + Fmt::padRight(name, 20) + " " + Fmt::padLeft(a.toString(), 9) + "  " + Fmt::padLeft(b.toString(), 14) + "  " + Fmt::padLeft(c.toString(), 10);
     }
@@ -493,6 +652,8 @@ private:
         Expect[] exp = [new Expect(), new Expect()];
         string[] args = [];
         string input = "";
+        // V-14.4: Höchstdauer eines Laufs in Sekunden, 0 ohne Grenze
+        i64 limit = 0;
         string[] lines = fileLines(u.header);
         for (i64 i = 0; i < lines.length && i < 12; i++) {
             string l = headerText(lines[i]);
@@ -511,6 +672,15 @@ private:
                 }
             } else if (l.startsWith("Eingabe:")) {
                 input = unquote(l.substring(8, l.length));
+            } else if (l.startsWith("Höchstdauer:")) {
+                string n = l.substring("Höchstdauer:".length, l.length).trim();
+                if (n.endsWith("s")) {
+                    n = n.substring(0, n.length - 1).trim();
+                }
+                i64? x = i64::tryParse(n);
+                if (x != null) {
+                    limit = x;
+                }
             }
         }
         // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
@@ -536,7 +706,7 @@ private:
                     continue;
                 }
                 if (work.length == 0) {
-                    work = tc.freshDir("crescc-test");
+                    work = tc.freshDir(shards > 0 ? "crescc-test-s" + shard.toString() : "crescc-test");
                 }
                 exe = Env::executablePath();
                 runArgs.push("run");
@@ -554,7 +724,8 @@ private:
                 if (interp) {
                     buildError = false;
                 } else {
-                    string? built = build(u.path, mode == 1);
+                    string ready = prebuilt.length > 0 && current >= 0 ? Path::join(Path::join(prebuilt, current.toString() + "-" + name), tc.exeName("test")) : "";
+                    string? built = ready.length > 0 && File::exists(ready) ? ready : build(u.path, mode == 1);
                     if (built == null) {
                         if (buildError) {
                             continue;
@@ -576,9 +747,14 @@ private:
                 // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
                 string dir = Path::join(work, "run-" + name);
                 Dir::create(dir);
+                Instant started = Instant::now();
                 ProcessResult o = Process::run(exe, runArgs, input, dir);
+                i64 took = started.elapsed().nanos();
                 Dir::removeAll(dir);
                 string problems = "";
+                if (limit > 0 && took > limit * 1000000000) {
+                    problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + limit.toString() + " s";
+                }
                 string? want = e.stdout;
                 if (want != null) {
                     string got = o.output.endsWith("\n") ? o.output.substring(0, o.output.length - 1) : o.output;
@@ -616,7 +792,7 @@ private:
     // Erzeugt C für den Test und übersetzt es; null bei Fehlern der Prüfung (lastError)
     string? build(string path, bool release) mut {
         if (work.length == 0) {
-            work = tc.freshDir("crescc-test");
+            work = tc.freshDir(shards > 0 ? "crescc-test-s" + shard.toString() : "crescc-test");
             runtimeObj = tc.compileRuntime(work, false);
         }
         Workspace ws = Workspace::load(path, tc.stdDir, release);

@@ -12,6 +12,7 @@ The decisions for this chapter appear in Sections 25 and 26 of the design decisi
 |---|---|
 | V-14.1 | Runtime tests can set command line arguments (`// Argumente: …`) and default input (`// Eingabe: "…"`) (R-14.5). |
 | V-14.3 | (assumed on 22.11.2026, from Milestone M5) Each runtime test runs per mode in a fresh, empty working directory, where it is allowed to create, read and delete files and directories; relative paths refer to them. After that, the directory is deleted. Outside of it, a test does not write anything. `cres.io` (R-13.19, R-13.20) can be checked without prepared files, and tests do not interfere with each other. |
+| V-14.4 | (assumed on 3.12.2026) A runtime test can set with `// Höchstdauer: N s` how long a run per mode may take at most; if it takes longer, the test fails (R-14.5). This catches a program that prints what is expected but waits for something that ends immediately according to the specification, such as a process that the release kills (R-13.68). |
 | V-14.2 | (assumed on 21.11.2026, from Milestone M3) An error message may specify several rules: the violated rule and the rules that justify why it is violated. `x.run()` after `x = null;` Injured R-6.2, justified by R-6.11; indicates the message `[R-6.2, R-6.11]`. A rejected test is met if one of the above rules is the expected one (R-14.7). without this clarification, the main rule would have to change depending on the cause, although the violation is the same. |
 
 ## 1. Test suite layout
@@ -48,16 +49,17 @@ Exactly one line is marked at the end `// FEHLER`, in YAML files of a project te
 
 Run each runtime test in a fresh, empty working directory for each mode. The test may write there. Remove the directory after the test (V-14.3).
 
-Optionally, set two more headers to start the program (V-14.1):
+Optionally, set three more headers to start the program (V-14.1):
 
 ```
 // Argumente: eins zwei
 // Eingabe: "a\nb\n"
+// Höchstdauer: 10 s
 ```
 
 A test may carry the header `// Seit: M21` (or another milestone): it documents the milestone that brought what the test needs. No tool skips such a test; since M23 every new feature is implemented in `crescc` and `cresc` alike, and both run all tests.
 
-`Argumente` are words separated by spaces, which `main` is given in `args`; `Eingabe` is the full text of the standard input in the spelling of a string literal; if they are missing, there are no arguments and an empty input.
+`Argumente` are words separated by spaces, which `main` is given in `args`; `Eingabe` is the full text of the standard input in the spelling of a string literal; if they are missing, there are no arguments and an empty input. `Höchstdauer` is a whole number of seconds that a run per mode may take at most, measured from the start to the end of the program without compiling it (V-14.4); without it there is no limit.
 
 Without mode, the expectation applies to both modes. `Ausgabe` is the full text of the standard output; lines are separated by `\n`, the last line break is missing. In the quoted texts of `Erwartet` and `Eingabe`, `\n`, `\r` and `\t` stand for line feed, carriage return and tab, a backslash before any other character for that character. `Fehlerausgabe enthält` only checks if the text occurs, otherwise messages may differ per implementation. Missing `Ausgabe`, the standard output is not checked.
 

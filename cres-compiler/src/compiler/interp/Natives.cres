@@ -990,12 +990,19 @@ public:
         for (shared Val v : args) {
             list.push(toDyn(v));
         }
+        bool killFirst = full == "cres.process.Child.release" && (it.fatals > 0 || it.w.cancel);
         // Der Aufruf kann lange warten: ohne die Sperre des Interpreters (R-16.23)
         Sync::leave(mut it);
         Dyn? r = null;
         Dyn? failed = null;
         string failedText = "";
         try {
+            if (killFirst) {
+                // R-13.68: Während des Abwickelns nach einem Programmfehler beendet die Freigabe
+                // den Prozess, bevor sie wartet (wie fatal_pending/rt_cancel in proc_wait).
+                Dyn[] none = [];
+                discard Native::invoke("cres.process.Child.kill", selfClass, selfId, none);
+            }
             r = Native::invoke(full, selfClass, selfId, list);
         } catch (Exception e) {
             failed = Native::describe(e);
