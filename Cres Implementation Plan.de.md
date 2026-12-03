@@ -1433,3 +1433,5 @@ Abweichungen vom Beschluss:
 - **Schwelle für Threads.** Ist die größte Einheit mindestens die Hälfte der Arbeit, prüft `runUnits` direkt in einem Thread: Mehr als das Doppelte können Threads dann nicht bringen, und die Deklarationen je Thread und das Zusammenführen machten (a) von 110 auf 230 ms langsamer.
 - **Sprachserver (a).** Die Deklarationen der letzten Prüfung werden nicht weiterverwendet: Ihre Stellen veralten, sobald sich Zeilen davor verschieben. Eine Änderung in einem Rumpf von `Checker.cres` prüft die Klasse `Checker` als eine Einheit; mehr Threads helfen dort nicht.
 - **`check.py jobs`.** `crescc test --check-only` läuft je drei- statt zehnmal (ein Lauf dauert 10 s).
+
+**M27 abgeschlossen (3.12.2026).** Der CI-Lauf zu Commit 4aa7a61 (Jobs `tests` und `self-hosted`, Ubuntu 24.04 und Windows 2025, mit dem neuen Schritt `check.py jobs`) ist grün. Offen bleiben die Ziele für `c --release` (paralleles Erzeugen von C), Sprachserver (a) und die ganze Prüfung (siehe Messung und Abweichungen).

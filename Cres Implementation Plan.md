@@ -1433,3 +1433,5 @@ Deviations from the decision:
 - **Threshold for threads.** When the largest unit is at least half of the work, `runUnits` checks directly on one thread: threads cannot gain more than a factor of two then, and the declarations per thread and the merging made (a) slower, from 110 to 230 ms.
 - **Language server (a).** The declarations of the last check are not reused: their positions become stale as soon as lines before them move. A change in a body of `Checker.cres` checks the class `Checker` as one unit; more threads do not help there.
 - **`check.py jobs`.** `crescc test --check-only` runs three instead of ten times each (one run takes 10 s).
+
+**M27 completed (3.12.2026).** The CI run for commit 4aa7a61 (jobs `tests` and `self-hosted`, Ubuntu 24.04 and Windows 2025, with the new step `check.py jobs`) is green. Open remain the targets for `c --release` (parallel C generation), language server (a) and the full check (see measurement and deviations).
