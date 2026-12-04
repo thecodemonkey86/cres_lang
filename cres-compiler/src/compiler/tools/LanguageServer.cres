@@ -145,6 +145,18 @@ private:
     string[] dirty = [];
     bool shutdownSeen = false;
     i32 exitCode = 1;
+    // M29: Fähigkeiten des Clients und Einstellungen aus initializationOptions
+    bool tokensRefresh = false;
+    bool hintsRefresh = false;
+    bool hintTypes = true;
+    bool hintNames = true;
+    bool hintMoves = true;
+    // Aufrufkanten der letzten Prüfung (Aufrufhierarchie, M29); publish verwirft sie
+    i64[] callEdges = [];
+    // Ergebnis der laufenden Anfrage als JSON-Text (semantische Tokens); leer: das Json-Ergebnis
+    string rawResult = "";
+    bool haveEdges = false;
+    i64 requestCount = 0;
 
     // ------------------------------------------------------------ Übertragung
 
@@ -204,6 +216,12 @@ private:
         send(r);
     }
 
+    // Antwort, deren Ergebnis schon als JSON-Text vorliegt
+    static void respondRaw(own Json id, string result) {
+        string body = "{\"jsonrpc\":\"2.0\",\"id\":" + Json::stringify(id) + ",\"result\":" + result + "}";
+        Console::write("Content-Length: " + body.byteLength.toString() + "\r\n\r\n" + body);
+    }
+
     static void respondError(own Json id, i64 code, string message) {
         Json e = Json::newObject();
         e.addMember("code", Json::fromNumber(code.toString()));
@@ -214,6 +232,15 @@ private:
         send(r);
     }
 
+    // Anfrage an den Client ohne Parameter (M29: refresh); die Antwort wird übergangen
+    void requestClient(string method) mut {
+        requestCount++;
+        Json r = envelope();
+        r.addMember("id", Json::fromString("crescc-" + requestCount.toString()));
+        r.addMember("method", Json::fromString(method));
+        send(r);
+    }
+
     static void notify(string method, own Json params) {
         Json r = envelope();
         r.addMember("method", Json::fromString(method));
@@ -221,6 +248,7 @@ private:
         send(r);
     }
 
+public:
     // ------------------------------------------------------------ JSON lesen
 
     static string str(Json o, string key) {
@@ -274,6 +302,7 @@ private:
         return null;
     }
 
+private:
     // ------------------------------------------------------------ Pfade, Zeilen, Spalten
 
     static string uriToPath(string uri) {
@@ -312,6 +341,7 @@ private:
         return path;
     }
 
+public:
     static string pathToUri(string path) {
         string p = path.replace("\\", "/");
         StringBuilder b = new StringBuilder();
@@ -395,6 +425,7 @@ private:
         return "linux";
     }
 
+private:
     // Ordner mit der nächsten cres.yaml über der Datei, sonst die Datei selbst
     static string projectRoot(string path) {
         string dir = Path::parent(path);
@@ -1050,6 +1081,11 @@ private:
         if (incr && old != null) {
             Checker c = new Checker(p, tys_p);
             c.rt = replace(mut old.checker.rt, new RtInfo(0));
+            ElapsedTimer? adoptTimer = timer != null ? new ElapsedTimer() : null;
+            c.adoptRt(old.checker.types, ws, only);
+            if (adoptTimer != null) {
+                Console::error("lsp adopt: " + adoptTimer.elapsed().toString() + " ms");
+            }
             c.p.inheritRefs(old.checker.p, idBase);
             for (i64 k = 0; k < movedFiles.length; k++) {
                 c.p.moveRefs(movedFiles[k], moves[k]);
@@ -1265,6 +1301,8 @@ private:
     }
 
     void publish(string root, Workspace ws, Checker c) mut {
+        haveEdges = false;
+        callEdges = [];
         // Meldungen je Datei, ohne doppelte
         Map<string, i64> slot = new Map<string, i64>();
         string[] paths = [];
@@ -1337,6 +1375,13 @@ private:
             params.addMember("diagnostics", list);
             notify("textDocument/publishDiagnostics", params);
             published.put(Workspace::pathKey(paths[i]), paths[i]);
+        }
+        // M29: Hervorhebung und Hinweise neu anfordern lassen
+        if (tokensRefresh) {
+            requestClient("workspace/semanticTokens/refresh");
+        }
+        if (hintsRefresh) {
+            requestClient("workspace/inlayHint/refresh");
         }
     }
 
@@ -1549,6 +1594,7 @@ private:
         }
     }
 
+public:
     // Typ der Datei mit dem (einfachen oder vollen) Namen; -1 ohne
     static i64 typeNamed(Program p, i64 file, string name) {
         i64 mine = p.ownType(file, name);
@@ -1649,6 +1695,7 @@ private:
         }
     }
 
+private:
     // Felder und Methoden eines Typs als Einträge; statics: nur statische (T::), sonst nur
     // Instanzmember; private nur in der eigenen Klasse (inside)
     static void memberItems(Program p, mut Types T, i64 t, bool statics, i64 inside, mut Json items, mut Set<string> seen) {
@@ -1786,6 +1833,26 @@ private:
             seen.add("t:" + d.name);
             i64 kind = d.kind == DefKind::Enum ? 13 : (d.kind == DefKind::Mixin ? 8 : 7);
             items.append(item(d.name, kind, p.defText(i)));
+        }
+        // Typen anderer Pakete, die die Datei noch nicht sieht, mit using (M29); erst nach
+        // dem ersten Zeichen des Namens
+        if (prefix.length > 0) {
+            i64 proj = p.fileInfos[fi].project;
+            string first = prefix.substring(0, 1).toLower();
+            for (i64 i = 0; i < p.defs.length; i++) {
+                ref TypeDef d = p.defs[i];
+                if (seen.contains("t:" + d.name) || d.pkg.length == 0 || d.pkg == p.fileInfos[fi].pkg
+                    || !d.name.toLower().startsWith(first) || !LspFeatures::usable(p, i, proj)) {
+                    continue;
+                }
+                i64 kind = d.kind == DefKind::Enum ? 13 : (d.kind == DefKind::Mixin ? 8 : 7);
+                Json it = item(d.name, kind, d.fullName());
+                it.addMember("sortText", Json::fromString("~" + d.name));
+                Json extra = Json::newArray();
+                extra.append(LspFeatures::usingEdit(a.ws.files[fi].unit, lines, d.fullName()));
+                it.addMember("additionalTextEdits", extra);
+                items.append(it);
+            }
         }
         for (string k : KEYWORDS) {
             items.append(item(k, 14, ""));
@@ -2116,6 +2183,7 @@ private:
         return out;
     }
 
+public:
     // Echte Obertypen (Klassen und Mixins) eines Typs
     static i64[] supertypesOf(Program p, Types T, i64 def) {
         i64[] out = [];
@@ -2132,6 +2200,7 @@ private:
         return file * 1099511627776 + cast<i64>(line) * 1048576 + cast<i64>(col);
     }
 
+private:
     // Stellen eines Namens: (Datei, Zeile, Spalte, Länge), Zeilen ab 1, Spalten in Zeichen
 
     // Nur Knoten, deren Text einer der Namen ist (leer: jeder); ein Alias aus using X = … zeigt
@@ -2644,6 +2713,317 @@ private:
         return edits;
     }
 
+    // ------------------------------------------------------------ M29: Komfort
+
+    static bool flagIn(Json o, string a, string b, string c) {
+        if (o.kind() != JsonKind::Object) {
+            return false;
+        }
+        ref Json? x = o.get(a);
+        if (x == null || x.kind() != JsonKind::Object) {
+            return false;
+        }
+        ref Json? y = x.get(b);
+        if (y == null || y.kind() != JsonKind::Object) {
+            return false;
+        }
+        ref Json? z = y.get(c);
+        return z != null && z.kind() == JsonKind::Boolean && z.asBoolean();
+    }
+
+    // Wert einer Einstellung inlayHints.<name> aus initializationOptions; voreingestellt an
+    static bool hintOption(Json params, string name) {
+        if (params.kind() != JsonKind::Object) {
+            return true;
+        }
+        ref Json? o = params.get("initializationOptions");
+        if (o == null || o.kind() != JsonKind::Object) {
+            return true;
+        }
+        ref Json? h = o.get("inlayHints");
+        if (h == null || h.kind() != JsonKind::Object) {
+            return true;
+        }
+        ref Json? v = h.get(name);
+        if (v == null || v.kind() != JsonKind::Boolean) {
+            return true;
+        }
+        return v.asBoolean();
+    }
+
+    void configure(Json params) mut {
+        if (params.kind() != JsonKind::Object) {
+            return;
+        }
+        ref Json? caps = params.get("capabilities");
+        if (caps != null) {
+            tokensRefresh = flagIn(caps, "workspace", "semanticTokens", "refreshSupport");
+            hintsRefresh = flagIn(caps, "workspace", "inlayHint", "refreshSupport");
+        }
+        hintTypes = hintOption(params, "types");
+        hintNames = hintOption(params, "parameterNames");
+        hintMoves = hintOption(params, "moves");
+    }
+
+    // Zeilen eines Bereichs der Anfrage (ab 1, einschließlich); ohne Bereich die ganze Datei
+    static (i32, i32) lineSpan(Json params, i64 count) {
+        ref Json? r = params.get("range");
+        if (r == null || r.kind() != JsonKind::Object) {
+            return (1, cast<i32>(count + 1));
+        }
+        (i64 l1, i64 c1, i64 l2, i64 c2) = LspFeatures::readRange(r);
+        return (cast<i32>(l1 + 1), cast<i32>(l2 + 1));
+    }
+
+    Json semanticTokens(Json params, bool ranged) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newNull();
+        if (a != null) {
+            i64 fi = a.fileIndex(Workspace::pathKey(path));
+            if (fi >= 0) {
+                string[] lines = linesOf(path);
+                i32 from = 1;
+                i32 to = cast<i32>(lines.length + 1);
+                if (ranged) {
+                    (from, to) = lineSpan(params, lines.length);
+                }
+                rawResult = LspFeatures::semanticTokens(a, fi, lines, from, to);
+            }
+        }
+        last = a;
+        return result;
+    }
+
+    Json inlayHints(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json result = Json::newArray();
+        if (a != null) {
+            i64 fi = a.fileIndex(Workspace::pathKey(path));
+            if (fi >= 0) {
+                string[] lines = linesOf(path);
+                (i32 from, i32 to) = lineSpan(params, lines.length);
+                result = LspFeatures::inlayHints(a, fi, lines, from, to, hintTypes, hintNames, hintMoves);
+            }
+        }
+        last = a;
+        return result;
+    }
+
+    // Will der Client Aktionen der Art kind (context.only)?
+    static bool wants(Json params, string kind) {
+        ref Json? ctx = params.get("context");
+        if (ctx == null || ctx.kind() != JsonKind::Object) {
+            return true;
+        }
+        ref Json? only = ctx.get("only");
+        if (only == null || only.kind() != JsonKind::Array) {
+            return true;
+        }
+        for (i64 i = 0; i < only.length(); i++) {
+            ref Json k = only.at(i);
+            if (k.kind() == JsonKind::String && (kind == k.asString() || kind.startsWith(k.asString() + "."))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Json codeActions(Json params) mut {
+        string uri = str2(params, "textDocument", "uri");
+        string path = uriToPath(uri);
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null) {
+            i64 fi = a.fileIndex(Workspace::pathKey(path));
+            if (fi >= 0) {
+                string[] lines = linesOf(path);
+                string text = textOf(path);
+                ref Json? ctx = params.get("context");
+                if (wants(params, "quickfix") && ctx != null && ctx.kind() == JsonKind::Object) {
+                    ref Json? ds = ctx.get("diagnostics");
+                    if (ds != null && ds.kind() == JsonKind::Array) {
+                        for (i64 i = 0; i < ds.length(); i++) {
+                            Json d = Json::parse(Json::stringify(ds.at(i)));
+                            LspFeatures::fixesFor(mut a, fi, uri, lines, text, d, mut out);
+                        }
+                    }
+                }
+                if (wants(params, "source.organizeImports")) {
+                    Json? edits = LspFeatures::organizeImports(a.ws.files[fi].unit, text, lines);
+                    if (edits != null) {
+                        out.append(LspFeatures::action("Organize imports", "source.organizeImports", null, uri, edits, false));
+                    }
+                }
+            }
+        }
+        last = a;
+        return out;
+    }
+
+    Json workspaceSymbols(Json params) mut {
+        if (dirty.length > 0) {
+            analyzeDirty();
+        }
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null) {
+            out = LspFeatures::workspaceSymbols(a, uris, str(params, "query"));
+        }
+        last = a;
+        return out;
+    }
+
+    // Ziel unter dem Cursor als (Datei, Zeile, Spalte); Datei -1 ohne
+    static (i64, i32, i32) parseTarget(string t) {
+        string[] parts = t.split(":");
+        if (parts.length != 3) {
+            return (-1, 0, 0);
+        }
+        return (i64::tryParse(parts[0]) ?? -1, cast<i32>(i64::tryParse(parts[1]) ?? 0), cast<i32>(i64::tryParse(parts[2]) ?? 0));
+    }
+
+    Json implementation(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null) {
+            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            if (targets.length > 0) {
+                ref Program p = a.checker.p;
+                (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
+                i64 def = f >= 0 ? LspFeatures::defAt(p, f, l, c) : -1;
+                if (def >= 0) {
+                    for (i64 i = 0; i < p.defs.length; i++) {
+                        if (i != def && supertypesOf(p, a.checker.types, i).contains(def)) {
+                            ref TypeDef d = p.defs[i];
+                            ref Node decl = a.ws.files[d.file].unit.kids[d.decl];
+                            if (decl.kids.length > 0) {
+                                string[] ls = LspFeatures::linesOfText(a.ws.files[d.file].text);
+                                out.append(LspFeatures::location(uriFor(a.ws.files[d.file].path),
+                                    LspFeatures::nameRange(ls, decl.kids[0].line, decl.kids[0].col, decl.kids[0].text.length)));
+                            }
+                        }
+                    }
+                } else if (f >= 0) {
+                    (i64 md, i64 mk) = LspFeatures::methodAt(p, f, l, c);
+                    if (md >= 0) {
+                        for (i64 i = 1; i < targets.length; i++) {
+                            (i64 f2, i32 l2, i32 c2) = parseTarget(targets[i]);
+                            (i64 d2, i64 k2) = LspFeatures::methodAt(p, f2, l2, c2);
+                            if (d2 >= 0 && supertypesOf(p, a.checker.types, d2).contains(md)) {
+                                ref MethodInfo m = p.defs[d2].methods[k2];
+                                string[] ls = LspFeatures::linesOfText(a.ws.files[f2].text);
+                                out.append(LspFeatures::location(uriFor(a.ws.files[f2].path),
+                                    LspFeatures::nameRange(ls, m.line, m.col, m.name.length)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        last = a;
+        return out;
+    }
+
+    Json prepareTypeHierarchy(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json out = Json::newNull();
+        if (a != null) {
+            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            if (targets.length > 0) {
+                (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
+                i64 def = f >= 0 ? LspFeatures::defAt(a.checker.p, f, l, c) : -1;
+                if (def >= 0) {
+                    out = Json::newArray();
+                    out.append(LspFeatures::typeItem(a, uris, def));
+                }
+            }
+        }
+        last = a;
+        return out;
+    }
+
+    // Element einer Hierarchie aus params.item; prüft vorher die Datei des Elements
+    Json itemOf(Json params) mut {
+        ref Json? item = params.get("item");
+        if (item == null || item.kind() != JsonKind::Object) {
+            return Json::newNull();
+        }
+        Json it = Json::parse(Json::stringify(item));
+        ensure(uriToPath(str(it, "uri")));
+        return it;
+    }
+
+    Json typeHierarchy(Json params, bool supers) mut {
+        Json item = itemOf(params);
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null && item.kind() == JsonKind::Object) {
+            out = LspFeatures::typeHierarchy(a, uris, item, supers);
+        }
+        last = a;
+        return out;
+    }
+
+    Json prepareCallHierarchy(Json params) mut {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        ensure(path);
+        Analysis? a = take(mut last);
+        Json out = Json::newNull();
+        if (a != null) {
+            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            if (targets.length > 0) {
+                (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
+                if (f >= 0) {
+                    Json it = LspFeatures::callItem(a, uris, targetNumber(f, l, c));
+                    if (it.kind() == JsonKind::Object) {
+                        out = Json::newArray();
+                        out.append(it);
+                    }
+                }
+            }
+        }
+        last = a;
+        return out;
+    }
+
+    Json callHierarchy(Json params, bool incoming) mut {
+        Json item = itemOf(params);
+        Analysis? a = take(mut last);
+        Json out = Json::newArray();
+        if (a != null && item.kind() == JsonKind::Object) {
+            if (!haveEdges) {
+                callEdges = LspFeatures::allCalls(a);
+                haveEdges = true;
+            }
+            out = LspFeatures::calls(a, uris, item, incoming, callEdges);
+        }
+        last = a;
+        return out;
+    }
+
+    Json rangeFormatting(Json params) {
+        string path = uriToPath(str2(params, "textDocument", "uri"));
+        string text = textOf(path);
+        ref Json? r = params.get("range");
+        if (r == null || r.kind() != JsonKind::Object) {
+            return Json::newArray();
+        }
+        (i64 l1, i64 c1, i64 l2, i64 c2) = LspFeatures::readRange(r);
+        if (c2 == 0 && l2 > l1) {
+            l2 = l2 - 1;
+        }
+        return LspFeatures::rangeFormatting(text, l1, l2);
+    }
+
     // ------------------------------------------------------------ Nachrichten
 
     static Json capabilities() {
@@ -2671,6 +3051,24 @@ private:
         Json ren = Json::newObject();
         ren.addMember("prepareProvider", Json::fromBoolean(true));
         caps.addMember("renameProvider", ren);
+        // M29
+        Json actions = Json::newObject();
+        Json actionKinds = Json::newArray();
+        actionKinds.append(Json::fromString("quickfix"));
+        actionKinds.append(Json::fromString("source.organizeImports"));
+        actions.addMember("codeActionKinds", actionKinds);
+        caps.addMember("codeActionProvider", actions);
+        caps.addMember("inlayHintProvider", Json::fromBoolean(true));
+        Json tokens = Json::newObject();
+        tokens.addMember("legend", LspFeatures::tokenLegend());
+        tokens.addMember("full", Json::fromBoolean(true));
+        tokens.addMember("range", Json::fromBoolean(true));
+        caps.addMember("semanticTokensProvider", tokens);
+        caps.addMember("workspaceSymbolProvider", Json::fromBoolean(true));
+        caps.addMember("implementationProvider", Json::fromBoolean(true));
+        caps.addMember("typeHierarchyProvider", Json::fromBoolean(true));
+        caps.addMember("callHierarchyProvider", Json::fromBoolean(true));
+        caps.addMember("documentRangeFormattingProvider", Json::fromBoolean(true));
         Json info = Json::newObject();
         info.addMember("name", Json::fromString("crescc"));
         Json r = Json::newObject();
@@ -2713,6 +3111,7 @@ private:
     // Antwort auf eine Anfrage; null bei Benachrichtigungen ohne Antwort
     Json? dispatch(string method, Json params, bool request) mut {
         if (method == "initialize") {
+            configure(params);
             return capabilities();
         }
         if (method == "shutdown") {
@@ -2745,6 +3144,32 @@ private:
             return prepareRename(params);
         } else if (method == "textDocument/rename") {
             return rename(params);
+        } else if (method == "textDocument/semanticTokens/full") {
+            return semanticTokens(params, false);
+        } else if (method == "textDocument/semanticTokens/range") {
+            return semanticTokens(params, true);
+        } else if (method == "textDocument/inlayHint") {
+            return inlayHints(params);
+        } else if (method == "textDocument/codeAction") {
+            return codeActions(params);
+        } else if (method == "workspace/symbol") {
+            return workspaceSymbols(params);
+        } else if (method == "textDocument/implementation") {
+            return implementation(params);
+        } else if (method == "textDocument/prepareTypeHierarchy") {
+            return prepareTypeHierarchy(params);
+        } else if (method == "typeHierarchy/supertypes") {
+            return typeHierarchy(params, true);
+        } else if (method == "typeHierarchy/subtypes") {
+            return typeHierarchy(params, false);
+        } else if (method == "textDocument/prepareCallHierarchy") {
+            return prepareCallHierarchy(params);
+        } else if (method == "callHierarchy/incomingCalls") {
+            return callHierarchy(params, true);
+        } else if (method == "callHierarchy/outgoingCalls") {
+            return callHierarchy(params, false);
+        } else if (method == "textDocument/rangeFormatting") {
+            return rangeFormatting(params);
         } else if (request) {
             throw new UnsupportedException(method);
         }
@@ -2765,6 +3190,10 @@ private:
         }
         Json m = msg;
         string method = str(m, "method");
+        // Antwort des Clients auf eine Anfrage des Servers (M29)
+        if (method.length == 0) {
+            return false;
+        }
         if (method == "exit") {
             exitCode = shutdownSeen ? 0 : 1;
             return true;
@@ -2778,8 +3207,13 @@ private:
         }
         try {
             Json? result = dispatch(method, params, request);
+            string raw = replace(mut rawResult, "");
             if (id != null) {
-                respond(id, result ?? Json::newNull());
+                if (raw.length > 0) {
+                    respondRaw(id, raw);
+                } else {
+                    respond(id, result ?? Json::newNull());
+                }
             }
         } catch (UnsupportedException e) {
             Json? eid = idOf(m);

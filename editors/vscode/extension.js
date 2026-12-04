@@ -345,19 +345,87 @@ function activate(context) {
     )
   );
 
+  context.subscriptions.push(
+    vscode.commands.registerCommand("cres.restartServer", restartServer),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      // the server reads these when it starts (initializationOptions)
+      if (e.affectsConfiguration("cres.server") || e.affectsConfiguration("cres.inlayHints")) {
+        restartServer();
+      }
+    })
+  );
+  return startServer();
+}
+
+// Full path of program if it exists or is found on the PATH; null otherwise.
+function findProgram(program) {
+  const exts = process.platform === "win32" ? ["", ...(process.env.PATHEXT || ".EXE;.CMD;.BAT").split(";")] : [""];
+  const exists = (p) => exts.some((e) => fs.existsSync(p + e) && fs.statSync(p + e).isFile());
+  if (path.isAbsolute(program) || program.includes("/") || program.includes("\\")) {
+    return exists(program) ? program : null;
+  }
+  const key = envKey(process.env, "PATH");
+  const dirs = key ? process.env[key].split(path.delimiter) : [];
+  for (const dir of dirs) {
+    if (dir && exists(path.join(dir, program))) {
+      return path.join(dir, program);
+    }
+  }
+  return null;
+}
+
+async function serverMissing(reason) {
+  const choice = await vscode.window.showErrorMessage(
+    "Cres: the language server could not be started. " + reason +
+      " Set cres.server.path to the full path of crescc.",
+    "Open Setting"
+  );
+  if (choice === "Open Setting") {
+    vscode.commands.executeCommand("workbench.action.openSettings", "cres.server.path");
+  }
+}
+
+async function startServer() {
   const { crescc, std } = settings();
+  if (!findProgram(crescc)) {
+    serverMissing("crescc was not found" + (crescc === "crescc" ? " on the PATH." : ": " + crescc + "."));
+    return;
+  }
   const args = ["lsp"];
   if (std) {
     args.push("--std", std);
   }
+  const hints = vscode.workspace.getConfiguration("cres.inlayHints");
   const server = { command: crescc, args, transport: TransportKind.stdio };
   client = new LanguageClient("cres", "Cres (crescc lsp)", { run: server, debug: server }, {
     documentSelector: [{ scheme: "file", language: "cres" }],
+    initializationOptions: {
+      inlayHints: {
+        types: hints.get("types", true),
+        parameterNames: hints.get("parameterNames", true),
+        moves: hints.get("moves", true),
+      },
+    },
   });
-  context.subscriptions.push(
-    vscode.commands.registerCommand("cres.restartServer", () => client.restart())
-  );
-  return client.start();
+  try {
+    await client.start();
+  } catch (e) {
+    client = undefined;
+    serverMissing("`" + crescc + " lsp` failed: " + (e && e.message ? e.message : e) + ".");
+  }
+}
+
+async function restartServer() {
+  if (client) {
+    const old = client;
+    client = undefined;
+    try {
+      await old.stop();
+    } catch (e) {
+      // the server may already have ended
+    }
+  }
+  await startServer();
 }
 
 function deactivate() {

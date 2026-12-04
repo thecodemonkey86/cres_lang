@@ -1,0 +1,4 @@
+.gitignore
+**/*.vsix
+**/*.map
+node_modules/.bin/**

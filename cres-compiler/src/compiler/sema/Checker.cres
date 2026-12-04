@@ -621,6 +621,113 @@ private:
         }
     }
 
+public:
+    // Sprachserver (M29): übernommene Angaben einer früheren Prüfung nennen Typen ihrer Tabelle o;
+    // diese Tabelle kennt auch Typen, die erst die Rümpfe erzeugt haben. Bildet sie auf types ab,
+    // für die Knoten der Dateien, deren Rümpfe nicht neu geprüft werden (skip: neu geprüft; die
+    // Standardbibliothek hat keine geprüften Rümpfe). Jede Deklaration belegt die Nummern von
+    // ihrem Knoten bis lastId (wie in checkUnit).
+    void adoptRt(Types o, Workspace ws, bool[] skip) mut {
+        i64 n = types.count() <= o.count() ? types.samePrefix(o, types.count()) : 0;
+        i64[] mm = [];
+        for (i64 t = 0; t < o.count(); t++) {
+            mm.push(t < n ? t : -1);
+        }
+        for (i64 f = 0; f < ws.files.length; f++) {
+            if ((f < skip.length && skip[f]) || p.projStd[ws.files[f].project]) {
+                continue;
+            }
+            ref Node unit = ws.files[f].unit;
+            for (Node d : unit.kids) {
+                i64 from = d.id;
+                i64 to = Checker::lastId(d) + 1;
+                if (from < 0) {
+                    continue;
+                }
+                i64 limit = rt.types.length;
+                adoptRange(o, mut mm, n, from, to < limit ? to : limit);
+            }
+        }
+    }
+
+    void adoptRange(Types o, mut i64[] mm, i64 n, i64 from, i64 to) mut {
+        for (i64 id = from; id < to; id++) {
+            i64 t = rt.types[id];
+            if (t >= n) {
+                rt.types[id] = mm[t] >= 0 ? mm[t] : imp(o, mut mm, t);
+            }
+            t = rt.stores[id];
+            if (t >= n) {
+                rt.stores[id] = mm[t] >= 0 ? mm[t] : imp(o, mut mm, t);
+            }
+            t = rt.decls[id];
+            if (t >= n) {
+                rt.decls[id] = mm[t] >= 0 ? mm[t] : imp(o, mut mm, t);
+            }
+            if (rt.calls[id] != null && targetAbove(rt.calls[id], n)) {
+                Target? c = take(mut rt.calls[id]);
+                if (c != null) {
+                    Target tt = c;
+                    remapTarget(o, mut mm, mut tt);
+                    rt.calls[id] = tt;
+                }
+            }
+            if (rt.hasBase[id] && baseAbove(rt.baseCtors[id], n)) {
+                MethodInfo? bm = take(mut rt.baseCtors[id]);
+                if (bm != null) {
+                    MethodInfo b = bm;
+                    remapMethod(o, mut mm, mut b);
+                    rt.baseCtors[id] = b;
+                }
+            }
+        }
+    }
+
+    // Nennt m einen Typ mit Nummer n oder höher?
+    static bool methodAbove(MethodInfo m, i64 n) {
+        if (m.ret.ty >= n) {
+            return true;
+        }
+        for (PInfo x : m.params) {
+            if (x.ty >= n) {
+                return true;
+            }
+        }
+        for (i64 t : m.targs) {
+            if (t >= n) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool baseAbove(MethodInfo? m, i64 n) {
+        return m != null && methodAbove(m, n);
+    }
+
+    static bool targetAbove(Target? t, i64 n) {
+        if (t == null) {
+            return false;
+        }
+        ref MethodInfo? m = t.m;
+        if (m != null && methodAbove(m, n)) {
+            return true;
+        }
+        for (PInfo x : t.params) {
+            if (x.ty >= n) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Hat der eingebaute Typ t (Zahl, Zeichen, String, Array) eine Methode nm? (Sprachserver, M29)
+    bool hasBuiltin(i64 t, string nm) mut {
+        (bool known, MethodInfo[] cands) = builtinMethods(t, nm);
+        return known && cands.length > 0;
+    }
+
+private:
     i64 imp(Types o, mut i64[] memo, i64 t) mut {
         if (t < 0) {
             return t;

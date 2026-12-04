@@ -612,6 +612,23 @@ class LspClient:
         return self.wait(lambda m: m.get("method") == "textDocument/publishDiagnostics"
                          and m["params"]["uri"] == uri)["params"]["diagnostics"]
 
+    def current_diagnostics(self, uri):
+        """Diagnostics of uri after all changes sent so far: a request makes the server check
+        first, so the last publication before its answer is the current one."""
+        found = []
+        self.next_id += 1
+        self.raw(self.json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": "textDocument/hover",
+                                  "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}}))
+
+        def accept(m):
+            if m.get("method") == "textDocument/publishDiagnostics" and m["params"]["uri"] == uri:
+                found.append(m["params"]["diagnostics"])
+            return m.get("id") == self.next_id
+        self.wait(accept)
+        if not found:
+            raise RuntimeError("crescc lsp: no diagnostics for " + uri + " before the answer")
+        return found[-1]
+
 
 def file_uri(path):
     return Path(path).resolve().as_uri()
@@ -764,6 +781,7 @@ def check_lsp(crescc):
           f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
     check_lsp_tools(crescc)
     check_recovery(crescc)
+    check_lsp_comfort(crescc)
 
 
 ERROR_LINE = re.compile(r"^Line \d+:\d+ .*$", re.M)
@@ -1020,21 +1038,25 @@ def check_lsp_tools(crescc):
         current = original[:]
         member_times = []
         version = 100
+        # eigene Generatoren: die Folge der Änderungen hängt nur von Program.cres ab, nicht von
+        # der Länge anderer Dateien, aus denen die Proben ziehen
+        change_rng = random.Random(2028)
+        probe_rng = random.Random(2029)
         for step in range(40):
             version += 1
-            draw = rng.random()
+            draw = change_rng.random()
             if step == 39 or draw < 0.1:
                 current = original[:]
             elif draw < 0.2:
-                at = rng.choice(ends)
+                at = change_rng.choice(ends)
                 at = min(at, len(current))
                 current = current[:at] + ["    static i32 neu%d(i32 a) { return a; }" % version] + current[at:]
             elif draw < 0.45:
-                at = min(rng.choice(body_lines), len(current) - 1)
+                at = min(change_rng.choice(body_lines), len(current) - 1)
                 current = current[:at] + current[at + 1:]
             else:
-                at = min(rng.choice(body_lines), len(current) - 1)
-                current = current[:at] + rng.choice(inserts).split("\n") + current[at:]
+                at = min(change_rng.choice(body_lines), len(current) - 1)
+                current = current[:at] + change_rng.choice(inserts).split("\n") + current[at:]
             new_text = "\n".join(current)
             got = []
             for c in (fast, full):
@@ -1045,15 +1067,15 @@ def check_lsp_tools(crescc):
                 raise RuntimeError(f"replacing a body differs from a full check after change {version} in Program.cres:\n"
                                    f"  replaced: {got[0]!r}\n  full:     {got[1]!r}")
             for _ in range(5):
-                if rng.random() < 0.7:
+                if probe_rng.random() < 0.7:
                     path, lines_now = program, current
                 else:
                     path, lines_now = checker_path, checker_lines
-                number = rng.randrange(len(lines_now))
+                number = probe_rng.randrange(len(lines_now))
                 words = list(re.finditer(r"[A-Za-z_][A-Za-z_0-9]*", lines_now[number]))
                 if not words:
                     continue
-                word = rng.choice(words)
+                word = probe_rng.choice(words)
                 at = {"textDocument": {"uri": file_uri(path)}, "position": {"line": number, "character": word.start() + 1}}
                 for method in ("textDocument/definition", "textDocument/hover"):
                     answers = [c.request(method, at).get("result") for c in (fast, full)]
@@ -1084,6 +1106,585 @@ def check_lsp_tools(crescc):
           f"references {times['references']*1000:.0f} ms, rename {times['rename']:.2f} s; "
           f"21 changes incremental as full, median re-check {body_times[len(body_times)//2]*1000:.0f} ms "
           f"(incl. 150 ms collecting changes); 40 changes in Program.cres as full, {member_count} by replacing a body")
+
+
+COMFORT_SAMPLE = """class Base {
+public:
+    virtual i64 size() { return 1; }
+    i64 count() { return 2; }
+    nodiscard i64 must() { return 3; }
+}
+
+class Derived : Base {
+public:
+    override i64 size() { return helper() + 1; }
+    i64 helper() { return 3; }
+}
+
+class User {
+public:
+    static i64 run(Base b) {
+        Map<string, i64> m = new Map<string, i64>();
+        i64 total = 0;
+        totl = 1;
+        b.count();
+        b.sise();
+        return b.size();
+        print("weg");
+    }
+}
+
+i32 main(string[] args) {
+    Derived d = new Derived();
+    i64 x = User::run(d);
+    try {
+        print(x.toString());
+    } catch (Exception e) {
+        print("a");
+    } catch (FormatException e) {
+        print("b");
+    }
+    return 0;
+}
+"""
+
+
+def decode_tokens(data, legend):
+    """semanticTokens data as (line, column, length, type, set of modifiers)."""
+    out = []
+    line = col = 0
+    for i in range(0, len(data), 5):
+        dl, dc, length, kind, mods = data[i:i + 5]
+        line += dl
+        col = dc if dl else col + dc
+        out.append((line, col, length, legend["tokenTypes"][kind],
+                    {m for b, m in enumerate(legend["tokenModifiers"]) if mods >> b & 1}))
+    return out
+
+
+def apply_edits(text, edits):
+    """Text after LSP text edits (positions in UTF-16 units; the test texts are ASCII)."""
+    lines = text.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+
+    def offset(p):
+        if p["line"] >= len(lines):
+            return len(text)
+        return starts[p["line"]] + p["character"]
+
+    # von hinten; bei gleichem Anfang zuerst die Ersetzung, dann die Einfügung davor
+    for e in sorted(edits, key=lambda e: (offset(e["range"]["start"]), offset(e["range"]["end"])), reverse=True):
+        s, t = offset(e["range"]["start"]), offset(e["range"]["end"])
+        text = text[:s] + e["newText"] + text[t:]
+    return text
+
+
+def action_edits(action, uri):
+    return action.get("edit", {}).get("changes", {}).get(uri, [])
+
+
+def check_lsp_comfort(crescc):
+    """Code actions, inlay hints, semantic highlighting, navigation and range formatting of
+    the language server (M29) on a copy of cres-compiler, with cross-checks against
+    definition, hover, the checker and crescc fmt."""
+    import json, random, statistics, time
+    rng = random.Random(29)
+    times = {}
+
+    def timed(name, client, method, params):
+        begin = time.monotonic()
+        answer = client.request(method, params)
+        times.setdefault(name, []).append(time.monotonic() - begin)
+        if "error" in answer:
+            raise RuntimeError(f"{method}: {answer['error']!r}")
+        return answer.get("result")
+
+    def ms(name):
+        return statistics.median(times[name]) * 1000
+
+    with tempfile.TemporaryDirectory(prefix="cres-lsp29-") as tmp:
+        work = Path(tmp) / "cres-compiler"
+        shutil.copytree(COMPILER, work, ignore=shutil.ignore_patterns("build", "bootstrap"))
+        src = work / "src"
+        checker = src / "compiler" / "sema" / "Checker.cres"
+        server = src / "compiler" / "tools" / "LanguageServer.cres"
+        client = LspClient(crescc)
+        init = client.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})["result"]
+        caps = init["capabilities"]
+        for key in ("codeActionProvider", "inlayHintProvider", "semanticTokensProvider", "workspaceSymbolProvider",
+                    "implementationProvider", "typeHierarchyProvider", "callHierarchyProvider",
+                    "documentRangeFormattingProvider"):
+            if not caps.get(key):
+                raise RuntimeError(f"initialize: {key} missing in {caps!r}")
+        legend = caps["semanticTokensProvider"]["legend"]
+        client.notify("initialized", {})
+        checker_text = checker.read_text(encoding="utf-8")
+        curi, diags = lsp_open(client, checker, checker_text)
+        if diags:
+            raise RuntimeError(f"copy of cres-compiler has diagnostics: {diags[:3]!r}")
+        cdoc = {"textDocument": {"uri": curi}}
+        checker_lines = checker_text.split("\n")
+
+        # ---------------------------------------------------------------- Hervorhebung
+        tokens = {}
+
+        def tokens_of(path):
+            if path not in tokens:
+                data = timed("tokens", client, "textDocument/semanticTokens/full", {"textDocument": {"uri": file_uri(path)}})
+                tokens[path] = decode_tokens(data["data"], legend)
+            return tokens[path]
+
+        for _ in range(5):
+            tokens.pop(checker, None)
+            tokens_of(checker)
+        for _ in range(5):
+            start = rng.randrange(len(checker_lines) - 100)
+            timed("tokens100", client, "textDocument/semanticTokens/range",
+                  dict(cdoc, range={"start": {"line": start, "character": 0}, "end": {"line": start + 100, "character": 0}}))
+        own_tokens = tokens_of(checker)
+        if len(own_tokens) < 5000:
+            raise RuntimeError(f"only {len(own_tokens)} semantic tokens in Checker.cres")
+        kinds_seen = {t[3] for t in own_tokens}
+        for kind in ("class", "method", "property", "parameter", "variable", "enum", "enumMember", "namespace"):
+            if kind not in kinds_seen:
+                raise RuntimeError(f"no {kind} token in Checker.cres: {sorted(kinds_seen)!r}")
+        # Gegenprobe: Ein Token mit Definition hat die Art der Deklaration, zu der sie springt
+        # (dort das erste Token mit declaration in der Zeile ab der Spalte der Definition)
+        checked = 0
+        for line, col, length, kind, mods in rng.sample([t for t in own_tokens if "declaration" not in t[4]], 400):
+            word = checker_lines[line][col:col + length]
+            target = client.request("textDocument/definition", dict(cdoc, position={"line": line, "character": col}))["result"]
+            if not target:
+                continue
+            tpath = uri_path(target["uri"])
+            tl, tc = target["range"]["start"]["line"], target["range"]["start"]["character"]
+            decls = sorted((t for t in tokens_of(tpath) if t[0] == tl and t[1] >= tc and "declaration" in t[4]),
+                           key=lambda t: t[1])
+            if not decls:
+                continue
+            if decls[0][3] != kind:
+                raise RuntimeError(f"token {word!r} at Checker.cres:{line + 1}:{col} is {kind}, its declaration at "
+                                   f"{tpath.name}:{tl + 1}:{tc} is {decls[0][3]}")
+            checked += 1
+        if checked < 200:
+            raise RuntimeError(f"only {checked} tokens could be compared with their declaration")
+
+        # ---------------------------------------------------------------- Inlay-Hinweise
+        server_text = server.read_text(encoding="utf-8")
+        suri, _ = lsp_open(client, server, server_text)
+        sdoc = {"textDocument": {"uri": suri}}
+        server_lines = server_text.split("\n")
+        for _ in range(5):
+            start = rng.randrange(len(checker_lines) - 100)
+            timed("hints100", client, "textDocument/inlayHint",
+                  dict(cdoc, range={"start": {"line": start, "character": 0}, "end": {"line": start + 100, "character": 0}}))
+        all_hints = []
+        for path, doc, lines in ((checker, cdoc, checker_lines), (server, sdoc, server_lines)):
+            hints = client.request("textDocument/inlayHint",
+                                   dict(doc, range={"start": {"line": 0, "character": 0}, "end": {"line": len(lines), "character": 0}}))["result"]
+            all_hints += [(path, doc, lines, h) for h in hints]
+        kinds = {("type" if h["label"].startswith(": ") else "move" if h["label"] == "move" else "param")
+                 for _, _, _, h in all_hints}
+        if kinds != {"type", "move", "param"}:
+            raise RuntimeError(f"inlay hints of all three kinds expected, got {kinds!r}")
+        # var-Hinweise gleichen dem Typ aus Hover am Namen
+        var_hints = [x for x in all_hints if x[3]["label"].startswith(": ")]
+        for path, doc, lines, h in rng.sample(var_hints, min(40, len(var_hints))):
+            p = h["position"]
+            text = lines[p["line"]]
+            start = p["character"]
+            while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
+                start -= 1
+            hover = client.request("textDocument/hover", dict(doc, position={"line": p["line"], "character": start}))["result"]
+            shown = hover["contents"]["value"].split("\n")[1] if hover else ""
+            label = h["label"][2:]
+            if label != shown and label != "own " + shown:
+                raise RuntimeError(f"var hint {label!r} at {path.name}:{p['line'] + 1} differs from hover {shown!r}")
+        # move-Hinweise: eine Verwendung derselben Variablen in der Zeile danach meldet R-5.3
+        moves = []
+        for path, doc, lines, h in all_hints:
+            if h["label"] != "move":
+                continue
+            p = h["position"]
+            text = lines[p["line"]]
+            stripped = text.strip()
+            name = h["tooltip"].split(" ", 1)[0]
+            if (not stripped.endswith(";") or stripped.startswith(("return", "for", "if", "while", "}", "throw", "else"))
+                    or "=>" in text or re.search(r"\b" + re.escape(name) + r"\s*=[^=]", text)
+                    or p["line"] + 1 >= len(lines) or lines[p["line"] + 1].strip().startswith(("}", "case", "default"))):
+                continue
+            moves.append((path, doc, lines, p["line"], name, text[:len(text) - len(text.lstrip())]))
+        if len(moves) < 10:
+            raise RuntimeError(f"only {len(moves)} move hints usable for the cross-check")
+        probes = 0
+        for path, doc, lines, line, name, indent in rng.sample(moves, 12):
+            changed = lines[:line + 1] + [f"{indent}var probe29 = {name};"] + lines[line + 1:]
+            client.notify("textDocument/didChange", {"textDocument": {"uri": doc["textDocument"]["uri"], "version": 100 + probes},
+                                                     "contentChanges": [{"text": "\n".join(changed)}]})
+            got = client.current_diagnostics(doc["textDocument"]["uri"])
+            if not any(d["range"]["start"]["line"] == line + 1 and d["code"].startswith("R-5.3") for d in got):
+                raise RuntimeError(f"no R-5.3 after the move of {name} at {path.name}:{line + 1}: {got[:3]!r}")
+            probes += 1
+            client.notify("textDocument/didChange", {"textDocument": {"uri": doc["textDocument"]["uri"], "version": 200 + probes},
+                                                     "contentChanges": [{"text": "\n".join(lines)}]})
+            if client.current_diagnostics(doc["textDocument"]["uri"]):
+                raise RuntimeError(f"diagnostics after undoing the probe in {path.name}")
+
+        # ---------------------------------------------------------------- Code-Aktionen
+        def fixes(client_, uri, diag):
+            begin = time.monotonic()
+            answer = client_.request("textDocument/codeAction", {"textDocument": {"uri": uri}, "range": diag["range"],
+                                                                "context": {"diagnostics": [diag], "only": ["quickfix"]}})
+            times.setdefault("actions", []).append(time.monotonic() - begin)
+            return answer.get("result") or []
+
+        def diags_after(client_, uri, text, version, original):
+            """Diagnostics of text; afterwards the document has the original text again."""
+            client_.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                                                      "contentChanges": [{"text": text}]})
+            got = client_.current_diagnostics(uri)
+            client_.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version + 50000},
+                                                      "contentChanges": [{"text": original}]})
+            client_.current_diagnostics(uri)
+            return got
+
+        # (a) jede Art von Korrektur an einem Beispiel
+        sample = Path(tmp) / "sample" / "fixes.cres"
+        sample.parent.mkdir()
+        sample.write_text(COMFORT_SAMPLE, encoding="utf-8")
+        xuri, xdiags = lsp_open(client, sample, COMFORT_SAMPLE)
+        titles = set()
+        version = 300
+        for d in xdiags:
+            for action in fixes(client, xuri, d):
+                titles.add(action["title"].split("'")[0].strip())
+                version += 1
+                fixed = apply_edits(COMFORT_SAMPLE, action_edits(action, xuri))
+                after = diags_after(client, xuri, fixed, version, COMFORT_SAMPLE)
+                if any(a["code"] == "Syntax" for a in after):
+                    raise RuntimeError(f"{action['title']} leaves a syntax error: {after!r}")
+                if sum(1 for a in after if (a["code"], a["message"]) == (d["code"], d["message"])) >= \
+                        sum(1 for a in xdiags if (a["code"], a["message"]) == (d["code"], d["message"])):
+                    raise RuntimeError(f"{action['title']} does not remove {d['message']!r}: {after!r}")
+        for title in ("Add", "Change to", "Add", "Remove unreachable code", "Remove unreachable catch"):
+            if title not in titles:
+                raise RuntimeError(f"no quick fix {title!r} on the sample; got {sorted(titles)!r}")
+        client.notify("textDocument/didClose", {"textDocument": {"uri": xuri}})
+
+        # (b) abgelehnte Konformitätstests: jede angebotene Korrektur beseitigt ihre Meldung
+        rejected = sorted(p for p in CONFORMANCE.glob("*/rejected/*.cres"))
+        offered = 0
+        tests = Path(tmp) / "rejected"
+        tests.mkdir()
+        for path in rejected:
+            text = path.read_text(encoding="utf-8")
+            copy = tests / path.name
+            copy.write_text(text, encoding="utf-8")
+            uri, before = lsp_open(client, copy, text)
+            for d in before:
+                for action in fixes(client, uri, d):
+                    offered += 1
+                    version += 1
+                    after = diags_after(client, uri, apply_edits(text, action_edits(action, uri)), version, text)
+                    if any(a["code"] == "Syntax" for a in after) and not any(b["code"] == "Syntax" for b in before):
+                        raise RuntimeError(f"{action['title']} in {path.name} leaves a syntax error")
+                    if sum(1 for a in after if (a["code"], a["message"]) == (d["code"], d["message"])) >= \
+                            sum(1 for b in before if (b["code"], b["message"]) == (d["code"], d["message"])):
+                        raise RuntimeError(f"{action['title']} in {path.name} does not remove {d['message']!r}")
+            client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+        # (c) Zufallsänderungen in cres-compiler: eine gelöschte using-Zeile, ein Tippfehler
+        files = sorted(p for p in src.rglob("*.cres"))
+        restored = 0
+        for path in rng.sample(files, 12):
+            text = path.read_text(encoding="utf-8")
+            lines = text.split("\n")
+            using = [n for n, l in enumerate(lines) if l.startswith("using ") and "=" not in l
+                     and not l.startswith("using cres.core.")]
+            if not using:
+                continue
+            n = rng.choice(using)
+            deleted = lines[n].strip()
+            uri, got = lsp_open(client, path, "\n".join(lines[:n] + lines[n + 1:]))
+            found = [d for d in got if d["message"].startswith("Unknown type ")]
+            if not found:
+                version += 1
+                diags_after(client, uri, text, version, text)
+                client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+                continue
+            changed = "\n".join(lines[:n] + lines[n + 1:])
+            wanted = [a for a in fixes(client, uri, found[0]) if a["title"] == f"Add '{deleted}'"]
+            if not wanted:
+                raise RuntimeError(f"no fix 'Add {deleted!r}' after deleting it from {path.name}")
+            version += 1
+            after = diags_after(client, uri, apply_edits(changed, action_edits(wanted[0], uri)), version, changed)
+            if after:
+                raise RuntimeError(f"{path.name} after adding {deleted!r} again: {after[:3]!r}")
+            restored += 1
+            version += 1
+            diags_after(client, uri, text, version, text)
+            client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+        if restored < 5:
+            raise RuntimeError(f"only {restored} deleted using lines could be checked")
+        typos = 0
+        word = re.compile(r"\b[a-z][A-Za-z]{4,}\b")
+        token_source = (COMPILER / "src/compiler/lexer/Token.cres").read_text(encoding="utf-8")
+        keywords = set(re.findall(r'"([a-z][a-z0-9]*)"', token_source[token_source.index("static string[] texts()"):]))
+        for attempt in range(60):
+            if typos >= 8:
+                break
+            path = rng.choice(files)
+            text = path.read_text(encoding="utf-8")
+            lines = text.split("\n")
+            body = [n for n, l in enumerate(lines) if l.startswith("        ") and l.rstrip().endswith(";")
+                    and not l.strip().startswith("//")]
+            if not body:
+                continue
+            n = rng.choice(body)
+            words = [m for m in word.finditer(lines[n]) if '"' not in lines[n][:m.start()] and m.group() not in keywords]
+            if not words:
+                continue
+            m = rng.choice(words)
+            original = m.group()
+            i = rng.randrange(1, len(original))
+            typo = original[:i] + ("x" if original[i] != "x" else "y") + original[i + 1:]
+            changed = lines[:]
+            changed[n] = lines[n][:m.start()] + typo + lines[n][m.end():]
+            uri, got = lsp_open(client, path, "\n".join(changed))
+            here = [d for d in got if d["range"]["start"]["line"] == n and
+                    (d["message"].endswith(" is not defined here") or " has no " in d["message"] or d["message"].startswith("Unknown type"))
+                    and typo in d["message"]]
+            if here:
+                titles = [a["title"] for a in fixes(client, uri, here[0])]
+                if f"Change to '{original}'" not in titles:
+                    raise RuntimeError(f"typo {typo!r} for {original!r} in {path.name}:{n + 1}: fixes {titles!r}")
+                typos += 1
+            version += 1
+            diags_after(client, uri, text, version, text)
+            client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+        if typos < 5:
+            raise RuntimeError(f"only {typos} typos could be checked")
+
+        # (d) using ordnen auf jeder Datei: danach diagnose ohne Meldung, ein zweites Mal nichts
+        organized = 0
+        for path in files:
+            answer = client.request("textDocument/codeAction", {"textDocument": {"uri": file_uri(path)},
+                                                                "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}},
+                                                                "context": {"diagnostics": [], "only": ["source.organizeImports"]}})
+            for action in answer.get("result") or []:
+                text = path.read_bytes().decode("utf-8")
+                path.write_bytes(apply_edits(text, action_edits(action, file_uri(path))).encode("utf-8"))
+                organized += 1
+        code, out, err = run([str(crescc), "diagnose", str(STD), str(work)])
+        if code != 0 or out.strip() or err.strip():
+            raise RuntimeError(f"diagnose after organizing the using lines: {(code, out[:2000], err[:2000])!r}")
+        for c in (client,):
+            c.request("shutdown", None)
+            c.notify("exit", None)
+            c.process.stdin.close()
+            c.process.wait(timeout=10)
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})
+        client.notify("initialized", {})
+        curi, _ = lsp_open(client, checker, checker.read_text(encoding="utf-8"))
+        cdoc = {"textDocument": {"uri": curi}}
+        for path in files:
+            answer = client.request("textDocument/codeAction", {"textDocument": {"uri": file_uri(path)},
+                                                                "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}},
+                                                                "context": {"diagnostics": [], "only": ["source.organizeImports"]}})
+            if answer.get("result"):
+                raise RuntimeError(f"organizing the using lines of {path.name} is not idempotent: {answer['result']!r}")
+
+        # ---------------------------------------------------------------- Navigation
+        # Symbole im Arbeitsbereich: jede Deklaration wird über ihren Namen gefunden
+        declared = []
+        for path in rng.sample(files, 10):
+            for s in client.request("textDocument/documentSymbol", {"textDocument": {"uri": file_uri(path)}})["result"]:
+                declared.append((path, s["name"], s["selectionRange"]["start"]["line"]))
+                for child in s.get("children", []):
+                    if child["name"] not in ("constructor", "destructor"):
+                        declared.append((path, child["name"], child["selectionRange"]["start"]["line"]))
+        for path, name, line in rng.sample(declared, min(80, len(declared))):
+            found = timed("symbols", client, "workspace/symbol", {"query": name})
+            if not any(f["name"] == name and uri_path(f["location"]["uri"]) == path.resolve()
+                       and f["location"]["range"]["start"]["line"] == line for f in found):
+                raise RuntimeError(f"workspace/symbol {name!r} misses {path.name}:{line + 1}: {found[:5]!r}")
+            if found and found[0]["name"].lower() != name.lower():
+                raise RuntimeError(f"workspace/symbol {name!r}: exact match not first: {found[:3]!r}")
+        # Typhierarchie in beiden Richtungen gleich
+        type_items = {}
+        for path in files:
+            for s in client.request("textDocument/documentSymbol", {"textDocument": {"uri": file_uri(path)}})["result"]:
+                if s["kind"] in (5, 11):
+                    pos = s["selectionRange"]["start"]
+                    items = client.request("textDocument/prepareTypeHierarchy", {"textDocument": {"uri": file_uri(path)},
+                                                                                 "position": pos})["result"]
+                    if items:
+                        type_items[items[0]["data"]["name"]] = items[0]
+        supers = {}
+        for n, it in list(type_items.items()):
+            found = client.request("typeHierarchy/supertypes", {"item": it})["result"]
+            supers[n] = {x["data"]["name"] for x in found}
+            for x in found:
+                # Obertypen aus der Standardbibliothek gehören zur Gegenprobe
+                type_items.setdefault(x["data"]["name"], x)
+        for n, it in type_items.items():
+            if n not in supers:
+                supers[n] = {x["data"]["name"] for x in client.request("typeHierarchy/supertypes", {"item": it})["result"]}
+        subs = {n: {x["data"]["name"] for x in client.request("typeHierarchy/subtypes", {"item": it})["result"]}
+                for n, it in type_items.items()}
+        for n in type_items:
+            for s in supers[n]:
+                if s in subs and n not in subs[s]:
+                    raise RuntimeError(f"{n} has supertype {s}, but {s} does not list {n} as subtype")
+            for s in subs[n]:
+                if n not in supers.get(s, {n}):
+                    raise RuntimeError(f"{n} has subtype {s}, but {s} does not list {n} as supertype")
+        if not any(subs.values()):
+            raise RuntimeError("no subtypes in cres-compiler")
+        # Aufrufhierarchie: B unter den ausgehenden von A genau dann, wenn A unter den eingehenden von B
+        methods = []
+        for path in rng.sample(files, 8):
+            for s in client.request("textDocument/documentSymbol", {"textDocument": {"uri": file_uri(path)}})["result"]:
+                for child in s.get("children", []):
+                    if child["kind"] == 6:
+                        methods.append((path, child["selectionRange"]["start"]))
+        out_cache, in_cache, items = {}, {}, {}
+
+        def item_at(path, pos):
+            got = client.request("textDocument/prepareCallHierarchy", {"textDocument": {"uri": file_uri(path)}, "position": pos})["result"]
+            return got[0] if got else None
+
+        def outgoing(it):
+            k = it["data"]["key"]
+            if k not in out_cache:
+                out_cache[k] = {x["to"]["data"]["key"]: x["to"] for x in client.request("callHierarchy/outgoingCalls", {"item": it})["result"]}
+            return out_cache[k]
+
+        def incoming(it):
+            k = it["data"]["key"]
+            if k not in in_cache:
+                in_cache[k] = {x["from"]["data"]["key"]: x["from"] for x in timed("incoming", client, "callHierarchy/incomingCalls", {"item": it})}
+            return in_cache[k]
+
+        edges = 0
+        for path, pos in rng.sample(methods, min(40, len(methods))):
+            it = item_at(path, pos)
+            if not it:
+                raise RuntimeError(f"no call hierarchy item for the method at {path.name}:{pos['line'] + 1}")
+            for k, callee in outgoing(it).items():
+                if it["data"]["key"] not in incoming(callee):
+                    raise RuntimeError(f"{it['name']} calls {callee['name']}, but its incoming calls miss {it['name']}")
+                edges += 1
+            for k, caller in incoming(it).items():
+                if it["data"]["key"] not in outgoing(caller):
+                    raise RuntimeError(f"{caller['name']} calls {it['name']} by its incoming calls, but not by its outgoing calls")
+                edges += 1
+        if edges < 40:
+            raise RuntimeError(f"only {edges} call edges were checked")
+        err_pos = next({"line": n, "character": l.index("void err(") + 5} for n, l in enumerate(checker.read_text(encoding="utf-8").split("\n"))
+                       if "    void err(" in l)
+        err_item = item_at(checker, err_pos)
+        for _ in range(5):
+            in_cache.pop(err_item["data"]["key"], None)
+            if len(incoming(err_item)) < 20:
+                raise RuntimeError("Checker.err has fewer than 20 callers")
+        # Implementierungen sind Verweise in Unterklassen
+        program = src / "compiler" / "sema" / "Program.cres"
+        impl_checked = 0
+        for path in (checker, program, server):
+            text_lines = path.read_text(encoding="utf-8").split("\n")
+            for n, l in enumerate(text_lines):
+                m = re.match(r"\s+(?:virtual|abstract) .*?(\w+)\(", l)
+                if not m:
+                    continue
+                pos = {"line": n, "character": l.index(m.group(1) + "(")}
+                doc = {"textDocument": {"uri": file_uri(path)}}
+                impl = client.request("textDocument/implementation", dict(doc, position=pos))["result"]
+                refs = client.request("textDocument/references", dict(doc, position=pos, context={"includeDeclaration": True}))["result"]
+                spots = {(uri_path(r["uri"]), r["range"]["start"]["line"], r["range"]["start"]["character"]) for r in refs}
+                for i in impl:
+                    if (uri_path(i["uri"]), i["range"]["start"]["line"], i["range"]["start"]["character"]) not in spots:
+                        raise RuntimeError(f"implementation {i!r} of {m.group(1)} is not among its references")
+                impl_checked += len(impl)
+        # ---------------------------------------------------------------- Bereich formatieren
+        ranges = 0
+        fmt_files = rng.sample(files, 6)
+        for k, path in enumerate(fmt_files):
+            text = path.read_text(encoding="utf-8")
+            lines = text.split("\n")
+            messy = [(l.lstrip() if l.strip() and rng.random() < 0.4 else l) for l in lines]
+            messy_text = "\n".join(messy)
+            uri, _ = lsp_open(client, path, messy_text)
+            doc = {"textDocument": {"uri": uri}}
+            whole = client.request("textDocument/formatting", dict(doc, options={"tabSize": 4, "insertSpaces": True}))["result"]
+            formatted = apply_edits(messy_text, whole) if whole else messy_text
+            for _ in range(8):
+                a = rng.randrange(len(messy))
+                b = min(len(messy) - 1, a + rng.randrange(1, 40))
+                edits = timed("rangefmt", client, "textDocument/rangeFormatting",
+                              dict(doc, range={"start": {"line": a, "character": 0}, "end": {"line": b, "character": 1}},
+                                   options={"tabSize": 4, "insertSpaces": True}))
+                result = apply_edits(messy_text, edits).split("\n")
+                # die Zahl der Zeilen im Bereich darf sich ändern (Leerzeilen), die Zeilen davor und dahinter nicht
+                tail = len(messy) - b - 1
+                if (len(result) < a + tail or result[:a] != messy[:a]
+                        or result[len(result) - tail:] != messy[b + 1:]):
+                    raise RuntimeError(f"range formatting {a + 1}-{b + 1} of {path.name} changed text outside the range")
+                ranges += 1
+            # Bereich für Bereich ergibt dasselbe wie das ganze Dokument
+            current = messy_text
+            version += 1
+            for a in range(0, len(messy), 37):
+                edits = client.request("textDocument/rangeFormatting",
+                                       dict(doc, range={"start": {"line": a, "character": 0}, "end": {"line": a + 36, "character": 200}},
+                                            options={"tabSize": 4, "insertSpaces": True}))["result"]
+                current = apply_edits(current, edits)
+                version += 1
+                client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                                                         "contentChanges": [{"text": current}]})
+            if current != formatted:
+                raise RuntimeError(f"formatting {path.name} range by range differs from formatting the whole document")
+            version += 1
+            diags_after(client, uri, text, version, text)
+            client.notify("textDocument/didClose", doc)
+
+        # ---------------------------------------------------------------- Tempo beim Tippen
+        # Wie VS Code: nach jeder Änderung in einem Rumpf von Checker.cres Meldungen, dann Tokens
+        # und Hinweise für den sichtbaren Bereich
+        body_lines = [n for n, l in enumerate(checker_lines) if l.startswith("        ") and l.rstrip().endswith(";")]
+        typing = []
+        for step in range(8):
+            at = rng.choice(body_lines)
+            changed = checker_lines[:at] + ["        i64 tipp%d = %d;" % (step, step)] + checker_lines[at:]
+            begin = time.monotonic()
+            version += 1
+            client.notify("textDocument/didChange", {"textDocument": {"uri": curi, "version": version},
+                                                     "contentChanges": [{"text": "\n".join(changed)}]})
+            client.current_diagnostics(curi)
+            visible = {"start": {"line": max(0, at - 30), "character": 0}, "end": {"line": at + 30, "character": 0}}
+            client.request("textDocument/semanticTokens/range", dict(cdoc, range=visible))
+            client.request("textDocument/inlayHint", dict(cdoc, range=visible))
+            typing.append(time.monotonic() - begin)
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    # Grenzen mit Spielraum für langsamere Rechner; die Ziele aus dem Plan gelten für die
+    # Referenzmaschine (Windows, MSVC)
+    limits = {"tokens": 400, "tokens100": 80, "hints100": 80, "actions": 400, "symbols": 200, "incoming": 600}
+    slow = [f"{k} {ms(k):.0f} ms (limit {v} ms)" for k, v in limits.items() if ms(k) > v]
+    if slow:
+        raise RuntimeError("language server requests too slow: " + ", ".join(slow))
+    print(f"crescc lsp comfort: semantic tokens Checker.cres {ms('tokens'):.0f} ms, 100 lines {ms('tokens100'):.0f} ms, "
+          f"inlay hints 100 lines {ms('hints100'):.0f} ms, code actions {ms('actions'):.0f} ms, workspace symbols "
+          f"{ms('symbols'):.0f} ms, incoming calls {ms('incoming'):.0f} ms, range formatting {ms('rangefmt'):.0f} ms; "
+          f"{checked} tokens as their declarations, {probes} moves confirmed, {offered} fixes in rejected tests, "
+          f"{restored} using lines restored, {typos} typos fixed, {organized} files organized, {edges} call edges, "
+          f"{impl_checked} implementations, {ranges} ranges; typing with tokens and hints median "
+          f"{statistics.median(typing) * 1000:.0f} ms")
 
 
 DEBUG_PROGRAM = """class Rechner {

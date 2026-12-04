@@ -1556,3 +1556,53 @@ Targets, measured as in M28 on `cres-compiler` (Windows, MSVC, release, median o
 M29 is done when the rules are in the Tools chapter (German and English); `check.py lsp` with the new cross-checks and all other parts of `check.py` pass; the measurement targets are reached; the manual test in VS Code (fixes, hints, colors, hierarchies) is done; `vsce package` succeeds in CI; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; `compare.py --cresc`, `compare_c.py` (also `--interp`) and the grammar tests stay without difference; fixpoint and `--check-seed` hold; the seed grows by at most 10 % and the CI run on Ubuntu and Windows is green.
 
 Deferred: publishing the extension on the Marketplace and Open VSX, bundled `crescc` binaries in the extension, refactorings (extract method, introduce variable, change signature), renaming packages and files, `semanticTokens/delta`, code lenses, folding and selection ranges from the syntax tree, fixes for ownership and null-checking errors (chapters 5 and 6), a language server in `cresc` and answers during a running check.
+
+**M29 implemented (4.12.2026).** What was done:
+
+- New file `compiler/tools/LspFeatures.cres` with the requests of T-2.15 to T-2.19: semantic tokens, inlay hints, quick fixes and `source.organizeImports`, workspace symbols, implementation, type and call hierarchy, range formatting. `LanguageServer.cres` announces the capabilities, dispatches the requests, reads `initializationOptions.inlayHints` and the client's support for `workspace/semanticTokens/refresh` and `workspace/inlayHint/refresh`, and sends both after every check; the client's answers to these requests are skipped.
+- Completion with `using` (T-2.11): types of other packages that the file cannot name yet follow the visible names, with the `using` line as `additionalTextEdits`.
+- Parameters: the check records no position for parameters and therefore no reference. Highlighting and hints find their uses through the parameter lists of the enclosing methods, constructors, lambdas and `main` (R-8.17 forbids hiding them) and read the ownership from the written type.
+- Speed: tokens and hints skip declarations outside the range (methods and fields carry no position; their start comes from the first node with one); the tokens leave as finished JSON text (`respondRaw`), because a Json tree with one number per node alone cost more than 100 ms; lines of ASCII only need no conversion to UTF-16. The first request of the call hierarchy collects the call edges of the project, `publish` drops them; the edges carry the places of the calls, callables are resolved in one pass over all types, and the lines of a file are split once.
+- Suggestions for members of built-in types through `Checker.hasBuiltin`, for static methods (R-7.27) from the named type.
+- `check.py lsp` checks in `check_lsp_comfort` on a copy of `cres-compiler`: every token with a definition has the kind of the declaration (400 samples), `var` hints equal hover, after a `move` hint an inserted use reports R-5.3, every fix on the sample and on the rejected conformance tests removes its diagnostic without a new syntax error, deleted `using` lines are restored, typos are found, `organizeImports` on every file keeps the diagnostics and is idempotent, symbols, type and call hierarchy agree in both directions, implementations are among the references, formatting range by range equals formatting the whole, and the times while typing with tokens and hints.
+- Extension (`editors/vscode`): settings `cres.inlayHints.*`, a message that opens the setting when `crescc` is missing, a restart when settings change, custom modifiers with default styles, an icon, a Marketplace `README.md`, `CHANGELOG.md`, `LICENSE`, `.vscodeignore`; the CI job `vscode` builds the package with `vsce package` and uploads it as an artifact.
+- Tools chapter: T-2.2, T-2.8, T-2.11 and section 6 revised, T-2.15 to T-2.20 new (German and English).
+
+Found and fixed on the way:
+
+- **Type numbers after the incremental check (since M26).** The incremental check takes over the per-node information (`RtInfo`) of the old check but builds the table of types anew from the declarations. Types that only bodies had created (such as `Sender<WorkResult>`) were missing from the new table, and the kept numbers pointed nowhere or at other types. Hover and diagnostics did not notice because they use texts; highlighting and hints failed with an `IndexError` after a second file was opened. `Checker.adoptRt` now maps the kept numbers into the new table, only for the declarations of the files whose bodies are not checked again (each declaration is one contiguous range of node numbers, as in `checkUnit`); targets of calls and base constructors only if they name a type beyond the declarations. Over all node numbers (including those of outdated trees) this cost 20 to 42 ms per check, now 1 to 2 ms (`CRES_LSP_TIMINGS` shows it as `lsp adopt`).
+- **Outdated diagnostics in `check.py`.** `publishDiagnostics` arrives for every open file after every check; the check used to read the first waiting message, often an older one. `LspClient.current_diagnostics` sends a request afterwards and takes the last message before its answer; `lsp_open` and the new cross-checks use it. This revealed that the check of the fixes left the changed text in the server; it now restores the text after every action.
+- **Range formatting lost lines.** The first draft compared lines exactly and applied blocks of equal size line by line; with many equal lines (`}`) the comparison paired lines that do not belong together, and range by range three lines of `Ty.cres` were lost. The comparison now ignores spaces and tabs, so lines with changed indentation are reliably paired; deletions act only within the range, insertions at a place within the range. The cross-check in `check.py` allows another number of lines within the range, and `apply_edits` applies the replacement first when two edits start at the same place.
+- **Random sequence in `check_lsp_tools`.** The probes for hover and definition drew their random numbers from the same generator as the changes of `Program.cres`, with `randrange(len(lines))` over `Checker.cres`. Because `Checker.cres` grew, the whole sequence shifted; it contained more lasting syntax errors, and only 6 instead of at least 10 changes replaced a body alone (also with the compiler of M28). Changes and probes now have their own generators; 15 of 40 changes replace a body.
+
+Results on 4.12.2026: `crescc test` and `crescc test --interp` 513 of 513 each (Windows), `cresc test` 513 of 513, `compare.py --cresc --fr 100` without a difference, `compare_c.py --interp --fr 50` 471 equal, `compare_c.py --cflags -DCRES_NATCHECK --fr 50` 472 equal, 0 different each; the grammar tests without failures; all parts of `check.py` pass, `fmt` also over the new files. The fixpoint and `--check-seed` hold. `cresc` and the grammar are unchanged.
+
+Measurement on 4.12.2026 (Windows, 24 cores, MSVC `/O2`; "M28" and "M29" are the seeds of HEAD and of this state, compiled with the same options and measured alternately in the same session; language server on `cres-compiler` after a finished check, median of 7 requests through a Python client, so including its round trip; the times of (a), (b) and the full check are therefore higher than those measured inside the server in M28):
+
+| Measurement | M28 | M29 | Target |
+|---|---|---|---|
+| semantic tokens, all of `Checker.cres` (6200 lines) | | 88 ms | 100 ms, reached |
+| semantic tokens, 100 lines | | 4.3 ms | 20 ms, reached |
+| inlay hints, 100 lines | | 1.5 ms | 20 ms, reached |
+| code actions on a line without diagnostic (with `organizeImports`) | | 27 ms | 50 ms, reached |
+| fix for an unknown type (search for `using`) | | 29 ms | 100 ms, reached |
+| `workspace/symbol` "check" | | 8.1 ms | 50 ms, reached |
+| incoming calls of `Checker.err` (56 callers) | | 5.2 ms; the first request after a check, collecting the edges, 68 ms | 150 ms, reached |
+| (a) line in a body of `Checker.cres`, until the diagnostics | 65 ms | 65 to 67 ms | no slower, reached |
+| (b) new method in `Program.cres`, until the diagnostics | 609 to 623 ms | 606 to 622 ms | no slower, reached |
+| full check after a change (`CRES_LSP_FULL=1`) | 627 to 630 ms | 619 ms | no slower, reached |
+| `diagnose cresc/std cres-compiler` | 0.403 to 0.405 s | 0.402 to 0.405 s | no slower, reached |
+| peak memory of the server after opening `Checker.cres` and all tokens | 898 MB | 898 to 901 MB | at most +20 %, reached |
+| seed `crescc.c` | 12.70 MB | 13.44 MB | at most +10 %, reached (+5.8 %) |
+
+In `check.py lsp` (other samples, median): tokens 10 ms, 100 lines 4 ms, hints 2 ms, actions 15 ms, symbols 3 ms, incoming calls 2 ms, range formatting 8 ms; typing with tokens and hints after every change (like VS Code) a median of 358 ms until the diagnostics and both answers.
+
+Deviations from the decision:
+
+- **`discard` for R-8.13.** The plan named R-8.15; the diagnostic for an unused result is R-8.13, while R-8.15 reports the opposite, discarding a `nodiscard` result. The fix is therefore not offered for `nodiscard` methods.
+- **An unreachable `catch` is R-8.27**, not R-9.7.
+- **Order of `using` lines.** `crescc fmt` does not order `using` lines; the new line goes in alphabetically if the existing ones are sorted, otherwise after the last one, and `organizeImports` sorts alphabetically.
+- **Range formatting by comparing lines.** Instead of formatting the smallest sequence of whole declarations, the server formats the whole document and transfers the changes in the range (T-2.19). This keeps the conditions (text outside unchanged, range by range like the whole) more simply; a syntax error gives no edit as planned.
+- **Incoming calls by the chosen target.** The plan also named calls of an overridden method (as in T-2.13); incoming calls are only those whose chosen target is the method itself. Both directions are then exactly equal, and overrides are shown by the implementation.
+- **The manual test in VS Code** is still open; the user does it later. `vsce package` did not run locally (it downloads packages from npm), only in the CI.
+- **`cres-0.1.0.vsix`** was never checked in (`.gitignore` excludes `*.vsix`); there was nothing to remove.

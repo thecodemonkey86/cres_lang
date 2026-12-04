@@ -1,11 +1,15 @@
 {
   "name": "cres",
   "displayName": "Cres",
-  "description": "Cres language support: syntax highlighting, the crescc language server (diagnostics, go to definition, hover, outline, formatting), running and debugging .cres programs.",
+  "description": "Cres language support: the crescc language server (diagnostics, completion, quick fixes, inlay hints, semantic highlighting with ownership, navigation, hierarchies, formatting), running and debugging .cres programs.",
   "version": "0.1.0",
   "publisher": "cres-lang",
   "license": "MIT",
-  "private": true,
+  "icon": "images/icon.png",
+  "homepage": "https://github.com/thecodemonkey86/cres_lang/tree/master/editors/vscode",
+  "bugs": {
+    "url": "https://github.com/thecodemonkey86/cres_lang/issues"
+  },
   "engines": {
     "vscode": "^1.82.0"
   },
@@ -14,6 +18,13 @@
     "Formatters",
     "Linters",
     "Debuggers"
+  ],
+  "keywords": [
+    "cres",
+    "ownership",
+    "language server",
+    "compiler",
+    "debugger"
   ],
   "main": "./extension.js",
   "activationEvents": [
@@ -40,6 +51,58 @@
         "language": "cres",
         "scopeName": "source.cres",
         "path": "./syntaxes/cres.tmLanguage.json"
+      }
+    ],
+    "semanticTokenModifiers": [
+      {
+        "id": "own",
+        "description": "The declared type owns its value (own)."
+      },
+      {
+        "id": "shared",
+        "description": "The declared type is a shared, counted reference."
+      },
+      {
+        "id": "weak",
+        "description": "The declared type is a weak reference."
+      },
+      {
+        "id": "borrowed",
+        "description": "The value is borrowed (ref, or a parameter that does not take ownership)."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "cres",
+        "scopes": {
+          "variable.own": [
+            "markup.bold"
+          ],
+          "variable.shared": [
+            "support.variable"
+          ],
+          "variable.weak": [
+            "markup.italic"
+          ],
+          "parameter.own": [
+            "markup.bold"
+          ],
+          "parameter.shared": [
+            "support.variable"
+          ],
+          "parameter.weak": [
+            "markup.italic"
+          ],
+          "property.own": [
+            "markup.bold"
+          ],
+          "property.shared": [
+            "support.variable"
+          ],
+          "property.weak": [
+            "markup.italic"
+          ]
+        }
       }
     ],
     "commands": [
@@ -75,6 +138,21 @@
           "type": "string",
           "default": "",
           "description": "Windows: full path of vcvars64.bat (or another vcvars*.bat) to use instead of searching with vswhere."
+        },
+        "cres.inlayHints.types": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the inferred type after `var x`, with its ownership (for example `: own Foo`)."
+        },
+        "cres.inlayHints.parameterNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show parameter names before literal and `new` arguments of methods with more than one parameter."
+        },
+        "cres.inlayHints.moves": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mark places where the value of a local variable or parameter moves to a new owner (`move`)."
         }
       }
     },

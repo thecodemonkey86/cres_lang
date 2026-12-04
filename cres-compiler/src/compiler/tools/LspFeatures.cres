@@ -1,0 +1,2094 @@
+// Fähigkeiten des Sprachservers aus M29: semantische Hervorhebung, Inlay-Hinweise,
+// Code-Aktionen, Navigation (Symbole im Arbeitsbereich, Implementierung, Typ- und
+// Aufrufhierarchie) und Formatieren eines Bereichs. Alles wird bei Bedarf aus der letzten
+// Prüfung (Analysis) berechnet; die Prüfung selbst sammelt dafür nichts.
+package compiler.tools;
+
+using cres.collections.Map;
+using cres.env.Env;
+using cres.env.ElapsedTimer;
+using cres.io.Console;
+using cres.collections.Set;
+using cres.json.Json;
+using cres.json.JsonKind;
+using cres.text.StringBuilder;
+using compiler.lexer.Lexer;
+using compiler.lexer.Token;
+using compiler.lexer.Kind;
+using compiler.syntax.Node;
+using compiler.syntax.Source;
+using compiler.syntax.SyntaxError;
+using compiler.project.Workspace;
+using compiler.project.SourceFile;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.CtorInfo;
+using compiler.sema.PInfo;
+using compiler.sema.VariantInfo;
+using compiler.sema.TypeDef;
+using compiler.sema.DefKind;
+using compiler.sema.TK;
+using compiler.sema.Program;
+using compiler.sema.Types;
+using compiler.sema.Target;
+using compiler.sema.TargetKind;
+
+// Was eine Deklaration für die Hervorhebung ist: Tokenart * 256 + Modifikatoren
+class LocalDecl {
+public:
+    i64 info;
+    bool borrowed;
+    i64 ty;
+    constructor(i64 info, bool borrowed, i64 ty) {
+        this.info = info;
+        this.borrowed = borrowed;
+        this.ty = ty;
+    }
+}
+
+// Aufrufbares an einer Deklarationsstelle (Aufrufhierarchie)
+class CallInfo {
+public:
+    string name;
+    i64 kind;
+    i64 file;
+    i32 line;
+    i32 col;
+    i64 len;
+    constructor(string name, i64 kind, i64 file, i32 line, i32 col, i64 len) {
+        this.name = name;
+        this.kind = kind;
+        this.file = file;
+        this.line = line;
+        this.col = col;
+        this.len = len;
+    }
+}
+
+class LspFeatures {
+public:
+    // Legende der semantischen Tokens (T-2.17)
+    static const string[] TOKEN_TYPES = ["namespace", "class", "interface", "enum", "enumMember", "type", "typeParameter",
+        "parameter", "variable", "property", "method", "function"];
+    static const string[] TOKEN_MODIFIERS = ["declaration", "static", "readonly", "defaultLibrary", "own", "shared", "weak",
+        "borrowed"];
+
+    static const i64 T_NAMESPACE = 0;
+    static const i64 T_CLASS = 1;
+    static const i64 T_INTERFACE = 2;
+    static const i64 T_ENUM = 3;
+    static const i64 T_ENUM_MEMBER = 4;
+    static const i64 T_TYPE = 5;
+    static const i64 T_TYPE_PARAMETER = 6;
+    static const i64 T_PARAMETER = 7;
+    static const i64 T_VARIABLE = 8;
+    static const i64 T_PROPERTY = 9;
+    static const i64 T_METHOD = 10;
+    static const i64 T_FUNCTION = 11;
+
+    static const i64 M_DECLARATION = 1;
+    static const i64 M_STATIC = 2;
+    static const i64 M_READONLY = 4;
+    static const i64 M_DEFAULT_LIBRARY = 8;
+    static const i64 M_OWN = 16;
+    static const i64 M_SHARED = 32;
+    static const i64 M_WEAK = 64;
+    static const i64 M_BORROWED = 128;
+
+    // ------------------------------------------------------------ gemeinsam
+
+    static string[] linesOfText(string text) {
+        string[] out = [];
+        for (string l : text.split("\n")) {
+            out.push(l.endsWith("\r") ? l.substring(0, l.length - 1) : l);
+        }
+        return out;
+    }
+
+    // Bereich eines Namens (Zeile ab 1, Spalte in Zeichen) in LSP-Einheiten
+    static Json nameRange(string[] lines, i32 line, i32 col, i64 len) {
+        i64 l = cast<i64>(line) - 1;
+        string text = l >= 0 && l < lines.length ? lines[l] : "";
+        i64 c = cast<i64>(col);
+        return LanguageServer::range(l, LanguageServer::utf16Col(text, c), l, LanguageServer::utf16Col(text, c + len));
+    }
+
+    static Json textEdit(own Json range, string text) {
+        Json e = Json::newObject();
+        e.addMember("range", range);
+        e.addMember("newText", Json::fromString(text));
+        return e;
+    }
+
+    static Json location(string uri, own Json range) {
+        Json o = Json::newObject();
+        o.addMember("uri", Json::fromString(uri));
+        o.addMember("range", range);
+        return o;
+    }
+
+    // Bereich [l1, c1) bis [l2, c2) aus einem LSP-Objekt range; Zeilen ab 0, Spalten in Einheiten
+    static (i64, i64, i64, i64) readRange(Json r) {
+        return (LanguageServer::num2(r, "start", "line"), LanguageServer::num2(r, "start", "character"),
+            LanguageServer::num2(r, "end", "line"), LanguageServer::num2(r, "end", "character"));
+    }
+
+    // Wie Checker.movable: Werte dieses Typs gehen beim Speichern an einen neuen Besitzer
+    static bool movable(Program p, Types T, i64 t) {
+        TK k = T.kind(t);
+        if (k == TK::Named) {
+            if (T.idOf(t) >= p.defs.length) {
+                return false;
+            }
+            ref TypeDef d = p.defs[T.idOf(t)];
+            if (d.kind == DefKind::Enum) {
+                for (VariantInfo v : d.variants) {
+                    if (v.fields.length > 0) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return true;
+        }
+        if (k == TK::Param || k == TK::Vector || k == TK::Array || k == TK::Func) {
+            return true;
+        }
+        if (k == TK::Tuple) {
+            for (i64 x : T.args(t)) {
+                if (movable(p, T, x)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (k == TK::Nullable) {
+            return movable(p, T, T.arg(t, 0));
+        }
+        return false;
+    }
+
+    // Besitzform eines deklarierten Typs als Modifikator
+    static i64 ownership(Program p, Types T, i64 t, bool borrowed) {
+        if (t < 0) {
+            return 0;
+        }
+        i64 u = t;
+        if (T.kind(u) == TK::Nullable) {
+            u = T.arg(u, 0);
+        }
+        if (T.kind(u) == TK::Shared) {
+            return M_SHARED;
+        }
+        if (T.kind(u) == TK::Weak) {
+            return M_WEAK;
+        }
+        if (!movable(p, T, u)) {
+            return 0;
+        }
+        return borrowed ? M_BORROWED : M_OWN;
+    }
+
+    // ------------------------------------------------------------ Deklarationen
+
+    // Art und Modifikatoren je Deklaration eines Typs, Felds, einer Methode oder Variante
+    // (Schlüssel LanguageServer::targetNumber)
+    static Map<i64, i64> declKinds(Program p, Types T) {
+        Map<i64, i64> out = new Map<i64, i64>();
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            i64 lib = p.projStd[d.project] ? M_DEFAULT_LIBRARY : 0;
+            i64 kind = T_CLASS;
+            if (d.kind == DefKind::Enum) {
+                kind = T_ENUM;
+            } else if (d.kind == DefKind::Mixin) {
+                kind = T_INTERFACE;
+            } else if (d.isExtern) {
+                kind = T_TYPE;
+            }
+            out.put(LanguageServer::targetNumber(d.file, d.line, d.col), kind * 256 + lib);
+            for (FieldInfo f : d.fields) {
+                i64 mods = lib + (f.isStatic ? M_STATIC : 0) + (f.isConst ? M_READONLY : 0) + ownership(p, T, f.ty, false);
+                out.put(LanguageServer::targetNumber(d.file, f.line, f.col), T_PROPERTY * 256 + mods);
+            }
+            for (MethodInfo m : d.methods) {
+                out.put(LanguageServer::targetNumber(d.file, m.line, m.col), T_METHOD * 256 + lib + (m.isStatic ? M_STATIC : 0));
+            }
+            for (VariantInfo v : d.variants) {
+                if (v.line > 0) {
+                    out.put(LanguageServer::targetNumber(d.file, v.line, v.col), T_ENUM_MEMBER * 256 + lib);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Besitzform eines geschriebenen Typs (Knoten type): shared, weak, own oder geliehen; 0 für
+    // Grundtypen und Strings
+    static i64 typeForm(Node ty, bool borrowed) {
+        if (ty.text == "shared") {
+            return M_SHARED;
+        }
+        if (ty.text == "weak") {
+            return M_WEAK;
+        }
+        for (Node c : ty.kids) {
+            if (c.kind == "prim") {
+                return 0;
+            }
+        }
+        return borrowed ? M_BORROWED : M_OWN;
+    }
+
+    // Liegt die Deklaration n.kids[i] ganz außerhalb der Zeilen from bis to? Deklarationen folgen
+    // aufeinander: eine endet, bevor die nächste beginnt
+    static bool outside(Node n, i64 i, i32 from, i32 to) {
+        ref Node c = n.kids[i];
+        string k = c.kind;
+        if (k != "class" && k != "mixin" && k != "enum" && k != "handle" && k != "method" && k != "ctor" && k != "dtor"
+            && k != "copy" && k != "field" && k != "main") {
+            return false;
+        }
+        if (startLine(c) > to) {
+            return true;
+        }
+        if (i + 1 >= n.kids.length) {
+            return false;
+        }
+        i32 next = startLine(n.kids[i + 1]);
+        return next > 0 && next < from;
+    }
+
+    // Erste Zeile eines Teilbaums (Methoden und Felder haben selbst keine Stelle); 0 ohne
+    static i32 startLine(Node n) {
+        if (n.line > 0) {
+            return n.line;
+        }
+        for (Node k : n.kids) {
+            i32 l = startLine(k);
+            if (l > 0) {
+                return l;
+            }
+        }
+        return 0;
+    }
+
+    static bool isBinder(string k) {
+        return k == "local" || k == "param" || k == "tvar" || k == "foreach" || k == "catch" || k == "ref";
+    }
+
+    // Lokale Variablen und Parameter einer Datei je Stelle ihres Namens
+    static void localDecls(Node n, Program p, Types T, i64[] decls, i64 file, i32 from, i32 to, mut Map<i64, LocalDecl> out) {
+        string k = n.kind;
+        if (k == "main" && n.kids.length > 0 && n.kids[0].kind == "id") {
+            ref Node id = n.kids[0];
+            i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
+            out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(T_PARAMETER * 256 + M_BORROWED, true, t));
+        }
+        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0) {
+            ref Node id = n.kids[1];
+            i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
+            if (t >= T.count()) {
+                t = -1;
+            }
+            bool borrowed = k == "ref" || k == "foreach";
+            i64 syntactic = -1;
+            if (k == "param") {
+                borrowed = !(n.kids[0].kind == "type" && n.kids[0].text == "own");
+                // Parameter haben keinen Typ in rt.decls: Besitzform aus der Schreibweise
+                if (t < 0 && n.kids[0].kind == "type") {
+                    syntactic = typeForm(n.kids[0], borrowed);
+                }
+            }
+            i64 kind = k == "param" ? T_PARAMETER : T_VARIABLE;
+            i64 form = syntactic >= 0 ? syntactic : ownership(p, T, t, borrowed);
+            out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(kind * 256 + form, borrowed, t));
+        }
+        bool level = n.kind == "unit" || n.kind == "members";
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (!level || !outside(n, i, from, to)) {
+                localDecls(n.kids[i], p, T, decls, file, from, to, mut out);
+            }
+        }
+    }
+
+    // Verwendungen von Parametern: Die Prüfung vermerkt für Parameter keine Stelle und deshalb
+    // keinen Verweis; ein Name ohne Verweis, der einen Parameter einer umgebenden Methode,
+    // eines Konstruktors, Lambdas oder von main nennt, meint diesen (Verdecken ist R-8.17)
+    static void paramUses(Node n, i64 file, Program p, i32 from, i32 to, mut string[] names, mut i64[] keys, mut Map<i64, i64> out) {
+        string k = n.kind;
+        i64 mark = names.length;
+        if (k == "main" && n.kids.length > 0 && n.kids[0].kind == "id") {
+            names.push(n.kids[0].text);
+            keys.push(LanguageServer::targetNumber(file, n.kids[0].line, n.kids[0].col));
+        }
+        if (k == "method" || k == "ctor" || k == "lambda") {
+            for (Node c : n.kids) {
+                if (c.kind != "params") {
+                    continue;
+                }
+                for (Node x : c.kids) {
+                    if (x.kind == "param" && x.kids.length > 1 && x.kids[1].kind == "id") {
+                        names.push(x.kids[1].text);
+                        keys.push(LanguageServer::targetNumber(file, x.kids[1].line, x.kids[1].col));
+                    }
+                }
+            }
+        }
+        if (k == "name" && n.id >= 0 && (n.id >= p.refFile.length || p.refFile[n.id] < 0)) {
+            for (i64 i = names.length - 1; i >= 0; i--) {
+                if (names[i] == n.text) {
+                    out.put(n.id, keys[i]);
+                    break;
+                }
+            }
+        }
+        bool level = n.kind == "unit" || n.kind == "members";
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (!level || !outside(n, i, from, to)) {
+                paramUses(n.kids[i], file, p, from, to, mut names, mut keys, mut out);
+            }
+        }
+        while (names.length > mark) {
+            string gone = names.pop();
+            i64 g = keys.pop();
+        }
+    }
+
+    // Ziel eines Namens: Verweis der Prüfung oder Parameter; -1 ohne
+    static i64 targetOf(Program p, Map<i64, i64> params, Node n) {
+        if (n.id >= 0 && n.id < p.refFile.length && p.refFile[n.id] >= 0) {
+            return LanguageServer::targetNumber(p.refFile[n.id], p.refLine[n.id], p.refCol[n.id]);
+        }
+        return params.get(n.id) ?? -1;
+    }
+
+    // ------------------------------------------------------------ Semantische Hervorhebung
+
+    static void addToken(mut Map<i64, i64> at, mut i64[] keys, mut i64[] vals, i32 line, i32 col, i64 len, i64 info) {
+        if (line <= 0 || len <= 0) {
+            return;
+        }
+        i64 key = LanguageServer::posKey(line, cast<i64>(col));
+        if (at.contains(key)) {
+            return;
+        }
+        at.put(key, keys.length);
+        keys.push(key);
+        vals.push(len * 65536 + info);
+    }
+
+    static void tokensIn(Node n, Program p, Map<i64, i64> kinds, Map<i64, LocalDecl> locals, Map<i64, i64> params, i32 from, i32 to,
+        mut Map<i64, i64> at, mut i64[] keys, mut i64[] vals) {
+        string k = n.kind;
+        // Teilbäume ganz außerhalb des Bereichs überspringen (Deklarationen der obersten Ebene)
+        if (n.line > 0 && n.line > to) {
+            return;
+        }
+        bool inside = n.line >= from && n.line <= to;
+        i64 target = inside && n.text.length > 0 ? targetOf(p, params, n) : -1;
+        if (target >= 0) {
+            i64? info = kinds.get(target);
+            if (info != null) {
+                addToken(mut at, mut keys, mut vals, n.line, n.col, n.text.length, info);
+            } else {
+                ref LocalDecl? ld = locals.get(target);
+                if (ld != null) {
+                    addToken(mut at, mut keys, mut vals, n.line, n.col, n.text.length, ld.info);
+                }
+            }
+        }
+        // Deklarationen
+        if ((k == "class" || k == "mixin" || k == "enum" || k == "handle") && n.kids.length > 0) {
+            ref Node id = n.kids[0];
+            if (id.line >= from && id.line <= to) {
+                i64 kind = k == "enum" ? T_ENUM : (k == "mixin" ? T_INTERFACE : (k == "handle" ? T_TYPE : T_CLASS));
+                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, kind * 256 + M_DECLARATION);
+            }
+        } else if ((k == "field" || k == "method") && n.kids.length > 1 && n.kids[1].kind == "id") {
+            ref Node id = n.kids[1];
+            if (id.line >= from && id.line <= to) {
+                bool isStatic = n.text.contains("static");
+                i64 kind = k == "field" ? T_PROPERTY : T_METHOD;
+                i64 mods = M_DECLARATION + (isStatic ? M_STATIC : 0) + (n.text.contains("const") ? M_READONLY : 0);
+                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, kind * 256 + mods);
+            }
+        } else if (k == "variant" && n.kids.length > 0 && n.kids[0].kind == "id") {
+            ref Node id = n.kids[0];
+            if (id.line >= from && id.line <= to) {
+                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_ENUM_MEMBER * 256 + M_DECLARATION);
+            }
+        } else if (k == "tparams") {
+            for (Node t : n.kids) {
+                if (t.kind == "id" && t.line >= from && t.line <= to) {
+                    addToken(mut at, mut keys, mut vals, t.line, t.col, t.text.length, T_TYPE_PARAMETER * 256 + M_DECLARATION);
+                } else if (t.kids.length > 0 && t.kids[0].kind == "id" && t.kids[0].line >= from && t.kids[0].line <= to) {
+                    ref Node id = t.kids[0];
+                    addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_TYPE_PARAMETER * 256 + M_DECLARATION);
+                }
+            }
+        } else if (k == "package" || k == "using") {
+            for (Node q : n.kids) {
+                if (q.kind != "qname") {
+                    continue;
+                }
+                for (i64 i = 0; i < q.kids.length; i++) {
+                    ref Node id = q.kids[i];
+                    bool last = i == q.kids.length - 1;
+                    if (id.line < from || id.line > to) {
+                        continue;
+                    }
+                    if (k == "package" || !last) {
+                        addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_NAMESPACE * 256);
+                    } else {
+                        string full = "";
+                        for (Node part : q.kids) {
+                            full = full.length == 0 ? part.text : full + "." + part.text;
+                        }
+                        i64 def = p.lookupFull(full);
+                        if (def >= 0) {
+                            ref TypeDef d = p.defs[def];
+                            i64? info = kinds.get(LanguageServer::targetNumber(d.file, d.line, d.col));
+                            addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, info ?? T_CLASS * 256);
+                        }
+                    }
+                }
+            }
+        }
+        if (k == "main" && n.kids.length > 0 && n.kids[0].kind == "id") {
+            ref Node id = n.kids[0];
+            if (id.line >= from && id.line <= to) {
+                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_PARAMETER * 256 + M_DECLARATION + M_BORROWED);
+            }
+        }
+        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0) {
+            ref Node id = n.kids[1];
+            if (id.line >= from && id.line <= to) {
+                i64 info = (k == "param" ? T_PARAMETER : T_VARIABLE) * 256;
+                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, info + M_DECLARATION);
+            }
+        }
+        bool level = n.kind == "unit" || n.kind == "members";
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (!level || !outside(n, i, from, to)) {
+                tokensIn(n.kids[i], p, kinds, locals, params, from, to, mut at, mut keys, mut vals);
+            }
+        }
+    }
+
+    // Ergebnis von textDocument/semanticTokens für die Zeilen from bis to (ab 1, einschließlich)
+    // als JSON-Text: die Daten sind viele Zahlen, ein Json-Baum dafür wäre teuer
+    static string semanticTokens(Analysis a, i64 fi, string[] lines, i32 from, i32 to) {
+        ref Program p = a.checker.p;
+        ref Types T = a.checker.types;
+        ElapsedTimer? timer = Env::get("CRES_LSP_TIMINGS") != null ? new ElapsedTimer() : null;
+        Map<i64, i64> kinds = declKinds(p, T);
+        i64 tKinds = timer?.restart() ?? 0;
+        Map<i64, LocalDecl> locals = new Map<i64, LocalDecl>();
+        localDecls(a.ws.files[fi].unit, p, T, a.checker.rt.decls, fi, from, to, mut locals);
+        i64 tLocals = timer?.restart() ?? 0;
+        Map<i64, i64> params = new Map<i64, i64>();
+        string[] scopeNames = [];
+        i64[] scopeKeys = [];
+        paramUses(a.ws.files[fi].unit, fi, p, from, to, mut scopeNames, mut scopeKeys, mut params);
+        i64 tParams = timer?.restart() ?? 0;
+        Map<i64, i64> at = new Map<i64, i64>();
+        i64[] keys = [];
+        i64[] vals = [];
+        tokensIn(a.ws.files[fi].unit, p, kinds, locals, params, from, to, mut at, mut keys, mut vals);
+        i64 tTokens = timer?.restart() ?? 0;
+        i64[] sorted = [];
+        for (i64 key : keys) {
+            sorted.push(key);
+        }
+        sorted.sort();
+        StringBuilder data = new StringBuilder();
+        data.append("{\"data\":[");
+        i64 prevLine = 0;
+        i64 prevCol = 0;
+        bool first = true;
+        i64 asciiLine = -1;
+        bool ascii = true;
+        for (i64 key : sorted) {
+            i64 idx = at.get(key) ?? 0;
+            i64 v = vals[idx];
+            i64 line = key / 4294967296;
+            i64 col = key % 4294967296;
+            i64 len = v / 65536;
+            i64 info = v % 65536;
+            i64 kind = info / 256;
+            i64 mods = info % 256;
+            if ((mods & M_DECLARATION) != 0 && (kind == T_PARAMETER || kind == T_VARIABLE)) {
+                ref LocalDecl? ld = locals.get(LanguageServer::targetNumber(fi, cast<i32>(line), cast<i32>(col)));
+                if (ld != null) {
+                    mods = M_DECLARATION + ld.info % 256;
+                }
+            }
+            if ((mods & M_DECLARATION) != 0 && (kind == T_PROPERTY || kind == T_METHOD)) {
+                i64? full = kinds.get(LanguageServer::targetNumber(fi, cast<i32>(line), cast<i32>(col)));
+                if (full != null) {
+                    mods = M_DECLARATION + full % 256;
+                }
+            }
+            i64 l0 = line - 1;
+            // Zeilen nur aus ASCII: Spalten in UTF-16 gleich den Zeichenspalten
+            if (l0 != asciiLine) {
+                asciiLine = l0;
+                ascii = l0 < 0 || l0 >= lines.length || lines[l0].byteLength == lines[l0].length;
+            }
+            i64 c16 = col;
+            i64 len16 = len;
+            if (!ascii) {
+                c16 = LanguageServer::utf16Col(lines[l0], col);
+                len16 = LanguageServer::utf16Col(lines[l0], col + len) - c16;
+            }
+            i64 dl = l0 - prevLine;
+            i64 dc = dl == 0 ? c16 - prevCol : c16;
+            if (!first) {
+                data.appendChar(',');
+            }
+            first = false;
+            data.append(dl.toString());
+            data.appendChar(',');
+            data.append(dc.toString());
+            data.appendChar(',');
+            data.append(len16.toString());
+            data.appendChar(',');
+            data.append(kind.toString());
+            data.appendChar(',');
+            data.append(mods.toString());
+            prevLine = l0;
+            prevCol = c16;
+        }
+        if (timer != null) {
+            Console::error("lsp tokens: kinds " + tKinds.toString() + " ms, locals " + tLocals.toString() + " ms, params "
+                + tParams.toString() + " ms, tokens " + tTokens.toString() + " ms, data " + timer.elapsed().toString() + " ms");
+        }
+        data.append("]}");
+        return data.toString();
+    }
+
+    static Json tokenLegend() {
+        Json types = Json::newArray();
+        for (string t : TOKEN_TYPES) {
+            types.append(Json::fromString(t));
+        }
+        Json mods = Json::newArray();
+        for (string m : TOKEN_MODIFIERS) {
+            mods.append(Json::fromString(m));
+        }
+        Json legend = Json::newObject();
+        legend.addMember("tokenTypes", types);
+        legend.addMember("tokenModifiers", mods);
+        return legend;
+    }
+
+    // ------------------------------------------------------------ Inlay-Hinweise
+
+    static bool literalArg(string k) {
+        return k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null" || k == "new";
+    }
+
+    static Json hint(string[] lines, i32 line, i64 col, string label, i64 kind, bool padLeft, bool padRight, string tooltip) {
+        i64 l = cast<i64>(line) - 1;
+        string text = l >= 0 && l < lines.length ? lines[l] : "";
+        Json h = Json::newObject();
+        h.addMember("position", LanguageServer::position(l, LanguageServer::utf16Col(text, col)));
+        h.addMember("label", Json::fromString(label));
+        if (kind > 0) {
+            h.addMember("kind", Json::fromNumber(kind.toString()));
+        }
+        if (padLeft) {
+            h.addMember("paddingLeft", Json::fromBoolean(true));
+        }
+        if (padRight) {
+            h.addMember("paddingRight", Json::fromBoolean(true));
+        }
+        if (tooltip.length > 0) {
+            h.addMember("tooltip", Json::fromString(tooltip));
+        }
+        return h;
+    }
+
+    // Parameter eines Aufrufziels (nach dem Einsetzen der Typargumente, sonst der Methode)
+    static string[] paramNames(Target t) {
+        string[] out = [];
+        if (t.params.length > 0) {
+            for (PInfo x : t.params) {
+                out.push(x.name);
+            }
+            return out;
+        }
+        ref MethodInfo? m = t.m;
+        if (m != null) {
+            for (PInfo x : m.params) {
+                out.push(x.name);
+            }
+        }
+        return out;
+    }
+
+    static void hintsIn(Node n, Analysis a, i64 fi, Map<i64, LocalDecl> locals, Map<i64, i64> params, string[] lines, i32 from, i32 to,
+        bool types, bool names, bool moves, mut Json out) {
+        if (n.line > 0 && n.line > to) {
+            return;
+        }
+        ref Program p = a.checker.p;
+        ref Types T = a.checker.types;
+        string k = n.kind;
+        bool inside = n.line >= from && n.line <= to;
+        if (types && k == "local" && n.kids.length > 1 && n.kids[0].kind == "var" && n.kids[1].kind == "id") {
+            ref Node id = n.kids[1];
+            i64 t = id.id >= 0 && id.id < a.checker.rt.decls.length ? a.checker.rt.decls[id.id] : -1;
+            if (t >= 0 && id.line >= from && id.line <= to && !T.isError(t)) {
+                string shown = p.show(T, t);
+                if (T.kind(t) == TK::Named && movable(p, T, t)) {
+                    shown = "own " + shown;
+                }
+                out.append(hint(lines, id.line, cast<i64>(id.col) + id.text.length, ": " + shown, 1, false, false, ""));
+            }
+        }
+        if (names && (k == "call" || k == "new") && n.id >= 0 && n.id < a.checker.rt.calls.length && n.kids.length > 1) {
+            ref Target? t = a.checker.rt.calls[n.id];
+            ref Node args = n.kids[1];
+            if (t != null && args.kind == "args") {
+                string[] ps = paramNames(t);
+                if (ps.length > 1) {
+                    for (i64 i = 0; i < args.kids.length && i < ps.length; i++) {
+                        ref Node arg = args.kids[i];
+                        if (arg.kids.length == 0 || ps[i].length == 0) {
+                            continue;
+                        }
+                        ref Node e = arg.kids[0];
+                        if (literalArg(e.kind) && e.line >= from && e.line <= to) {
+                            out.append(hint(lines, e.line, cast<i64>(e.col), ps[i] + ":", 2, false, true, ""));
+                        }
+                    }
+                }
+            }
+        }
+        if (moves && inside && k == "name" && n.id >= 0 && n.id < a.checker.rt.consumes.length && a.checker.rt.consumes[n.id]) {
+            ref LocalDecl? ld = locals.get(targetOf(p, params, n));
+            if (ld != null && !ld.borrowed && (ld.info % 256 & M_OWN) != 0) {
+                out.append(hint(lines, n.line, cast<i64>(n.col) + n.text.length, "move", 0, true, false,
+                    n.text + " moves here: its value goes to a new owner, and " + n.text + " cannot be used again before a new assignment"));
+            }
+        }
+        bool level = n.kind == "unit" || n.kind == "members";
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (!level || !outside(n, i, from, to)) {
+                hintsIn(n.kids[i], a, fi, locals, params, lines, from, to, types, names, moves, mut out);
+            }
+        }
+    }
+
+    // Inlay-Hinweise für die Zeilen from bis to (ab 1)
+    static Json inlayHints(Analysis a, i64 fi, string[] lines, i32 from, i32 to, bool types, bool names, bool moves) {
+        Map<i64, LocalDecl> locals = new Map<i64, LocalDecl>();
+        localDecls(a.ws.files[fi].unit, a.checker.p, a.checker.types, a.checker.rt.decls, fi, from, to, mut locals);
+        Map<i64, i64> params = new Map<i64, i64>();
+        string[] scopeNames = [];
+        i64[] scopeKeys = [];
+        paramUses(a.ws.files[fi].unit, fi, a.checker.p, from, to, mut scopeNames, mut scopeKeys, mut params);
+        Json out = Json::newArray();
+        hintsIn(a.ws.files[fi].unit, a, fi, locals, params, lines, from, to, types, names, moves, mut out);
+        return out;
+    }
+
+    // ------------------------------------------------------------ Code-Aktionen
+
+    // Editierabstand (Levenshtein), höchstens limit + 1
+    static i64 distance(string a, string b, i64 limit) {
+        i64 n = a.length;
+        i64 m = b.length;
+        if (n - m > limit || m - n > limit) {
+            return limit + 1;
+        }
+        char[] ac = [];
+        for (char c : a) {
+            ac.push(c);
+        }
+        char[] bc = [];
+        for (char c : b) {
+            bc.push(c);
+        }
+        i64[] prev = [];
+        i64[] cur = [];
+        for (i64 j = 0; j <= m; j++) {
+            prev.push(j);
+            cur.push(0);
+        }
+        for (i64 i = 1; i <= n; i++) {
+            cur[0] = i;
+            i64 best = cur[0];
+            for (i64 j = 1; j <= m; j++) {
+                i64 cost = ac[i - 1] == bc[j - 1] ? 0 : 1;
+                i64 v = prev[j - 1] + cost;
+                if (prev[j] + 1 < v) {
+                    v = prev[j] + 1;
+                }
+                if (cur[j - 1] + 1 < v) {
+                    v = cur[j - 1] + 1;
+                }
+                cur[j] = v;
+                if (v < best) {
+                    best = v;
+                }
+            }
+            if (best > limit) {
+                return limit + 1;
+            }
+            for (i64 j = 0; j <= m; j++) {
+                prev[j] = cur[j];
+            }
+        }
+        return prev[m];
+    }
+
+    // Bis zu drei Namen aus cands, die name ähnlich sind (der nächste zuerst)
+    static string[] similar(string name, string[] cands) {
+        i64 limit = name.length <= 4 ? 1 : 2;
+        string[] found = [];
+        i64[] dists = [];
+        for (string c : cands) {
+            if (c == name || c.length == 0 || found.contains(c)) {
+                continue;
+            }
+            i64 d = distance(name, c, limit);
+            if (d <= limit) {
+                found.push(c);
+                dists.push(d);
+            }
+        }
+        string[] out = [];
+        for (i64 d = 0; d <= limit; d++) {
+            string[] level = [];
+            for (i64 i = 0; i < found.length; i++) {
+                if (dists[i] == d) {
+                    level.push(found[i]);
+                }
+            }
+            level.sort();
+            for (string s : level) {
+                if (out.length < 3) {
+                    out.push(s);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Einfügen von "using full;": bei den vorhandenen using-Zeilen (alphabetisch, wenn sie es
+    // sind, sonst dahinter), sonst hinter der Paketzeile, sonst am Anfang
+    static Json usingEdit(Node unit, string[] lines, string full) {
+        string text = "using " + full + ";";
+        i64[] usingLines = [];
+        i64 packageLine = -1;
+        for (Node d : unit.kids) {
+            if (d.kind == "using" && d.line > 0) {
+                usingLines.push(cast<i64>(d.line) - 1);
+            } else if (d.kind == "package") {
+                for (Node q : d.kids) {
+                    if (q.kids.length > 0 && q.kids[0].line > 0) {
+                        packageLine = cast<i64>(q.kids[0].line) - 1;
+                    }
+                }
+            }
+        }
+        if (usingLines.length > 0) {
+            bool ordered = true;
+            for (i64 i = 1; i < usingLines.length; i++) {
+                if (lines[usingLines[i - 1]].trim() > lines[usingLines[i]].trim()) {
+                    ordered = false;
+                }
+            }
+            i64 at = usingLines[usingLines.length - 1] + 1;
+            if (ordered) {
+                for (i64 i = usingLines.length - 1; i >= 0; i--) {
+                    if (lines[usingLines[i]].trim() > text) {
+                        at = usingLines[i];
+                    }
+                }
+            }
+            return textEdit(LanguageServer::range(at, 0, at, 0), text + "\n");
+        }
+        if (packageLine >= 0) {
+            i64 at = packageLine + 1;
+            return textEdit(LanguageServer::range(at, 0, at, 0), "\n" + text + "\n");
+        }
+        return textEdit(LanguageServer::range(0, 0, 0, 0), text + "\n\n");
+    }
+
+    // Typen mit dem einfachen Namen name, die die Datei mit einem using verwenden könnte
+    static i64[] importable(Program p, i64 fi, string name) {
+        i64[] out = [];
+        i64 proj = p.fileInfos[fi].project;
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (d.name != name || d.pkg.length == 0 || d.pkg == p.fileInfos[fi].pkg) {
+                continue;
+            }
+            if (usable(p, i, proj)) {
+                out.push(i);
+            }
+        }
+        return out;
+    }
+
+    // Darf Projekt from den Typ def verwenden (wie Program.visibility, R-11.9 bis R-11.12)?
+    static bool usable(Program p, i64 def, i64 from) {
+        ref TypeDef d = p.defs[def];
+        if (d.project == from) {
+            return true;
+        }
+        if (d.pkg == "cres.native" && !p.projStd[from] && !p.projNative[from]) {
+            return false;
+        }
+        return d.exported && (p.projStd[d.project] || p.projDeps[from].deps.contains(d.project));
+    }
+
+    // Gilt der Text nach einer Änderung noch als lesbar, wenn er es vorher war?
+    static bool parses(string text) {
+        Set<string> syms = new Set<string>();
+        syms.add("debug");
+        syms.add(LanguageServer::hostOs());
+        try {
+            Node? unit = Source::parse(text, syms);
+            return unit != null;
+        } catch (SyntaxError e) {
+            return false;
+        }
+    }
+
+    // Text mit den Änderungen edits (Bereiche in LSP-Einheiten, nicht überlappend)
+    static string applyEdits(string[] lines, Json edits) {
+        i64 n = edits.length();
+        bool[] done = [];
+        for (i64 i = 0; i < n; i++) {
+            done.push(false);
+        }
+        string[] work = [];
+        for (string l : lines) {
+            work.push(l);
+        }
+        string text = string::join("\n", work);
+        // Offsets je Zeile im Gesamttext
+        i64[] starts = [0];
+        i64 pos = 0;
+        for (string l : lines) {
+            pos = pos + l.length + 1;
+            starts.push(pos);
+        }
+        for (i64 round = 0; round < n; round++) {
+            i64 best = -1;
+            i64 bestOff = -1;
+            for (i64 i = 0; i < n; i++) {
+                if (done[i]) {
+                    continue;
+                }
+                ref Json r = edits.at(i);
+                ref Json? rg = r.get("range");
+                if (rg == null) {
+                    continue;
+                }
+                (i64 l1, i64 c1, i64 l2, i64 c2) = readRange(rg);
+                i64 off = l1 < lines.length ? starts[l1] + LanguageServer::charIndex(lines[l1], c1) : text.length;
+                if (off > bestOff) {
+                    best = i;
+                    bestOff = off;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            done[best] = true;
+            ref Json r = edits.at(best);
+            ref Json? rg = r.get("range");
+            if (rg == null) {
+                continue;
+            }
+            (i64 l1, i64 c1, i64 l2, i64 c2) = readRange(rg);
+            i64 s = l1 < lines.length ? starts[l1] + LanguageServer::charIndex(lines[l1], c1) : text.length;
+            i64 e = l2 < lines.length ? starts[l2] + LanguageServer::charIndex(lines[l2], c2) : text.length;
+            if (s > text.length) {
+                s = text.length;
+            }
+            if (e > text.length) {
+                e = text.length;
+            }
+            text = text.substring(0, s) + LanguageServer::str(r, "newText") + text.substring(e, text.length);
+        }
+        return text;
+    }
+
+    static Json action(string title, string kind, Json? diag, string uri, own Json edits, bool preferred) {
+        Json o = Json::newObject();
+        o.addMember("title", Json::fromString(title));
+        o.addMember("kind", Json::fromString(kind));
+        if (diag != null) {
+            Json ds = Json::newArray();
+            ds.append(Json::parse(Json::stringify(diag)));
+            o.addMember("diagnostics", ds);
+        }
+        if (preferred) {
+            o.addMember("isPreferred", Json::fromBoolean(true));
+        }
+        Json changes = Json::newObject();
+        changes.addMember(uri, edits);
+        Json we = Json::newObject();
+        we.addMember("changes", changes);
+        o.addMember("edit", we);
+        return o;
+    }
+
+    // Knoten mit Stelle (line, col) und Art kind; mit seinem Elternknoten
+    static void findAt(Node n, i32 line, i32 col, string kind, mut i64[] out) {
+        for (i64 i = 0; i < n.kids.length; i++) {
+            ref Node c = n.kids[i];
+            if (c.line == line && c.col == col && (kind.length == 0 || c.kind == kind) && c.id >= 0) {
+                out.push(c.id);
+                out.push(n.id);
+                out.push(i);
+            }
+            findAt(c, line, col, kind, mut out);
+        }
+    }
+
+    // Block, dessen direktes Kind an (line, col) beginnt: Ende des Blocks (Zeile, Spalte der '}')
+    static void blockOf(Node n, i32 line, i32 col, mut i32[] out) {
+        if (n.kind == "block" && n.text.startsWith("end=")) {
+            for (Node c : n.kids) {
+                if (c.line == line && c.col == col) {
+                    string[] parts = n.text.substring(4, n.text.length).split(":");
+                    if (parts.length == 2) {
+                        out.push(cast<i32>(i64::tryParse(parts[0]) ?? 0));
+                        out.push(cast<i32>(i64::tryParse(parts[1]) ?? 0));
+                    }
+                }
+            }
+        }
+        for (Node c : n.kids) {
+            if (out.length == 0) {
+                blockOf(c, line, col, mut out);
+            }
+        }
+    }
+
+    // catch, das an (line, col) oder dessen Typ dort beginnt: Ende seines Blocks (Zeile, Spalte
+    // der '}') und sein Anfang
+    static void catchEnd(Node n, i32 line, i32 col, mut i32[] out) {
+        bool here = n.line == line && n.col == col;
+        if (n.kind == "catch" && !here && n.kids.length > 0) {
+            ref Node ty = n.kids[0];
+            here = (ty.line == line && ty.col == col) || (ty.kids.length > 0 && ty.kids[0].line == line && ty.kids[0].col == col);
+            if (!here && ty.kids.length > 0 && ty.kids[0].kids.length > 0 && ty.kids[0].kids[0].kids.length > 0) {
+                ref Node first = ty.kids[0].kids[0].kids[0];
+                here = first.line == line && first.col == col;
+            }
+        }
+        if (n.kind == "catch" && here) {
+            for (Node c : n.kids) {
+                if (c.kind == "block" && c.text.startsWith("end=")) {
+                    string[] parts = c.text.substring(4, c.text.length).split(":");
+                    if (parts.length == 2) {
+                        out.push(cast<i32>(i64::tryParse(parts[0]) ?? 0));
+                        out.push(cast<i32>(i64::tryParse(parts[1]) ?? 0));
+                        out.push(n.line);
+                        out.push(n.col);
+                    }
+                }
+            }
+        }
+        for (Node c : n.kids) {
+            if (out.length == 0) {
+                catchEnd(c, line, col, mut out);
+            }
+        }
+    }
+
+    // Ruft der Ausdruck an (line, col) eine nodiscard-Methode auf?
+    static bool nodiscardAt(Analysis a, i64 fi, i32 line, i32 col) {
+        i64[] found = [];
+        findAt(a.ws.files[fi].unit, line, col, "call", mut found);
+        ref Program p = a.checker.p;
+        for (i64 i = 0; i < found.length; i = i + 3) {
+            i64 id = found[i];
+            if (id < 0 || id >= a.checker.rt.calls.length) {
+                continue;
+            }
+            ref Target? t = a.checker.rt.calls[id];
+            if (t == null) {
+                continue;
+            }
+            ref MethodInfo? m = t.m;
+            if (m == null || m.owner < 0 || m.owner >= p.defs.length) {
+                continue;
+            }
+            for (MethodInfo x : p.defs[m.owner].methods) {
+                if (x.line == m.line && x.col == m.col && x.isNodiscard) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static bool blankBefore(string line, i64 col) {
+        for (i64 i = 0; i < col && i < line.length; i++) {
+            if (line[i] != ' ' && line[i] != '\t') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Empfänger eines Zugriffs, dessen Name an (line, col) steht
+    static void receiverAt(Node n, i32 line, i32 col, mut i64[] out) {
+        if (n.kind == "member" && n.kids.length > 1 && n.kids[1].line == line && n.kids[1].col == col) {
+            out.push(n.kids[0].id);
+        } else if (n.kind == "member" && n.kids.length > 1 && n.line == line && n.col == col) {
+            out.push(n.kids[0].id);
+        }
+        for (Node c : n.kids) {
+            receiverAt(c, line, col, mut out);
+        }
+    }
+
+    // Namen an der Stelle (line, col) einer Datei: lokale Variablen, Member der Klasse, Typen
+    static string[] namesAt(mut Analysis a, i64 fi, i32 line, i32 col) {
+        ref Program p = a.checker.p;
+        ref mut Types T = mut a.checker.types;
+        string[] names = [];
+        i64[] ids = [];
+        LanguageServer::visibleLocals(a.ws.files[fi].unit, line, cast<i64>(col), mut names, mut ids);
+        i64 inside = LanguageServer::enclosingDef(p, a.ws, fi, line);
+        if (inside >= 0) {
+            i64[] tps = [];
+            for (i64 tp : p.defs[inside].tparams) {
+                tps.push(T.param(tp));
+            }
+            i64 self = T.named(inside, tps);
+            for (FieldInfo f : p.allFields(mut T, self)) {
+                names.push(f.name);
+            }
+            for (MethodInfo m : p.allMethods(mut T, self)) {
+                names.push(m.name);
+            }
+        }
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (LanguageServer::typeNamed(p, fi, p.defs[i].name) == i) {
+                names.push(p.defs[i].name);
+            }
+        }
+        return names;
+    }
+
+    static string[] typeNamesAt(Program p, i64 fi) {
+        string[] names = [];
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (LanguageServer::typeNamed(p, fi, p.defs[i].name) == i) {
+                names.push(p.defs[i].name);
+            }
+        }
+        return names;
+    }
+
+    // Namen der eingebauten Methoden (Checker.builtinMethods)
+    static string[] builtinMethods() {
+        return ["abs", "byteAt", "bytes", "clear", "contains", "endsWith", "first", "indexOf", "insert",
+            "isDigit", "isLetter", "isLower", "isUpper", "isWhitespace", "last", "max", "min", "partitionPoint", "pop", "push",
+            "remove", "replace", "sort", "sortBy", "split", "startsWith", "substring", "toLower", "toString", "toUpper", "trim",
+            "tryAdd", "tryMul", "trySub"];
+    }
+
+    // Schnelle Korrekturen zu einer Meldung (T-2.15)
+    static void fixesFor(mut Analysis a, i64 fi, string uri, string[] lines, string text, Json diag, mut Json out) {
+        string code = LanguageServer::str(diag, "code");
+        string message = LanguageServer::str(diag, "message");
+        ref Json? rg = diag.get("range");
+        if (rg == null) {
+            return;
+        }
+        (i64 sl, i64 sc, i64 el, i64 ec) = readRange(rg);
+        if (sl < 0 || sl >= lines.length) {
+            return;
+        }
+        i64 col = LanguageServer::charIndex(lines[sl], sc);
+        i32 line = cast<i32>(sl + 1);
+        Json[] edits = [];
+        string[] titles = [];
+        bool[] preferred = [];
+        // (1) unbekannter Typ: using ergänzen; (2) ähnliche Typnamen
+        if (code.startsWith("R-11.8") && message.startsWith("Unknown type ")) {
+            string name = message.substring(13, message.length);
+            if (!name.contains(".")) {
+                i64[] cands = importable(a.checker.p, fi, name);
+                for (i64 d : cands) {
+                    string full = a.checker.p.defs[d].fullName();
+                    Json list = Json::newArray();
+                    list.append(usingEdit(a.ws.files[fi].unit, lines, full));
+                    edits.push(list);
+                    titles.push("Add 'using " + full + ";'");
+                    preferred.push(cands.length == 1);
+                }
+                for (string s : similar(name, typeNamesAt(a.checker.p, fi))) {
+                    Json list = Json::newArray();
+                    list.append(textEdit(LanguageServer::range(sl, sc, sl, LanguageServer::utf16Col(lines[sl], col + name.length)), s));
+                    edits.push(list);
+                    titles.push("Change to '" + s + "'");
+                    preferred.push(false);
+                }
+            }
+        }
+        // (2) unbekannter Name, Feld oder Methode: ähnliche Namen
+        string unknown = "";
+        string[] cands = [];
+        if (message.endsWith(" is not defined here")) {
+            unknown = message.substring(0, message.length - 20);
+            cands = namesAt(mut a, fi, line, cast<i32>(col));
+        } else if (message.contains(" has no static method ")) {
+            i64 at = message.indexOf(" has no static method ") ?? 0;
+            unknown = message.substring(at + 22, message.length);
+            string tn = message.substring(0, at);
+            i64 def = LanguageServer::typeNamed(a.checker.p, fi, tn);
+            if (def >= 0) {
+                for (MethodInfo m : a.checker.p.defs[def].methods) {
+                    if (m.isStatic) {
+                        cands.push(m.name);
+                    }
+                }
+            }
+        } else if (message.contains(" has no field ") || message.contains(" has no method ")) {
+            string marker = message.contains(" has no field ") ? " has no field " : " has no method ";
+            i64 at = message.indexOf(marker) ?? 0;
+            unknown = message.substring(at + marker.length, message.length);
+            i64[] recv = [];
+            receiverAt(a.ws.files[fi].unit, line, cast<i32>(col), mut recv);
+            for (i64 id : recv) {
+                if (id >= 0 && id < a.checker.rt.types.length && a.checker.rt.types[id] >= 0 && cands.length == 0) {
+                    i64 ct = a.checker.types.core(a.checker.rt.types[id]);
+                    for (FieldInfo f : a.checker.p.allFields(mut a.checker.types, ct)) {
+                        cands.push(f.name);
+                    }
+                    for (MethodInfo m : a.checker.p.allMethods(mut a.checker.types, ct)) {
+                        cands.push(m.name);
+                    }
+                    if (a.checker.types.kind(ct) != TK::Named) {
+                        for (string b : builtinMethods()) {
+                            if (a.checker.hasBuiltin(ct, b)) {
+                                cands.push(b);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (unknown.length > 0 && !unknown.contains(" ")) {
+            // Die Meldung kann am Empfänger stehen: dann den Namen in der Zeile dahinter suchen
+            i64 at = col;
+            string ln = lines[sl];
+            if (!(at + unknown.length <= ln.length && ln.substring(at, at + unknown.length) == unknown)) {
+                i64? rel = ln.substring(col, ln.length).indexOf("." + unknown);
+                at = rel != null ? col + rel + 1 : -1;
+            }
+            if (at >= 0) {
+                for (string s : similar(unknown, cands)) {
+                    Json list = Json::newArray();
+                    list.append(textEdit(LanguageServer::range(sl, LanguageServer::utf16Col(ln, at), sl,
+                        LanguageServer::utf16Col(ln, at + unknown.length)), s));
+                    edits.push(list);
+                    titles.push("Change to '" + s + "'");
+                    preferred.push(false);
+                }
+            }
+        }
+        // (3) unbenutztes Ergebnis eines Aufrufs: discard davor (nicht bei nodiscard, R-8.15)
+        if (code.startsWith("R-8.13") && message.startsWith("The call result is unused") && blankBefore(lines[sl], col)
+            && !nodiscardAt(a, fi, line, cast<i32>(col))) {
+            Json list = Json::newArray();
+            list.append(textEdit(LanguageServer::range(sl, sc, sl, sc), "discard "));
+            edits.push(list);
+            titles.push("Add 'discard'");
+            preferred.push(true);
+        }
+        // (4) unerreichbarer Code: bis zum Ende des Blocks entfernen
+        if (code.startsWith("R-8.27") && message == "Unreachable code") {
+            i32[] end = [];
+            blockOf(a.ws.files[fi].unit, line, cast<i32>(col), mut end);
+            if (end.length == 2) {
+                i64 bl = cast<i64>(end[0]) - 1;
+                i64 bc = cast<i64>(end[1]);
+                if (bl >= 0 && bl < lines.length) {
+                    i64 fromLine = sl;
+                    i64 fromCol = sc;
+                    if (blankBefore(lines[sl], col)) {
+                        fromCol = 0;
+                    }
+                    i64 toLine = bl;
+                    i64 toCol = LanguageServer::utf16Col(lines[bl], bc);
+                    if (blankBefore(lines[bl], bc) && fromCol == 0) {
+                        toCol = 0;
+                    }
+                    Json list = Json::newArray();
+                    list.append(textEdit(LanguageServer::range(fromLine, fromCol, toLine, toCol), ""));
+                    edits.push(list);
+                    titles.push("Remove unreachable code");
+                    preferred.push(true);
+                }
+            }
+        }
+        // (4) unerreichbares catch entfernen
+        if (code.startsWith("R-8.27") && message.startsWith("This catch is unreachable")) {
+            i32[] end = [];
+            catchEnd(a.ws.files[fi].unit, line, cast<i32>(col), mut end);
+            if (end.length == 4) {
+                i64 bl = cast<i64>(end[0]) - 1;
+                i64 bc = cast<i64>(end[1]) + 1;
+                // catch trägt keine Stelle: das Schlüsselwort vor dem Typ in derselben Zeile
+                i64 kw = -1;
+                string head = lines[sl].substring(0, col);
+                for (i64 i = 0; i + 5 <= head.length; i++) {
+                    if (head.substring(i, i + 5) == "catch") {
+                        kw = i;
+                    }
+                }
+                if (bl >= 0 && bl < lines.length && kw >= 0) {
+                    string ln = lines[sl];
+                    i64 s = kw;
+                    while (s > 0 && (ln[s - 1] == ' ' || ln[s - 1] == '\t')) {
+                        s--;
+                    }
+                    i64 fromLine = sl;
+                    i64 fromCol = LanguageServer::utf16Col(ln, s);
+                    if (s == 0 && sl > 0) {
+                        // catch am Zeilenanfang: ab dem Ende der vorigen Zeile
+                        fromLine = sl - 1;
+                        fromCol = LanguageServer::utf16Col(lines[sl - 1], lines[sl - 1].length);
+                    }
+                    Json list = Json::newArray();
+                    list.append(textEdit(LanguageServer::range(fromLine, fromCol, bl, LanguageServer::utf16Col(lines[bl], bc)), ""));
+                    edits.push(list);
+                    titles.push("Remove unreachable catch");
+                    preferred.push(true);
+                }
+            }
+        }
+        // Nur Aktionen, die Anweisungen oder Zweige entfernen, können die Syntax verletzen; ein
+        // Name statt eines Namens, eine using-Zeile oder discard vor einer Anweisung nicht.
+        // Die Datei wird dafür höchstens einmal vorher gelesen.
+        i64 before = -1;
+        for (i64 i = 0; i < edits.length; i++) {
+            if (titles[i].startsWith("Remove ")) {
+                if (before < 0) {
+                    before = parses(text) ? 1 : 0;
+                }
+                if (before == 1 && !parses(applyEdits(lines, edits[i]))) {
+                    continue;
+                }
+            }
+            Json list = replace(mut edits[i], Json::newArray());
+            out.append(action(titles[i], "quickfix", diag, uri, list, preferred[i]));
+        }
+    }
+
+    // using-Zeilen ordnen und nicht verwendete entfernen (source.organizeImports); null, wenn
+    // es nichts zu tun gibt oder die Zeilen nicht allein stehen
+    static Json? organizeImports(Node unit, string text, string[] lines) {
+        i64[] uls = [];
+        string[] names = [];
+        for (Node d : unit.kids) {
+            if (d.kind != "using" || d.line <= 0) {
+                continue;
+            }
+            uls.push(cast<i64>(d.line) - 1);
+            if (d.text == "alias" && d.kids.length > 0) {
+                names.push(d.kids[0].text);
+            } else {
+                ref Node q = d.kids[d.kids.length - 1];
+                names.push(q.kids.length > 0 ? q.kids[q.kids.length - 1].text : "");
+            }
+        }
+        if (uls.length == 0) {
+            return null;
+        }
+        i64 first = uls[0];
+        i64 last = uls[uls.length - 1];
+        // nur using-Zeilen und Leerzeilen dazwischen, je Zeile ein using
+        for (i64 l = first; l <= last; l++) {
+            string t = lines[l].trim();
+            if (t.length > 0 && !uls.contains(l)) {
+                return null;
+            }
+            if (t.length > 0 && !(t.startsWith("using ") && t.endsWith(";") && (t.indexOf(";") ?? 0) == t.length - 1)) {
+                return null;
+            }
+        }
+        // verwendete Namen: Bezeichner außerhalb der using-Zeilen
+        Set<string> used = new Set<string>();
+        Lexer lx = new Lexer(text);
+        Token[] toks = lx.lexRaw();
+        for (Token t : toks) {
+            if (t.kind == Kind::Ident && !(cast<i64>(t.line) - 1 >= first && cast<i64>(t.line) - 1 <= last)) {
+                used.add(t.text);
+            }
+        }
+        string[] kept = [];
+        for (i64 i = 0; i < uls.length; i++) {
+            string t = lines[uls[i]].trim();
+            if (used.contains(names[i]) && !kept.contains(t)) {
+                kept.push(t);
+            }
+        }
+        kept.sort();
+        string[] old = [];
+        for (i64 l = first; l <= last; l++) {
+            old.push(lines[l].trim());
+        }
+        if (string::join("\n", kept) == string::join("\n", old)) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        for (string k : kept) {
+            b.append(k);
+            b.append("\n");
+        }
+        // Zeilenenden des Texts behalten
+        string nl = text.contains("\r\n") ? "\r\n" : "\n";
+        string block = nl == "\n" ? b.toString() : b.toString().replace("\n", "\r\n");
+        Json list = Json::newArray();
+        i64 end = last + 1;
+        if (end < lines.length) {
+            list.append(textEdit(LanguageServer::range(first, 0, end, 0), block));
+        } else {
+            list.append(textEdit(LanguageServer::range(first, 0, last, LanguageServer::utf16Col(lines[last], lines[last].length)),
+                block.substring(0, block.length - nl.length)));
+        }
+        return list;
+    }
+
+    // ------------------------------------------------------------ Navigation
+
+    // Teilfolge ohne Rücksicht auf Groß- und Kleinschreibung
+    static bool fuzzy(string query, string name) {
+        string q = query.toLower();
+        string n = name.toLower();
+        i64 i = 0;
+        for (char c : n) {
+            if (i < q.length && q[i] == c) {
+                i++;
+            }
+        }
+        return i >= q.length;
+    }
+
+    static Json symbolInfo(string name, i64 kind, string container, string uri, own Json range) {
+        Json s = Json::newObject();
+        s.addMember("name", Json::fromString(name));
+        s.addMember("kind", Json::fromNumber(kind.toString()));
+        if (container.length > 0) {
+            s.addMember("containerName", Json::fromString(container));
+        }
+        s.addMember("location", location(uri, range));
+        return s;
+    }
+
+    // Zeilen einer Datei des Arbeitsbereichs, je Anfrage einmal gelesen
+    // Platz der Zeilen der Datei f in store; zerlegt den Text beim ersten Mal
+    static i64 linesSlot(Analysis a, i64 f, mut Map<i64, i64> slot, mut string[][] store) {
+        i64? at = slot.get(f);
+        if (at != null) {
+            return at;
+        }
+        slot.put(f, store.length);
+        store.push(linesOfText(a.ws.files[f].text));
+        return store.length - 1;
+    }
+
+    static string[] cachedLines(Analysis a, i64 f, mut Map<i64, i64> slot, mut string[][] store) {
+        i64? at = slot.get(f);
+        if (at != null) {
+            string[] lines = [];
+            for (string s : store[at]) {
+                lines.push(s);
+            }
+            return lines;
+        }
+        slot.put(f, store.length);
+        store.push(linesOfText(a.ws.files[f].text));
+        string[] lines = [];
+        for (string s : store[store.length - 1]) {
+            lines.push(s);
+        }
+        return lines;
+    }
+
+    static i64 symbolKindOf(TypeDef d) {
+        if (d.kind == DefKind::Enum) {
+            return 10;
+        }
+        if (d.kind == DefKind::Mixin) {
+            return 11;
+        }
+        return 5;
+    }
+
+    // workspace/symbol: Typen und Member des Projekts und seiner Abhängigkeiten (T-2.18)
+    static Json workspaceSymbols(Analysis a, Map<string, string> uris, string query) {
+        ref Program p = a.checker.p;
+        string[] names = [];
+        i64[] kinds = [];
+        string[] containers = [];
+        i64[] files = [];
+        i32[] lines = [];
+        i32[] cols = [];
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (p.projStd[d.project]) {
+                continue;
+            }
+            ref Node decl = a.ws.files[d.file].unit.kids[d.decl];
+            if (fuzzy(query, d.name) && decl.kids.length > 0) {
+                names.push(d.name);
+                kinds.push(symbolKindOf(d));
+                containers.push(d.pkg);
+                files.push(d.file);
+                lines.push(decl.kids[0].line);
+                cols.push(decl.kids[0].col);
+            }
+            for (FieldInfo f : d.fields) {
+                if (f.owner == i && fuzzy(query, f.name)) {
+                    names.push(f.name);
+                    kinds.push(f.isConst ? 14 : 8);
+                    containers.push(d.name);
+                    files.push(d.file);
+                    lines.push(f.line);
+                    cols.push(f.col);
+                }
+            }
+            for (MethodInfo m : d.methods) {
+                if (m.owner == i && fuzzy(query, m.name)) {
+                    names.push(m.name);
+                    kinds.push(6);
+                    containers.push(d.name);
+                    files.push(d.file);
+                    lines.push(m.line);
+                    cols.push(m.col);
+                }
+            }
+            for (VariantInfo v : d.variants) {
+                if (v.line > 0 && fuzzy(query, v.name)) {
+                    names.push(v.name);
+                    kinds.push(22);
+                    containers.push(d.name);
+                    files.push(d.file);
+                    lines.push(v.line);
+                    cols.push(v.col);
+                }
+            }
+        }
+        // genaue Treffer zuerst, dann nach Namen; höchstens 500
+        string q = query.toLower();
+        i64[] order = [];
+        for (i64 pass = 0; pass < 3; pass++) {
+            string[] keys = [];
+            i64[] idx = [];
+            for (i64 i = 0; i < names.length; i++) {
+                string low = names[i].toLower();
+                i64 rank = low == q ? 0 : (low.startsWith(q) ? 1 : 2);
+                if (rank == pass) {
+                    keys.push(names[i] + "\u0001" + i.toString());
+                    idx.push(i);
+                }
+            }
+            keys.sort();
+            for (string k : keys) {
+                string[] parts = k.split("\u0001");
+                order.push(i64::tryParse(parts[parts.length - 1]) ?? 0);
+            }
+        }
+        Map<i64, i64> slot = new Map<i64, i64>();
+        string[][] store = [];
+        Json out = Json::newArray();
+        for (i64 i : order) {
+            if (out.length() >= 500) {
+                break;
+            }
+            string[] ls = cachedLines(a, files[i], mut slot, mut store);
+            string path = a.ws.files[files[i]].path;
+            string uri = uris.get(Workspace::pathKey(path)) ?? LanguageServer::pathToUri(path);
+            out.append(symbolInfo(names[i], kinds[i], containers[i], uri, nameRange(ls, lines[i], cols[i], names[i].length)));
+        }
+        return out;
+    }
+
+    // Typen, die def direkt erweitern oder einbinden
+    static i64[] directSubtypes(Program p, Types T, i64 def) {
+        i64[] out = [];
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (directSupertypes(p, T, i).contains(def)) {
+                out.push(i);
+            }
+        }
+        return out;
+    }
+
+    // Basisklasse und direkt eingebundene Mixins
+    static i64[] directSupertypes(Program p, Types T, i64 def) {
+        i64[] out = [];
+        ref TypeDef d = p.defs[def];
+        if (d.baseType >= 0 && T.kind(d.baseType) == TK::Named) {
+            out.push(T.idOf(d.baseType));
+        }
+        for (i64 t : d.imports) {
+            if (t >= 0 && T.kind(t) == TK::Named && !out.contains(T.idOf(t))) {
+                out.push(T.idOf(t));
+            }
+        }
+        return out;
+    }
+
+    // Typ mit der Stelle (Datei, Zeile, Spalte) seiner Deklaration; -1 ohne
+    static i64 defAt(Program p, i64 file, i32 line, i32 col) {
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].file == file && p.defs[i].line == line && p.defs[i].col == col) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Methode mit der Stelle ihres Namens: (Typ, Nummer der Methode); (-1, -1) ohne
+    static (i64, i64) methodAt(Program p, i64 file, i32 line, i32 col) {
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].file != file) {
+                continue;
+            }
+            for (i64 k = 0; k < p.defs[i].methods.length; k++) {
+                ref MethodInfo m = p.defs[i].methods[k];
+                if (m.line == line && m.col == col && m.owner == i) {
+                    return (i, k);
+                }
+            }
+        }
+        return (-1, -1);
+    }
+
+    static Json typeItem(Analysis a, Map<string, string> uris, i64 def) {
+        ref TypeDef d = a.checker.p.defs[def];
+        ref Node decl = a.ws.files[d.file].unit.kids[d.decl];
+        string[] ls = linesOfText(a.ws.files[d.file].text);
+        string path = a.ws.files[d.file].path;
+        string uri = uris.get(Workspace::pathKey(path)) ?? LanguageServer::pathToUri(path);
+        Json o = Json::newObject();
+        o.addMember("name", Json::fromString(d.name));
+        o.addMember("kind", Json::fromNumber(symbolKindOf(d).toString()));
+        o.addMember("detail", Json::fromString(d.pkg));
+        o.addMember("uri", Json::fromString(uri));
+        Json sel = decl.kids.length > 0 ? nameRange(ls, decl.kids[0].line, decl.kids[0].col, decl.kids[0].text.length)
+            : nameRange(ls, d.line, d.col, 0);
+        o.addMember("range", Json::parse(Json::stringify(sel)));
+        o.addMember("selectionRange", sel);
+        Json data = Json::newObject();
+        data.addMember("def", Json::fromNumber(def.toString()));
+        data.addMember("name", Json::fromString(d.fullName()));
+        o.addMember("data", data);
+        return o;
+    }
+
+    // Typ aus dem data-Teil eines Elements der Typhierarchie (Name zur Sicherheit verglichen)
+    static i64 itemDef(Analysis a, Json item) {
+        ref Json? data = item.get("data");
+        if (data == null || data.kind() != JsonKind::Object) {
+            return -1;
+        }
+        ref Json? n = data.get("def");
+        if (n == null || n.kind() != JsonKind::Number) {
+            return -1;
+        }
+        i64 def = i64::tryParse(n.asNumberText()) ?? -1;
+        if (def < 0 || def >= a.checker.p.defs.length || a.checker.p.defs[def].fullName() != LanguageServer::str(data, "name")) {
+            return a.checker.p.lookupFull(LanguageServer::str(data, "name"));
+        }
+        return def;
+    }
+
+    static Json typeHierarchy(Analysis a, Map<string, string> uris, Json item, bool supers) {
+        Json out = Json::newArray();
+        i64 def = itemDef(a, item);
+        if (def < 0) {
+            return out;
+        }
+        i64[] list = supers ? directSupertypes(a.checker.p, a.checker.types, def) : directSubtypes(a.checker.p, a.checker.types, def);
+        for (i64 d : list) {
+            out.append(typeItem(a, uris, d));
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ Aufrufhierarchie
+
+    // Name, den ein Aufruf oder new nennt (für die Stelle eines Aufrufs)
+    // Stelle des Namens eines Aufrufs als Zahl: (Zeile * 65536 + Spalte) * 1024 + Länge
+    static i64 spotCode(Node n) {
+        i64 len = n.text.length < 1023 ? n.text.length : 1023;
+        return (cast<i64>(n.line) * 65536 + cast<i64>(n.col)) * 1024 + len;
+    }
+
+    static (i32, i32, i64) spotDecode(i64 code) {
+        i64 len = code % 1024;
+        i64 pos = code / 1024;
+        return (cast<i32>(pos / 65536), cast<i32>(pos % 65536), len);
+    }
+
+    static i64 calleeSpot(Node e) {
+        if (e.kind == "new" && e.kids.length > 0) {
+            ref Node tn = e.kids[0];
+            if (tn.kids.length > 0 && tn.kids[0].kind == "qname" && tn.kids[0].kids.length > 0) {
+                return spotCode(tn.kids[0].kids[tn.kids[0].kids.length - 1]);
+            }
+            return spotCode(e);
+        }
+        if (e.kind != "call" || e.kids.length == 0) {
+            return spotCode(e);
+        }
+        ref Node c = e.kids[0];
+        if (c.kind == "name") {
+            return spotCode(c);
+        }
+        if ((c.kind == "member" || c.kind == "sref") && c.kids.length > 1) {
+            return spotCode(c.kids[1]);
+        }
+        if (c.kind == "static" && c.kids.length > 0 && c.kids[0].kids.length > 1) {
+            return spotCode(c.kids[0].kids[1]);
+        }
+        return spotCode(e);
+    }
+
+    // Schlüssel des Ziels eines Aufrufs (Datei, Zeile, Spalte der Methode bzw. des
+    // Konstruktors); -1 ohne
+    static i64 calleeKey(Program p, Target t) {
+        if (t.kind != TargetKind::Method && t.kind != TargetKind::Exact && t.kind != TargetKind::Ctor) {
+            return -1;
+        }
+        ref MethodInfo? m = t.m;
+        if (m == null || m.owner < 0 || m.owner >= p.defs.length) {
+            return -1;
+        }
+        return LanguageServer::targetNumber(p.defs[m.owner].file, m.line, m.col);
+    }
+
+    // Aufrufe in n: je Aufruf der Schlüssel des Aufrufers, des Ziels und die Stelle des Namens
+    static void callsIn(Node n, Analysis a, i64 file, i64 caller, mut i64[] out) {
+        i64 here = caller;
+        string k = n.kind;
+        if (k == "method" && n.kids.length > 1) {
+            here = LanguageServer::targetNumber(file, n.kids[1].line, n.kids[1].col);
+        } else if (k == "ctor" || k == "main" || k == "dtor" || k == "copy") {
+            here = LanguageServer::targetNumber(file, n.line, n.col);
+        } else if (k == "field") {
+            here = -1;
+        }
+        if ((k == "call" || k == "new") && n.id >= 0 && n.id < a.checker.rt.calls.length && here >= 0) {
+            ref Target? t = a.checker.rt.calls[n.id];
+            if (t != null) {
+                i64 key = calleeKey(a.checker.p, t);
+                if (key >= 0) {
+                    out.push(here);
+                    out.push(key);
+                    out.push(calleeSpot(n));
+                }
+            }
+        }
+        for (Node c : n.kids) {
+            callsIn(c, a, file, here, mut out);
+        }
+    }
+
+    // Aufrufbares an einer Deklarationsstelle: (Name, Art, Datei, Zeile, Spalte, Länge des Namens)
+    static (string, i64, i64, i32, i32, i64) callable(Analysis a, i64 key) {
+        Set<i64> wanted = new Set<i64>();
+        wanted.add(key);
+        Map<i64, CallInfo> found = callables(a, wanted);
+        ref CallInfo? c = found.get(key);
+        if (c == null) {
+            return ("", 0, -1, 0, 0, 0);
+        }
+        return (c.name, c.kind, c.file, c.line, c.col, c.len);
+    }
+
+    // Die Aufrufbaren mit den Schlüsseln aus wanted, in einem Durchlauf über alle Typen
+    static Map<i64, CallInfo> callables(Analysis a, Set<i64> wanted) {
+        Map<i64, CallInfo> out = new Map<i64, CallInfo>();
+        ref Program p = a.checker.p;
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            for (MethodInfo m : d.methods) {
+                i64 k = LanguageServer::targetNumber(d.file, m.line, m.col);
+                if (m.owner == i && wanted.contains(k)) {
+                    out.put(k, new CallInfo(d.name + "." + m.name, 6, d.file, m.line, m.col, m.name.length));
+                }
+            }
+            for (CtorInfo c : d.ctors) {
+                i64 k = LanguageServer::targetNumber(d.file, c.line, c.col);
+                if (wanted.contains(k)) {
+                    out.put(k, new CallInfo(d.name + ".constructor", 9, d.file, c.line, c.col, 11));
+                }
+            }
+            if (d.hasDtor || d.hasCopy) {
+                ref Node decl = a.ws.files[d.file].unit.kids[d.decl];
+                for (Node part : decl.kids) {
+                    if (part.kind != "members") {
+                        continue;
+                    }
+                    for (Node m : part.kids) {
+                        if (m.kind != "dtor" && m.kind != "copy") {
+                            continue;
+                        }
+                        i64 k = LanguageServer::targetNumber(d.file, m.line, m.col);
+                        if (wanted.contains(k)) {
+                            string nm = m.kind == "dtor" ? "destructor" : "copy";
+                            out.put(k, new CallInfo(d.name + "." + nm, 9, d.file, m.line, m.col, nm.length));
+                        }
+                    }
+                }
+            }
+        }
+        for (i64 f = 0; f < a.ws.files.length; f++) {
+            for (Node d : a.ws.files[f].unit.kids) {
+                i64 k = LanguageServer::targetNumber(f, d.line, d.col);
+                if (d.kind == "main" && wanted.contains(k)) {
+                    out.put(k, new CallInfo("main", 12, f, d.line, d.col, 3));
+                }
+            }
+        }
+        return out;
+    }
+
+    static Json callItem(Analysis a, Map<string, string> uris, i64 key) {
+        (string name, i64 kind, i64 file, i32 line, i32 col, i64 len) = callable(a, key);
+        if (file < 0) {
+            return Json::newNull();
+        }
+        return callItemOf(a, uris, key, new CallInfo(name, kind, file, line, col, len), linesOfText(a.ws.files[file].text));
+    }
+
+    static Json callItemOf(Analysis a, Map<string, string> uris, i64 key, CallInfo c, string[] ls) {
+        string name = c.name;
+        i64 kind = c.kind;
+        i64 file = c.file;
+        i32 line = c.line;
+        i32 col = c.col;
+        i64 len = c.len;
+        string path = a.ws.files[file].path;
+        string uri = uris.get(Workspace::pathKey(path)) ?? LanguageServer::pathToUri(path);
+        Json o = Json::newObject();
+        o.addMember("name", Json::fromString(name));
+        o.addMember("kind", Json::fromNumber(kind.toString()));
+        o.addMember("uri", Json::fromString(uri));
+        Json r = nameRange(ls, line, col, len);
+        o.addMember("range", Json::parse(Json::stringify(r)));
+        o.addMember("selectionRange", r);
+        Json data = Json::newObject();
+        data.addMember("key", Json::fromNumber(key.toString()));
+        data.addMember("name", Json::fromString(name));
+        o.addMember("data", data);
+        return o;
+    }
+
+    static i64 itemKey(Analysis a, Json item) {
+        ref Json? data = item.get("data");
+        if (data == null || data.kind() != JsonKind::Object) {
+            return -1;
+        }
+        ref Json? n = data.get("key");
+        if (n == null || n.kind() != JsonKind::Number) {
+            return -1;
+        }
+        i64 key = i64::tryParse(n.asNumberText()) ?? -1;
+        (string name, i64 kind, i64 file, i32 line, i32 col, i64 len) = callable(a, key);
+        if (file < 0 || name != LanguageServer::str(data, "name")) {
+            return -1;
+        }
+        return key;
+    }
+
+    // Alle Aufrufe in den Dateien des Projekts (ohne Standardbibliothek)
+    static i64[] allCalls(Analysis a) {
+        i64[] out = [];
+        for (i64 f = 0; f < a.ws.files.length; f++) {
+            if (a.checker.p.projStd[a.ws.files[f].project]) {
+                continue;
+            }
+            callsIn(a.ws.files[f].unit, a, f, -1, mut out);
+        }
+        return out;
+    }
+
+    static i64 fileOfKey(i64 key) {
+        return key / 1099511627776;
+    }
+
+    // eingehende (incoming) oder ausgehende Aufrufe eines Elements
+    static Json calls(Analysis a, Map<string, string> uris, Json item, bool incoming, i64[] edges) {
+        Json out = Json::newArray();
+        i64 key = itemKey(a, item);
+        if (key < 0) {
+            return out;
+        }
+        // je Gegenstück die Stellen der Aufrufe
+        i64[] others = [];
+        i64[][] spots = [];
+        for (i64 i = 0; i + 2 < edges.length; i = i + 3) {
+            i64 caller = edges[i];
+            i64 callee = edges[i + 1];
+            if ((incoming && callee == key) || (!incoming && caller == key)) {
+                i64 other = incoming ? caller : callee;
+                i64 at = -1;
+                for (i64 k = 0; k < others.length; k++) {
+                    if (others[k] == other) {
+                        at = k;
+                    }
+                }
+                if (at < 0) {
+                    at = others.length;
+                    others.push(other);
+                    i64[] none = [];
+                    spots.push(none);
+                }
+                spots[at].push(edges[i + 2]);
+                // Datei des Aufrufs: die des Aufrufers
+                spots[at].push(fileOfKey(caller));
+            }
+        }
+        Set<i64> wanted = new Set<i64>();
+        for (i64 o : others) {
+            wanted.add(o);
+        }
+        Map<i64, CallInfo> infos = callables(a, wanted);
+        // Zeilen je Datei nur einmal zerlegen
+        Map<i64, i64> slot = new Map<i64, i64>();
+        string[][] store = [];
+        for (i64 k = 0; k < others.length; k++) {
+            ref CallInfo? ci = infos.get(others[k]);
+            if (ci == null) {
+                continue;
+            }
+            i64 at = linesSlot(a, ci.file, mut slot, mut store);
+            Json it = callItemOf(a, uris, others[k], ci, store[at]);
+            Json ranges = Json::newArray();
+            for (i64 j = 0; j + 1 < spots[k].length; j = j + 2) {
+                i64 f = spots[k][j + 1];
+                (i32 l, i32 c, i64 len) = spotDecode(spots[k][j]);
+                if (l > 0) {
+                    i64 fs = linesSlot(a, f, mut slot, mut store);
+                    ranges.append(nameRange(store[fs], l, c, len));
+                }
+            }
+            Json o = Json::newObject();
+            o.addMember(incoming ? "from" : "to", it);
+            o.addMember("fromRanges", ranges);
+            out.append(o);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ Bereich formatieren
+
+    // Zeilenweiser Vergleich: Blöcke (a1, a2, b1, b2), in denen alte Zeilen [a1, a2) durch neue
+    // [b1, b2) ersetzt werden
+    static i64[] diffBlocks(string[] a, string[] b) {
+        i64[] out = [];
+        i64 n = a.length;
+        i64 m = b.length;
+        i64 pre = 0;
+        while (pre < n && pre < m && a[pre] == b[pre]) {
+            pre++;
+        }
+        i64 suf = 0;
+        while (suf < n - pre && suf < m - pre && a[n - 1 - suf] == b[m - 1 - suf]) {
+            suf++;
+        }
+        i64 an = n - pre - suf;
+        i64 bn = m - pre - suf;
+        if (an == 0 && bn == 0) {
+            return out;
+        }
+        if (an == 0 || bn == 0 || an * bn > 4000000) {
+            out.push(pre);
+            out.push(n - suf);
+            out.push(pre);
+            out.push(m - suf);
+            return out;
+        }
+        // Länge der längsten gemeinsamen Teilfolge ab (i, j)
+        i64 w = bn + 1;
+        i32[] lcs = [];
+        for (i64 i = 0; i < (an + 1) * w; i++) {
+            lcs.push(0);
+        }
+        for (i64 i = an - 1; i >= 0; i--) {
+            for (i64 j = bn - 1; j >= 0; j--) {
+                if (a[pre + i] == b[pre + j]) {
+                    lcs[i * w + j] = lcs[(i + 1) * w + j + 1] + 1;
+                } else {
+                    i32 x = lcs[(i + 1) * w + j];
+                    i32 y = lcs[i * w + j + 1];
+                    lcs[i * w + j] = x > y ? x : y;
+                }
+            }
+        }
+        i64 i = 0;
+        i64 j = 0;
+        i64 ba = -1;
+        i64 bb = -1;
+        while (i < an || j < bn) {
+            if (i < an && j < bn && a[pre + i] == b[pre + j]) {
+                if (ba >= 0) {
+                    out.push(pre + ba);
+                    out.push(pre + i);
+                    out.push(pre + bb);
+                    out.push(pre + j);
+                    ba = -1;
+                }
+                i++;
+                j++;
+            } else {
+                if (ba < 0) {
+                    ba = i;
+                    bb = j;
+                }
+                if (j >= bn || (i < an && lcs[(i + 1) * w + j] >= lcs[i * w + j + 1])) {
+                    i++;
+                } else {
+                    j++;
+                }
+            }
+        }
+        if (ba >= 0) {
+            out.push(pre + ba);
+            out.push(pre + an);
+            out.push(pre + bb);
+            out.push(pre + bn);
+        }
+        return out;
+    }
+
+    // Zeile ohne Leerzeichen und Tabulatoren
+    static string squeeze(string l) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : l) {
+            if (c != ' ' && c != '\t' && c != '\r') {
+                sb.appendChar(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    // Ersetzt die Zeilen [a1, a2) von a durch news (auch am Ende des Texts ohne Zeilenende)
+    static Json replaceLines(string[] a, i64 a1, i64 a2, string[] news) {
+        if (a2 < a.length) {
+            StringBuilder sb = new StringBuilder();
+            for (string x : news) {
+                sb.append(x);
+                sb.append("\n");
+            }
+            return textEdit(LanguageServer::range(a1, 0, a2, 0), sb.toString());
+        }
+        string last = a[a.length - 1];
+        i64 endCol = LanguageServer::utf16Col(last, last.length);
+        if (a1 < a.length) {
+            return textEdit(LanguageServer::range(a1, 0, a.length - 1, endCol), string::join("\n", news));
+        }
+        return textEdit(LanguageServer::range(a.length - 1, endCol, a.length - 1, endCol), "\n" + string::join("\n", news));
+    }
+
+    static Json lineEdit(string[] a, i64 l, string line) {
+        string[] one = [line];
+        return replaceLines(a, l, l + 1, one);
+    }
+
+    // Löscht die Zeilen [d1, d2); am Ende des Texts mit dem Zeilenende davor
+    static Json deleteLines(string[] a, i64 d1, i64 d2) {
+        if (d2 < a.length) {
+            return textEdit(LanguageServer::range(d1, 0, d2, 0), "");
+        }
+        string last = a[a.length - 1];
+        i64 endCol = LanguageServer::utf16Col(last, last.length);
+        if (d1 == 0) {
+            return textEdit(LanguageServer::range(0, 0, a.length - 1, endCol), "");
+        }
+        string prev = a[d1 - 1];
+        return textEdit(LanguageServer::range(d1 - 1, LanguageServer::utf16Col(prev, prev.length), a.length - 1, endCol), "");
+    }
+
+    // Änderungen von crescc fmt, deren Block die Zeilen from bis to (ab 0) berührt (T-2.19)
+    static Json rangeFormatting(string text, i64 from, i64 to) {
+        Json edits = Json::newArray();
+        string formatted = text;
+        try {
+            formatted = Formatter::format(text);
+        } catch (Exception e) {
+            return edits;
+        }
+        if (formatted == text) {
+            return edits;
+        }
+        string[] a = text.split("\n");
+        string[] b = formatted.split("\n");
+        // Zeilen ohne Leerraum vergleichen: crescc fmt ändert meist nur Leerraum, solche Zeilen
+        // gehören einander zu; die Blöcke sind dann echte Einfügungen, Löschungen und Umbrüche
+        string[] na = [];
+        for (string l : a) {
+            na.push(squeeze(l));
+        }
+        string[] nb = [];
+        for (string l : b) {
+            nb.push(squeeze(l));
+        }
+        i64[] blocks = diffBlocks(na, nb);
+        blocks.push(a.length);
+        blocks.push(a.length);
+        blocks.push(b.length);
+        blocks.push(b.length);
+        i64 ia = 0;
+        i64 ib = 0;
+        for (i64 k = 0; k + 3 < blocks.length; k = k + 4) {
+            i64 a1 = blocks[k];
+            i64 a2 = blocks[k + 1];
+            i64 b1 = blocks[k + 2];
+            i64 b2 = blocks[k + 3];
+            // einander zugehörige Zeilen vor dem Block: zeilenweise, nur im Bereich
+            while (ia < a1 && ib < b1) {
+                if (ia >= from && ia <= to && a[ia] != b[ib]) {
+                    edits.append(lineEdit(a, ia, b[ib]));
+                }
+                ia++;
+                ib++;
+            }
+            ia = a2;
+            ib = b2;
+            if (a1 == a2 && b1 == b2) {
+                continue;
+            }
+            if (b1 == b2) {
+                // Löschung: nur die Zeilen im Bereich
+                i64 d1 = a1 > from ? a1 : from;
+                i64 d2 = a2 < to + 1 ? a2 : to + 1;
+                if (d1 < d2) {
+                    edits.append(deleteLines(a, d1, d2));
+                }
+                continue;
+            }
+            // Einfügung an einer Stelle im Bereich, sonst ein Block, der den Bereich berührt
+            bool touches = a2 > a1 ? (a1 <= to && a2 - 1 >= from) : (a1 >= from && a1 <= to + 1);
+            if (touches) {
+                string[] news = [];
+                for (i64 x = b1; x < b2; x++) {
+                    news.push(b[x]);
+                }
+                edits.append(replaceLines(a, a1, a2, news));
+            }
+        }
+        return edits;
+    }
+}
