@@ -1606,3 +1606,5 @@ Abweichungen vom Beschluss:
 - **Eingehende Aufrufe nach dem gewählten Ziel.** Der Plan nannte auch Aufrufe einer überschriebenen Methode (wie T-2.13); eingehend zählen nur Aufrufe, deren gewähltes Ziel die Methode selbst ist. So sind beide Richtungen genau gleich, und Überschreibungen zeigt die Implementierung.
 - **Handtest in VS Code** steht aus; der Nutzer macht ihn später. `vsce package` lief nicht lokal (es lädt Pakete aus npm), sondern nur in der CI.
 - **`cres-0.1.0.vsix`** war nie eingecheckt (`.gitignore` schließt `*.vsix` aus); zu entfernen war nichts.
+
+**M29 abgeschlossen (5.12.2026).** Der CI-Lauf zu Commit f065b81 (Jobs `tests`, `self-hosted` und der neue Job `vscode`, Ubuntu 24.04 und Windows 2025) ist grün; `vsce package` baut das Paket der Erweiterung. Alle Ziele der Messung sind erreicht; offen bleibt der Handtest in VS Code, den der Nutzer später macht.

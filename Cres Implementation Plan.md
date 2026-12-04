@@ -1606,3 +1606,5 @@ Deviations from the decision:
 - **Incoming calls by the chosen target.** The plan also named calls of an overridden method (as in T-2.13); incoming calls are only those whose chosen target is the method itself. Both directions are then exactly equal, and overrides are shown by the implementation.
 - **The manual test in VS Code** is still open; the user does it later. `vsce package` did not run locally (it downloads packages from npm), only in the CI.
 - **`cres-0.1.0.vsix`** was never checked in (`.gitignore` excludes `*.vsix`); there was nothing to remove.
+
+**M29 completed (5.12.2026).** The CI run for commit f065b81 (jobs `tests`, `self-hosted` and the new job `vscode`, Ubuntu 24.04 and Windows 2025) is green; `vsce package` builds the package of the extension. All measurement targets are reached; the manual test in VS Code remains open, the user does it later.
