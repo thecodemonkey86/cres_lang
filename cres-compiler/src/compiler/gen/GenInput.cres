@@ -1,0 +1,23 @@
+// Was der Codegenerator aus der Prüfung braucht (M28): das Programm, die Typtabelle und die
+// Angaben je Knoten. Anders als der Checker (shared-Felder der Flussanalyse) ist das
+// übertragbar (R-16.7), sodass Arbeitsthreads es lesend leihen können.
+package compiler.gen;
+
+using compiler.sema.Program;
+using compiler.sema.Types;
+using compiler.sema.RtInfo;
+
+export class GenInput {
+public:
+    Program p;
+    Types types;
+    RtInfo rt;
+    // Knotennummer, die in rt Nummer 0 hat (rt trägt nur den Bereich einer Einheit); sonst 0
+    i64 rtBase = 0;
+
+    constructor(own Program p, own Types types, own RtInfo rt) {
+        this.p = p;
+        this.types = types;
+        this.rt = rt;
+    }
+}

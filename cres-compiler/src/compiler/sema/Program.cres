@@ -60,6 +60,84 @@ public:
         }
     }
 
+    // Sprachserver (M28): Verweise der Knoten first bis last - 1 vergessen (ein ersetzter Rumpf)
+    void clearRefRange(i64 first, i64 last) mut {
+        for (i64 id = first; id < last && id < refFile.length; id++) {
+            refFile[id] = -1;
+        }
+    }
+
+    // Sprachserver (M28): Platz für Verweise der Knoten bis n - 1
+    void growRefs(i64 n) mut {
+        if (!trackRefs) {
+            return;
+        }
+        while (refFile.length < n) {
+            refFile.push(-1);
+            refLine.push(0);
+            refCol.push(0);
+            refText.push("");
+        }
+    }
+
+    // Stelle (l, c) an oder hinter (line, col)?
+    static bool after(i32 l, i32 c, i32 line, i32 col) {
+        return l > line || (l == line && c >= col);
+    }
+
+    // Sprachserver (M28): Stellen der Deklarationen in der Datei file und Verweise dorthin, die
+    // an oder hinter (line, col) liegen, um delta Zeilen verschieben (davor wurde ein Rumpf
+    // ersetzt)
+    void shiftLines(i64 file, i32 line, i32 col, i32 delta) mut {
+        if (delta == 0) {
+            return;
+        }
+        for (mut TypeDef d : mut defs) {
+            if (d.file != file) {
+                continue;
+            }
+            if (Program::after(d.line, d.col, line, col)) {
+                d.line = d.line + delta;
+            }
+            if (d.hasCopy && Program::after(d.copyLine, d.copyCol, line, col)) {
+                d.copyLine = d.copyLine + delta;
+            }
+            if (d.isExtern && Program::after(d.extLine, d.extCol, line, col)) {
+                d.extLine = d.extLine + delta;
+            }
+            for (i64 i = 0; i < d.importLines.length; i++) {
+                if (Program::after(d.importLines[i], d.importCols[i], line, col)) {
+                    d.importLines[i] = d.importLines[i] + delta;
+                }
+            }
+            for (mut FieldInfo f : mut d.fields) {
+                if (Program::after(f.line, f.col, line, col)) {
+                    f.line = f.line + delta;
+                }
+            }
+            for (mut MethodInfo m : mut d.methods) {
+                if (Program::after(m.line, m.col, line, col)) {
+                    m.line = m.line + delta;
+                }
+            }
+            for (mut CtorInfo k : mut d.ctors) {
+                if (Program::after(k.line, k.col, line, col)) {
+                    k.line = k.line + delta;
+                }
+            }
+            for (mut VariantInfo v : mut d.variants) {
+                if (v.line > 0 && Program::after(v.line, v.col, line, col)) {
+                    v.line = v.line + delta;
+                }
+            }
+        }
+        for (i64 id = 0; id < refFile.length; id++) {
+            if (refFile[id] == file && Program::after(refLine[id], refCol[id], line, col)) {
+                refLine[id] = refLine[id] + delta;
+            }
+        }
+    }
+
     void setRef(i64 node, i64 file, i32 line, i32 col, string text) mut {
         if (!trackRefs || node < 0 || node >= refFile.length) {
             return;

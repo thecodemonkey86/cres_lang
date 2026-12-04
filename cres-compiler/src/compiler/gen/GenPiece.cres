@@ -1,0 +1,54 @@
+// Ergebnis einer Einheit des Codegenerators (M28): die Texte für Prototypen, Daten und
+// Funktionen und was die Einheit über sich hinaus anfordert. Übertragbar (R-16.7), damit es
+// aus einem Arbeitsthread über einen Kanal zurückkommt; zusammengefügt wird in der
+// Reihenfolge der Einheiten.
+package compiler.gen;
+
+export class GenPiece {
+public:
+    // Nummer der Einheit
+    i64 index;
+    string protos = "";
+    string data = "";
+    string funcs = "";
+    // Signaturen nativer Lambdas (NSIG) und C-Symbole mit ihrer Deklaration, je in der
+    // Reihenfolge der ersten Anforderung
+    string[] nsigs = [];
+    string[] cSymbols = [];
+    string[] cDecls = [];
+    // angeforderte Spezialisierungen: Typ, Member, Name, Beginn der Typargumente in specPrims
+    i64[] specDefs = [];
+    i64[] specMembers = [];
+    string[] specNames = [];
+    i64[] specStart = [];
+    string[] specPrims = [];
+    // angeforderte Verteiler (Typ, Member)
+    i64[] dispDefs = [];
+    i64[] dispMembers = [];
+
+    constructor(i64 index) {
+        this.index = index;
+    }
+}
+
+export class GenBatch {
+public:
+    // false: Die Deklarationen des Arbeitsthreads passten nicht zur Typtabelle; dann erzeugt
+    // der Elternthread alles selbst
+    bool ok = true;
+    GenPiece[] pieces = [];
+    // CRES_GEN_TIMINGS: ms bis zum Beginn der ersten Einheit und bis zum Ende
+    i64 setup = 0;
+    i64 done = 0;
+}
+
+// Wörter einer Datei (markLive, M28)
+export class FileWords {
+public:
+    i64 file;
+    string[] words;
+    constructor(i64 file, own string[] words) {
+        this.file = file;
+        this.words = words;
+    }
+}

@@ -997,6 +997,82 @@ def check_lsp_tools(crescc):
                                    f"  incremental: {got[0]!r}\n  full:        {got[1]!r}")
         if got[0]:
             raise RuntimeError(f"diagnostics after returning to the original text: {got[0]!r}")
+
+        # Austausch eines Rumpfs (M28) gegen vollständig: Änderungen in Rümpfen von Program.cres,
+        # die Zeilen einfügen und entfernen, davor und dahinter neue Methoden und Syntaxfehler;
+        # nach jeder Änderung dieselben Meldungen und dieselben Antworten auf Hover und
+        # Definition, auch in einer anderen Datei, die in Program.cres zeigt
+        fast = LspClient(crescc, env={"CRES_LSP_TIMINGS": "1"})
+        fast.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})
+        fast.notify("initialized", {})
+        program = work / "src" / "compiler" / "sema" / "Program.cres"
+        ptext = program.read_text(encoding="utf-8")
+        puri = file_uri(program)
+        for c in (fast, full):
+            lsp_open(c, program, ptext)
+        checker_path = work / "src" / "compiler" / "sema" / "Checker.cres"
+        checker_lines = checker_path.read_text(encoding="utf-8").split("\n")
+        original = ptext.split("\n")
+        body_lines = [n for n, line in enumerate(original) if line.startswith("        ") and line.rstrip().endswith(";")]
+        ends = [n + 1 for n, line in enumerate(original) if line == "    }"]
+        inserts = ["        i32 neu = \"x\";", "        // nur ein Kommentar", "        unbekannt();", "        string s = 1;",
+                   "", "        if (true) {\n            i32 z = 1;\n        }", "        i32 = ;"]
+        current = original[:]
+        member_times = []
+        version = 100
+        for step in range(40):
+            version += 1
+            draw = rng.random()
+            if step == 39 or draw < 0.1:
+                current = original[:]
+            elif draw < 0.2:
+                at = rng.choice(ends)
+                at = min(at, len(current))
+                current = current[:at] + ["    static i32 neu%d(i32 a) { return a; }" % version] + current[at:]
+            elif draw < 0.45:
+                at = min(rng.choice(body_lines), len(current) - 1)
+                current = current[:at] + current[at + 1:]
+            else:
+                at = min(rng.choice(body_lines), len(current) - 1)
+                current = current[:at] + rng.choice(inserts).split("\n") + current[at:]
+            new_text = "\n".join(current)
+            got = []
+            for c in (fast, full):
+                c.notify("textDocument/didChange", {"textDocument": {"uri": puri, "version": version},
+                                                    "contentChanges": [{"text": new_text}]})
+                got.append(diag_set(c.diagnostics(puri)))
+            if got[0] != got[1]:
+                raise RuntimeError(f"replacing a body differs from a full check after change {version} in Program.cres:\n"
+                                   f"  replaced: {got[0]!r}\n  full:     {got[1]!r}")
+            for _ in range(5):
+                if rng.random() < 0.7:
+                    path, lines_now = program, current
+                else:
+                    path, lines_now = checker_path, checker_lines
+                number = rng.randrange(len(lines_now))
+                words = list(re.finditer(r"[A-Za-z_][A-Za-z_0-9]*", lines_now[number]))
+                if not words:
+                    continue
+                word = rng.choice(words)
+                at = {"textDocument": {"uri": file_uri(path)}, "position": {"line": number, "character": word.start() + 1}}
+                for method in ("textDocument/definition", "textDocument/hover"):
+                    answers = [c.request(method, at).get("result") for c in (fast, full)]
+                    if answers[0] != answers[1]:
+                        raise RuntimeError(f"{method} at {path.name}:{number + 1}:{word.start() + 1} ({word.group()}) after "
+                                           f"change {version} differs from a full check:\n"
+                                           f"  replaced: {answers[0]!r}\n  full:     {answers[1]!r}")
+        if got[0]:
+            raise RuntimeError(f"diagnostics in Program.cres after returning to the original text: {got[0]!r}")
+        stderr = b"".join(fast.stderr).decode(errors="replace")
+        member_times = [int(m) for m in re.findall(r"lsp check \(member\): load (\d+) ms", stderr)]
+        member_count = len(member_times)
+        if member_count < 10:
+            raise RuntimeError(f"only {member_count} of 40 changes replaced a body alone:\n{stderr[-3000:]}")
+        fast.request("shutdown", None)
+        fast.notify("exit", None)
+        fast.process.stdin.close()
+        if fast.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
         for c in (client, full):
             c.request("shutdown", None)
             c.notify("exit", None)
@@ -1007,7 +1083,7 @@ def check_lsp_tools(crescc):
     print(f"crescc lsp tools: completion {times['completion']*1000:.0f} ms, signature help {times['signature']*1000:.0f} ms, "
           f"references {times['references']*1000:.0f} ms, rename {times['rename']:.2f} s; "
           f"21 changes incremental as full, median re-check {body_times[len(body_times)//2]*1000:.0f} ms "
-          f"(incl. 150 ms collecting changes)")
+          f"(incl. 150 ms collecting changes); 40 changes in Program.cres as full, {member_count} by replacing a body")
 
 
 DEBUG_PROGRAM = """class Rechner {

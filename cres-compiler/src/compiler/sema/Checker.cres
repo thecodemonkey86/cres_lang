@@ -655,6 +655,21 @@ private:
 
 private:
     void checkDef(Workspace ws, i64 def) mut {
+        checkMembers(ws, def, -1);
+    }
+
+public:
+    // Sprachserver (M28): nur den Member only der Klasse def neu prüfen (sein Rumpf wurde
+    // ersetzt); rt wächst auf die Knoten des Arbeitsbereichs
+    void checkMember(Workspace ws, i64 def, i64 only) mut {
+        rt.grow(ws.nodeCount);
+        checkMembers(ws, def, only);
+    }
+
+private:
+
+    // die Member der Klasse def; only >= 0: nur der Member mit dieser Nummer
+    void checkMembers(Workspace ws, i64 def, i64 only) mut {
         i64 f = p.defs[def].file;
         ref Node decl = ws.files[f].unit.kids[p.defs[def].decl];
         if (decl.kind != "class" && decl.kind != "mixin") {
@@ -667,6 +682,9 @@ private:
         }
         Subst none = new Subst();
         for (i64 k = 0; k < p.defs[def].methods.length; k++) {
+            if (only >= 0 && p.defs[def].methods[k].member != only) {
+                continue;
+            }
             MethodInfo m = p.defs[def].methods[k].substituted(mut types, none);
             ref Node md = members.kids[m.member];
             if (md.kids.length > 4) {
@@ -682,6 +700,9 @@ private:
             }
         }
         for (i64 k = 0; k < p.defs[def].ctors.length; k++) {
+            if (only >= 0 && p.defs[def].ctors[k].member != only) {
+                continue;
+            }
             PInfo[] ps = dupParams(p.defs[def].ctors[k].params);
             ref Node cd = members.kids[p.defs[def].ctors[k].member];
             i64 bi = Program::kidIndex(cd, "baseargs");
@@ -692,7 +713,11 @@ private:
                 ctorLike(ps, false, cd, cd.kids[cd.kids.length - 1], true, cd.line, cd.col, cd.id);
             }
         }
-        for (Node m : members.kids) {
+        for (i64 mk = 0; mk < members.kids.length; mk++) {
+            if (only >= 0 && mk != only) {
+                continue;
+            }
+            ref Node m = members.kids[mk];
             if (m.kind == "dtor") {
                 PInfo[] none2 = [];
                 reset(f, def, false, classTps);

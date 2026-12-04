@@ -1859,6 +1859,15 @@ public:
         return a;
     }
 
+    // Ein einzelner Member einer Klasse bis zum Ende der Eingabe (Sprachserver, M28); wirft ParseFail
+    Node soleMember() mut {
+        Node m = classMember();
+        if (!atEof()) {
+            throw failure("end of member");
+        }
+        return m;
+    }
+
     // Fehlererholung einschalten (M26, nur für den Sprachserver)
     void enableRecovery() mut {
         recover = true;

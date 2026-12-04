@@ -73,6 +73,7 @@ using cres.env.Env;
 using cres.text.Text;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.RtInfo;
 using compiler.sema.Types;
 using compiler.sema.TypeDef;
 using compiler.sema.DefKind;
@@ -400,12 +401,17 @@ public:
         // M19: Am Ende gibt ein eigener Thread die Syntaxbäume frei, während dieser den Prüfer
         // und den Generator freigibt; vor ihnen vereinbart, wird das Handle zuletzt freigegeben.
         Thread? cleanup = null;
+        // CRES_GEN_TIMINGS=1: Dauer der Abschnitte auf der Standardfehlerausgabe (M28)
+        ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
         Workspace ws = Workspace::load(input, stdDir, release);
+        i64 tLoad = timer?.restart() ?? 0;
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
+        i64 tDecls = timer?.restart() ?? 0;
         Checker c = new Checker(p, tys_p);
         c.withStd = true;
         c.run(ws);
+        i64 tBodies = timer?.restart() ?? 0;
         bool failed = false;
         for (Diag d : c.p.diags) {
             if (!d.warning) {
@@ -422,7 +428,16 @@ public:
         g.lines = tc != null && tc.debugInfo;
         g.cFile = Path::absolute(output);
         string text = g.generate(ws);
+        i64 tGen = timer?.restart() ?? 0;
         File::writeText(output, text);
+        if (timer != null) {
+            i64 tWrite = timer.elapsed();
+            Console::error("Project loading: " + tLoad.toString() + " ms");
+            Console::error("Declaration checking: " + tDecls.toString() + " ms");
+            Console::error("Body checking: " + tBodies.toString() + " ms");
+            Console::error("C generation: " + tGen.toString() + " ms");
+            Console::error("Writing: " + tWrite.toString() + " ms");
+        }
         if (tc != null) {
             (string[] names, string[] dirs) = tc.nativeLibs(ws);
             for (i64 i = 0; i < names.length; i++) {

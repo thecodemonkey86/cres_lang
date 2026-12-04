@@ -5,6 +5,7 @@ package compiler.syntax;
 using cres.collections.Set;
 using compiler.lexer.Lexer;
 using compiler.lexer.Token;
+using compiler.lexer.Kind;
 using compiler.pre.Preprocessor;
 using compiler.pre.DirectiveError;
 
@@ -79,6 +80,37 @@ public:
             rec.messages.push(Parser::badStatement());
         }
         return unit;
+    }
+
+    // Ein Member einer Klasse, dessen erstes Zeichen in der Datei in Zeile line und Spalte col
+    // steht (Sprachserver, M28: ein geänderter Rumpf allein); null bei jedem Syntaxfehler
+    static Node? parseMember(string text, i32 line, i32 col) {
+        Lexer lx = new Lexer(text);
+        Token[] tokens = lx.lex();
+        if (tokens.length == 0 || tokens[tokens.length - 1].kind != Kind::Eof) {
+            return null;
+        }
+        for (mut Token t : mut tokens) {
+            if (t.line == 1) {
+                t.col = t.col + col;
+            }
+            t.line = t.line + line - 1;
+        }
+        Parser p = new Parser(tokens);
+        Node? m = null;
+        try {
+            m = p.soleMember();
+        } catch (ParseFail e) {
+            return null;
+        }
+        if (m == null) {
+            return null;
+        }
+        (i32 bl, i32 bc) = Parser::firstBad(m, 0, 0);
+        if (bl > 0) {
+            return null;
+        }
+        return m;
     }
 
     static Node parse(string source, Set<string> symbols) {

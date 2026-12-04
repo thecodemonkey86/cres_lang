@@ -1476,3 +1476,48 @@ Targets: `crescc c --release cresc/std cres-compiler` takes at most 0.60 s; with
 M28 is done when the rule in chapter Tools is extended (German and English); the measurement targets are reached; `check.py jobs`, `check.py lsp` and all other parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; `compare.py --cresc`, `compare_c.py` (also `--interp` and with `-DCRES_NATCHECK`) and the grammar tests stay without difference; fixpoint and `--check-seed` hold; the seed grows by at most 10 % and the CI run on Ubuntu and Windows is green.
 
 Deferred: parallel bytecode generation for the interpreter, parallel `collect`, parallelism in `cresc`, a cache across runs of `crescc build`, compiling the generated C code in several files in parallel, and language server answers during a running check.
+
+**M28 implemented (4.12.2026).** What was done:
+
+- `CGen` without `Checker` (`compiler/gen/GenInput.cres`): `CGen` holds a `GenInput` with `Program`, `Types`, `RtInfo` and the offset `rtBase` of node numbers; the constructor taking a `Checker` takes over the three parts. With one thread the C code then stayed byte for byte the same as with M27.
+- Units and store (`compiler/gen/GenPiece.cres`): as in `sema/Units.cres`, units are the live classes (without enums) and `main` per file, largest first over an `AtomicI64` counter. Each worker thread builds `Program` itself (`Program::build`, the type table is checked with `samePrefix`), copies `Types`, gets the per-node information of its unit as a slice (`RtInfo::range`), runs `prepare` and stores a `GenPiece` per unit: texts for prototypes, data and functions, signatures of native lambdas, C symbols and their declarations, requested specializations and dispatchers. The parent thread joins the stores in the order of the units, drops duplicate signatures and symbols and then generates specializations, dispatchers and tables on one thread.
+- Names instead of running numbers: string literals are named after their unit (`Sd<class>_<k>`, in `main` `Sm<file>k…_<k>`, in specializations `Ss…`, in dispatchers `Sv…`, in the tables `St_<k>`), signatures of native lambdas after their content, C symbols and signatures are declared once after the prototypes. The C code thereby changes once against M27 (the same apart from these names, checked with a comparison that treats them as equal) and afterwards does not depend on the number of threads.
+- `markLive` searches each file on the threads only for the names of the candidates (`CGen::wordsIn`, `FileWords`) instead of collecting all identifiers (13 instead of about 60 ms).
+- Threshold: if the program outside the standard library has fewer than 100000 nodes (`PARALLEL_NODES`) or the largest unit is at least half, one thread generates directly; small programs and the conformance tests stay as fast as before.
+- `CRES_GEN_TIMINGS=1` shows the times of the phases of `c` and of C generation (per worker thread setup and end).
+- Language server, body alone (`LanguageServer.planSplice` and `applySplice`): if the only change lies in the body of a member (method, constructor, destructor, `copy`, initializer of a field) and its head stays the same, the server reads only the text of this member (`Source::parseMember`, `Parser.soleMember`), numbers it after the existing nodes, puts it into the kept tree and checks only it (`Checker.checkMember`). Declarations, type table and the other information stay; positions behind it (declarations, references, diagnostics, nodes, block ends) move by the number of inserted or removed lines (`Program.shiftLines`, `shiftNodes`). Not with directives, syntax errors, opened or closed files and when something changed on disk (files that are not open, `cres.yaml`, file lists of the source directories). Methods and fields carry no position in the tree; a member starts at the start of the line of its first node with a position if only words stand before it.
+- The full check with `CRES_LSP_FULL=1` keeps the trees of unchanged files (tree cache from M26), as the ordinary full check already did; everything is still checked.
+- `CRES_LSP_TIMINGS=1` also tells why a body is not replaced alone (`lsp splice: no (…)`).
+- `check.py lsp`: a third client makes 40 random changes in `Program.cres` (revert, new method, delete a line of a body, insertions also across several lines and with a syntax error) and after each compares the diagnostics with `CRES_LSP_FULL=1`, and definition and hover at random words in `Program.cres` and `Checker.cres`; at least 10 of the changes must replace a body alone (13 do).
+- Chapter Tools: T-2.10 extended, T-7.3 new (German and English).
+
+Found and fixed on the way: the first draft of the replacement never applied, because methods and fields carry no position in the tree and a comment between two classes hid the closing brace; since then `CRES_LSP_TIMINGS` names the reason. After that, renaming in `check.py lsp` showed that the replacement missed changes to files that are not open in the editor; it now compares them with the disk first (about 3 ms).
+
+Results on 4.12.2026: `crescc test` and `crescc test --interp` 513 of 513 each (Windows, debug and release mode), `cresc test` 513 of 513, `compare.py --cresc --fr 100` without difference, `compare_c.py --interp --fr 50` 471 matched, `compare_c.py --cflags -DCRES_NATCHECK --fr 100` 496 matched, 0 mismatched each; the grammar tests without failure; all parts of `check.py` pass (`jobs` compares `c --release` with 1, 2 and 8 threads byte for byte). The C code of the compiler is the same with `CRES_JOBS=1` and 8; fixpoint and `--check-seed` hold.
+
+Measurement on 4.12.2026 (Windows, 24 cores, MSVC, release; "M27" is state 4aa7a61, built with the same runtime and measured alternately in the same session; median of 11 runs, language server of 7, the full check after a change of 14; language server without the 150 ms collecting time):
+
+| Measurement | M27 | M28 | target |
+|---|---|---|---|
+| `crescc c --release cresc/std cres-compiler` (8 threads) | 0.980 s | 0.567 s | 0.60 s, reached |
+| the same with `CRES_JOBS=4` and `CRES_JOBS=1` | 1.036 s and 1.336 s | 0.683 s and 1.341 s | not slower with 1, reached (+0.4 %, within noise) |
+| `diagnose cresc/std cres-compiler` (8 threads) | 0.396 s | 0.396 s | not slower, reached |
+| Language server (a) body in `Checker.cres` | 245 ms | 13 ms | 150 ms, reached |
+| Language server (b) new method | 259 ms | 263 ms | not slower, reached (+1.5 %, within noise) |
+| Language server, full check after a change (`CRES_LSP_FULL=1`) | 594 ms | 508 ms | 525 ms, reached |
+| Language server, full check on opening | 425 ms | 422 ms | |
+| Peak memory of `c --release` | 461 MB | 515 MB | at most +50 %, reached (+12 %) |
+| Seed `crescc.c` | 12.35 MB | 12.70 MB | at most +10 %, reached (+2.8 %) |
+| Linux (WSL, gcc `-O2`): `c --release` with 8, 4 and 1 thread | 1.538, 1.634 and 2.076 s | 0.805, 1.004 and 2.099 s | |
+| Linux: `diagnose` with 8, 4 and 1 thread | 0.560, 0.625 and 1.050 s | 0.551, 0.615 and 1.048 s | |
+
+Where the time goes (`CRES_GEN_TIMINGS`, 8 threads): loading 104 ms, declarations 24 ms, bodies 212 ms, C generation 172 ms (preparation 2, `markLive` 14, units 131, joining 10, specializations, dispatchers and tables 3, text 8 ms), writing 5 ms. The worker threads need 31 ms to build their declarations. With one thread C generation takes 586 ms as with M27. In the language server (a) costs 13 ms for finding, reading and checking the member.
+
+Deviations from the decision:
+
+- **Literals named per unit.** The plan foresaw this as the fallback if renumbering was too expensive. The names turn joining into concatenation; the C code is therefore no longer byte for byte the same as with M27, but the same for every number of threads.
+- **No waves.** Specializations and dispatchers are generated after the units on one thread, in the order in which the units request them; this takes 1 ms, waves do not pay off.
+- **Preparation per thread.** The worker threads do not borrow `Program` (fields hold no borrows, as in M27) but build declarations and `prepare` themselves; only `markLive` runs once before.
+- **Threshold by size.** Besides the rule for the largest unit, `PARALLEL_NODES` applies; otherwise small programs would have become slower because of setting up the threads.
+- **Language server (a) as a way of its own.** Instead of making the method the unit of the incremental check, the server reads the member alone again and puts it in; declarations are not rebuilt at all. This applies only when one file changed; otherwise the ways from M26 and M27 apply.
+- **Full check.** `resolveMembers` and `resolveHeaders` do not run in parallel; instead the full check after a change keeps the trees of unchanged files. The target of 525 ms is reached, but against M27 in the same session only by 14 % instead of the planned 25 % (M27 measures 594 instead of 705 ms today). Bodies take 330 to 370 ms in the full check after a change and 260 ms on opening; why is open (freeing the old check earlier did not help and cost 165 ms). `CRES_LSP_FULL=1` therefore no longer cross-checks the tree cache; the comparison with `diagnose` at the end of `check.py lsp` and the check of error recovery still do.

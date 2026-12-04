@@ -63,13 +63,35 @@ public:
     // Knoten nach dem letzten vollständigen Laden; wächst die Nummerierung weit darüber, wird
     // ganz neu geladen (M26)
     i64 fullCount;
+    // cres.yaml und Dateiliste der Quellverzeichnisse beim Laden (M28: ändern sie sich auf der
+    // Platte, wird kein Rumpf allein ausgetauscht)
+    string disk;
 
     constructor(string root, own Workspace ws, own Checker checker, i64 declDiags, i64 fullCount) {
         this.root = root;
+        this.disk = LanguageServer::diskState(ws);
         this.ws = ws;
         this.checker = checker;
         this.declDiags = declDiags;
         this.fullCount = fullCount;
+    }
+
+    // pathKey je Datei, einmal berechnet (M28, Austausch eines Rumpfs)
+    Map<string, i64> keys = new Map<string, i64>();
+    bool keysDone = false;
+
+    void ensureKeys() mut {
+        if (keysDone) {
+            return;
+        }
+        for (i64 i = 0; i < ws.files.length; i++) {
+            keys.put(Workspace::pathKey(ws.files[i].path), i);
+        }
+        keysDone = true;
+    }
+
+    i64 indexOf(string key) {
+        return keys.get(key) ?? -1;
     }
 
     // Nummer der Datei im Arbeitsbereich; -1, wenn sie nicht dazugehört
@@ -83,8 +105,35 @@ public:
     }
 }
 
+// Ein Rumpf, der allein ausgetauscht wird (M28)
+class SplicePlan {
+public:
+    Node fresh;
+    i64 file = -1;
+    string text = "";
+    // Deklaration in der Datei, Member, Typ
+    i64 top = -1;
+    i64 member = -1;
+    i64 def = -1;
+    // Knotennummern des alten Members
+    i64 first = 0;
+    i64 last = 0;
+    // Beginn des alten Members und Ende seines Bereichs; dahinter rücken die Zeilen um delta
+    i32 fromLine = 0;
+    i32 fromCol = 0;
+    i32 atLine = 0;
+    i32 atCol = 0;
+    i32 delta = 0;
+
+    constructor(own Node fresh) {
+        this.fresh = fresh;
+    }
+}
+
 export class LanguageServer {
 private:
+    // eine Datei wurde geöffnet oder geschlossen: dann nicht nur einen Rumpf austauschen (M28)
+    bool filesChanged = false;
     string stdDir;
     // offene Dokumente je Workspace::pathKey: Text und URI, wie der Client sie nennt
     Map<string, string> texts = new Map<string, string>();
@@ -399,6 +448,497 @@ private:
         dirty.push(root);
     }
 
+    // ------------------------------------------------------------ Rumpf allein austauschen (M28)
+
+    // Liegt die einzige Änderung seit der letzten Prüfung ganz im Rumpf eines Members einer
+    // Klasse (Methode, Konstruktor, Destruktor, copy, Initialisierung eines Felds) und bleibt
+    // dessen Kopf gleich, wird nur dieser Member neu gelesen, in den Baum eingesetzt und
+    // geprüft. Stellen dahinter rücken um die Zahl der eingefügten oder entfernten Zeilen; die
+    // Deklarationen, die Typtabelle und die Angaben der übrigen Knoten bleiben. null: der
+    // gewöhnliche Weg prüft.
+    SplicePlan? planSplice(Analysis a) {
+        // genau eine Datei des Projekts hat im Editor einen anderen Text als bei der letzten Prüfung
+        i64 fi = -1;
+        string newText = "";
+        bool[] open = [];
+        for (i64 i = 0; i < a.ws.files.length; i++) {
+            open.push(false);
+        }
+        for (Entry<string, string> e : texts) {
+            i64 i = a.indexOf(e.key);
+            if (i >= 0) {
+                open[i] = true;
+            }
+            if (i < 0) {
+                if (LanguageServer::projectRoot(e.key) == a.root) {
+                    return LanguageServer::noSplice("other file of project");
+                }
+                continue;
+            }
+            if (a.ws.files[i].text != e.value) {
+                if (fi >= 0) {
+                    return LanguageServer::noSplice("two files changed");
+                }
+                fi = i;
+                newText = e.value;
+            }
+        }
+        if (fi < 0 || a.checker.p.projStd[a.ws.files[fi].project] || a.ws.nodeCount > 2 * a.fullCount + 100000) {
+            return LanguageServer::noSplice("std, size or no change");
+        }
+        ref Recovery? rec = a.ws.files[fi].recovery;
+        if (rec != null && (rec.messages.length > 0 || rec.repairFrom.length > 0)) {
+            return LanguageServer::noSplice("syntax error");
+        }
+        char[] old = LanguageServer::charsOf(a.ws.files[fi].text);
+        char[] neu = LanguageServer::charsOf(newText);
+        if (LanguageServer::hasDirective(old) || LanguageServer::hasDirective(neu)) {
+            return LanguageServer::noSplice("directive");
+        }
+        // Dateien, die nicht im Editor offen sind, cres.yaml und die Dateilisten wie beim Laden
+        for (i64 i = 0; i < a.ws.files.length; i++) {
+            if (open[i] || a.ws.projects[a.ws.files[i].project].isStd) {
+                continue;
+            }
+            string disk = "";
+            try {
+                File f = File::open(a.ws.files[i].path);
+                disk = f.readAllText();
+            } catch (Exception x) {
+                return LanguageServer::noSplice("file missing");
+            }
+            if (disk != a.ws.files[i].text) {
+                return LanguageServer::noSplice("file changed on disk");
+            }
+        }
+        if (LanguageServer::diskState(a.ws) != a.disk) {
+            return LanguageServer::noSplice("project changed on disk");
+        }
+        // gemeinsamer Anfang und gemeinsames Ende
+        i64 n0 = old.length;
+        i64 n1 = neu.length;
+        i64 pre = 0;
+        while (pre < n0 && pre < n1 && old[pre] == neu[pre]) {
+            pre++;
+        }
+        i64 suf = 0;
+        while (suf < n0 - pre && suf < n1 - pre && old[n0 - 1 - suf] == neu[n1 - 1 - suf]) {
+            suf++;
+        }
+        i64 end0 = n0 - suf;
+        i64[] starts = LanguageServer::lineStarts(old);
+        // der Member, in dessen Rumpf die Änderung liegt; sein Bereich reicht bis zum nächsten
+        // Member bzw. bis vor die schließende Klammer der Klasse
+        ref Node unit = a.ws.files[fi].unit;
+        for (i64 k = 0; k < unit.kids.length; k++) {
+            ref Node decl = unit.kids[k];
+            i64 mi = decl.kind == "class" || decl.kind == "mixin" ? Program::kidIndex(decl, "members") : -1;
+            if (mi < 0) {
+                continue;
+            }
+            ref Node members = decl.kids[mi];
+            for (i64 j = 0; j < members.kids.length; j++) {
+                ref Node m = members.kids[j];
+                i64 s = LanguageServer::memberStart(old, starts, m);
+                if (s < 0 || s > pre) {
+                    return LanguageServer::noSplice("change before member");
+                }
+                i64 e = -1;
+                if (j + 1 < members.kids.length) {
+                    e = LanguageServer::memberStart(old, starts, members.kids[j + 1]);
+                } else {
+                    i64 limit = n0;
+                    if (k + 1 < unit.kids.length) {
+                        limit = LanguageServer::offsetOf(starts, unit.kids[k + 1].line, unit.kids[k + 1].col);
+                    }
+                    // die Änderung liegt hinter dieser Klasse: weitersuchen (zwischen den
+                    // Klassen kann ein Kommentar stehen, dann findet closingBrace nichts)
+                    if (limit >= 0 && pre >= limit) {
+                        continue;
+                    }
+                    e = LanguageServer::closingBrace(old, s, limit);
+                }
+                if (e < 0 || e < s) {
+                    return LanguageServer::noSplice("no closing brace");
+                }
+                if (pre >= e) {
+                    continue;
+                }
+                // die Änderung liegt hinter der öffnenden Klammer des Rumpfs und vor der letzten
+                // Zeile des Bereichs (die Zeile des nächsten Members), damit sich dahinter nur
+                // Zeilen verschieben, keine Spalten
+                i64 body = LanguageServer::bodyKid(m);
+                if (body < 0) {
+                    return LanguageServer::noSplice("no body");
+                }
+                i64 b = LanguageServer::offsetOf(starts, m.kids[body].line, m.kids[body].col);
+                if (m.kids[body].line <= 0) {
+                    b = -1;
+                }
+                i64 lastNl = LanguageServer::lastNewline(old, s, e);
+                if (b < 0 || pre <= b || lastNl < 0 || end0 > lastNl + 1) {
+                    return LanguageServer::noSplice("change outside body");
+                }
+                i64 grow = n1 - n0;
+                StringBuilder sb = new StringBuilder();
+                for (i64 i = s; i < e + grow; i++) {
+                    sb.appendChar(neu[i]);
+                }
+                (i32 sl, i32 sc) = LanguageServer::positionOf(starts, s);
+                Node? parsed = Source::parseMember(sb.toString(), sl, sc);
+                if (parsed == null || parsed.kind != m.kind || !LanguageServer::sameHead(m, parsed)) {
+                    return LanguageServer::noSplice("member not readable or head changed");
+                }
+                i64 def = -1;
+                for (i64 d = 0; d < a.checker.p.defs.length; d++) {
+                    if (a.checker.p.defs[d].file == fi && a.checker.p.defs[d].decl == k) {
+                        def = d;
+                    }
+                }
+                if (def < 0) {
+                    return LanguageServer::noSplice("no type");
+                }
+                SplicePlan sp = new SplicePlan(parsed);
+                sp.file = fi;
+                sp.text = newText;
+                sp.top = k;
+                sp.member = j;
+                sp.def = def;
+                sp.first = m.id;
+                sp.last = LanguageServer::lastId(m) + 1;
+                sp.fromLine = sl;
+                sp.fromCol = sc;
+                (i32 al, i32 ac) = LanguageServer::positionOf(starts, e);
+                sp.atLine = al;
+                sp.atCol = ac;
+                sp.delta = LanguageServer::newlines(neu, s, e + grow) - LanguageServer::newlines(old, s, e);
+                return sp;
+            }
+        }
+        return LanguageServer::noSplice("not in a member");
+    }
+
+public:
+    // Text der cres.yaml und Dateiliste der Quellverzeichnisse aller Projekte außer der
+    // Standardbibliothek (M28)
+    static string diskState(Workspace ws) {
+        StringBuilder sb = new StringBuilder();
+        for (Project p : ws.projects) {
+            if (p.isStd) {
+                continue;
+            }
+            string? y = p.yaml;
+            if (y != null) {
+                sb.append(y);
+                sb.append("\n");
+                try {
+                    File f = File::open(y);
+                    sb.append(f.readAllText());
+                } catch (Exception x) {
+                    sb.append("-");
+                }
+                sb.append("\n");
+            }
+        }
+        Set<string> seen = new Set<string>();
+        for (SourceFile f : ws.files) {
+            string? pkg = f.expected;
+            if (ws.projects[f.project].isStd || pkg == null) {
+                continue;
+            }
+            string dir = Path::parent(f.path);
+            if (pkg.length > 0) {
+                for (string part : pkg.split(".")) {
+                    dir = Path::parent(dir);
+                }
+            }
+            if (seen.contains(dir)) {
+                continue;
+            }
+            seen.add(dir);
+            sb.append(dir);
+            sb.append("\n");
+            for (string s : Workspace::sourcePaths(dir)) {
+                sb.append(s);
+                sb.append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+private:
+    // CRES_LSP_TIMINGS: warum kein Rumpf allein ausgetauscht wird
+    static SplicePlan? noSplice(string why) {
+        if (Env::get("CRES_LSP_TIMINGS") != null) {
+            Console::error("lsp splice: no (" + why + ")");
+        }
+        return null;
+    }
+
+    // Setzt den neuen Member ein, verschiebt Stellen und Meldungen und prüft ihn
+    static void applySplice(mut Analysis a, own SplicePlan sp) {
+        Node fresh = replace(mut sp.fresh, new Node("unit", "", 0, 0));
+        i64 next = Node::number(mut fresh, a.ws.nodeCount);
+        a.ws.nodeCount = next;
+        string key = Workspace::pathKey(a.ws.files[sp.file].path);
+        a.checker.p.clearRefRange(sp.first, sp.last);
+        a.checker.p.growRefs(next);
+        a.checker.p.shiftLines(sp.file, sp.atLine, sp.atCol, sp.delta);
+        // Meldungen: die aus dem alten Rumpf entfallen (nicht die der Deklarationen), die
+        // dahinter rücken
+        Diag[] kept = [];
+        for (i64 k = 0; k < a.checker.p.diags.length; k++) {
+            Diag x = LanguageServer::dupDiag(a.checker.p.diags[k]);
+            bool here = Workspace::pathKey(x.file) == key;
+            bool behind = here && Program::after(x.line, x.col, sp.atLine, sp.atCol);
+            if (here && !behind && k >= a.declDiags && Program::after(x.line, x.col, sp.fromLine, sp.fromCol)) {
+                continue;
+            }
+            if (behind) {
+                x.line = x.line + sp.delta;
+            }
+            kept.push(x);
+        }
+        a.checker.p.diags = kept;
+        a.checker.rt.clear(sp.first, sp.last);
+        a.ws.files[sp.file].text = sp.text;
+        LanguageServer::shiftNodes(mut a.ws.files[sp.file].unit, sp.atLine, sp.atCol, sp.delta);
+        i64 mi = Program::kidIndex(a.ws.files[sp.file].unit.kids[sp.top], "members");
+        Node gone = replace(mut a.ws.files[sp.file].unit.kids[sp.top].kids[mi].kids[sp.member], fresh);
+        Checker c = replace(mut a.checker, new Checker(new Program(), new Types()));
+        c.checkMember(a.ws, sp.def, sp.member);
+        a.checker = c;
+    }
+
+    static char[] charsOf(string s) {
+        char[] out = [];
+        for (char ch : s) {
+            out.push(ch);
+        }
+        return out;
+    }
+
+    // Zeilen, die mit # beginnen (Direktiven): dann nicht austauschen
+    static bool hasDirective(char[] t) {
+        bool lineStart = true;
+        for (char ch : t) {
+            if (ch == '\n') {
+                lineStart = true;
+            } else if (lineStart && ch == '#') {
+                return true;
+            } else if (ch != ' ' && ch != '\t' && ch != '\r') {
+                lineStart = false;
+            }
+        }
+        return false;
+    }
+
+    static i64[] lineStarts(char[] t) {
+        i64[] out = [0];
+        for (i64 i = 0; i < t.length; i++) {
+            if (t[i] == '\n') {
+                out.push(i + 1);
+            }
+        }
+        return out;
+    }
+
+    // Zeilen ab 1, Spalten ab 0 in Zeichen wie im Lexer; -1 außerhalb
+    static i64 offsetOf(i64[] starts, i32 line, i32 col) {
+        i64 l = cast<i64>(line) - 1;
+        if (l < 0 || l >= starts.length) {
+            return -1;
+        }
+        return starts[l] + cast<i64>(col);
+    }
+
+    static (i32, i32) positionOf(i64[] starts, i64 offset) {
+        i64 lo = 0;
+        i64 hi = starts.length - 1;
+        while (lo < hi) {
+            i64 mid = (lo + hi + 1) / 2;
+            if (starts[mid] <= offset) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return (cast<i32>(lo + 1), cast<i32>(offset - starts[lo]));
+    }
+
+    // die schließende Klammer der Klasse vor limit, dahinter nur Leerraum und Zeilenkommentare;
+    // -1 sonst
+    static i64 closingBrace(char[] t, i64 from, i64 limit) {
+        i64 end = limit;
+        while (end > from) {
+            // die Zeile vor end: [ls, end)
+            i64 ls = end;
+            while (ls > from && t[ls - 1] != '\n') {
+                ls--;
+            }
+            // bis zu einem Zeilenkommentar
+            i64 cut = end;
+            for (i64 i = ls; i + 1 < end; i++) {
+                if (t[i] == '/' && t[i + 1] == '/') {
+                    cut = i;
+                    break;
+                }
+            }
+            i64 k = cut - 1;
+            while (k >= ls && (t[k] == ' ' || t[k] == '\t' || t[k] == '\r' || t[k] == '\n')) {
+                k--;
+            }
+            if (k >= ls) {
+                return k > from && t[k] == '}' ? k : -1;
+            }
+            end = ls - 1;
+        }
+        return -1;
+    }
+
+    // Anfang eines Members im Text: Methoden und Felder tragen selbst keine Stelle, daher das
+    // erste Zeichen der Zeile ihres ersten Knotens mit Stelle, wenn davor nur Wörter stehen
+    // (Modifizierer, void); -1 sonst
+    static i64 memberStart(char[] t, i64[] starts, Node m) {
+        (i32 line, i32 col) = LanguageServer::firstPos(m);
+        i64 at = LanguageServer::offsetOf(starts, line, col);
+        if (line <= 0 || at < 0 || at > t.length) {
+            return -1;
+        }
+        i64 ls = starts[cast<i64>(line) - 1];
+        i64 first = -1;
+        for (i64 i = ls; i < at; i++) {
+            char ch = t[i];
+            if (ch == ' ' || ch == '\t') {
+                continue;
+            }
+            if (!(ch.isLetter() || ch.isDigit() || ch == '_')) {
+                return -1;
+            }
+            if (first < 0) {
+                first = i;
+            }
+        }
+        return first < 0 ? at : first;
+    }
+
+    // erste Stelle im Knoten oder darunter (in der Reihenfolge des Texts); (0, 0) ohne
+    static (i32, i32) firstPos(Node n) {
+        if (n.line > 0) {
+            return (n.line, n.col);
+        }
+        for (Node k : n.kids) {
+            (i32 l, i32 c) = LanguageServer::firstPos(k);
+            if (l > 0) {
+                return (l, c);
+            }
+        }
+        return (0, 0);
+    }
+
+    static i64 lastNewline(char[] t, i64 from, i64 to) {
+        for (i64 i = to - 1; i >= from; i--) {
+            if (t[i] == '\n') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static i32 newlines(char[] t, i64 from, i64 to) {
+        i32 n = 0;
+        for (i64 i = from; i < to; i++) {
+            if (t[i] == '\n') {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // Kind mit dem Rumpf eines Members, -1 ohne
+    static i64 bodyKid(Node m) {
+        if (m.kind == "method") {
+            return m.kids.length > 4 ? 4 : -1;
+        }
+        if (m.kind == "ctor" || m.kind == "dtor" || m.kind == "copy") {
+            return m.kids.length - 1;
+        }
+        if (m.kind == "field" && m.kids.length > 2) {
+            return 2;
+        }
+        return -1;
+    }
+
+    // Kopf gleich: alle Kinder außer dem Rumpf (bei Konstruktoren auch die Argumente für base)
+    static bool sameHead(Node a, Node b) {
+        if (a.kids.length != b.kids.length || a.text != b.text) {
+            return false;
+        }
+        i64 body = LanguageServer::bodyKid(a);
+        for (i64 i = 0; i < a.kids.length; i++) {
+            if (i == body || (a.kind == "ctor" && a.kids[i].kind == "baseargs")) {
+                continue;
+            }
+            if (!LanguageServer::sameTree(a.kids[i], b.kids[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // gleicher Baum bis auf Stellen und Nummern
+    static bool sameTree(Node a, Node b) {
+        if (a.kind != b.kind || a.text != b.text || a.kids.length != b.kids.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.kids.length; i++) {
+            if (!LanguageServer::sameTree(a.kids[i], b.kids[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static i64 lastId(Node n) {
+        if (n.kids.length == 0) {
+            return n.id;
+        }
+        return LanguageServer::lastId(n.kids[n.kids.length - 1]);
+    }
+
+    // Stellen ab (line, col) um delta Zeilen verschieben
+    static void shiftNodes(mut Node n, i32 line, i32 col, i32 delta) {
+        if (delta == 0) {
+            return;
+        }
+        if (n.line > 0 && Program::after(n.line, n.col, line, col)) {
+            n.line = n.line + delta;
+        }
+        // Ende eines Blocks im Text "end=l:c"
+        if (n.kind == "block" && n.text.startsWith("end=")) {
+            string[] parts = n.text.substring(4, n.text.length).split(":");
+            if (parts.length == 2) {
+                i64 el = i64::tryParse(parts[0]) ?? 0;
+                i64 ec = i64::tryParse(parts[1]) ?? 0;
+                if (Program::after(cast<i32>(el), cast<i32>(ec), line, col)) {
+                    n.text = "end=" + (el + cast<i64>(delta)).toString() + ":" + ec.toString();
+                }
+            }
+        }
+        for (mut Node k : mut n.kids) {
+            LanguageServer::shiftNodes(mut k, line, col, delta);
+        }
+    }
+
+    static Diag dupDiag(Diag d) {
+        Diag c = new Diag(d.file, d.line, d.col, d.rule, d.message);
+        c.warning = d.warning;
+        for (string s : d.also) {
+            c.also.push(s);
+        }
+        return c;
+    }
+
     // ------------------------------------------------------------ Prüfen und Meldungen
 
     void analyzeDirty() mut {
@@ -419,7 +959,25 @@ private:
         bool full = Env::get("CRES_LSP_FULL") != null;
         // CRES_LSP_TIMINGS=1: Dauer der Abschnitte auf der Standardfehlerausgabe
         ElapsedTimer? timer = Env::get("CRES_LSP_TIMINGS") != null ? new ElapsedTimer() : null;
-        bool sameRoot = old != null && old.root == root && !full;
+        // M28: eine Änderung in einem Rumpf allein austauschen
+        if (old != null && old.root == root && !full && !filesChanged) {
+            old.ensureKeys();
+            SplicePlan? sp = planSplice(old);
+            if (sp != null) {
+                i64 tPlan = timer?.restart() ?? 0;
+                LanguageServer::applySplice(mut old, sp);
+                i64 tMember = timer?.restart() ?? 0;
+                publish(root, old.ws, old.checker);
+                if (timer != null) {
+                    timings("member", tPlan, 0, 0, tMember, timer.elapsed());
+                }
+                last = old;
+                return;
+            }
+        }
+        filesChanged = false;
+        // M28: auch die ganze Prüfung (CRES_LSP_FULL) behält die Bäume unveränderter Dateien
+        bool sameRoot = old != null && old.root == root;
         Map<string, CachedTree> cache = new Map<string, CachedTree>();
         i64 idBase = 0;
         i64 fullCount = 0;
@@ -444,7 +1002,7 @@ private:
         i64 declDiags = p.diags.length;
         i64 tDecls = timer?.restart() ?? 0;
         // Welche Dateien sind neu gelesen, und haben sie dieselben Deklarationen wie vorher?
-        bool incr = sameRoot && old != null && old.ws.files.length == ws.files.length;
+        bool incr = !full && sameRoot && old != null && old.ws.files.length == ws.files.length;
         bool[] only = [];
         Map<i64, i64>[] moves = [];
         i64[] movedFiles = [];
@@ -2127,6 +2685,7 @@ private:
         string key = Workspace::pathKey(path);
         texts.put(key, str2(params, "textDocument", "text"));
         uris.put(key, uri);
+        filesChanged = true;
         markDirty(path);
     }
 
@@ -2147,6 +2706,7 @@ private:
         string key = Workspace::pathKey(path);
         string? t = texts.remove(key);
         string? u = uris.remove(key);
+        filesChanged = true;
         markDirty(path);
     }
 

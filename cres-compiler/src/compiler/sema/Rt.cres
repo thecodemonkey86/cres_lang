@@ -62,6 +62,23 @@ public:
         t.index = index;
         return t;
     }
+
+    // tiefe Kopie (Codegenerator in Arbeitsthreads, M28)
+    Target dup() {
+        Target r = new Target(kind);
+        r.def = def;
+        r.index = index;
+        r.name = name;
+        r.prim = prim;
+        for (PInfo x : params) {
+            r.params.push(new PInfo(x.name, x.ty, x.mode));
+        }
+        ref MethodInfo? mi = m;
+        if (mi != null) {
+            r.m = mi.copied();
+        }
+        return r;
+    }
 }
 
 export class Captures {
@@ -102,6 +119,42 @@ public:
             hasBase[i] = false;
             decls[i] = -1;
         }
+    }
+
+    // Kopie der Angaben der Knoten from bis to - 1; in der Kopie hat Knoten from die Nummer 0
+    // (Codegenerator in Arbeitsthreads, M28)
+    static RtInfo range(RtInfo o, i64 from, i64 to) {
+        RtInfo r = new RtInfo(0);
+        for (i64 i = from; i < to && i < o.types.length; i++) {
+            r.types.push(o.types[i]);
+            r.stores.push(o.stores[i]);
+            r.consumes.push(o.consumes[i]);
+            ref Target? t = o.calls[i];
+            if (t != null) {
+                r.calls.push(t.dup());
+            } else {
+                r.calls.push(null);
+            }
+            ref Captures? cl = o.captures[i];
+            if (cl != null) {
+                Captures k = new Captures();
+                for (string s : cl.names) {
+                    k.names.push(s);
+                }
+                r.captures.push(k);
+            } else {
+                r.captures.push(null);
+            }
+            ref MethodInfo? bm = o.baseCtors[i];
+            if (bm != null) {
+                r.baseCtors.push(bm.copied());
+            } else {
+                r.baseCtors.push(null);
+            }
+            r.hasBase.push(o.hasBase[i]);
+            r.decls.push(o.decls[i]);
+        }
+        return r;
     }
 
     // Platz für weitere Knoten bis zur Nummer n - 1 (Ausdrücke des Debuggers, M21)

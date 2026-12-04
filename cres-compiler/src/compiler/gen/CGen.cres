@@ -14,10 +14,20 @@ package compiler.gen;
 using cres.text.StringBuilder;
 using cres.collections.Set;
 using cres.collections.Map;
+using cres.sync.Thread;
+using cres.env.Env;
+using cres.env.ElapsedTimer;
+using cres.io.Console;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.AtomicI64;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.RtInfo;
 using compiler.sema.Target;
 using compiler.sema.TargetKind;
 using compiler.sema.Types;
@@ -33,6 +43,7 @@ using compiler.sema.CtorInfo;
 using compiler.sema.Num;
 using compiler.sema.Subst;
 using compiler.sema.Captures;
+using compiler.sema.Units;
 
 // Gültigkeitsbereich im erzeugten Code
 class GScope {
@@ -117,7 +128,8 @@ public:
 
 export class CGen {
 public:
-    Checker c;
+    // Programm, Typtabelle und Angaben je Knoten aus der Prüfung (M28: statt des Checkers)
+    GenInput c;
     bool release = false;
 
 private:
@@ -156,6 +168,15 @@ private:
     // C-Anbindung (Kapitel 15): schon deklarierte C-Symbole (Releasemodus), Funktion zum
     // Laden der Bibliotheken (Debugmodus)
     string[] cSymbols = [];
+    // Threads für das Erzeugen erst ab so vielen Knoten (M28; kleine Programme sind mit einem
+    // Thread schneller fertig, als die Threads ihre Deklarationen aufbauen)
+    static const i64 PARALLEL_NODES = 100000;
+    // je Symbol seine Deklaration (M28)
+    string[] cDecls = [];
+    // Deklarationen der Signaturen und der C-Symbole, je einmal, nach den Prototypen (M28)
+    StringBuilder decls = new StringBuilder();
+    // Name der gerade erzeugten Einheit; Literale heißen S<tag>_<k> (M28)
+    string tag = "t";
     bool hasNatives = false;
     // je Definition: wird C-Code erzeugt? (Klassen aus nicht benutzten Dateien der
     // Standardbibliothek entfallen, siehe markLive)
@@ -166,20 +187,264 @@ public:
     // Name der erzeugten C-Datei für #line nach jeder Funktion
     string cFile = "out.c";
 
-    constructor(own Checker c, bool release) {
+    constructor(own Checker ch, bool release) {
+        this.c = new GenInput(replace(mut ch.p, new Program()), replace(mut ch.types, new Types()), replace(mut ch.rt, new RtInfo(0)));
+        this.release = release;
+    }
+
+    constructor(own GenInput c, bool release) {
         this.c = c;
         this.release = release;
     }
 
-    // Erzeugt die ganze C-Datei
+    // Erzeugt die ganze C-Datei. Einheiten sind die lebendigen Klassen und main je Datei (M28);
+    // mit mehreren Threads erzeugen Arbeitsthreads sie, zusammengefügt wird in ihrer
+    // Reihenfolge. Spezialisierungen, Verteiler und Tabellen folgen in diesem Thread. Der
+    // C-Code hängt nicht von der Zahl der Threads ab: Literale heißen nach ihrer Einheit,
+    // Signaturen nach ihrem Inhalt, C-Symbole nach sich selbst.
     string generate(Workspace ws) mut {
+        // CRES_GEN_TIMINGS=1: Abschnitte des Erzeugens auf der Standardfehlerausgabe (M28)
+        ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
         prepare(ws);
+        i64 tPrep = timer?.restart() ?? 0;
         markLive(ws);
-        for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (live[d]) {
-                genDef(ws, d);
+        i64 tLive = timer?.restart() ?? 0;
+        protos.append("static int MAIN(rv* ret, rv args);\n");
+        Units u = unitsOf(ws);
+        i64 firstMain = 0;
+        while (firstMain < u.count() && u.defs[firstMain] >= 0) {
+            firstMain++;
+        }
+        GenPiece?[] pieces = [];
+        GenBatch[] batchTimes = [];
+        i64 n = CGen::jobsFor(u);
+        if (n > 1) {
+            GenBatch[] batches = CGen::parallel(ws, c, live, u, n, release, lines, cFile);
+            bool ok = batches.length == n;
+            for (i64 i = 0; i < u.count(); i++) {
+                pieces.push(null);
+            }
+            for (mut GenBatch b : mut batches) {
+                if (!b.ok) {
+                    ok = false;
+                }
+                GenBatch tb = new GenBatch();
+                tb.setup = b.setup;
+                tb.done = b.done;
+                batchTimes.push(tb);
+                while (b.pieces.length > 0) {
+                    GenPiece? x = b.pieces.pop();
+                    if (x != null) {
+                        i64 at = x.index;
+                        pieces[at] = x;
+                    }
+                }
+            }
+            if (!ok) {
+                GenPiece?[] none = [];
+                pieces = none;
             }
         }
+        i64 tUnits = timer?.restart() ?? 0;
+        for (i64 i = 0; i < u.count(); i++) {
+            if (i == firstMain) {
+                genNativeParts(ws);
+            }
+            if (pieces.length > 0) {
+                GenPiece? x = take(mut pieces[i]);
+                if (x != null) {
+                    takePiece(x);
+                    continue;
+                }
+            }
+            genUnit(ws, u, i);
+        }
+        if (firstMain == u.count()) {
+            genNativeParts(ws);
+        }
+        i64 tJoin = timer?.restart() ?? 0;
+        while (specDone < specDefs.length) {
+            i64 sk = specDone;
+            specDone++;
+            setTag("s" + sk.toString());
+            genSpec(ws, sk);
+        }
+        while (dispDone < dispDefs.length) {
+            i64 k = dispDone;
+            dispDone++;
+            i64 dd = dispDefs[k];
+            i64 dm = dispMembers[k];
+            setTag("v" + k.toString());
+            genDispatcher(dd, dm);
+        }
+        i64 tSpecs = timer?.restart() ?? 0;
+        setTag("t");
+        genTables();
+        i64 tTables = timer?.restart() ?? 0;
+        StringBuilder out = new StringBuilder();
+        out.append("/* erzeugt von cres-compiler (crescc c) */\n#include \"cres_rt.h\"\n#include <string.h>\n\n");
+        out.append(protos.toString());
+        out.append(decls.toString());
+        out.append("\n");
+        out.append(data.toString());
+        out.append("\n");
+        out.append(funcs.toString());
+        if (timer != null) {
+            string per = "";
+            for (GenBatch b : batchTimes) {
+                per = per + " " + b.setup.toString() + "/" + b.done.toString();
+            }
+            Console::error("  workers (setup/done ms):" + per);
+            Console::error("  units: " + u.count().toString() + " on " + n.toString() + " threads; prepare " + tPrep.toString() + " ms, live " + tLive.toString() + " ms, units "
+                + tUnits.toString() + " ms, join " + tJoin.toString() + " ms, specializations and dispatchers " + tSpecs.toString()
+                + " ms, tables " + tTables.toString() + " ms, text " + timer.elapsed().toString() + " ms");
+        }
+        if (lines) {
+            return withLines(out.toString());
+        }
+        return out.toString();
+    }
+
+    // Erzeugt die Einheiten aus u, die ein Arbeitsthread über den Zähler next bekommt; die
+    // Angaben je Knoten kopiert er je Einheit aus src (nur ihren Bereich)
+    void work(Workspace ws, RtInfo src, Units u, AtomicI64 next, mut GenBatch out) mut {
+        while (true) {
+            i64 k = next.add(1) - 1;
+            if (k >= u.count()) {
+                break;
+            }
+            i64 i = u.order[k];
+            ref Node root = ws.files[u.files[i]].unit.kids[u.kids[i]];
+            i64 first = root.id;
+            i64 end = CGen::lastId(root) + 1;
+            c.rt = RtInfo::range(src, first, end);
+            c.rtBase = first;
+            genUnit(ws, u, i);
+            out.pieces.push(harvest(i));
+        }
+    }
+
+private:
+    // Zahl der Arbeitsthreads (CRES_JOBS wie bei der Prüfung, M27); ist die größte Einheit
+    // mindestens die Hälfte der Arbeit oder sind es zusammen weniger als PARALLEL_NODES Knoten,
+    // lohnen Threads nicht
+    static i64 jobsFor(Units u) {
+        i64 n = Checker::jobs();
+        if (n > u.count()) {
+            n = u.count();
+        }
+        i64 total = 0;
+        i64 largest = 0;
+        for (i64 i = 0; i < u.count(); i++) {
+            total += u.sizes[i];
+            if (u.sizes[i] > largest) {
+                largest = u.sizes[i];
+            }
+        }
+        if (largest * 2 >= total || total < CGen::PARALLEL_NODES) {
+            return 1;
+        }
+        return n;
+    }
+
+    static GenBatch[] parallel(Workspace ws, GenInput src, bool[] live, Units u, i64 n, bool release, bool lines, string cFile) {
+        (Sender<GenBatch> tx, Receiver<GenBatch> rx) = Channel<GenBatch>::open(n);
+        AtomicI64 next = AtomicI64::open(0);
+        Thread::scope((mut Scope s) => {
+            for (i64 k = 0; k < n; k++) {
+                s.spawn(() => {
+                    ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
+                    GenBatch b = new GenBatch();
+                    // Die Deklarationen baut der Thread selbst auf (wie in M27); ihre Typnummern
+                    // gelten, wenn sie mit dem Anfang der gemeinsamen Tabelle übereinstimmen
+                    Types tw = new Types();
+                    Program q = Program::build(ws, mut tw);
+                    i64 nd = tw.count();
+                    if (src.types.samePrefix(tw, nd) != nd) {
+                        b.ok = false;
+                        discard tx.send(b);
+                        return;
+                    }
+                    CGen g = new CGen(new GenInput(q, copy(src.types), new RtInfo(0)), release);
+                    g.lines = lines;
+                    g.cFile = cFile;
+                    g.live = copy(live);
+                    g.prepare(ws);
+                    b.setup = timer?.elapsed() ?? 0;
+                    g.work(ws, src.rt, u, next, mut b);
+                    b.done = timer?.elapsed() ?? 0;
+                    discard tx.send(b);
+                });
+            }
+        });
+        GenBatch[] out = [];
+        for (i64 k = 0; k < n; k++) {
+            GenBatch? r = rx.receive();
+            if (r != null) {
+                out.push(r);
+            }
+        }
+        return out;
+    }
+
+    // Einheiten in der Reihenfolge, in der ein Thread sie nacheinander erzeugt: die lebendigen
+    // Klassen (außer Enums), danach main je Datei außerhalb der Standardbibliothek
+    Units unitsOf(Workspace ws) {
+        Units u = new Units();
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            if (!live[d] || c.p.defs[d].kind == DefKind::Enum) {
+                continue;
+            }
+            i64 f = c.p.defs[d].file;
+            ref Node decl = ws.files[f].unit.kids[c.p.defs[d].decl];
+            u.add(d, f, c.p.defs[d].decl, CGen::lastId(decl) + 1 - decl.id);
+        }
+        for (i64 f = 0; f < ws.files.length; f++) {
+            if (c.p.projStd[ws.files[f].project]) {
+                continue;
+            }
+            for (i64 k = 0; k < ws.files[f].unit.kids.length; k++) {
+                ref Node m = ws.files[f].unit.kids[k];
+                if (m.kind == "main") {
+                    u.add(-1, f, k, CGen::lastId(m) + 1 - m.id);
+                }
+            }
+        }
+        u.sortBySize();
+        return u;
+    }
+
+    // letzte Knotennummer im Baum n (Vorordnung)
+    static i64 lastId(Node n) {
+        if (n.kids.length == 0) {
+            return n.id;
+        }
+        return lastId(n.kids[n.kids.length - 1]);
+    }
+
+    void setTag(string t) mut {
+        tag = t;
+        strings = 0;
+    }
+
+    void genUnit(Workspace ws, Units u, i64 i) mut {
+        i64 d = u.defs[i];
+        if (d >= 0) {
+            setTag("d" + d.toString());
+            genDef(ws, d);
+            return;
+        }
+        i64 fi = u.files[i];
+        i64 k = u.kids[i];
+        setTag("m" + fi.toString() + "k" + k.toString());
+        lineFile = ws.files[fi].path;
+        genMain(ws.files[fi].unit.kids[k]);
+    }
+
+    // Laden der C-Bibliotheken (Debugmodus) und die Liste der C-Symbole (Releasemodus) nach
+    // den Klassen, vor den main-Rümpfen
+    void genNativeParts(Workspace ws) mut {
+        setTag("t");
         if (hasNatives && !release) {
             genNativeLoad(ws);
         }
@@ -192,41 +457,89 @@ public:
             }
             funcs.append("void (*const cres_native_symbols[])(void) = { " + string::join(", ", refs) + " };\n\n");
         }
-        for (i64 fi = 0; fi < ws.files.length; fi++) {
-            if (c.p.projStd[ws.files[fi].project]) {
+    }
+
+    // Ablage der gerade erzeugten Einheit; die Puffer und Listen sind danach leer
+    GenPiece harvest(i64 index) mut {
+        GenPiece r = new GenPiece(index);
+        r.protos = protos.toString();
+        r.data = data.toString();
+        r.funcs = funcs.toString();
+        protos = new StringBuilder();
+        data = new StringBuilder();
+        funcs = new StringBuilder();
+        decls = new StringBuilder();
+        r.nsigs = copy(nsigs);
+        nsigs.clear();
+        r.cSymbols = copy(cSymbols);
+        cSymbols.clear();
+        r.cDecls = copy(cDecls);
+        cDecls.clear();
+        r.specDefs = copy(specDefs);
+        specDefs.clear();
+        r.specMembers = copy(specMembers);
+        specMembers.clear();
+        r.specNames = copy(specNames);
+        specNames.clear();
+        r.specStart = copy(specStart);
+        specStart.clear();
+        for (i64 t : specTys) {
+            r.specPrims.push(c.types.rawPrim(t));
+        }
+        specTys.clear();
+        r.dispDefs = copy(dispDefs);
+        dispDefs.clear();
+        r.dispMembers = copy(dispMembers);
+        dispMembers.clear();
+        return r;
+    }
+
+    // Übernimmt die Ablage einer Einheit, wie wenn dieser Thread sie erzeugt hätte
+    void takePiece(GenPiece x) mut {
+        protos.append(x.protos);
+        data.append(x.data);
+        funcs.append(x.funcs);
+        for (string sig : x.nsigs) {
+            if (!hasStr(nsigs, sig)) {
+                nsigs.push(sig);
+                decls.append(nsigDecl(sig));
+            }
+        }
+        for (i64 j = 0; j < x.cSymbols.length; j++) {
+            if (!hasStr(cSymbols, x.cSymbols[j])) {
+                cSymbols.push(x.cSymbols[j]);
+                cDecls.push(x.cDecls[j]);
+                decls.append(x.cDecls[j]);
+            }
+        }
+        for (i64 j = 0; j < x.specNames.length; j++) {
+            if (hasStr(specNames, x.specNames[j])) {
                 continue;
             }
-            for (Node m : ws.files[fi].unit.kids) {
-                if (m.kind == "main") {
-                    lineFile = ws.files[fi].path;
-                    genMain(m);
-                }
+            specDefs.push(x.specDefs[j]);
+            specMembers.push(x.specMembers[j]);
+            specNames.push(x.specNames[j]);
+            specStart.push(specTys.length);
+            i64 end = x.specPrims.length;
+            if (j + 1 < x.specStart.length) {
+                end = x.specStart[j + 1];
+            }
+            for (i64 t = x.specStart[j]; t < end; t++) {
+                specTys.push(c.types.ofPrim(x.specPrims[t]));
             }
         }
-        while (specDone < specDefs.length) {
-            i64 sk = specDone;
-            specDone++;
-            genSpec(ws, sk);
+        for (i64 j = 0; j < x.dispDefs.length; j++) {
+            bool known = false;
+            for (i64 i = 0; i < dispDefs.length; i++) {
+                if (dispDefs[i] == x.dispDefs[j] && dispMembers[i] == x.dispMembers[j]) {
+                    known = true;
+                }
+            }
+            if (!known) {
+                dispDefs.push(x.dispDefs[j]);
+                dispMembers.push(x.dispMembers[j]);
+            }
         }
-        while (dispDone < dispDefs.length) {
-            i64 k = dispDone;
-            dispDone++;
-            i64 dd = dispDefs[k];
-            i64 dm = dispMembers[k];
-            genDispatcher(dd, dm);
-        }
-        genTables();
-        StringBuilder out = new StringBuilder();
-        out.append("/* erzeugt von cres-compiler (crescc c) */\n#include \"cres_rt.h\"\n#include <string.h>\n\n");
-        out.append(protos.toString());
-        out.append("\n");
-        out.append(data.toString());
-        out.append("\n");
-        out.append(funcs.toString());
-        if (lines) {
-            return withLines(out.toString());
-        }
-        return out.toString();
     }
 
 private:
@@ -312,7 +625,6 @@ private:
             }
             natives.push(nat);
         }
-        protos.append("static int MAIN(rv* ret, rv args);\n");
     }
 
     // Eine Datei der Standardbibliothek wird übersetzt, wenn der Name einer ihrer
@@ -322,14 +634,14 @@ private:
     void markLive(Workspace ws) mut {
         i64 nf = ws.files.length;
         bool[] fileLive = [];
-        bool[] scanned = [];
         string[][] names = [];
         for (i64 fi = 0; fi < nf; fi++) {
             fileLive.push(!c.p.projStd[ws.files[fi].project]);
-            scanned.push(false);
             string[] none = [];
             names.push(none);
         }
+        // Kandidaten: die Namen der Definitionen in Dateien, die noch nicht sicher übersetzt werden
+        Set<string> candidates = new Set<string>();
         for (i64 d = 0; d < c.p.defs.length; d++) {
             i64 fi = c.p.defs[d].file;
             if (fi < 0 || fi >= nf) {
@@ -341,6 +653,28 @@ private:
             }
             names[fi].push(c.p.defs[d].name);
         }
+        for (i64 fi = 0; fi < nf; fi++) {
+            if (!fileLive[fi]) {
+                for (string n : names[fi]) {
+                    candidates.add(n);
+                }
+            }
+        }
+        // je Datei die Kandidaten, die als Bezeichner in ihr vorkommen (M28: alle Dateien
+        // nebenläufig; das Ergebnis ist dasselbe wie mit allen Bezeichnern)
+        // Threads erst ab PARALLEL_NODES Knoten außerhalb der Standardbibliothek (crescc test
+        // übersetzt viele kleine Programme in eigenen Prozessen)
+        i64 ownNodes = 0;
+        for (i64 fi = 0; fi < nf; fi++) {
+            if (!c.p.projStd[ws.files[fi].project]) {
+                ownNodes += CGen::lastId(ws.files[fi].unit) + 1 - ws.files[fi].unit.id;
+            }
+        }
+        string[][] hits = CGen::wordsIn(ws, candidates, ownNodes < CGen::PARALLEL_NODES ? 1 : Checker::jobs());
+        bool[] scanned = [];
+        for (i64 fi = 0; fi < nf; fi++) {
+            scanned.push(false);
+        }
         Set<string> words = new Set<string>();
         bool changed = true;
         while (changed) {
@@ -348,7 +682,9 @@ private:
             for (i64 fi = 0; fi < nf; fi++) {
                 if (fileLive[fi] && !scanned[fi]) {
                     scanned[fi] = true;
-                    collectWords(ws.files[fi].unit, mut words);
+                    for (string w : hits[fi]) {
+                        words.add(w);
+                    }
                     changed = true;
                 }
             }
@@ -369,17 +705,69 @@ private:
         }
     }
 
-    // alle Bezeichner im Text der Knoten (auch Teile qualifizierter Namen)
-    static void collectWords(Node n, mut Set<string> words) {
+    // Je Datei die Wörter aus candidates, die in ihr als Bezeichner vorkommen; mit n > 1 auf
+    // Arbeitsthreads, Dateien über einen Zähler
+    static string[][] wordsIn(Workspace ws, Set<string> candidates, i64 n) {
+        i64 nf = ws.files.length;
+        string[][] out = [];
+        for (i64 fi = 0; fi < nf; fi++) {
+            string[] none = [];
+            out.push(none);
+        }
+        if (n <= 1 || nf < 2) {
+            for (i64 fi = 0; fi < nf; fi++) {
+                out[fi] = CGen::fileWords(ws.files[fi].unit, candidates);
+            }
+            return out;
+        }
+        (Sender<FileWords> tx, Receiver<FileWords> rx) = Channel<FileWords>::open(nf);
+        AtomicI64 next = AtomicI64::open(0);
+        Thread::scope((mut Scope s) => {
+            for (i64 k = 0; k < n; k++) {
+                s.spawn(() => {
+                    while (true) {
+                        i64 fi = next.add(1) - 1;
+                        if (fi >= nf) {
+                            break;
+                        }
+                        discard tx.send(new FileWords(fi, CGen::fileWords(ws.files[fi].unit, candidates)));
+                    }
+                });
+            }
+        });
+        for (i64 k = 0; k < nf; k++) {
+            FileWords? r = rx.receive();
+            if (r != null) {
+                i64 at = r.file;
+                out[at] = replace(mut r.words, []);
+            }
+        }
+        return out;
+    }
+
+    static string[] fileWords(Node unit, Set<string> candidates) {
+        Set<string> seen = new Set<string>();
+        Set<string> found = new Set<string>();
+        CGen::collectWords(unit, mut seen, candidates, mut found);
+        string[] out = [];
+        for (string w : found) {
+            out.push(w);
+        }
+        return out;
+    }
+
+    // alle Bezeichner im Text der Knoten (auch Teile qualifizierter Namen), soweit sie in
+    // candidates stehen, nach found; seen: schon zerlegte Texte
+    static void collectWords(Node n, mut Set<string> seen, Set<string> candidates, mut Set<string> found) {
         string t = n.text;
-        // M19: Meist ist der Text leer oder ein schon gesehener Bezeichner; die Menge enthält
-        // nur ganze Wörter, ein Treffer bringt also nichts Neues.
-        if (t.length == 0 || words.contains(t)) {
+        // M19: Meist ist der Text leer oder ein schon gesehener Bezeichner
+        if (t.length == 0 || seen.contains(t)) {
             for (Node k : n.kids) {
-                collectWords(k, mut words);
+                collectWords(k, mut seen, candidates, mut found);
             }
             return;
         }
+        seen.add(t);
         i64 start = -1;
         i64 i = 0;
         for (char ch : t) {
@@ -387,16 +775,22 @@ private:
             if (part && start < 0) {
                 start = i;
             } else if (!part && start >= 0) {
-                words.add(t.substring(start, i));
+                string w = t.substring(start, i);
+                if (candidates.contains(w)) {
+                    found.add(w);
+                }
                 start = -1;
             }
             i++;
         }
         if (start >= 0) {
-            words.add(t.substring(start, i));
+            string w = t.substring(start, i);
+            if (candidates.contains(w)) {
+                found.add(w);
+            }
         }
         for (Node k : n.kids) {
-            collectWords(k, mut words);
+            collectWords(k, mut seen, candidates, mut found);
         }
     }
 
@@ -589,7 +983,7 @@ private:
         if (e.id < 0) {
             return -1;
         }
-        var exprTy = c.rt.types[e.id];
+        var exprTy = c.rt.types[e.id - c.rtBase];
         return substOf(exprTy);
     }
 
@@ -606,19 +1000,19 @@ private:
         if (e.id < 0) {
             return -1;
         }
-        i64 t = c.rt.stores[e.id];
+        i64 t = c.rt.stores[e.id - c.rtBase];
         return substOf(t);
     }
 
     bool consumes(Node e) {
-        return e.id >= 0 && c.rt.consumes[e.id];
+        return e.id >= 0 && c.rt.consumes[e.id - c.rtBase];
     }
 
     i64 declOf(Node name) mut {
         if (name.id < 0) {
             return -1;
         }
-        i64 t = c.rt.decls[name.id];
+        i64 t = c.rt.decls[name.id - c.rtBase];
         return substOf(t);
     }
 
@@ -627,7 +1021,7 @@ private:
         if (e.id < 0) {
             return null;
         }
-        ref Target? t = c.rt.calls[e.id];
+        ref Target? t = c.rt.calls[e.id - c.rtBase];
         if (t == null) {
             return null;
         }
@@ -772,11 +1166,11 @@ private:
     }
 
     string strLit(string text) mut {
-        i64 k = strings;
+        string k = tag + "_" + strings.toString();
         strings++;
-        protos.append("static RStr* S" + k.toString() + ";\n");
+        protos.append("static RStr* S" + k + ";\n");
         string raw = unescape(text);
-        return "rt_lit(&S" + k.toString() + ", " + cstr(raw) + ", " + raw.byteLength.toString() + ")";
+        return "rt_lit(&S" + k + ", " + cstr(raw) + ", " + raw.byteLength.toString() + ")";
     }
 
     // ================================================================ Funktionsrahmen
@@ -1014,7 +1408,7 @@ private:
     // Ziele von Tupelzuweisungen
     void scanNoNat(Node n) mut {
         if (n.kind == "lambda" && n.id >= 0) {
-            ref Captures? cl = c.rt.captures[n.id];
+            ref Captures? cl = c.rt.captures[n.id - c.rtBase];
             if (cl != null) {
                 for (string s : cl.names) {
                     f.noNat.push(s);
@@ -1589,7 +1983,9 @@ private:
         if (release) {
             if (!hasStr(cSymbols, sym)) {
                 cSymbols.push(sym);
-                protos.append("extern " + ret + " " + sym + "(" + params + ");\n");
+                string decl = "extern " + ret + " " + sym + "(" + params + ");\n";
+                cDecls.push(decl);
+                decls.append(decl);
             }
             return "(" + fnTy + "&" + sym + ")";
         }
@@ -1853,7 +2249,7 @@ private:
         i64 b = baseOf(d);
         if (b >= 0) {
             i64 bi = Program::kidIndex(cd, "baseargs");
-            if (bi >= 0 && cd.id >= 0 && c.rt.hasBase[cd.id]) {
+            if (bi >= 0 && cd.id >= 0 && c.rt.hasBase[cd.id - c.rtBase]) {
                 (PInfo[] ps, string kname) = baseCtorOf(cd.id, b);
                 string mk = "M[" + f.marks.toString() + "]";
                 f.marks++;
@@ -1885,7 +2281,7 @@ private:
     (PInfo[], string) baseCtorOf(i64 id, i64 b) {
         PInfo[] ps = [];
         string kname = "K_" + b.toString() + "_i";
-        ref MethodInfo? bm = c.rt.baseCtors[id];
+        ref MethodInfo? bm = c.rt.baseCtors[id - c.rtBase];
         if (bm != null) {
             for (PInfo x : bm.params) {
                 ps.push(new PInfo(x.name, x.ty, x.mode));
@@ -5753,7 +6149,7 @@ private:
         ref Node body = e.kids[1];
         string[] caps = [];
         if (e.id >= 0) {
-            ref Captures? cl = c.rt.captures[e.id];
+            ref Captures? cl = c.rt.captures[e.id - c.rtBase];
             if (cl != null) {
                 for (string s : cl.names) {
                     if (s != "this") {
@@ -5891,16 +6287,36 @@ private:
         return s;
     }
 
+    // Symbol einer Signatur: der Name folgt aus dem Inhalt, damit er in jeder Einheit gleich
+    // ist; deklariert wird es einmal (verglichen wird über den Zeiger, M17)
     string nsigSym(string sig) mut {
-        for (i64 i = 0; i < nsigs.length; i++) {
-            if (nsigs[i] == sig) {
-                return "NSIG_" + i.toString();
+        if (!hasStr(nsigs, sig)) {
+            nsigs.push(sig);
+            decls.append(CGen::nsigDecl(sig));
+        }
+        return CGen::nsigName(sig);
+    }
+
+    static string nsigDecl(string sig) {
+        return "static const char " + CGen::nsigName(sig) + "[] = " + cstr(sig) + ";\n";
+    }
+
+    // Buchstaben und Ziffern bleiben, jedes andere Byte wird _ und zwei Hexziffern
+    static string nsigName(string sig) {
+        StringBuilder b = new StringBuilder();
+        b.append("NSIG_");
+        string hex = "0123456789abcdef";
+        for (i64 i = 0; i < sig.byteLength; i++) {
+            i64 v = cast<i64>(cast<ui8>(sig.byteAt(i)));
+            if ((v >= 48 && v <= 57) || (v >= 65 && v <= 90) || (v >= 97 && v <= 122)) {
+                b.append(sig.substring(i, i + 1));
+            } else {
+                b.append("_");
+                b.append(hex.substring(v / 16, v / 16 + 1));
+                b.append(hex.substring(v % 16, v % 16 + 1));
             }
         }
-        string name = "NSIG_" + nsigs.length.toString();
-        nsigs.push(sig);
-        protos.append("static const char " + name + "[] = " + cstr(sig) + ";\n");
-        return name;
+        return b.toString();
     }
 
     static string tagKind(string tag) {
