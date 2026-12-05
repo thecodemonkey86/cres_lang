@@ -1718,6 +1718,8 @@ Abweichungen vom Beschluss:
 - **`parts.ps1` statt PowerShell-Jobs** in `bootstrap.cmd`, weil PowerShell-Jobs jeweils einen eigenen Prozess starten und Windows PowerShell 5.1 kein `ForEach-Object -Parallel` kennt.
 - **Tempo des Interpreters von `crescc`** (nicht unter den Zielen): `bench.py --interp` liegt im geometrischen Mittel bei +1,7 % gegenüber M29 (einzelne Programme zwischen −3 % und +7 %), vermutlich weil Aufrufe zwischen Teilen nicht eingebettet werden können.
 
+**M30 abgeschlossen (5.12.2026).** Der CI-Lauf zu Commit 824bdba (Jobs `tests`, `self-hosted` und `vscode`, Ubuntu 24.04 und Windows 2025) ist grün, auch `check.py cache` auf beiden Systemen. Ziel (7) ist verfehlt: Der Bootstrap mit `--check-seed` dauert unter Windows 13:38 min (Ziel 6 min, Ausgang 14,5 min) und unter Linux 3:19 min (Ziel 3 min, Ausgang gut 5 min). Die Runner haben vier Prozessoren; mit `cl` übersetzt der Bootstrap zwei Teile gleichzeitig, und die Hauptschleife von `VmExec` allein braucht dort mehrere Minuten. Die Ziele (3) und (7) bleiben offen; alle übrigen Ziele sind erreicht.
+
 ### M31. Schnellere Aufrufe im erzeugten C-Code
 
 **M31 geplant: direkte Aufrufe, direkte Rückgabe und schlankere Schleifen im C-Generator (5.12.2026).** Seit M17 braucht die Suite `bench/` im Releasemodus etwa die doppelte Zeit von handgeschriebenem C (geometrisches Mittel 1,98, nach M19 1,99). Ein frischer Lauf am 5.12.2026 zeigt dasselbe Bild (Windows, MSVC `/O2`, `build/crescc.exe` vom 4.12.2026, Median aus 15 abwechselnden Läufen):
