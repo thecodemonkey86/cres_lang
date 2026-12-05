@@ -110,6 +110,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M28 | Parallel C generation and language server speed, the open targets from M27: `CGen` holds only `Program`, `Types` and `RtInfo` instead of the `Checker`; C code per class in worker threads, specializations and dispatchers in waves, texts joined in a fixed order; in the language server the method as checking unit, reused declarations and parallel loading (decided on 4.12.2026) | `crescc c --release cresc/std cres-compiler` at most 0.60 s (M27: 0.945 s), with `CRES_JOBS=1` no slower than in M27; language server (a) at most 150 ms (M27: 310 ms), full check at most 525 ms (M27: 705 ms), (b) and `diagnose` no slower; C code independent of the number of threads (`check.py jobs`); all conformance tests in all implementations, `compare.py --cresc` and `compare_c.py` (also `--interp`) without difference; fixpoint and `--check-seed` hold, the seed grows by at most 10 %; green CI on Ubuntu and Windows |
 | M29 | Language server comfort: code actions and quick fixes (missing `using`, similar names, `discard`, removing unreachable code, organizing `using`), completion with automatic `using`, inlay hints (type after `var`, parameter names, moves), semantic highlighting with ownership, workspace symbols, go to implementation, type and call hierarchy, range formatting; the VS Code extension ready for publishing (decided on 4.12.2026) | new rules in the Tools chapter; `check.py lsp` passes with cross-checks for every new request (fixes remove their diagnostic, highlighting and hints agree with definition and checking, hierarchies agree in both directions, range and whole-document formatting agree); response times meet the targets; manual test in VS Code; `vsce package` builds the extension in CI; all conformance tests in all implementations, `compare.py --cresc`, `compare_c.py` and grammar tests without difference; fixpoint and `--check-seed` hold, `diagnose` and checking in the language server get no slower, the seed grows by at most 10 %; green CI on Ubuntu and Windows |
 | M30 | Incremental and parallel builds: the generated C code as a header and parts with content-defined boundaries, compiled in parallel; a cache for parts, the runtime and unchanged programs (`CRES_BUILD_CACHE`, `crescc cache`); `crescc c` as one file with `CRES_PART` markers, bootstrap in parts (decided on 5.12.2026) | `cres-compiler` with `build --release` at most 30 s with an empty cache (baseline 178 s) and 10 s after a change in one body, a small program at most 0.40 s (0.98 s), bootstrap in CI on Windows at most 6 min (14.5 min); `check.py cache` passes; programs and `diagnose` not slower; all conformance tests, cross-checks, fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
+| M31 | Faster calls in the generated C code: direct calls with C types on statically known receivers, through virtual dispatchers and into constructors; results returned directly; temp marks and drops only where needed; `for` and index loops over vectors without a case test per iteration; depth check by stack address in release mode; direct runtime entries for `Map` and `Set` (planned on 5.12.2026) | `b02_recursion` at most 0.105 s (baseline 0.142 s), `b03_objects` at most 0.125 s (0.200 s), `b07_lambdas` at most 0.125 s (0.160 s), geometric mean release/C of `bench/` at most 1.80 (1.99); no program more than 3 % slower; `check.py stack` passes; all conformance tests, cross-checks (also with `-DCRES_NATCHECK`), fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -1716,3 +1717,82 @@ Deviations from the decision:
 - **`Process::run` on worker threads** instead of `Process::start`: each thread waits for its compilation; the result is the same.
 - **`parts.ps1` instead of PowerShell jobs** in `bootstrap.cmd`, because PowerShell jobs start a process of their own each and Windows PowerShell 5.1 has no `ForEach-Object -Parallel`.
 - **Speed of the interpreter of `crescc`** (not among the targets): `bench.py --interp` is on the geometric mean +1.7 % against M29 (single programs between −3 % and +7 %), presumably because calls between parts cannot be inlined.
+
+### M31. Faster calls in the generated C code
+
+**M31 planned: direct calls, direct returns and leaner loops in the C generator (5.12.2026).** Since M17 the suite `bench/` runs at about twice the time of hand-written C in release mode (geometric mean 1.98, after M19 1.99). A fresh run on 5.12.2026 gives the same picture (Windows, MSVC `/O2`, `build/crescc.exe` of 4.12.2026, median of 15 alternating runs):
+
+| Program | C | release | release/C |
+|---|---|---|---|
+| `b01_numbers` | 0.319 | 0.323 | 1.01 |
+| `b02_recursion` | 0.084 | 0.151 | 1.79 |
+| `b03_objects` | 0.131 | 0.231 | 1.77 |
+| `b04_vectors` | 0.145 | 0.391 | 2.69 |
+| `b05_maps` | 0.205 | 0.715 | 3.48 |
+| `b06_strings` | 0.117 | 0.239 | 2.04 |
+| `b07_lambdas` | 0.041 | 0.153 | 3.74 |
+| `b08_threads` | 0.065 | 0.070 | 1.08 |
+
+Geometric mean 1.99. The machine was not idle; `b03` to `b05` varied between runs (`b05` between 1.9 and 3.5).
+
+To find out where the time goes, the generated C code of `b02`, `b03`, `b04`, `b05` and `b07` was changed by hand into what a better generator could emit, and each variant was measured against the unchanged code and against C (same output checked; per phase the minimum of 9 runs, whole programs the median of 11):
+
+| Program, part | Change in the generated code | Before | After | C |
+|---|---|---|---|---|
+| `b02`, whole program | no depth counter per call (`rt_enter_rel`, `rt_leave`) | 0.142 s | 0.127 s | 0.081 s |
+| `b02`, whole program | result returned directly instead of through a boxed `rv` (`rn_box`, `rt_conv_num`, `RN`), no initialisation of the unused arrays `V` and `K` | 0.142 s | 0.120 s | |
+| `b02`, whole program | both; the same time with a comparison of the stack address against a limit instead of no check | 0.142 s | 0.097 s | |
+| `b03`, call loop | `s.area()` through a dispatcher with C types, `c.add(…)` straight to `N_…` instead of dispatcher, wrapper `M_…`, boxing and argument array | 127 ms | 91 ms | 60 ms |
+| `b03`, call loop | in addition the lean functions as in `b02` | 91 ms | 75 ms | |
+| `b03`, call loop | in addition `for` only for the vector case, no temp marks, no drop of the loop variable and of a `void` result | 75 ms | 43 ms | |
+| `b03`, building the objects | constructor without boxed arguments and argument array | 46 ms | 35 ms | 25 ms |
+| `b03`, whole program | all of the above | 0.200 s | 0.105 s | 0.106 s |
+| `b07`, `twice` | lean functions, the read-only `Func` parameter without a copy into `V` and without a drop | 51 ms | 28 ms | about 27 ms |
+| `b07`, predicate loop and `Vectors::count` | in `count` length and element pointer determined once before the loop; `for` in `main` only for the vector case | 47 ms | 19 ms | 6.5 ms |
+| `b05`, `Map.get` | direct entry into the runtime instead of `rt_native(ret, "cres.collections.Map.get", …)` with string comparisons per call | 301 ms | 273 ms | 34 ms |
+
+Passing `rv_null()` as `self` to static methods costs nothing measurable. The cancellation check per loop iteration (`rt_cancel`) costs between 0 and 5 % and stays.
+
+Two gaps are not in the generator. In `b04` only the `bool[]` is slow (filling and sieve 114 ms and 72 ms against 0 ms and 7 ms in C): every element is an `rv` of 24 bytes, so 5 million `bool` take 120 MB instead of 5 MB; a C program with 24-byte elements needs 40 ms and 55 ms for the same phases. Sorting is faster than `qsort` (54 ms against 77 ms), the sum loop is as fast as C. In `b05` the rest of `Map.get` (273 ms against 34 ms) and `put` (83 ms against 39 ms) lie in the hash structure of the runtime (chains in insertion order, one object per entry); the `Set<string>` phases are close to C. `Vectors::retain` (30 ms against 0.7 ms) moves all elements into a second vector and back, and `pop` goes through the general dispatcher `rt_bm`.
+
+M31 changes the C generator and the inline helpers in `cres_rt.h`. The language, the checking, the interpreter and the observable behaviour of the generated programs do not change (R-12.5).
+
+| Part | Content |
+|---|---|
+| Direct calls on known receivers | A call of a non-virtual instance method with a native signature (M17) goes straight to `N_…` whenever the static type of the receiver is a class and not nullable, not only for calls on `this`. Arguments and result stay C values; no argument array, no wrapper `M_…`. |
+| Native dispatchers | For a virtual method whose signature is native, the generator emits a second dispatcher `ND_…` with C types beside `D_…`. It switches on the class number and calls the `N_…` of each body. Calls whose receiver has a class type use it; receivers that may be primitive values (mixins) or have another static type keep `D_…`. |
+| Native constructors | A constructor whose parameters are all primitive gets an entry `KN_…` with C types; `new` with native arguments calls it without boxing and without an argument array. The entry `K_…` stays as a wrapper. Order of base constructor, field initialisers and body, and the cleanup after an error, stay as they are. |
+| Direct return | A function `N_…` writes its result straight to `*nret` at each `return` whose value is already native, instead of boxing it into `RV` and unboxing it at the end. `RV`, `V` and `K` are declared and initialised only when the body uses them. A parameter of a function type that is only read (M17) is used in place, without a copy into `V` and without `rt_scope_drop`. This holds in both modes. |
+| Temp marks and drops only where needed | `rt_tmark` and `rt_trelease` are emitted for a statement only if it produces a temporary with ownership; the generator sees this while it emits the statement and adds the mark afterwards. `rt_drop` of a value whose static type is `void` or primitive is omitted, and so is `rt_scope_drop` for a loop variable that is a borrowed view. |
+| `for` over vectors | The generator chooses the case (vector, slice or string) from the static type of the iterated value. Where the type allows vector and slice, the choice is made once before the loop. The bounds check per iteration stays, because the body may change the length. |
+| Index loops | In a loop whose body contains no call and no assignment to the indexed variable, and whose indexed value is a parameter or local variable that is not `mut`, length and element pointer are determined once before the loop (`rn_len`, `rn_index` and `rn_set_index` without the tag test per iteration). The bounds check stays. |
+| Depth check by stack address | In release mode `rt_enter_rel` compares the address of a local variable with a limit per thread and `rt_leave` does nothing. The runtime sets the limit when a thread starts, from the stack size it requested (16 MB for the main thread, the size given to worker threads) minus a reserve for the runtime and for cleanup after the error. When `rt_cancel` is set the limit is moved so that every call fails, as `rt_depth_limit` does today (R-16.6). Debug mode keeps the counter and the names for the stack trace (R-9.16). |
+| Direct entries for collections | Native methods of `Map`, `Set`, `StringBuilder` and `StringView` get one runtime function each (`rt_map_get`, `rt_set_contains`, …); the generator calls it by name, `rt_native` with a string stays for the rest and for the interpreter. `pop` on a vector gets an inline helper `rt_bm_pop` like `rt_bm_push`. |
+
+Not in M31: compact vectors for primitive element types, a new hash structure for `Map` and `Set`, and a different algorithm for `Vectors::retain` and `dedup`. They change the runtime and the standard library, not the generator, and compact vectors touch every place that reads `slots`; each needs its own baseline measurement.
+
+Targets, measured as above (Windows, MSVC, `bench/bench.py --runs 15 --modes release`, old and new compiler alternating, without other load):
+
+| Measurement | Baseline | Target |
+|---|---|---|
+| (1) `b02_recursion`, release | 0.142 s | 0.105 s |
+| (2) `b03_objects`, release | 0.200 s | 0.125 s |
+| (3) `b07_lambdas`, release | 0.160 s | 0.125 s |
+| (4) geometric mean release/C of the suite | 1.99 | 1.80 |
+| (5) `b05_maps`, phase `Map.get` | 301 ms | 280 ms |
+| (6) `diagnose cresc/std cres-compiler` and `crescc c --release cresc/std cres-compiler` | values of M30 | not slower |
+
+No program of the suite may get slower by more than 3 % in either mode; the geometric mean debug/release stays above 1.0. The targets (1) to (3) are fixed again after the baseline measurement with the compiler of M30, because M30 changes how small programs are compiled.
+
+| Risk | Countermeasure |
+|---|---|
+| A direct call skips something the wrapper did | The wrappers `M_…` and `K_…` only box and unbox; the cross-check is `compare_c.py` with `-DCRES_NATCHECK` (every read checks the kind of the value), `crescc test` in both modes and the comparison with the interpreter (`compare_c.py --interp`). New conformance tests in the chapters on classes and lambdas call native methods through a field, a parameter, a local variable, a base-class reference and a nullable receiver, and constructors whose arguments overflow or throw. |
+| A temporary with ownership loses its mark | The generator decides per statement from what it actually emitted, not from the types alone. `compare_c.py` runs the conformance tests with a runtime switch `CRES_TEMPCHECK` that reports a statement which ends with more temporaries than at its start and has no mark; the fixpoint builds the compiler itself with it once. |
+| The stack limit is wrong for a thread or too close | New part `check.py stack`: 10,000 nested calls succeed on the main thread, in a spawned thread and in a pool worker (R-12.10, R-16.21); endless recursion with small and with large frames ends with `StackOverflowError`, exit code 2 and running destructors in both modes, under Windows and Linux. If the reserve cannot be made safe for frames of any size, this part is dropped and the counter stays; the targets (1) and (3) are then 0.115 s and 0.135 s. |
+| Loop invariants that are not invariant | Length and pointer are hoisted only under the conditions above; a conformance test changes the vector through a second name inside such a loop and must be rejected by the checker or behave as before. `compare_c.py` covers the rest. |
+| More generated code | `ND_…` and `KN_…` are emitted only when a call uses them. The seed `crescc.c` grows by at most 3 %; the time to compile it is measured with the targets of M30. |
+| Debug and release drift apart | Everything except the depth check holds in both modes; `crescc test` and `compare_c.py` run in both. |
+
+M31 is done when the targets are reached; `check.py stack` and all other parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; `compare.py --cresc` and `compare_c.py` (also `--interp`, also with `-DCRES_NATCHECK`) stay without differences; fixpoint and `--check-seed` hold; the seed grows by at most 3 % and the CI run is green on Ubuntu and Windows. M31 starts after M30 is complete.
+
+Deferred: compact vectors for primitive element types (`bool[]` with one byte per element, `i64[]` and `f64[]` with eight), a hash structure for `Map` and `Set` with open addressing and entries stored in place, `retain` and `dedup` in place, omitting `self` for static methods, and fewer cancellation checks in loops without calls.
