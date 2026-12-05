@@ -10,7 +10,12 @@ public:
     i64 index;
     string protos = "";
     string data = "";
-    string funcs = "";
+    // extern-Deklarationen der Daten und die Gruppen mit Namen, Einheit und Datei (M30)
+    string heads = "";
+    string[] groups = [];
+    string[] groupNames = [];
+    i64[] groupUnits = [];
+    i64[] groupFiles = [];
     // Signaturen nativer Lambdas (NSIG) und C-Symbole mit ihrer Deklaration, je in der
     // Reihenfolge der ersten Anforderung
     string[] nsigs = [];

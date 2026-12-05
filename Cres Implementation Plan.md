@@ -1666,3 +1666,53 @@ Nothing may get slower: the first run of `crescc test` (empty cache) not above 1
 M30 is done when the rules are in the chapter Tools (German and English); `check.py cache` and all other parts of `check.py` pass; the measurement targets are reached; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; `compare.py --cresc`, `compare_c.py` (also `--interp`) and the grammar tests stay without differences; fixpoint and `--check-seed` hold; the seed grows by at most 3 % and the CI run is green on Ubuntu and Windows.
 
 Deferred: a cache for checking across runs (declarations and bodies per file, as in the language server), precompiled headers, a cache shared between machines, parts in the debug interpreter and generating bytecode in parallel, compiling the runtime in parts and a cache in `cresc`.
+
+**M30 implemented (5.12.2026).** What was done:
+
+- New class `CText` (`compiler/gen/CText.cres`): the header, the data, the groups and the division into parts after T-8.1, the estimate of the effort per part and the text of `crescc c` with the markers (T-8.2). `CGen` ends a group after each function with external linkage (`addFunc`, `endGroup`) and keeps unit and source file per group; the parallel pieces of M28 (`GenPiece`) carry the groups instead of one text. Literals and lambdas are named `S<unit>g<group>_<k>` and `L<unit>g<group>_<k>`; functions and data with external linkage carry the prefix `cres__` and are no longer `static`; the value and the flag of a static field are `static` in the group of its getter.
+- New class `BuildCache` (`compiler/driver/BuildCache.cres`): location, entries with checksum files, writing under a temporary name, renewing the time of use, cleaning up after the limit, `crescc cache info|clean` (T-8.4, T-8.5).
+- `Toolchain.buildParts`: keys of the parts, of the runtime and of the program, compiling the missing parts in parallel on worker threads (`compileAll`, at most a quarter of the processors with `cl`), linking through a response file; with `cl` and a single missing part, compiling and linking in one call. The identity of the C compiler (path, size, time of change and version line) is computed once; the version line is kept in the cache, so that `cl` does not have to start for it.
+- `crescc build` and `run` go through `buildTo` with the cache; `-g` keeps the previous way through one file (`buildWhole`). `crescc test` builds its programs like `build` (the runtime comes from the cache instead of one compilation per worker process) and cleans up the cache after the run. An unchanged test program comes from the cache as a whole, under a key of its own, because `crescc test` compiles programs of the release mode with `/O1`.
+- `Sha256.hexText` and `Sha256.hex` are native in programs of `crescc` (`CGen.prepare`, SHA-256 in C in `cres_rt.c`): the keys hash the texts of all source files on every build, and the body in Cres managed about 1 MB/s. `cresc` and the interpreter keep the body in Cres.
+- Bootstrap: `bootstrap.sh` splits the seed with `awk` into a header and one file per part and compiles them with `xargs -P`; `bootstrap.cmd` does the same through the new script `parts.ps1` (Windows PowerShell 5.1, at most a quarter of the processors, the largest parts first).
+- `check.py cache` is new (T-8.6) and runs in the CI on Ubuntu and Windows; `check.py jobs` also checks that `c --release` delivers numbered parts and that their number matches the comment at the top.
+- Chapter Tools: section 8 new, T-7.3 mentions the names after the group and the parts (German and English).
+
+Found and fixed on the way:
+
+- **Key of an unchanged program without the source text.** `Project.parseOne` kept the text of a source file only with error recovery (language server); the program key therefore saw no change in a body. The text is now always kept.
+- **External functions made `crescc test` slower.** With external linkage, `cl` compiles every function of the standard library, used or not: a test program with 290 KB of C took 0.59 s instead of 0.20 s, and the first run of `crescc test` took 113 s instead of 76 s. A program that stays one part now gets `static` functions as before (`CText.makeStatic`).
+- **Two calls of `cl` per test program** (compiling, then linking) cost about 0.06 s each; with a single missing part one call does both.
+- **Static fields as external data** made the interpreter of `crescc` 7 % slower on `b04 --interp`, even when compiled as one part (`cl` has to assume that other files change them). Value and flag are now `static` in the getter's group, where alone they are used.
+- **`crescc test` without whole programs.** At first the tests took only the parts from the cache and checked, generated and linked every program again; the second run took 43 s, more than half of the first. With whole programs it takes 35 s.
+- **Without the cache** (`CRES_BUILD_CACHE=off`), `crescc test` compiled the runtime for every program; it is now compiled once per directory and mode.
+- **Concurrent builds.** `freshDir` looked for a free name and then created the directory, so two processes could take the same one; the name now contains the time. Deleting the work directory failed under load on Windows (another process still held a fresh file open) and ended the build with an error; it is tried five times and otherwise left in the temporary directory.
+- **`File.copyFile` lost the permissions on Linux** in the runtime of `crescc`, whereas `cresc` keeps them (`std::fs::copy`): a program from the cache was not executable. The runtime now takes over the permission bits, and the cache stores entries by copying and renaming instead of `SaveFile` (which creates files with `0600`).
+- **Too many `cl` processes.** `cl` generates the code of large functions with several threads itself; with 24 processes on 24 cores the empty build of `cres-compiler` took 115 s, with 12 109 s, with 6 99 s. The default is therefore a quarter of the processors with `cl` (`gcc` keeps one process per processor).
+
+Results on 5.12.2026: `crescc test` and `crescc test --interp` 513 of 513 each (Windows; `crescc test` also on Linux in WSL), `cresc test` 513 of 513, `compare.py --cresc` without a difference, `compare_c.py --cflags -DCRES_NATCHECK --fr 100` 496 equal and `compare_c.py --interp --fr 50` 471 equal, 0 different each; the grammar tests without failures; `check.py cache` passes on Windows (46 s) and on Linux (WSL, gcc, 33 s), `check.py jobs` and the other parts of `check.py` pass (`cli`, `native`, `registry`, `registry-net`, `dap`, `fmt`, `lsp`, `debug`); the fixpoint over three stages and `--check-seed` hold with `bootstrap.cmd` (110 s locally) and `bootstrap.sh` (WSL, 48 s). The seed grows from 13.44 MB to 13.87 MB (+3.2 %): the compiler of M29 generates 13.71 MB from the same source, so the format (markers, prefixes, header) costs +1.1 % and the rest (+2.0 %) is the new code of M30.
+
+Measurement on 5.12.2026 (Windows, 24 cores, MSVC, median of 5 runs, as in the baseline):
+
+| Measurement | Baseline | M30 | Target |
+|---|---|---|---|
+| (1) `b03_objects`, warm `build` after changing one line in `main`, debug / release | 0.98 s / 1.26 s | 0.35 s / 0.38 s | 0.40 s / 0.45 s, reached |
+| (2) `b03_objects`, `build` unchanged | 0.98 s | 0.04 s | 0.15 s, reached |
+| (3) `cres-compiler`, `build --release` with an empty cache | 178 s | 94 to 97 s | 30 s, missed |
+| (4) `cres-compiler`, `build --release` after changing one method body in `Checker.cres` | 178 s | 4.3 s | 10 s, reached |
+| (5) `cres-compiler`, `build --release` unchanged | 178 s | 0.36 s | 0.5 s, reached |
+| (6) `crescc test`, second run without changes | 1:18 min | 35 s (first run 81 s, M29 in the same session 81 s) | at most half of the first run, reached |
+| (7) CI, bootstrap with `--check-seed` | Windows 14.5 min, Linux just over 5 min | locally Windows 1:55 min, Linux (WSL) 52 s; CI see below | Windows 6 min, Linux 3 min |
+| `diagnose cresc/std cres-compiler`, `crescc` built in parts against one compilation | | 0.409 s against 0.411 s (ratio 0.995) | at most +3 %, reached |
+| `c --release` of `cres-compiler` | 0.608 s | 0.611 s | not slower, reached (within the scatter) |
+| `bench/` release, geometric mean against M29 | | ±0 % (single programs within ±1.5 %) | at most 2 % slower, reached |
+
+Deviations from the decision:
+
+- **Target (3) missed.** The empty release build of `cres-compiler` takes 94 to 97 s instead of 30 s (baseline 178 s). One method alone sets the limit: the main loop of the register machine (`VmExec`, 217 KB of C) takes 44 s in `cl /O2` on an idle machine and 75 to 90 s while other parts are being compiled; the second largest method of `VmExec` (120 KB) about 10 s. Splitting the loop or optimizing it less would make the interpreter slower and was not done in M30.
+- **`check.py cache` with a probe program instead of a copy of `cres-compiler`.** One empty build of `cres-compiler` takes a minute and a half, 30 of them would not fit into the CI. The probe program has classes with literals, static fields and a lambda; it is built 30 times with changes, alternately with very small parts (`CRES_PART_SIZE=2048`, every group a part) and as one part, and each output is compared with the expected one. Instead of a fixed limit of 50 MB the check sets half of the current size, because the probe programs fill only a few MB.
+- **`-g` and C libraries stay one part.** `crescc build -g` keeps the previous path through one file and does not use the cache (no `/Z7`); programs with C libraries are one part and are not stored as a whole.
+- **Static fields are not data of the header**, as the decision says, but `static` in the group of their getter (see above).
+- **`Process::run` on worker threads** instead of `Process::start`: each thread waits for its compilation; the result is the same.
+- **`parts.ps1` instead of PowerShell jobs** in `bootstrap.cmd`, because PowerShell jobs start a process of their own each and Windows PowerShell 5.1 has no `ForEach-Object -Parallel`.
+- **Speed of the interpreter of `crescc`** (not among the targets): `bench.py --interp` is on the geometric mean +1.7 % against M29 (single programs between −3 % and +7 %), presumably because calls between parts cannot be inlined.

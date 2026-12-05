@@ -1174,6 +1174,16 @@ public:
                         cands.push(m.name);
                     }
                     if (a.checker.types.kind(ct) != TK::Named) {
+                        // eingebaute Felder (Checker.member): length bei Zeichenketten, Vektoren,
+                        // Feldern und Slices, byteLength bei Zeichenketten
+                        TK k = a.checker.types.kind(ct);
+                        bool str = k == TK::Prim && a.checker.types.rawPrim(ct) == "string";
+                        if (str || k == TK::Vector || k == TK::Array || k == TK::Slice) {
+                            cands.push("length");
+                        }
+                        if (str) {
+                            cands.push("byteLength");
+                        }
                         for (string b : builtinMethods()) {
                             if (a.checker.hasBuiltin(ct, b)) {
                                 cands.push(b);

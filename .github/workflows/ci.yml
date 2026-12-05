@@ -151,6 +151,14 @@ jobs:
           }
           python .github/scripts/check.py jobs
           exit $LASTEXITCODE
+      - name: Check the build cache (changes, damaged entries, concurrent builds, size limit, small parts)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py cache
+          exit $LASTEXITCODE
       - name: Install gdb
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gdb

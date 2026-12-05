@@ -1,0 +1,283 @@
+// Cache für übersetzte Teile, die Laufzeit und gebundene Programme (M30, Kapitel Tools,
+// Abschnitt 8). Ein Eintrag ist eine Datei unter ihrem Schlüssel (SHA-256 aller Eingaben)
+// mit einer Prüfsummendatei daneben (Größe und SHA-256 des Inhalts). Geschrieben wird über
+// eine temporäre Datei und Umbenennen (SaveFile), damit gleichzeitige Läufe nie halbe Dateien
+// sehen; ein Eintrag, dessen Inhalt nicht zur Prüfsumme passt, gilt als fehlend.
+package compiler.driver;
+
+using cres.core.Exception;
+using cres.env.Env;
+using cres.env.Os;
+using cres.hash.Sha256;
+using cres.io.Console;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.time.SystemTime;
+
+// Eintrag beim Aufräumen: Pfad, Größe beider Dateien, letzte Benutzung
+export class CacheEntry {
+public:
+    string path;
+    i64 size;
+    i64 used;
+    constructor(string path, i64 size, i64 used) {
+        this.path = path;
+        this.size = size;
+        this.used = used;
+    }
+}
+
+export class BuildCache {
+public:
+    // Ändern, wenn sich Format oder Bedeutung der Einträge ändern
+    static const string FORMAT = "cres-build-1";
+    // "" : abgeschaltet (CRES_BUILD_CACHE=off oder kein Ort)
+    string dir = "";
+    bool trace = false;
+    // Höchstgröße in Bytes; beim Aufräumen bleiben drei Viertel
+    i64 limit = 2147483648;
+    // in diesem Lauf etwas abgelegt: dann wird am Ende aufgeräumt
+    bool stored = false;
+
+    // Ort aus CRES_BUILD_CACHE, sonst %LOCALAPPDATA%\cres\build, $XDG_CACHE_HOME/cres/build
+    // oder ~/.cache/cres/build; CRES_BUILD_CACHE_SIZE (Bytes, auch mit K, M, G) und
+    // CRES_BUILD_CACHE_TRACE=1
+    static own BuildCache open() {
+        BuildCache c = new BuildCache();
+        c.trace = (Env::get("CRES_BUILD_CACHE_TRACE") ?? "") == "1";
+        string? size = Env::get("CRES_BUILD_CACHE_SIZE");
+        if (size != null && size.length > 0) {
+            i64? v = BuildCache::parseSize(size);
+            if (v != null && v > 0) {
+                c.limit = v;
+            }
+        }
+        string? dir = Env::get("CRES_BUILD_CACHE");
+        if (dir == null || dir == "") {
+            dir = BuildCache::defaultDirectory();
+        }
+        if (dir == null || dir == "" || dir == "off") {
+            return c;
+        }
+        c.dir = Path::absolute(dir);
+        return c;
+    }
+
+    static i64? parseSize(string s) {
+        string t = s.trim().toUpper();
+        i64 factor = 1;
+        if (t.endsWith("K") || t.endsWith("M") || t.endsWith("G")) {
+            string unit = t.substring(t.length - 1, t.length);
+            factor = unit == "K" ? 1024 : (unit == "M" ? 1048576 : 1073741824);
+            t = t.substring(0, t.length - 1);
+        }
+        i64? v = i64::tryParse(t);
+        if (v == null) {
+            return null;
+        }
+        return v * factor;
+    }
+
+    static string? defaultDirectory() {
+        string? root = Env::os() == Os::Windows ? Env::get("LOCALAPPDATA") : Env::get("XDG_CACHE_HOME");
+        if ((root == null || root == "") && Env::os() != Os::Windows) {
+            string? home = Env::get("HOME");
+            if (home != null && home != "") {
+                root = Path::join(home, ".cache");
+            }
+        }
+        if (root == null || root == "") {
+            return null;
+        }
+        return Path::join(root, "cres/build");
+    }
+
+    bool on() {
+        return dir.length > 0;
+    }
+
+    // Pfad des Eintrags key mit Endung ext (".obj", ".o", ".exe", "")
+    string entryPath(string kind, string key, string ext) {
+        return Path::join(Path::join(Path::join(dir, kind), key.substring(0, 2)), key + ext);
+    }
+
+    // Pfad eines gültigen Eintrags oder null; ein Treffer zählt als Benutzung
+    string? find(string kind, string key, string ext) {
+        if (!on()) {
+            return null;
+        }
+        string p = entryPath(kind, key, ext);
+        string s = p + ".sum";
+        try {
+            if (!File::exists(p) || !File::exists(s)) {
+                return null;
+            }
+            File sf = File::open(s);
+            string sum = sf.readAllText();
+            string[] parts = sum.trim().split(" ");
+            if (parts.length != 2) {
+                return null;
+            }
+            i64? size = i64::tryParse(parts[0]);
+            if (size == null || File::size(p) != size) {
+                return null;
+            }
+            File f = File::open(p);
+            byte[] bytes = f.readAllBytes();
+            if (Sha256::hex(bytes) != parts[1]) {
+                return null;
+            }
+            // Benutzung festhalten: die Prüfsummendatei neu schreiben, höchstens einmal je Stunde
+            i64 now = SystemTime::now().epochNanos();
+            if (now - File::modified(s).epochNanos() > 3600000000000) {
+                SaveFile w = SaveFile::open(s);
+                w.writeText(sum);
+                w.commit();
+            }
+            return p;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // Legt die Datei file unter key ab; Fehler beim Ablegen übergeht der Lauf
+    void put(string kind, string key, string ext, string file) mut {
+        if (!on()) {
+            return;
+        }
+        try {
+            string p = entryPath(kind, key, ext);
+            Dir::create(Path::parent(p));
+            File f = File::open(file);
+            byte[] bytes = f.readAllBytes();
+            string sum = bytes.length.toString() + " " + Sha256::hex(bytes) + "\n";
+            // kopieren statt schreiben: copyFile nimmt die Rechte mit (ein Programm bleibt
+            // ausführbar); die Kopie unter eigenem Namen wird erst durch Umbenennen sichtbar
+            string tmp = p + "." + SystemTime::now().epochNanos().toString() + ".tmp";
+            discard File::copyFile(file, tmp);
+            File::moveFile(tmp, p);
+            SaveFile ws = SaveFile::open(p + ".sum");
+            ws.writeText(sum);
+            ws.commit();
+            stored = true;
+        } catch (Exception e) {
+            if (trace) {
+                Console::error("build cache: cannot store " + key + " (" + e.message + ")");
+            }
+        }
+    }
+
+    // alle Einträge: Datei, Größe mit Prüfsummendatei, letzte Benutzung
+    CacheEntry[] entries() {
+        CacheEntry[] out = [];
+        for (string kind : ["o", "p"]) {
+            string top = Path::join(dir, kind);
+            if (!Dir::exists(top)) {
+                continue;
+            }
+            for (DirEntry sub : Dir::entries(top)) {
+                if (sub.kind != FileType::Directory) {
+                    continue;
+                }
+                for (DirEntry e : Dir::entries(sub.path)) {
+                    if (e.kind != FileType::File || e.name.endsWith(".sum")) {
+                        continue;
+                    }
+                    try {
+                        i64 size = File::size(e.path);
+                        i64 used = File::modified(e.path).epochNanos();
+                        string s = e.path + ".sum";
+                        if (File::exists(s)) {
+                            size += File::size(s);
+                            i64 su = File::modified(s).epochNanos();
+                            if (su > used) {
+                                used = su;
+                            }
+                        }
+                        out.push(new CacheEntry(e.path, size, used));
+                    } catch (Exception x) {
+                        // gleichzeitig gelöscht
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Größe und Zahl der Einträge
+    (i64, i64) usage() {
+        i64 total = 0;
+        CacheEntry[] all = entries();
+        for (CacheEntry e : all) {
+            total += e.size;
+        }
+        return (total, all.length);
+    }
+
+    // Nach einem Lauf, der etwas abgelegt hat: über der Höchstgröße die am längsten nicht
+    // benutzten Einträge löschen, bis drei Viertel bleiben
+    void cleanup() mut {
+        if (!on() || !stored) {
+            return;
+        }
+        try {
+            CacheEntry[] all = entries();
+            i64 total = 0;
+            for (CacheEntry e : all) {
+                total += e.size;
+            }
+            if (total <= limit) {
+                return;
+            }
+            all.sortBy((CacheEntry a, CacheEntry b) => a.used < b.used ? -1 : (a.used > b.used ? 1 : 0));
+            i64 keep = limit / 4 * 3;
+            for (CacheEntry e : all) {
+                if (total <= keep) {
+                    break;
+                }
+                try {
+                    File::delete(e.path);
+                    if (File::exists(e.path + ".sum")) {
+                        File::delete(e.path + ".sum");
+                    }
+                    total -= e.size;
+                } catch (Exception x) {
+                    // ein anderer Lauf hat ihn schon gelöscht
+                }
+            }
+            if (trace) {
+                Console::error("build cache: cleaned up to " + total.toString() + " bytes");
+            }
+        } catch (Exception e) {
+            // Aufräumen ist nur eine Hilfe
+        }
+    }
+
+    // crescc cache info
+    void info() {
+        if (!on()) {
+            Console::write("The build cache is off (CRES_BUILD_CACHE=off).\n");
+            return;
+        }
+        (i64 total, i64 count) = usage();
+        Console::write("Location: " + dir + "\n");
+        Console::write("Size: " + total.toString() + " bytes (" + (total / 1048576).toString() + " MB), limit " + (limit / 1048576).toString() + " MB\n");
+        Console::write("Entries: " + count.toString() + "\n");
+    }
+
+    // crescc cache clean
+    void clean() {
+        if (!on()) {
+            Console::write("The build cache is off (CRES_BUILD_CACHE=off).\n");
+            return;
+        }
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Console::write("Emptied " + dir + "\n");
+    }
+}

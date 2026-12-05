@@ -175,8 +175,23 @@ private:
     string[] cDecls = [];
     // Deklarationen der Signaturen und der C-Symbole, je einmal, nach den Prototypen (M28)
     StringBuilder decls = new StringBuilder();
-    // Name der gerade erzeugten Einheit; Literale heißen S<tag>_<k> (M28)
+    // Name der gerade erzeugten Einheit; Literale heißen S<tag>g<Gruppe>_<k> (M28, M30)
     string tag = "t";
+    // M30: fertige Gruppen. Eine Gruppe ist eine Funktion mit externer Bindung samt den
+    // Deklarationen ihrer Literale und ihren Lambdas (static), die vor ihr stehen. Je Gruppe
+    // der Kopf der Funktion bis zur Klammer, die Einheit (-1: Spezialisierungen, Verteiler,
+    // Tabellen) und die Datei der Einheit.
+    string[] groups = [];
+    string[] groupNames = [];
+    i64[] groupUnits = [];
+    i64[] groupFiles = [];
+    // Nummer der Gruppe in der Einheit und Zähler der Lambdas in der Gruppe
+    i64 groupNo = 0;
+    i64 lambdas = 0;
+    i64 curUnit = -1;
+    i64 curFile = -1;
+    // extern-Deklarationen der Daten für den Kopf (M30); data hält die Definitionen
+    StringBuilder heads = new StringBuilder();
     bool hasNatives = false;
     // je Definition: wird C-Code erzeugt? (Klassen aus nicht benutzten Dateien der
     // Standardbibliothek entfallen, siehe markLive)
@@ -202,14 +217,25 @@ public:
     // Reihenfolge. Spezialisierungen, Verteiler und Tabellen folgen in diesem Thread. Der
     // C-Code hängt nicht von der Zahl der Threads ab: Literale heißen nach ihrer Einheit,
     // Signaturen nach ihrem Inhalt, C-Symbole nach sich selbst.
+    // Ergebnis: eine Datei mit den Teilen in CRES_PART-Marken (M30)
     string generate(Workspace ws) mut {
+        CText t = generateParts(ws);
+        string text = t.render();
+        if (lines) {
+            return withLines(text);
+        }
+        return text;
+    }
+
+    // Erzeugt den C-Code als Kopf, Daten und Gruppen, in Teile geteilt (M30)
+    CText generateParts(Workspace ws) mut {
         // CRES_GEN_TIMINGS=1: Abschnitte des Erzeugens auf der Standardfehlerausgabe (M28)
         ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
         prepare(ws);
         i64 tPrep = timer?.restart() ?? 0;
         markLive(ws);
         i64 tLive = timer?.restart() ?? 0;
-        protos.append("static int MAIN(rv* ret, rv args);\n");
+        protos.append("int cres__MAIN(rv* ret, rv args);\n");
         Units u = unitsOf(ws);
         i64 firstMain = 0;
         while (firstMain < u.count() && u.defs[firstMain] >= 0) {
@@ -263,6 +289,9 @@ public:
             genNativeParts(ws);
         }
         i64 tJoin = timer?.restart() ?? 0;
+        flushGroup();
+        curUnit = -1;
+        curFile = -1;
         while (specDone < specDefs.length) {
             i64 sk = specDone;
             specDone++;
@@ -280,15 +309,29 @@ public:
         i64 tSpecs = timer?.restart() ?? 0;
         setTag("t");
         genTables();
+        flushGroup();
+        for (string sig : nsigs) {
+            data.append(CGen::nsigDef(sig));
+        }
         i64 tTables = timer?.restart() ?? 0;
-        StringBuilder out = new StringBuilder();
-        out.append("/* erzeugt von cres-compiler (crescc c) */\n#include \"cres_rt.h\"\n#include <string.h>\n\n");
-        out.append(protos.toString());
-        out.append(decls.toString());
-        out.append("\n");
-        out.append(data.toString());
-        out.append("\n");
-        out.append(funcs.toString());
+        CText out = new CText();
+        StringBuilder head = new StringBuilder();
+        head.append("#include \"cres_rt.h\"\n#include <string.h>\n\n");
+        head.append(protos.toString());
+        head.append(decls.toString());
+        head.append(heads.toString());
+        out.head = head.toString();
+        out.data = data.toString();
+        string[] noGroups = [];
+        out.groups = replace(mut groups, noGroups);
+        string[] noNames = [];
+        out.names = replace(mut groupNames, noNames);
+        i64[] noUnits = [];
+        out.units = replace(mut groupUnits, noUnits);
+        i64[] noFiles = [];
+        out.files = replace(mut groupFiles, noFiles);
+        out.single = hasNatives || lines;
+        out.split(CText::partSize());
         if (timer != null) {
             string per = "";
             for (GenBatch b : batchTimes) {
@@ -299,10 +342,7 @@ public:
                 + tUnits.toString() + " ms, join " + tJoin.toString() + " ms, specializations and dispatchers " + tSpecs.toString()
                 + " ms, tables " + tTables.toString() + " ms, text " + timer.elapsed().toString() + " ms");
         }
-        if (lines) {
-            return withLines(out.toString());
-        }
-        return out.toString();
+        return out;
     }
 
     // Erzeugt die Einheiten aus u, die ein Arbeitsthread über den Zähler next bekommt; die
@@ -425,9 +465,43 @@ private:
     void setTag(string t) mut {
         tag = t;
         strings = 0;
+        groupNo = 0;
+        lambdas = 0;
+    }
+
+    // Schließt die Gruppe mit der eben angehängten Funktion header ab (M30); Literale und
+    // Lambdas der nächsten Gruppe zählen von vorn
+    void endGroup(string header) mut {
+        groups.push(funcs.toString());
+        funcs = new StringBuilder();
+        i64 at = header.indexOf("(") ?? header.length;
+        groupNames.push(header.substring(0, at));
+        groupUnits.push(curUnit);
+        groupFiles.push(curFile);
+        groupNo++;
+        strings = 0;
+        lambdas = 0;
+    }
+
+    // Funktion mit externer Bindung: Text, Prototyp im Kopf, Ende der Gruppe
+    void addFunc(string text, string header) mut {
+        funcs.append(text);
+        protos.append(header + ";\n");
+        endGroup(header);
+    }
+
+    // Text ohne abschließende Funktion (Laden der C-Bibliotheken) wird eine eigene Gruppe,
+    // gleich ob die Einheiten danach hier oder in Arbeitsthreads entstehen
+    void flushGroup() mut {
+        if (funcs.length() > 0) {
+            endGroup("");
+        }
     }
 
     void genUnit(Workspace ws, Units u, i64 i) mut {
+        flushGroup();
+        curUnit = i;
+        curFile = u.files[i];
         i64 d = u.defs[i];
         if (d >= 0) {
             setTag("d" + d.toString());
@@ -462,13 +536,22 @@ private:
     // Ablage der gerade erzeugten Einheit; die Puffer und Listen sind danach leer
     GenPiece harvest(i64 index) mut {
         GenPiece r = new GenPiece(index);
+        flushGroup();
         r.protos = protos.toString();
         r.data = data.toString();
-        r.funcs = funcs.toString();
+        r.heads = heads.toString();
         protos = new StringBuilder();
         data = new StringBuilder();
-        funcs = new StringBuilder();
+        heads = new StringBuilder();
         decls = new StringBuilder();
+        string[] noGroups = [];
+        r.groups = replace(mut groups, noGroups);
+        string[] noNames = [];
+        r.groupNames = replace(mut groupNames, noNames);
+        i64[] noUnits = [];
+        r.groupUnits = replace(mut groupUnits, noUnits);
+        i64[] noFiles = [];
+        r.groupFiles = replace(mut groupFiles, noFiles);
         r.nsigs = copy(nsigs);
         nsigs.clear();
         r.cSymbols = copy(cSymbols);
@@ -498,7 +581,14 @@ private:
     void takePiece(GenPiece x) mut {
         protos.append(x.protos);
         data.append(x.data);
-        funcs.append(x.funcs);
+        heads.append(x.heads);
+        flushGroup();
+        for (i64 j = 0; j < x.groups.length; j++) {
+            groups.push(x.groups[j]);
+            groupNames.push(x.groupNames[j]);
+            groupUnits.push(x.groupUnits[j]);
+            groupFiles.push(x.groupFiles[j]);
+        }
         for (string sig : x.nsigs) {
             if (!hasStr(nsigs, sig)) {
                 nsigs.push(sig);
@@ -610,6 +700,10 @@ private:
                         noteConstInt(d, m.kids[1].text, m.kids[2]);
                     }
                     bool isNat = false;
+                    // M30: SHA-256 rechnet im erzeugten Code die Laufzeit (gleiches Ergebnis wie der Rumpf)
+                    if (full == "cres.hash.Sha256" && m.kind == "method" && (m.kids[1].text == "hexText" || m.kids[1].text == "hex")) {
+                        isNat = true;
+                    }
                     if (nativeClass && m.kind == "method" && m.kids.length > 4) {
                         ref Node body = m.kids[4];
                         if (body.kids.length > 0 && body.kids[0].kind == "exprstmt") {
@@ -1165,10 +1259,12 @@ private:
         return 0;
     }
 
+    // Literale heißen nach Einheit, Gruppe und Nummer in der Gruppe (M30) und stehen vor
+    // ihrer Funktion; eine Änderung in einem Rumpf benennt keine anderen Literale um
     string strLit(string text) mut {
-        string k = tag + "_" + strings.toString();
+        string k = tag + "g" + groupNo.toString() + "_" + strings.toString();
         strings++;
-        protos.append("static RStr* S" + k + ";\n");
+        funcs.append("static RStr* S" + k + ";\n");
         string raw = unescape(text);
         return "rt_lit(&S" + k + ", " + cstr(raw) + ", " + raw.byteLength.toString() + ")";
     }
@@ -1568,8 +1664,12 @@ private:
         b.append("    for (int i = 0; i < " + max1(f.lockCount).toString() + "; i++) K[i] = NULL;\n");
         b.append(f.code.toString());
         b.append("}\n\n");
-        funcs.append(b.toString());
-        protos.append(header + ";\n");
+        // Lambdas (static) stehen vor ihrer Funktion und brauchen keinen Prototyp (M30)
+        if (header.startsWith("static ")) {
+            funcs.append(b.toString());
+        } else {
+            addFunc(b.toString(), header);
+        }
     }
 
     static i64 max1(i64 n) {
@@ -1635,7 +1735,7 @@ private:
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
                 emit("return st;");
-                endFn("static int Z_" + d.toString() + "(RObj* o)");
+                endFn("int cres__Z_" + d.toString() + "(RObj* o)");
             } else if (m.kind == "copy") {
                 ref Node param = m.kids[0];
                 beginFn(d, "self");
@@ -1649,7 +1749,7 @@ private:
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
                 emit("return st;");
-                endFn("static int Y_" + d.toString() + "(RObj* n, rv src)");
+                endFn("int cres__Y_" + d.toString() + "(RObj* n, rv src)");
             } else if (m.kind == "field" && Program::flag(m, "static") && m.kids.length > 2) {
                 genStaticField(d, m.kids[1].text, m.kids[2]);
             }
@@ -1658,8 +1758,8 @@ private:
 
     // Methode: Rahmen, Parameter, Rumpf, Umwandlung des Ergebnisses (call_method)
     void genMethod(i64 d, MethodInfo m, Node body) mut {
-        string name = "M_" + d.toString() + "_" + m.member.toString();
-        string header = "static int " + name + "(rv* ret, rv self, rv* args)";
+        string name = "cres__M_" + d.toString() + "_" + m.member.toString();
+        string header = "int " + name + "(rv* ret, rv self, rv* args)";
         string label = c.p.defs[d].name + "." + m.name;
         if (isNative(d, m.member)) {
             string full = c.p.defs[d].fullName() + "." + m.name;
@@ -1677,8 +1777,7 @@ private:
             // Sperren und atomare Werte: direkt, ohne den Namen in rt_native zu suchen (M25)
             string cls = c.p.defs[d].name;
             if (c.p.defs[d].pkg == "cres.sync" && (cls == "Mutex" || cls == "RwLock" || cls == "AtomicI64" || cls == "AtomicBool")) {
-                funcs.append(header + " {\n    return rt_sync_" + cls + "_" + m.name + "(ret, self, args);\n}\n\n");
-                protos.append(header + ";\n");
+                addFunc(header + " {\n    return rt_sync_" + cls + "_" + m.name + "(ret, self, args);\n}\n\n", header);
                 return;
             }
             string mt = "0";
@@ -1689,8 +1788,7 @@ private:
             if (!m.mutThis && m.params.length > 0 && primOf(m.params[0].ty) == "i64") {
                 cursor = "1";
             }
-            funcs.append(header + " {\n    return rt_native(ret, " + cstr(full) + ", self, " + m.params.length.toString() + ", args, " + mt + ", " + cursor + ");\n}\n\n");
-            protos.append(header + ";\n");
+            addFunc(header + " {\n    return rt_native(ret, " + cstr(full) + ", self, " + m.params.length.toString() + ", args, " + mt + ", " + cursor + ");\n}\n\n", header);
             return;
         }
         // Mutex.lock und RwLock.write: Der Rumpf in Cres (anfordern, place, Lambda, finally
@@ -1708,8 +1806,7 @@ private:
             if (!release) {
                 lab = cstr(label);
             }
-            funcs.append(header + " {\n" + mtargs + "    return rt_sync_lock_call(ret, self, args[0], " + result + ", " + lab + ");\n}\n\n");
-            protos.append(header + ";\n");
+            addFunc(header + " {\n" + mtargs + "    return rt_sync_lock_call(ret, self, args[0], " + result + ", " + lab + ");\n}\n\n", header);
             return;
         }
         string thisExpr = "self";
@@ -1768,8 +1865,8 @@ private:
         }
         i64 member = specMembers[k];
         string name = specNames[k];
-        string header = "static int " + name + "(rv* ret, rv self, rv* args)";
-        string orig = "M_" + d.toString() + "_" + member.toString();
+        string header = "int " + name + "(rv* ret, rv self, rv* args)";
+        string orig = "cres__M_" + d.toString() + "_" + member.toString();
         i64 fileIdx = c.p.defs[d].file;
         i64 declIdx = c.p.defs[d].decl;
         ref Node decl = ws.files[fileIdx].unit.kids[declIdx];
@@ -1789,10 +1886,10 @@ private:
         if (k + 1 < specStart.length) {
             end = specStart[k + 1];
         }
-        // Lambdas heißen nach ihrem Knoten (L_…) und dürfen nur einmal entstehen
+        // Rümpfe mit Lambdas werden nicht verdoppelt, sondern rufen die Methode (bis M30 hießen
+        // Lambdas nach ihrem Knoten; seit M30 nach Gruppe, die Regel blieb unverändert)
         if (mi < 0 || md.kids.length <= 4 || n != end - specStart[k] || hasLambda(md.kids[4])) {
-            funcs.append(header + " {\n    return " + orig + "(ret, self, args);\n}\n\n");
-            protos.append(header + ";\n");
+            addFunc(header + " {\n    return " + orig + "(ret, self, args);\n}\n\n", header);
             return;
         }
         Subst s = new Subst();
@@ -1829,7 +1926,7 @@ private:
             key = key + "_" + c.types.rawPrim(ta);
             tys.push(ta);
         }
-        string name = "M_" + m.owner.toString() + "_" + m.member.toString() + "_S" + key;
+        string name = "cres__M_" + m.owner.toString() + "_" + m.member.toString() + "_S" + key;
         for (string s : specNames) {
             if (s == name) {
                 return name;
@@ -1862,7 +1959,7 @@ private:
         for (i64 i = 0; i < m.params.length; i++) {
             ps.push(natCType(sig.substring(i, i + 1)) + " a" + i.toString());
         }
-        string nheader = "static int N_" + suffix + "(" + string::join(", ", ps) + ")";
+        string nheader = "int cres__N_" + suffix + "(" + string::join(", ", ps) + ")";
         beginFn(d, thisExpr);
         emit("rv RV = rv_void(); rv* ret = &RV;");
         emit("if ((st = " + enterCall(cstr(label)) + ") != 0) return st;");
@@ -1913,16 +2010,15 @@ private:
         }
         if (rk == "v") {
             w.append("    *ret = rv_void();\n");
-            w.append("    return N_" + suffix + "(" + list + ");\n");
+            w.append("    return cres__N_" + suffix + "(" + list + ");\n");
         } else {
             w.append("    " + natCType(rk) + " r = 0;\n");
-            w.append("    int st = N_" + suffix + "(&r, " + list + ");\n");
+            w.append("    int st = cres__N_" + suffix + "(&r, " + list + ");\n");
             w.append("    *ret = st == ST_OK ? " + rnBox("r", retTag) + " : rv_void();\n");
             w.append("    return st;\n");
         }
         w.append("}\n\n");
-        funcs.append(w.toString());
-        protos.append(header + ";\n");
+        addFunc(w.toString(), header);
     }
 
     // ================================================================ C-Anbindung (Kapitel 15)
@@ -1996,8 +2092,8 @@ private:
     // Hülle M_d_member einer Methode einer extern-Klasse: wandelt die Argumente um, leert die
     // Ausgaben, ruft C auf und wandelt das Ergebnis um (R-15.6 bis R-15.11)
     void genExternCall(i64 d, MethodInfo m) mut {
-        string name = "M_" + d.toString() + "_" + m.member.toString();
-        string header = "static int " + name + "(rv* ret, rv self, rv* args)";
+        string name = "cres__M_" + d.toString() + "_" + m.member.toString();
+        string header = "int " + name + "(rv* ret, rv self, rv* args)";
         string ret = cRet(m);
         string fn = cCallee(m.name, "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
         string sym = cstr(m.name);
@@ -2085,7 +2181,7 @@ private:
                     b.append("    *ret = rv_int((int64_t)r, " + ctag(p) + ");\n");
                 }
             } else if (c.types.kind(x) == TK::Named) {
-                b.append("    if (st == ST_OK) st = rt_native_handle(ret, &CL_" + c.types.idOf(x).toString() + ", r, " + nullable + ", " + sym + ");\n");
+                b.append("    if (st == ST_OK) st = rt_native_handle(ret, &cres__CL_" + c.types.idOf(x).toString() + ", r, " + nullable + ", " + sym + ");\n");
             }
         }
         b.append("XD:\n");
@@ -2096,8 +2192,7 @@ private:
             }
         }
         b.append("    return st;\n}\n\n");
-        funcs.append(b.toString());
-        protos.append(header + ";\n");
+        addFunc(b.toString(), header);
     }
 
     // Handle-Typ (R-15.5, R-15.10): das Objekt hält den Zeiger in native; der Destruktor ruft
@@ -2106,15 +2201,12 @@ private:
         string ds = d.toString();
         string freeName = c.p.defs[d].handleFree ?? "";
         string fn = cCallee(freeName, "NH_" + ds, "void", "void*");
-        string z = "static int Z_" + ds + "(RObj* o)";
-        funcs.append(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (p) " + fn + "(p);\n    return ST_OK;\n}\n\n");
-        protos.append(z + ";\n");
-        string i = "static int I_" + ds + "(RObj* o)";
-        funcs.append(i + " {\n    (void)o;\n    return ST_OK;\n}\n\n");
-        protos.append(i + ";\n");
-        string k = "static int K_" + ds + "_i(RObj* o, rv* args)";
-        funcs.append(k + " {\n    (void)o; (void)args;\n    return ST_OK;\n}\n\n");
-        protos.append(k + ";\n");
+        string z = "int cres__Z_" + ds + "(RObj* o)";
+        addFunc(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (p) " + fn + "(p);\n    return ST_OK;\n}\n\n", z);
+        string i = "int cres__I_" + ds + "(RObj* o)";
+        addFunc(i + " {\n    (void)o;\n    return ST_OK;\n}\n\n", i);
+        string k = "int cres__K_" + ds + "_i(RObj* o, rv* args)";
+        addFunc(k + " {\n    (void)o; (void)args;\n    return ST_OK;\n}\n\n", k);
     }
 
     // Debugmodus: N_LOAD lädt vor main alle Bibliotheken und löst jedes Symbol auf (R-15.12,
@@ -2230,7 +2322,7 @@ private:
             }
         }
         emit("XF: return st;");
-        endFn("static int I_" + d.toString() + "(RObj* o)");
+        endFn("int cres__I_" + d.toString() + "(RObj* o)");
     }
 
     // Konstruktor (construct): Basisanteil, Feldinitialisierer, Rumpf; Aufräumen nach R-9.13
@@ -2266,7 +2358,7 @@ private:
             }
             emit("base_done = 1;");
         }
-        call("I_" + d.toString() + "(o)");
+        call("cres__I_" + d.toString() + "(o)");
         // lokale Variablen des Rumpfs mit Grundtyp als C-Variablen wie in Methoden (M19)
         enableNat(cd.kids[cd.kids.length - 1]);
         block(cd.kids[cd.kids.length - 1]);
@@ -2275,18 +2367,18 @@ private:
         emit("if (st == ST_RET) st = ST_OK;");
         ctorCleanup(d);
         emit("return st;");
-        endFn("static int K_" + d.toString() + "_" + member.toString() + "(RObj* o, rv* args)");
+        endFn("int cres__K_" + d.toString() + "_" + member.toString() + "(RObj* o, rv* args)");
     }
 
     (PInfo[], string) baseCtorOf(i64 id, i64 b) {
         PInfo[] ps = [];
-        string kname = "K_" + b.toString() + "_i";
+        string kname = "cres__K_" + b.toString() + "_i";
         ref MethodInfo? bm = c.rt.baseCtors[id - c.rtBase];
         if (bm != null) {
             for (PInfo x : bm.params) {
                 ps.push(new PInfo(x.name, x.ty, x.mode));
             }
-            kname = "K_" + b.toString() + "_" + bm.member.toString();
+            kname = "cres__K_" + b.toString() + "_" + bm.member.toString();
         }
         return (ps, kname);
     }
@@ -2296,7 +2388,7 @@ private:
         emit("    int st0 = st;");
         i64 b = baseOf(d);
         if (b >= 0) {
-            emit("    if (base_done) { int d2 = rt_run_dtors(o, &CL_" + b.toString() + "); if (d2) return d2; }");
+            emit("    if (base_done) { int d2 = rt_run_dtors(o, &cres__CL_" + b.toString() + "); if (d2) return d2; }");
         }
         i64 nf = layouts[d].names.length;
         emit("    { int d3 = rt_drop_fields(o, " + nf.toString() + "); if (d3) return d3; }");
@@ -2308,10 +2400,10 @@ private:
     string defaultCtor(i64 d) {
         for (CtorInfo k : c.p.defs[d].ctors) {
             if (k.params.length == 0) {
-                return "K_" + d.toString() + "_" + k.member.toString();
+                return "cres__K_" + d.toString() + "_" + k.member.toString();
             }
         }
-        return "K_" + d.toString() + "_i";
+        return "cres__K_" + d.toString() + "_i";
     }
 
     // construct ohne Konstruktordeklaration
@@ -2325,27 +2417,29 @@ private:
             call(defaultCtor(b) + "(o, NULL)");
             emit("base_done = 1;");
         }
-        call("I_" + d.toString() + "(o)");
+        call("cres__I_" + d.toString() + "(o)");
         emit("XF: rt_leave();");
         ctorCleanup(d);
         emit("return st;");
-        endFn("static int K_" + d.toString() + "_i(RObj* o, rv* args)");
+        endFn("int cres__K_" + d.toString() + "_i(RObj* o, rv* args)");
     }
 
     void genStaticField(i64 d, string name, Node init) mut {
         string key = d.toString() + "_" + name;
-        data.append("static rv SV_" + key + ";\nstatic int SI_" + key + " = 0;\n");
+        // Wert und Merker braucht nur der Getter: static in seiner Gruppe wie die Literale
+        // (extern war die Interpretation in crescc messbar langsamer, b04 --interp +7 %)
+        funcs.append("static rv cres__SV_" + key + ";\nstatic int cres__SI_" + key + " = 0;\n");
         beginFn(d, "");
-        emit("if (SI_" + key + ") { *out = rv_view(SV_" + key + "); return ST_OK; }");
+        emit("if (cres__SI_" + key + ") { *out = rv_view(cres__SV_" + key + "); return ST_OK; }");
         string lbl = cstr(c.p.defs[d].name + "." + name);
         emit("if ((st = " + enterCall(lbl) + ") != 0) return st;");
         string v = store(init);
         emit("rt_leave();");
-        emit("SV_" + key + " = " + v + "; SI_" + key + " = 1;");
-        emit("*out = rv_view(SV_" + key + ");");
+        emit("cres__SV_" + key + " = " + v + "; cres__SI_" + key + " = 1;");
+        emit("*out = rv_view(cres__SV_" + key + ");");
         emit("return ST_OK;");
         emit("XF: rt_leave(); return st;");
-        endFn("static int G_" + key + "(rv* out)");
+        endFn("int cres__G_" + key + "(rv* out)");
     }
 
     void genMain(Node m) mut {
@@ -2361,7 +2455,7 @@ private:
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
         emit("return st;");
-        endFn("static int MAIN(rv* ret, rv args)");
+        endFn("int cres__MAIN(rv* ret, rv args)");
     }
 
     // ================================================================ virtuelle Aufrufe
@@ -2369,12 +2463,12 @@ private:
     string dispatchName(MethodInfo m) mut {
         for (i64 i = 0; i < dispDefs.length; i++) {
             if (dispDefs[i] == m.owner && dispMembers[i] == m.member) {
-                return "D_" + m.owner.toString() + "_" + m.member.toString();
+                return "cres__D_" + m.owner.toString() + "_" + m.member.toString();
             }
         }
         dispDefs.push(m.owner);
         dispMembers.push(m.member);
-        return "D_" + m.owner.toString() + "_" + m.member.toString();
+        return "cres__D_" + m.owner.toString() + "_" + m.member.toString();
     }
 
     // Fassung der Methode in der Klasse d (dispatch im Interpreter)
@@ -2504,7 +2598,7 @@ private:
         if (found == null) {
             return;
         }
-        string header = "static int D_" + owner.toString() + "_" + member.toString() + "(rv* ret, rv self, rv* args)";
+        string header = "int cres__D_" + owner.toString() + "_" + member.toString() + "(rv* ret, rv self, rv* args)";
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
         b.append("    if (rt_is_prim(self)) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
@@ -2527,18 +2621,17 @@ private:
             }
             (bool ok, i64 io, i64 im) = dispatch(d, found);
             if (ok && !(io == owner && im == member)) {
-                b.append("    case " + d.toString() + ": return M_" + io.toString() + "_" + im.toString() + "(ret, self, args);\n");
+                b.append("    case " + d.toString() + ": return cres__M_" + io.toString() + "_" + im.toString() + "(ret, self, args);\n");
             }
         }
         b.append("    default: break;\n    }\n");
         if (found.hasBody) {
-            b.append("    return M_" + owner.toString() + "_" + member.toString() + "(ret, self, args);\n");
+            b.append("    return cres__M_" + owner.toString() + "_" + member.toString() + "(ret, self, args);\n");
         } else {
             b.append("    return rt_internal(" + cstr("Methode " + found.name + " ohne Rumpf") + ");\n");
         }
         b.append("}\n\n");
-        funcs.append(b.toString());
-        protos.append(header + ";\n");
+        addFunc(b.toString(), header);
     }
 
     // ================================================================ Tabellen
@@ -2549,7 +2642,7 @@ private:
         MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
         for (MethodInfo m : ms) {
             if (m.params.length == nparams && m.hasBody) {
-                return "M_" + m.owner.toString() + "_" + m.member.toString();
+                return "cres__M_" + m.owner.toString() + "_" + m.member.toString();
             }
         }
         return "NULL";
@@ -2601,26 +2694,26 @@ private:
                 }
             }
             t.append("static const int32_t SU_" + d.toString() + "[] = { " + supers + "-1 };\n");
-            data.append("extern const RClass CL_" + d.toString() + ";\n");
+            heads.append("extern const RClass cres__CL_" + d.toString() + ";\n");
             string baseRef = "NULL";
             i64 b = baseOf(d);
             if (b >= 0) {
-                baseRef = "&CL_" + b.toString();
+                baseRef = "&cres__CL_" + b.toString();
             }
             string dtor = "NULL";
             if (c.p.defs[d].hasDtor || c.p.defs[d].isHandle()) {
-                dtor = "Z_" + d.toString();
+                dtor = "cres__Z_" + d.toString();
             }
             string copyRef = "NULL";
             if (c.p.defs[d].hasCopy) {
-                copyRef = "Y_" + d.toString();
+                copyRef = "cres__Y_" + d.toString();
             }
             string full = c.p.defs[d].fullName();
             string nat = "0";
             if (full == "cres.text.StringBuilder") {
                 nat = "1";
             }
-            t.append("const RClass CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].names.length.toString() + ", " + layouts[d].first.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", NULL, " + defaultCtor(d) + ", " + tmapFn(d) + " };\n");
+            t.append("const RClass cres__CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].names.length.toString() + ", " + layouts[d].first.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", cres__I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", NULL, " + defaultCtor(d) + ", " + tmapFn(d) + " };\n");
         }
         // Verzeichnisse
         t.append("const REnumDef* const rt_enums[] = {\n");
@@ -2635,7 +2728,7 @@ private:
         t.append("const RClass* const rt_classes[] = {\n");
         for (i64 d = 0; d < n; d++) {
             if (c.p.defs[d].kind == DefKind::Class && live[d]) {
-                t.append("    &CL_" + d.toString() + ",\n");
+                t.append("    &cres__CL_" + d.toString() + ",\n");
             } else {
                 t.append("    NULL,\n");
             }
@@ -2664,7 +2757,7 @@ private:
             }
             string full = c.p.defs[d].fullName();
             for (CtorInfo k : c.p.defs[d].ctors) {
-                t.append("    if (!strcmp(full, " + cstr(full) + ") && nargs == " + k.params.length.toString() + ") { RObj* o = rt_obj_new(&CL_" + d.toString() + ", NULL, 0); st = K_" + d.toString() + "_" + k.member.toString() + "(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }\n");
+                t.append("    if (!strcmp(full, " + cstr(full) + ") && nargs == " + k.params.length.toString() + ") { RObj* o = rt_obj_new(&cres__CL_" + d.toString() + ", NULL, 0); st = cres__K_" + d.toString() + "_" + k.member.toString() + "(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }\n");
             }
         }
         t.append("    return rt_internal(\"Klasse der Standardbibliothek fehlt\");\n}\n");
@@ -2676,8 +2769,9 @@ private:
         if (hasNatives && !release) {
             load = "rt_native_load = N_LOAD; ";
         }
-        t.append("int main(int argc, char** argv) { " + load + "return rt_main(argc, argv, MAIN, " + rel + "); }\n");
+        t.append("int main(int argc, char** argv) { " + load + "return rt_main(argc, argv, cres__MAIN, " + rel + "); }\n");
         funcs.append(t.toString());
+        endGroup("int main");
     }
 
     // Typargumente einer Basisklasse oder eines Mixins aus Sicht der Klasse d (tmap im
@@ -2704,10 +2798,9 @@ private:
         if (!any) {
             return "NULL";
         }
-        string header = "static const RTy* TM_" + d.toString() + "(const RTy** targs, int n, int32_t c, int idx)";
-        funcs.append(header + " {\n    (void)targs; (void)n;\n" + b.toString() + "    return NULL;\n}\n\n");
-        protos.append(header + ";\n");
-        return "TM_" + d.toString();
+        string header = "const RTy* cres__TM_" + d.toString() + "(const RTy** targs, int n, int32_t c, int idx)";
+        addFunc(header + " {\n    (void)targs; (void)n;\n" + b.toString() + "    return NULL;\n}\n\n", header);
+        return "cres__TM_" + d.toString();
     }
 
     // Laufzeittyp aus den Typargumenten (targs, n) der Klasse d
@@ -2735,7 +2828,7 @@ private:
         if (d < 0 || !live[d]) {
             return "NULL";
         }
-        return "&CL_" + d.toString();
+        return "&cres__CL_" + d.toString();
     }
 
     // ================================================================ Anweisungen
@@ -3314,7 +3407,7 @@ private:
                     return dispatchName(m);
                 }
                 // call_method ohne virtuellen Aufruf (for_iterable)
-                return "M_" + m.owner.toString() + "_" + m.member.toString();
+                return "cres__M_" + m.owner.toString() + "_" + m.member.toString();
             }
         }
         return "rt_no_method";
@@ -4669,7 +4762,7 @@ private:
         if (!m.isStatic) {
             self0 = "rv_view(" + f.thisExpr + ")";
         }
-        string fn = "N_" + m.owner.toString() + "_" + m.member.toString();
+        string fn = "cres__N_" + m.owner.toString() + "_" + m.member.toString();
         string list = self0;
         for (string x : xs) {
             list = list + ", " + x;
@@ -5535,7 +5628,7 @@ private:
                     emit(r + " = " + rnBox(kv, ctag(np)) + ";");
                     return r;
                 }
-                call("G_" + fi.owner.toString() + "_" + n.text + "(&" + r + ")");
+                call("cres__G_" + fi.owner.toString() + "_" + n.text + "(&" + r + ")");
                 return r;
             }
         }
@@ -5562,7 +5655,7 @@ private:
             return r;
         }
         if (t != null && t.kind == TargetKind::StaticField) {
-            call("G_" + t.def.toString() + "_" + t.name + "(&" + r + ")");
+            call("cres__G_" + t.def.toString() + "_" + t.name + "(&" + r + ")");
             return r;
         }
         ref Node sr = e.kids[0];
@@ -5766,18 +5859,18 @@ private:
         }
         if (t.kind == TargetKind::Ctor) {
             i64 d = t.def;
-            string kname = "K_" + d.toString() + "_i";
+            string kname = "cres__K_" + d.toString() + "_i";
             PInfo[] ps = [];
             ref MethodInfo? m = t.m;
             if (m != null) {
-                kname = "K_" + d.toString() + "_" + m.member.toString();
+                kname = "cres__K_" + d.toString() + "_" + m.member.toString();
                 for (PInfo x : m.params) {
                     ps.push(new PInfo(x.name, x.ty, x.mode));
                 }
             }
             string arr = args(e.kids[1], ps, []);
             string targs = typeArgsExpr(e);
-            emit("{ RObj* o_ = rt_obj_new(&CL_" + d.toString() + ", " + targs + "); st = " + kname + "(o_, " + arr + "); if (st) rt_obj_fail(o_); else " + r + " = rv_obj(o_, F_OWN); }");
+            emit("{ RObj* o_ = rt_obj_new(&cres__CL_" + d.toString() + ", " + targs + "); st = " + kname + "(o_, " + arr + "); if (st) rt_obj_fail(o_); else " + r + " = rv_obj(o_, F_OWN); }");
             chk();
             markOwned(r);
             return r;
@@ -6010,7 +6103,7 @@ private:
             }
         }
         string arr = args(argsNode, m.params, locked);
-        string fn = "M_" + m.owner.toString() + "_" + m.member.toString();
+        string fn = "cres__M_" + m.owner.toString() + "_" + m.member.toString();
         if (!exact && !m.isStatic && !(recvIsClass(callee) && !overridden(m.owner, m.member))) {
             fn = dispatchName(m);
         } else if (m.isStatic && !m.hasBody && !c.p.defs[m.owner].isExternClass()) {
@@ -6052,7 +6145,7 @@ private:
         chk();
         if (safe) {
             emit("}");
-        } else if (fn.startsWith("M_") && !isNative(m.owner, m.member)) {
+        } else if (fn.startsWith("cres__M_") && !isNative(m.owner, m.member)) {
             // erzeugte Methoden liefern immer besitzende Werte (Rückgabe über store)
             markOwned(r);
         }
@@ -6163,7 +6256,9 @@ private:
         for (string s : caps) {
             outer.push(lookup(s));
         }
-        string fname = "L_" + e.id.toString();
+        // Lambdas heißen nach Einheit, Gruppe und Nummer in der Gruppe (M30)
+        string fname = "L" + tag + "g" + groupNo.toString() + "_" + lambdas.toString();
+        lambdas++;
         string r = tmp();
         string ownFlag = "0";
         if (isOwn) {
@@ -6191,7 +6286,7 @@ private:
         string lsig = lambdaSig(e);
         if (lsig != "") {
             string lsym = nsigSym(lsig);
-            emit("  c_->nfn = (void (*)(void))NL_" + e.id.toString() + "; c_->nsig = " + lsym + ";");
+            emit("  c_->nfn = (void (*)(void))N" + fname + "; c_->nsig = " + lsym + ";");
         }
         emit("  " + r + " = rv_fun(c_, F_OWN); }");
         // Rumpf als eigene Funktion
@@ -6297,14 +6392,19 @@ private:
         return CGen::nsigName(sig);
     }
 
+    // Deklaration im Kopf; definiert wird jede Signatur einmal bei den Daten (M30)
     static string nsigDecl(string sig) {
-        return "static const char " + CGen::nsigName(sig) + "[] = " + cstr(sig) + ";\n";
+        return "extern const char " + CGen::nsigName(sig) + "[];\n";
+    }
+
+    static string nsigDef(string sig) {
+        return "const char " + CGen::nsigName(sig) + "[] = " + cstr(sig) + ";\n";
     }
 
     // Buchstaben und Ziffern bleiben, jedes andere Byte wird _ und zwei Hexziffern
     static string nsigName(string sig) {
         StringBuilder b = new StringBuilder();
-        b.append("NSIG_");
+        b.append("cres__NSIG_");
         string hex = "0123456789abcdef";
         for (i64 i = 0; i < sig.byteLength; i++) {
             i64 v = cast<i64>(cast<ui8>(sig.byteAt(i)));
@@ -6356,7 +6456,7 @@ private:
         i64 ft = c.types.core(t1);
         string retTag = sigRet(sig);
         string[] ptags = sigParams(sig);
-        string id = e.id.toString();
+        string nname = "N" + fname;
         string[] ps = [];
         if (retTag != "v") {
             ps.push(natCType(tagKind(retTag)) + "* nret");
@@ -6365,7 +6465,7 @@ private:
         for (i64 i = 0; i < ptags.length; i++) {
             ps.push(natCType(tagKind(ptags[i])) + " a" + i.toString());
         }
-        string nheader = "static int NL_" + id + "(" + string::join(", ", ps) + ")";
+        string nheader = "static int " + nname + "(" + string::join(", ", ps) + ")";
         emit("rv RV = rv_void(); rv* ret = &RV;");
         emit("if ((st = " + enterCall("\"Lambda\"") + ") != 0) return st;");
         enableNat(body);
@@ -6423,15 +6523,14 @@ private:
         }
         if (retTag == "v") {
             w.append("    *ret = rv_void();\n");
-            w.append("    return NL_" + id + "(" + list + ");\n");
+            w.append("    return " + nname + "(" + list + ");\n");
         } else {
             w.append("    " + natCType(tagKind(retTag)) + " r = 0;\n");
-            w.append("    int st = NL_" + id + "(&r, " + list + ");\n");
+            w.append("    int st = " + nname + "(&r, " + list + ");\n");
             w.append("    *ret = st == ST_OK ? " + rnBox("r", retTag) + " : rv_void();\n");
             w.append("    return st;\n");
         }
         w.append("}\n\n");
         funcs.append(w.toString());
-        protos.append(header + ";\n");
     }
 }

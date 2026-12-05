@@ -14,8 +14,34 @@ using cres.env.Env;
 using cres.env.Os;
 using cres.process.Process;
 using cres.process.ProcessResult;
+using cres.hash.Sha256;
+using cres.io.SaveFile;
+using cres.io.Console;
+using cres.time.SystemTime;
+using cres.core.Exception;
+using cres.text.StringBuilder;
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.AtomicI64;
 using compiler.project.Workspace;
+using compiler.project.Project;
+using compiler.project.SourceFile;
 using compiler.syntax.Node;
+using compiler.gen.CText;
+
+// Ergebnis der Übersetzung eines Teils (M30): Nummer und Meldung des C-Compilers ("" bei Erfolg)
+export class PartDone {
+public:
+    i64 index;
+    string error;
+    constructor(i64 index, string error) {
+        this.index = index;
+        this.error = error;
+    }
+}
 
 // Fehler der Werkzeugkette; die Meldung ist für die Fehlerausgabe gedacht
 export class ToolchainError : Exception {
@@ -33,6 +59,13 @@ public:
     bool windows;
     // crescc build -g (M20): Debuginformationen ohne Optimierung
     bool debugInfo = false;
+    // M30: einmal je Lauf bestimmt: Identität des C-Compilers und Prüfsummen der Laufzeit
+    string ccId = "";
+    string headersSum = "";
+    string runtimeSum = "";
+    // ohne Cache: zuletzt übersetzte Laufzeit und ihr Verzeichnis und Modus
+    string localRt = "";
+    string localRtMode = "";
 
     constructor(string home) {
         this.home = home;
@@ -88,11 +121,28 @@ public:
     string freshDir(string prefix) {
         string? tempBase = windows ? Env::get("TEMP") ?? Env::get("TMP") : Env::get("TMPDIR");
         string root = tempBase != null && tempBase.length > 0 ? tempBase : (windows ? "." : "/tmp");
+        // Die Zeit im Namen trennt gleichzeitige Läufe (M30: mehrere crescc build mit einem
+        // Cache); Dir::create legt nicht exklusiv an, zwei Läufe fänden sonst dasselbe freie i
+        string stamp = (SystemTime::now().epochNanos() % 1000000000000).toString();
         for (i64 i = 0; ; i++) {
-            string dir = Path::join(Path::absolute(root), prefix + "-" + i.toString());
+            string dir = Path::join(Path::absolute(root), prefix + "-" + stamp + "-" + i.toString());
             if (!Dir::exists(dir) && !File::exists(dir)) {
                 Dir::create(dir);
                 return dir;
+            }
+        }
+    }
+
+    // Löscht ein Arbeitsverzeichnis; unter Windows halten andere Prozesse (Virenscanner) frisch
+    // geschriebene Dateien mitunter kurz offen. Bleibt es nach einigen Versuchen stehen, ist
+    // der Lauf trotzdem gelungen: das Verzeichnis liegt im Temp-Ordner.
+    static void removeWork(string dir) {
+        for (i64 attempt = 0; attempt < 5; attempt++) {
+            try {
+                Dir::removeAll(dir);
+                return;
+            } catch (Exception e) {
+                Thread::sleep(20 * (attempt + 1));
             }
         }
     }
@@ -221,29 +271,39 @@ public:
             args.push(runtime);
             args.push("-o");
             args.push(exe);
-            for (i64 i = 0; i < libs.length; i++) {
-                if (libDirs[i].length > 0) {
-                    args.push("-L" + libDirs[i]);
-                    if (!windows) {
-                        args.push("-Wl,-rpath," + libDirs[i]);
-                    }
-                }
-                args.push("-l" + libs[i]);
-            }
-            args.push("-lm");
-            if (windows) {
-                args.push("-lwinmm");
-                args.push("-lshell32");
-                args.push("-lws2_32");
-                args.push("-lsecur32");
-                args.push("-lcrypt32");
-                args.push("-lncrypt");
-                args.push("-Wl,--stack,16777216");
-            } else {
-                args.push("-ldl");
-            }
+            addGccLibs(mut args, libs, libDirs);
         }
         invoke(args, dir);
+        copyLibs(exe, libs, libDirs);
+    }
+
+    // Bibliotheken beim Binden mit gcc oder clang
+    void addGccLibs(mut string[] args, string[] libs, string[] libDirs) {
+        for (i64 i = 0; i < libs.length; i++) {
+            if (libDirs[i].length > 0) {
+                args.push("-L" + libDirs[i]);
+                if (!windows) {
+                    args.push("-Wl,-rpath," + libDirs[i]);
+                }
+            }
+            args.push("-l" + libs[i]);
+        }
+        args.push("-lm");
+        if (windows) {
+            args.push("-lwinmm");
+            args.push("-lshell32");
+            args.push("-lws2_32");
+            args.push("-lsecur32");
+            args.push("-lcrypt32");
+            args.push("-lncrypt");
+            args.push("-Wl,--stack,16777216");
+        } else {
+            args.push("-ldl");
+        }
+    }
+
+    // Unter Windows liegt die DLL neben dem Programm
+    void copyLibs(string exe, string[] libs, string[] libDirs) {
         if (windows) {
             string exeDir = Path::parent(Path::absolute(exe));
             for (i64 i = 0; i < libs.length; i++) {
@@ -252,6 +312,407 @@ public:
                 }
             }
         }
+    }
+
+    // ================================================================ Teile und Cache (M30)
+
+    // Endung der Objektdateien
+    string objExt() {
+        return msvc ? ".obj" : ".o";
+    }
+
+    // Pfad des C-Compilers: wie angegeben, wenn er einen Ordner enthält, sonst der erste
+    // Treffer im Suchpfad
+    string resolveCc() {
+        if (cc.contains("/") || cc.contains("\\")) {
+            return Path::absolute(cc);
+        }
+        string? pathVar = Env::get("PATH");
+        if (pathVar == null) {
+            return cc;
+        }
+        string[] names = [cc];
+        if (windows && !cc.toLower().endsWith(".exe")) {
+            names.push(cc + ".exe");
+        }
+        for (string dir : pathVar.split(windows ? ";" : ":")) {
+            if (dir.length == 0) {
+                continue;
+            }
+            for (string n : names) {
+                string p = Path::join(dir, n);
+                if (File::exists(p)) {
+                    return p;
+                }
+            }
+        }
+        return cc;
+    }
+
+    // Identität des C-Compilers: Pfad, Größe und Änderungszeit des Programms und seine
+    // Versionszeile; die Versionszeile wird je Pfad einmal bestimmt und im Cache gemerkt
+    string compilerIdentity(BuildCache cache) mut {
+        if (ccId.length > 0) {
+            return ccId;
+        }
+        string path = resolveCc();
+        string stamp = path;
+        try {
+            stamp = path + "|" + File::size(path).toString() + "|" + File::modified(path).epochNanos().toString();
+        } catch (Exception e) {
+            // nicht als Datei gefunden: nur der Name zählt
+        }
+        string memo = Path::join(Path::join(cache.dir, "cc"), Sha256::hexText(stamp) + ".txt");
+        string version = "";
+        try {
+            if (File::exists(memo)) {
+                File f = File::open(memo);
+                version = f.readAllText();
+            }
+        } catch (Exception e) {
+            version = "";
+        }
+        if (version.length == 0) {
+            string[] args = [];
+            if (!msvc) {
+                args.push("--version");
+            }
+            try {
+                ProcessResult r = Process::run(cc, args, "", null);
+                string all = (r.errorOutput + "\n" + r.output).trim();
+                string[] lines = all.split("\n");
+                version = lines.length > 0 ? lines[0].trim() : "";
+            } catch (IOException e) {
+                version = "";
+            }
+            if (version.length == 0) {
+                version = "?";
+            }
+            try {
+                Dir::create(Path::parent(memo));
+                SaveFile w = SaveFile::open(memo);
+                w.writeText(version);
+                w.commit();
+            } catch (Exception e) {
+                // ohne Merkzettel wird die Version beim nächsten Lauf neu bestimmt
+            }
+        }
+        ccId = stamp + "|" + version;
+        return ccId;
+    }
+
+    // Prüfsumme der Laufzeitdateien: nur die Köpfe (für Teile) oder alle (für die Laufzeit)
+    string runtimeFiles(bool all) mut {
+        if (all && runtimeSum.length > 0) {
+            return runtimeSum;
+        }
+        if (!all && headersSum.length > 0) {
+            return headersSum;
+        }
+        string[] names = Dir::list(runtimeDir);
+        names.sort();
+        StringBuilder b = new StringBuilder();
+        for (string n : names) {
+            if (n.endsWith(".h") || (all && n.endsWith(".c"))) {
+                File f = File::open(Path::join(runtimeDir, n));
+                string text = f.readAllText();
+                b.append(n + ":" + text.byteLength.toString() + ":");
+                b.append(text);
+            }
+        }
+        string sum = Sha256::hexText(b.toString());
+        if (all) {
+            runtimeSum = sum;
+        } else {
+            headersSum = sum;
+        }
+        return sum;
+    }
+
+    // Schalter beim Übersetzen eines Teils (ohne Quelldatei und Ziel)
+    string[] partFlags(bool optimize) {
+        if (msvc) {
+            return ["/nologo", "/c", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir)];
+        }
+        string[] args = gccFlags(optimize);
+        args.push("-c");
+        return args;
+    }
+
+    // Gemeinsamer Anfang aller Schlüssel: Format, Plattform, C-Compiler, Schalter (ohne
+    // Pfade) und die Köpfe der Laufzeit
+    string keyBase(BuildCache cache, bool optimize) mut {
+        string[] flags = [];
+        for (string f : partFlags(optimize)) {
+            if (f != native(runtimeDir) && f != runtimeDir) {
+                flags.push(f);
+            }
+        }
+        return BuildCache::FORMAT + "|os " + cast<i64>(Env::os()).toString() + "|cc " + compilerIdentity(cache) + "|flags " + string::join(" ", flags) + "|headers " + runtimeFiles(false);
+    }
+
+    // Objektdatei der Laufzeit aus dem Cache oder frisch übersetzt in dir
+    string runtimeObject(mut BuildCache cache, string dir, bool optimize) mut {
+        if (!cache.on()) {
+            // ohne Cache einmal je Verzeichnis und Modus (crescc test baut viele Programme)
+            string mode = dir + (optimize ? "|O" : "|D");
+            if (localRtMode != mode) {
+                localRt = compileRuntime(dir, optimize);
+                localRtMode = mode;
+            }
+            return localRt;
+        }
+        string key = Sha256::hexText(keyBase(cache, optimize) + "|runtime " + runtimeFiles(true));
+        string? hit = cache.find("o", key, objExt());
+        if (hit != null) {
+            if (cache.trace) {
+                Console::error("build cache: runtime hit");
+            }
+            return hit;
+        }
+        if (cache.trace) {
+            Console::error("build cache: runtime compiled");
+        }
+        string obj = compileRuntime(dir, optimize);
+        cache.put("o", key, objExt(), obj);
+        return obj;
+    }
+
+    // Schlüssel eines gebundenen Programms (M30): crescc, Modus, C-Compiler und Laufzeit, die
+    // Texte aller Quelldateien des Arbeitsbereichs und cres.yaml/cres.lock der Projekte
+    string programKey(Workspace ws, bool release, BuildCache cache) mut {
+        StringBuilder b = new StringBuilder();
+        string exe = Env::executablePath();
+        b.append(keyBase(cache, release) + "|runtime " + runtimeFiles(true));
+        b.append("|crescc " + exe + "|" + File::size(exe).toString() + "|" + File::modified(exe).epochNanos().toString());
+        b.append("|mode " + (release ? "release" : "debug"));
+        for (Project p : ws.projects) {
+            for (string name : ["cres.yaml", "cres.lock"]) {
+                string path = Path::join(p.dir, name);
+                if (!p.isStd && File::exists(path)) {
+                    File f = File::open(path);
+                    string text = f.readAllText();
+                    b.append("|" + Workspace::pathKey(path) + ":" + text.byteLength.toString() + ":");
+                    b.append(text);
+                }
+            }
+        }
+        for (SourceFile f : ws.files) {
+            b.append("|" + Workspace::pathKey(f.path) + ":" + f.text.byteLength.toString() + ":");
+            b.append(f.text);
+        }
+        return Sha256::hexText(b.toString());
+    }
+
+    // Übersetzt den C-Code t in Teilen (parallel, fehlende Teile; die übrigen aus dem Cache)
+    // und bindet sie mit der Laufzeit zu exe (M30). libs wie bei link.
+    void buildParts(CText t, string stem, string exe, string dir, bool optimize, string[] libs, string[] libDirs, mut BuildCache cache) mut {
+        i64 n = t.count();
+        string keyStart = cache.on() ? keyBase(cache, optimize) : "";
+        string headSum = "";
+        if (n > 1) {
+            File::writeText(Path::join(dir, "cres_head.h"), t.head);
+            headSum = Sha256::hexText(t.head);
+        }
+        string[] objs = [];
+        string[] sources = [];
+        string[] keys = [];
+        i64[] todo = [];
+        i64[] sizes = [];
+        for (i64 k = 0; k < n; k++) {
+            string text = n > 1 ? "#include \"cres_head.h\"\n" + t.part(k) : t.head + t.part(0);
+            string name = n > 1 ? stem + "_" + k.toString() : stem;
+            string source = Path::join(dir, name + ".c");
+            string key = "";
+            if (cache.on()) {
+                key = Sha256::hexText(keyStart + "|head " + headSum + "|part " + Sha256::hexText(text));
+            }
+            keys.push(key);
+            sources.push(source);
+            sizes.push(t.cost(k));
+            string? hit = cache.find("o", key, objExt());
+            if (hit != null) {
+                objs.push(hit);
+                if (cache.trace) {
+                    Console::error("build cache: part " + k.toString() + " (" + t.firstName(k) + ") hit");
+                }
+                continue;
+            }
+            if (cache.trace && cache.on()) {
+                Console::error("build cache: part " + k.toString() + " (" + t.firstName(k) + ") compiled");
+            }
+            File::writeText(source, text);
+            objs.push(Path::join(dir, name + objExt()));
+            todo.push(k);
+        }
+        // die aufwendigsten Teile zuerst, damit am Ende kein großer Teil allein läuft
+        // Mit cl ist nur ein Teil zu übersetzen (ein kleines Programm, eine Änderung): übersetzen
+        // und binden in einem Aufruf; ein zweiter Start von cl kostet mehr als das Übersetzen
+        // kleiner Teile (crescc test)
+        if (msvc && todo.length == 1) {
+            i64 k = todo[0];
+            string rt = runtimeObject(mut cache, dir, optimize);
+            string[] args = [];
+            for (string f : partFlags(optimize)) {
+                if (f != "/c") {
+                    args.push(f);
+                }
+            }
+            args.push(native(sources[k]));
+            args.push("/Fo" + native(objs[k]));
+            StringBuilder rsp = new StringBuilder();
+            for (i64 j = 0; j < n; j++) {
+                if (j != k) {
+                    rsp.append("\"" + native(objs[j]) + "\"\n");
+                }
+            }
+            rsp.append("\"" + native(rt) + "\"\n");
+            string rspFile = Path::join(dir, "objects.rsp");
+            File::writeText(rspFile, rsp.toString());
+            args.push("@" + native(rspFile));
+            args.push("/Fe" + native(exe));
+            args.push("/link");
+            args.push("/STACK:16777216");
+            for (i64 i = 0; i < libs.length; i++) {
+                if (libDirs[i].length > 0) {
+                    args.push("/LIBPATH:" + native(libDirs[i]));
+                }
+                args.push(libs[i] + ".lib");
+            }
+            ProcessResult r = startCompiler(args, dir);
+            if (r.exitCode != 0) {
+                string where = n > 1 ? " in part " + k.toString() + " (first function " + t.firstName(k) + ")" : "";
+                throw new ToolchainError("C compiler failed" + where + " (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + (r.output + r.errorOutput).trim());
+            }
+            cache.put("o", keys[k], objExt(), objs[k]);
+            copyLibs(exe, libs, libDirs);
+            return;
+        }
+        i64[] bySize = copy(sizes);
+        todo.sortBy((i64 a, i64 b) => bySize[a] != bySize[b] ? (bySize[a] > bySize[b] ? -1 : 1) : (a < b ? -1 : (a > b ? 1 : 0)));
+        string[][] argLists = [];
+        for (i64 k : todo) {
+            string[] args = partFlags(optimize);
+            if (msvc) {
+                args.push(native(sources[k]));
+                args.push("/Fo" + native(objs[k]));
+            } else {
+                args.push(sources[k]);
+                args.push("-o");
+                args.push(objs[k]);
+            }
+            argLists.push(args);
+        }
+        string[] errors = Toolchain::compileAll(cc, msvc, argLists, dir);
+        for (i64 j = 0; j < todo.length; j++) {
+            if (errors[j].length > 0) {
+                i64 k = todo[j];
+                string where = n > 1 ? " in part " + k.toString() + " (first function " + t.firstName(k) + ")" : "";
+                throw new ToolchainError("C compiler failed" + where + " (" + cc + "):\n" + errors[j]);
+            }
+        }
+        for (i64 k : todo) {
+            cache.put("o", keys[k], objExt(), objs[k]);
+        }
+        objs.push(runtimeObject(mut cache, dir, optimize));
+        linkObjects(objs, exe, dir, optimize, libs, libDirs);
+    }
+
+    // Startet die Übersetzungen argLists nebenläufig, höchstens so viele auf einmal wie
+    // Prozessorkerne (begrenzt durch CRES_JOBS); je Übersetzung die Meldung ("" bei Erfolg)
+    static string[] compileAll(string cc, bool msvc, string[][] argLists, string dir) {
+        i64 n = argLists.length;
+        string[] errors = [];
+        for (i64 i = 0; i < n; i++) {
+            errors.push("");
+        }
+        if (n == 0) {
+            return errors;
+        }
+        i64 w = Thread::cores();
+        // cl erzeugt den Code großer Funktionen selbst mit mehreren Threads; mit einem Prozess
+        // je Kern verdrängen sich die Übersetzungen gegenseitig (gemessen: 24 Prozesse 115 s,
+        // 6 Prozesse 99 s für cres-compiler auf 24 Kernen)
+        if (msvc && w > 2) {
+            w = w / 4 < 2 ? 2 : w / 4;
+        }
+        string? jobs = Env::get("CRES_JOBS");
+        if (jobs != null) {
+            i64? j = i64::tryParse(jobs.trim());
+            if (j != null && j >= 1 && j < w) {
+                w = j;
+            }
+        }
+        if (w > n) {
+            w = n;
+        }
+        if (w < 1) {
+            w = 1;
+        }
+        (Sender<PartDone> tx, Receiver<PartDone> rx) = Channel<PartDone>::open(n);
+        AtomicI64 next = AtomicI64::open(0);
+        Thread::scope((mut Scope s) => {
+            for (i64 k = 0; k < w; k++) {
+                s.spawn(() => {
+                    while (true) {
+                        i64 j = next.add(1) - 1;
+                        if (j >= n) {
+                            break;
+                        }
+                        string error = "";
+                        try {
+                            ProcessResult r = Process::run(cc, argLists[j], "", dir);
+                            if (r.exitCode != 0) {
+                                error = (r.output + r.errorOutput).trim();
+                                if (error.length == 0) {
+                                    error = "exit code " + r.exitCode.toString();
+                                }
+                            }
+                        } catch (IOException e) {
+                            string hint = msvc ? "; run from a developer command prompt (vcvars64.bat) or set CRES_CC" : "; install a C compiler or set CRES_CC";
+                            error = "Cannot start the C compiler " + cc + hint + " (" + e.message + ")";
+                        }
+                        discard tx.send(new PartDone(j, error));
+                    }
+                });
+            }
+        });
+        for (i64 i = 0; i < n; i++) {
+            PartDone? r = rx.receive();
+            if (r != null) {
+                errors[r.index] = r.error;
+            }
+        }
+        return errors;
+    }
+
+    // Bindet Objektdateien zu exe; die Liste steht in einer Antwortdatei (Länge der Befehlszeile)
+    void linkObjects(string[] objs, string exe, string dir, bool optimize, string[] libs, string[] libDirs) {
+        StringBuilder rsp = new StringBuilder();
+        for (string o : objs) {
+            string p = msvc ? native(o) : o.replace("\\", "/");
+            rsp.append("\"" + p + "\"\n");
+        }
+        string rspFile = Path::join(dir, "objects.rsp");
+        File::writeText(rspFile, rsp.toString());
+        string[] args = [];
+        if (msvc) {
+            args = ["/nologo", "@" + native(rspFile), "/Fe" + native(exe), "/link", "/STACK:16777216"];
+            for (i64 i = 0; i < libs.length; i++) {
+                if (libDirs[i].length > 0) {
+                    args.push("/LIBPATH:" + native(libDirs[i]));
+                }
+                args.push(libs[i] + ".lib");
+            }
+        } else {
+            args = gccFlags(optimize);
+            args.push("@" + rspFile);
+            args.push("-o");
+            args.push(exe);
+            addGccLibs(mut args, libs, libDirs);
+        }
+        invoke(args, dir);
+        copyLibs(exe, libs, libDirs);
     }
 
     // Übersetzt eine C-Datei zu einer gemeinsam genutzten Bibliothek NAME in outDir (für die

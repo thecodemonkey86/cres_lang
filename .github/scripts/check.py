@@ -2078,7 +2078,8 @@ def check_dap(crescc):
 
 
 def check_jobs(crescc):
-    """Messages, generated C code and test results do not depend on CRES_JOBS (T-7.2, M27)."""
+    """Messages, generated C code with its parts and test results do not depend on CRES_JOBS
+    (T-7.2, M27; parts M30)."""
     repeat = 10
     with tempfile.TemporaryDirectory(prefix="cres-jobs-") as tmp:
         work = Path(tmp)
@@ -2107,9 +2108,15 @@ def check_jobs(crescc):
             if len(seen) != 1:
                 raise RuntimeError(f"{name}: the result depends on CRES_JOBS: {[sorted(set(v)) for v in seen.values()]}")
             (code, out, err), = seen
+            if name == "c --release":
+                parts = re.findall(r"(?m)^#if !defined\(CRES_PART\) \|\| CRES_PART == (\d+)$", out)
+                header = re.match(r"/\* .*; Teile: (\d+) \*/", out)
+                if len(parts) < 2 or not header or int(header.group(1)) != len(parts) or parts != [str(k) for k in range(len(parts))]:
+                    raise RuntimeError(f"{name}: expected the C code in numbered parts, found {len(parts)} markers")
             if name == "diagnose with errors" and out.count("error ") < len(files[::4]):
                 raise RuntimeError(f"{name}: expected messages from every changed file, got {out[:400]!r}")
-            print(f"jobs: {name} the same with CRES_JOBS=1, 2 and 8 ({repeat} runs each)")
+            what = f"{name} (with its parts)" if name == "c --release" else name
+            print(f"jobs: {what} the same with CRES_JOBS=1, 2 and 8 ({repeat} runs each)")
         seen = {}
         for jobs in (1, 2, 8):
             for _ in range(3):
@@ -2125,6 +2132,176 @@ def check_jobs(crescc):
         print("jobs: test --check-only the same with CRES_JOBS=1, 2 and 8 (3 runs each)")
 
 
+CACHE_CLASSES = 6
+
+
+def cache_program(params):
+    """Source and expected output of a probe program for check_cache: classes with a literal,
+    static fields and a method each, a lambda and optionally an extra class."""
+    lines, expected = [], []
+    for k, (tag, base, mult) in enumerate(params["classes"]):
+        lines += [f"class C{k} {{", "public:",
+                  f'    static const string TAG = "{tag}";',
+                  f"    static const i64 BASE = {base};",
+                  "    string f(i64 x) {",
+                  f'        return TAG + "-" + (x * {mult} + BASE).toString();',
+                  "    }", "}", ""]
+        expected.append(f"{tag}-{(k + 1) * mult + base}")
+    if params["extra"] is not None:
+        lines += ["class Extra {", "public:", "    static string g() {",
+                  f'        return "extra {params["extra"]}";', "    }", "}", ""]
+        expected.append(f"extra {params['extra']}")
+    lines += ["i32 main(string[] args) {"]
+    for k in range(len(params["classes"])):
+        lines += [f"    C{k} c{k} = new C{k}();", f"    print(c{k}.f({k + 1}));"]
+    if params["extra"] is not None:
+        lines += ["    print(Extra::g());"]
+    lines += [f"    Func<i64, i64> h = own (i64 y) => y + {params['add']};",
+              "    print(h(5).toString());", "    return 0;", "}", ""]
+    expected.append(str(5 + params["add"]))
+    return "\n".join(lines), "\n".join(expected)
+
+
+def check_cache(crescc):
+    """Builds with the build cache give the same programs as builds without it (chapter Tools,
+    section 8, M30): changes, damaged entries, concurrent builds, the size limit, small parts."""
+    import copy
+    import random
+    rng = random.Random(30)
+    with tempfile.TemporaryDirectory(prefix="cres-cache-") as tmp:
+        work = Path(tmp)
+        cache = work / "cache"
+        base_env = {"CRES_BUILD_CACHE": str(cache), "CRES_BUILD_CACHE_TRACE": "1"}
+
+        def build(params, name, *, env=None, part_size=None):
+            source, expected = cache_program(params)
+            src = work / f"{name}.cres"
+            exe = work / f"{name}{EXE_SUFFIX}"
+            write(src, source)
+            e = dict(base_env, **(env or {}))
+            if part_size:
+                e["CRES_PART_SIZE"] = str(part_size)
+            result = subprocess.run([str(crescc), "build", str(src), "-o", str(exe)], cwd=work, input="",
+                                    encoding="utf-8", capture_output=True, timeout=600,
+                                    env=dict(os.environ, **e))
+            if result.returncode != 0:
+                raise RuntimeError(f"cache: build of {name} failed: {result.stdout}{result.stderr}")
+            code, out, err = run([str(exe)], cwd=work)
+            if code != 0 or out.strip().replace("\r", "") != expected:
+                raise RuntimeError(f"cache: {name} printed {out!r} (exit {code}, {err!r}), expected {expected!r}")
+            return result.stderr
+
+        def counts(trace):
+            return (trace.count(") compiled"), trace.count(") hit"), "program hit" in trace)
+
+        # 1. 30 changes in a row, alternately with many small parts and as one part; each
+        # build is checked against the output the program must print
+        params = {"classes": [(f"t{k}", k * 10, k + 2) for k in range(CACHE_CLASSES)], "extra": None, "add": 1}
+        history = []
+        partial = 0
+        for i in range(30):
+            p = copy.deepcopy(params)
+            what = i % 6
+            if what == 0 and history:
+                p = copy.deepcopy(history[rng.randrange(len(history))][0])
+            elif what == 1:
+                k = rng.randrange(CACHE_CLASSES)
+                tag, base, mult = p["classes"][k]
+                p["classes"][k] = (f"x{i}", base, mult)
+            elif what == 2:
+                k = rng.randrange(CACHE_CLASSES)
+                tag, base, mult = p["classes"][k]
+                p["classes"][k] = (tag, base, mult + i)
+            elif what == 3:
+                p["extra"] = None if p["extra"] is not None else i
+            elif what == 4:
+                p["add"] = i
+            else:
+                k = rng.randrange(CACHE_CLASSES)
+                tag, base, mult = p["classes"][k]
+                p["classes"][k] = (tag, base + i, mult)
+            small = i % 2 == 0
+            seen_before = any(h == (p, small) for h in history)
+            trace = build(p, "probe", part_size=2048 if small else None)
+            compiled, hits, program = counts(trace)
+            if seen_before and not program:
+                raise RuntimeError(f"cache: change {i}: an unchanged program was built again: {trace}")
+            if small and not program and hits > 0 and compiled > 0:
+                partial += 1
+            history.append((p, small))
+            params = p
+        if partial == 0:
+            raise RuntimeError("cache: no build reused parts of an earlier build")
+        print(f"cache: 30 changes built correctly; {partial} builds reused unchanged parts")
+
+        # 2. without the cache the same programs
+        for i in range(3):
+            p, small = history[-1 - i]
+            build(p, "nocache", env={"CRES_BUILD_CACHE": "off"}, part_size=2048 if small else None)
+        print("cache: builds without the cache print the same")
+
+        # 3. damaged entries count as missing: every object file changed, every third
+        # checksum file cut off, the programs removed
+        shutil.rmtree(cache / "p", ignore_errors=True)
+        damaged = 0
+        for path in sorted((cache / "o").rglob("*")):
+            if not path.is_file():
+                continue
+            if path.suffix == ".sum":
+                if damaged % 3 == 0:
+                    path.write_bytes(path.read_bytes()[:5])
+                continue
+            data = bytearray(path.read_bytes())
+            data[len(data) // 2] ^= 0x55
+            path.write_bytes(bytes(data))
+            damaged += 1
+        p, small = history[-1]
+        trace = build(p, "damaged", part_size=2048 if small else None)
+        compiled, hits, program = counts(trace)
+        if hits or program or "runtime hit" in trace:
+            raise RuntimeError(f"cache: a damaged entry was used: {trace}")
+        print(f"cache: {damaged} damaged entries were rebuilt")
+
+        # 4. eight builds at the same time with one cache
+        shutil.rmtree(cache, ignore_errors=True)
+        jobs = [(history[-1 - (i % 4)][0], f"par{i}") for i in range(8)]
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda job: build(job[0], job[1], part_size=2048), jobs))
+        trace = build(history[-1][0], "par0", part_size=2048)
+        if "program hit" not in trace:
+            raise RuntimeError(f"cache: after concurrent builds the program was not in the cache: {trace}")
+        print("cache: 8 concurrent builds with one cache are correct")
+
+        # 5. size limit: after a build that stores something the cache shrinks to the limit
+        code, out, err = run([str(crescc), "cache", "info"], env=base_env)
+        size = int(re.search(r"Size: (\d+) bytes", out).group(1))
+        limit = size // 2
+        p = copy.deepcopy(history[-1][0])
+        p["add"] = 1000
+        build(p, "limit", env={"CRES_BUILD_CACHE_SIZE": str(limit)}, part_size=2048)
+        code, out, err = run([str(crescc), "cache", "info"], env=dict(base_env, CRES_BUILD_CACHE_SIZE=str(limit)))
+        now = int(re.search(r"Size: (\d+) bytes", out).group(1))
+        if now > limit:
+            raise RuntimeError(f"cache: {now} bytes after cleaning up, limit {limit}: {out}")
+        code, out, err = run([str(crescc), "cache", "clean"], env=base_env)
+        code, out, err = run([str(crescc), "cache", "info"], env=base_env)
+        if "Entries: 0" not in out:
+            raise RuntimeError(f"cache: not empty after cache clean: {out}")
+        print(f"cache: limit {limit} bytes kept ({size} -> {now}); cache clean empties it")
+
+        # 6. conformance tests with very small parts (literals, lambdas and data across parts)
+        root = work / "root"
+        for chapter in ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch07_classes",
+                        "ch08_statements", "ch09_exceptions", "ch10_lambdas"):
+            shutil.copytree(CONFORMANCE / chapter, root / "conformance" / chapter)
+        result = subprocess.run([str(crescc), "test", str(root)], cwd=ROOT, input="", encoding="utf-8",
+                                capture_output=True, timeout=1800,
+                                env=dict(os.environ, CRES_BUILD_CACHE=str(cache), CRES_PART_SIZE="4096"))
+        if result.returncode != 0:
+            raise RuntimeError(f"cache: conformance tests with small parts failed: {result.stdout[-3000:]}{result.stderr[-2000:]}")
+        print("cache: conformance tests of chapters 4 to 10 pass with CRES_PART_SIZE=4096")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -2136,7 +2313,7 @@ if __name__ == "__main__":
     checks = {
         "cli": check_cli, "native": check_native, "registry": check_registry,
         "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
-        "debug": check_debug, "dap": check_dap, "jobs": check_jobs,
+        "debug": check_debug, "dap": check_dap, "jobs": check_jobs, "cache": check_cache,
     }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)

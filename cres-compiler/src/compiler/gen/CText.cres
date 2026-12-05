@@ -1,0 +1,211 @@
+// Erzeugter C-Code in Teilen (M30, Kapitel Tools, Abschnitt 8): ein Kopf mit den Includes,
+// den Prototypen aller Funktionen mit externer Bindung und den extern-Deklarationen der Daten,
+// die Definitionen der Daten und die Gruppen. Eine Gruppe ist eine Funktion mit ihren Literalen
+// und Lambdas (static), die vor ihr stehen. Teile sind aufeinanderfolgende Gruppen; ihre
+// Grenzen hängen nur vom Inhalt ab, damit eine Änderung in einem Rumpf die Grenzen anderer
+// Teile nicht verschiebt.
+package compiler.gen;
+
+using cres.text.StringBuilder;
+using cres.env.Env;
+using cres.collections.Set;
+
+export class CText {
+public:
+    string head = "";
+    string data = "";
+    string[] groups = [];
+    // je Gruppe: Kopf der Funktion bis zur Klammer, Einheit (-1: Spezialisierungen, Verteiler,
+    // Tabellen) und Datei der Einheit (-1 ebenso)
+    string[] names = [];
+    i64[] units = [];
+    i64[] files = [];
+    // C-Anbindung im Debugmodus oder #line (crescc build -g): immer ein Teil
+    bool single = false;
+    // erste Gruppe je Teil
+    i64[] starts = [0];
+
+    // Zielgröße eines Teils in Bytes: CRES_PART_SIZE, sonst 256 KB. Unter der vierfachen
+    // Größe bleibt das ganze Programm ein Teil.
+    static i64 partSize() {
+        string? s = Env::get("CRES_PART_SIZE");
+        if (s != null && s.length > 0) {
+            i64? v = i64::tryParse(s);
+            if (v != null && v > 0) {
+                return v;
+            }
+        }
+        return 262144;
+    }
+
+    // mittlere Größe einer Gruppe, nach der die Trefferquote der Namen gewählt ist
+    static const i64 GROUP_BYTES = 2048;
+
+    // Teilt die Gruppen in Teile der Größe size: ein Teil je Quelldatei für ihre kleinen
+    // Einheiten; eine Einheit ab size Bytes und die Gruppen ohne Einheit werden nach einer
+    // Gruppe geteilt, deren Name einen festen Hashwert trifft
+    void split(i64 size) mut {
+        i64[] first = [0];
+        starts = first;
+        cut(size);
+        if (starts.length == 1) {
+            makeStatic();
+        }
+    }
+
+    void cut(i64 size) mut {
+        i64 n = groups.length;
+        if (single || n == 0) {
+            return;
+        }
+        i64 total = data.byteLength;
+        i64 maxUnit = -1;
+        for (i64 g = 0; g < n; g++) {
+            total += groups[g].byteLength;
+            if (units[g] > maxUnit) {
+                maxUnit = units[g];
+            }
+        }
+        if (total < size * 4) {
+            return;
+        }
+        i64[] unitSize = [];
+        for (i64 u = 0; u <= maxUnit; u++) {
+            unitSize.push(0);
+        }
+        for (i64 g = 0; g < n; g++) {
+            if (units[g] >= 0) {
+                unitSize[units[g]] += groups[g].byteLength;
+            }
+        }
+        i64 every = size / CText::GROUP_BYTES;
+        if (every < 1) {
+            every = 1;
+        }
+        for (i64 g = 1; g < n; g++) {
+            i64 a = units[g - 1];
+            i64 b = units[g];
+            bool bigA = a < 0 || unitSize[a] >= size;
+            bool bigB = b < 0 || unitSize[b] >= size;
+            bool cut = false;
+            if (a != b) {
+                cut = files[g - 1] != files[g] || bigA || bigB;
+            } else if (bigA) {
+                cut = CText::nameHash(names[g - 1]) % every == 0;
+            }
+            // eine Funktion ab der halben Größe ist ein Teil für sich: der C-Compiler braucht
+            // für sie am längsten, sie soll nicht auf andere Funktionen warten
+            if (groups[g - 1].byteLength * 2 >= size || groups[g].byteLength * 2 >= size) {
+                cut = true;
+            }
+            if (cut) {
+                starts.push(g);
+            }
+        }
+    }
+
+    // Bleibt das Programm ein Teil, bekommen seine Funktionen interne Bindung (static): der
+    // C-Compiler übersetzt unbenutzte static-Funktionen der Standardbibliothek gar nicht
+    // (gemessen mit cl /O1: ein Testprogramm mit 290 KB C 0,59 s extern, 0,20 s static)
+    void makeStatic() mut {
+        Set<string> fns = new Set<string>();
+        for (i64 g = 0; g < names.length; g++) {
+            if (names[g].contains("cres__")) {
+                fns.add(names[g]);
+            }
+        }
+        head = CText::addStatic(head, fns);
+        for (i64 g = 0; g < groups.length; g++) {
+            if (fns.contains(names[g])) {
+                groups[g] = CText::addStatic(groups[g], fns);
+            }
+        }
+    }
+
+    // "static " vor jeder Zeile, deren Anfang bis zur ersten Klammer einer der Namen ist
+    static string addStatic(string text, Set<string> fns) {
+        string[] lines = text.split("\n");
+        bool any = false;
+        for (i64 i = 0; i < lines.length; i++) {
+            string line = lines[i];
+            if (line.startsWith("static ") || line.startsWith(" ") || line.startsWith("#") || line.startsWith("}")) {
+                continue;
+            }
+            i64? at = line.indexOf("(");
+            if (at != null && fns.contains(line.substring(0, at))) {
+                lines[i] = "static " + line;
+                any = true;
+            }
+        }
+        return any ? string::join("\n", lines) : text;
+    }
+
+    i64 count() {
+        return starts.length;
+    }
+
+    // geschätzter Aufwand des C-Compilers für Teil k: wächst mit dem Quadrat der Größe jeder
+    // Funktion (große Funktionen optimiert er überproportional lange)
+    i64 cost(i64 k) {
+        i64 end = k + 1 < starts.length ? starts[k + 1] : groups.length;
+        i64 sum = 0;
+        for (i64 g = starts[k]; g < end; g++) {
+            i64 n = groups[g].byteLength;
+            sum += n * n / 16384 + n;
+        }
+        return sum;
+    }
+
+    // Text des Teils k ohne Kopf; die Daten stehen am Anfang von Teil 0
+    string part(i64 k) {
+        StringBuilder b = new StringBuilder();
+        if (k == 0) {
+            b.append(data);
+            b.append("\n");
+        }
+        i64 end = k + 1 < starts.length ? starts[k + 1] : groups.length;
+        for (i64 g = starts[k]; g < end; g++) {
+            b.append(groups[g]);
+        }
+        return b.toString();
+    }
+
+    // Name der ersten Funktion des Teils k (für Fehlermeldungen des C-Compilers)
+    string firstName(i64 k) {
+        i64 end = k + 1 < starts.length ? starts[k + 1] : groups.length;
+        for (i64 g = starts[k]; g < end; g++) {
+            if (names[g].length > 0) {
+                string nm = names[g];
+                i64 sp = nm.length - 1;
+                while (sp >= 0 && nm.substring(sp, sp + 1) != " " && nm.substring(sp, sp + 1) != "*") {
+                    sp--;
+                }
+                return nm.substring(sp + 1, nm.length);
+            }
+        }
+        return "";
+    }
+
+    // Eine Datei: Kopf, dann jeder Teil k in #if !defined(CRES_PART) || CRES_PART == k.
+    // Ohne CRES_PART übersetzt ergibt sie das ganze Programm.
+    string render() {
+        StringBuilder b = new StringBuilder();
+        b.append("/* erzeugt von cres-compiler (crescc c); Teile: " + starts.length.toString() + " */\n");
+        b.append(head);
+        for (i64 k = 0; k < starts.length; k++) {
+            b.append("\n#if !defined(CRES_PART) || CRES_PART == " + k.toString() + "\n");
+            b.append(part(k));
+            b.append("#endif\n");
+        }
+        return b.toString();
+    }
+
+    // Hash eines Namens; in allen Implementierungen gleich und ohne Überlauf
+    static i64 nameHash(string s) {
+        i64 h = 0;
+        for (i64 i = 0; i < s.byteLength; i++) {
+            h = (h * 131 + cast<i64>(cast<ui8>(s.byteAt(i)))) % 2147483647;
+        }
+        return h;
+    }
+}

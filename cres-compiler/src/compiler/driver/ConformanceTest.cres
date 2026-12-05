@@ -11,6 +11,7 @@ package compiler.driver;
 
 using cres.env.Env;
 using cres.io.File;
+using cres.hash.Sha256;
 using cres.io.Dir;
 using cres.io.DirEntry;
 using cres.io.FileType;
@@ -28,6 +29,7 @@ using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Types;
 using compiler.gen.CGen;
+using compiler.gen.CText;
 
 class Unit {
 public:
@@ -82,7 +84,8 @@ private:
     bool verbose;
     bool runtime;
     string work = "";
-    string runtimeObj = "";
+    // Bau-Cache für Teile und Laufzeit (M30)
+    BuildCache cache = BuildCache::open();
 
 public:
     // Laufzeittests im Interpreter statt nativ (crescc test --interp, M21)
@@ -795,9 +798,24 @@ private:
     string? build(string path, bool release) mut {
         if (work.length == 0) {
             work = tc.freshDir(shards > 0 ? "crescc-test-s" + shard.toString() : "crescc-test");
-            runtimeObj = tc.compileRuntime(work, false);
         }
         Workspace ws = Workspace::load(path, tc.stdDir, release);
+        string exe = Path::join(work, tc.exeName("test"));
+        // M30: ein unverändertes Testprogramm kommt ganz aus dem Cache (ohne Prüfen, C-Code
+        // und Binden). Eigener Schlüssel, weil crescc test auch im Releasemodus mit /O1 baut.
+        (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
+        string progKey = "";
+        if (cache.on() && natNames.length == 0 && ws.diags.length == 0) {
+            progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");
+            string? hit = cache.find("p", progKey, tc.exeName(""));
+            if (hit != null) {
+                if (File::exists(exe)) {
+                    File::delete(exe);
+                }
+                discard File::copyFile(hit, exe);
+                return exe;
+            }
+        }
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
         Checker c = new Checker(p, tys_p);
@@ -810,17 +828,18 @@ private:
             }
         }
         CGen g = new CGen(c, release);
-        string cFile = Path::join(work, "test.c");
-        File::writeText(cFile, g.generate(ws));
-        string exe = Path::join(work, tc.exeName("test"));
+        CText text = g.generateParts(ws);
         string[] libs = [];
         string[] libDirs = [];
         if (release) {
-            (string[] names, string[] dirs) = tc.nativeLibs(ws);
-            libs = names;
-            libDirs = dirs;
+            libs = natNames;
+            libDirs = natDirs;
         }
-        tc.link(cFile, runtimeObj, exe, work, false, libs, libDirs);
+        // M30: wie crescc build in Teilen, mit der Laufzeit und den Teilen aus dem Cache
+        tc.buildParts(text, "test", exe, work, false, libs, libDirs, mut cache);
+        if (progKey.length > 0) {
+            cache.put("p", progKey, tc.exeName(""), exe);
+        }
         return exe;
     }
 }

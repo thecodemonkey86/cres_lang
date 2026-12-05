@@ -3,7 +3,8 @@ rem Baut crescc ohne Rust aus dem eingecheckten C-Startpunkt (Meilenstein M8), m
 rem
 rem   cres-compiler\bootstrap\bootstrap.cmd [--check-seed]
 rem
-rem 1. Stufe 0: bootstrap\crescc.c mit der C-Laufzeit uebersetzen.
+rem 1. Stufe 0: bootstrap\crescc.c mit der C-Laufzeit uebersetzen, Teil fuer Teil parallel
+rem    (parts.ps1, M30).
 rem 2. Stufe 0 uebersetzt den Compiler aus dem Quelltext (C-Code gen1, Stufe 1).
 rem 3. Stufe 1 uebersetzt ihn noch einmal (gen2). Fixpunkt: gen1 und gen2 sind gleich.
 rem Mit --check-seed muss ausserdem gen1 gleich dem Startpunkt sein (er ist aktuell).
@@ -17,7 +18,6 @@ for %%i in ("%here%\..") do set "compiler=%%~fi"
 for %%i in ("%compiler%\..") do set "root=%%~fi"
 set "runtime=%compiler%\runtime"
 set "build=%compiler%\build"
-set "flags=/nologo /std:c17 /utf-8 /O2"
 
 set check_seed=0
 if "%~1"=="--check-seed" set check_seed=1
@@ -33,11 +33,9 @@ if errorlevel 1 (
 if not exist "%build%\stage0" mkdir "%build%\stage0"
 if not exist "%build%\stage1" mkdir "%build%\stage1"
 
-echo Stage 0: building the seed with cl
-pushd "%build%\stage0"
-cl %flags% /I "%runtime%" "%here%\crescc.c" "%runtime%\cres_rt.c" /Fe:crescc.exe /link /STACK:16777216 >build.log
-if errorlevel 1 (type build.log & popd & exit /b 1)
-popd
+echo Stage 0: building the seed with cl, part by part in parallel
+powershell -NoProfile -ExecutionPolicy Bypass -File "%here%\parts.ps1" "%here%\crescc.c" "%build%\stage0" "%build%\stage0\crescc.exe" "%runtime%"
+if errorlevel 1 exit /b 1
 
 echo Stage 1: the seed compiles cres-compiler
 "%build%\stage0\crescc.exe" c --release "%root%\cresc\std" "%compiler%" "%build%\gen1.c"
@@ -51,10 +49,8 @@ copy /y "%build%\stage0\crescc.exe" "%build%\stage1\crescc.exe" >nul
 if errorlevel 1 exit /b 1
 goto stage2
 :stage1
-pushd "%build%\stage1"
-cl %flags% /I "%runtime%" "%build%\gen1.c" "%runtime%\cres_rt.c" /Fe:crescc.exe /link /STACK:16777216 >build.log
-if errorlevel 1 (type build.log & popd & exit /b 1)
-popd
+powershell -NoProfile -ExecutionPolicy Bypass -File "%here%\parts.ps1" "%build%\gen1.c" "%build%\stage1" "%build%\stage1\crescc.exe" "%runtime%"
+if errorlevel 1 exit /b 1
 
 :stage2
 echo Stage 2: stage 1 compiles cres-compiler again

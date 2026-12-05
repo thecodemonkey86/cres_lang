@@ -445,7 +445,9 @@ private:
         for (string s : symbols) {
             syms.add(s);
         }
-        r.text = recover ? source : "";
+        // der Text bleibt auch ohne Fehlererholung: der Schlüssel des Bau-Caches (M30) hängt
+        // von genau dem Text ab, der geprüft wurde
+        r.text = source;
         try {
             if (recover) {
                 Recovery rec = new Recovery();

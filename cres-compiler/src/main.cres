@@ -27,6 +27,7 @@
 //                                 veröffentlichte Version als zurückgezogen markieren (M9)
 //   crescc registry serve [--host HOST] [--port PORT] [--cert DATEI --key DATEI] VERZEICHNIS
 //                                 Verzeichnis im Netz lesend anbieten (R-11.38, M18)
+//   crescc cache info|clean        Bau-Cache anzeigen oder leeren (M30)
 //                                 Deklarationstabellen und Meldungen der Deklarationsphase (wie `cresc defs`)
 //                                 geladene Projekte, Dateien und Meldungen (wie `cresc project`)
 using cres.io.File;
@@ -89,6 +90,8 @@ using compiler.sema.VariantInfo;
 using compiler.gen.CGen;
 using compiler.driver.Toolchain;
 using compiler.driver.ToolchainError;
+using compiler.driver.BuildCache;
+using compiler.gen.CText;
 using compiler.driver.ConformanceTest;
 using cres.process.Process;
 using cres.io.DirEntry;
@@ -398,13 +401,21 @@ public:
 
     // wie genC; mit einer Werkzeugkette liefert es außerdem die C-Bibliotheken (Kapitel 15)
     static i32 genCWith(string stdDir, string input, string output, bool release, Toolchain? tc, mut string[] libs, mut string[] libDirs) {
+        ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
+        Workspace ws = Workspace::load(input, stdDir, release);
+        i64 tLoad = timer?.restart() ?? 0;
+        CText[] parts = [];
+        return genFrom(ws, tLoad, input, output, release, tc, mut libs, mut libDirs, mut parts);
+    }
+
+    // Prüft den geladenen Arbeitsbereich und erzeugt C: mit output eine Datei, sonst (M30)
+    // den C-Code in Teilen in parts
+    static i32 genFrom(own Workspace ws, i64 tLoad, string input, string output, bool release, Toolchain? tc, mut string[] libs, mut string[] libDirs, mut CText[] parts) {
         // M19: Am Ende gibt ein eigener Thread die Syntaxbäume frei, während dieser den Prüfer
         // und den Generator freigibt; vor ihnen vereinbart, wird das Handle zuletzt freigegeben.
         Thread? cleanup = null;
         // CRES_GEN_TIMINGS=1: Dauer der Abschnitte auf der Standardfehlerausgabe (M28)
         ElapsedTimer? timer = Env::get("CRES_GEN_TIMINGS") != null ? new ElapsedTimer() : null;
-        Workspace ws = Workspace::load(input, stdDir, release);
-        i64 tLoad = timer?.restart() ?? 0;
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
         i64 tDecls = timer?.restart() ?? 0;
@@ -426,10 +437,14 @@ public:
         }
         CGen g = new CGen(c, release);
         g.lines = tc != null && tc.debugInfo;
-        g.cFile = Path::absolute(output);
-        string text = g.generate(ws);
+        if (output.length > 0) {
+            g.cFile = Path::absolute(output);
+            string text = g.generate(ws);
+            File::writeText(output, text);
+        } else {
+            parts.push(g.generateParts(ws));
+        }
         i64 tGen = timer?.restart() ?? 0;
-        File::writeText(output, text);
         if (timer != null) {
             i64 tWrite = timer.elapsed();
             Console::error("Project loading: " + tLoad.toString() + " ms");
@@ -959,7 +974,60 @@ public:
     }
 
     // Prüft, erzeugt C und übersetzt zu exe; Exit-Code 0 bei Erfolg
-    static i32 buildTo(Toolchain tc, string input, string exe, bool release) {
+    static i32 buildTo(mut Toolchain tc, string input, string exe, bool release) {
+        if (tc.debugInfo) {
+            return buildWhole(tc, input, exe, release);
+        }
+        // M30: C-Code in Teilen, parallel übersetzt, mit Cache für Teile, Laufzeit und
+        // unveränderte Programme
+        BuildCache cache = BuildCache::open();
+        string work = tc.freshDir("crescc-build");
+        try {
+            Workspace ws = Workspace::load(input, tc.stdDir, release);
+            (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
+            // ganze Programme nur ohne C-Anbindung und ohne Meldungen beim Laden
+            bool whole = cache.on() && natNames.length == 0 && ws.diags.length == 0;
+            string progKey = "";
+            if (whole) {
+                progKey = tc.programKey(ws, release, cache);
+                string? hit = cache.find("p", progKey, tc.exeName(""));
+                if (hit != null) {
+                    if (cache.trace) {
+                        Console::error("build cache: program hit");
+                    }
+                    if (File::exists(exe)) {
+                        File::delete(exe);
+                    }
+                    discard File::copyFile(hit, exe);
+                    return 0;
+                }
+            }
+            string[] libs = [];
+            string[] libDirs = [];
+            CText[] parts = [];
+            i32 code = Main::genFrom(ws, 0, input, "", release, tc, mut libs, mut libDirs, mut parts);
+            if (code != 0) {
+                return code;
+            }
+            // R-15.12: im Releasemodus wird gegen die C-Bibliotheken gebunden; im Debugmodus
+            // lädt das Programm sie beim Start
+            if (!release) {
+                libs = [];
+                libDirs = [];
+            }
+            tc.buildParts(parts[0], programStem(input), exe, work, release, libs, libDirs, mut cache);
+            if (whole) {
+                cache.put("p", progKey, tc.exeName(""), exe);
+            }
+            cache.cleanup();
+        } finally {
+            Toolchain::removeWork(work);
+        }
+        return 0;
+    }
+
+    // crescc build -g: eine C-Datei mit #line, ohne Cache
+    static i32 buildWhole(Toolchain tc, string input, string exe, bool release) {
         string work = tc.freshDir("crescc-build");
         try {
             string cFile = Path::join(work, programStem(input) + ".c");
@@ -977,7 +1045,7 @@ public:
             }
             tc.link(cFile, "", exe, work, release, libs, libDirs);
         } finally {
-            Dir::removeAll(work);
+            Toolchain::removeWork(work);
         }
         return 0;
     }
@@ -987,7 +1055,7 @@ public:
             Toolchain tc = Toolchain::locate();
             tc.debugInfo = debugInfo;
             string exe = Path::absolute(output ?? tc.exeName(programStem(input)));
-            return buildTo(tc, input, exe, release);
+            return buildTo(mut tc, input, exe, release);
         } catch (ToolchainError e) {
             Console::error(e.message);
             return 1;
@@ -1001,7 +1069,7 @@ public:
             string dir = tc.freshDir("crescc-run");
             try {
                 string exe = Path::join(dir, tc.exeName(programStem(input)));
-                i32 code = buildTo(tc, input, exe, release);
+                i32 code = buildTo(mut tc, input, exe, release);
                 if (code != 0) {
                     return code;
                 }
@@ -1152,7 +1220,14 @@ public:
             t.shards = shards;
             t.results = results;
             t.prebuilt = prebuilt;
-            return t.run(dir);
+            i32 code = t.run(dir);
+            // M30: am Ende des ganzen Laufs (nicht in den Teilprozessen) den Bau-Cache aufräumen
+            if (shards == 0) {
+                BuildCache cache = BuildCache::open();
+                cache.stored = true;
+                cache.cleanup();
+            }
+            return code;
         } catch (ToolchainError e) {
             Console::error(e.message);
             return 1;
@@ -1181,6 +1256,7 @@ i32 main(string[] args) {
         + "  crescc publish [--registry DIR] PROJECT\n"
         + "  crescc withdraw [--registry DIR] NAME VERSION\n"
         + "  crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR\n"
+        + "  crescc cache info|clean\n"
         + "Use --help after tokens, project, or diagnose for command-specific help.";
     if (args.length == 1 && (args[0] == "--help" || args[0] == "-h")) {
         print(usage);
@@ -1486,6 +1562,15 @@ i32 main(string[] args) {
             return 2;
         }
         return Main::serveRegistry(positional[0], host, port, cert, key);
+    }
+    if (args.length == 2 && args[0] == "cache" && (args[1] == "info" || args[1] == "clean")) {
+        BuildCache cache = BuildCache::open();
+        if (args[1] == "info") {
+            cache.info();
+        } else {
+            cache.clean();
+        }
+        return 0;
     }
     if (args.length == 3 && args[0] == "pre") {
         return Main::pre(args[1], args[2]);
