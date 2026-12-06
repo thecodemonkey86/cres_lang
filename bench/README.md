@@ -53,3 +53,18 @@ python bench/compiler.py --profile [--gen] [--reuse] [--samples] [--focus NAME] 
 Measures `diagnose cresc/std cres-compiler` with `crescc` (median of 15 runs after one warm-up run), `crescc c --release cresc/std cres-compiler` and the size of the seed `cres-compiler/bootstrap/crescc.c`. With `--profile` (Windows only, in a developer environment with `cl`) the script compiles the compiler's C code with a map file into `bench/out/profile`, runs `diagnose` (with `--gen`, `c --release`) under `CRES_PROFILE` and shows the share of each method on its own and with callers, as well as the split between generated code, runtime and system; the names come from the debug-mode C code. `--focus NAME` shows from which generated code a function is reached; `--reuse` and `--samples` take the program and samples of the previous run.
 
 With `--baseline EXE`, the script alternates diagnostic runs with a second compiler build.
+
+## Phases of the collections (M33)
+
+```
+python bench/phases.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug] [--only p01,p03] [--json FILE]
+```
+
+The programs `bench/phases/pNN_*.cres` measure single phases with `ElapsedTimer` and print one line `phase NAME MILLISECONDS` per phase and, as a check, `check NAME VALUE`; `bench/phases/c/pNN_*.c` does the same in C. The script builds both, checks that the check values agree, and reports the median per phase. With `--baseline EXE` the programs of a second compiler build run alternately, and the table shows the ratio new to old.
+
+| Program | Phases |
+|---|---|
+| `p01_map_int` | `Map<i64, i64>`: `put`, `get` (hit and miss), iteration, `put` on existing keys, `remove` |
+| `p02_map_string` | `Map<string, i64>` (`put`, `get`), `Set<string>` (`add`, `contains`) |
+| `p03_vectors` | `bool[]` fill and sieve; `i64[]` fill, sum, index, `sort`; `f64[]` fill, sum, update |
+| `p04_retain` | `Vectors::retain` and `dedup` over `i64[]`, `retain` over objects |

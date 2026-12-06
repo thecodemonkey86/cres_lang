@@ -1,0 +1,1715 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.30, R-4.31, R-4.32, R-4.33, R-13.27
+// Erwartet: Ausgabe "bool 18 719308707\nchar 19 556803457\nbyte 19 451257831\ni8 21 620139453\ni16 21 750014151\ni32 21 11796541\ni64 21 89958588\nui8 21 979564696\nui16 21 507985937\nui32 21 728388318\nui64 21 32016110\nf32 20 214141732\nf64 20 221601726"; Exit-Code 0
+// Vektoren, Arrays und Bereiche mit Elementen eines Grundtyps verhalten sich für jede Breite
+// gleich: Literale, Index lesen und schreiben (auch mit einem Aufruf als Wert und als
+// zusammengesetzte Zuweisung), for, Bereiche (auch veränderlich), eingebaute Methoden, sort,
+// generische Funktionen über T[], Vectors, Kopie, Felder, verschachtelte Vektoren und die
+// Übergabe an Threads. Die native Laufzeit speichert solche Elemente in der Breite ihres Typs
+// (M33); beobachtbar ist das nicht.
+// Je Typ derselbe Ablauf; die Ausgabe nennt je Typ die Zahl der Zeilen und ihren Hash. Mit
+// einem Argument gibt das Programm die Zeilen selbst aus.
+using cres.collections.Vectors;
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Gen {
+public:
+    // die letzten n Elemente von v in einem neuen Vektor, in umgekehrter Folge
+    static T[] takeLast<T>(mut T[] v, i64 n) {
+        T[] r = [];
+        for (i64 i = 0; i < n && v.length > 0; i++) {
+            r.push(v.pop());
+        }
+        return r;
+    }
+    static void rotate<T>(mut T[] v) {
+        if (v.length > 1) {
+            T x = v.remove(0);
+            v.push(x);
+            T z = v.pop();
+            v.insert(0, z);
+            T y = v.remove(0);
+            v.push(y);
+        }
+    }
+    static void put<T>(mut T[] v, i64 i, own T x) {
+        v[i] = x;
+    }
+    static i64 same<T : Equatable<T>>(Slice<T> a, Slice<T> b) {
+        i64 n = 0;
+        for (i64 i = 0; i < a.length && i < b.length; i++) {
+            if (a[i] == b[i]) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+class BoxBOOL {
+public:
+    bool[] data = [];
+    bool[3] fixed = [false, true, true];
+    void fill(bool x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunBOOL {
+public:
+    static bool id(bool x) {
+        return x;
+    }
+    static string text(Slice<bool> s) {
+        string line = s.length.toString() + ":";
+        for (bool x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<bool> s, bool x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        bool[] v = [];
+        v.push(false);
+        v.push(true);
+        v.push(true);
+        v.push(false);
+        v.push(true);
+        bool[] w = [true, false, true];
+        out = out + (RunBOOL::text(v)) + "\n";
+        out = out + (RunBOOL::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunBOOL::id(true);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        bool a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // Bereiche
+        {
+            Slice<bool> mid = v[1..4];
+            out = out + (RunBOOL::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunBOOL::overwrite(mut v[3..5], false);
+        out = out + (RunBOOL::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, true);
+        bool gone = v.remove(2);
+        bool last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? false).toString() + " " + (v.last() ?? false).toString()) + "\n";
+        out = out + (v.contains(true).toString() + " " + (v.indexOf(true) ?? -1).toString() + " " + (v.indexOf(RunBOOL::id(false)) ?? -1).toString()) + "\n";
+        bool[] s = [true, true, false, true, false, true];
+        s.sortBy((bool x, bool y) => (x == y) ? 0 : (x ? 1 : -1));
+        out = out + (RunBOOL::text(s)) + "\n";
+        // generisch
+        bool[] w2 = [false, true, true, false, true];
+        bool[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, false);
+        t[2] = true;
+        out = out + (RunBOOL::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunBOOL::text(v)) + "\n";
+        // Vectors
+        bool[] r = [false, false, true, true, true, false, true];
+        Vectors::dedup(mut r);
+        out = out + (RunBOOL::text(r)) + "\n";
+        Vectors::retain(mut r, (bool x) => x != false);
+        Vectors::reverse(mut r);
+        out = out + (RunBOOL::text(r) + " " + Vectors::count(r, true).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        bool[] c = copy(w);
+        c[0] = false;
+        out = out + (RunBOOL::text(c) + " | " + RunBOOL::text(w)) + "\n";
+        BoxBOOL b = new BoxBOOL();
+        b.data.push(true);
+        b.data.push(false);
+        b.fill(true);
+        b.data[0] = true;
+        out = out + (RunBOOL::text(b.data) + " | " + RunBOOL::text(b.fixed)) + "\n";
+        bool[][] m = [[false, true], []];
+        m[1].push(true);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunBOOL::text(m[0]) + " | " + RunBOOL::text(m[2]) + " " + m.length.toString()) + "\n";
+        bool?[] opt = [false, null, true];
+        opt[1] = true;
+        out = out + ((opt[1] ?? false).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(true);
+        out = out + (RunBOOL::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<bool[]> tx, Receiver<bool[]> rx) = Channel<bool[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                bool[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        bool[] got = rx.receive() ?? [];
+        got[0] = false;
+        out = out + (RunBOOL::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxCHAR {
+public:
+    char[] data = [];
+    char[3] fixed = ['a', 'z', 'ä'];
+    void fill(char x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunCHAR {
+public:
+    static char id(char x) {
+        return x;
+    }
+    static string text(Slice<char> s) {
+        string line = s.length.toString() + ":";
+        for (char x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<char> s, char x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        char[] v = [];
+        v.push('a');
+        v.push('z');
+        v.push('ä');
+        v.push('€');
+        v.push('A');
+        char[] w = ['A', '€', 'ä'];
+        out = out + (RunCHAR::text(v)) + "\n";
+        out = out + (RunCHAR::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunCHAR::id('ä');
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        char a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // Bereiche
+        {
+            Slice<char> mid = v[1..4];
+            out = out + (RunCHAR::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunCHAR::overwrite(mut v[3..5], '€');
+        out = out + (RunCHAR::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 'z');
+        char gone = v.remove(2);
+        char last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? 'a').toString() + " " + (v.last() ?? 'a').toString()) + "\n";
+        out = out + (v.contains('z').toString() + " " + (v.indexOf('z') ?? -1).toString() + " " + (v.indexOf(RunCHAR::id('€')) ?? -1).toString()) + "\n";
+        char[] s = ['ä', 'z', 'a', 'A', '€', 'z'];
+        s.sort();
+        out = out + (RunCHAR::text(s)) + "\n";
+        s.sortBy((char x, char y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunCHAR::text(s) + " " + (Vectors::binarySearch(w, 'ä') ?? -1).toString()) + "\n";
+        // generisch
+        char[] w2 = ['a', 'z', 'ä', '€', 'A'];
+        char[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, 'a');
+        t[2] = 'z';
+        out = out + (RunCHAR::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunCHAR::text(v)) + "\n";
+        // Vectors
+        char[] r = ['a', 'a', 'z', 'z', 'z', 'a', 'ä'];
+        Vectors::dedup(mut r);
+        out = out + (RunCHAR::text(r)) + "\n";
+        Vectors::retain(mut r, (char x) => x != 'a');
+        Vectors::reverse(mut r);
+        out = out + (RunCHAR::text(r) + " " + Vectors::count(r, 'z').toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        char[] c = copy(w);
+        c[0] = 'a';
+        out = out + (RunCHAR::text(c) + " | " + RunCHAR::text(w)) + "\n";
+        BoxCHAR b = new BoxCHAR();
+        b.data.push('ä');
+        b.data.push('€');
+        b.fill('z');
+        b.data[0] = 'A';
+        out = out + (RunCHAR::text(b.data) + " | " + RunCHAR::text(b.fixed)) + "\n";
+        char[][] m = [['a', 'z'], []];
+        m[1].push('ä');
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunCHAR::text(m[0]) + " | " + RunCHAR::text(m[2]) + " " + m.length.toString()) + "\n";
+        char?[] opt = ['a', null, 'z'];
+        opt[1] = 'ä';
+        out = out + ((opt[1] ?? 'a').toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push('A');
+        out = out + (RunCHAR::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<char[]> tx, Receiver<char[]> rx) = Channel<char[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                char[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        char[] got = rx.receive() ?? [];
+        got[0] = 'a';
+        out = out + (RunCHAR::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxBYTE {
+public:
+    byte[] data = [];
+    byte[3] fixed = [cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(7))];
+    void fill(byte x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunBYTE {
+public:
+    static byte id(byte x) {
+        return x;
+    }
+    static string text(Slice<byte> s) {
+        string line = s.length.toString() + ":";
+        for (byte x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<byte> s, byte x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        byte[] v = [];
+        v.push(cast<byte>(cast<ui8>(0)));
+        v.push(cast<byte>(cast<ui8>(255)));
+        v.push(cast<byte>(cast<ui8>(7)));
+        v.push(cast<byte>(cast<ui8>(128)));
+        v.push(cast<byte>(cast<ui8>(64)));
+        byte[] w = [cast<byte>(cast<ui8>(64)), cast<byte>(cast<ui8>(128)), cast<byte>(cast<ui8>(7))];
+        out = out + (RunBYTE::text(v)) + "\n";
+        out = out + (RunBYTE::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunBYTE::id(cast<byte>(cast<ui8>(7)));
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        byte a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // Bereiche
+        {
+            Slice<byte> mid = v[1..4];
+            out = out + (RunBYTE::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunBYTE::overwrite(mut v[3..5], cast<byte>(cast<ui8>(128)));
+        out = out + (RunBYTE::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, cast<byte>(cast<ui8>(255)));
+        byte gone = v.remove(2);
+        byte last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? cast<byte>(cast<ui8>(0))).toString() + " " + (v.last() ?? cast<byte>(cast<ui8>(0))).toString()) + "\n";
+        out = out + (v.contains(cast<byte>(cast<ui8>(255))).toString() + " " + (v.indexOf(cast<byte>(cast<ui8>(255))) ?? -1).toString() + " " + (v.indexOf(RunBYTE::id(cast<byte>(cast<ui8>(128)))) ?? -1).toString()) + "\n";
+        byte[] s = [cast<byte>(cast<ui8>(7)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(64)), cast<byte>(cast<ui8>(128)), cast<byte>(cast<ui8>(255))];
+        s.sort();
+        out = out + (RunBYTE::text(s)) + "\n";
+        s.sortBy((byte x, byte y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunBYTE::text(s) + " " + (Vectors::binarySearch(w, cast<byte>(cast<ui8>(7))) ?? -1).toString()) + "\n";
+        // generisch
+        byte[] w2 = [cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(7)), cast<byte>(cast<ui8>(128)), cast<byte>(cast<ui8>(64))];
+        byte[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, cast<byte>(cast<ui8>(0)));
+        t[2] = cast<byte>(cast<ui8>(255));
+        out = out + (RunBYTE::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunBYTE::text(v)) + "\n";
+        // Vectors
+        byte[] r = [cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(255)), cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(7))];
+        Vectors::dedup(mut r);
+        out = out + (RunBYTE::text(r)) + "\n";
+        Vectors::retain(mut r, (byte x) => x != cast<byte>(cast<ui8>(0)));
+        Vectors::reverse(mut r);
+        out = out + (RunBYTE::text(r) + " " + Vectors::count(r, cast<byte>(cast<ui8>(255))).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        byte[] c = copy(w);
+        c[0] = cast<byte>(cast<ui8>(0));
+        out = out + (RunBYTE::text(c) + " | " + RunBYTE::text(w)) + "\n";
+        BoxBYTE b = new BoxBYTE();
+        b.data.push(cast<byte>(cast<ui8>(7)));
+        b.data.push(cast<byte>(cast<ui8>(128)));
+        b.fill(cast<byte>(cast<ui8>(255)));
+        b.data[0] = cast<byte>(cast<ui8>(64));
+        out = out + (RunBYTE::text(b.data) + " | " + RunBYTE::text(b.fixed)) + "\n";
+        byte[][] m = [[cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(255))], []];
+        m[1].push(cast<byte>(cast<ui8>(7)));
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunBYTE::text(m[0]) + " | " + RunBYTE::text(m[2]) + " " + m.length.toString()) + "\n";
+        byte?[] opt = [cast<byte>(cast<ui8>(0)), null, cast<byte>(cast<ui8>(255))];
+        opt[1] = cast<byte>(cast<ui8>(7));
+        out = out + ((opt[1] ?? cast<byte>(cast<ui8>(0))).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(cast<byte>(cast<ui8>(64)));
+        out = out + (RunBYTE::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<byte[]> tx, Receiver<byte[]> rx) = Channel<byte[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                byte[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        byte[] got = rx.receive() ?? [];
+        got[0] = cast<byte>(cast<ui8>(0));
+        out = out + (RunBYTE::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxI8 {
+public:
+    i8[] data = [];
+    i8[3] fixed = [-128, 127, 5];
+    void fill(i8 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunI8 {
+public:
+    static i8 id(i8 x) {
+        return x;
+    }
+    static string text(Slice<i8> s) {
+        string line = s.length.toString() + ":";
+        for (i8 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<i8> s, i8 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        i8[] v = [];
+        v.push(-128);
+        v.push(127);
+        v.push(5);
+        v.push(-1);
+        v.push(0);
+        i8[] w = [0, -1, 5];
+        out = out + (RunI8::text(v)) + "\n";
+        out = out + (RunI8::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunI8::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        i8 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        i8[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunI8::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunI8::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        i8 before = n[1]++;
+        out = out + (RunI8::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<i8> mid = v[1..4];
+            out = out + (RunI8::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunI8::overwrite(mut v[3..5], -1);
+        out = out + (RunI8::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 127);
+        i8 gone = v.remove(2);
+        i8 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -128).toString() + " " + (v.last() ?? -128).toString()) + "\n";
+        out = out + (v.contains(127).toString() + " " + (v.indexOf(127) ?? -1).toString() + " " + (v.indexOf(RunI8::id(-1)) ?? -1).toString()) + "\n";
+        i8[] s = [5, 127, -128, 0, -1, 127];
+        s.sort();
+        out = out + (RunI8::text(s)) + "\n";
+        s.sortBy((i8 x, i8 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunI8::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        i8[] w2 = [-128, 127, 5, -1, 0];
+        i8[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -128);
+        t[2] = 127;
+        out = out + (RunI8::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunI8::text(v)) + "\n";
+        // Vectors
+        i8[] r = [-128, -128, 127, 127, 127, -128, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunI8::text(r)) + "\n";
+        Vectors::retain(mut r, (i8 x) => x != -128);
+        Vectors::reverse(mut r);
+        out = out + (RunI8::text(r) + " " + Vectors::count(r, 127).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        i8[] c = copy(w);
+        c[0] = -128;
+        out = out + (RunI8::text(c) + " | " + RunI8::text(w)) + "\n";
+        BoxI8 b = new BoxI8();
+        b.data.push(5);
+        b.data.push(-1);
+        b.fill(127);
+        b.data[0] = 0;
+        out = out + (RunI8::text(b.data) + " | " + RunI8::text(b.fixed)) + "\n";
+        i8[][] m = [[-128, 127], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunI8::text(m[0]) + " | " + RunI8::text(m[2]) + " " + m.length.toString()) + "\n";
+        i8?[] opt = [-128, null, 127];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? -128).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(0);
+        out = out + (RunI8::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<i8[]> tx, Receiver<i8[]> rx) = Channel<i8[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                i8[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        i8[] got = rx.receive() ?? [];
+        got[0] = -128;
+        out = out + (RunI8::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxI16 {
+public:
+    i16[] data = [];
+    i16[3] fixed = [-32768, 32767, 5];
+    void fill(i16 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunI16 {
+public:
+    static i16 id(i16 x) {
+        return x;
+    }
+    static string text(Slice<i16> s) {
+        string line = s.length.toString() + ":";
+        for (i16 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<i16> s, i16 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        i16[] v = [];
+        v.push(-32768);
+        v.push(32767);
+        v.push(5);
+        v.push(-1);
+        v.push(300);
+        i16[] w = [300, -1, 5];
+        out = out + (RunI16::text(v)) + "\n";
+        out = out + (RunI16::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunI16::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        i16 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        i16[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunI16::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunI16::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        i16 before = n[1]++;
+        out = out + (RunI16::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<i16> mid = v[1..4];
+            out = out + (RunI16::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunI16::overwrite(mut v[3..5], -1);
+        out = out + (RunI16::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 32767);
+        i16 gone = v.remove(2);
+        i16 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -32768).toString() + " " + (v.last() ?? -32768).toString()) + "\n";
+        out = out + (v.contains(32767).toString() + " " + (v.indexOf(32767) ?? -1).toString() + " " + (v.indexOf(RunI16::id(-1)) ?? -1).toString()) + "\n";
+        i16[] s = [5, 32767, -32768, 300, -1, 32767];
+        s.sort();
+        out = out + (RunI16::text(s)) + "\n";
+        s.sortBy((i16 x, i16 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunI16::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        i16[] w2 = [-32768, 32767, 5, -1, 300];
+        i16[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -32768);
+        t[2] = 32767;
+        out = out + (RunI16::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunI16::text(v)) + "\n";
+        // Vectors
+        i16[] r = [-32768, -32768, 32767, 32767, 32767, -32768, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunI16::text(r)) + "\n";
+        Vectors::retain(mut r, (i16 x) => x != -32768);
+        Vectors::reverse(mut r);
+        out = out + (RunI16::text(r) + " " + Vectors::count(r, 32767).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        i16[] c = copy(w);
+        c[0] = -32768;
+        out = out + (RunI16::text(c) + " | " + RunI16::text(w)) + "\n";
+        BoxI16 b = new BoxI16();
+        b.data.push(5);
+        b.data.push(-1);
+        b.fill(32767);
+        b.data[0] = 300;
+        out = out + (RunI16::text(b.data) + " | " + RunI16::text(b.fixed)) + "\n";
+        i16[][] m = [[-32768, 32767], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunI16::text(m[0]) + " | " + RunI16::text(m[2]) + " " + m.length.toString()) + "\n";
+        i16?[] opt = [-32768, null, 32767];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? -32768).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(300);
+        out = out + (RunI16::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<i16[]> tx, Receiver<i16[]> rx) = Channel<i16[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                i16[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        i16[] got = rx.receive() ?? [];
+        got[0] = -32768;
+        out = out + (RunI16::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxI32 {
+public:
+    i32[] data = [];
+    i32[3] fixed = [-2147483648, 2147483647, 5];
+    void fill(i32 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunI32 {
+public:
+    static i32 id(i32 x) {
+        return x;
+    }
+    static string text(Slice<i32> s) {
+        string line = s.length.toString() + ":";
+        for (i32 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<i32> s, i32 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        i32[] v = [];
+        v.push(-2147483648);
+        v.push(2147483647);
+        v.push(5);
+        v.push(-1);
+        v.push(70000);
+        i32[] w = [70000, -1, 5];
+        out = out + (RunI32::text(v)) + "\n";
+        out = out + (RunI32::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunI32::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        i32 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        i32[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunI32::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunI32::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        i32 before = n[1]++;
+        out = out + (RunI32::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<i32> mid = v[1..4];
+            out = out + (RunI32::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunI32::overwrite(mut v[3..5], -1);
+        out = out + (RunI32::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 2147483647);
+        i32 gone = v.remove(2);
+        i32 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -2147483648).toString() + " " + (v.last() ?? -2147483648).toString()) + "\n";
+        out = out + (v.contains(2147483647).toString() + " " + (v.indexOf(2147483647) ?? -1).toString() + " " + (v.indexOf(RunI32::id(-1)) ?? -1).toString()) + "\n";
+        i32[] s = [5, 2147483647, -2147483648, 70000, -1, 2147483647];
+        s.sort();
+        out = out + (RunI32::text(s)) + "\n";
+        s.sortBy((i32 x, i32 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunI32::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        i32[] w2 = [-2147483648, 2147483647, 5, -1, 70000];
+        i32[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -2147483648);
+        t[2] = 2147483647;
+        out = out + (RunI32::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunI32::text(v)) + "\n";
+        // Vectors
+        i32[] r = [-2147483648, -2147483648, 2147483647, 2147483647, 2147483647, -2147483648, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunI32::text(r)) + "\n";
+        Vectors::retain(mut r, (i32 x) => x != -2147483648);
+        Vectors::reverse(mut r);
+        out = out + (RunI32::text(r) + " " + Vectors::count(r, 2147483647).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        i32[] c = copy(w);
+        c[0] = -2147483648;
+        out = out + (RunI32::text(c) + " | " + RunI32::text(w)) + "\n";
+        BoxI32 b = new BoxI32();
+        b.data.push(5);
+        b.data.push(-1);
+        b.fill(2147483647);
+        b.data[0] = 70000;
+        out = out + (RunI32::text(b.data) + " | " + RunI32::text(b.fixed)) + "\n";
+        i32[][] m = [[-2147483648, 2147483647], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunI32::text(m[0]) + " | " + RunI32::text(m[2]) + " " + m.length.toString()) + "\n";
+        i32?[] opt = [-2147483648, null, 2147483647];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? -2147483648).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(70000);
+        out = out + (RunI32::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<i32[]> tx, Receiver<i32[]> rx) = Channel<i32[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                i32[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        i32[] got = rx.receive() ?? [];
+        got[0] = -2147483648;
+        out = out + (RunI32::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxI64 {
+public:
+    i64[] data = [];
+    i64[3] fixed = [-9223372036854775807, 9223372036854775807, 5];
+    void fill(i64 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunI64 {
+public:
+    static i64 id(i64 x) {
+        return x;
+    }
+    static string text(Slice<i64> s) {
+        string line = s.length.toString() + ":";
+        for (i64 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<i64> s, i64 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        i64[] v = [];
+        v.push(-9223372036854775807);
+        v.push(9223372036854775807);
+        v.push(5);
+        v.push(-1);
+        v.push(5000000000);
+        i64[] w = [5000000000, -1, 5];
+        out = out + (RunI64::text(v)) + "\n";
+        out = out + (RunI64::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunI64::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        i64 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        i64[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunI64::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunI64::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        i64 before = n[1]++;
+        out = out + (RunI64::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<i64> mid = v[1..4];
+            out = out + (RunI64::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunI64::overwrite(mut v[3..5], -1);
+        out = out + (RunI64::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 9223372036854775807);
+        i64 gone = v.remove(2);
+        i64 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -9223372036854775807).toString() + " " + (v.last() ?? -9223372036854775807).toString()) + "\n";
+        out = out + (v.contains(9223372036854775807).toString() + " " + (v.indexOf(9223372036854775807) ?? -1).toString() + " " + (v.indexOf(RunI64::id(-1)) ?? -1).toString()) + "\n";
+        i64[] s = [5, 9223372036854775807, -9223372036854775807, 5000000000, -1, 9223372036854775807];
+        s.sort();
+        out = out + (RunI64::text(s)) + "\n";
+        s.sortBy((i64 x, i64 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunI64::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        i64[] w2 = [-9223372036854775807, 9223372036854775807, 5, -1, 5000000000];
+        i64[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -9223372036854775807);
+        t[2] = 9223372036854775807;
+        out = out + (RunI64::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunI64::text(v)) + "\n";
+        // Vectors
+        i64[] r = [-9223372036854775807, -9223372036854775807, 9223372036854775807, 9223372036854775807, 9223372036854775807, -9223372036854775807, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunI64::text(r)) + "\n";
+        Vectors::retain(mut r, (i64 x) => x != -9223372036854775807);
+        Vectors::reverse(mut r);
+        out = out + (RunI64::text(r) + " " + Vectors::count(r, 9223372036854775807).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        i64[] c = copy(w);
+        c[0] = -9223372036854775807;
+        out = out + (RunI64::text(c) + " | " + RunI64::text(w)) + "\n";
+        BoxI64 b = new BoxI64();
+        b.data.push(5);
+        b.data.push(-1);
+        b.fill(9223372036854775807);
+        b.data[0] = 5000000000;
+        out = out + (RunI64::text(b.data) + " | " + RunI64::text(b.fixed)) + "\n";
+        i64[][] m = [[-9223372036854775807, 9223372036854775807], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunI64::text(m[0]) + " | " + RunI64::text(m[2]) + " " + m.length.toString()) + "\n";
+        i64?[] opt = [-9223372036854775807, null, 9223372036854775807];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? -9223372036854775807).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(5000000000);
+        out = out + (RunI64::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<i64[]> tx, Receiver<i64[]> rx) = Channel<i64[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                i64[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        i64[] got = rx.receive() ?? [];
+        got[0] = -9223372036854775807;
+        out = out + (RunI64::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxUI8 {
+public:
+    ui8[] data = [];
+    ui8[3] fixed = [0, 255, 5];
+    void fill(ui8 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunUI8 {
+public:
+    static ui8 id(ui8 x) {
+        return x;
+    }
+    static string text(Slice<ui8> s) {
+        string line = s.length.toString() + ":";
+        for (ui8 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<ui8> s, ui8 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        ui8[] v = [];
+        v.push(0);
+        v.push(255);
+        v.push(5);
+        v.push(128);
+        v.push(64);
+        ui8[] w = [64, 128, 5];
+        out = out + (RunUI8::text(v)) + "\n";
+        out = out + (RunUI8::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunUI8::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        ui8 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        ui8[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunUI8::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunUI8::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        ui8 before = n[1]++;
+        out = out + (RunUI8::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<ui8> mid = v[1..4];
+            out = out + (RunUI8::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunUI8::overwrite(mut v[3..5], 128);
+        out = out + (RunUI8::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 255);
+        ui8 gone = v.remove(2);
+        ui8 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? 0).toString() + " " + (v.last() ?? 0).toString()) + "\n";
+        out = out + (v.contains(255).toString() + " " + (v.indexOf(255) ?? -1).toString() + " " + (v.indexOf(RunUI8::id(128)) ?? -1).toString()) + "\n";
+        ui8[] s = [5, 255, 0, 64, 128, 255];
+        s.sort();
+        out = out + (RunUI8::text(s)) + "\n";
+        s.sortBy((ui8 x, ui8 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunUI8::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        ui8[] w2 = [0, 255, 5, 128, 64];
+        ui8[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, 0);
+        t[2] = 255;
+        out = out + (RunUI8::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunUI8::text(v)) + "\n";
+        // Vectors
+        ui8[] r = [0, 0, 255, 255, 255, 0, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunUI8::text(r)) + "\n";
+        Vectors::retain(mut r, (ui8 x) => x != 0);
+        Vectors::reverse(mut r);
+        out = out + (RunUI8::text(r) + " " + Vectors::count(r, 255).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        ui8[] c = copy(w);
+        c[0] = 0;
+        out = out + (RunUI8::text(c) + " | " + RunUI8::text(w)) + "\n";
+        BoxUI8 b = new BoxUI8();
+        b.data.push(5);
+        b.data.push(128);
+        b.fill(255);
+        b.data[0] = 64;
+        out = out + (RunUI8::text(b.data) + " | " + RunUI8::text(b.fixed)) + "\n";
+        ui8[][] m = [[0, 255], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunUI8::text(m[0]) + " | " + RunUI8::text(m[2]) + " " + m.length.toString()) + "\n";
+        ui8?[] opt = [0, null, 255];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? 0).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(64);
+        out = out + (RunUI8::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<ui8[]> tx, Receiver<ui8[]> rx) = Channel<ui8[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                ui8[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        ui8[] got = rx.receive() ?? [];
+        got[0] = 0;
+        out = out + (RunUI8::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxUI16 {
+public:
+    ui16[] data = [];
+    ui16[3] fixed = [0, 65535, 5];
+    void fill(ui16 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunUI16 {
+public:
+    static ui16 id(ui16 x) {
+        return x;
+    }
+    static string text(Slice<ui16> s) {
+        string line = s.length.toString() + ":";
+        for (ui16 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<ui16> s, ui16 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        ui16[] v = [];
+        v.push(0);
+        v.push(65535);
+        v.push(5);
+        v.push(32768);
+        v.push(300);
+        ui16[] w = [300, 32768, 5];
+        out = out + (RunUI16::text(v)) + "\n";
+        out = out + (RunUI16::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunUI16::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        ui16 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        ui16[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunUI16::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunUI16::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        ui16 before = n[1]++;
+        out = out + (RunUI16::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<ui16> mid = v[1..4];
+            out = out + (RunUI16::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunUI16::overwrite(mut v[3..5], 32768);
+        out = out + (RunUI16::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 65535);
+        ui16 gone = v.remove(2);
+        ui16 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? 0).toString() + " " + (v.last() ?? 0).toString()) + "\n";
+        out = out + (v.contains(65535).toString() + " " + (v.indexOf(65535) ?? -1).toString() + " " + (v.indexOf(RunUI16::id(32768)) ?? -1).toString()) + "\n";
+        ui16[] s = [5, 65535, 0, 300, 32768, 65535];
+        s.sort();
+        out = out + (RunUI16::text(s)) + "\n";
+        s.sortBy((ui16 x, ui16 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunUI16::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        ui16[] w2 = [0, 65535, 5, 32768, 300];
+        ui16[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, 0);
+        t[2] = 65535;
+        out = out + (RunUI16::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunUI16::text(v)) + "\n";
+        // Vectors
+        ui16[] r = [0, 0, 65535, 65535, 65535, 0, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunUI16::text(r)) + "\n";
+        Vectors::retain(mut r, (ui16 x) => x != 0);
+        Vectors::reverse(mut r);
+        out = out + (RunUI16::text(r) + " " + Vectors::count(r, 65535).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        ui16[] c = copy(w);
+        c[0] = 0;
+        out = out + (RunUI16::text(c) + " | " + RunUI16::text(w)) + "\n";
+        BoxUI16 b = new BoxUI16();
+        b.data.push(5);
+        b.data.push(32768);
+        b.fill(65535);
+        b.data[0] = 300;
+        out = out + (RunUI16::text(b.data) + " | " + RunUI16::text(b.fixed)) + "\n";
+        ui16[][] m = [[0, 65535], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunUI16::text(m[0]) + " | " + RunUI16::text(m[2]) + " " + m.length.toString()) + "\n";
+        ui16?[] opt = [0, null, 65535];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? 0).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(300);
+        out = out + (RunUI16::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<ui16[]> tx, Receiver<ui16[]> rx) = Channel<ui16[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                ui16[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        ui16[] got = rx.receive() ?? [];
+        got[0] = 0;
+        out = out + (RunUI16::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxUI32 {
+public:
+    ui32[] data = [];
+    ui32[3] fixed = [0, 4294967295, 5];
+    void fill(ui32 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunUI32 {
+public:
+    static ui32 id(ui32 x) {
+        return x;
+    }
+    static string text(Slice<ui32> s) {
+        string line = s.length.toString() + ":";
+        for (ui32 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<ui32> s, ui32 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        ui32[] v = [];
+        v.push(0);
+        v.push(4294967295);
+        v.push(5);
+        v.push(2147483648);
+        v.push(70000);
+        ui32[] w = [70000, 2147483648, 5];
+        out = out + (RunUI32::text(v)) + "\n";
+        out = out + (RunUI32::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunUI32::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        ui32 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        ui32[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunUI32::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunUI32::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        ui32 before = n[1]++;
+        out = out + (RunUI32::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<ui32> mid = v[1..4];
+            out = out + (RunUI32::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunUI32::overwrite(mut v[3..5], 2147483648);
+        out = out + (RunUI32::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 4294967295);
+        ui32 gone = v.remove(2);
+        ui32 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? 0).toString() + " " + (v.last() ?? 0).toString()) + "\n";
+        out = out + (v.contains(4294967295).toString() + " " + (v.indexOf(4294967295) ?? -1).toString() + " " + (v.indexOf(RunUI32::id(2147483648)) ?? -1).toString()) + "\n";
+        ui32[] s = [5, 4294967295, 0, 70000, 2147483648, 4294967295];
+        s.sort();
+        out = out + (RunUI32::text(s)) + "\n";
+        s.sortBy((ui32 x, ui32 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunUI32::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        ui32[] w2 = [0, 4294967295, 5, 2147483648, 70000];
+        ui32[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, 0);
+        t[2] = 4294967295;
+        out = out + (RunUI32::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunUI32::text(v)) + "\n";
+        // Vectors
+        ui32[] r = [0, 0, 4294967295, 4294967295, 4294967295, 0, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunUI32::text(r)) + "\n";
+        Vectors::retain(mut r, (ui32 x) => x != 0);
+        Vectors::reverse(mut r);
+        out = out + (RunUI32::text(r) + " " + Vectors::count(r, 4294967295).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        ui32[] c = copy(w);
+        c[0] = 0;
+        out = out + (RunUI32::text(c) + " | " + RunUI32::text(w)) + "\n";
+        BoxUI32 b = new BoxUI32();
+        b.data.push(5);
+        b.data.push(2147483648);
+        b.fill(4294967295);
+        b.data[0] = 70000;
+        out = out + (RunUI32::text(b.data) + " | " + RunUI32::text(b.fixed)) + "\n";
+        ui32[][] m = [[0, 4294967295], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunUI32::text(m[0]) + " | " + RunUI32::text(m[2]) + " " + m.length.toString()) + "\n";
+        ui32?[] opt = [0, null, 4294967295];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? 0).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(70000);
+        out = out + (RunUI32::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<ui32[]> tx, Receiver<ui32[]> rx) = Channel<ui32[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                ui32[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        ui32[] got = rx.receive() ?? [];
+        got[0] = 0;
+        out = out + (RunUI32::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxUI64 {
+public:
+    ui64[] data = [];
+    ui64[3] fixed = [0, 18446744073709551615, 5];
+    void fill(ui64 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunUI64 {
+public:
+    static ui64 id(ui64 x) {
+        return x;
+    }
+    static string text(Slice<ui64> s) {
+        string line = s.length.toString() + ":";
+        for (ui64 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<ui64> s, ui64 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        ui64[] v = [];
+        v.push(0);
+        v.push(18446744073709551615);
+        v.push(5);
+        v.push(9223372036854775808);
+        v.push(5000000000);
+        ui64[] w = [5000000000, 9223372036854775808, 5];
+        out = out + (RunUI64::text(v)) + "\n";
+        out = out + (RunUI64::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunUI64::id(5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        ui64 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        ui64[] n = [5, 5, 5];
+        n[0] += 1;
+        n[1] = n[1] + n[0];
+        n[2] -= RunUI64::id(1);
+        n[0] = n[0] * n[0];
+        out = out + (RunUI64::text(n)) + "\n";
+        n[0]++;
+        ++n[1];
+        n[2]--;
+        ui64 before = n[1]++;
+        out = out + (RunUI64::text(n) + " " + before.toString()) + "\n";
+        // Bereiche
+        {
+            Slice<ui64> mid = v[1..4];
+            out = out + (RunUI64::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunUI64::overwrite(mut v[3..5], 9223372036854775808);
+        out = out + (RunUI64::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 18446744073709551615);
+        ui64 gone = v.remove(2);
+        ui64 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? 0).toString() + " " + (v.last() ?? 0).toString()) + "\n";
+        out = out + (v.contains(18446744073709551615).toString() + " " + (v.indexOf(18446744073709551615) ?? -1).toString() + " " + (v.indexOf(RunUI64::id(9223372036854775808)) ?? -1).toString()) + "\n";
+        ui64[] s = [5, 18446744073709551615, 0, 5000000000, 9223372036854775808, 18446744073709551615];
+        s.sort();
+        out = out + (RunUI64::text(s)) + "\n";
+        s.sortBy((ui64 x, ui64 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunUI64::text(s) + " " + (Vectors::binarySearch(w, 5) ?? -1).toString()) + "\n";
+        // generisch
+        ui64[] w2 = [0, 18446744073709551615, 5, 9223372036854775808, 5000000000];
+        ui64[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, 0);
+        t[2] = 18446744073709551615;
+        out = out + (RunUI64::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunUI64::text(v)) + "\n";
+        // Vectors
+        ui64[] r = [0, 0, 18446744073709551615, 18446744073709551615, 18446744073709551615, 0, 5];
+        Vectors::dedup(mut r);
+        out = out + (RunUI64::text(r)) + "\n";
+        Vectors::retain(mut r, (ui64 x) => x != 0);
+        Vectors::reverse(mut r);
+        out = out + (RunUI64::text(r) + " " + Vectors::count(r, 18446744073709551615).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        ui64[] c = copy(w);
+        c[0] = 0;
+        out = out + (RunUI64::text(c) + " | " + RunUI64::text(w)) + "\n";
+        BoxUI64 b = new BoxUI64();
+        b.data.push(5);
+        b.data.push(9223372036854775808);
+        b.fill(18446744073709551615);
+        b.data[0] = 5000000000;
+        out = out + (RunUI64::text(b.data) + " | " + RunUI64::text(b.fixed)) + "\n";
+        ui64[][] m = [[0, 18446744073709551615], []];
+        m[1].push(5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunUI64::text(m[0]) + " | " + RunUI64::text(m[2]) + " " + m.length.toString()) + "\n";
+        ui64?[] opt = [0, null, 18446744073709551615];
+        opt[1] = 5;
+        out = out + ((opt[1] ?? 0).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(5000000000);
+        out = out + (RunUI64::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<ui64[]> tx, Receiver<ui64[]> rx) = Channel<ui64[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                ui64[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        ui64[] got = rx.receive() ?? [];
+        got[0] = 0;
+        out = out + (RunUI64::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxF32 {
+public:
+    f32[] data = [];
+    f32[3] fixed = [-1.5, 3.25, 0.5];
+    void fill(f32 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunF32 {
+public:
+    static f32 id(f32 x) {
+        return x;
+    }
+    static string text(Slice<f32> s) {
+        string line = s.length.toString() + ":";
+        for (f32 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<f32> s, f32 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        f32[] v = [];
+        v.push(-1.5);
+        v.push(3.25);
+        v.push(0.5);
+        v.push(-0.25);
+        v.push(1024.0);
+        f32[] w = [1024.0, -0.25, 0.5];
+        out = out + (RunF32::text(v)) + "\n";
+        out = out + (RunF32::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunF32::id(0.5);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        f32 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        f32[] n = [0.5, 0.5, 0.5];
+        n[0] += 1.0;
+        n[1] = n[1] + n[0];
+        n[2] -= RunF32::id(1.0);
+        n[0] = n[0] * n[0];
+        out = out + (RunF32::text(n)) + "\n";
+        // Bereiche
+        {
+            Slice<f32> mid = v[1..4];
+            out = out + (RunF32::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunF32::overwrite(mut v[3..5], -0.25);
+        out = out + (RunF32::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 3.25);
+        f32 gone = v.remove(2);
+        f32 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -1.5).toString() + " " + (v.last() ?? -1.5).toString()) + "\n";
+        out = out + (v.contains(3.25).toString() + " " + (v.indexOf(3.25) ?? -1).toString() + " " + (v.indexOf(RunF32::id(-0.25)) ?? -1).toString()) + "\n";
+        f32[] s = [0.5, 3.25, -1.5, 1024.0, -0.25, 3.25];
+        s.sort();
+        out = out + (RunF32::text(s)) + "\n";
+        s.sortBy((f32 x, f32 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunF32::text(s) + " " + (Vectors::binarySearch(w, 0.5) ?? -1).toString()) + "\n";
+        // generisch
+        f32[] w2 = [-1.5, 3.25, 0.5, -0.25, 1024.0];
+        f32[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -1.5);
+        t[2] = 3.25;
+        out = out + (RunF32::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunF32::text(v)) + "\n";
+        // Vectors
+        f32[] r = [-1.5, -1.5, 3.25, 3.25, 3.25, -1.5, 0.5];
+        Vectors::dedup(mut r);
+        out = out + (RunF32::text(r)) + "\n";
+        Vectors::retain(mut r, (f32 x) => x != -1.5);
+        Vectors::reverse(mut r);
+        out = out + (RunF32::text(r) + " " + Vectors::count(r, 3.25).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        f32[] c = copy(w);
+        c[0] = -1.5;
+        out = out + (RunF32::text(c) + " | " + RunF32::text(w)) + "\n";
+        BoxF32 b = new BoxF32();
+        b.data.push(0.5);
+        b.data.push(-0.25);
+        b.fill(3.25);
+        b.data[0] = 1024.0;
+        out = out + (RunF32::text(b.data) + " | " + RunF32::text(b.fixed)) + "\n";
+        f32[][] m = [[-1.5, 3.25], []];
+        m[1].push(0.5);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunF32::text(m[0]) + " | " + RunF32::text(m[2]) + " " + m.length.toString()) + "\n";
+        f32?[] opt = [-1.5, null, 3.25];
+        opt[1] = 0.5;
+        out = out + ((opt[1] ?? -1.5).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(1024.0);
+        out = out + (RunF32::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<f32[]> tx, Receiver<f32[]> rx) = Channel<f32[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                f32[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        f32[] got = rx.receive() ?? [];
+        got[0] = -1.5;
+        out = out + (RunF32::text(got)) + "\n";
+        return out;
+    }
+}
+
+class BoxF64 {
+public:
+    f64[] data = [];
+    f64[3] fixed = [-1500000.5, 3.25, 0.1];
+    void fill(f64 x) mut {
+        for (i64 i = 0; i < data.length; i++) {
+            data[i] = x;
+        }
+        fixed[1] = x;
+    }
+}
+
+class RunF64 {
+public:
+    static f64 id(f64 x) {
+        return x;
+    }
+    static string text(Slice<f64> s) {
+        string line = s.length.toString() + ":";
+        for (f64 x : s) {
+            line = line + " " + x.toString();
+        }
+        return line;
+    }
+    static void overwrite(mut Slice<f64> s, f64 x) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = x;
+        }
+    }
+    static string run() {
+        string out = "";
+        f64[] v = [];
+        v.push(-1500000.5);
+        v.push(3.25);
+        v.push(0.1);
+        v.push(-0.25);
+        v.push(0.000001);
+        f64[] w = [0.000001, -0.25, 0.1];
+        out = out + (RunF64::text(v)) + "\n";
+        out = out + (RunF64::text(w)) + "\n";
+        // Index: Wert aus einem Aufruf, aus einem anderen Element, Tausch über ein Tupel
+        v[1] = RunF64::id(0.1);
+        v[2] = w[0];
+        (v[0], v[4]) = (v[4], v[0]);
+        f64 a0 = v[0];
+        out = out + (a0.toString() + " " + v[v.length - 1].toString()) + "\n";
+        // zusammengesetzte Zuweisung, Inkrement
+        f64[] n = [0.1, 0.1, 0.1];
+        n[0] += 1.0;
+        n[1] = n[1] + n[0];
+        n[2] -= RunF64::id(1.0);
+        n[0] = n[0] * n[0];
+        out = out + (RunF64::text(n)) + "\n";
+        // Bereiche
+        {
+            Slice<f64> mid = v[1..4];
+            out = out + (RunF64::text(mid) + " | " + mid[2].toString()) + "\n";
+        }
+        RunF64::overwrite(mut v[3..5], -0.25);
+        out = out + (RunF64::text(v[2..])) + "\n";
+        // eingebaute Methoden
+        v.insert(1, 3.25);
+        f64 gone = v.remove(2);
+        f64 last = v.pop();
+        out = out + (gone.toString() + " " + last.toString() + " " + (v.first() ?? -1500000.5).toString() + " " + (v.last() ?? -1500000.5).toString()) + "\n";
+        out = out + (v.contains(3.25).toString() + " " + (v.indexOf(3.25) ?? -1).toString() + " " + (v.indexOf(RunF64::id(-0.25)) ?? -1).toString()) + "\n";
+        f64[] s = [0.1, 3.25, -1500000.5, 0.000001, -0.25, 3.25];
+        s.sort();
+        out = out + (RunF64::text(s)) + "\n";
+        s.sortBy((f64 x, f64 y) => (x < y) ? 1 : ((y < x) ? -1 : 0));
+        out = out + (RunF64::text(s) + " " + (Vectors::binarySearch(w, 0.1) ?? -1).toString()) + "\n";
+        // generisch
+        f64[] w2 = [-1500000.5, 3.25, 0.1, -0.25, 0.000001];
+        f64[] t = Gen::takeLast(mut w2, 4);
+        Gen::rotate(mut t);
+        Gen::put(mut t, 1, -1500000.5);
+        t[2] = 3.25;
+        out = out + (RunF64::text(t) + " same " + Gen::same(t, w).toString()) + "\n";
+        Gen::rotate(mut v);
+        out = out + (RunF64::text(v)) + "\n";
+        // Vectors
+        f64[] r = [-1500000.5, -1500000.5, 3.25, 3.25, 3.25, -1500000.5, 0.1];
+        Vectors::dedup(mut r);
+        out = out + (RunF64::text(r)) + "\n";
+        Vectors::retain(mut r, (f64 x) => x != -1500000.5);
+        Vectors::reverse(mut r);
+        out = out + (RunF64::text(r) + " " + Vectors::count(r, 3.25).toString() + " " + Vectors::equals(r, r).toString()) + "\n";
+        // Kopie, Feld, festes Array, verschachtelt
+        f64[] c = copy(w);
+        c[0] = -1500000.5;
+        out = out + (RunF64::text(c) + " | " + RunF64::text(w)) + "\n";
+        BoxF64 b = new BoxF64();
+        b.data.push(0.1);
+        b.data.push(-0.25);
+        b.fill(3.25);
+        b.data[0] = 0.000001;
+        out = out + (RunF64::text(b.data) + " | " + RunF64::text(b.fixed)) + "\n";
+        f64[][] m = [[-1500000.5, 3.25], []];
+        m[1].push(0.1);
+        m[0][1] = m[1][0];
+        m.push(copy(w));
+        out = out + (RunF64::text(m[0]) + " | " + RunF64::text(m[2]) + " " + m.length.toString()) + "\n";
+        f64?[] opt = [-1500000.5, null, 3.25];
+        opt[1] = 0.1;
+        out = out + ((opt[1] ?? -1500000.5).toString() + " " + opt.length.toString()) + "\n";
+        v.clear();
+        v.push(0.000001);
+        out = out + (RunF64::text(v)) + "\n";
+        // Threads: gemeinsam lesen, über einen Kanal übergeben
+        (Sender<f64[]> tx, Receiver<f64[]> rx) = Channel<f64[]>::open(4);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                f64[] mine = copy(w);
+                mine.push(w[0]);
+                discard tx.send(mine);
+            });
+        });
+        f64[] got = rx.receive() ?? [];
+        got[0] = -1500000.5;
+        out = out + (RunF64::text(got)) + "\n";
+        return out;
+    }
+}
+
+class Main {
+public:
+    static void show(string name, string text, bool all) {
+        i64 sum = 7;
+        i64 lines = 0;
+        for (char ch : text) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+            if (ch == '\n') {
+                lines++;
+            }
+        }
+        print(name + " " + lines.toString() + " " + sum.toString());
+        if (all) {
+            print(text);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Main::show("bool", RunBOOL::run(), args.length > 0);
+    Main::show("char", RunCHAR::run(), args.length > 0);
+    Main::show("byte", RunBYTE::run(), args.length > 0);
+    Main::show("i8", RunI8::run(), args.length > 0);
+    Main::show("i16", RunI16::run(), args.length > 0);
+    Main::show("i32", RunI32::run(), args.length > 0);
+    Main::show("i64", RunI64::run(), args.length > 0);
+    Main::show("ui8", RunUI8::run(), args.length > 0);
+    Main::show("ui16", RunUI16::run(), args.length > 0);
+    Main::show("ui32", RunUI32::run(), args.length > 0);
+    Main::show("ui64", RunUI64::run(), args.length > 0);
+    Main::show("f32", RunF32::run(), args.length > 0);
+    Main::show("f64", RunF64::run(), args.length > 0);
+    return 0;
+}

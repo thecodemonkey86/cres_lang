@@ -54,3 +54,18 @@ python bench/compiler.py --profile [--gen] [--reuse] [--samples] [--focus NAME] 
 Misst `diagnose cresc/std cres-compiler` mit `crescc` (Median aus 15 Läufen nach einem Aufwärmlauf), `crescc c --release cresc/std cres-compiler` und die Größe des Startpunkts `cres-compiler/bootstrap/crescc.c`. Mit `--profile` (nur Windows, in einer Entwicklerumgebung mit `cl`) übersetzt das Skript den C-Code des Compilers mit Map-Datei nach `bench/out/profile`, lässt `diagnose` (mit `--gen` `c --release`) mit `CRES_PROFILE` laufen und zeigt die Anteile je Methode allein und mit Aufrufern sowie die Aufteilung auf erzeugten Code, Laufzeit und System; die Namen stammen aus dem C-Code des Debugmodus. `--focus NAME` zeigt, aus welchem erzeugten Code eine Funktion erreicht wird, `--reuse` und `--samples` nehmen Programm und Stichproben des letzten Laufs.
 
 Mit `--baseline EXE` misst das Skript die Diagnose abwechselnd mit einem zweiten Compiler-Build.
+
+## Phasen der Sammlungen (M33)
+
+```
+python bench/phases.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug] [--only p01,p03] [--json DATEI]
+```
+
+Die Programme `bench/phases/pNN_*.cres` messen einzelne Phasen mit `ElapsedTimer` und geben je Phase eine Zeile `phase NAME MILLISEKUNDEN` und zur Kontrolle `check NAME WERT` aus; `bench/phases/c/pNN_*.c` tut dasselbe in C. Das Skript baut beide, prüft, dass die Kontrollwerte übereinstimmen, und meldet je Phase den Median. Mit `--baseline EXE` laufen die Programme eines zweiten Compiler-Builds abwechselnd mit, und die Tabelle zeigt das Verhältnis neu zu alt.
+
+| Programm | Phasen |
+|---|---|
+| `p01_map_int` | `Map<i64, i64>`: `put`, `get` (Treffer und Fehlschlag), Durchlauf, `put` auf vorhandene Schlüssel, `remove` |
+| `p02_map_string` | `Map<string, i64>` (`put`, `get`), `Set<string>` (`add`, `contains`) |
+| `p03_vectors` | `bool[]` füllen und Sieb; `i64[]` füllen, Summe, Index, `sort`; `f64[]` füllen, Summe, Ändern |
+| `p04_retain` | `Vectors::retain` und `dedup` über `i64[]`, `retain` über Objekte |

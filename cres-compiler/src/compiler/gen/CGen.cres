@@ -128,6 +128,13 @@ public:
     string[] hoistPlaces = [];
     string[] hoistP = [];
     string[] hoistN = [];
+    // M33: Art der Elemente des herausgezogenen Vektors (RT_…) oder ""
+    string[] hoistK = [];
+    // M33: offene Kopien aus kompakten Vektoren (slot): Zeiger, Kopie, Vektor, Position
+    string[] cellP = [];
+    string[] cellC = [];
+    string[] cellB = [];
+    string[] cellI = [];
     i64 tempUses = 0;
     i64 markDepth = 0;
     i64 loose = 0;
@@ -1039,6 +1046,64 @@ private:
             return isNullableTy(c.types.arg(t, 0));
         }
         return false;
+    }
+
+    // M33: Art der Elemente (RT_…) einer Folge, deren Elemente nach dem statischen Typ
+    // Grundwerte sind und die deshalb kompakt gespeichert wird; "" sonst
+    string ekOf(i64 t0) {
+        if (t0 < 0) {
+            return "";
+        }
+        i64 t = c.types.core(t0);
+        if ((c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array && c.types.kind(t) != TK::Slice) || c.types.nargs(t) == 0) {
+            return "";
+        }
+        i64 et = c.types.arg(t, 0);
+        if (c.types.kind(et) != TK::Prim || c.types.rawPrim(et) == "string") {
+            return "";
+        }
+        string k = CGen::ctag(c.types.rawPrim(et));
+        if (k == "0") {
+            return "";
+        }
+        return k;
+    }
+
+    // M33: Kann die Folge zur Laufzeit kompakt sein? Nein nur, wenn der Elementtyp bekannt und
+    // kein Grundtyp ist (Klasse, Enum, string, nullbar, Tupel, Funktion, wieder eine Folge).
+    bool mayCompact(i64 t0) {
+        if (t0 < 0) {
+            return true;
+        }
+        i64 t = c.types.core(t0);
+        if ((c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array && c.types.kind(t) != TK::Slice) || c.types.nargs(t) == 0) {
+            return true;
+        }
+        i64 et = c.types.arg(t, 0);
+        if (c.types.kind(et) == TK::Prim) {
+            return c.types.rawPrim(et) != "string";
+        }
+        return c.types.kind(et) == TK::Param || c.types.kind(et) == TK::Error;
+    }
+
+    // M33: Element idx (in den Grenzen) der Folge coll mit Grundwerten der Art etag als C-Wert
+    static string natAt(string coll, string idx, string etag) {
+        if (etag == "RT_F64") {
+            return "rn_at_fk(rv_o(" + coll + "), " + idx + ", RT_F64)";
+        }
+        return "rn_at_k(rv_o(" + coll + "), " + idx + ", " + etag + ")";
+    }
+
+    // M33: nach dem Schreiben über einen Ort aus slot(): Kopien aus kompakten Vektoren
+    // zurückschreiben
+    void cellEnd() mut {
+        while (f.cellP.length > 0) {
+            string cp = f.cellP.pop();
+            string cc = f.cellC.pop();
+            string cb = f.cellB.pop();
+            string ci = f.cellI.pop();
+            emit("rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
+        }
     }
 
     static string ctag(string p) {
@@ -3761,11 +3826,17 @@ private:
             }
             string p = ptrTmp();
             string n = natTmp();
-            emit(p + " = rn_span_base(" + cv + "); " + n + " = rn_span_len(" + cv + ");");
+            string ek = hoistEk(loop, name);
+            if (ek != "") {
+                emit(p + " = rn_span_base_k(" + cv + ", " + ek + "); " + n + " = rn_span_len_k(" + cv + ", " + ek + ");");
+            } else {
+                emit(p + " = rn_span_base(" + cv + "); " + n + " = rn_span_len(" + cv + ");");
+            }
             f.hoistNames.push(name);
             f.hoistPlaces.push(cv);
             f.hoistP.push(p);
             f.hoistN.push(n);
+            f.hoistK.push(ek);
             count++;
         }
         return count;
@@ -3777,7 +3848,23 @@ private:
             discard f.hoistPlaces.pop();
             discard f.hoistP.pop();
             discard f.hoistN.pop();
+            discard f.hoistK.pop();
         }
+    }
+
+    // M33: Art der Elemente der Folge name nach ihrem ersten Vorkommen in n; "" ohne kompakte Art
+    string hoistEk(Node n, string name) mut {
+        if ((n.kind == "index" || n.kind == "member") && n.kids.length > 0 && n.kids[0].kind == "name" && n.kids[0].text == name) {
+            i64 hoistTy = typeOf(n.kids[0]);
+            return ekOf(hoistTy);
+        }
+        for (Node k : n.kids) {
+            string r = hoistEk(k, name);
+            if (r != "") {
+                return r;
+            }
+        }
+        return "";
     }
 
     // Eintrag für den Ausdruck o (ein Name, der noch denselben Ort meint); -1 sonst
@@ -3878,10 +3965,10 @@ private:
             string xv = declareTyped(nameNode.text, ety);
             emit("if (" + coll + ".tag == RT_SLICE) {");
             emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
-            emit("    " + xv + " = " + rnRead("rv_o(" + coll + ")->slots[" + coll + ".x + " + i + "]", etag) + ";");
+            emit("    " + xv + " = " + CGen::natAt(coll, coll + ".x + " + i, etag) + ";");
             emit("} else if (" + coll + ".tag == RT_OBJ) {");
             emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
-            emit("    " + xv + " = " + rnRead("rv_o(" + coll + ")->slots[" + i + "]", etag) + ";");
+            emit("    " + xv + " = " + CGen::natAt(coll, i, etag) + ";");
             emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
             emit(i + "++;");
             stmt(body);
@@ -3919,10 +4006,10 @@ private:
             if (seqCase) {
                 emit(open + coll + ".tag == RT_OBJ) {");
                 emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
-                emit("    " + item + " = rv_view(rv_o(" + coll + ")->slots[" + i + "]);");
+                emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), " + i + ");");
                 emit("} else if (" + coll + ".tag == RT_SLICE) {");
                 emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
-                emit("    " + item + " = rv_view(rv_o(" + coll + ")->slots[" + coll + ".x + " + i + "]);");
+                emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), " + coll + ".x + " + i + ");");
             }
             emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
             emit(i + "++;");
@@ -4318,6 +4405,7 @@ private:
                 }
                 string old = tmp();
                 emit(old + " = *" + s + "; *" + s + " = " + x + ";");
+                cellEnd();
                 call("rt_drop(" + old + ")");
             }
             return;
@@ -4340,6 +4428,7 @@ private:
             }
             string old = tmp();
             emit(old + " = *" + s + "; *" + s + " = " + v + ";");
+            cellEnd();
             call("rt_drop(" + old + ")");
             return;
         }
@@ -4356,6 +4445,7 @@ private:
         }
         string old = tmp();
         emit(old + " = *" + s + "; *" + s + " = " + res + ";");
+        cellEnd();
         emit("if (" + old + ".tag == RT_STR) rt_drop(" + old + ");");
     }
 
@@ -4453,6 +4543,19 @@ private:
             tempEmit(ov);
             string iv = eval(e.kids[1]);
             string p = ptrTmp();
+            i64 slotTy = typeOf(e.kids[0]);
+            if (mayCompact(slotTy)) {
+                // M33: in einem kompakten Vektor eine Kopie, die cellEnd zurückschreibt
+                string cell = tmp();
+                string cb = ptrTmp();
+                string ci = natTmp();
+                call("rt_index_cell(&" + p + ", &" + cell + ", &" + cb + ", &" + ci + ", " + ov + ", " + iv + ")");
+                f.cellP.push(p);
+                f.cellC.push(cell);
+                f.cellB.push(cb);
+                f.cellI.push(ci);
+                return p;
+            }
             call("rt_index_slot(&" + p + ", " + ov + ", " + iv + ")");
             return p;
         }
@@ -5581,24 +5684,39 @@ private:
             string obj = rvPlace(e.kids[0]);
             string iv = nat(e.kids[1]);
             i64 h = hoistOf(e.kids[0]);
+            // M33: Art der Elemente nach dem statischen Typ; die Laufzeit prüft sie je Zugriff
+            i64 indexTy = typeOf(e.kids[0]);
+            string ek = ekOf(indexTy);
+            if (h >= 0 && f.hoistK[h] != ek) {
+                h = -1;
+            }
             string pre = "";
             if (h >= 0) {
                 pre = f.hoistP[h] + ", " + f.hoistN[h] + ", ";
             }
+            string kfn = "";
+            string karg = "";
+            if (ek != "") {
+                kfn = "k";
+                karg = ", " + ek;
+            }
             if (nkind(e) == "f") {
                 string dn = natTmpOf("f");
                 if (h >= 0) {
-                    call("rn_hindex_f(&" + dn + ", " + pre + obj + ", " + iv + ")");
+                    call("rn_hindex_f" + kfn + "(&" + dn + ", " + pre + obj + ", " + iv + karg + ")");
                 } else {
-                    call("rn_index_f(&" + dn + ", " + obj + ", " + iv + ")");
+                    call("rn_index_f" + kfn + "(&" + dn + ", " + obj + ", " + iv + karg + ")");
                 }
                 return dn;
             }
             string n = natTmp();
+            if (ek != "") {
+                kfn = "_k";
+            }
             if (h >= 0) {
-                call("rn_hindex(&" + n + ", " + pre + obj + ", " + iv + ")");
+                call("rn_hindex" + kfn + "(&" + n + ", " + pre + obj + ", " + iv + karg + ")");
             } else {
-                call("rn_index(&" + n + ", " + obj + ", " + iv + ")");
+                call("rn_index" + kfn + "(&" + n + ", " + obj + ", " + iv + karg + ")");
             }
             return n;
         }
@@ -5831,6 +5949,12 @@ private:
             string iv = nat(t.kids[1]);
             string x = nat(es.kids[1]);
             string np = natPrim(t);
+            i64 setTy = typeOf(t.kids[0]);
+            string ek = ekOf(setTy);
+            if (ek != "" && ek == ctag(np)) {
+                call("rn_set_index_k(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
+                return;
+            }
             call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
             return;
         }
@@ -6072,7 +6196,13 @@ private:
             if (k == "tuple") {
                 emit(r + " = rt_tuple(" + n.toString() + ", " + arr + ");");
             } else {
-                emit(r + " = rt_vec_from(" + n.toString() + ", " + arr + ");");
+                i64 litTy = typeOf(e);
+                string ek = ekOf(litTy);
+                if (ek != "") {
+                    emit(r + " = rt_vec_from_k(" + n.toString() + ", " + arr + ", " + ek + ");");
+                } else {
+                    emit(r + " = rt_vec_from(" + n.toString() + ", " + arr + ");");
+                }
             }
             return r;
         }
@@ -6223,6 +6353,7 @@ private:
             }
             call("rt_incdec(&" + nv + ", " + cur + ", " + d + ")");
             emit("*" + s + " = " + nv + ";");
+            cellEnd();
             return cur;
         }
         string r = tmp();
@@ -6432,6 +6563,7 @@ private:
         }
         call("rt_incdec(&" + r + ", " + cur + ", " + d + ")");
         emit("*" + s + " = " + r + ";");
+        cellEnd();
         return r;
     }
 
@@ -6958,6 +7090,7 @@ private:
             checkPlace(place, true);
             string s = slot(place);
             emit(r + " = *" + s + "; *" + s + " = rv_null();");
+            cellEnd();
             return;
         }
         if (name == "replace") {
@@ -6966,6 +7099,7 @@ private:
             checkPlace(place, true);
             string s = slot(place);
             emit(r + " = *" + s + "; *" + s + " = " + v + ";");
+            cellEnd();
             return;
         }
         if (name == "same") {

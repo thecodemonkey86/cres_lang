@@ -102,8 +102,9 @@ typedef struct RObj {
     int32_t weak;               /* Anzahl der weak-Verweise (halten den Speicher) */
     int32_t lock;               /* 0 frei, n > 0 lesend, -1 schreibend (V-1) */
     uint8_t alive, dying, freed;
+    uint8_t ek;                 /* M33: kompakter Vektor, Art der Elemente (RT_BOOL..RT_F64); 0: rv */
     int64_t len, cap;
-    rv* slots;                  /* Felder (geerbte zuerst) bzw. Elemente */
+    rv* slots;                  /* Felder (geerbte zuerst) bzw. Elemente (kompakt: in der Breite der Art) */
     const struct RTy** targs;   /* Typargumente der Klasse (R-7.26) */
     int32_t ntargs;
     void* native;               /* eingebaute Inhalte (StringBuilder, Hash-Index) */
@@ -435,6 +436,59 @@ int rt_run_dtors(RObj* o, const RClass* from);  /* Destruktoren ab Stufe from bi
 RObj* rt_vec_new(int64_t cap);
 void rt_vec_push(RObj* v, rv x);
 rv rt_vec_from(int n, rv* items);               /* Array-Literal */
+
+/* ---------------------------------------------------------------- Kompakte Vektoren (M33)
+ * Ein Vektor mit Elementen eines Grundtyps (bool, char, byte, Ganzzahlen, f32, f64) speichert
+ * sie in der Breite des Typs: o->ek nennt die Art, o->slots zeigt auf das Feld der Werte. Alle
+ * anderen Vektoren (ek 0) halten rv wie bisher. Was die Art nicht kennt, liest über rt_vec_view
+ * und schreibt über rt_vec_put; ein Wert anderer Art macht den Vektor wieder zu einem aus rv
+ * (rt_vec_widen, nur dort, wo der Vektor ohnehin geändert wird). */
+RObj* rt_vec_new_k(int64_t cap, uint8_t ek);
+rv rt_vec_from_k(int n, rv* items, uint8_t ek);     /* Array-Literal mit bekannter Art */
+void rt_vec_widen(RObj* o);
+void rt_vec_put(RObj* o, int64_t i, rv x);          /* Element ersetzen (Grundwert), i in 0..len */
+RV_INLINE int rt_ek_width(uint8_t k) {
+    switch (k) {
+    case RT_BOOL: case RT_BYTE: case RT_I8: case RT_U8: return 1;
+    case RT_I16: case RT_U16: return 2;
+    case RT_CHAR: case RT_I32: case RT_U32: case RT_F32: return 4;
+    default: return 8;
+    }
+}
+/* Element i als die Bits von v.i eines rv der Art k */
+RV_INLINE int64_t rt_ek_geti(const void* b, uint8_t k, int64_t i) {
+    switch (k) {
+    case RT_BOOL: case RT_BYTE: case RT_U8: return ((const uint8_t*)b)[i];
+    case RT_I8: return ((const int8_t*)b)[i];
+    case RT_I16: return ((const int16_t*)b)[i];
+    case RT_U16: return ((const uint16_t*)b)[i];
+    case RT_I32: return ((const int32_t*)b)[i];
+    case RT_CHAR: case RT_U32: case RT_F32: return ((const uint32_t*)b)[i];
+    default: return ((const int64_t*)b)[i];
+    }
+}
+RV_INLINE void rt_ek_seti(void* b, uint8_t k, int64_t i, int64_t v) {
+    switch (k) {
+    case RT_BOOL: case RT_BYTE: case RT_U8: case RT_I8: ((uint8_t*)b)[i] = (uint8_t)v; break;
+    case RT_I16: case RT_U16: ((uint16_t*)b)[i] = (uint16_t)v; break;
+    case RT_CHAR: case RT_I32: case RT_U32: case RT_F32: ((uint32_t*)b)[i] = (uint32_t)v; break;
+    default: ((int64_t*)b)[i] = v; break;
+    }
+}
+/* f64 oder f32 als double */
+RV_INLINE double rt_ek_getf(const void* b, uint8_t k, int64_t i) {
+    if (k == RT_F64) { double d; memcpy(&d, (const char*)b + 8 * i, 8); return d; }
+    float f;
+    memcpy(&f, (const char*)b + 4 * i, 4);
+    return (double)f;
+}
+RV_INLINE rv rt_ek_load(const RObj* o, int64_t i) {
+    return rv_mk(rt_ek_geti(o->slots, o->ek, i), 0, o->ek, F_OWN);
+}
+/* Sicht auf das Element i eines Vektors gleich welcher Art */
+RV_INLINE rv rt_vec_view(const RObj* o, int64_t i) {
+    return o->ek ? rt_ek_load(o, i) : rv_view(o->slots[i]);
+}
 rv rt_tuple(int n, rv* items);
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
 int rt_is_subclass(const RClass* c, int32_t def);
@@ -461,7 +515,7 @@ static inline int rt_index(rv* out, rv obj, rv idx) {
     if (obj.tag == RT_OBJ && idx.tag >= RT_I8 && idx.tag <= RT_I64) {
         RObj* o = (RObj*)obj.v.p;
         if (!o->cls && idx.v.i >= 0 && idx.v.i < o->len) {
-            *out = rv_view(o->slots[idx.v.i]);
+            *out = rt_vec_view(o, idx.v.i);
             return ST_OK;
         }
     }
@@ -472,12 +526,44 @@ static inline int rt_index(rv* out, rv obj, rv idx) {
 static inline int rt_index_slot(rv** out, rv obj, rv idx) {
     if (obj.tag == RT_OBJ && idx.tag >= RT_I8 && idx.tag <= RT_I64) {
         RObj* o = (RObj*)obj.v.p;
-        if (idx.v.i >= 0 && idx.v.i < o->len) {
+        if (!o->ek && idx.v.i >= 0 && idx.v.i < o->len) {
             *out = &o->slots[idx.v.i];
             return ST_OK;
         }
     }
     return rt_index_slot_slow(out, obj, idx);
+}
+
+/* a[i] als Ort, auch in einem kompakten Vektor (M33): dort steht eine Kopie des Elements in
+ * *cell, und rt_cell_end schreibt sie nach der Zuweisung zurück. *base und *pos halten Vektor
+ * und Position fest, wie der Zeiger es bei einem Vektor aus rv tut. */
+int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx);
+void rt_cell_store(RObj* o, int64_t pos, rv* cell);
+static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx) {
+    if (obj.tag == RT_OBJ && idx.tag >= RT_I8 && idx.tag <= RT_I64) {
+        RObj* o = (RObj*)obj.v.p;
+        if (idx.v.i >= 0 && idx.v.i < o->len) {
+            *base = (rv*)o;
+            *pos = idx.v.i;
+            if (!o->ek) {
+                *out = &o->slots[idx.v.i];
+            } else {
+                *cell = rt_ek_load(o, idx.v.i);
+                *out = cell;
+            }
+            return ST_OK;
+        }
+    }
+    return rt_index_cell_slow(out, cell, base, pos, obj, idx);
+}
+static inline void rt_cell_end(rv* p, rv* cell, rv* base, int64_t pos) {
+    if (p != cell) return;
+    RObj* o = (RObj*)base;
+    if (o->ek == cell->tag && pos < o->len) {
+        rt_ek_seti(o->slots, o->ek, pos, cell->v.i);
+        return;
+    }
+    rt_cell_store(o, pos, cell);
 }
 
 /* v[i] eines Vektors oder Arrays als Ort mit nativem Index, zum Lesen eines Felds oder
@@ -491,7 +577,7 @@ static inline int rn_index_ref(rv** out, rv obj, int64_t i) {
 #ifdef CRES_NATCHECK
         rn_check_live(o);
 #endif
-        if (!o->cls && i >= 0 && i < o->len) {
+        if (!o->cls && !o->ek && i >= 0 && i < o->len) {
             *out = &o->slots[i];
             return ST_OK;
         }
@@ -772,14 +858,29 @@ RN_INLINE int rn_incdec(int64_t* out, int64_t a, int d, uint8_t tag) {
 RN_INLINE int rn_index(int64_t* out, rv obj, int64_t i) {
     if (obj.tag == RT_OBJ) {
         RObj* o = (RObj*)obj.v.p;
-        if (!o->cls && i >= 0 && i < o->len) {
+        if (!o->cls && !o->ek && i >= 0 && i < o->len) {
             *out = o->slots[i].v.i;
             return ST_OK;
         }
-    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+    } else if (obj.tag == RT_SLICE && !((RObj*)obj.v.p)->ek && i >= 0 && i < (int64_t)obj.y - obj.x) {
         /* M17: Slice eines Vektors (x Anfang, y Ende) */
         *out = ((RObj*)obj.v.p)->slots[obj.x + i].v.i;
         return ST_OK;
+    }
+    return rn_index_slow(out, obj, i);
+}
+/* a[i] als Grundwert der Art k (M33): kompakter Vektor dieser Art, sonst wie rn_index */
+RN_INLINE int rn_index_k(int64_t* out, rv obj, int64_t i, uint8_t k) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+        if (i >= 0 && i < o->len) {
+            if (o->ek == k) { *out = rt_ek_geti(o->slots, k, i); return ST_OK; }
+            if (!o->cls && !o->ek) { *out = o->slots[i].v.i; return ST_OK; }
+        }
+    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        RObj* o = (RObj*)obj.v.p;
+        if (o->ek == k) { *out = rt_ek_geti(o->slots, k, obj.x + i); return ST_OK; }
+        if (!o->ek) { *out = o->slots[obj.x + i].v.i; return ST_OK; }
     }
     return rn_index_slow(out, obj, i);
 }
@@ -788,10 +889,24 @@ int rn_index_f_slow(double* out, rv obj, int64_t i);
 RN_INLINE int rn_index_f(double* out, rv obj, int64_t i) {
     if (obj.tag == RT_OBJ) {
         RObj* o = (RObj*)obj.v.p;
-        if (!o->cls && i >= 0 && i < o->len && o->slots[i].tag == RT_F64) {
+        if (!o->cls && !o->ek && i >= 0 && i < o->len && o->slots[i].tag == RT_F64) {
             *out = o->slots[i].v.f;
             return ST_OK;
         }
+    }
+    return rn_index_f_slow(out, obj, i);
+}
+/* a[i] als f64 aus einem Vektor der Art k (RT_F64 oder RT_F32, M33) */
+RN_INLINE int rn_index_fk(double* out, rv obj, int64_t i, uint8_t k) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+        if (i >= 0 && i < o->len) {
+            if (o->ek == k) { *out = rt_ek_getf(o->slots, k, i); return ST_OK; }
+            if (!o->cls && !o->ek && o->slots[i].tag == RT_F64) { *out = o->slots[i].v.f; return ST_OK; }
+        }
+    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        RObj* o = (RObj*)obj.v.p;
+        if (o->ek == k) { *out = rt_ek_getf(o->slots, k, obj.x + i); return ST_OK; }
     }
     return rn_index_f_slow(out, obj, i);
 }
@@ -801,8 +916,8 @@ RN_INLINE int rn_set_index(rv obj, int64_t i, rv val) {
     rv* p = NULL;
     if (obj.tag == RT_OBJ) {
         RObj* o = (RObj*)obj.v.p;
-        if (!o->cls && i >= 0 && i < o->len) p = &o->slots[i];
-    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        if (!o->cls && !o->ek && i >= 0 && i < o->len) p = &o->slots[i];
+    } else if (obj.tag == RT_SLICE && !((RObj*)obj.v.p)->ek && i >= 0 && i < (int64_t)obj.y - obj.x) {
         p = &((RObj*)obj.v.p)->slots[obj.x + i];
     }
     if (p && p->tag < RT_STR) {
@@ -810,6 +925,29 @@ RN_INLINE int rn_set_index(rv obj, int64_t i, rv val) {
         return ST_OK;
     }
     return rn_set_index_slow(obj, i, val);
+}
+/* a[i] = v mit einem Grundwert v der Art k (M33): kompakter Vektor dieser Art, sonst wie rn_set_index */
+RN_INLINE int rn_set_index_k(rv obj, int64_t i, rv val, uint8_t k) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+        if (o->ek == k && i >= 0 && i < o->len) { rt_ek_seti(o->slots, k, i, val.v.i); return ST_OK; }
+    } else if (obj.tag == RT_SLICE && i >= 0 && i < (int64_t)obj.y - obj.x) {
+        RObj* o = (RObj*)obj.v.p;
+        if (o->ek == k) { rt_ek_seti(o->slots, k, obj.x + i, val.v.i); return ST_OK; }
+    }
+    return rn_set_index(obj, i, val);
+}
+/* Element i (in den Grenzen) eines Vektors oder der Basis eines Bereichs als Grundwert der Art k,
+ * für for über Grundwerte (M33) */
+RN_INLINE int64_t rn_at_k(const RObj* o, int64_t i, uint8_t k) {
+    if (o->ek == k) return rt_ek_geti(o->slots, k, i);
+    return o->ek ? rt_ek_geti(o->slots, o->ek, i) : o->slots[i].v.i;
+}
+double rn_at_f_slow(const RObj* o, int64_t i);
+RN_INLINE double rn_at_fk(const RObj* o, int64_t i, uint8_t k) {
+    if (o->ek == k) return rt_ek_getf(o->slots, k, i);
+    if (!o->ek && o->slots[i].tag == RT_F64) return o->slots[i].v.f;
+    return rn_at_f_slow(o, i);
 }
 RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
     if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
@@ -831,8 +969,20 @@ RN_INLINE rv* rn_span_base(rv obj) {
     return NULL;
 }
 RN_INLINE int64_t rn_span_len(rv obj) {
-    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) return ((RObj*)obj.v.p)->len;
-    if (obj.tag == RT_SLICE) return (int64_t)obj.y - obj.x;
+    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls && !((RObj*)obj.v.p)->ek) return ((RObj*)obj.v.p)->len;
+    if (obj.tag == RT_SLICE && !((RObj*)obj.v.p)->ek) return (int64_t)obj.y - obj.x;
+    return -1;
+}
+/* M33: dasselbe für einen kompakten Vektor der Art k; der Zeiger zeigt auf das erste Element
+ * (des Bereichs), die Länge ist -1, wenn der Wert kein solcher Vektor ist */
+RN_INLINE rv* rn_span_base_k(rv obj, uint8_t k) {
+    if (obj.tag == RT_OBJ) return ((RObj*)obj.v.p)->slots;
+    if (obj.tag == RT_SLICE) return (rv*)((char*)((RObj*)obj.v.p)->slots + (int64_t)obj.x * rt_ek_width(k));
+    return NULL;
+}
+RN_INLINE int64_t rn_span_len_k(rv obj, uint8_t k) {
+    if (obj.tag == RT_OBJ && ((RObj*)obj.v.p)->ek == k) return ((RObj*)obj.v.p)->len;
+    if (obj.tag == RT_SLICE && ((RObj*)obj.v.p)->ek == k) return (int64_t)obj.y - obj.x;
     return -1;
 }
 RN_INLINE int rn_hlen(int64_t* out, int64_t hn, rv obj) {
@@ -846,6 +996,14 @@ RN_INLINE int rn_hindex(int64_t* out, rv* hp, int64_t hn, rv obj, int64_t i) {
 RN_INLINE int rn_hindex_f(double* out, rv* hp, int64_t hn, rv obj, int64_t i) {
     if (i >= 0 && i < hn && hp[i].tag == RT_F64) { *out = hp[i].v.f; return ST_OK; }
     return rn_index_f(out, obj, i);
+}
+RN_INLINE int rn_hindex_k(int64_t* out, rv* hp, int64_t hn, rv obj, int64_t i, uint8_t k) {
+    if (i >= 0 && i < hn) { *out = rt_ek_geti(hp, k, i); return ST_OK; }
+    return rn_index_k(out, obj, i, k);
+}
+RN_INLINE int rn_hindex_fk(double* out, rv* hp, int64_t hn, rv obj, int64_t i, uint8_t k) {
+    if (i >= 0 && i < hn) { *out = rt_ek_getf(hp, k, i); return ST_OK; }
+    return rn_index_fk(out, obj, i, k);
 }
 
 /* ---------------------------------------------------------------- Weitere native Fälle (M17)
@@ -961,7 +1119,8 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args);
 RN_INLINE int rt_bm_push(rv* out, rv recv, rv x) {
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) {
         RObj* o = (RObj*)recv.v.p;
-        if (o->len < o->cap) o->slots[o->len++] = x;
+        if (o->len < o->cap && !o->ek) o->slots[o->len++] = x;
+        else if (o->len < o->cap && o->ek == x.tag) rt_ek_seti(o->slots, x.tag, o->len++, x.v.i);
         else rt_vec_push(o, x);
         *out = rv_void();
         return ST_OK;
@@ -972,6 +1131,7 @@ RN_INLINE int rt_bm_push(rv* out, rv recv, rv x) {
 RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls && ((RObj*)recv.v.p)->len > 0) {
         RObj* o = (RObj*)recv.v.p;
+        if (o->ek) { o->len--; *out = rt_ek_load(o, o->len); return ST_OK; }
         *out = o->slots[--o->len];
         return ST_OK;
     }

@@ -645,6 +645,8 @@ int rn_incdec_slow(int64_t* out, int64_t a, int d, uint8_t tag) {
     return st;
 }
 
+static int vec_locate(RObj** out, int64_t* pos, rv ov, rv idx);
+
 int rn_index_slow(int64_t* out, rv obj, int64_t i) {
     rv v;
     int st = rt_index_slow(&v, obj, rv_i64(i));
@@ -663,6 +665,15 @@ int rn_index_f_slow(double* out, rv obj, int64_t i) {
 }
 
 int rn_set_index_slow(rv obj, int64_t i, rv val) {
+    if ((obj.tag == RT_OBJ || obj.tag == RT_SLICE) && ((RObj*)obj.v.p)->ek) {
+        /* M33: kompakter Vektor */
+        RObj* o;
+        int64_t pos;
+        int st = vec_locate(&o, &pos, obj, rv_i64(i));
+        if (st) return st;
+        rt_vec_put(o, pos, val);
+        return ST_OK;
+    }
     rv* p;
     int st = rt_index_slot(&p, obj, rv_i64(i));
     if (st) return st;
@@ -1467,40 +1478,164 @@ void rt_obj_fail(RObj* o) {
     o->alive = 0;
 }
 
-RObj* rt_vec_new(int64_t cap) {
+/* Breite eines Elements in Bytes (M33: kompakte Vektoren in der Breite ihrer Art) */
+static size_t vec_esize(const RObj* o) { return o->ek ? (size_t)rt_ek_width(o->ek) : sizeof(rv); }
+
+RObj* rt_vec_new_k(int64_t cap, uint8_t ek) {
     RObj* o = (RObj*)xmalloc(sizeof(RObj));
     memset(o, 0, sizeof *o);
     o->alive = 1;
+    o->ek = (ek >= RT_BOOL && ek <= RT_F64) ? ek : 0;
     /* M7: ein leerer Vektor (etwa aus []) bekommt Platz erst beim ersten Element */
     if (cap > 0) {
         o->cap = cap < 4 ? 4 : cap;
-        o->slots = (rv*)xmalloc(sizeof(rv) * (size_t)o->cap);
+        o->slots = (rv*)xmalloc(vec_esize(o) * (size_t)o->cap);
     }
     return o;
 }
+
+RObj* rt_vec_new(int64_t cap) { return rt_vec_new_k(cap, 0); }
 
 static void vec_reserve(RObj* v, int64_t n) {
     if (n <= v->cap) return;
     int64_t c = v->cap ? v->cap * 2 : 4;
     while (c < n) c *= 2;
+    size_t es = vec_esize(v);
     if (slots_inline(v)) {
-        rv* s = (rv*)xmalloc(sizeof(rv) * (size_t)c);
-        memcpy(s, v->slots, sizeof(rv) * (size_t)v->len);
+        rv* s = (rv*)xmalloc(es * (size_t)c);
+        memcpy(s, v->slots, es * (size_t)v->len);
         v->slots = s;
     } else {
-        v->slots = (rv*)xrealloc(v->slots, sizeof(rv) * (size_t)c);
+        v->slots = (rv*)xrealloc(v->slots, es * (size_t)c);
     }
     v->cap = c;
 }
 
+/* Ein kompakter Vektor wird wieder einer aus rv. Nur dort, wo der Vektor geändert wird (der
+ * Aufrufer hält ihn allein); im erzeugten Code kommt das nicht vor, weil die Art der Elemente
+ * aus dem statischen Typ stammt. */
+void rt_vec_widen(RObj* o) {
+    if (!o->ek) return;
+    uint8_t k = o->ek;
+    void* old = o->slots;
+    rv* w = NULL;
+    if (o->cap > 0) {
+        w = (rv*)xmalloc(sizeof(rv) * (size_t)o->cap);
+        for (int64_t i = 0; i < o->len; i++) w[i] = rv_mk(rt_ek_geti(old, k, i), 0, k, F_OWN);
+    }
+    xfree(old);
+    o->slots = w;
+    o->ek = 0;
+}
+
+static int is_num_tag(uint8_t t) { return t == RT_BYTE || (t >= RT_I8 && t <= RT_F64); }
+
+/* Wert für einen kompakten Vektor: 1 und *bits, wenn x die Art des Vektors hat oder eine Zahl
+ * ist, die in sie umgewandelt wird; 0, wenn der Vektor dafür zu einem aus rv werden muss */
+static int vec_fit(const RObj* o, rv x, int64_t* bits) {
+    if (x.tag == o->ek) { *bits = x.v.i; return 1; }
+#ifdef CRES_NATCHECK
+    fprintf(stderr, "CRES_NATCHECK: Wert der Art %d in einem Vektor der Art %d\n", (int)x.tag, (int)o->ek);
+    abort();
+#else
+    if (is_num_tag(x.tag) && is_num_tag(o->ek)) { *bits = rt_conv_num(x, o->ek).v.i; return 1; }
+    return 0;
+#endif
+}
+
+void rt_vec_put(RObj* o, int64_t i, rv x) {
+    if (o->ek) {
+        int64_t bits;
+        if (vec_fit(o, x, &bits)) { rt_ek_seti(o->slots, o->ek, i, bits); return; }
+        rt_vec_widen(o);
+    }
+    o->slots[i] = x;
+}
+
 void rt_vec_push(RObj* v, rv x) {
     vec_reserve(v, v->len + 1);
+    if (v->ek) {
+        int64_t bits;
+        if (vec_fit(v, x, &bits)) { rt_ek_seti(v->slots, v->ek, v->len++, bits); return; }
+        rt_vec_widen(v);
+    }
     v->slots[v->len++] = x;
+}
+
+/* byte[] aus n Bytes: ein kompakter Vektor (M33) */
+static RObj* vec_of_bytes(const char* p, int64_t n) {
+    RObj* v = rt_vec_new_k(n, RT_BYTE);
+    if (n > 0) memcpy(v->slots, p, (size_t)n);
+    v->len = n;
+    return v;
+}
+
+/* Vektor oder Bereich und Position des Elements idx darin, mit der Prüfung der Grenze */
+static int vec_locate(RObj** out, int64_t* pos, rv ov, rv idx) {
+    W w = w_of(idx);
+    int64_t i = (int64_t)w.lo;
+    int neg = w_neg_p(w) || !rt_is_int_tag(idx.tag);
+    if (!rt_is_int_tag(idx.tag)) i = -1;
+    if (ov.tag == RT_OBJ) {
+        RObj* o = (RObj*)ov.v.p;
+        if (neg || i >= o->len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)o->len);
+        *out = o;
+        *pos = i;
+        return ST_OK;
+    }
+    if (ov.tag == RT_SLICE) {
+        RObj* o = (RObj*)ov.v.p;
+        int64_t a = ov.x, b = ov.y;
+        if (neg || a + i >= b) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(b - a));
+        *out = o;
+        *pos = a + i;
+        return ST_OK;
+    }
+    return rt_internal("Index auf diesem Wert");
+}
+
+int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv ov, rv idx) {
+    RObj* o;
+    int64_t i;
+    *base = NULL;
+    *pos = 0;
+    int st = vec_locate(&o, &i, ov, idx);
+    if (st) return st;
+    *base = (rv*)o;
+    *pos = i;
+    if (o->ek) {
+        *cell = rt_ek_load(o, i);
+        *out = cell;
+    } else {
+        *out = &o->slots[i];
+    }
+    return ST_OK;
+}
+
+/* die Kopie aus rt_index_cell zurückschreiben; ist der Vektor inzwischen kürzer, entfällt es */
+void rt_cell_store(RObj* o, int64_t pos, rv* cell) {
+    if (pos < 0 || pos >= o->len) return;
+    rt_vec_put(o, pos, *cell);
+}
+
+double rn_at_f_slow(const RObj* o, int64_t i) {
+    return rt_conv_num(rt_vec_view(o, i), RT_F64).v.f;
 }
 
 rv rt_vec_from(int n, rv* items) {
     RObj* v = rt_vec_new(n);
     for (int i = 0; i < n; i++) rt_vec_push(v, items[i]);
+    return rv_obj(v, F_OWN);
+}
+
+/* Array-Literal, dessen Elemente nach dem statischen Typ Grundwerte der Art ek sind (M33) */
+rv rt_vec_from_k(int n, rv* items, uint8_t ek) {
+    for (int i = 0; i < n; i++) {
+        if (items[i].tag != ek) return rt_vec_from(n, items);
+    }
+    RObj* v = rt_vec_new_k(n, ek);
+    for (int i = 0; i < n; i++) rt_ek_seti(v->slots, v->ek, i, items[i].v.i);
+    v->len = n;
     return rv_obj(v, F_OWN);
 }
 
@@ -1641,7 +1776,8 @@ static int destruct(RObj* o) {
         rv* elems = o->slots;
         o->slots = NULL;
         o->len = o->cap = 0;
-        for (int64_t i = 0; i < n; i++) {
+        /* M33: Grundwerte eines kompakten Vektors brauchen keine Freigabe */
+        for (int64_t i = 0; i < n && !o->ek; i++) {
             int d = rt_drop(elems[i]);
             if (d) st = d;
         }
@@ -1699,24 +1835,20 @@ int rt_unpack(rv v, int n, rv* out) {
 }
 
 int rt_index_slot_slow(rv** out, rv ov, rv idx) {
-    W w = w_of(idx);
-    int64_t i = (int64_t)w.lo;
-    int neg = w_neg_p(w) || !rt_is_int_tag(idx.tag);
-    if (!rt_is_int_tag(idx.tag)) i = -1;
-    if (ov.tag == RT_OBJ) {
-        RObj* o = (RObj*)ov.v.p;
-        if (neg || i >= o->len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)o->len);
-        *out = &o->slots[i];
-        return ST_OK;
+    RObj* o;
+    int64_t i;
+    int st = vec_locate(&o, &i, ov, idx);
+    if (st) return st;
+    if (o->ek) {
+        /* ein Ort in einem kompakten Vektor: der erzeugte Code nimmt dafür rt_index_cell */
+#ifdef CRES_NATCHECK
+        fprintf(stderr, "CRES_NATCHECK: Ort in einem kompakten Vektor\n");
+        abort();
+#endif
+        rt_vec_widen(o);
     }
-    if (ov.tag == RT_SLICE) {
-        RObj* o = (RObj*)ov.v.p;
-        int64_t a = ov.x, b = ov.y;
-        if (neg || a + i >= b) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(b - a));
-        *out = &o->slots[a + i];
-        return ST_OK;
-    }
-    return rt_internal("Index auf diesem Wert");
+    *out = &o->slots[i];
+    return ST_OK;
 }
 
 int rt_index_slow(rv* out, rv ov, rv idx) {
@@ -1731,10 +1863,11 @@ int rt_index_slow(rv* out, rv ov, rv idx) {
         *out = rv_char(c);
         return ST_OK;
     }
-    rv* slot;
-    int st = rt_index_slot(&slot, ov, idx);
+    RObj* o;
+    int64_t i;
+    int st = vec_locate(&o, &i, ov, idx);
     if (st) return st;
-    *out = rv_view(*slot);
+    *out = rt_vec_view(o, i);
     return ST_OK;
 }
 
@@ -1808,6 +1941,14 @@ static int copy_levels(RObj* n, const RClass* c, rv src) {
 int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
+        if (!o->cls && o->ek) {
+            /* M33: kompakter Vektor, die Elemente sind Grundwerte */
+            RObj* n = rt_vec_new_k(o->len, o->ek);
+            if (o->len > 0) memcpy(n->slots, o->slots, vec_esize(o) * (size_t)o->len);
+            n->len = o->len;
+            *out = rv_obj(n, F_OWN);
+            return ST_OK;
+        }
         if (!o->cls) {
             RObj* n = rt_vec_new(o->len);
             for (int64_t i = 0; i < o->len; i++) {
@@ -2524,8 +2665,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
             return ST_OK;
         }
         if ((id == BM_bytes)) {
-            RObj* v = rt_vec_new(st->len);
-            for (int64_t i = 0; i < st->len; i++) rt_vec_push(v, rv_byte((uint8_t)st->data[i]));
+            RObj* v = vec_of_bytes(st->data, st->len);
             *out = rv_obj(v, F_OWN);
             return ST_OK;
         }
@@ -2558,7 +2698,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
             int64_t mid = lo + (hi - lo) / 2;
             if (mid >= v->len) return rt_fatal("IndexError", "Invalid range for partitionPoint");
             rv a1[1];
-            a1[0] = rv_view(v->slots[mid]);
+            a1[0] = rt_vec_view(v, mid);
             rv r;
             int st = rt_call_value(&r, args[0], a1);
             if (st) return st;
@@ -2598,14 +2738,29 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     return rt_fatal("InternalError", "Methode %s", name);
 }
 
+/* Bytes der Elemente [a, e) eines Vektors an b anhängen. strict: ein Element, das kein byte
+ * ist, zählt als 0; sonst die unteren acht Bits des Werts. */
+static void vec_bytes_to(Buf* b, const RObj* o, int64_t a, int64_t e, int strict) {
+    if (e <= a) return;
+    if (o->ek == RT_BYTE || (o->ek && !strict && rt_ek_width(o->ek) == 1)) {
+        buf_add(b, (const char*)o->slots + a, e - a);
+        return;
+    }
+    for (int64_t i = a; i < e; i++) {
+        rv x = rt_vec_view(o, i);
+        char c = (!strict || x.tag == RT_BYTE) ? (char)(uint8_t)x.v.u : 0;
+        buf_add(b, &c, 1);
+    }
+}
+
 /* sort() über Grundwerte einer Art (bool bis u64, M17): Gleiche Schlüssel sind dann gleiche
  * Werte, das Ergebnis ist dasselbe wie beim stabilen Mergesort mit rt_compare, und
  * Vergleiche ohne Rumpf sind nicht beobachtbar. 0: nicht anwendbar, der Vektor bleibt. */
 static int sort_plain(RObj* o) {
     int64_t n = o->len;
-    rv first = o->slots[0];
+    rv first = rt_vec_view(o, 0);
     if (first.tag < RT_BOOL || first.tag > RT_U64) return 0;
-    for (int64_t i = 0; i < n; i++) {
+    for (int64_t i = 0; i < n && !o->ek; i++) {
         rv s = o->slots[i];
         if (s.meta != first.meta || s.x != first.x || s.y != first.y) return 0;
     }
@@ -2613,7 +2768,11 @@ static int sort_plain(RObj* o) {
     uint64_t flip = first.tag == RT_U64 ? 0x8000000000000000ull : 0;
     int64_t* a = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n * 2);
     int64_t* b = a + n;
-    for (int64_t i = 0; i < n; i++) a[i] = (int64_t)(o->slots[i].v.u ^ flip);
+    if (o->ek) {
+        for (int64_t i = 0; i < n; i++) a[i] = (int64_t)((uint64_t)rt_ek_geti(o->slots, o->ek, i) ^ flip);
+    } else {
+        for (int64_t i = 0; i < n; i++) a[i] = (int64_t)(o->slots[i].v.u ^ flip);
+    }
     for (int64_t width = 1; width < n; width *= 2) {
         for (int64_t lo = 0; lo < n; lo += 2 * width) {
             int64_t mid = lo + width < n ? lo + width : n;
@@ -2625,7 +2784,11 @@ static int sort_plain(RObj* o) {
         }
         int64_t* t = a; a = b; b = t;
     }
-    for (int64_t i = 0; i < n; i++) o->slots[i].v.u = (uint64_t)a[i] ^ flip;
+    if (o->ek) {
+        for (int64_t i = 0; i < n; i++) rt_ek_seti(o->slots, o->ek, i, (int64_t)((uint64_t)a[i] ^ flip));
+    } else {
+        for (int64_t i = 0; i < n; i++) o->slots[i].v.u = (uint64_t)a[i] ^ flip;
+    }
     xfree(a < b ? a : b);
     return 1;
 }
@@ -2644,6 +2807,17 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         int64_t i = (int64_t)w.lo;
         if (w_neg_p(w) || i > len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(len + 1));
         vec_reserve(o, len + 1);
+        if (o->ek) {
+            int64_t bits;
+            if (vec_fit(o, args[1], &bits)) {
+                size_t es = vec_esize(o);
+                memmove((char*)o->slots + es * (size_t)(i + 1), (char*)o->slots + es * (size_t)i, es * (size_t)(len - i));
+                rt_ek_seti(o->slots, o->ek, i, bits);
+                o->len++;
+                return ST_OK;
+            }
+            rt_vec_widen(o);
+        }
         memmove(o->slots + i + 1, o->slots + i, sizeof(rv) * (size_t)(len - i));
         o->slots[i] = args[1];
         o->len++;
@@ -2651,6 +2825,11 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     }
     if ((id == BM_pop)) {
         if (len == 0) return rt_fatal("IndexError", "Cannot pop from an empty vector");
+        if (o->ek) {
+            o->len--;
+            *out = rt_ek_load(o, o->len);
+            return ST_OK;
+        }
         *out = o->slots[--o->len];
         return ST_OK;
     }
@@ -2658,9 +2837,24 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         W w = w_of(args[0]);
         int64_t i = (int64_t)w.lo;
         if (w_neg_p(w) || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
+        if (o->ek) {
+            size_t es = vec_esize(o);
+            *out = rt_ek_load(o, i);
+            memmove((char*)o->slots + es * (size_t)i, (char*)o->slots + es * (size_t)(i + 1), es * (size_t)(len - i - 1));
+            o->len--;
+            return ST_OK;
+        }
         *out = o->slots[i];
         memmove(o->slots + i, o->slots + i + 1, sizeof(rv) * (size_t)(len - i - 1));
         o->len--;
+        return ST_OK;
+    }
+    if ((id == BM_clear) && o->ek) {
+        /* M33: nichts freizugeben; der Platz bleibt wie bei einem Vektor aus rv klein */
+        xfree(o->slots);
+        o->slots = (rv*)xmalloc(vec_esize(o) * 4);
+        o->len = 0;
+        o->cap = 4;
         return ST_OK;
     }
     if ((id == BM_clear)) {
@@ -2677,13 +2871,13 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         if (own_block) xfree(elems);
         return ST_OK;
     }
-    if ((id == BM_first)) { *out = len ? rv_view(o->slots[0]) : rv_null(); return ST_OK; }
-    if ((id == BM_last)) { *out = len ? rv_view(o->slots[len - 1]) : rv_null(); return ST_OK; }
+    if ((id == BM_first)) { *out = len ? rt_vec_view(o, 0) : rv_null(); return ST_OK; }
+    if ((id == BM_last)) { *out = len ? rt_vec_view(o, len - 1) : rv_null(); return ST_OK; }
     if ((id == BM_contains) || (id == BM_indexOf)) {
         int c = (id == BM_contains);
         for (int64_t i = 0; i < o->len; i++) {
             int eq;
-            int st = rt_equal(&eq, rv_view(o->slots[i]), args[0]);
+            int st = rt_equal(&eq, rt_vec_view(o, i), args[0]);
             if (st) return st;
             if (eq) { *out = c ? rv_bool(1) : rv_i64(i); return ST_OK; }
         }
@@ -2711,15 +2905,15 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
                     int ord;
                     if (by) {
                         rv a2[2];
-                        a2[0] = rv_view(o->slots[idx[i]]);
-                        a2[1] = rv_view(o->slots[idx[j]]);
+                        a2[0] = rt_vec_view(o, idx[i]);
+                        a2[1] = rt_vec_view(o, idx[j]);
                         rv r;
                         st = rt_call_value(&r, args[0], a2);
                         if (st) break;
                         W w = w_of(r);
                         ord = w_neg_p(w) ? -1 : (w.lo || w.hi) ? 1 : 0;
                     } else {
-                        st = rt_compare(&ord, rv_view(o->slots[idx[i]]), rv_view(o->slots[idx[j]]));
+                        st = rt_compare(&ord, rt_vec_view(o, idx[i]), rt_vec_view(o, idx[j]));
                         if (st) break;
                     }
                     if (ord == 1) buf[k++] = idx[j++];
@@ -2732,7 +2926,13 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
                 lo = hi;
             }
         }
-        if (!st) {
+        if (!st && o->ek) {
+            size_t es = vec_esize(o);
+            char* sorted = (char*)xmalloc(es * (size_t)n);
+            for (int64_t i = 0; i < n; i++) memcpy(sorted + es * (size_t)i, (char*)o->slots + es * (size_t)idx[i], es);
+            memcpy(o->slots, sorted, es * (size_t)n);
+            xfree(sorted);
+        } else if (!st) {
             rv* sorted = (rv*)xmalloc(sizeof(rv) * (size_t)n);
             for (int64_t i = 0; i < n; i++) sorted[i] = o->slots[idx[i]];
             memcpy(o->slots, sorted, sizeof(rv) * (size_t)n);
@@ -2839,7 +3039,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
             int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : o->len;
             for (int64_t i = from; i < to; i++) {
                 if (i > from) buf_add(&b, sep->data, sep->len);
-                text_of(&b, o->slots[i]);
+                text_of(&b, rt_vec_view(o, i));
             }
         }
         *out = buf_take(&b);
@@ -2852,10 +3052,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
             RObj* o = (RObj*)v.v.p;
             int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : o->len;
-            for (int64_t i = from; i < to; i++) {
-                char c = (char)(uint8_t)o->slots[i].v.u;
-                buf_add(&b, &c, 1);
-            }
+            vec_bytes_to(&b, o, from, to, 0);
         }
         if (!utf8_valid((const unsigned char*)b.p, b.n)) {
             xfree(b.p);
@@ -4430,6 +4627,16 @@ int rt_vec_drop_slot(rv* out, rv self, rv* args) {
     RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
     int64_t i = argi(args, 1);
     if (!v || v->cls || i < 0 || i >= v->len) return rt_internal("dropSlot außerhalb des Vektors");
+    if (v->ek) {
+        /* M33: Ein Grundwert braucht keine Freigabe; der leere Platz steht in einer Bitmenge
+         * an native, bis closeGap sie auswertet und freigibt. */
+        if (!v->native) {
+            v->native = xmalloc((size_t)(v->len / 8 + 1));
+            memset(v->native, 0, (size_t)(v->len / 8 + 1));
+        }
+        ((uint8_t*)v->native)[i >> 3] |= (uint8_t)(1u << (i & 7));
+        return ST_OK;
+    }
     rv x = v->slots[i];
     v->slots[i] = rv_moved();
     return rt_drop(x);
@@ -4440,6 +4647,24 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
     RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
     int64_t from = argi(args, 1), to = argi(args, 2);
     if (!v || v->cls || from < 0 || to > v->len) return rt_internal("closeGap außerhalb des Vektors");
+    if (v->ek) {
+        uint8_t* gone = (uint8_t*)v->native;
+        if (!gone) return ST_OK;
+        v->native = NULL;
+        size_t es = vec_esize(v);
+        char* base = (char*)v->slots;
+        int64_t w = from;
+        for (int64_t r = from; r < to; r++) {
+            if (gone[r >> 3] & (1u << (r & 7))) continue;
+            if (w != r) memcpy(base + es * (size_t)w, base + es * (size_t)r, es);
+            w++;
+        }
+        xfree(gone);
+        if (w == to) return ST_OK;
+        memmove(base + es * (size_t)w, base + es * (size_t)to, es * (size_t)(v->len - to));
+        v->len -= to - w;
+        return ST_OK;
+    }
     if (from >= to) return ST_OK;
     int64_t w = from;
     for (int64_t r = from; r < to; r++) {
@@ -4629,7 +4854,7 @@ static int dyn_from(rv* out, rv v, int consume) {
         if (o->cls) d->slots[3] = rt_str_c(o->cls->full);
         for (int64_t i = 0; i < o->len; i++) {
             rv item;
-            st = dyn_from(&item, rv_view(o->slots[i]), 0);
+            st = dyn_from(&item, rt_vec_view(o, i), 0);
             if (st) return st;
             st = dyn_push(d, item);
             if (st) return st;
@@ -4655,7 +4880,7 @@ static int dyn_from(rv* out, rv v, int consume) {
         kind = DY_VEC;
         for (int64_t i = v.x; i < v.y; i++) {
             rv item;
-            st = dyn_from(&item, rv_view(o->slots[i]), 0);
+            st = dyn_from(&item, rt_vec_view(o, i), 0);
             if (st) return st;
             st = dyn_push(d, item);
             if (st) return st;
@@ -5094,10 +5319,7 @@ static int native_sha256(rv* out, rv v) {
     if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
         RObj* o = (RObj*)v.v.p;
         int64_t a = v.tag == RT_SLICE ? v.x : 0, e = v.tag == RT_SLICE ? v.y : o->len;
-        for (int64_t i = a; i < e; i++) {
-            char c = (char)(uint8_t)o->slots[i].v.u;
-            buf_add(&b, &c, 1);
-        }
+        vec_bytes_to(&b, o, a, e, 0);
     }
     *out = sha256_hex((const unsigned char*)b.p, b.n);
     xfree(b.p);
@@ -5251,8 +5473,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         while ((k = fread(tmp, 1, sizeof tmp, f)) > 0) buf_add(&b, tmp, (int64_t)k);
         fclose(f);
         if (IS("cres.io.File.readAllBytes")) {
-            RObj* v = rt_vec_new(b.n);
-            for (int64_t i = 0; i < b.n; i++) rt_vec_push(v, rv_byte((uint8_t)b.p[i]));
+            RObj* v = vec_of_bytes(b.p, b.n);
             xfree(b.p);
             *out = rv_obj(v, F_OWN);
             return ST_OK;
@@ -5277,10 +5498,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         else if (d.tag == RT_OBJ || d.tag == RT_SLICE) {
             RObj* v = (RObj*)d.v.p;
             int64_t a = d.tag == RT_SLICE ? d.x : 0, e = d.tag == RT_SLICE ? d.y : v->len;
-            for (int64_t i = a; i < e; i++) {
-                char c = v->slots[i].tag == RT_BYTE ? (char)(uint8_t)v->slots[i].v.u : 0;
-                buf_add(&b, &c, 1);
-            }
+            vec_bytes_to(&b, v, a, e, 1);
         }
         FILE* f = u_fopen(p->data, "wb");
         if (!f) {
@@ -5538,10 +5756,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         else if (d.tag == RT_OBJ || d.tag == RT_SLICE) {
             RObj* v = (RObj*)d.v.p;
             int64_t a = d.tag == RT_SLICE ? d.x : 0, e = d.tag == RT_SLICE ? d.y : v->len;
-            for (int64_t i = a; i < e; i++) {
-                char c = v->slots[i].tag == RT_BYTE ? (char)(uint8_t)v->slots[i].v.u : 0;
-                buf_add(&b, &c, 1);
-            }
+            vec_bytes_to(&b, v, a, e, 1);
         }
         if (b.n && fwrite(b.p, 1, (size_t)b.n, s->f) != (size_t)b.n) {
             int e = errno;
@@ -8686,9 +8901,7 @@ static void net_consume(RtNet* c, int64_t n) {
 }
 
 static rv net_byte_vec(const unsigned char* p, int64_t n) {
-    RObj* v = rt_vec_new(n);
-    for (int64_t i = 0; i < n; i++) rt_vec_push(v, rv_byte(p[i]));
-    return rv_obj(v, F_OWN);
+    return rv_obj(vec_of_bytes((const char*)p, n), F_OWN);
 }
 
 /* Bytes eines Arguments vom Typ Slice<byte> */
@@ -8697,10 +8910,7 @@ static void net_arg_bytes(Buf* b, rv d) {
     if (d.tag == RT_OBJ || d.tag == RT_SLICE) {
         RObj* v = (RObj*)d.v.p;
         int64_t a = d.tag == RT_SLICE ? d.x : 0, e = d.tag == RT_SLICE ? d.y : v->len;
-        for (int64_t i = a; i < e; i++) {
-            char ch = v->slots[i].tag == RT_BYTE ? (char)(uint8_t)v->slots[i].v.u : 0;
-            buf_add(b, &ch, 1);
-        }
+        vec_bytes_to(b, v, a, e, 1);
     }
 }
 
@@ -9308,7 +9518,8 @@ uint8_t* rt_native_bytes(rv v, size_t* len) {
     *len = (size_t)n;
     if (n == 0) return native_empty;
     uint8_t* b = (uint8_t*)xmalloc((size_t)n);
-    for (int64_t i = 0; i < n; i++) b[i] = (uint8_t)o->slots[i].v.u;
+    if (rt_ek_width(o->ek) == 1 && o->ek) memcpy(b, o->slots, (size_t)n);
+    else for (int64_t i = 0; i < n; i++) b[i] = (uint8_t)rt_vec_view(o, i).v.u;
     return b;
 }
 
@@ -9316,7 +9527,7 @@ void rt_native_bytes_end(rv v, uint8_t* b, size_t len, int write) {
     if (b == native_empty) return;
     if (write) {
         RObj* o = rv_o(v);
-        for (size_t i = 0; i < len && (int64_t)i < o->len; i++) o->slots[i] = rv_byte(b[i]);
+        for (size_t i = 0; i < len && (int64_t)i < o->len; i++) rt_vec_put(o, (int64_t)i, rv_byte(b[i]));
     }
     xfree(b);
 }
