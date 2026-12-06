@@ -106,13 +106,16 @@ public:
     string freshDir(string prefix) {
         string? tempBase = windows ? Env::get("TEMP") ?? Env::get("TMP") : Env::get("TMPDIR");
         string root = tempBase != null && tempBase.length > 0 ? tempBase : (windows ? "." : "/tmp");
-        // Die Zeit im Namen trennt gleichzeitige Läufe (M30: mehrere crescc build mit einem
-        // Cache); Dir::create legt nicht exklusiv an, zwei Läufe fänden sonst dasselbe freie i
+        // Gleichzeitige Läufe (M30: mehrere crescc build mit einem Cache) trennt das exklusive
+        // Anlegen (R-13.96): Wer das Verzeichnis nicht selbst angelegt hat, nimmt das nächste i.
+        // Die Zeit im Namen allein reicht nicht; zwei zugleich gestartete Läufe lesen mitunter
+        // denselben Wert. Sie hält nur die Zahl der Versuche klein.
+        string tempRoot = Path::absolute(root);
+        Dir::create(tempRoot);
         string stamp = (SystemTime::now().epochNanos() % 1000000000000).toString();
         for (i64 i = 0; ; i++) {
-            string dir = Path::join(Path::absolute(root), prefix + "-" + stamp + "-" + i.toString());
-            if (!Dir::exists(dir) && !File::exists(dir)) {
-                Dir::create(dir);
+            string dir = Path::join(tempRoot, prefix + "-" + stamp + "-" + i.toString());
+            if (Dir::createNew(dir)) {
                 return dir;
             }
         }

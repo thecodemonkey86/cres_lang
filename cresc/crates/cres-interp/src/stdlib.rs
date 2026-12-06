@@ -632,6 +632,15 @@ impl Interp {
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
+            // R-13.96
+            "cres.io.Dir.createNew" => {
+                let path = text(args, 0);
+                match std::fs::create_dir(&path) {
+                    Ok(()) => Ok(Value::Bool(true)),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(Value::Bool(false)),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
+            }
             "cres.io.Path.join" => {
                 let (a, b) = (slash(&text(args, 0)), slash(&text(args, 1)));
                 Ok(str_value(if a.is_empty() {

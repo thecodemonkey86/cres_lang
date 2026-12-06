@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.96
+// Erwartet: Ausgabe "true\ntrue\nfalse\nfalse\nIOException\nfalse\n1"; Exit-Code 0
+using cres.io.Dir;
+using cres.io.File;
+using cres.sync.Thread;
+using cres.sync.AtomicI64;
+
+class Claim {
+public:
+    static own Thread start(own AtomicI64 won) {
+        return Thread::spawn(own () => {
+            if (Dir::createNew("einer")) {
+                discard won.add(1);
+            }
+        });
+    }
+}
+
+i32 main(string[] args) {
+    print(Dir::createNew("neu").toString());
+    print(Dir::exists("neu").toString());
+    // vorhandenes Verzeichnis und vorhandene Datei: nichts ändert sich
+    print(Dir::createNew("neu").toString());
+    File::writeText("datei.txt", "x");
+    print(Dir::createNew("datei.txt").toString());
+    // das Verzeichnis darüber fehlt
+    try {
+        discard Dir::createNew("fehlt/unten");
+    } catch (IOException x) {
+        print("IOException");
+    }
+    print(Dir::exists("fehlt").toString());
+    // von acht Threads mit demselben Pfad legt genau einer an
+    AtomicI64 won = AtomicI64::open(0);
+    Thread[] threads = [];
+    for (i64 i = 0; i < 8; i++) {
+        threads.push(Claim::start(won.clone()));
+    }
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    print(won.load().toString());
+    return 0;
+}
