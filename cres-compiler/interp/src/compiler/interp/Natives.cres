@@ -207,6 +207,9 @@ public:
         if (self != null) {
             o = self.o;
         }
+        if (full.startsWith("cres.collections.Vectors.")) {
+            return Collections::vectors(mut it, m.name, args);
+        }
         if (full.startsWith("cres.collections.")) {
             if (o == null) {
                 throw it.internal(full + " ohne Objekt");
@@ -1026,6 +1029,48 @@ public:
 // Map und Set (R-13.17, R-13.18)
 export class Collections {
 public:
+    // Die privaten Hilfen von Vectors::retain und Vectors::dedup (R-13.27, M33). Ein leerer
+    // Platz hält vMoved, bis closeGap ihn entfernt.
+    static shared Val vectors(mut ByteRuntime it, string method, shared Val[] args) {
+        shared Obj? v = args[0].o;
+        if (v == null) {
+            throw it.internal("cres.collections.Vectors." + method + " ohne Vektor");
+        }
+        if (method == "dropSlot") {
+            i64 i = Natives::intArg(args, 1);
+            shared Val x = v.slots[i];
+            v.slots[i] = it.vMoved;
+            it.dropValue(x);
+            return it.vVoid;
+        }
+        if (method == "closeGap") {
+            i64 from = Natives::intArg(args, 1);
+            i64 to = Natives::intArg(args, 2);
+            if (from >= to) {
+                return it.vVoid;
+            }
+            i64 w = from;
+            for (i64 r = from; r < to; r++) {
+                if (v.slots[r].k != Tag::MOVED) {
+                    if (w != r) {
+                        v.slots[w] = v.slots[r];
+                    }
+                    w++;
+                }
+            }
+            i64 n = v.slots.length;
+            for (i64 r = to; r < n; r++) {
+                v.slots[w] = v.slots[r];
+                w++;
+            }
+            while (v.slots.length > w) {
+                shared Val gone = v.slots.pop();
+            }
+            return it.vVoid;
+        }
+        throw it.internal("cres.collections.Vectors." + method + " ist nicht eingebaut");
+    }
+
     // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
     static i64 hashValue(mut ByteRuntime it, shared Val v) {
         if (v.k >= Tag::BOOL && v.k <= Tag::U64) {
@@ -1315,7 +1360,11 @@ public:
                 it.dropValue(key);
             } else {
                 i64 pos = o.slots.length;
-                if (fresh) {
+                if (key.k >= Tag::OBJ) {
+                    // wie cresc und der native Code: ein neuer Schlüssel mit eigenem hash wird
+                    // beim Eintragen noch einmal gehasht (M33)
+                    addToIndex(mut it, o, key, pos);
+                } else if (fresh) {
                     h.first.put(hv, pos);
                 } else {
                     addH(h, hv, pos);
@@ -1374,7 +1423,9 @@ public:
                 it.dropValue(x);
             } else {
                 i64 pos = o.slots.length;
-                if (fresh) {
+                if (x.k >= Tag::OBJ) {
+                    addToIndex(mut it, o, x, pos);
+                } else if (fresh) {
                     h.first.put(hv, pos);
                 } else {
                     addH(h, hv, pos);

@@ -1,0 +1,111 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Erwartet: Ausgabe "1750\n36400\nx=X y=Y\nx=X z=Z\ny=Y x=X\ny=Y z=Z\nz=Z x=X\nz=Z y=Y\nreplace y\n  drop Y\nremove x\n  got X\ny=Y2\nz=Z\ngrow\n  drop B1\n  drop B2\n  drop B3\n  drop B4\n  drop B5\n  drop B6\n  drop B7\n  drop B9\n  drop B10\n  drop B11\n  drop B12\n  drop B13\n  drop B14\n  drop B15\n  drop B17\n  drop B18\n  drop B19\n  drop B20\n  drop B21\n  drop B22\n  drop B23\n  drop B25\n  drop B26\n  drop B27\n  drop B28\n  drop B29\n  drop B30\n  drop B31\n  drop B33\n  drop B34\n  drop B35\n  drop B36\n  drop B37\n  drop B38\n  drop B39\ny=Y2 z=Z k0=B0 k8=B8 k16=B16 k24=B24 k32=B32 \nclear\n  drop Y2\n  drop Z\n  drop B0\n  drop B8\n  drop B16\n  drop B24\n  drop B32\n0\nn=N\nm0: 0=v0\nm1: 0=v10 1=v11\nm2: 0=v20 1=v21 2=v22\nend\n  drop X\n  drop N"; Exit-Code 0
+// Der Durchlauf einer Map liefert Einträge als geliehene Sichten: verschachtelte Durchläufe
+// derselben Map, mehrere Sichten zugleich, Sichten nach put, remove und clear, own-Objekte
+// als Schlüssel und Wert, eine Map in einer Map.
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("  drop " + name); }
+}
+
+class Walk {
+public:
+    // rekursiv: je Stufe ein Durchlauf derselben Map, die äußeren Einträge bleiben in Gebrauch
+    static i64 depth(Map<i64, i64> m, i64 level) {
+        i64 sum = 0;
+        for (Entry<i64, i64> e : m) {
+            if (level > 0 && e.key % 2 == 0) {
+                sum = sum + Walk::depth(m, level - 1);
+            }
+            sum = sum + e.key * e.value;
+        }
+        return sum;
+    }
+    static string pair(Entry<string, Box> a, Entry<string, Box> b) {
+        return a.key + "=" + a.value.name + " " + b.key + "=" + b.value.name;
+    }
+}
+
+i32 main(string[] args) {
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 1; i <= 6; i++) {
+        m.put(i, i * 10);
+    }
+    i64 pairs = 0;
+    for (Entry<i64, i64> a : m) {
+        for (Entry<i64, i64> b : m) {
+            if (a.key < b.key) {
+                pairs = pairs + a.value * b.key;
+            }
+        }
+    }
+    print(pairs.toString());
+    print(Walk::depth(m, 3).toString());
+
+    Map<string, Box> boxes = new Map<string, Box>();
+    boxes.put("x", new Box("X"));
+    boxes.put("y", new Box("Y"));
+    boxes.put("z", new Box("Z"));
+    for (Entry<string, Box> a : boxes) {
+        for (Entry<string, Box> b : boxes) {
+            if (a.key != b.key) {
+                print(Walk::pair(a, b));
+            }
+        }
+    }
+    print("replace y");
+    boxes.put("y", new Box("Y2"));
+    print("remove x");
+    Box? gone = boxes.remove("x");
+    if (gone != null) {
+        print("  got " + gone.name);
+    }
+    for (Entry<string, Box> e : boxes) {
+        print(e.key + "=" + e.value.name);
+    }
+    print("grow");
+    for (i64 i = 0; i < 40; i++) {
+        boxes.put("k" + i.toString(), new Box("B" + i.toString()));
+    }
+    for (i64 i = 0; i < 40; i++) {
+        if (i % 8 != 0) {
+            discard boxes.remove("k" + i.toString());
+        }
+    }
+    string line = "";
+    for (Entry<string, Box> e : boxes) {
+        line = line + e.key + "=" + e.value.name + " ";
+    }
+    print(line);
+    print("clear");
+    boxes.clear();
+    print(boxes.length().toString());
+    boxes.put("n", new Box("N"));
+    for (Entry<string, Box> e : boxes) {
+        print(e.key + "=" + e.value.name);
+    }
+
+    Map<string, Map<i64, string>> nested = new Map<string, Map<i64, string>>();
+    for (i64 i = 0; i < 3; i++) {
+        Map<i64, string> inner = new Map<i64, string>();
+        for (i64 j = 0; j <= i; j++) {
+            inner.put(j, "v" + (i * 10 + j).toString());
+        }
+        nested.put("m" + i.toString(), inner);
+    }
+    for (Entry<string, Map<i64, string>> outer : nested) {
+        string row = outer.key + ":";
+        for (Entry<i64, string> e : outer.value) {
+            row = row + " " + e.key.toString() + "=" + e.value;
+        }
+        print(row);
+    }
+    print("end");
+    return 0;
+}

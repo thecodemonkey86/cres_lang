@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.11, R-13.17
+// Erwartet: Ausgabe "same 8\n201 5334662"; Exit-Code 0
+// Mehrere Threads lesen dieselbe Map und dasselbe Set zugleich: get, contains und Durchläufe.
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+
+class Reader {
+public:
+    static i64 read(Map<string, i64> m, Set<i64> s, i64 rounds) {
+        i64 sum = 0;
+        for (i64 r = 0; r < rounds; r++) {
+            for (Entry<string, i64> e : m) {
+                sum = (sum + e.value + e.key.length) % 1000000007;
+            }
+            for (i64 i = 0; i < 300; i++) {
+                sum = (sum + (m.get("k" + i.toString()) ?? 7)) % 1000000007;
+                if (s.contains(i * 3)) { sum = sum + 1; }
+            }
+            for (i64 x : s) {
+                sum = (sum + x) % 1000000007;
+            }
+        }
+        return sum;
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    Set<i64> s = new Set<i64>();
+    for (i64 i = 0; i < 200; i++) {
+        m.put("k" + i.toString(), i * i);
+        s.add(i * 2);
+    }
+    i64 expected = Reader::read(m, s, 20);
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);
+    Thread::scope((mut Scope sc) => {
+        for (i64 t = 0; t < 8; t++) {
+            sc.spawn(() => { discard tx.send(Reader::read(m, s, 20)); });
+        }
+    });
+    i64 same = 0;
+    for (i64 t = 0; t < 8; t++) {
+        i64? got = rx.receive();
+        if (got != null && got == expected) { same++; }
+    }
+    print("same " + same.toString());
+    m.put("more", 1);
+    print(m.length().toString() + " " + Reader::read(m, s, 1).toString());
+    return 0;
+}

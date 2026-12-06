@@ -36,6 +36,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("cres.text", "StringView"),
     ("cres.collections", "Map"),
     ("cres.collections", "Set"),
+    ("cres.collections", "Vectors"),
     ("cres.fmt", "Fmt"),
     ("cres.math", "Math"),
     ("cres.env", "Env"),
@@ -798,6 +799,33 @@ impl Interp {
                 Ok(Value::Void)
             }
             // ---------------------------------------------------------------- cres.collections
+            // R-13.27 (M33): die privaten Hilfen von Vectors::retain und Vectors::dedup. Ein leerer
+            // Platz hält Value::Moved, bis closeGap ihn entfernt.
+            "cres.collections.Vectors.dropSlot" => {
+                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("dropSlot ohne Vektor")) };
+                let i = int(args, 1) as usize;
+                if i >= v.slots.borrow().len() {
+                    return Err(self.internal("dropSlot außerhalb des Vektors"));
+                }
+                let x = std::mem::replace(&mut v.slots.borrow_mut()[i], Value::Moved);
+                self.drop_value(x)?;
+                Ok(Value::Void)
+            }
+            "cres.collections.Vectors.closeGap" => {
+                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("closeGap ohne Vektor")) };
+                let (from, to) = (int(args, 1) as usize, int(args, 2) as usize);
+                let mut slots = v.slots.borrow_mut();
+                if to > slots.len() {
+                    return Err(self.internal("closeGap außerhalb des Vektors"));
+                }
+                if from < to {
+                    let tail = slots.split_off(to);
+                    let mid = slots.split_off(from);
+                    slots.extend(mid.into_iter().filter(|x| !matches!(x, Value::Moved)));
+                    slots.extend(tail);
+                }
+                Ok(Value::Void)
+            }
             _ if name.starts_with("cres.collections.") => {
                 let Some(o) = o else { return Err(self.internal(format!("{name} ohne Objekt"))) };
                 let map = name.starts_with("cres.collections.Map.");
@@ -821,16 +849,29 @@ impl Interp {
                         let mut args = args.iter_mut().rev().map(take_argument);
                         let factory = args.next().unwrap_or(Value::Null);
                         let key = args.next().unwrap_or(Value::Null);
-                        let i = match self.find(&o, &key, true)? {
+                        // wirft hash, equals oder die Factory, wird der übergebene Schlüssel freigegeben
+                        let found = match self.find(&o, &key, true) {
+                            Ok(found) => found,
+                            Err(e) => { self.drop_value(key)?; return Err(e); }
+                        };
+                        let i = match found {
                             Some(i) => { self.drop_value(key)?; i }
                             None => {
-                                let value = match &factory {
-                                    Value::Func(c) => self.call_closure(c, &mut [])?,
-                                    _ => return Err(self.internal("getOrPut ohne Factory")),
+                                let made = match &factory {
+                                    Value::Func(c) => self.call_closure(c, &mut []),
+                                    _ => Err(self.internal("getOrPut ohne Factory")),
+                                };
+                                let value = match made {
+                                    Ok(value) => value,
+                                    Err(e) => { self.drop_value(key)?; return Err(e); }
                                 };
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
                                 let pos = o.slots.borrow().len();
-                                self.add_to_index(&o, &key, pos)?;
+                                if let Err(e) = self.add_to_index(&o, &key, pos) {
+                                    self.drop_value(value)?;
+                                    self.drop_value(key)?;
+                                    return Err(e);
+                                }
                                 let e = self.raw_object(d, vec![key, value]);
                                 o.slots.borrow_mut().push(Value::Obj(e, Form::Own));
                                 pos
@@ -854,7 +895,12 @@ impl Interp {
                         let mut args = args.iter_mut().rev().map(take_argument);
                         let value = args.next().unwrap_or(Value::Null);
                         let key = args.next().unwrap_or(Value::Null);
-                        match self.find(&o, &key, true)? {
+                        // wirft hash oder equals, werden die übergebenen Werte freigegeben
+                        let found = match self.find(&o, &key, true) {
+                            Ok(found) => found,
+                            Err(e) => { self.drop_value(value)?; self.drop_value(key)?; return Err(e); }
+                        };
+                        match found {
                             // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
                             Some(i) => {
                                 let e = o.slots.borrow()[i].obj().cloned();
@@ -867,7 +913,11 @@ impl Interp {
                             None => {
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
                                 let pos = o.slots.borrow().len();
-                                self.add_to_index(&o, &key, pos)?;
+                                if let Err(e) = self.add_to_index(&o, &key, pos) {
+                                    self.drop_value(value)?;
+                                    self.drop_value(key)?;
+                                    return Err(e);
+                                }
                                 let e = self.raw_object(d, vec![key, value]);
                                 o.slots.borrow_mut().push(Value::Obj(e, Form::Own));
                             }
@@ -876,11 +926,18 @@ impl Interp {
                     }
                     "add" => {
                         let x = args.last_mut().map(take_argument).unwrap_or(Value::Null);
-                        if self.find(&o, &x, false)?.is_some() {
+                        let found = match self.find(&o, &x, false) {
+                            Ok(found) => found,
+                            Err(e) => { self.drop_value(x)?; return Err(e); }
+                        };
+                        if found.is_some() {
                             self.drop_value(x)?;
                         } else {
                             let pos = o.slots.borrow().len();
-                            self.add_to_index(&o, &x, pos)?;
+                            if let Err(e) = self.add_to_index(&o, &x, pos) {
+                                self.drop_value(x)?;
+                                return Err(e);
+                            }
                             let entry = if self.plain_value(&x) {
                                 x
                             } else {

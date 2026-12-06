@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.8
+// Erwartet: Ausgabe "put: hash d\nget: hash a\ncontains: hash b\ngetOrPut: hash e\nremove: hash c\nadd: hash r\nset remove: hash p\n3: a=1 b=2 c=3\n2: p q\nput: a equals b\nput: a equals d\nget: a equals c\ngetOrPut: a equals e\nremove: a equals a\nadd: p equals q\nset contains: p equals q\n3: a=1 b=2 c=3\n2: p q\n1\n3\n3: b=2 c=3 d=4\n2: q r"; Exit-Code 0
+// Wirft hash oder equals eines Schlüssels, bleibt die Sammlung, wie sie vorher war.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+
+class Trap {
+public:
+    bool hash = false;
+    bool equals = false;
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    string name;
+    shared Trap trap;
+    constructor(string name, shared Trap trap) {
+        this.name = name;
+        this.trap = trap;
+    }
+    i64 hash() {
+        if (trap.hash) { throw new Exception("hash " + name); }
+        return 1;
+    }
+    bool equals(Key other) {
+        if (trap.equals) { throw new Exception(name + " equals " + other.name); }
+        return name == other.name;
+    }
+}
+
+class Show {
+public:
+    static void map(Map<Key, i64> m) {
+        string line = m.length().toString() + ":";
+        for (Entry<Key, i64> e : m) {
+            line = line + " " + e.key.name + "=" + e.value.toString();
+        }
+        print(line);
+    }
+    static void set(Set<Key> s) {
+        string line = s.length().toString() + ":";
+        for (Key k : s) {
+            line = line + " " + k.name;
+        }
+        print(line);
+    }
+}
+
+i32 main(string[] args) {
+    shared Trap trap = new Trap();
+    Map<Key, i64> m = new Map<Key, i64>();
+    m.put(new Key("a", trap), 1);
+    m.put(new Key("b", trap), 2);
+    m.put(new Key("c", trap), 3);
+    Set<Key> s = new Set<Key>();
+    s.add(new Key("p", trap));
+    s.add(new Key("q", trap));
+
+    trap.hash = true;
+    try { m.put(new Key("d", trap), 4); } catch (Exception e) { print("put: " + e.message); }
+    try { print((m.get(new Key("a", trap)) ?? -1).toString()); } catch (Exception e) { print("get: " + e.message); }
+    try { print(m.contains(new Key("b", trap)).toString()); } catch (Exception e) { print("contains: " + e.message); }
+    try { print(m.getOrPut(new Key("e", trap), () => 5).toString()); } catch (Exception e) { print("getOrPut: " + e.message); }
+    try { print((m.remove(new Key("c", trap)) ?? -1).toString()); } catch (Exception e) { print("remove: " + e.message); }
+    try { s.add(new Key("r", trap)); } catch (Exception e) { print("add: " + e.message); }
+    try { s.remove(new Key("p", trap)); } catch (Exception e) { print("set remove: " + e.message); }
+    trap.hash = false;
+    Show::map(m);
+    Show::set(s);
+
+    trap.equals = true;
+    try { m.put(new Key("b", trap), 20); } catch (Exception e) { print("put: " + e.message); }
+    try { m.put(new Key("d", trap), 4); } catch (Exception e) { print("put: " + e.message); }
+    try { print((m.get(new Key("c", trap)) ?? -1).toString()); } catch (Exception e) { print("get: " + e.message); }
+    try { print(m.getOrPut(new Key("e", trap), () => 5).toString()); } catch (Exception e) { print("getOrPut: " + e.message); }
+    try { print((m.remove(new Key("a", trap)) ?? -1).toString()); } catch (Exception e) { print("remove: " + e.message); }
+    try { s.add(new Key("q", trap)); } catch (Exception e) { print("add: " + e.message); }
+    try { print(s.contains(new Key("q", trap)).toString()); } catch (Exception e) { print("set contains: " + e.message); }
+    trap.equals = false;
+    Show::map(m);
+    Show::set(s);
+
+    // danach arbeitet die Sammlung weiter wie zuvor
+    m.put(new Key("d", trap), 4);
+    print((m.remove(new Key("a", trap)) ?? -1).toString());
+    print((m.get(new Key("c", trap)) ?? -1).toString());
+    s.add(new Key("r", trap));
+    s.remove(new Key("p", trap));
+    Show::map(m);
+    Show::set(s);
+    return 0;
+}

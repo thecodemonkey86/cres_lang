@@ -1,0 +1,59 @@
+// Phasen M33: Map<string, i64> und Set<string>.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    string[] keys = [];
+    for (i64 i = 0; i < 300000; i++) {
+        keys.push("key" + ((i * 7919) % 300007).toString());
+    }
+    string[] others = [];
+    for (i64 i = 0; i < 300000; i++) {
+        others.push("other" + i.toString());
+    }
+    ElapsedTimer t = new ElapsedTimer();
+    Map<string, i64> m = new Map<string, i64>();
+    for (i64 i = 0; i < keys.length; i++) {
+        m.put(keys[i], i);
+    }
+    print("phase smap_put " + t.restart().toString());
+
+    i64 sum = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 i = 0; i < keys.length; i++) {
+            i64? v = m.get(keys[(i * 131) % 300000]);
+            if (v != null) {
+                sum = (sum + v) % 1000000007;
+            }
+        }
+    }
+    print("phase smap_get_hit " + t.restart().toString());
+    print("check smap_get_hit " + sum.toString());
+
+    i64 misses = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 i = 0; i < others.length; i++) {
+            if (!m.contains(others[i])) {
+                misses++;
+            }
+        }
+    }
+    print("phase smap_get_miss " + t.restart().toString());
+    print("check smap_get_miss " + misses.toString());
+
+    Set<string> words = new Set<string>();
+    for (i64 i = 0; i < 300000; i++) {
+        words.add("w" + (i % 150000).toString());
+    }
+    print("phase sset_add " + t.restart().toString());
+    i64 found = 0;
+    for (i64 i = 0; i < 300000; i++) {
+        if (words.contains("w" + (i * 3).toString())) {
+            found++;
+        }
+    }
+    print("phase sset_contains " + t.restart().toString());
+    print("check sset_contains " + (words.length() * 1000000 + found).toString());
+    return 0;
+}

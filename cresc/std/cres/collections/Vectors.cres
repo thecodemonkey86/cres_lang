@@ -111,45 +111,61 @@ public:
     }
 
     // Behält nur die Elemente, für die keep wahr ist; die anderen werden
-    // freigegeben. Die Reihenfolge der behaltenen bleibt erhalten. Linear (M17): Die
-    // Elemente liegen umgekehrt in rest und kommen der Reihe nach zurück; keep sieht sie
-    // in derselben Folge, ein verworfenes wird sofort freigegeben. Wirft keep, steht v
-    // wieder vollständig da, wie bei einem Entfernen an Ort und Stelle.
+    // freigegeben. Die Reihenfolge der behaltenen bleibt erhalten. Ein Durchlauf an Ort
+    // und Stelle (M33): keep sieht jedes Element als Sicht, ein verworfenes wird sofort
+    // freigegeben (dropSlot) und hinterlässt einen leeren Platz; closeGap rückt am Ende die
+    // behaltenen zusammen. Wirft keep, schließt closeGap die Lücken bis zum aktuellen
+    // Element: v enthält dann die behaltenen, das aktuelle und alle nicht besuchten.
     static void retain<T>(mut T[] v, Func<T, bool> keep) {
-        T[] rest = [];
-        while (v.length > 0) { rest.push(v.pop()); }
-        while (rest.length > 0) {
-            own T x = rest.pop();
-            bool k = false;
-            try {
-                k = keep(x);
-            } catch (Exception e) {
-                v.push(x);
-                while (rest.length > 0) { v.push(rest.pop()); }
-                throw e;
+        i64 n = v.length;
+        i64 first = n;
+        i64 r = 0;
+        try {
+            while (r < n) {
+                if (!keep(v[r])) {
+                    Vectors::dropSlot(mut v, r);
+                    if (first == n) { first = r; }
+                }
+                r++;
             }
-            if (k) { v.push(x); }
+        } catch (Exception e) {
+            Vectors::closeGap(mut v, first, r);
+            throw e;
         }
+        Vectors::closeGap(mut v, first, n);
     }
 
     // Entfernt aufeinanderfolgende Duplikate (Equatable); nicht aufeinander-
-    // folgende gleiche Elemente bleiben erhalten. Linear wie retain (M17): verglichen
+    // folgende gleiche Elemente bleiben erhalten. Ein Durchlauf wie retain (M33): verglichen
     // wird das nächste Element mit dem zuletzt behaltenen.
     static void dedup<T : Equatable<T>>(mut T[] v) {
-        if (v.length < 2) { return; }
-        T[] rest = [];
-        while (v.length > 1) { rest.push(v.pop()); }
-        while (rest.length > 0) {
-            own T x = rest.pop();
-            bool same = false;
-            try {
-                same = x == v[v.length - 1];
-            } catch (Exception e) {
-                v.push(x);
-                while (rest.length > 0) { v.push(rest.pop()); }
-                throw e;
+        i64 n = v.length;
+        if (n < 2) { return; }
+        i64 first = n;
+        i64 last = 0;
+        i64 r = 1;
+        try {
+            while (r < n) {
+                if (v[r] == v[last]) {
+                    Vectors::dropSlot(mut v, r);
+                    if (first == n) { first = r; }
+                } else {
+                    last = r;
+                }
+                r++;
             }
-            if (!same) { v.push(x); }
+        } catch (Exception e) {
+            Vectors::closeGap(mut v, first, r);
+            throw e;
         }
+        Vectors::closeGap(mut v, first, n);
     }
+
+private:
+    // Eingebaute Hilfen von retain und dedup (R-13.27). dropSlot gibt das Element i frei und
+    // lässt seinen Platz leer; closeGap entfernt die leeren Plätze aus [from, to), rückt
+    // alles dahinter nach und kürzt den Vektor. Zwischen beiden darf nichts anderes den
+    // Vektor sehen, deshalb private.
+    static void dropSlot<T>(mut T[] v, i64 i) { fail("eingebaut"); }
+    static void closeGap<T>(mut T[] v, i64 from, i64 to) { fail("eingebaut"); }
 }

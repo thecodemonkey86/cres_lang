@@ -2934,144 +2934,262 @@ typedef struct SB {
     int64_t chars;
 } SB;
 
-/* je Position (M17 in einem Knoten, damit eine Suche nur eine Cache-Zeile je Kandidat liest) */
-typedef struct HNode {
-    int64_t hash;
-    int64_t next;       /* nächste Position im Fach oder -1 */
-    void* ent;          /* v.p des Elements (bei einer Map der Eintrag), ohne Umweg über slots */
-    uint8_t tag;        /* Laufzeitart des Schlüssels (Vergleich ohne key_at) */
-} HNode;
-
+/* M33: Hash-Index von Map und Set mit offener Adressierung. Die Elemente stehen in
+ * Einfügereihenfolge in slots: bei einem Set je Element ein Wert, bei einer Map Schlüssel und
+ * Wert als zwei aufeinanderfolgende Werte (ohne Entry-Objekt). Der Index ist ein einziges Feld
+ * mit linearem Sondieren; ein Platz hält in 8 Byte die Position des Elements (plus 1, 0 heißt
+ * frei) und 32 Bit des gemischten Hashs. Die Lage im Feld kommt aus den oberen Bits des
+ * gemischten Hashs (Multiplikation), damit Schlüssel mit gleichen unteren Bits keine Ketten
+ * bilden. Das Feld bleibt so klein, dass es meist im Cache liegt; eine Suche liest danach nur
+ * noch den Schlüssel selbst. Bei Grundwerten (bool bis u64) ist der Hash der Wert (rt_hash);
+ * für alle anderen Schlüssel steht der volle Hash je Position in hs. */
 typedef struct HIdx {
-    int64_t nb;         /* Anzahl der Fächer */
-    int64_t* head;      /* je Fach: erste Position oder -1 */
-    HNode* nd;
-    int64_t cap;
+    int64_t size;       /* Plätze des Index (Zweierpotenz) */
+    int64_t used;       /* Anzahl der Elemente im Index */
+    uint64_t* tab;      /* first oder ein eigener Block */
+    int64_t* hs;        /* voller Hash je Position; NULL, solange alle Schlüssel Grundwerte sind */
+    int64_t hcap;
+    RObj** views;       /* Map: Sicht Entry<K, V> je Position für at(cursor), bei Bedarf angelegt */
+    int64_t vcap;
+    int32_t shift;      /* 64 - log2(size) */
+    uint8_t ktag;       /* Laufzeitart des ersten Schlüssels */
+    uint8_t mixed;      /* es gibt Schlüssel einer anderen Art als ktag */
+    uint64_t first[8];
 } HIdx;
+#define HS_PHI 0x9E3779B97F4A7C15ull
+/* clear behält ein Feld bis zu dieser Größe und gibt ein größeres frei */
+#define HS_KEEP 64
+/* Positionen haben im Index 32 Bit */
+#define COLL_MAX ((int64_t)0xFFFFFFF0)
 
+static int is_collection(const RClass* c) {
+    for (; c; c = c->base) {
+        if (!strncmp(c->full, "cres.collections.", 17) && (!strcmp(c->full + 17, "Map") || !strcmp(c->full + 17, "Set"))) return 1;
+    }
+    return 0;
+}
+
+static void hidx_free_views(HIdx* h) {
+    for (int64_t i = 0; i < h->vcap; i++) xfree(h->views[i]);
+    xfree(h->views);
+    h->views = NULL;
+    h->vcap = 0;
+}
+
+/* Vor obj_free: die Blöcke des Index; den Kopf gibt obj_free frei */
 static int native_drop(RObj* o) {
-    (void)o;
+    if (rt_nofree || !is_collection(o->cls)) return ST_OK;
+    HIdx* h = (HIdx*)o->native;
+    if (h->tab != h->first) xfree(h->tab);
+    xfree(h->hs);
+    hidx_free_views(h);
     return ST_OK;
 }
 
-static HIdx* hidx(RObj* o) {
-    if (!o->native) {
-        HIdx* h = (HIdx*)xmalloc(sizeof(HIdx));
-        memset(h, 0, sizeof *h);
-        o->native = h;
-    }
-    return (HIdx*)o->native;
+static void hidx_size(HIdx* h, int64_t size) {
+    if (h->tab != h->first) xfree(h->tab);
+    h->tab = size <= 8 ? h->first : (uint64_t*)xmalloc(sizeof(uint64_t) * (size_t)size);
+    memset(h->tab, 0, sizeof(uint64_t) * (size_t)size);
+    h->size = size;
+    h->used = 0;
+    h->shift = 64;
+    for (int64_t k = size; k > 1; k >>= 1) h->shift--;
 }
 
 static rv key_at(RObj* o, int64_t i, int map) {
-    rv it = rv_view(o->slots[i]);
-    if (map) {
-        RObj* e = (RObj*)it.v.p;
-        return rv_view(e->slots[0]);
-    }
-    return it;
+    return rv_view(o->slots[map ? 2 * i : i]);
 }
 
-static void hidx_rebuild_buckets(HIdx* h, int64_t n) {
-    int64_t nb = 16;
-    while (nb < n * 2) nb *= 2;
-    xfree(h->head);
-    h->head = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)nb);
-    for (int64_t i = 0; i < nb; i++) h->head[i] = -1;
-    h->nb = nb;
-    for (int64_t i = 0; i < n; i++) {
-        int64_t b = (int64_t)((uint64_t)h->nd[i].hash & (uint64_t)(nb - 1));
-        h->nd[i].next = h->head[b];
-        h->head[b] = i;
+/* Position p auf den ersten freien Platz der Sondierfolge; das Feld hat Platz */
+static void hidx_set(HIdx* h, int64_t hv, int64_t p) {
+    uint64_t mx = (uint64_t)hv * HS_PHI;
+    int64_t mask = h->size - 1;
+    int64_t i = (int64_t)(mx >> h->shift);
+    while (h->tab[i]) i = (i + 1) & mask;
+    h->tab[i] = (mx << 32) | (uint64_t)(p + 1);
+    h->used++;
+}
+
+/* Der Index (leer, groß genug) erhält die Positionen 0 bis n - 1 */
+static void hidx_fill(RObj* o, HIdx* h, int stride, int64_t n) {
+    if (h->hs) {
+        for (int64_t p = 0; p < n; p++) hidx_set(h, h->hs[p], p);
+    } else {
+        for (int64_t p = 0; p < n; p++) hidx_set(h, o->slots[p * stride].v.i, p);
     }
 }
 
-static void hidx_add(RObj* o, int64_t hash, int64_t pos, uint8_t tag) {
-    HIdx* h = hidx(o);
-    if (pos >= h->cap) {
-        int64_t c = h->cap ? h->cap * 2 : 16;
-        while (c <= pos) c *= 2;
-        h->nd = (HNode*)xrealloc(h->nd, sizeof(HNode) * (size_t)c);
-        h->cap = c;
+/* Das Element an der Position pos (schon in slots) eintragen. Das Feld wächst bei einer
+ * Füllung über drei Viertel. */
+static void hidx_add(RObj* o, int stride, int64_t hv, int64_t pos, uint8_t tag) {
+    HIdx* h = (HIdx*)o->native;
+    if (!h) {
+        h = (HIdx*)xmalloc(sizeof(HIdx));
+        memset(h, 0, sizeof *h);
+        h->tab = h->first;
+        hidx_size(h, 8);
+        o->native = h;
     }
-    h->nd[pos].hash = hash;
-    h->nd[pos].tag = tag;
-    h->nd[pos].ent = o->slots[pos].v.p;
-    if (h->nb == 0 || pos + 1 > h->nb / 2) {
-        hidx_rebuild_buckets(h, pos + 1);
+    if (pos == 0) {
+        h->ktag = tag;
+        h->mixed = 0;
+    } else if (tag != h->ktag) {
+        h->mixed = 1;
+    }
+    int plain = tag >= RT_BOOL && tag <= RT_U64;
+    if (!plain && !h->hs) {
+        /* erster Schlüssel, der kein Grundwert ist: ab jetzt steht der Hash in hs */
+        h->hcap = o->cap / stride > pos + 1 ? o->cap / stride : pos + 1;
+        h->hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)h->hcap);
+        for (int64_t p = 0; p < pos; p++) h->hs[p] = o->slots[p * stride].v.i;
+    }
+    if (h->hs) {
+        if (pos >= h->hcap) {
+            while (h->hcap <= pos) h->hcap *= 2;
+            h->hs = (int64_t*)xrealloc(h->hs, sizeof(int64_t) * (size_t)h->hcap);
+        }
+        h->hs[pos] = hv;
+    }
+    if ((pos + 1) * 4 > h->size * 3) {
+        hidx_size(h, h->size * 2);
+        hidx_fill(o, h, stride, pos + 1);
         return;
     }
-    int64_t b = (int64_t)((uint64_t)hash & (uint64_t)(h->nb - 1));
-    h->nd[pos].next = h->head[b];
-    h->head[b] = pos;
+    hidx_set(h, hv, pos);
 }
 
-static int reindex(RObj* o, int map) {
-    HIdx* h = hidx(o);
-    if (o->len > h->cap) {
-        int64_t c = 16;
-        while (c < o->len) c *= 2;
-        h->nd = (HNode*)xrealloc(h->nd, sizeof(HNode) * (size_t)c);
-        h->cap = c;
-    }
-    for (int64_t i = 0; i < o->len; i++) {
-        int64_t hv;
-        rv k = key_at(o, i, map);
-        int st = rt_hash(&hv, k);
-        if (st) return st;
-        h->nd[i].hash = hv;
-        h->nd[i].tag = k.tag;
-        h->nd[i].ent = o->slots[i].v.p;
-    }
-    hidx_rebuild_buckets(h, o->len);
-    return ST_OK;
+/* Alle Schlüssel haben dieselbe Art, und weder ihr Hash noch ihre Gleichheit ist Code des
+ * Programms: Reihenfolge und Anzahl der Vergleiche sind dann nicht beobachtbar. */
+static int hidx_quiet(const HIdx* h) {
+    return !h->mixed && h->ktag >= RT_BOOL && h->ktag <= RT_STR;
 }
 
-/* Position des Schlüssels; Kandidaten in Einfügereihenfolge wie im Interpreter. ent (oder NULL)
- * erhält bei einem Treffer einer Map den Eintrag. */
-static int find_key_ent(int64_t* pos, RObj** ent, RObj* o, rv key, int map);
-static int find_key(int64_t* pos, RObj* o, rv key, int map) {
-    return find_key_ent(pos, NULL, o, key, map);
-}
-static int find_key_ent(int64_t* pos, RObj** ent, RObj* o, rv key, int map) {
-    int64_t hv;
-    int st = rt_hash(&hv, key);
-    if (st) return st;
-    *pos = -1;
-    HIdx* h = hidx(o);
-    if (h->nb == 0) return ST_OK;
-    int64_t b = (int64_t)((uint64_t)hv & (uint64_t)(h->nb - 1));
-    /* Kette ist absteigend nach Position; der Interpreter prüft aufsteigend */
-    int64_t cands[64];
-    int64_t nc = 0;
-    int64_t* many = NULL;
-    for (int64_t i = h->head[b]; i >= 0; i = h->nd[i].next) {
-        if (h->nd[i].hash != hv) continue;
-        if (nc < 64) cands[nc] = i;
-        else {
-            if (nc == 64) {
-                many = (int64_t*)xmalloc(sizeof(int64_t) * 1024);
-                memcpy(many, cands, sizeof cands);
-            }
-            if ((nc & 1023) == 0 && nc >= 1024) many = (int64_t*)xrealloc(many, sizeof(int64_t) * (size_t)(nc + 1024));
-            many[nc] = i;
+/* Nach dem Entfernen des Elements an der Position pos (slots ist schon zusammengerückt): Die
+ * Positionen dahinter sinken um eins. Für Schlüssel mit eigenem hash wird wie im Interpreter
+ * der Hash jedes verbliebenen Schlüssels in aufsteigender Position neu berechnet; schlägt das
+ * fehl, bleibt der Index mit den alten Hashwerten gültig. */
+static int reindex(RObj* o, int map, int64_t pos) {
+    HIdx* h = (HIdx*)o->native;
+    if (!h) return ST_OK;
+    int stride = map ? 2 : 1;
+    int64_t n = o->len / stride;
+    int st = ST_OK;
+    if (h->hs) {
+        memmove(h->hs + pos, h->hs + pos + 1, sizeof(int64_t) * (size_t)(n - pos));
+        if (!hidx_quiet(h) && n > 0) {
+            int64_t* hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n);
+            for (int64_t i = 0; i < n && !st; i++) st = rt_hash(&hs[i], key_at(o, i, map));
+            if (!st) memcpy(h->hs, hs, sizeof(int64_t) * (size_t)n);
+            xfree(hs);
         }
-        nc++;
     }
-    int64_t* list = many ? many : cands;
-    /* M17: Bei Grundwerten gleicher Art (bool bis u64) ist der Hash der Wert selbst (rt_hash),
-     * gleicher Hash heißt dann gleicher Schlüssel wie in rt_equal; der Eintrag bleibt ungelesen. */
+    memset(h->tab, 0, sizeof(uint64_t) * (size_t)h->size);
+    h->used = 0;
+    hidx_fill(o, h, stride, n);
+    return st;
+}
+
+static int cmp_i64(const void* a, const void* b) {
+    int64_t x = *(const int64_t*)a, y = *(const int64_t*)b;
+    return x < y ? -1 : x > y;
+}
+
+/* Position des Schlüssels (Nummer des Elements, nicht der Platz in slots) oder -1. Der Hash
+ * wird immer zuerst berechnet, auch bei leerer Sammlung (wie im Interpreter). */
+static int find_key(int64_t* pos, RObj* o, rv key, int map) {
+    int64_t hv;
+    if (key.tag == RT_I64) {
+        hv = key.v.i;
+    } else {
+        int st = rt_hash(&hv, key);
+        if (st) return st;
+    }
+    *pos = -1;
+    HIdx* h = (HIdx*)o->native;
+    if (!h || h->used == 0) return ST_OK;
+    const uint64_t* tab = h->tab;
+    const rv* slots = o->slots;
+    int64_t mask = h->size - 1;
+    uint64_t mx = (uint64_t)hv * HS_PHI;
+    uint32_t frag = (uint32_t)mx;
+    int64_t i = (int64_t)(mx >> h->shift);
     int plain = key.tag >= RT_BOOL && key.tag <= RT_U64;
-    for (int64_t k = nc - 1; k >= 0; k--) {
-        int eq;
-        if (plain && h->nd[list[k]].tag == key.tag) { *pos = list[k]; break; }
-        st = rt_equal(&eq, key_at(o, list[k], map), key);
-        if (st) { xfree(many); return st; }
-        if (eq) { *pos = list[k]; break; }
+    if (!h->mixed && key.tag == h->ktag && (plain || key.tag == RT_STR)) {
+        if (plain) {
+            /* Grundwerte gleicher Art: gleicher Wert heißt gleicher Schlüssel wie in rt_equal */
+            if (map) {
+                for (;; i = (i + 1) & mask) {
+                    uint64_t e = tab[i];
+                    if (!e) return ST_OK;
+                    if ((uint32_t)(e >> 32) != frag) continue;
+                    int64_t p = (int64_t)(uint32_t)e - 1;
+                    if (slots[2 * p].v.i == hv) { *pos = p; return ST_OK; }
+                }
+            }
+            for (;; i = (i + 1) & mask) {
+                uint64_t e = tab[i];
+                if (!e) return ST_OK;
+                if ((uint32_t)(e >> 32) != frag) continue;
+                int64_t p = (int64_t)(uint32_t)e - 1;
+                if (slots[p].v.i == hv) { *pos = p; return ST_OK; }
+            }
+        }
+        /* Strings: Vergleich wie in rt_equal; es gibt höchstens einen gleichen */
+        RStr* y = (RStr*)key.v.p;
+        int stride = map ? 2 : 1;
+        for (;; i = (i + 1) & mask) {
+            uint64_t e = tab[i];
+            if (!e) return ST_OK;
+            if ((uint32_t)(e >> 32) != frag) continue;
+            int64_t p = (int64_t)(uint32_t)e - 1;
+            RStr* x = (RStr*)slots[p * stride].v.p;
+            if (x == y || (x->len == y->len && !(x->rc == RT_INTERNED && y->rc == RT_INTERNED)
+                           && memcmp(x->data, y->data, (size_t)x->len) == 0)) {
+                *pos = p;
+                return ST_OK;
+            }
+        }
     }
-    xfree(many);
-    if (ent) *ent = *pos >= 0 ? (RObj*)h->nd[*pos].ent : NULL;
-    return ST_OK;
+    /* Allgemein (Objekte mit eigener Gleichheit, gemischte Arten): alle Kandidaten mit gleichem
+     * Hash sammeln und in aufsteigender Position prüfen, wie der Interpreter. */
+    int stride = map ? 2 : 1;
+    int64_t few[16];
+    int64_t* cands = few;
+    int64_t nc = 0, cap = 16;
+    int sorted = 1;
+    for (;; i = (i + 1) & mask) {
+        uint64_t e = tab[i];
+        if (!e) break;
+        if ((uint32_t)(e >> 32) != frag) continue;
+        int64_t p = (int64_t)(uint32_t)e - 1;
+        if ((h->hs ? h->hs[p] : slots[p * stride].v.i) != hv) continue;
+        if (nc == cap) {
+            int64_t* more = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)cap * 2);
+            memcpy(more, cands, sizeof(int64_t) * (size_t)nc);
+            if (cands != few) xfree(cands);
+            cands = more;
+            cap *= 2;
+        }
+        if (nc > 0 && p < cands[nc - 1]) sorted = 0;
+        cands[nc++] = p;
+    }
+    if (!sorted) qsort(cands, (size_t)nc, sizeof(int64_t), cmp_i64);
+    int st = ST_OK;
+    for (int64_t k = 0; k < nc; k++) {
+        int eq;
+        rv stored = key_at(o, cands[k], map);
+        if (plain && stored.tag == key.tag) eq = 1;
+        else {
+            st = rt_equal(&eq, stored, key);
+            if (st) break;
+        }
+        if (eq) {
+            *pos = cands[k];
+            break;
+        }
+    }
+    if (cands != few) xfree(cands);
+    return st;
 }
 
 static const char* slash_dup(const char* p) {
@@ -4032,17 +4150,29 @@ static int string_view(rv* out, RObj* o, const char* m, rv* args) {
 }
 
 /* Map und Set (cres.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
+
+/* Neuen Eintrag ans Ende der Map; hv ist der Hash des Schlüssels */
+static int map_append(RObj* o, rv key, rv value, int64_t hv) {
+    int64_t n = o->len / 2;
+    if (n >= COLL_MAX) return rt_internal("Map zu groß");
+    vec_reserve(o, o->len + 2);
+    o->slots[o->len] = key;
+    o->slots[o->len + 1] = value;
+    o->len += 2;
+    hidx_add(o, 2, hv, n, key.tag);
+    return ST_OK;
+}
+
 /* Map.put und Set.add: auch die direkten Einstiege rt_map_put und rt_set_add (M31) */
 static int coll_put(RObj* o, rv* args) {
     rv key = args[0], value = args[1];
     int64_t pos;
-    RObj* e0 = NULL;
-    int st = find_key_ent(&pos, &e0, o, key, 1);
+    int st = find_key(&pos, o, key, 1);
     if (st) return st;
     if (pos >= 0) {
-        RObj* e = e0;
-        rv old = e->slots[1];
-        e->slots[1] = value;
+        rv* slot = &o->slots[2 * pos + 1];
+        rv old = *slot;
+        *slot = value;
         st = rt_drop(old);
         if (st) return st;
         return rt_drop(key);
@@ -4050,12 +4180,7 @@ static int coll_put(RObj* o, rv* args) {
     int64_t hv;
     st = rt_hash(&hv, key);
     if (st) return st;
-    RObj* e = rt_obj_new(rt_cls_entry, NULL, 0);
-    e->slots[0] = key;
-    e->slots[1] = value;
-    rt_vec_push(o, rv_obj(e, F_OWN));
-    hidx_add(o, hv, o->len - 1, key.tag);
-    return ST_OK;
+    return map_append(o, key, value, hv);
 }
 
 static int coll_add(RObj* o, rv* args) {
@@ -4067,14 +4192,134 @@ static int coll_add(RObj* o, rv* args) {
     int64_t hv;
     st = rt_hash(&hv, x);
     if (st) return st;
+    if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
     rt_vec_push(o, x);
-    hidx_add(o, hv, o->len - 1, x.tag);
+    hidx_add(o, 1, hv, o->len - 1, x.tag);
     return ST_OK;
 }
 
-/* Direkte Einstiege für die häufigen Methoden von Map und Set (M31): der erzeugte Code ruft
- * sie beim Namen, ohne die Suche über den Methodennamen in rt_native. Jeder tut dasselbe wie
- * der gleichnamige Fall in native_collection. */
+/* Map.at(cursor): eine geliehene Sicht Entry<K, V>, deren Felder die beiden Werte des Eintrags
+ * in slots sind (ein Objekt ohne eigenen Speicher für die Felder). Je Position gibt es
+ * höchstens eine Sicht; sie wird beim ersten Gebrauch angelegt und lebt mit der Map. Eine
+ * Sicht ist geliehen und überlebt deshalb keine Änderung der Map; slots wird bei jedem Aufruf
+ * neu gesetzt. Mehrere Threads dürfen eine Map zugleich lesen, deshalb die Sperre. */
+static RtMutex view_mu = RT_MUTEX_INIT;
+static rv map_view(RObj* o, int64_t i) {
+    HIdx* h = (HIdx*)o->native;
+    int mt = rt_mt;
+    if (mt) mu_lock(&view_mu);
+    if (i >= h->vcap) {
+        int64_t n = o->len / 2;
+        RObj** v = (RObj**)xmalloc(sizeof(RObj*) * (size_t)n);
+        if (h->vcap) memcpy(v, h->views, sizeof(RObj*) * (size_t)h->vcap);
+        memset(v + h->vcap, 0, sizeof(RObj*) * (size_t)(n - h->vcap));
+        xfree(h->views);
+        h->views = v;
+        h->vcap = n;
+    }
+    RObj* w = h->views[i];
+    if (!w) {
+        w = (RObj*)xmalloc(sizeof(RObj));
+        memset(w, 0, sizeof *w);
+        w->cls = rt_cls_entry;
+        w->alive = 1;
+        w->len = w->cap = 2;
+        h->views[i] = w;
+    }
+    rv* at = o->slots + 2 * i;
+    if (w->slots != at) w->slots = at;
+    if (mt) mu_unlock(&view_mu);
+    return rv_obj(w, F_BORROW);
+}
+
+static int coll_cursor(rv* out, RObj* o, rv* args, int map) {
+    int64_t i = argi(args, 0);
+    int64_t len = map ? o->len / 2 : o->len;
+    if (w_neg_p(w_of(args[0])) || i >= len) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)len);
+    *out = map ? map_view(o, i) : rv_view(o->slots[i]);
+    return ST_OK;
+}
+
+/* R-13.33: Wert zum Schlüssel, sonst factory() einsetzen */
+static int coll_get_or_put(rv* out, RObj* o, rv* args) {
+    rv key = args[0];
+    int64_t pos;
+    int st = find_key(&pos, o, key, 1);
+    if (st) return st;
+    if (pos >= 0) {
+        st = rt_drop(key);
+        if (st) return st;
+    } else {
+        rv value;
+        st = rt_call_value(&value, args[1], NULL);
+        if (st) { rt_drop(key); return st; }
+        int64_t hv;
+        st = rt_hash(&hv, key);
+        if (st) return st;
+        pos = o->len / 2;
+        st = map_append(o, key, value, hv);
+        if (st) return st;
+    }
+    *out = rv_view(o->slots[2 * pos + 1]);
+    return ST_OK;
+}
+
+static int coll_remove(rv* out, RObj* o, rv* args, int map) {
+    int64_t pos;
+    int st = find_key(&pos, o, args[0], map);
+    if (st) return st;
+    if (pos < 0) { *out = map ? rv_null() : rv_void(); return ST_OK; }
+    int stride = map ? 2 : 1;
+    rv* at = o->slots + pos * stride;
+    rv item = at[0];
+    rv value = map ? at[1] : rv_void();
+    memmove(at, at + stride, sizeof(rv) * (size_t)(o->len - (pos + 1) * stride));
+    o->len -= stride;
+    st = reindex(o, map, pos);
+    if (st) return st;
+    /* Set: das Element; Map: der Schlüssel, der Wert geht an den Aufrufer */
+    st = rt_drop(item);
+    if (st) return st;
+    if (map) *out = value;
+    return ST_OK;
+}
+
+static int coll_clear(RObj* o, int map) {
+    rv* items = o->slots;
+    int64_t k = o->len;
+    o->slots = (rv*)xmalloc(sizeof(rv) * 4);
+    o->len = 0;
+    o->cap = 4;
+    HIdx* h = (HIdx*)o->native;
+    if (h) {
+        if (h->size > HS_KEEP) hidx_size(h, 8);
+        else memset(h->tab, 0, sizeof(uint64_t) * (size_t)h->size);
+        h->used = 0;
+        h->mixed = 0;
+        xfree(h->hs);
+        h->hs = NULL;
+        h->hcap = 0;
+        hidx_free_views(h);
+    }
+    /* die Einträge einer noch leeren Map liegen im Block des Objekts (rt_obj_new) */
+    int own_block = items != (rv*)(o + 1);
+    int st = ST_OK;
+    if (map) {
+        /* je Eintrag erst der Wert, dann der Schlüssel (Felder eines Eintrags rückwärts) */
+        for (int64_t i = 0; i < k && !st; i += 2) {
+            st = rt_drop(items[i + 1]);
+            if (!st) st = rt_drop(items[i]);
+        }
+    } else {
+        for (int64_t i = 0; i < k && !st; i++) st = rt_drop(items[i]);
+    }
+    if (own_block) xfree(items);
+    return st;
+}
+
+/* Direkte Einstiege für die häufigen Methoden von Map und Set (M31, M33): der erzeugte Code
+ * ruft sie beim Namen, ohne die Suche über den Methodennamen in rt_native. Jeder tut dasselbe
+ * wie der gleichnamige Fall in native_collection. */
 #define COLL_SELF(o) \
     RObj* o = self.tag == RT_OBJ ? (RObj*)self.v.p : NULL; \
     *out = rv_void(); \
@@ -4082,10 +4327,15 @@ static int coll_add(RObj* o, rv* args) {
 int rt_map_length(rv* out, rv self, rv* args) {
     (void)args;
     COLL_SELF(o);
+    *out = rv_i64(o->len / 2);
+    return ST_OK;
+}
+int rt_set_length(rv* out, rv self, rv* args) {
+    (void)args;
+    COLL_SELF(o);
     *out = rv_i64(o->len);
     return ST_OK;
 }
-int rt_set_length(rv* out, rv self, rv* args) { return rt_map_length(out, self, args); }
 int rt_map_contains(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     int64_t pos;
@@ -4105,20 +4355,18 @@ int rt_set_contains(rv* out, rv self, rv* args) {
 int rt_map_get(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     int64_t pos;
-    RObj* e = NULL;
-    int st = find_key_ent(&pos, &e, o, args[0], 1);
+    int st = find_key(&pos, o, args[0], 1);
     if (st) return st;
-    *out = pos >= 0 ? rv_view(e->slots[1]) : rv_null();
+    *out = pos >= 0 ? rv_view(o->slots[2 * pos + 1]) : rv_null();
     return ST_OK;
 }
 int rt_map_at(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     int64_t pos;
-    RObj* e = NULL;
-    int st = find_key_ent(&pos, &e, o, args[0], 1);
+    int st = find_key(&pos, o, args[0], 1);
     if (st) return st;
     if (pos < 0) return rt_fatal("IndexError", "The key is missing from the map");
-    *out = rv_view(e->slots[1]);
+    *out = rv_view(o->slots[2 * pos + 1]);
     return ST_OK;
 }
 int rt_map_put(rv* out, rv self, rv* args) {
@@ -4129,22 +4377,92 @@ int rt_set_add(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     return coll_add(o, args);
 }
+int rt_map_getOrPut(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_get_or_put(out, o, args);
+}
+int rt_map_remove(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_remove(out, o, args, 1);
+}
+int rt_set_remove(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_remove(out, o, args, 0);
+}
+/* Durchlauf (Iterable): begin, done, next und at(cursor) */
+int rt_coll_begin(rv* out, rv self, rv* args) {
+    (void)self;
+    (void)args;
+    *out = rv_i64(0);
+    return ST_OK;
+}
+int rt_coll_next(rv* out, rv self, rv* args) {
+    (void)self;
+    *out = rv_i64(argi(args, 0) + 1);
+    return ST_OK;
+}
+int rt_map_done(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    *out = rv_bool(!w_neg_p(w_of(args[0])) && argi(args, 0) >= o->len / 2);
+    return ST_OK;
+}
+int rt_set_done(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    *out = rv_bool(!w_neg_p(w_of(args[0])) && argi(args, 0) >= o->len);
+    return ST_OK;
+}
+int rt_map_cursor(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_cursor(out, o, args, 1);
+}
+int rt_set_cursor(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_cursor(out, o, args, 0);
+}
+
+/* Die privaten Hilfen von Vectors::retain und Vectors::dedup (M33, R-13.27). dropSlot gibt das
+ * Element i frei und lässt den Platz leer; closeGap entfernt die leeren Plätze aus [from, to),
+ * rückt alles dahinter nach und kürzt den Vektor. Ein leerer Platz hält rv_moved(); zwischen
+ * den beiden Aufrufen sieht nur der Rumpf von retain und dedup den Vektor. */
+int rt_vec_drop_slot(rv* out, rv self, rv* args) {
+    (void)self;
+    *out = rv_void();
+    RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
+    int64_t i = argi(args, 1);
+    if (!v || v->cls || i < 0 || i >= v->len) return rt_internal("dropSlot außerhalb des Vektors");
+    rv x = v->slots[i];
+    v->slots[i] = rv_moved();
+    return rt_drop(x);
+}
+int rt_vec_close_gap(rv* out, rv self, rv* args) {
+    (void)self;
+    *out = rv_void();
+    RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
+    int64_t from = argi(args, 1), to = argi(args, 2);
+    if (!v || v->cls || from < 0 || to > v->len) return rt_internal("closeGap außerhalb des Vektors");
+    if (from >= to) return ST_OK;
+    int64_t w = from;
+    for (int64_t r = from; r < to; r++) {
+        if (v->slots[r].tag == RT_MOVED) continue;
+        if (w != r) v->slots[w] = v->slots[r];
+        w++;
+    }
+    if (w == to) return ST_OK;
+    memmove(v->slots + w, v->slots + to, sizeof(rv) * (size_t)(v->len - to));
+    v->len -= to - w;
+    return ST_OK;
+}
 
 static int native_collection(rv* out, RObj* o, const char* name, rv* args, int at_cursor) {
     if (!o) return rt_internal("Sammlung ohne Objekt");
     int map = !strncmp(name, "cres.collections.Map.", 21);
     const char* m = strrchr(name, '.') + 1;
-    int64_t len = o->len;
+    int64_t len = map ? o->len / 2 : o->len;
     if (!strcmp(m, "length")) { *out = rv_i64(len); return ST_OK; }
     if (!strcmp(m, "begin")) { *out = rv_i64(0); return ST_OK; }
     if (!strcmp(m, "done")) { *out = rv_bool(!w_neg_p(w_of(args[0])) && argi(args, 0) >= len); return ST_OK; }
     if (!strcmp(m, "next")) { *out = rv_i64(argi(args, 0) + 1); return ST_OK; }
-    if (!strcmp(m, "at") && at_cursor) {
-        int64_t i = argi(args, 0);
-        if (w_neg_p(w_of(args[0])) || i >= len) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)len);
-        *out = rv_view(o->slots[i]);
-        return ST_OK;
-    }
+    if (!strcmp(m, "at") && at_cursor) return coll_cursor(out, o, args, map);
     if (!strcmp(m, "contains")) {
         int64_t pos;
         int st = find_key(&pos, o, args[0], map);
@@ -4154,11 +4472,10 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     }
     if (!strcmp(m, "get") || !strcmp(m, "at")) {
         int64_t pos;
-        RObj* e = NULL;
-        int st = find_key_ent(&pos, &e, o, args[0], 1);
+        int st = find_key(&pos, o, args[0], 1);
         if (st) return st;
         if (pos >= 0) {
-            *out = rv_view(e->slots[1]);
+            *out = rv_view(o->slots[2 * pos + 1]);
             return ST_OK;
         }
         if (!strcmp(m, "get")) { *out = rv_null(); return ST_OK; }
@@ -4166,33 +4483,7 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     }
     if (!strcmp(m, "put")) return coll_put(o, args);
     if (!strcmp(m, "add")) return coll_add(o, args);
-    if (!strcmp(m, "getOrPut")) {
-        /* R-13.33: Wert zum Schlüssel, sonst factory() einsetzen */
-        rv key = args[0];
-        int64_t pos;
-        int st = find_key(&pos, o, key, 1);
-        if (st) return st;
-        if (pos >= 0) {
-            st = rt_drop(key);
-            if (st) return st;
-        } else {
-            rv value;
-            st = rt_call_value(&value, args[1], NULL);
-            if (st) { rt_drop(key); return st; }
-            int64_t hv;
-            st = rt_hash(&hv, key);
-            if (st) return st;
-            RObj* e = rt_obj_new(rt_cls_entry, NULL, 0);
-            e->slots[0] = key;
-            e->slots[1] = value;
-            rt_vec_push(o, rv_obj(e, F_OWN));
-            pos = o->len - 1;
-            hidx_add(o, hv, pos, key.tag);
-        }
-        RObj* e = (RObj*)o->slots[pos].v.p;
-        *out = rv_view(e->slots[1]);
-        return ST_OK;
-    }
+    if (!strcmp(m, "getOrPut")) return coll_get_or_put(out, o, args);
     if (!strcmp(m, "appendEntry")) {
         /* Eintrag einer anderen Menge übernehmen, der schon auf Eindeutigkeit geprüft ist */
         RObj* src = (RObj*)args[0].v.p;
@@ -4203,46 +4494,13 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         int64_t hv;
         int st = rt_hash(&hv, x);
         if (st) return st;
+        if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
         rt_vec_push(o, x);
-        hidx_add(o, hv, o->len - 1, x.tag);
+        hidx_add(o, 1, hv, o->len - 1, x.tag);
         return ST_OK;
     }
-    if (!strcmp(m, "remove")) {
-        int64_t pos;
-        int st = find_key(&pos, o, args[0], map);
-        if (st) return st;
-        if (pos < 0) { *out = map ? rv_null() : rv_void(); return ST_OK; }
-        rv item = o->slots[pos];
-        memmove(o->slots + pos, o->slots + pos + 1, sizeof(rv) * (size_t)(o->len - pos - 1));
-        o->len--;
-        st = reindex(o, map);
-        if (st) return st;
-        if (!map) return rt_drop(item);
-        RObj* e = (RObj*)item.v.p;
-        rv value = e->slots[1];
-        e->slots[1] = rv_moved();
-        st = rt_drop(item);
-        if (st) return st;
-        *out = value;
-        return ST_OK;
-    }
-    if (!strcmp(m, "clear")) {
-        rv* items = o->slots;
-        int64_t k = o->len;
-        o->slots = (rv*)xmalloc(sizeof(rv) * 4);
-        o->len = 0;
-        o->cap = 4;
-        HIdx* h = hidx(o);
-        h->nb = 0;
-        /* die Einträge einer noch leeren Map liegen im Block des Objekts (rt_obj_new) */
-        int own_block = items != (rv*)(o + 1);
-        for (int64_t i = 0; i < k; i++) {
-            int st = rt_drop(items[i]);
-            if (st) { if (own_block) xfree(items); return st; }
-        }
-        if (own_block) xfree(items);
-        return ST_OK;
-    }
+    if (!strcmp(m, "remove")) return coll_remove(out, o, args, map);
+    if (!strcmp(m, "clear")) return coll_clear(o, map);
     return rt_fatal("InternalError", "%s ist nicht eingebaut", name);
 }
 
@@ -4855,6 +5113,10 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     /* M7: die häufigen Sammlungen und Texthilfen zuerst; ihre Präfixe kommen unter den
        übrigen Namen nicht vor, die Reihenfolge ändert also nichts am Ergebnis */
     if (name[5] == 'c' && !strncmp(name, "cres.collections.", 17)) {
+        if (!strncmp(name + 17, "Vectors.", 8)) {
+            if (!strcmp(name + 25, "dropSlot")) return rt_vec_drop_slot(out, self, args);
+            if (!strcmp(name + 25, "closeGap")) return rt_vec_close_gap(out, self, args);
+        }
         if (!o) return rt_internal("Sammlung ohne Objekt");
         return native_collection(out, o, name, args, at_cursor);
     }

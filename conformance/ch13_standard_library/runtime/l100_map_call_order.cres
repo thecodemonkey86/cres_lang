@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.8, R-13.33
+// Erwartet: Ausgabe "get from empty\n  hash a\n-1\nput a\n  hash a\n  hash a\nput b\n  hash b\n  a equals b\n  hash b\nput c\n  hash c\n  a equals c\n  b equals c\n  hash c\nput d\n  hash d\n  hash d\nput b again\n  hash b\n  a equals b\n  b equals b\nget c\n  hash c\n  a equals c\n  b equals c\n  c equals c\n3\nget x\n  hash x\n  a equals x\n  b equals x\n  c equals x\n-1\nget y\n  hash y\n-1\ncontains d\n  hash d\n  d equals d\ntrue\nat b\n  hash b\n  a equals b\n  b equals b\n20\ngetOrPut c\n  hash c\n  a equals c\n  b equals c\n  c equals c\n3\ngetOrPut e\n  hash e\n  a equals e\n  b equals e\n  c equals e\n  hash e\n5\nremove b\n  hash b\n  a equals b\n  b equals b\n  hash a\n  hash c\n  hash d\n  hash e\n20\nget e\n  hash e\n  a equals e\n  c equals e\n  e equals e\n5\nremove x\n  hash x\n  a equals x\n  c equals x\n  e equals x\n-1\norder\na 1\nc 3\nd 4\ne 5\nclear\nput a after clear\n  hash a\n  hash a\n1\nadd p\n  hash p\n  hash p\nadd q\n  hash q\n  p equals q\n  hash q\nadd p again\n  hash p\n  p equals p\nadd r\n  hash r\n  hash r\ncontains q\n  hash q\n  p equals q\n  q equals q\ntrue\nremove p\n  hash p\n  p equals p\n  hash q\n  hash r\ncontains q\n  hash q\n  q equals q\ntrue\nq\nr"; Exit-Code 0
+// Reihenfolge und Anzahl der Aufrufe von hash und equals bei Schlüsseln mit gleichem Hash:
+// der Hash des gesuchten Schlüssels zuerst, dann equals der gespeicherten Schlüssel mit
+// gleichem Hash in Einfügereihenfolge bis zum ersten Treffer; ein neuer Schlüssel wird beim
+// Eintragen noch einmal gehasht, nach remove jeder verbliebene in Einfügereihenfolge.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    string name;
+    i64 h;
+    constructor(string name, i64 h) {
+        this.name = name;
+        this.h = h;
+    }
+    i64 hash() {
+        print("  hash " + name);
+        return h;
+    }
+    bool equals(Key other) {
+        print("  " + name + " equals " + other.name);
+        return name == other.name;
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, i64> m = new Map<Key, i64>();
+    print("get from empty");
+    print((m.get(new Key("a", 1)) ?? -1).toString());
+    print("put a");
+    m.put(new Key("a", 1), 1);
+    print("put b");
+    m.put(new Key("b", 1), 2);
+    print("put c");
+    m.put(new Key("c", 1), 3);
+    print("put d");
+    m.put(new Key("d", 2), 4);
+    print("put b again");
+    m.put(new Key("b", 1), 20);
+    print("get c");
+    print((m.get(new Key("c", 1)) ?? -1).toString());
+    print("get x");
+    print((m.get(new Key("x", 1)) ?? -1).toString());
+    print("get y");
+    print((m.get(new Key("y", 7)) ?? -1).toString());
+    print("contains d");
+    print(m.contains(new Key("d", 2)).toString());
+    print("at b");
+    print(m.at(new Key("b", 1)).toString());
+    print("getOrPut c");
+    print(m.getOrPut(new Key("c", 1), () => 99).toString());
+    print("getOrPut e");
+    print(m.getOrPut(new Key("e", 1), () => 5).toString());
+    print("remove b");
+    print((m.remove(new Key("b", 1)) ?? -1).toString());
+    print("get e");
+    print((m.get(new Key("e", 1)) ?? -1).toString());
+    print("remove x");
+    print((m.remove(new Key("x", 1)) ?? -1).toString());
+    print("order");
+    for (Entry<Key, i64> e : m) {
+        print(e.key.name + " " + e.value.toString());
+    }
+    print("clear");
+    m.clear();
+    print("put a after clear");
+    m.put(new Key("a", 1), 7);
+    print(m.length().toString());
+
+    Set<Key> s = new Set<Key>();
+    print("add p");
+    s.add(new Key("p", 3));
+    print("add q");
+    s.add(new Key("q", 3));
+    print("add p again");
+    s.add(new Key("p", 3));
+    print("add r");
+    s.add(new Key("r", 4));
+    print("contains q");
+    print(s.contains(new Key("q", 3)).toString());
+    print("remove p");
+    s.remove(new Key("p", 3));
+    print("contains q");
+    print(s.contains(new Key("q", 3)).toString());
+    for (Key k : s) {
+        print(k.name);
+    }
+    return 0;
+}

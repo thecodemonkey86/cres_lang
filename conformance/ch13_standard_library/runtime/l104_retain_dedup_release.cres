@@ -1,0 +1,115 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Erwartet: Ausgabe "retain 5 boom -1\n  keep 0\n  keep 1\n  drop 1\n  keep 2\n  keep 3\n  drop 3\n  keep 4\n  3: 0 2 4\n  drop 0\n  drop 2\n  drop 4\nretain 5 boom 0\n  keep 0\n  caught boom 0\n  5: 0 1 2 3 4\n  drop 0\n  drop 1\n  drop 2\n  drop 3\n  drop 4\nretain 5 boom 2\n  keep 0\n  keep 1\n  drop 1\n  keep 2\n  caught boom 2\n  4: 0 2 3 4\n  drop 0\n  drop 2\n  drop 3\n  drop 4\nretain 5 boom 4\n  keep 0\n  keep 1\n  drop 1\n  keep 2\n  keep 3\n  drop 3\n  keep 4\n  caught boom 4\n  3: 0 2 4\n  drop 0\n  drop 2\n  drop 4\nretain 0 boom -1\n  0:\nretain 1 boom -1\n  keep 0\n  1: 0\n  drop 0\nretain none\n  drop 0\n  drop 1\n  drop 2\n  0:\nretain all\n  3: 0 1 2\ndedup\n  1 equals 0\n  drop 1\n  2 equals 0\n  3 equals 2\n  drop 3\n  4 equals 2\n  5 equals 4\n  drop 5\n  6 equals 4\n  4: 0 2 4 6\ndedup one\n  1: 0\ndedup throws\n  11 equals 10\n  drop 11\n  12 equals 10\n  13 equals 12\n  caught equals 13\n  4: 10 12 13 14\n5 1 2 5 \n3 aba\n3\nend\n  drop 10\n  drop 12\n  drop 13\n  drop 14\n  drop 0\n  drop 0\n  drop 2\n  drop 4\n  drop 6\n  drop 0\n  drop 1\n  drop 2"; Exit-Code 0
+// retain und dedup geben ein verworfenes Element sofort frei, noch vor dem nächsten Aufruf des
+// Prädikats bzw. von equals. Wirft das Prädikat oder equals, enthält der Vektor die bis dahin
+// behaltenen Elemente, dann das aktuelle und alle noch nicht besuchten.
+using cres.collections.Vectors;
+
+class Item {
+    import Equatable<Item>;
+public:
+    i64 id;
+    i64 group;
+    constructor(i64 id, i64 group) {
+        this.id = id;
+        this.group = group;
+    }
+    destructor() { print("  drop " + id.toString()); }
+    bool equals(Item other) {
+        print("  " + id.toString() + " equals " + other.id.toString());
+        if (id == 13 || other.id == 13) { throw new Exception("equals " + id.toString()); }
+        return group == other.group;
+    }
+}
+
+class Tools {
+public:
+    static Item[] make(i64 n) {
+        Item[] v = [];
+        for (i64 i = 0; i < n; i++) {
+            v.push(new Item(i, i / 2));
+        }
+        return v;
+    }
+    static string ids(Slice<Item> v) {
+        string line = v.length.toString() + ":";
+        for (Item x : v) {
+            line = line + " " + x.id.toString();
+        }
+        return line;
+    }
+    // behält gerade ids; wirft beim Element boom
+    static void run(i64 n, i64 boom) {
+        print("retain " + n.toString() + " boom " + boom.toString());
+        Item[] v = Tools::make(n);
+        try {
+            Vectors::retain(mut v, (Item x) => {
+                print("  keep " + x.id.toString());
+                if (x.id == boom) { throw new Exception("boom " + x.id.toString()); }
+                return x.id % 2 == 0;
+            });
+        } catch (Exception e) {
+            print("  caught " + e.message);
+        }
+        print("  " + Tools::ids(v));
+    }
+}
+
+i32 main(string[] args) {
+    Tools::run(5, -1);
+    Tools::run(5, 0);
+    Tools::run(5, 2);
+    Tools::run(5, 4);
+    Tools::run(0, -1);
+    Tools::run(1, -1);
+
+    print("retain none");
+    Item[] none = Tools::make(3);
+    Vectors::retain(mut none, (Item x) => false);
+    print("  " + Tools::ids(none));
+    print("retain all");
+    Item[] all = Tools::make(3);
+    Vectors::retain(mut all, (Item x) => true);
+    print("  " + Tools::ids(all));
+
+    print("dedup");
+    Item[] d = Tools::make(7);
+    Vectors::dedup(mut d);
+    print("  " + Tools::ids(d));
+    print("dedup one");
+    Item[] one = Tools::make(1);
+    Vectors::dedup(mut one);
+    print("  " + Tools::ids(one));
+
+    print("dedup throws");
+    Item[] t = [];
+    t.push(new Item(10, 1));
+    t.push(new Item(11, 1));
+    t.push(new Item(12, 2));
+    t.push(new Item(13, 2));
+    t.push(new Item(14, 2));
+    try {
+        Vectors::dedup(mut t);
+    } catch (Exception e) {
+        print("  caught " + e.message);
+    }
+    print("  " + Tools::ids(t));
+
+    // Grundwerte und Strings
+    i64[] numbers = [5, 5, 1, 2, 2, 2, 9, 5, 5];
+    Vectors::dedup(mut numbers);
+    Vectors::retain(mut numbers, (i64 x) => x != 9);
+    string line = "";
+    for (i64 x : numbers) { line = line + x.toString() + " "; }
+    print(line);
+    string[] words = ["a", "a", "b", "", "", "a"];
+    Vectors::dedup(mut words);
+    Vectors::retain(mut words, (string w) => w.length > 0);
+    print(words.length.toString() + " " + words[0] + words[1] + words[2]);
+    i64?[] maybe = [1, null, null, 2, null];
+    Vectors::retain(mut maybe, (i64? x) => x == null);
+    print(maybe.length.toString());
+    print("end");
+    return 0;
+}

@@ -1,0 +1,41 @@
+// Phasen M33: Vectors::retain und Vectors::dedup auf i64[] und auf own-Objekten.
+using cres.collections.Vectors;
+using cres.env.ElapsedTimer;
+
+class Item {
+public:
+    i64 value;
+    constructor(i64 v) { value = v; }
+}
+
+i32 main(string[] args) {
+    i64 offset = 17;
+    Func<i64, bool> even = own (i64 x) => (x + offset) % 2 == 0;
+    i64[] v = [];
+    for (i64 i = 0; i < 4000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    ElapsedTimer t = new ElapsedTimer();
+    Vectors::retain(mut v, even);
+    print("phase retain_i64 " + t.restart().toString());
+    print("check retain_i64 " + v.length.toString());
+
+    i64[] d = [];
+    for (i64 i = 0; i < 4000000; i++) {
+        d.push(i / 3 % 1000);
+    }
+    i64 setup1 = t.restart();
+    Vectors::dedup(mut d);
+    print("phase dedup_i64 " + t.restart().toString());
+    print("check dedup_i64 " + d.length.toString());
+
+    Item[] items = [];
+    for (i64 i = 0; i < 1000000; i++) {
+        items.push(new Item(i * 31 % 1000));
+    }
+    i64 setup2 = t.restart();
+    Vectors::retain(mut items, (Item x) => x.value % 3 != 0);
+    print("phase retain_own " + t.restart().toString());
+    print("check retain_own " + items.length.toString());
+    return 0;
+}

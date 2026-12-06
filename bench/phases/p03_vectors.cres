@@ -1,0 +1,76 @@
+// Phasen M33: bool[] füllen und Sieb, i64[] füllen, Summe und Sortieren, f64[].
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 n = 5000000;
+    bool[] composite = [];
+    for (i64 i = 0; i <= n; i++) {
+        composite.push(false);
+    }
+    print("phase bool_fill " + t.restart().toString());
+    i64 primes = 0;
+    for (i64 i = 2; i <= n; i++) {
+        if (!composite[i]) {
+            primes++;
+            for (i64 j = i * i; j <= n; j = j + i) {
+                composite[j] = true;
+            }
+        }
+    }
+    print("phase bool_sieve " + t.restart().toString());
+    print("check bool_sieve " + primes.toString());
+
+    i64[] v = [];
+    i64 seed = 12345;
+    for (i64 i = 0; i < 2000000; i++) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        v.push(seed);
+    }
+    print("phase i64_fill " + t.restart().toString());
+    i64 sum = 0;
+    for (i64 round = 0; round < 20; round++) {
+        for (i64 x : v) {
+            sum = (sum + x) % 1000000007;
+        }
+    }
+    print("phase i64_sum " + t.restart().toString());
+    print("check i64_sum " + sum.toString());
+    i64 isum = 0;
+    for (i64 round = 0; round < 20; round++) {
+        for (i64 i = 0; i < v.length; i++) {
+            isum = (isum + v[i]) % 1000000007;
+        }
+    }
+    print("phase i64_index " + t.restart().toString());
+    print("check i64_index " + isum.toString());
+    v.sort();
+    print("phase i64_sort " + t.restart().toString());
+    i64 check = 0;
+    for (i64 i = 0; i < v.length; i = i + 1000) {
+        check = (check * 7 + v[i]) % 1000000007;
+    }
+    print("check i64_sort " + check.toString());
+
+    f64[] f = [];
+    for (i64 i = 0; i < 2000000; i++) {
+        f.push(cast<f64>(i % 1000) * 0.5);
+    }
+    print("phase f64_fill " + t.restart().toString());
+    f64 fsum = 0.0;
+    for (i64 round = 0; round < 20; round++) {
+        for (i64 i = 0; i < f.length; i++) {
+            fsum = fsum + f[i];
+        }
+    }
+    print("phase f64_sum " + t.restart().toString());
+    print("check f64_sum " + cast<i64>(fsum).toString());
+    for (i64 round = 0; round < 10; round++) {
+        for (i64 i = 1; i < f.length; i++) {
+            f[i] = f[i] * 0.5 + f[i - 1] * 0.25;
+        }
+    }
+    print("phase f64_update " + t.restart().toString());
+    print("check f64_update " + cast<i64>(f[f.length - 1] * 1000.0).toString());
+    return 0;
+}

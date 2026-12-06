@@ -733,7 +733,7 @@ private:
                 continue;
             }
             string full = c.p.defs[d].fullName();
-            bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
+            bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.collections.Vectors" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
                 || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
                 || full == "cres.sync.Select" || full == "cres.sync.Mutex" || full == "cres.sync.RwLock" || full == "cres.sync.AtomicI64" || full == "cres.sync.AtomicBool"
                 || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
@@ -1963,6 +1963,36 @@ private:
             if (name == "put" && nparams == 2) {
                 return "rt_map_put";
             }
+            // M33: Durchlauf, getOrPut und remove
+            if (name == "at" && nparams == 1 && cursor) {
+                return "rt_map_cursor";
+            }
+            if (name == "done" && nparams == 1) {
+                return "rt_map_done";
+            }
+            if (name == "getOrPut" && nparams == 2) {
+                return "rt_map_getOrPut";
+            }
+            if (name == "remove" && nparams == 1) {
+                return "rt_map_remove";
+            }
+        }
+        if (pkg == "cres.collections" && (cls == "Map" || cls == "Set")) {
+            if (name == "begin" && nparams == 0) {
+                return "rt_coll_begin";
+            }
+            if (name == "next" && nparams == 1) {
+                return "rt_coll_next";
+            }
+        }
+        // M33: die privaten Hilfen von retain und dedup
+        if (pkg == "cres.collections" && cls == "Vectors") {
+            if (name == "dropSlot" && nparams == 2) {
+                return "rt_vec_drop_slot";
+            }
+            if (name == "closeGap" && nparams == 3) {
+                return "rt_vec_close_gap";
+            }
         }
         if (pkg == "cres.collections" && cls == "Set") {
             if (name == "length" && nparams == 0) {
@@ -1973,6 +2003,15 @@ private:
             }
             if (name == "add" && nparams == 1) {
                 return "rt_set_add";
+            }
+            if (name == "at" && nparams == 1) {
+                return "rt_set_cursor";
+            }
+            if (name == "done" && nparams == 1) {
+                return "rt_set_done";
+            }
+            if (name == "remove" && nparams == 1) {
+                return "rt_set_remove";
             }
         }
         if (pkg == "cres.text" && cls == "StringBuilder") {
@@ -6819,7 +6858,9 @@ private:
         if (recv != "rv_null()") {
             rview = "rv_view(" + recv + ")";
         }
-        if (m.targs.length > 0) {
+        // Eine eingebaute statische Methode nimmt die Typargumente nicht entgegen (M33: sonst
+        // bliebe je Aufruf von Vectors::dropSlot eine Kopie liegen)
+        if (m.targs.length > 0 && !(m.isStatic && isNative(m.owner, m.member))) {
             // Typargumente der generischen Methode für den Aufruf (R-7.26)
             string[] parts = [];
             for (i64 ta : m.targs) {

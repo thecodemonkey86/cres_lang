@@ -1,0 +1,64 @@
+// Phasen M33: Map<i64, i64> – put, get (Treffer und Fehlschlag), Durchlauf, remove.
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 1000000; i++) {
+        m.put((i * 7919) % 1000003, i);
+    }
+    print("phase map_put " + t.restart().toString());
+
+    i64 hits = 0;
+    i64 sum = 0;
+    for (i64 i = 0; i < 2000000; i++) {
+        i64? v = m.get((i * 31337) % 1000000);
+        if (v != null) {
+            hits++;
+            sum = (sum + v) % 1000000007;
+        }
+    }
+    print("phase map_get_hit " + t.restart().toString());
+    print("check map_get_hit " + (hits * 1000 + sum % 1000).toString());
+
+    i64 misses = 0;
+    for (i64 i = 0; i < 2000000; i++) {
+        if (m.get(2000000 + (i * 31337) % 1000000) == null) {
+            misses++;
+        }
+    }
+    print("phase map_get_miss " + t.restart().toString());
+    print("check map_get_miss " + misses.toString());
+
+    i64 total = 0;
+    for (i64 round = 0; round < 5; round++) {
+        for (Entry<i64, i64> e : m) {
+            total = (total + e.key + e.value) % 1000000007;
+        }
+    }
+    print("phase map_iterate " + t.restart().toString());
+    print("check map_iterate " + total.toString());
+
+    for (i64 i = 0; i < 1000000; i++) {
+        m.put((i * 7919) % 1000003, i + 1);
+    }
+    print("phase map_put_existing " + t.restart().toString());
+
+    Map<i64, i64> few = new Map<i64, i64>();
+    for (i64 i = 0; i < 3000; i++) {
+        few.put(i * 17, i);
+    }
+    i64 setup1 = t.restart();
+    i64 removed = 0;
+    for (i64 i = 0; i < 3000; i++) {
+        i64? v = few.remove(i * 17);
+        if (v != null) {
+            removed = removed + v;
+        }
+    }
+    print("phase map_remove " + t.restart().toString());
+    print("check map_remove " + (removed + few.length()).toString());
+    return 0;
+}
