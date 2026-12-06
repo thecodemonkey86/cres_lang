@@ -1618,6 +1618,10 @@ void rt_cell_store(RObj* o, int64_t pos, rv* cell) {
     rt_vec_put(o, pos, *cell);
 }
 
+/* for über Grundwerte: der Vektor hat eine andere Art als die erwartete */
+int64_t rn_at_slow(const RObj* o, int64_t i) {
+    return rt_ek_geti(o->slots, o->ek, i);
+}
 double rn_at_f_slow(const RObj* o, int64_t i) {
     return rt_conv_num(rt_vec_view(o, i), RT_F64).v.f;
 }
@@ -2768,7 +2772,9 @@ static int sort_plain(RObj* o) {
     uint64_t flip = first.tag == RT_U64 ? 0x8000000000000000ull : 0;
     int64_t* a = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n * 2);
     int64_t* b = a + n;
-    if (o->ek) {
+    if (o->ek == RT_I64) {
+        memcpy(a, o->slots, sizeof(int64_t) * (size_t)n);
+    } else if (o->ek) {
         for (int64_t i = 0; i < n; i++) a[i] = (int64_t)((uint64_t)rt_ek_geti(o->slots, o->ek, i) ^ flip);
     } else {
         for (int64_t i = 0; i < n; i++) a[i] = (int64_t)(o->slots[i].v.u ^ flip);
@@ -2784,7 +2790,9 @@ static int sort_plain(RObj* o) {
         }
         int64_t* t = a; a = b; b = t;
     }
-    if (o->ek) {
+    if (o->ek == RT_I64) {
+        memcpy(o->slots, a, sizeof(int64_t) * (size_t)n);
+    } else if (o->ek) {
         for (int64_t i = 0; i < n; i++) rt_ek_seti(o->slots, o->ek, i, (int64_t)((uint64_t)a[i] ^ flip));
     } else {
         for (int64_t i = 0; i < n; i++) o->slots[i].v.u = (uint64_t)a[i] ^ flip;
@@ -4654,11 +4662,16 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
         size_t es = vec_esize(v);
         char* base = (char*)v->slots;
         int64_t w = from;
-        for (int64_t r = from; r < to; r++) {
-            if (gone[r >> 3] & (1u << (r & 7))) continue;
-            if (w != r) memcpy(base + es * (size_t)w, base + es * (size_t)r, es);
-            w++;
+        /* ohne Verzweigung: jedes Element wird auf den nächsten freien Platz kopiert, und der
+         * rückt nur weiter, wenn das Element bleibt (ein Prädikat ist selten vorhersagbar) */
+#define CLOSE_GAP(T)         do {             T* a = (T*)base;             for (int64_t r = from; r < to; r++) {                 a[w] = a[r];                 w += !((gone[r >> 3] >> (r & 7)) & 1);             }         } while (0)
+        switch (es) {
+        case 1: CLOSE_GAP(uint8_t); break;
+        case 2: CLOSE_GAP(uint16_t); break;
+        case 4: CLOSE_GAP(uint32_t); break;
+        default: CLOSE_GAP(int64_t); break;
         }
+#undef CLOSE_GAP
         xfree(gone);
         if (w == to) return ST_OK;
         memmove(base + es * (size_t)w, base + es * (size_t)to, es * (size_t)(v->len - to));
@@ -4668,9 +4681,9 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
     if (from >= to) return ST_OK;
     int64_t w = from;
     for (int64_t r = from; r < to; r++) {
-        if (v->slots[r].tag == RT_MOVED) continue;
-        if (w != r) v->slots[w] = v->slots[r];
-        w++;
+        rv x = v->slots[r];
+        v->slots[w] = x;
+        w += x.tag != RT_MOVED;
     }
     if (w == to) return ST_OK;
     memmove(v->slots + w, v->slots + to, sizeof(rv) * (size_t)(v->len - to));

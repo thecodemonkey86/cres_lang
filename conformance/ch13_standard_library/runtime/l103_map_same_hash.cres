@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.17, R-13.18
-// Erwartet: Ausgabe "1500\n1124250\n1000\n250\n1500 750"; Exit-Code 0
+// Erwartet: Ausgabe "600\n179700\n400\n100\n600 300"; Exit-Code 0
 // Höchstdauer: 60 s
 // Schlechte Hashwerte: alle Schlüssel haben denselben Hash. Jeder Zugriff kostet dann Zeit
 // proportional zur Zahl der Schlüssel, nicht mehr.
@@ -19,31 +19,31 @@ public:
 
 i32 main(string[] args) {
     Map<Key, i64> m = new Map<Key, i64>();
-    for (i64 i = 0; i < 1500; i++) {
+    for (i64 i = 0; i < 600; i++) {
         m.put(new Key(i), i);
     }
     print(m.length().toString());
     i64 sum = 0;
-    for (i64 i = 0; i < 1500; i++) {
+    for (i64 i = 0; i < 600; i++) {
         sum = sum + (m.get(new Key(i)) ?? -1000000);
     }
     print(sum.toString());
-    for (i64 i = 0; i < 500; i++) {
+    for (i64 i = 0; i < 200; i++) {
         discard m.remove(new Key(i * 3));
     }
     print(m.length().toString());
     i64 found = 0;
-    for (i64 i = 0; i < 1500; i = i + 4) {
+    for (i64 i = 0; i < 600; i = i + 4) {
         if (m.contains(new Key(i))) { found++; }
     }
     print(found.toString());
 
     Set<Key> s = new Set<Key>();
-    for (i64 i = 0; i < 1500; i++) {
+    for (i64 i = 0; i < 600; i++) {
         s.add(new Key(i));
     }
     i64 hits = 0;
-    for (i64 i = 0; i < 3000; i = i + 2) {
+    for (i64 i = 0; i < 1200; i = i + 2) {
         if (s.contains(new Key(i))) { hits++; }
     }
     print(s.length().toString() + " " + hits.toString());

@@ -477,10 +477,16 @@ RV_INLINE void rt_ek_seti(void* b, uint8_t k, int64_t i, int64_t v) {
 }
 /* f64 oder f32 als double */
 RV_INLINE double rt_ek_getf(const void* b, uint8_t k, int64_t i) {
+#if defined(_MSC_VER)
+    /* MSVC ruft memcpy unter /O1 (Debugmodus) als Funktion; der direkte Zugriff ist dort erlaubt */
+    if (k == RT_F64) return ((const double*)b)[i];
+    return (double)((const float*)b)[i];
+#else
     if (k == RT_F64) { double d; memcpy(&d, (const char*)b + 8 * i, 8); return d; }
     float f;
     memcpy(&f, (const char*)b + 4 * i, 4);
     return (double)f;
+#endif
 }
 RV_INLINE rv rt_ek_load(const RObj* o, int64_t i) {
     return rv_mk(rt_ek_geti(o->slots, o->ek, i), 0, o->ek, F_OWN);
@@ -939,9 +945,11 @@ RN_INLINE int rn_set_index_k(rv obj, int64_t i, rv val, uint8_t k) {
 }
 /* Element i (in den Grenzen) eines Vektors oder der Basis eines Bereichs als Grundwert der Art k,
  * für for über Grundwerte (M33) */
+int64_t rn_at_slow(const RObj* o, int64_t i);
 RN_INLINE int64_t rn_at_k(const RObj* o, int64_t i, uint8_t k) {
     if (o->ek == k) return rt_ek_geti(o->slots, k, i);
-    return o->ek ? rt_ek_geti(o->slots, o->ek, i) : o->slots[i].v.i;
+    if (!o->ek) return o->slots[i].v.i;
+    return rn_at_slow(o, i);
 }
 double rn_at_f_slow(const RObj* o, int64_t i);
 RN_INLINE double rn_at_fk(const RObj* o, int64_t i, uint8_t k) {
