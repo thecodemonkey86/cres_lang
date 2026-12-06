@@ -201,6 +201,14 @@ def alone(path):
 ALONE_WORDS = ("Duration", "sleep", "Within", "Instant", "timeout", "Höchstdauer")
 
 
+def stack_overflow_text(stderr):
+    """Die Meldung eines Stapelüberlaufs ohne ihren Text: Der Interpreter und der Debugmodus
+    zählen Aufrufe, der erzeugte Code im Releasemodus misst den Stapel (M31); R-12.10 legt nur
+    den Namen des Fehlers fest."""
+    return "\n".join("StackOverflowError" if line.startswith("StackOverflowError: ") else line
+                     for line in stderr.split("\n"))
+
+
 def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
     """Vergleicht einen Fall in einem Modus; (gleich?, Zeilen der Ausgabe) oder None, wenn der
     Fall in diesem Modus entfällt."""
@@ -254,6 +262,8 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
             return False, lines
         got = run_in_fresh_dir([str(exe)] + args, stdin)
         want = run_in_fresh_dir([compiler, "run", "--interp"] + flag + [str(path.resolve()), "--"] + args, stdin)
+        got = (got[0], stack_overflow_text(got[1]), got[2])
+        want = (want[0], stack_overflow_text(want[1]), want[2])
         if got == want:
             if verbose:
                 lines.append(f"match {rel} ({mode})")

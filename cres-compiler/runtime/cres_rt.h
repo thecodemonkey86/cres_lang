@@ -419,6 +419,8 @@ static inline int rt_scope_drop(int st, rv* vars, int n) {
         rv x = vars[0];
         vars[0].meta = RT_MOVED;
         if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE) return st;
+        /* M31: eine Sicht auf ein Objekt oder einen String gibt nichts frei */
+        if ((x.tag == RT_OBJ || x.tag == RT_STR) && (x.form == F_BORROW || x.form == F_WEAKB)) return st;
         int d = rt_drop_slow(x);
         return d ? rt_combine(st, d) : st;
     }
@@ -526,6 +528,57 @@ static inline int rt_enter(const char* label) {
     rt_frames[rt_fdepth++] = label;
     return ST_OK;
 }
+#ifdef CRES_TEMPCHECK
+/* Prüfschalter (M31), mit -DCRES_TEMPCHECK für den erzeugten Code: Jede Funktion muss mit so
+ * vielen Zwischenwerten enden, wie sie begonnen hat; sonst fehlt einer Anweisung, die einen
+ * Zwischenwert anmeldet, die Marke. Gilt in beiden Modi (im Releasemodus dann mit dem Zähler
+ * statt der Stapeladresse). Eintritt und Austritt einer Funktion stehen im selben Teil. */
+#include <stdio.h>
+#include <stdlib.h>
+static RT_TLS int64_t rt_tcheck[RT_MAX_DEPTH + 16];
+static inline int rt_enter_tc(const char* label) {
+    if (rt_fdepth >= rt_depth_limit || rt_fdepth >= RT_MAX_DEPTH) {
+        int st = rt_enter_slow(label);
+        if (st) return st;
+        if (rt_fdepth - 1 < RT_MAX_DEPTH) rt_tcheck[rt_fdepth - 1] = rt_ntemps;
+        return ST_OK;
+    }
+    rt_tcheck[rt_fdepth] = rt_ntemps;
+    rt_frames[rt_fdepth++] = label;
+    return ST_OK;
+}
+#define rt_enter(label) rt_enter_tc(label)
+static inline int rt_enter_rel(void) { return rt_enter_tc(""); }
+static inline void rt_leave(void) {
+    if (rt_fdepth > 0) {
+        rt_fdepth--;
+        if (rt_fdepth < RT_MAX_DEPTH && rt_ntemps > rt_tcheck[rt_fdepth]) {
+            fprintf(stderr, "CRES_TEMPCHECK: %s endet mit %lld Zwischenwerten mehr\n", rt_frames[rt_fdepth], (long long)(rt_ntemps - rt_tcheck[rt_fdepth]));
+            fflush(stderr);
+            abort();
+        }
+    }
+}
+#elif defined(CRES_STACKCHECK)
+/* Releasemodus des erzeugten Codes (M31): statt eines Zählers der Vergleich der Stapeladresse
+ * mit einer Grenze je Thread; rt_leave tut nichts. Die Grenze setzt rt_enter_stack_slow beim
+ * ersten Aufruf eines Threads aus den Grenzen seines Stapels. Jeder Aufruf bleibt eine
+ * Abbruchstelle (R-16.6). Den Stacktrace überlässt R-9.16 der Implementierung. */
+extern RT_TLS uintptr_t rt_slimit;
+int rt_enter_stack_slow(uintptr_t sp);
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define RT_SP() ((uintptr_t)_AddressOfReturnAddress())
+#else
+#define RT_SP() ((uintptr_t)__builtin_frame_address(0))
+#endif
+static inline int rt_enter_rel(void) {
+    uintptr_t sp = RT_SP();
+    if (sp < rt_slimit || rt_cancel) return rt_enter_stack_slow(sp);
+    return ST_OK;
+}
+static inline void rt_leave(void) {}
+#else
 /* Releasemodus (M17): nur die Tiefe; den Stacktrace überlässt R-9.16 der Implementierung */
 static inline int rt_enter_rel(void) {
     if (rt_fdepth >= rt_depth_limit) return rt_enter_slow("");
@@ -535,6 +588,7 @@ static inline int rt_enter_rel(void) {
 static inline void rt_leave(void) {
     if (rt_fdepth > 0) rt_fdepth--;
 }
+#endif
 int rt_depth(void);
 RTrace rt_trace(void);
 
@@ -768,6 +822,31 @@ RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
     }
     return rn_len_slow(out, obj, bytes);
 }
+/* M31: Elementzeiger und Länge eines Vektors oder Bereichs, vor einer Schleife ohne Aufruf
+ * einmal bestimmt; Länge -1: kein solcher Wert, die Zugriffe nehmen den allgemeinen Weg.
+ * Die Grenze prüft weiter jeder Zugriff. */
+RN_INLINE rv* rn_span_base(rv obj) {
+    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) return ((RObj*)obj.v.p)->slots;
+    if (obj.tag == RT_SLICE) return ((RObj*)obj.v.p)->slots + obj.x;
+    return NULL;
+}
+RN_INLINE int64_t rn_span_len(rv obj) {
+    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) return ((RObj*)obj.v.p)->len;
+    if (obj.tag == RT_SLICE) return (int64_t)obj.y - obj.x;
+    return -1;
+}
+RN_INLINE int rn_hlen(int64_t* out, int64_t hn, rv obj) {
+    if (hn >= 0) { *out = hn; return ST_OK; }
+    return rn_len(out, obj, 0);
+}
+RN_INLINE int rn_hindex(int64_t* out, rv* hp, int64_t hn, rv obj, int64_t i) {
+    if (i >= 0 && i < hn) { *out = hp[i].v.i; return ST_OK; }
+    return rn_index(out, obj, i);
+}
+RN_INLINE int rn_hindex_f(double* out, rv* hp, int64_t hn, rv obj, int64_t i) {
+    if (i >= 0 && i < hn && hp[i].tag == RT_F64) { *out = hp[i].v.f; return ST_OK; }
+    return rn_index_f(out, obj, i);
+}
 
 /* ---------------------------------------------------------------- Weitere native Fälle (M17)
  * f64 als double, Schiebungen, cast zwischen Ganzzahlen und f64 und im Releasemodus die Rechnung
@@ -889,6 +968,28 @@ RN_INLINE int rt_bm_push(rv* out, rv recv, rv x) {
     }
     return rt_bm(out, recv, BM_push, 1, &x);
 }
+/* pop von einem Vektor ohne Verteiler (M31); andere Empfänger und der leere Vektor wie rt_bm */
+RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
+    if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls && ((RObj*)recv.v.p)->len > 0) {
+        RObj* o = (RObj*)recv.v.p;
+        *out = o->slots[--o->len];
+        return ST_OK;
+    }
+    return rt_bm(out, recv, BM_pop, 0, args);
+}
+/* direkte Einstiege für Map, Set und StringBuilder (M31): wie rt_native mit dem Namen der Methode */
+int rt_map_length(rv* out, rv self, rv* args);
+int rt_map_contains(rv* out, rv self, rv* args);
+int rt_map_get(rv* out, rv self, rv* args);
+int rt_map_at(rv* out, rv self, rv* args);
+int rt_map_put(rv* out, rv self, rv* args);
+int rt_set_length(rv* out, rv self, rv* args);
+int rt_set_contains(rv* out, rv self, rv* args);
+int rt_set_add(rv* out, rv self, rv* args);
+int rt_sb_length(rv* out, rv self, rv* args);
+int rt_sb_toString(rv* out, rv self, rv* args);
+int rt_sb_append(rv* out, rv self, rv* args);
+int rt_sb_appendChar(rv* out, rv self, rv* args);
 int rt_builtin_static(rv* out, uint8_t ptag, const char* name, int n, rv* args);
 int rt_prim_mixin(rv* out, const char* name, rv v, rv* args, int* handled);
 int rt_hash(int64_t* out, rv v);

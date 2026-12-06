@@ -2302,6 +2302,97 @@ def check_cache(crescc):
         print("cache: conformance tests of chapters 4 to 10 pass with CRES_PART_SIZE=4096")
 
 
+STACK_DEEP = """using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+class Rec {
+public:
+    static i64 depth(i64 n) {
+        if (n == 0) {
+            return 0;
+        }
+        return 1 + depth(n - 1);
+    }
+}
+
+i32 main(string[] args) {
+    print("main " + Rec::depth(10_000).toString());
+    Thread t = Thread::spawn(own () => { print("thread " + Rec::depth(10_000).toString()); });
+    t.join();
+    ThreadPool pool = ThreadPool::open(1);
+    Task<i64> k = pool.submit(own () => Rec::depth(10_000));
+    print("pool " + k.join().toString());
+    return 0;
+}
+"""
+
+STACK_GUARD = """class Guard {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("free " + name); }
+}
+"""
+
+
+def stack_endless(locals_count, in_thread):
+    """A program that recurses without end; locals_count string variables make the frame large."""
+    decls = "".join(f"        string s{i} = n.toString();\n" for i in range(locals_count))
+    used = "".join(f" + s{i}.length" for i in range(locals_count))
+    call = "print(Rec::endless(0).toString());"
+    if in_thread:
+        call = "Thread t = Thread::spawn(own () => { print(Rec::endless(0).toString()); });\n    t.join();"
+    return ("using cres.sync.Thread;\n\n" if in_thread else "") + STACK_GUARD + f"""
+class Rec {{
+public:
+    static i64 endless(i64 n) {{
+        Guard? g = null;
+        if (n == 3) {{
+            g = new Guard("inner");
+        }}
+{decls}        return endless(n + 1) + 1{used};
+    }}
+}}
+
+i32 main(string[] args) {{
+    Guard g = new Guard("main");
+    {call}
+    return 0;
+}}
+"""
+
+
+def check_stack(crescc):
+    """Depth of calls (R-12.10, R-16.21; M31): 10,000 nested calls succeed on the main thread, in
+    a spawned thread and in a pool worker; recursion without end gives StackOverflowError and
+    exit code 2 with small and with large frames, on the main thread and in a spawned thread,
+    and the destructors on the way run. Debug mode counts calls, release mode compares the
+    stack address with a limit per thread; both must behave the same."""
+    with tempfile.TemporaryDirectory(prefix="cres-stack-") as tmp:
+        work = Path(tmp)
+        programs = {
+            "deep": (STACK_DEEP, 0, "main 10000\nthread 10000\npool 10000\n", ""),
+            "endless-small": (stack_endless(0, False), 2, "free inner\nfree main\n", "StackOverflowError"),
+            "endless-large": (stack_endless(200, False), 2, "free inner\nfree main\n", "StackOverflowError"),
+            "endless-thread": (stack_endless(0, True), 2, "free inner\n", "StackOverflowError"),
+        }
+        for name, (text, exit_code, stdout, message) in programs.items():
+            source = work / f"{name}.cres"
+            write(source, text)
+            for mode in ("debug", "release"):
+                exe = work / f"{name}-{mode}{EXE_SUFFIX}"
+                flags = ["--release"] if mode == "release" else []
+                code, out, err = run([str(crescc), "build", *flags, "-o", str(exe), str(source)])
+                if code != 0:
+                    raise RuntimeError(f"stack: building {name} ({mode}) failed: {out}{err}")
+                code, out, err = run([str(exe)])
+                if code != exit_code or not out.startswith(stdout) or message not in err or (not message and err):
+                    raise RuntimeError(f"stack: {name} ({mode}) returned {(code, out[-300:], err[-300:])!r}, "
+                                       f"expected exit {exit_code}, stdout starting with {stdout!r} and {message!r} on stderr")
+            print(f"stack: {name} behaves as expected in debug and release mode")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -2314,6 +2405,7 @@ if __name__ == "__main__":
         "cli": check_cli, "native": check_native, "registry": check_registry,
         "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
         "debug": check_debug, "dap": check_dap, "jobs": check_jobs, "cache": check_cache,
+        "stack": check_stack,
     }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)

@@ -3,6 +3,14 @@
  * (cresc/crates/cres-interp/src/lib.rs und stdlib.rs).
  */
 #define _CRT_SECURE_NO_WARNINGS
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+/* pthread_getattr_np (Grenzen des Stapels, M31) */
+#define _GNU_SOURCE
+#endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+/* pthread_get_stackaddr_np */
+#define _DARWIN_C_SOURCE
+#endif
 #include "cres_rt.h"
 
 #include <stdio.h>
@@ -778,6 +786,66 @@ int rt_enter_slow(const char* label) {
 }
 
 int rt_depth(void) { return rt_fdepth; }
+
+/* Tiefenprüfung über die Stapeladresse (M31, erzeugter Code im Releasemodus). Die Grenze eines
+ * Threads liegt RT_STACK_BUDGET unter der Adresse seines ersten Aufrufs, höchstens aber so
+ * tief, dass RT_STACK_RESERVE für die Laufzeit und das Aufräumen bleiben. Nach
+ * Native::callDepth (M21) gilt der ganze Stapel bis auf die Reserve. Nach einem Überlauf rückt
+ * die Grenze um RT_STACK_UNWIND tiefer, damit Destruktoren und finally-Blöcke beim Abwickeln
+ * laufen können. */
+#define RT_STACK_BUDGET ((uintptr_t)512 << 20)
+#define RT_STACK_RESERVE ((uintptr_t)64 << 20)
+#define RT_STACK_UNWIND ((uintptr_t)16 << 20)
+RT_TLS uintptr_t rt_slimit = UINTPTR_MAX;
+static RT_TLS uintptr_t stack_min = 0;      /* tiefste zulässige Grenze */
+static RT_TLS uintptr_t stack_top = 0;      /* Adresse beim Festlegen der Grenze */
+static RT_TLS int stack_over = 0;
+static volatile int stack_wide = 0;
+
+static void stack_init(uintptr_t sp) {
+    uintptr_t low = 0;
+#ifdef _WIN32
+    ULONG_PTR lo = 0, hi = 0;
+    GetCurrentThreadStackLimits(&lo, &hi);
+    low = (uintptr_t)lo;
+#elif defined(__APPLE__)
+    low = (uintptr_t)pthread_get_stackaddr_np(pthread_self()) - pthread_get_stacksize_np(pthread_self());
+#elif defined(__linux__)
+    pthread_attr_t a;
+    if (pthread_getattr_np(pthread_self(), &a) == 0) {
+        void* addr = NULL;
+        size_t size = 0;
+        if (pthread_attr_getstack(&a, &addr, &size) == 0) low = (uintptr_t)addr;
+        pthread_attr_destroy(&a);
+    }
+#endif
+    /* unbekannter Stapel: vorsichtig 1 MB */
+    uintptr_t avail = (low && sp > low) ? sp - low : (uintptr_t)1 << 20;
+    uintptr_t reserve = avail / 4;
+    if (reserve > RT_STACK_RESERVE) reserve = RT_STACK_RESERVE;
+    uintptr_t budget = avail - reserve;
+    stack_min = sp - budget - reserve / 2;
+    if (!stack_wide && budget > RT_STACK_BUDGET) budget = RT_STACK_BUDGET;
+    rt_slimit = sp - budget;
+    stack_top = sp;
+    stack_over = 0;
+}
+
+int rt_enter_stack_slow(uintptr_t sp) {
+    if (rt_slimit == UINTPTR_MAX) stack_init(sp);
+    if (sp < rt_slimit) {
+        int mb = (int)((stack_top - rt_slimit) >> 20);
+        if (!stack_over) {
+            stack_over = 1;
+            uintptr_t nl = rt_slimit - RT_STACK_UNWIND;
+            if (nl < stack_min || nl > rt_slimit) nl = stack_min;
+            if (nl < rt_slimit) rt_slimit = nl;
+        }
+        return rt_fatal("StackOverflowError", "The call stack is larger than %d MB", mb);
+    }
+    if (rt_cancel) return rt_cancel_point();
+    return ST_OK;
+}
 
 /* ================================================================ Strings */
 
@@ -3921,6 +3989,104 @@ static int string_view(rv* out, RObj* o, const char* m, rv* args) {
 }
 
 /* Map und Set (cres.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
+/* Map.put und Set.add: auch die direkten Einstiege rt_map_put und rt_set_add (M31) */
+static int coll_put(RObj* o, rv* args) {
+    rv key = args[0], value = args[1];
+    int64_t pos;
+    RObj* e0 = NULL;
+    int st = find_key_ent(&pos, &e0, o, key, 1);
+    if (st) return st;
+    if (pos >= 0) {
+        RObj* e = e0;
+        rv old = e->slots[1];
+        e->slots[1] = value;
+        st = rt_drop(old);
+        if (st) return st;
+        return rt_drop(key);
+    }
+    int64_t hv;
+    st = rt_hash(&hv, key);
+    if (st) return st;
+    RObj* e = rt_obj_new(rt_cls_entry, NULL, 0);
+    e->slots[0] = key;
+    e->slots[1] = value;
+    rt_vec_push(o, rv_obj(e, F_OWN));
+    hidx_add(o, hv, o->len - 1, key.tag);
+    return ST_OK;
+}
+
+static int coll_add(RObj* o, rv* args) {
+    rv x = args[0];
+    int64_t pos;
+    int st = find_key(&pos, o, x, 0);
+    if (st) return st;
+    if (pos >= 0) return rt_drop(x);
+    int64_t hv;
+    st = rt_hash(&hv, x);
+    if (st) return st;
+    rt_vec_push(o, x);
+    hidx_add(o, hv, o->len - 1, x.tag);
+    return ST_OK;
+}
+
+/* Direkte Einstiege für die häufigen Methoden von Map und Set (M31): der erzeugte Code ruft
+ * sie beim Namen, ohne die Suche über den Methodennamen in rt_native. Jeder tut dasselbe wie
+ * der gleichnamige Fall in native_collection. */
+#define COLL_SELF(o) \
+    RObj* o = self.tag == RT_OBJ ? (RObj*)self.v.p : NULL; \
+    *out = rv_void(); \
+    if (!o) return rt_internal("Sammlung ohne Objekt")
+int rt_map_length(rv* out, rv self, rv* args) {
+    (void)args;
+    COLL_SELF(o);
+    *out = rv_i64(o->len);
+    return ST_OK;
+}
+int rt_set_length(rv* out, rv self, rv* args) { return rt_map_length(out, self, args); }
+int rt_map_contains(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    int64_t pos;
+    int st = find_key(&pos, o, args[0], 1);
+    if (st) return st;
+    *out = rv_bool(pos >= 0);
+    return ST_OK;
+}
+int rt_set_contains(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    int64_t pos;
+    int st = find_key(&pos, o, args[0], 0);
+    if (st) return st;
+    *out = rv_bool(pos >= 0);
+    return ST_OK;
+}
+int rt_map_get(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    int64_t pos;
+    RObj* e = NULL;
+    int st = find_key_ent(&pos, &e, o, args[0], 1);
+    if (st) return st;
+    *out = pos >= 0 ? rv_view(e->slots[1]) : rv_null();
+    return ST_OK;
+}
+int rt_map_at(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    int64_t pos;
+    RObj* e = NULL;
+    int st = find_key_ent(&pos, &e, o, args[0], 1);
+    if (st) return st;
+    if (pos < 0) return rt_fatal("IndexError", "The key is missing from the map");
+    *out = rv_view(e->slots[1]);
+    return ST_OK;
+}
+int rt_map_put(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_put(o, args);
+}
+int rt_set_add(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    return coll_add(o, args);
+}
+
 static int native_collection(rv* out, RObj* o, const char* name, rv* args, int at_cursor) {
     if (!o) return rt_internal("Sammlung ohne Objekt");
     int map = !strncmp(name, "cres.collections.Map.", 21);
@@ -3955,43 +4121,8 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         if (!strcmp(m, "get")) { *out = rv_null(); return ST_OK; }
         return rt_fatal("IndexError", "The key is missing from the map");
     }
-    if (!strcmp(m, "put")) {
-        rv key = args[0], value = args[1];
-        int64_t pos;
-        RObj* e0 = NULL;
-        int st = find_key_ent(&pos, &e0, o, key, 1);
-        if (st) return st;
-        if (pos >= 0) {
-            RObj* e = e0;
-            rv old = e->slots[1];
-            e->slots[1] = value;
-            st = rt_drop(old);
-            if (st) return st;
-            return rt_drop(key);
-        }
-        int64_t hv;
-        st = rt_hash(&hv, key);
-        if (st) return st;
-        RObj* e = rt_obj_new(rt_cls_entry, NULL, 0);
-        e->slots[0] = key;
-        e->slots[1] = value;
-        rt_vec_push(o, rv_obj(e, F_OWN));
-        hidx_add(o, hv, o->len - 1, key.tag);
-        return ST_OK;
-    }
-    if (!strcmp(m, "add")) {
-        rv x = args[0];
-        int64_t pos;
-        int st = find_key(&pos, o, x, 0);
-        if (st) return st;
-        if (pos >= 0) return rt_drop(x);
-        int64_t hv;
-        st = rt_hash(&hv, x);
-        if (st) return st;
-        rt_vec_push(o, x);
-        hidx_add(o, hv, o->len - 1, x.tag);
-        return ST_OK;
-    }
+    if (!strcmp(m, "put")) return coll_put(o, args);
+    if (!strcmp(m, "add")) return coll_add(o, args);
     if (!strcmp(m, "getOrPut")) {
         /* R-13.33: Wert zum Schlüssel, sonst factory() einsetzen */
         rv key = args[0];
@@ -4108,6 +4239,45 @@ static int native_string_builder(rv* out, RObj* o, const char* m, rv* args) {
         if (((unsigned char)t.p[i] & 0xc0) != 0x80) s->chars++;
     xfree(t.p);
     return ST_OK;
+}
+
+/* Direkte Einstiege für StringBuilder (M31); alles außer dem häufigen Fall wie bisher */
+int rt_sb_length(rv* out, rv self, rv* args) {
+    *out = rv_void();
+    return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "length", args);
+}
+int rt_sb_toString(rv* out, rv self, rv* args) {
+    *out = rv_void();
+    return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "toString", args);
+}
+int rt_sb_append(rv* out, rv self, rv* args) {
+    *out = rv_void();
+    if (self.tag == RT_OBJ && args[0].tag == RT_STR) {
+        RObj* o = (RObj*)self.v.p;
+        SB* s = (SB*)o->native;
+        if (s) {
+            RStr* x = (RStr*)args[0].v.p;
+            buf_add(&s->b, x->data, x->len);
+            s->chars += rt_str_chars(x);
+            return ST_OK;
+        }
+    }
+    return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "append", args);
+}
+int rt_sb_appendChar(rv* out, rv self, rv* args) {
+    *out = rv_void();
+    if (self.tag == RT_OBJ && args[0].tag == RT_CHAR) {
+        RObj* o = (RObj*)self.v.p;
+        SB* s = (SB*)o->native;
+        if (s) {
+            char one[4];
+            int n = utf8_enc((uint32_t)args[0].v.u, one);
+            buf_add(&s->b, one, n);
+            s->chars++;
+            return ST_OK;
+        }
+    }
+    return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "appendChar", args);
 }
 
 #ifndef _WIN32
@@ -5186,6 +5356,9 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (d > 2000000000) d = 2000000000;
         rt_max_depth = (int)d;
         if (rt_release && rt_depth_limit != 0) rt_depth_limit = rt_max_depth;
+        /* M31: die Grenze über die Stapeladresse gibt den ganzen Stapel frei */
+        stack_wide = 1;
+        rt_slimit = UINTPTR_MAX;
         return ST_OK;
     }
     if (IS("cres.env.Env.executablePath")) {
@@ -5711,6 +5884,7 @@ static void sync_reset_tls(SyncThread* t) {
     fatal_trace.n = 0;
     fatal_trace.labels = NULL;
     rt_fdepth = 0;
+    rt_slimit = UINTPTR_MAX;
     pending_mtargs = NULL;
 }
 

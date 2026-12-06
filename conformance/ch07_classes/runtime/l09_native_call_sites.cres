@@ -1,0 +1,99 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.22, R-8.2
+// Erwartet: Ausgabe "feld 3 49\nparam 25\nlokal 6\nbasis 12 9 25 51\nnullbar 49 -1\nreihe a\nb\n7"; Exit-Code 0
+// M31: Methoden mit Grundwerten als Parameter und Ergebnis, aufgerufen über ein Feld, einen
+// Parameter, eine lokale Variable, eine Referenz der Basisklasse und einen nullbaren Empfänger.
+abstract class Shape {
+public:
+    abstract i64 area();
+    virtual i64 scaled(i64 k) { return area() * k; }
+}
+
+class Rect : Shape {
+public:
+    i64 w;
+    i64 h;
+    constructor(i64 w, i64 h) {
+        this.w = w;
+        this.h = h;
+    }
+    override i64 area() { return w * h; }
+}
+
+class Square : Shape {
+public:
+    i64 s;
+    constructor(i64 s) { this.s = s; }
+    override i64 area() { return s * s; }
+    override i64 scaled(i64 k) { return base.scaled(k) + 1; }
+}
+
+class Counter {
+public:
+    i64 n = 0;
+    i64 total = 0;
+    void add(i64 v) mut {
+        n++;
+        total = total + v;
+    }
+    i64 sum() { return total; }
+    bool more(i64 limit) { return total > limit; }
+}
+
+class Holder {
+public:
+    Counter c = new Counter();
+    Shape s;
+    constructor(own Shape s) { this.s = s; }
+    void feed(i64 k) mut {
+        c.add(s.area());
+        c.add(s.scaled(k));
+        this.c.add(1);
+    }
+}
+
+class Use {
+public:
+    static i64 viaParam(Shape s, i64 k) { return s.scaled(k) + s.area(); }
+    static i64 viaOpt(Counter? o) {
+        if (o != null) {
+            return o.sum();
+        }
+        return o?.sum() ?? -1;
+    }
+    static i64 log(string what, i64 v) {
+        print(what);
+        return v;
+    }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder(new Rect(3, 4));
+    h.feed(3);
+    print("feld " + h.c.n.toString() + " " + h.c.total.toString());
+    print("param " + Use::viaParam(new Square(2), 5).toString());
+    Counter c = new Counter();
+    c.add(1);
+    c.add(2);
+    c.add(3);
+    print("lokal " + c.sum().toString());
+    Shape[] shapes = [];
+    shapes.push(new Rect(3, 4));
+    shapes.push(new Square(3));
+    Counter all = new Counter();
+    string line = "basis";
+    for (Shape s : shapes) {
+        all.add(s.area());
+        line = line + " " + s.area().toString();
+    }
+    Shape b = new Square(2);
+    line = line + " " + b.scaled(6).toString();
+    all.add(b.scaled(7) + 1);
+    print(line + " " + all.sum().toString());
+    Counter? none = null;
+    print("nullbar " + Use::viaOpt(h.c).toString() + " " + Use::viaOpt(none).toString());
+    Counter order = new Counter();
+    order.add(Use::log("reihe a", 3) + Use::log("b", 4));
+    print(order.sum().toString());
+    return 0;
+}

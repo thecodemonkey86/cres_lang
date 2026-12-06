@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-4.20, R-9.2
+// Erwartet: Ausgabe "6"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// M31: Die Grenze prüft jeder Zugriff, auch in einer Schleife ohne Aufruf.
+class Loops {
+public:
+    static i64 upTo(i64[] v, i64 n) {
+        i64 s = 0;
+        for (i64 i = 0; i < n; i++) {
+            s = s + v[i];
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    print(Loops::upTo(v, 3).toString());
+    print(Loops::upTo(v, 4).toString());
+    return 0;
+}

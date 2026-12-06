@@ -151,6 +151,14 @@ jobs:
           }
           python .github/scripts/check.py jobs
           exit $LASTEXITCODE
+      - name: Check the depth of calls (10,000 nested calls per thread, stack overflow in both modes)
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          python .github/scripts/check.py stack
+          exit $LASTEXITCODE
       - name: Check the build cache (changes, damaged entries, concurrent builds, size limit, small parts)
         shell: pwsh
         run: |

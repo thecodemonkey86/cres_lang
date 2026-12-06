@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n-128 7"; Exit-Code 0
+// M31: Der Überlauf im Argument eines Konstruktors mit Grundwerten als Parameter.
+class Box {
+public:
+    i8 v;
+    i64 w;
+    constructor(i8 v, i64 w) {
+        this.v = v;
+        this.w = w;
+    }
+}
+
+i32 main(string[] args) {
+    i8 x = 127;
+    i8 one = 1;
+    print("vorher");
+    Box b = new Box(x + one, 7);
+    print(b.v.toString() + " " + b.w.toString());
+    return 0;
+}

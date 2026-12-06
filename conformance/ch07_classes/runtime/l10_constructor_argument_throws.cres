@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.9, R-8.2, R-9.13
+// Erwartet: Ausgabe "wert 1\nwert 5\ngefangen: zu groß\nwert 1\nwert 2\nP 1 2\nrumpf 9\ngefangen: im Rumpf\nfrei 1\nende"; Exit-Code 0
+// M31: Konstruktoren mit Grundwerten als Parameter. Wirft ein Argument, entsteht kein Objekt;
+// wirft der Rumpf, läuft kein Destruktor des unfertigen Objekts.
+class P {
+public:
+    i64 x;
+    i64 y;
+    constructor(i64 x, i64 y) {
+        this.x = x;
+        this.y = y;
+        print("P " + x.toString() + " " + y.toString());
+    }
+    destructor() { print("frei " + x.toString()); }
+}
+
+class Q {
+public:
+    i64 v;
+    constructor(i64 v) {
+        this.v = v;
+        print("rumpf " + v.toString());
+        if (v > 5) {
+            throw new Exception("im Rumpf");
+        }
+    }
+    destructor() { print("frei Q"); }
+}
+
+class Arg {
+public:
+    static i64 small(i64 v) {
+        print("wert " + v.toString());
+        if (v > 2) {
+            throw new Exception("zu groß");
+        }
+        return v;
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        P p = new P(Arg::small(1), Arg::small(5));
+        print("nicht erreicht");
+    } catch (Exception e) {
+        print("gefangen: " + e.message);
+    }
+    {
+        P p = new P(Arg::small(1), Arg::small(2));
+        try {
+            Q q = new Q(9);
+            print("nicht erreicht");
+        } catch (Exception e) {
+            print("gefangen: " + e.message);
+        }
+    }
+    print("ende");
+    return 0;
+}

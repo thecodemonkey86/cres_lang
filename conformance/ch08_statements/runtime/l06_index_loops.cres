@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-4.20
+// Erwartet: Ausgabe "summe 15\nteil 9\ngewachsen 31 6\nverdoppelt 30\nleer 0\nwhile 15"; Exit-Code 0
+// M31: Schleifen über einen Index. Länge und Elemente gelten in jedem Durchlauf neu, auch wenn
+// der Rumpf den Vektor verlängert oder Elemente ändert.
+class Loops {
+public:
+    static i64 sum(i64[] v) {
+        i64 s = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            s = s + v[i];
+        }
+        return s;
+    }
+    static i64 part(Slice<i64> v) {
+        i64 s = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            s = s + v[i];
+        }
+        return s;
+    }
+    static i64 viaWhile(i64[] v) {
+        i64 s = 0;
+        i64 i = 0;
+        while (i < v.length) {
+            s = s + v[i];
+            i++;
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4, 5];
+    print("summe " + Loops::sum(v).toString());
+    print("teil " + Loops::part(v[1..4]).toString());
+    i64 s = 0;
+    for (i64 i = 0; i < v.length; i++) {
+        s = s + v[i];
+        if (i == 0) {
+            v.push(16);
+        }
+    }
+    print("gewachsen " + s.toString() + " " + v.length.toString());
+    i64[] w = [1, 2, 3, 4, 5];
+    i64 t = 0;
+    for (i64 i = 0; i < w.length; i++) {
+        w[i] = w[i] * 2;
+        t = t + w[i];
+    }
+    print("verdoppelt " + t.toString());
+    i64[] none = [];
+    print("leer " + Loops::sum(none).toString());
+    i64[] u = [1, 2, 3, 4, 5];
+    print("while " + Loops::viaWhile(u).toString());
+    return 0;
+}

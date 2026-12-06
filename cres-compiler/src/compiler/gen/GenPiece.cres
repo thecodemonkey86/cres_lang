@@ -30,6 +30,9 @@ public:
     // angeforderte Verteiler (Typ, Member)
     i64[] dispDefs = [];
     i64[] dispMembers = [];
+    // angeforderte native Verteiler (Typ, Member; M31)
+    i64[] ndDefs = [];
+    i64[] ndMembers = [];
 
     constructor(i64 index) {
         this.index = index;
