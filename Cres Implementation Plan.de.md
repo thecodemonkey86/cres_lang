@@ -1923,7 +1923,7 @@ Messwerte (Windows, Ryzen 7900X, MSVC, ohne andere Last; „vorher“: Compiler 
 | (1) `crescc build --release cres-compiler`, leerer Cache | 80 bis 82 s | 60 s | 53 s (65 s vor der Obergrenze der Teile) |
 | (2) `crescc build --release cres-compiler/interp`, leerer Cache | (Teil von (1)) | 100 s | 52 bis 54 s |
 | (3) Startpunkt `bootstrap/crescc.c` | 12,55 MB | höchstens 10 MB | 8,77 MB (8 772 178 Byte) |
-| (4), (5) Bootstrap mit `--check-seed` in der CI | Windows 13:38 min, Linux 3:19 min (M30) | 8 min und 2,5 min; mit `cresi` nicht langsamer | offen bis zum CI-Lauf; lokal mit `cresi` 73 s unter Windows |
+| (4), (5) Bootstrap mit `--check-seed` in der CI | Windows 13:38 min, Linux 3:19 min (M30) | 8 min und 2,5 min; mit `cresi` nicht langsamer | (4) erreicht: Windows 6:07 min, Linux 2:06 min. (5) verfehlt: mit `cresi` Windows 15:27 min, Linux 3:55 min (der Lauf zu M31 am selben Tag: 13:25 und 4:05 min); der Bau von `cresi` allein braucht dort 9:20 und 1:49 min |
 | (6) `crescc run --interp` für ein kleines Programm | 56 ms | höchstens 20 ms langsamer | 67 ms (`cresi run` direkt 58 ms) |
 | (7) `crescc test --interp` | 61,4 s | nicht langsamer | 62,0 s (+1 %) |
 | (7) `diagnose cresc/std cres-compiler` | 0,39 s | nicht langsamer | 0,36 s |
@@ -1933,7 +1933,7 @@ Ziel (7) ist für `test --interp` um 1 % verfehlt (Median aus 3 abwechselnden L�
 
 Geprüft: Fixpunkt und `--check-seed` unter Windows (MSVC) und unter Linux (WSL, Ubuntu 24.04, gcc 13.3), dort auch der Bau von `cresi`. `crescc test` (518 Fälle, beide Modi), `crescc test --interp` und `cresc test` bestehen, die ersten beiden auch unter Linux. `compare.py --cresc --fr 100` (auch für `front` und `interp`), `compare_c.py` und `compare_c.py --interp --fr 50` ohne Abweichung. `check.py` besteht mit den Teilen `cli`, `native`, `registry`, `registry-net`, `fmt`, `lsp`, `debug`, `dap`, `jobs`, `cache` und `stack`; `cli`, `dap` und `stack` auch unter Linux.
 
-Offen: der CI-Lauf unter Ubuntu und Windows und damit die Ziele (4) und (5). Die Erweiterung für VS Code ist mit `cresi` nicht von Hand ausprobiert (sie startet weiter `crescc dap`; `check.py dap` geht über denselben Weg).
+Der CI-Lauf zu 93e61f4 ist unter Ubuntu und Windows grün (6.12.2026). Ziel (5) ist verfehlt: `crescc` steht in der CI in weniger als der halben Zeit, der ganze Schritt mit `cresi` dauert unter Windows 13 % und unter Linux 18 % länger als der Ausgang, weil das Front-End ein zweites Mal durch den C-Compiler geht. Offen: die Erweiterung für VS Code ist mit `cresi` nicht von Hand ausprobiert (sie startet weiter `crescc dap`; `check.py dap` geht über denselben Weg).
 
 ### M33. Sammlungen in der nativen Laufzeit
 
