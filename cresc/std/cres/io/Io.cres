@@ -55,6 +55,8 @@ public:
     static DirEntry[] entries(string path) { fail("eingebaut"); }
     static bool exists(string path) { fail("eingebaut"); }
     static void create(string path) { fail("eingebaut"); }
+    // R-13.96: legt genau path an; false, wenn es dort schon etwas gibt
+    static bool createNew(string path) { fail("eingebaut"); }
     static void removeAll(string path) { fail("eingebaut"); }
 }
 

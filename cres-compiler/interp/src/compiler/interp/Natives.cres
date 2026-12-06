@@ -572,6 +572,9 @@ public:
             Dir::create(text(args, 0));
             return it.vVoid;
         }
+        if (name == "Dir.createNew") {
+            return it.ofBool(Dir::createNew(text(args, 0)));
+        }
         if (name == "Dir.removeAll") {
             Dir::removeAll(text(args, 0));
             return it.vVoid;

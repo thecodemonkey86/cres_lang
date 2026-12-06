@@ -5587,6 +5587,24 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         }
         return ST_OK;
     }
+    if (IS("cres.io.Dir.createNew")) {
+        /* R-13.96: genau dieses Verzeichnis, exklusiv; 0, wenn es dort schon etwas gibt */
+        RStr* p = rt_s(args[0]);
+#ifdef _WIN32
+        int r = u_mkdir(p->data);
+#else
+        int r = mkdir(p->data, 0777);
+#endif
+        if (r != 0 && errno != EEXIST) {
+            Buf m = { 0 };
+            buf_fmt(&m, "%s: %s", p->data, sys_err());
+            int st = io_error(m.p, p->data);
+            xfree(m.p);
+            return st;
+        }
+        *out = rv_bool(r == 0);
+        return ST_OK;
+    }
     if (IS("cres.io.Path.join")) {
         const char* a = slash_dup(rt_s(args[0])->data);
         const char* b = slash_dup(rt_s(args[1])->data);
