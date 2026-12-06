@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-9.2
+// Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// M34: Lesen hinter dem Ende in einer Indexschleife über einen Vektor mit Grundwerten. Die
+// Prüfung des Index bleibt, auch wenn die native Laufzeit den Zeiger vor der Schleife holt.
+i32 main(string[] args) {
+    ui8[] v = [1, 2, 3];
+    i64 sum = 0;
+    print("vorher");
+    for (i64 i = 0; i <= v.length; i++) {
+        sum += v[i];
+    }
+    print(sum.toString());
+    return 0;
+}

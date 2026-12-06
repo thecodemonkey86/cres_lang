@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n-2147483648\n-2147483648"; Exit-Code 0
+// M34: MIN / -1 für i32. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+i32 main(string[] args) {
+    i32[] a = [-2147483648, -1];
+    i32 x = a[0];
+    i32 m = a[1];
+    print("vorher");
+    i32 r = x / m;
+    print(r.toString());
+    x /= m;
+    print(x.toString());
+    return 0;
+}

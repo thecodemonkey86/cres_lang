@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.16
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n5 5\n10 2\n40 0\n1280 0\n4294967295 4294967295\n4294967294 2147483647\n4294967288 536870911\n4294967040 16777215\n1431655765 1431655765\n2863311530 715827882\n2863311528 178956970\n1431655680 5592405"; Exit-Code 0
+// M34: Schiebeweite außerhalb von 0 bis Bitbreite - 1 für ui32. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+i32 main(string[] args) {
+    ui32[] a = [5, 4294967295, 1431655765];
+    i32[] ks = [32, 33, 67, 1000];
+    print("vorher");
+    for (ui32 x : a) {
+        for (i32 k : ks) {
+            print((x << k).toString() + " " + (x >> k).toString());
+        }
+    }
+    return 0;
+}

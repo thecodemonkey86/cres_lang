@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n9223372036854775807 9223372036854775807 9223372036854775807 9223372036854775807\n1 1 1 1\n9223372036854775806 9223372036854775806 9223372036854775806 9223372036854775806\n-9223372036854775808 -9223372036854775808 -9223372036854775808 -9223372036854775808\n-9223372036854775808 -9223372036854775808 -9223372036854775808 -9223372036854775808"; Exit-Code 0
+// M34: Überlauf bei - und -= für i64. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+class Box {
+public:
+    i64 v = 0;
+}
+
+i32 main(string[] args) {
+    i64[] a = [i64::MIN, i64::MIN, -9223372036854775807, 9223372036854775807, 0];
+    i64[] b = [1, 9223372036854775807, 3, -1, i64::MIN];
+    Box box = new Box();
+    print("vorher");
+    for (i64 i = 0; i < a.length; i++) {
+        i64 r = a[i] - b[i];
+        i64 c = a[i];
+        c -= b[i];
+        box.v = a[i];
+        box.v -= b[i];
+        a[i] -= b[i];
+        print(r.toString() + " " + c.toString() + " " + box.v.toString() + " " + a[i].toString());
+    }
+    return 0;
+}

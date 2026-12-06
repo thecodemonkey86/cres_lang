@@ -2,7 +2,7 @@
 
 [Deutsch](README.de.md)
 
-Eight Cres programs, each with a C reference program in `c/` that computes the same output. Milestone M17 uses them to compare release mode, debug mode and C. [Implementation plan](../Cres%20Implementation%20Plan.md)
+Ten Cres programs, each with a C reference program in `c/` that computes the same output. Milestone M17 uses them to compare release mode, debug mode and C. [Implementation plan](../Cres%20Implementation%20Plan.md)
 
 | Program | Content |
 |---|---|
@@ -14,6 +14,8 @@ Eight Cres programs, each with a C reference program in `c/` that computes the s
 | `b06_strings` | `StringBuilder`, concatenation, `split`, `contains` |
 | `b07_lambdas` | lambdas as values, `Func`, `Vectors::count` and `retain` |
 | `b08_threads` | computation spread over a thread pool |
+| `b09_generics` | generic classes with primitive types as type argument: stack, cell, best value through the bound `Comparable` (M34) |
+| `b10_hashing` | checksums over `byte[]` with `ui32` and `ui64`: xorshift, CRC-32, FNV-1a (M34) |
 
 ```
 python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only b01,b04]
@@ -54,13 +56,13 @@ Measures `diagnose cresc/std cres-compiler` with `crescc` (median of 15 runs aft
 
 With `--baseline EXE`, the script alternates diagnostic runs with a second compiler build.
 
-## Phases of the collections (M33)
+## Phases (M33, M34)
 
 ```
 python bench/phases.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug] [--only p01,p03] [--json FILE]
 ```
 
-The programs `bench/phases/pNN_*.cres` measure single phases with `ElapsedTimer` and print one line `phase NAME MILLISECONDS` per phase and, as a check, `check NAME VALUE`; `bench/phases/c/pNN_*.c` does the same in C. The script builds both, checks that the check values agree, and reports the median per phase. With `--baseline EXE` the programs of a second compiler build run alternately, and the table shows the ratio new to old.
+The programs `bench/phases/pNN_*.cres` measure single phases with `ElapsedTimer` and print one line `phase NAME MILLISECONDS` per phase and, as a check, `check NAME VALUE`; `bench/phases/c/pNN_*.c` does the same in C. The script builds both, checks that the check values agree, and reports the median per phase. With `--baseline EXE` the programs of a second compiler build run alternately, and the table shows the ratio new to old. A program without a C counterpart is measured without the column C. For phases that come as a pair `NAME_generic` and `NAME_hand` (a generic class against the same class written by hand for the type), a second table shows the ratio generic/hand per mode.
 
 | Program | Phases |
 |---|---|
@@ -68,3 +70,7 @@ The programs `bench/phases/pNN_*.cres` measure single phases with `ElapsedTimer`
 | `p02_map_string` | `Map<string, i64>` (`put`, `get`), `Set<string>` (`add`, `contains`) |
 | `p03_vectors` | `bool[]` fill and sieve; `i64[]` fill, sum, index, `sort`; `f64[]` fill, sum, update |
 | `p04_retain` | `Vectors::retain` and `dedup` over `i64[]`, `retain` over objects |
+| `p05_generics` | pairs generic against hand-written: stack and cell over `i64`, best value through the bound `Comparable`, `Deque<i64>` (no C counterpart) |
+| `p06_generic_objects` | pairs with a class as type argument: stack of objects, counting through the bound (no C counterpart) |
+| `p07_prims` | xorshift with `i64`, `ui64` and `ui32`; hash over `byte[]` and `i64[]`; arithmetic with `f32` and `f64`; one function per phase |
+| `p08_lambdas` | calls through `Func` against direct calls, a lambda in a loop against the body in place, `Vectors::count` and `any`, a generic function with a lambda (no C counterpart) |

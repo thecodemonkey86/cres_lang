@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n0 0 0 0\n65534 65534 65534 65534\n0 0 0 0"; Exit-Code 0
+// M34: Überlauf bei + und += für ui16. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+class Box {
+public:
+    ui16 v = 0;
+}
+
+i32 main(string[] args) {
+    ui16[] a = [65535, 65535, 65534];
+    ui16[] b = [1, 65535, 2];
+    Box box = new Box();
+    print("vorher");
+    for (i64 i = 0; i < a.length; i++) {
+        ui16 r = a[i] + b[i];
+        ui16 c = a[i];
+        c += b[i];
+        box.v = a[i];
+        box.v += b[i];
+        a[i] += b[i];
+        print(r.toString() + " " + c.toString() + " " + box.v.toString() + " " + a[i].toString());
+    }
+    return 0;
+}

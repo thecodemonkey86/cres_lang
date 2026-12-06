@@ -1,0 +1,126 @@
+// Phasen M34: Rechnen mit ui64, ui32, byte und f32 neben denselben Schleifen mit i64 und f64.
+// Jede Phase steht in einer eigenen Funktion, damit die Schleifen einander nicht beeinflussen.
+using cres.env.ElapsedTimer;
+
+class Prims {
+public:
+    static i64 xorshiftI64(i64 n) {
+        i64 a = 88172645463325252;
+        i64 acc = 0;
+        for (i64 i = 0; i < n; i++) {
+            a = a ^ (a << 13);
+            a = a ^ (a >> 7);
+            a = a ^ (a << 17);
+            acc = acc + (a & 1023);
+        }
+        return acc;
+    }
+
+    static ui64 xorshiftU64(i64 n) {
+        ui64 b = 88172645463325252;
+        ui64 acc = 0;
+        for (i64 i = 0; i < n; i++) {
+            b = b ^ (b << 13);
+            b = b ^ (b >> 7);
+            b = b ^ (b << 17);
+            acc = acc + (b & 1023);
+        }
+        return acc;
+    }
+
+    static ui32 xorshiftU32(i64 n) {
+        ui32 s = 2463534242;
+        ui32 acc = 0;
+        for (i64 i = 0; i < n; i++) {
+            s = s ^ (s << 13);
+            s = s ^ (s >> 17);
+            s = s ^ (s << 5);
+            acc = acc ^ s;
+        }
+        return acc;
+    }
+
+    static ui64 hashBytes(byte[] data) {
+        ui64 h = 1469598103934665603;
+        for (i64 round = 0; round < 10; round++) {
+            for (byte x : data) {
+                h = (h ^ cast<ui64>(cast<ui8>(x))) & 0xFFFFFFFFFF;
+                h = h * 1099 + 7;
+            }
+        }
+        return h;
+    }
+
+    static i64 hashI64(i64[] data) {
+        i64 h = 1469598103934665603;
+        for (i64 round = 0; round < 10; round++) {
+            for (i64 x : data) {
+                h = (h ^ x) & 0xFFFFFFFFFF;
+                h = h * 1099 + 7;
+            }
+        }
+        return h;
+    }
+
+    static i64 floatF32(i64 n) {
+        f32 x = cast<f32>(0.0);
+        f32 half = cast<f32>(0.5);
+        f32 one = cast<f32>(1.0);
+        for (i64 i = 0; i < n; i++) {
+            x = x * half + one;
+        }
+        return cast<i64>(x * cast<f32>(1000.0));
+    }
+
+    static i64 floatF64(i64 n) {
+        f64 y = 0.0;
+        for (i64 i = 0; i < n; i++) {
+            y = y * 0.5 + 1.0;
+        }
+        return cast<i64>(y * 1000.0);
+    }
+}
+
+i32 main(string[] args) {
+    i64 n = 50000000;
+    ElapsedTimer t = new ElapsedTimer();
+
+    i64 accI = Prims::xorshiftI64(n);
+    print("phase xorshift_i64 " + t.restart().toString());
+    print("check xorshift_i64 " + accI.toString());
+
+    ui64 accU = Prims::xorshiftU64(n);
+    print("phase xorshift_u64 " + t.restart().toString());
+    print("check xorshift_u64 " + accU.toString());
+
+    ui32 accS = Prims::xorshiftU32(n);
+    print("phase xorshift_u32 " + t.restart().toString());
+    print("check xorshift_u32 " + accS.toString());
+
+    byte[] data = [];
+    for (i64 i = 0; i < 4000000; i++) {
+        data.push(cast<byte>(cast<ui8>(i * 7 % 251)));
+    }
+    i64 setup1 = t.restart();
+    ui64 h = Prims::hashBytes(data);
+    print("phase hash_bytes " + t.restart().toString());
+    print("check hash_bytes " + h.toString());
+
+    i64[] datai = [];
+    for (i64 i = 0; i < 4000000; i++) {
+        datai.push(i * 7 % 251);
+    }
+    i64 setup2 = t.restart();
+    i64 hi = Prims::hashI64(datai);
+    print("phase hash_i64 " + t.restart().toString());
+    print("check hash_i64 " + hi.toString());
+
+    i64 x = Prims::floatF32(n);
+    print("phase float_f32 " + t.restart().toString());
+    print("check float_f32 " + x.toString());
+
+    i64 y = Prims::floatF64(n);
+    print("phase float_f64 " + t.restart().toString());
+    print("check float_f64 " + y.toString());
+    return 0;
+}

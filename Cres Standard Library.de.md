@@ -134,7 +134,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 
 | Member | Bedeutung |
 |---|---|
-| `N::MIN`, `N::MAX` | kleinster und größter Wert (bei Gleitkomma: größter endlicher) |
+| `N::MIN`, `N::MAX` | kleinster und größter Wert (bei Gleitkomma: der kleinste und der größte endliche Wert, `N::MIN` ist `-N::MAX`) |
 | `n.toString()` | Dezimaldarstellung; bei Gleitkomma die kürzeste, die beim Einlesen genau `n` ergibt |
 | `N::parse(string s)` | liest eine Zahl in der Schreibweise der Literale (Kapitel 2), ohne Trennzeichen `_`; wirft `FormatException`, wenn `s` keine gültige Zahl ist oder nicht in `N` passt |
 | `N::tryParse(string s)` | wie `parse`, liefert aber `N?` (`null` statt Exception) |
@@ -239,6 +239,8 @@ public:
 ```
 
 Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position.
+
+`Map` hat zwei Methoden `at`: die eigene `at(K key) mut` und, aus `Iterable` (R-13.9), `at(i64 cursor)`. Welche ein Aufruf meint, entscheidet die Auflösung nach R-7.17 am Typ des Arguments, nicht daran, ob der Empfänger veränderlich ist: Bei `Map<string, V>` liefert `m.at(c)` mit einem Cursor `c` auch auf einer veränderlichen Map den Eintrag. Ist `K` selbst `i64`, meint `m.at(x)` den Schlüssel (die eigene Methode der Klasse geht der importierten vor) und verlangt eine veränderliche Map; die Einträge durchläuft man dann mit `for`.
 
 **R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` mit `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterierbar in Einfügereihenfolge.
 

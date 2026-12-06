@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.16
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "vorher\n1 1\n2 0\n8 0\n1 1\n129 129\n2 64\n8 16\n129 129\n255 255\n254 127\n248 31\n255 255"; Exit-Code 0
+// M34: Schiebeweite außerhalb von 0 bis 7 für byte. Debugmodus: Programmfehler; Releasemodus:
+// Schiebeweite modulo 8.
+i32 main(string[] args) {
+    ui8[] raw = [1, 129, 255];
+    i32[] ks = [8, 9, 19, 1000];
+    print("vorher");
+    for (ui8 u : raw) {
+        byte b = cast<byte>(u);
+        for (i32 k : ks) {
+            print(cast<ui8>(b << k).toString() + " " + cast<ui8>(b >> k).toString());
+        }
+    }
+    return 0;
+}

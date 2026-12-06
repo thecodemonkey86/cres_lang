@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Phasenmessungen von Meilenstein M33.
+"""Phasenmessungen der Meilensteine M33 und M34.
 
 Jedes Programm bench/phases/pNN_*.cres misst mehrere Phasen (etwa Map.put, Map.get, retain)
 mit ElapsedTimer und gibt je Phase eine Zeile "phase NAME MILLISEKUNDEN" und zur Kontrolle
 "check NAME WERT" aus. Das Vergleichsprogramm bench/phases/c/pNN_*.c tut dasselbe in C. Das
 Skript baut beide, prüft, dass die Kontrollwerte übereinstimmen, und meldet je Phase den Median
-aus mehreren Läufen.
+aus mehreren Läufen. Ein Programm ohne Vergleichsprogramm wird ohne die Spalte C gemessen. Zu
+Phasen, die als Paar NAME_generic und NAME_hand vorliegen (M34: eine generische Klasse gegen
+dieselbe von Hand für den Typ), zeigt eine zweite Tabelle das Verhältnis generic/hand.
 
     python bench/phases.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug]
                            [--only p01,p04] [--json DATEI]
@@ -88,18 +90,22 @@ def main():
     order = []
     results = {}
     for name in names:
-        exes = {"c": os.path.join(out, name + "_c" + EXE)}
-        build_c(os.path.join(PHASES, "c", name + ".c"), exes["c"])
+        exes = {}
+        csrc = os.path.join(PHASES, "c", name + ".c")
+        if os.path.exists(csrc):
+            exes["c"] = os.path.join(out, name + "_c" + EXE)
+            build_c(csrc, exes["c"])
         for mode in modes:
             exes[mode] = os.path.join(out, name + "_" + mode + EXE)
             build_cres(args.crescc, os.path.join(PHASES, name + ".cres"), exes[mode], mode)
             if args.baseline:
                 exes["base_" + mode] = os.path.join(out, name + "_base_" + mode + EXE)
                 build_cres(args.baseline, os.path.join(PHASES, name + ".cres"), exes["base_" + mode], mode)
-        samples = {c: {} for c in cols}
+        mine = [c for c in cols if c in exes]
+        samples = {c: {} for c in mine}
         expected = None
         for _ in range(args.runs):
-            for c in cols:      # abwechselnd, damit Schwankungen alle Spalten gleich treffen
+            for c in mine:      # abwechselnd, damit Schwankungen alle Spalten gleich treffen
                 times, checks = once(exes[c])
                 if expected is None:
                     expected = checks
@@ -110,7 +116,7 @@ def main():
                     if ph not in results:
                         results[ph] = {}
                         order.append(ph)
-        for c in cols:
+        for c in mine:
             for ph, xs in samples[c].items():
                 results[ph][c] = statistics.median(xs)
         print(name + " gemessen", flush=True)
@@ -139,6 +145,18 @@ def main():
         if args.baseline:
             cells += [ratio(row, m, "base_" + m) for m in modes]
         print("| " + ph + " | " + " | ".join(cells) + " |")
+
+    # Paare NAME_generic / NAME_hand: Verhältnis je Spalte
+    pairs = [ph[:-8] for ph in order if ph.endswith("_generic") and ph[:-8] + "_hand" in results]
+    if pairs:
+        pcols = [c for c in cols if c != "c"]
+        print()
+        print("| generic/hand | " + " | ".join(pcols) + " |")
+        print("|---" * (1 + len(pcols)) + "|")
+        for p in pairs:
+            g, h = results[p + "_generic"], results[p + "_hand"]
+            cells = [format(g[c] / h[c], ".2f") if c in g and c in h and h[c] > 0 else "–" for c in pcols]
+            print("| " + p + " | " + " | ".join(cells) + " |")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=1)

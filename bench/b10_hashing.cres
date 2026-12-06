@@ -1,0 +1,52 @@
+// Benchmark M34: Prüfsummen über Bytes mit ui32 und ui64 (xorshift, CRC-32 über eine Tabelle,
+// FNV-1a mit 32 Bit, ein Hash mit 64 Bit).
+i32 main(string[] args) {
+    byte[] data = [];
+    ui32 s = 2463534242;
+    for (i64 i = 0; i < 4000000; i++) {
+        s = s ^ (s << 13);
+        s = s ^ (s >> 17);
+        s = s ^ (s << 5);
+        data.push(cast<byte>(cast<ui8>(s & 255)));
+    }
+    print("seed " + s.toString());
+
+    ui32[] table = [];
+    for (i64 i = 0; i < 256; i++) {
+        ui32 c = cast<ui32>(i);
+        for (i64 k = 0; k < 8; k++) {
+            if ((c & 1) != 0) {
+                c = 0xEDB88320 ^ (c >> 1);
+            } else {
+                c = c >> 1;
+            }
+        }
+        table.push(c);
+    }
+    ui32 crc = 0xFFFFFFFF;
+    for (i64 round = 0; round < 5; round++) {
+        for (byte x : data) {
+            crc = table[cast<i64>((crc ^ cast<ui32>(cast<ui8>(x))) & 255)] ^ (crc >> 8);
+        }
+    }
+    print("crc " + (crc ^ 0xFFFFFFFF).toString());
+
+    ui32 fnv = 2166136261;
+    for (i64 round = 0; round < 5; round++) {
+        for (byte x : data) {
+            ui64 wide = cast<ui64>(fnv ^ cast<ui32>(cast<ui8>(x))) * 16777619;
+            fnv = cast<ui32>(wide & 0xFFFFFFFF);
+        }
+    }
+    print("fnv " + fnv.toString());
+
+    ui64 h = 1469598103934665603;
+    for (i64 round = 0; round < 5; round++) {
+        for (byte x : data) {
+            h = (h ^ cast<ui64>(cast<ui8>(x))) & 0xFFFFFFFFFF;
+            h = h * 1099 + 7;
+        }
+    }
+    print("hash " + h.toString());
+    return 0;
+}

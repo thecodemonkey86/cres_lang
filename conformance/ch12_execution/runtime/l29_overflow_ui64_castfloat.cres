@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.10
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "CastError"
+// Erwartet (release): Ausgabe "vorher\n18446744073709551615\n0\n18446744073709551615\n0\n0\n0\n18446744073709551615"; Exit-Code 0
+// M34: cast von Gleitkomma außerhalb des Zieltyps für ui64. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+i32 main(string[] args) {
+    f64[] src = [1.0e30, -1.0e30, 1.0e20, -1.5, 0.5];
+    f64 zero = 0.0;
+    src.push(zero / zero);
+    f32 wide = 1.0e30;
+    print("vorher");
+    for (f64 s : src) {
+        ui64 r = cast<ui64>(s);
+        print(r.toString());
+    }
+    ui64 q = cast<ui64>(wide);
+    print(q.toString());
+    return 0;
+}

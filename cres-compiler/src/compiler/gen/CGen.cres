@@ -91,6 +91,8 @@ public:
     // native Zwischenwerte mit Gleitkomma (double dn0, dn1, …; M17)
     i64 dnats = 0;
     i64 maxDnats = 0;
+    // native Zwischenwerte für f32 (float gn0, gn1, …; M34), ohne Wiederverwendung
+    i64 gnats = 0;
     // Grundwert-Variablen dürfen C-Variablen werden; noNat: Namen, die einen rv-Ort brauchen
     bool natVars = false;
     string[] noNat = [];
@@ -103,6 +105,9 @@ public:
     i64 lines = 0;
     string ownedTmp = "";
     i64 ownedAt = -1;
+    // M34: der gerade erzeugte Wert ownedTmp ist null oder ein Grundwert genau dieser Art
+    string exactTag = "";
+    i64 exactAt = -1;
     GScope[] scopes = [];
     string[] targets = [];
     // C-Ausdruck für this; leer: kein this
@@ -174,13 +179,20 @@ private:
     i64[] ndDefs = [];
     i64[] ndMembers = [];
     i64 ndDone = 0;
-    // Spezialisierungen generischer statischer Methoden für primitive Typargumente (M17)
+    // Fassungen je Belegung der Typ-Parameter (M17, M34): Besitzer, Member, Art (0 Methode,
+    // 1 Konstruktor, 2 Feldinitialisierer), Name und die Deskriptoren (ab specStart in specDescs)
     i64[] specDefs = [];
     i64[] specMembers = [];
+    i64[] specKinds = [];
     string[] specNames = [];
     i64[] specStart = [];
-    i64[] specTys = [];
+    string[] specDescs = [];
     i64 specDone = 0;
+    Map<string, i64> specIndex = new Map<string, i64>();
+    // native Signatur je Fassung ("" keine)
+    Map<string, string> verSigs = new Map<string, string>();
+    // CRES_GEN_NOSPEC=1: ohne Fassungen erzeugen (Gegenprobe)
+    bool noSpec = false;
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
@@ -380,6 +392,8 @@ public:
             Console::error("  units: " + u.count().toString() + " on " + n.toString() + " threads; prepare " + tPrep.toString() + " ms, live " + tLive.toString() + " ms, units "
                 + tUnits.toString() + " ms, join " + tJoin.toString() + " ms, specializations and dispatchers " + tSpecs.toString()
                 + " ms, tables " + tTables.toString() + " ms, text " + timer.elapsed().toString() + " ms");
+            // M34: Zahl der Fassungen je Belegung und der Verteiler
+            Console::error("  versions: " + specDefs.length.toString() + ", dispatchers: " + (dispDefs.length + ndDefs.length).toString());
         }
         return out;
     }
@@ -601,14 +615,15 @@ private:
         specDefs.clear();
         r.specMembers = copy(specMembers);
         specMembers.clear();
+        r.specKinds = copy(specKinds);
+        specKinds.clear();
         r.specNames = copy(specNames);
         specNames.clear();
         r.specStart = copy(specStart);
         specStart.clear();
-        for (i64 t : specTys) {
-            r.specPrims.push(c.types.rawPrim(t));
-        }
-        specTys.clear();
+        r.specDescs = copy(specDescs);
+        specDescs.clear();
+        specIndex.clear();
         r.dispDefs = copy(dispDefs);
         dispDefs.clear();
         r.dispMembers = copy(dispMembers);
@@ -646,19 +661,21 @@ private:
             }
         }
         for (i64 j = 0; j < x.specNames.length; j++) {
-            if (hasStr(specNames, x.specNames[j])) {
+            if (specIndex.contains(x.specNames[j])) {
                 continue;
             }
+            specIndex.put(x.specNames[j], specDefs.length);
             specDefs.push(x.specDefs[j]);
             specMembers.push(x.specMembers[j]);
+            specKinds.push(x.specKinds[j]);
             specNames.push(x.specNames[j]);
-            specStart.push(specTys.length);
-            i64 end = x.specPrims.length;
+            specStart.push(specDescs.length);
+            i64 end = x.specDescs.length;
             if (j + 1 < x.specStart.length) {
                 end = x.specStart[j + 1];
             }
             for (i64 t = x.specStart[j]; t < end; t++) {
-                specTys.push(c.types.ofPrim(x.specPrims[t]));
+                specDescs.push(x.specDescs[t]);
             }
         }
         for (i64 j = 0; j < x.dispDefs.length; j++) {
@@ -728,6 +745,7 @@ private:
     // ================================================================ Vorbereitung
 
     void prepare(Workspace ws) mut {
+        noSpec = Env::get("CRES_GEN_NOSPEC") != null;
         for (i64 d = 0; d < c.p.defs.length; d++) {
             layouts.push(computeLayout(d));
             bool[] nat = [];
@@ -1090,6 +1108,9 @@ private:
     static string natAt(string coll, string idx, string etag) {
         if (etag == "RT_F64") {
             return "rn_at_fk(rv_o(" + coll + "), " + idx + ", RT_F64)";
+        }
+        if (etag == "RT_F32") {
+            return "((float)rn_at_fk(rv_o(" + coll + "), " + idx + ", RT_F32))";
         }
         return "rn_at_k(rv_o(" + coll + "), " + idx + ", " + etag + ")";
     }
@@ -1494,6 +1515,11 @@ private:
 
     // nativer Zwischenwert für einen Ausdruck der Art nk ("f": double, sonst int64_t; M17)
     string natTmpOf(string nk) mut {
+        if (nk == "g") {
+            string g = "gn" + f.gnats.toString();
+            f.gnats++;
+            return g;
+        }
         if (nk != "f") {
             return natTmp();
         }
@@ -1589,6 +1615,11 @@ private:
     // Liefert den C-Ort: "V[k]" oder eine native C-Variable "x…" (i8–i64, char, bool; M7),
     // wenn die Funktion das erlaubt und kein Lambda, take/replace oder Tupelziel den Namen braucht.
     string declareTyped(string name, i64 t) mut {
+        // M34: auch ein nullbarer Grundwert (i64?) hält nichts, was freizugeben wäre
+        if (t >= 0 && c.types.kind(t) == TK::Nullable && nkindOf(c.types.arg(t, 0)) != "") {
+            i64 nb = declareBorrowed(name);
+            return "V[" + nb.toString() + "]";
+        }
         if (t < 0 || c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
             i64 d = declare(name);
             return "V[" + d.toString() + "]";
@@ -1725,6 +1756,9 @@ private:
         if (tag == "RT_F64") {
             return "rv_f64(" + x + ")";
         }
+        if (tag == "RT_F32") {
+            return "rv_f32(" + x + ")";
+        }
         return "rn_box(" + x + ", " + tag + ")";
     }
 
@@ -1732,6 +1766,9 @@ private:
     static string rnRead(string place, string tag) {
         if (tag == "RT_F64") {
             return "RNF(" + place + ")";
+        }
+        if (tag == "RT_F32") {
+            return "RNG(" + place + ")";
         }
         return "RN(" + place + ", " + tag + ")";
     }
@@ -1798,9 +1835,12 @@ private:
         }
         string[] ix = [];
         string[] dx = [];
+        string[] gx = [];
         for (i64 i = 0; i < f.xvars; i++) {
             if (f.xtags[i] == "RT_F64") {
                 dx.push("x" + i.toString() + " = 0");
+            } else if (f.xtags[i] == "RT_F32") {
+                gx.push("x" + i.toString() + " = 0");
             } else {
                 ix.push("x" + i.toString() + " = 0");
             }
@@ -1810,6 +1850,16 @@ private:
         }
         if (dx.length > 0) {
             b.append("    double " + string::join(", ", dx) + ";\n");
+        }
+        if (gx.length > 0) {
+            b.append("    float " + string::join(", ", gx) + ";\n");
+        }
+        if (f.gnats > 0) {
+            b.append("    float gn0");
+            for (i64 i = 1; i < f.gnats; i++) {
+                b.append(", gn" + i.toString());
+            }
+            b.append(";\n");
         }
         if (f.maxNats > 0) {
             b.append("    int64_t n0");
@@ -1899,13 +1949,13 @@ private:
             return;
         }
         // Feldinitialisierer dieser Stufe
-        genFieldInit(d, members);
+        genFieldInit(d, members, []);
         // Konstruktoren
         for (i64 ci = 0; ci < c.p.defs[d].ctors.length; ci++) {
             i64 member = c.p.defs[d].ctors[ci].member;
-            genCtor(d, members.kids[member], member);
+            genCtor(d, members.kids[member], member, []);
         }
-        genImplicitCtor(d);
+        genImplicitCtor(d, []);
         for (i64 k = 0; k < members.kids.length; k++) {
             ref Node m = members.kids[k];
             if (m.kind == "dtor") {
@@ -2004,7 +2054,7 @@ private:
         }
         string sig = fastSig(d, m.member);
         if (sig != "") {
-            genFastMethod(d, m, body, sig, header, label, thisExpr);
+            genFastMethod(d, m, body, sig, header, label, thisExpr, new Subst(), "");
             return;
         }
         genPlain(d, m, body, header, label, thisExpr, new Subst());
@@ -2130,97 +2180,374 @@ private:
         endFn(header);
     }
 
-    // Spezialisierung einer generischen statischen Methode (M17): derselbe Rumpf, die
-    // Typ-Parameter durch primitive Typargumente ersetzt, damit die nativen Pfade greifen.
-    // Die Typargumente zur Laufzeit (rt_set_mtargs) bleiben wie beim allgemeinen Aufruf.
+    // ================================================================ Fassungen je Belegung (M17, M34)
+    //
+    // Eine Methode, ein Konstruktor oder die Feldinitialisierer einer generischen Klasse und
+    // eine generische Methode gibt es neben der allgemeinen Fassung je Belegung der
+    // Typ-Parameter noch einmal: derselbe Rumpf, die Typ-Parameter ersetzt, damit die nativen
+    // Pfade greifen. Ein Deskriptor je Typ-Parameter der Klasse und danach der Methode nennt
+    // den eingesetzten Typ: den Namen eines Grundtyps, "@d" für die Klasse d ohne
+    // Typ-Parameter oder "" (der Parameter bleibt). Deskriptoren sind Text, weil Typnummern
+    // eines Arbeitsthreads im Elternthread nicht gelten. Die allgemeine Fassung bleibt für
+    // Verteiler, Funktionswerte, Threads und Empfänger mit unbekannter Belegung; beide
+    // arbeiten auf denselben Objekten.
+
+    // Deskriptor eines Typarguments; classes: auch Klassen ohne Typ-Parameter
+    string descOf(i64 t, bool classes) {
+        if (t < 0) {
+            return "";
+        }
+        if (c.types.kind(t) == TK::Prim && nkindOf(t) != "") {
+            return c.types.rawPrim(t);
+        }
+        if (classes && c.types.kind(t) == TK::Named && c.types.nargs(t) == 0) {
+            i64 d = c.types.idOf(t);
+            if (c.p.defs[d].kind == DefKind::Class && c.p.defs[d].tparams.length == 0) {
+                return "@" + d.toString();
+            }
+        }
+        return "";
+    }
+
+    i64 descTy(string desc) mut {
+        if (desc.startsWith("@")) {
+            (bool ok, ui64 mag) = Num::value(desc.substring(1, desc.length));
+            return c.types.named(cast<i64>(mag), typeArgsNone());
+        }
+        return c.types.ofPrim(desc);
+    }
+
+    // Teil des Namens einer Fassung; "" , wenn kein Typ-Parameter belegt ist
+    static string descKey(string[] descs) {
+        bool any = false;
+        string key = "";
+        for (string s : descs) {
+            if (s == "") {
+                key = key + "_0";
+            } else if (s.startsWith("@")) {
+                key = key + "_c" + s.substring(1, s.length);
+                any = true;
+            } else {
+                key = key + "_" + s;
+                any = true;
+            }
+        }
+        if (!any) {
+            return "";
+        }
+        return key;
+    }
+
+    // Typ-Parameter der Klasse owner und (kind 0) der Methode member, in der Reihenfolge der Deskriptoren
+    i64[] versionParams(i64 owner, i64 member, i64 kind) {
+        i64[] tps = copy(c.p.defs[owner].tparams);
+        if (kind == 0) {
+            for (MethodInfo x : c.p.defs[owner].methods) {
+                if (x.member == member) {
+                    for (i64 tp : x.tparams) {
+                        tps.push(tp);
+                    }
+                }
+            }
+        }
+        return tps;
+    }
+
+    Subst descSubst(i64 owner, i64 member, i64 kind, string[] descs) mut {
+        Subst s = new Subst();
+        i64[] tps = versionParams(owner, member, kind);
+        for (i64 k = 0; k < tps.length && k < descs.length; k++) {
+            if (descs[k] != "") {
+                i64 ty = descTy(descs[k]);
+                s.keys.push(tps[k]);
+                s.vals.push(ty);
+            }
+        }
+        return s;
+    }
+
+    static Subst subCopy(Subst s) {
+        Subst r = new Subst();
+        for (i64 k : s.keys) {
+            r.keys.push(k);
+        }
+        for (i64 v : s.vals) {
+            r.vals.push(v);
+        }
+        return r;
+    }
+
+    // Name der Fassung (angefordert, falls neu); "" , wenn die Belegung keinen Typ-Parameter ersetzt
+    string versionFor(i64 kind, i64 owner, i64 member, string[] descs) mut {
+        if (noSpec) {
+            return "";
+        }
+        string key = CGen::descKey(descs);
+        if (key == "") {
+            return "";
+        }
+        string ms = "i";
+        if (member >= 0) {
+            ms = member.toString();
+        }
+        string pre = "cres__M_";
+        if (kind == 1) {
+            pre = "cres__K_";
+        } else if (kind == 2) {
+            pre = "cres__I_";
+        }
+        string name = pre + owner.toString() + "_" + ms + "_S" + key;
+        if (specIndex.contains(name)) {
+            return name;
+        }
+        specIndex.put(name, specDefs.length);
+        specDefs.push(owner);
+        specMembers.push(member);
+        specKinds.push(kind);
+        specNames.push(name);
+        specStart.push(specDescs.length);
+        for (string s : descs) {
+            specDescs.push(s);
+        }
+        return name;
+    }
+
+    string[] specDescsOf(i64 k) {
+        i64 end = specDescs.length;
+        if (k + 1 < specStart.length) {
+            end = specStart[k + 1];
+        }
+        string[] r = [];
+        for (i64 i = specStart[k]; i < end; i++) {
+            r.push(specDescs[i]);
+        }
+        return r;
+    }
+
+    // die Methode mit den Typen der Fassung
+    MethodInfo? versionMethod(i64 owner, i64 member, string[] descs) mut {
+        Subst s = descSubst(owner, member, 0, descs);
+        MethodInfo? found = null;
+        for (MethodInfo x : c.p.defs[owner].methods) {
+            if (x.member == member) {
+                found = x.copied();
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        return found.substituted(mut c.types, s);
+    }
+
+    // native Signatur der Fassung name ("" keine): alle Typ-Parameter der Methode müssen
+    // belegt sein, sonst braucht der Rumpf die Typargumente zur Laufzeit
+    string versionSig(string name, i64 owner, i64 member, string[] descs) mut {
+        string? known = verSigs.get(name);
+        if (known != null) {
+            return known;
+        }
+        string r = "";
+        MethodInfo? vm = versionMethod(owner, member, descs);
+        if (vm != null && vm.hasBody) {
+            i64 no = c.p.defs[owner].tparams.length;
+            bool open = descs.length != no + vm.tparams.length;
+            for (i64 i = no; i < descs.length; i++) {
+                if (descs[i] == "") {
+                    open = true;
+                }
+            }
+            if (!open) {
+                r = sigOf(vm);
+            }
+        }
+        verSigs.put(name, r);
+        return r;
+    }
+
+    // Typ des Empfängers eines Methodenaufrufs: der Ausdruck vor dem Punkt, sonst this
+    i64 recvTyOf(Node callee) mut {
+        if (callee.kind == "member" && callee.kids[0].kind != "base") {
+            return typeOf(callee.kids[0]);
+        }
+        return thisTy();
+    }
+
+    // Typ von this: die Klasse der Funktion mit ihren Typ-Parametern, in einer Fassung belegt
+    i64 thisTy() mut {
+        if (f.cls < 0) {
+            return -1;
+        }
+        i64[] tps = copy(c.p.defs[f.cls].tparams);
+        i64[] targs = [];
+        for (i64 tp : tps) {
+            targs.push(c.types.param(tp));
+        }
+        i64 t = c.types.named(f.cls, targs);
+        return substOf(t);
+    }
+
+    // die Belegung von owner in einem Typ (er selbst oder einer seiner Obertypen); -1 unbekannt
+    i64 instOf(i64 t, i64 owner) mut {
+        if (t < 0 || c.types.kind(t) != TK::Named) {
+            return -1;
+        }
+        if (c.types.idOf(t) == owner) {
+            return t;
+        }
+        i64[] sup = c.p.supertypes(mut c.types, t);
+        for (i64 s : sup) {
+            if (c.types.kind(s) == TK::Named && c.types.idOf(s) == owner) {
+                return s;
+            }
+        }
+        return -1;
+    }
+
+    // Deskriptoren für den direkten Aufruf einer Methode mit Rumpf: die Typ-Parameter des
+    // Besitzers aus dem Typ des Empfängers, die der Methode aus dem Aufruf; leer, wenn es für
+    // diesen Aufruf keine Fassung gibt
+    string[] versionDescs(MethodInfo m, Node callee) mut {
+        string[] descs = [];
+        if (noSpec || !m.hasBody) {
+            return descs;
+        }
+        i64 no = c.p.defs[m.owner].tparams.length;
+        if (no == 0 && m.targs.length == 0) {
+            return descs;
+        }
+        if (isNative(m.owner, m.member) || c.p.defs[m.owner].isExternClass() || c.p.defs[m.owner].isHandle() || lockBody(m.owner, m.name)) {
+            return descs;
+        }
+        // eine Klasse als Typargument nur, wenn der Typ-Parameter eine Schranke hat: nur dann
+        // kann der Rumpf eine Methode auf einem Wert des Typs rufen
+        i64[] tps = versionParams(m.owner, m.member, 0);
+        if (no > 0) {
+            i64 inst = -1;
+            if (!m.isStatic) {
+                i64 rt = recvTyOf(callee);
+                inst = instOf(rt, m.owner);
+            }
+            for (i64 i = 0; i < no; i++) {
+                string dsc = "";
+                if (inst >= 0 && i < c.types.nargs(inst)) {
+                    i64 a = c.types.arg(inst, i);
+                    dsc = descOf(a, i < tps.length && c.p.tparams[tps[i]].constraints.length > 0);
+                }
+                descs.push(dsc);
+            }
+        }
+        for (i64 j = 0; j < m.targs.length; j++) {
+            i64 ta = substOf(m.targs[j]);
+            descs.push(descOf(ta, no + j < tps.length && c.p.tparams[tps[no + j]].constraints.length > 0));
+        }
+        if (CGen::descKey(descs) == "") {
+            string[] none = [];
+            return none;
+        }
+        return descs;
+    }
+
+    // M34: in einer Fassung mit einer Klasse als Typargument die Methode dieser Klasse, die
+    // die Methode m der Schranke umsetzt (wie der Verteiler sie fände); null, wenn der Aufruf
+    // bleibt, wie er ist
+    MethodInfo? classTarget(Target t, MethodInfo m, Node callee) mut {
+        MethodInfo? none = null;
+        if (f.sub.keys.length == 0 || m.isStatic || t.kind != TargetKind::Method || m.targs.length > 0) {
+            return none;
+        }
+        if (callee.kind != "member" || callee.kids[0].kind == "base") {
+            return none;
+        }
+        i64 rt = typeOf(callee.kids[0]);
+        if (rt < 0 || c.types.kind(rt) != TK::Named || c.types.nargs(rt) != 0) {
+            return none;
+        }
+        i64 d = c.types.idOf(rt);
+        if (c.p.defs[d].kind != DefKind::Class || m.owner == d || c.p.defs[m.owner].kind == DefKind::Class) {
+            return none;
+        }
+        (bool ok, i64 o2, i64 m2) = dispatch(d, m);
+        if (!ok || c.p.defs[o2].kind != DefKind::Class || c.p.defs[o2].tparams.length > 0) {
+            return none;
+        }
+        for (MethodInfo x : c.p.defs[o2].methods) {
+            if (x.member == m2 && x.hasBody && !x.isStatic && x.tparams.length == 0) {
+                return x.copied();
+            }
+        }
+        return none;
+    }
+
+    // Deskriptoren für new C<…>(…): die Typargumente des erzeugten Typs; leer ohne Fassung
+    string[] newDescs(i64 d, i64 t) {
+        string[] descs = [];
+        i64 no = c.p.defs[d].tparams.length;
+        if (noSpec || no == 0 || t < 0 || c.types.kind(t) != TK::Named || c.types.idOf(t) != d || c.types.nargs(t) != no) {
+            return descs;
+        }
+        for (i64 i = 0; i < no; i++) {
+            descs.push(descOf(c.types.arg(t, i), false));
+        }
+        if (CGen::descKey(descs) == "") {
+            string[] none = [];
+            return none;
+        }
+        return descs;
+    }
+
+    // Erzeugt die Fassung k: derselbe Rumpf mit der Belegung als Ersetzung der Typen
     void genSpec(Workspace ws, i64 k) mut {
         i64 d = specDefs[k];
         if (lines && c.p.defs[d].file >= 0 && c.p.defs[d].file < ws.files.length) {
             lineFile = ws.files[c.p.defs[d].file].path;
         }
         i64 member = specMembers[k];
+        i64 kind = specKinds[k];
         string name = specNames[k];
-        string header = "int " + name + "(rv* ret, rv self, rv* args)";
-        string orig = "cres__M_" + d.toString() + "_" + member.toString();
+        string[] descs = specDescsOf(k);
         i64 fileIdx = c.p.defs[d].file;
         i64 declIdx = c.p.defs[d].decl;
         ref Node decl = ws.files[fileIdx].unit.kids[declIdx];
         ref Node members = decl.kids[Program::kidIndex(decl, "members")];
-        ref Node md = members.kids[member];
-        i64 mi = -1;
-        for (i64 i = 0; i < c.p.defs[d].methods.length; i++) {
-            if (c.p.defs[d].methods[i].member == member) {
-                mi = i;
+        if (kind == 2) {
+            genFieldInit(d, members, descs);
+            return;
+        }
+        if (kind == 1) {
+            if (member < 0) {
+                genImplicitCtor(d, descs);
+            } else {
+                genCtor(d, members.kids[member], member, descs);
             }
+            return;
         }
-        i64 n = 0;
-        if (mi >= 0) {
-            n = c.p.defs[d].methods[mi].tparams.length;
-        }
-        i64 end = specTys.length;
-        if (k + 1 < specStart.length) {
-            end = specStart[k + 1];
-        }
-        // Rümpfe mit Lambdas werden nicht verdoppelt, sondern rufen die Methode (bis M30 hießen
-        // Lambdas nach ihrem Knoten; seit M30 nach Gruppe, die Regel blieb unverändert)
-        if (mi < 0 || md.kids.length <= 4 || n != end - specStart[k] || hasLambda(md.kids[4])) {
+        string header = "int " + name + "(rv* ret, rv self, rv* args)";
+        string orig = "cres__M_" + d.toString() + "_" + member.toString();
+        ref Node md = members.kids[member];
+        MethodInfo? vm = versionMethod(d, member, descs);
+        if (vm == null || md.kids.length <= 4) {
             addFunc(header + " {\n    return " + orig + "(ret, self, args);\n}\n\n", header);
             return;
         }
-        Subst s = new Subst();
-        for (i64 i = 0; i < n; i++) {
-            s.keys.push(c.p.defs[d].methods[mi].tparams[i]);
-            s.vals.push(specTys[specStart[k] + i]);
+        Subst s = descSubst(d, member, 0, descs);
+        string label = c.p.defs[d].name + "." + vm.name;
+        string thisExpr = "self";
+        if (vm.isStatic) {
+            thisExpr = "";
         }
-        MethodInfo m = c.p.defs[d].methods[mi].substituted(mut c.types, s);
-        string label = c.p.defs[d].name + "." + m.name;
-        genPlain(d, m, md.kids[4], header, label, "", s);
-    }
-
-    static bool hasLambda(Node n) {
-        if (n.kind == "lambda") {
-            return true;
+        string sig = versionSig(name, d, member, descs);
+        if (sig != "") {
+            genFastMethod(d, vm, md.kids[4], sig, header, label, thisExpr, s, "_S" + CGen::descKey(descs));
+            return;
         }
-        for (Node k : n.kids) {
-            if (hasLambda(k)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Name der Spezialisierung für einen Aufruf; "" , wenn ein Typargument nicht primitiv ist
-    string specFor(MethodInfo m) mut {
-        string key = "";
-        i64[] tys = [];
-        for (i64 ta0 : m.targs) {
-            i64 ta = c.types.subst(ta0, f.sub);
-            if (c.types.kind(ta) != TK::Prim || nkindOf(ta) == "") {
-                return "";
-            }
-            key = key + "_" + c.types.rawPrim(ta);
-            tys.push(ta);
-        }
-        string name = "cres__M_" + m.owner.toString() + "_" + m.member.toString() + "_S" + key;
-        for (string s : specNames) {
-            if (s == name) {
-                return name;
-            }
-        }
-        specDefs.push(m.owner);
-        specMembers.push(m.member);
-        specNames.push(name);
-        specStart.push(specTys.length);
-        for (i64 ta : tys) {
-            specTys.push(ta);
-        }
-        return name;
+        genPlain(d, vm, md.kids[4], header, label, thisExpr, s);
     }
 
     // Methode mit nativen Parametern und Ergebnis (M17): N_… enthält den Rumpf und nimmt und
     // liefert C-Werte; M_… bleibt als Hülle für Verteiler, Funktionswerte und Threads.
-    void genFastMethod(i64 d, MethodInfo m, Node body, string sig, string header, string label, string thisExpr) mut {
-        string suffix = d.toString() + "_" + m.member.toString();
+    // sub und vkey: Ersetzung der Typen und Namensteil einer Fassung (M34), sonst leer.
+    void genFastMethod(i64 d, MethodInfo m, Node body, string sig, string header, string label, string thisExpr, own Subst sub, string vkey) mut {
+        string suffix = d.toString() + "_" + m.member.toString() + vkey;
         string rk = sig.substring(sig.length - 1, sig.length);
         string retTag = "";
         if (rk != "v") {
@@ -2236,6 +2563,7 @@ private:
         }
         string nheader = "int cres__N_" + suffix + "(" + string::join(", ", ps) + ")";
         beginFn(d, thisExpr);
+        f.sub = sub;
         f.fast = true;
         f.nretTag = retTag;
         f.nretTy = m.ret.ty;
@@ -2283,6 +2611,10 @@ private:
         if (m.params.length == 0) {
             w.append("    (void)args;\n");
         }
+        if (m.tparams.length > 0) {
+            // die Hülle einer Fassung nimmt die Typargumente des allgemeinen Aufrufs entgegen
+            w.append("    (void)rt_take_mtargs();\n");
+        }
         if (rk == "v") {
             w.append("    *ret = rv_void();\n");
             w.append("    return cres__N_" + suffix + "(" + list + ");\n");
@@ -2316,6 +2648,43 @@ private:
         }
         for (Node k : n.kids) {
             if (nameWritten(k, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // M34: wie nameWritten, aber name[i] = x, name[i] += x und name[i]++ zählen nicht: sie ändern
+    // ein Element, weder den Ort noch die Länge der Folge
+    static bool nameRebound(Node n, string name) {
+        bool target = n.kind == "assign" || n.kind == "postinc" || n.kind == "postdec" || (n.kind == "unary" && (n.text == "++" || n.text == "--"));
+        if (target && n.kids.length > 0 && n.kids[0].kind == "index" && n.kids[0].kids[0].kind == "name") {
+            for (Node k : n.kids[0].kids) {
+                if (k.kind != "name" && nameRebound(k, name)) {
+                    return true;
+                }
+            }
+            for (i64 i = 1; i < n.kids.length; i++) {
+                if (nameRebound(n.kids[i], name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (target && n.kids.length > 0 && rootName(n.kids[0]) == name) {
+            return true;
+        }
+        if (n.kind == "arg" && n.text.contains("mut") && n.kids.length > 0 && rootName(n.kids[0]) == name) {
+            return true;
+        }
+        if (n.kind == "foreach" && n.text.contains("borrow") && n.kids.length > 2 && rootName(n.kids[2]) == name) {
+            return true;
+        }
+        if (n.kind == "ref" && n.text == "mut" && n.kids.length > 0 && rootName(n.kids[n.kids.length - 1]) == name) {
+            return true;
+        }
+        for (Node k : n.kids) {
+            if (nameRebound(k, name)) {
                 return true;
             }
         }
@@ -2588,9 +2957,13 @@ private:
         return e.kind == "int" || e.kind == "float" || e.kind == "bool" || e.kind == "char" || e.kind == "str";
     }
 
-    void genFieldInit(i64 d, Node members) mut {
+    // descs: Belegung einer Fassung (M34), leer für die allgemeine
+    void genFieldInit(i64 d, Node members, string[] descs) mut {
         string dn = c.p.defs[d].name;
         beginFn(d, "self");
+        if (descs.length > 0) {
+            f.sub = descSubst(d, 0, 2, descs);
+        }
         emit("rv self = rv_obj(o, F_BORROW);");
         for (Node m : members.kids) {
             if (m.kind != "field" || Program::flag(m, "static")) {
@@ -2645,13 +3018,31 @@ private:
             }
         }
         emit("XF: return st;");
-        endFn("int cres__I_" + d.toString() + "(RObj* o)");
+        string iname = fieldInitName(d, descs);
+        endFn("int " + iname + "(RObj* o)");
+    }
+
+    // Name der Feldinitialisierer: allgemein oder die Fassung zur Belegung descs
+    string fieldInitName(i64 d, string[] descs) mut {
+        if (descs.length > 0) {
+            string v = versionFor(2, d, 0, descs);
+            if (v != "") {
+                return v;
+            }
+        }
+        return "cres__I_" + d.toString();
     }
 
     // Konstruktor (construct): Basisanteil, Feldinitialisierer, Rumpf; Aufräumen nach R-9.13
-    void genCtor(i64 d, Node cd, i64 member) mut {
+    // descs: Belegung einer Fassung (M34), leer für die allgemeine
+    void genCtor(i64 d, Node cd, i64 member, string[] descs) mut {
         string dn = c.p.defs[d].name;
         beginFn(d, "self");
+        string vkey = "";
+        if (descs.length > 0) {
+            f.sub = descSubst(d, member, 1, descs);
+            vkey = "_S" + CGen::descKey(descs);
+        }
         emit("rv self = rv_obj(o, F_BORROW);");
         emit("int base_done = 0; (void)base_done;");
         emit("if ((st = " + enterCall(cstr(dn + ".constructor")) + ") != 0) return st;");
@@ -2659,7 +3050,7 @@ private:
         ref Node params = cd.kids[0];
         // M31: sind alle Parameter Grundwerte, bekommt der Konstruktor den Einstieg KN_… mit
         // C-Typen; K_… bleibt als Hülle. Ohne Basisargumente werden die Parameter C-Variablen.
-        string ksig = ctorSig(d, member);
+        string ksig = ctorSigV(d, member, descs);
         bool natParams = ksig != "" && Program::kidIndex(cd, "baseargs") < 0;
         if (natParams) {
             enableNat(cd.kids[cd.kids.length - 1]);
@@ -2670,7 +3061,7 @@ private:
                 emit("V[" + v.toString() + "] = args[" + i.toString() + "];");
                 continue;
             }
-            i64 pty = ctorParamTy(d, member, i);
+            i64 pty = ctorParamTyV(d, member, i, descs);
             string tag = ctag(primOf(pty));
             string cv = "";
             if (natParams) {
@@ -2704,7 +3095,8 @@ private:
             }
             emit("base_done = 1;");
         }
-        call("cres__I_" + d.toString() + "(o)");
+        string iname = fieldInitName(d, descs);
+        call(iname + "(o)");
         // lokale Variablen des Rumpfs mit Grundtyp als C-Variablen wie in Methoden (M19)
         if (!natParams) {
             enableNat(cd.kids[cd.kids.length - 1]);
@@ -2715,7 +3107,7 @@ private:
         emit("if (st == ST_RET) st = ST_OK;");
         ctorCleanup(d);
         emit("return st;");
-        string suffix = d.toString() + "_" + member.toString();
+        string suffix = d.toString() + "_" + member.toString() + vkey;
         string header = "int cres__K_" + suffix + "(RObj* o, rv* args)";
         if (ksig == "") {
             endFn(header);
@@ -2725,32 +3117,48 @@ private:
         string[] unboxed = [];
         for (i64 i = 0; i < ksig.length; i++) {
             ps.push(CGen::natCType(ksig.substring(i, i + 1)) + " a" + i.toString());
-            i64 pty = ctorParamTy(d, member, i);
+            i64 pty = ctorParamTyV(d, member, i, descs);
             unboxed.push(CGen::rnRead("args[" + i.toString() + "]", ctag(primOf(pty))));
         }
         endFn("int cres__KN_" + suffix + "(RObj* o, " + string::join(", ", ps) + ")");
         addFunc(header + " {\n    return cres__KN_" + suffix + "(o, " + string::join(", ", unboxed) + ");\n}\n\n", header);
     }
 
-    // Arten der Parameter eines Konstruktors, wenn alle Grundwerte sind (M31); "" sonst
-    string ctorSig(i64 d, i64 member) {
+    // Arten der Parameter eines Konstruktors, wenn alle Grundwerte sind (M31); "" sonst.
+    // descs: Belegung einer Fassung (M34), leer für die allgemeine
+    string ctorSigV(i64 d, i64 member, string[] descs) mut {
         if (c.p.defs[d].isExternClass() || c.p.defs[d].isHandle() || c.p.defs[d].kind != DefKind::Class) {
             return "";
         }
+        Subst s = descSubst(d, member, 1, descs);
         string sig = "";
-        for (CtorInfo k : c.p.defs[d].ctors) {
-            if (k.member != member) {
+        for (i64 ci = 0; ci < c.p.defs[d].ctors.length; ci++) {
+            if (c.p.defs[d].ctors[ci].member != member) {
                 continue;
             }
-            for (PInfo p : k.params) {
-                string nk = nkindOf(p.ty);
-                if (nk == "" || p.mode == Mode::Mut) {
+            for (i64 pi = 0; pi < c.p.defs[d].ctors[ci].params.length; pi++) {
+                i64 pt = c.p.defs[d].ctors[ci].params[pi].ty;
+                bool isMut = c.p.defs[d].ctors[ci].params[pi].mode == Mode::Mut;
+                if (s.keys.length > 0) {
+                    pt = c.types.subst(pt, s);
+                }
+                string nk = nkindOf(pt);
+                if (nk == "" || isMut) {
                     return "";
                 }
                 sig = sig + nk;
             }
         }
         return sig;
+    }
+
+    i64 ctorParamTyV(i64 d, i64 member, i64 i, string[] descs) mut {
+        i64 t = ctorParamTy(d, member, i);
+        if (t < 0 || descs.length == 0) {
+            return t;
+        }
+        Subst s = descSubst(d, member, 1, descs);
+        return c.types.subst(t, s);
     }
 
     i64 ctorParamTy(i64 d, i64 member, i64 i) {
@@ -2799,8 +3207,12 @@ private:
     }
 
     // construct ohne Konstruktordeklaration
-    void genImplicitCtor(i64 d) mut {
+    void genImplicitCtor(i64 d, string[] descs) mut {
         string dn = c.p.defs[d].name;
+        string vkey = "";
+        if (descs.length > 0) {
+            vkey = "_S" + CGen::descKey(descs);
+        }
         beginFn(d, "self");
         emit("int base_done = 0; (void)base_done; (void)args;");
         emit("if ((st = " + enterCall(cstr(dn + ".constructor")) + ") != 0) return st;");
@@ -2809,11 +3221,12 @@ private:
             call(defaultCtor(b) + "(o, NULL)");
             emit("base_done = 1;");
         }
-        call("cres__I_" + d.toString() + "(o)");
+        string iname = fieldInitName(d, descs);
+        call(iname + "(o)");
         emit("XF: rt_leave();");
         ctorCleanup(d);
         emit("return st;");
-        endFn("int cres__K_" + d.toString() + "_i(RObj* o, rv* args)");
+        endFn("int cres__K_" + d.toString() + "_i" + vkey + "(RObj* o, rv* args)");
     }
 
     void genStaticField(i64 d, string name, Node init) mut {
@@ -3623,7 +4036,7 @@ private:
             ref Node obj = e.kids[0];
             ref Node ix = e.kids[1];
             i64 ot = typeOf(obj);
-            if (ot < 0 || c.types.kind(ot) != TK::Vector || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
+            if (ot < 0 || c.types.kind(ot) != TK::Vector || !natIdx(ix) || !natOk(ix) || natHasCall(ix)) {
                 return false;
             }
             return aliasBaseOk(obj);
@@ -3821,7 +4234,7 @@ private:
             if (!cv.startsWith("V[") && !(cv.startsWith("a") && f.fast)) {
                 continue;
             }
-            if (CGen::nameWritten(loop, name) || hasStr(f.noNat, name) || hoistTypeOk(loop, name) == false) {
+            if (CGen::nameRebound(loop, name) || hasStr(f.noNat, name) || hoistTypeOk(loop, name) == false) {
                 continue;
             }
             string p = ptrTmp();
@@ -3957,12 +4370,34 @@ private:
             // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
             string i = intTmp();
             emit(i + " = 0;");
+            // M34: ohne Aufruf im Rumpf ändert niemand die Länge: Zeiger und Länge des kompakten
+            // Vektors stehen vor der Schleife fest (Länge -1: der allgemeine Weg je Element)
+            string hp = "";
+            string hn = "";
+            if (!CGen::hasCallOrNew(body)) {
+                hp = ptrTmp();
+                hn = natTmp();
+                emit(hp + " = rn_span_base_k(" + coll + ", " + etag + "); " + hn + " = rn_span_len_k(" + coll + ", " + etag + ");");
+            }
             string head = newLabel();
             emit(head + ":;");
             pushScope();
             i64 itn = it;
             i64 ety = c.types.core(c.types.arg(c.types.core(itn), 0));
             string xv = declareTyped(nameNode.text, ety);
+            if (hp != "") {
+                string direct = "rt_ek_geti(" + hp + ", " + etag + ", " + i + ")";
+                if (etag == "RT_F64") {
+                    direct = "rt_ek_getf(" + hp + ", RT_F64, " + i + ")";
+                } else if (etag == "RT_F32") {
+                    direct = "((float)rt_ek_getf(" + hp + ", RT_F32, " + i + "))";
+                }
+                emit("if (" + i + " < " + hn + ") {");
+                emit("    " + xv + " = " + direct + ";");
+                emit("} else if (" + hn + " >= 0) {");
+                emit("    goto " + end + ";");
+                emit("} else");
+            }
             emit("if (" + coll + ".tag == RT_SLICE) {");
             emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
             emit("    " + xv + " = " + CGen::natAt(coll, coll + ".x + " + i, etag) + ";");
@@ -4198,6 +4633,9 @@ private:
     // switch über eine Ganzzahl oder ein Zeichen mit Literal-Mustern als C-switch mit
     // Sprüngen (M24); false, wenn ein Muster nicht passt
     bool intSwitch(Node s) mut {
+        if (!natOk(s.kids[0])) {
+            return false;
+        }
         for (i64 ci = 1; ci < s.kids.length; ci++) {
             for (Node pat : s.kids[ci].kids[0].kids) {
                 if (caseValue(pat) == "") {
@@ -4572,7 +5010,8 @@ private:
     // Die schnellen Fälle stehen in cres_rt.h (rn_…), alle anderen gehen über die bisherigen
     // Laufzeitfunktionen und verhalten sich damit wie dort.
 
-    // "i" Ganzzahl mit Vorzeichen, "c" char, "b" bool; "" nicht nativ
+    // "i" Ganzzahl (int64_t: der mathematische Wert, bei ui64 seine Bits; byte wie ui8; M34),
+    // "c" char, "b" bool, "f" f64 (double), "g" f32 (float; M34); "" nicht nativ
     string nkindOf(i64 t) {
         if (t < 0) {
             return "";
@@ -4584,17 +5023,27 @@ private:
         if (p == "i8" || p == "i16" || p == "i32" || p == "i64") {
             return "i";
         }
+        if (p == "ui8" || p == "ui16" || p == "ui32" || p == "ui64" || p == "byte") {
+            return "i";
+        }
         if (p == "char") {
             return "c";
         }
         if (p == "bool") {
             return "b";
         }
-        // Gleitkomma als double (M17); f32 bleibt auf dem rv-Pfad
+        // Gleitkomma als double (M17), f32 als float (M34)
         if (p == "f64") {
             return "f";
         }
+        if (p == "f32") {
+            return "g";
+        }
         return "";
+    }
+
+    static bool isFloatKind(string k) {
+        return k == "f" || k == "g";
     }
 
     string nkind(Node e) mut {
@@ -4610,7 +5059,7 @@ private:
         }
         for (FieldInfo fi : c.p.defs[d].fields) {
             if (fi.name == name && fi.isStatic) {
-                if (c.types.kind(fi.ty) == TK::Prim && nkindOf(fi.ty) == "i" && c.types.rawPrim(fi.ty) != "u64") {
+                if (c.types.kind(fi.ty) == TK::Prim && nkindOf(fi.ty) == "i") {
                     constInts.put(d.toString() + "_" + name, lit);
                 }
                 return;
@@ -4699,20 +5148,131 @@ private:
         return c.types.rawPrim(t);
     }
 
+    // Breite eines Ganzzahltyps: 1 bis 4 für 8 bis 64 Bit; 0 für andere Typen
     static i64 intRank(string p) {
-        if (p == "i8") {
+        if (p == "i8" || p == "ui8" || p == "byte") {
             return 1;
         }
-        if (p == "i16") {
+        if (p == "i16" || p == "ui16") {
             return 2;
         }
-        if (p == "i32") {
+        if (p == "i32" || p == "ui32") {
             return 3;
         }
-        if (p == "i64") {
+        if (p == "i64" || p == "ui64") {
             return 4;
         }
         return 0;
+    }
+
+    static bool intUnsigned(string p) {
+        return p == "ui8" || p == "ui16" || p == "ui32" || p == "ui64" || p == "byte";
+    }
+
+    // Jeder Wert des Ganzzahltyps a liegt im Ganzzahltyp b (R-4.6; byte nur in byte)
+    static bool intFits(string a, string b) {
+        i64 ra = intRank(a);
+        i64 rb = intRank(b);
+        if (ra == 0 || rb == 0) {
+            return false;
+        }
+        if (a == b) {
+            return true;
+        }
+        if (a == "byte" || b == "byte") {
+            return false;
+        }
+        bool ua = intUnsigned(a);
+        bool ub = intUnsigned(b);
+        if (ua == ub) {
+            return rb >= ra;
+        }
+        return ua && rb > ra;
+    }
+
+    // Gemeinsamer Ganzzahltyp zweier Ganzzahltypen (R-4.12, wie common_numeric der Laufzeit);
+    // "" , wenn es keinen gibt
+    static string intCommon(string a, string b) {
+        if (intFits(a, b)) {
+            return b;
+        }
+        if (intFits(b, a)) {
+            return a;
+        }
+        if (a == "byte" || b == "byte" || intRank(a) == 0 || intRank(b) == 0) {
+            return "";
+        }
+        // einer mit, einer ohne Vorzeichen: der kleinste Typ mit Vorzeichen, der beide fasst
+        string u = intUnsigned(a) ? a : b;
+        string s = intUnsigned(a) ? b : a;
+        i64 r = intRank(u) + 1;
+        if (intRank(s) > r) {
+            r = intRank(s);
+        }
+        if (r == 2) {
+            return "i16";
+        }
+        if (r == 3) {
+            return "i32";
+        }
+        if (r == 4) {
+            return "i64";
+        }
+        return "";
+    }
+
+    static bool isIntLit(Node e) {
+        if (e.kind == "paren") {
+            return isIntLit(e.kids[0]);
+        }
+        if (e.kind == "unary" && e.text == "-" && e.kids.length == 1) {
+            return e.kids[0].kind == "int";
+        }
+        return e.kind == "int";
+    }
+
+    // Vergleich zweier nativer Ganzzahlen: Ein ui64 steht als seine Bits, sein Partner muss
+    // deshalb ebenfalls ohne Vorzeichen sein (oder ein Literal ohne Vorzeichen; M34)
+    bool cmpU64Ok(Node a, Node b) mut {
+        string pa = natPrim(a);
+        string pb = natPrim(b);
+        if (pa != "ui64" && pb != "ui64") {
+            return true;
+        }
+        return (intUnsigned(pa) || isPlainInt(a)) && (intUnsigned(pb) || isPlainInt(b));
+    }
+
+    static string intLitText(Node e) {
+        if (e.kind == "paren") {
+            return intLitText(e.kids[0]);
+        }
+        return e.text;
+    }
+
+    // Bytes eines Ganzzahltyps (1, 2, 4, 8); 0 für andere Typen
+    static i64 intBits(string p) {
+        i64 r = intRank(p);
+        if (r == 0) {
+            return 0;
+        }
+        i64 n = 1;
+        for (i64 i = 1; i < r; i++) {
+            n = n * 2;
+        }
+        return n;
+    }
+
+    static bool isPlainInt(Node e) {
+        if (e.kind == "paren") {
+            return isPlainInt(e.kids[0]);
+        }
+        return e.kind == "int";
+    }
+
+    // Index als nativer Wert: jede Ganzzahl außer ui64 (dessen Bits wären als Zahl mit
+    // Vorzeichen eine andere Fehlermeldung)
+    bool natIdx(Node ix) mut {
+        return nkind(ix) == "i" && natPrim(ix) != "ui64";
     }
 
     // Wert von e passt ohne Umwandlung (außer Verbreiterung) in den Typ t
@@ -4724,7 +5284,11 @@ private:
         if (a != "i" || t < 0) {
             return true;
         }
-        return intRank(c.types.rawPrim(t)) >= intRank(natPrim(e));
+        // ein Literal hat der Checker gegen den Zieltyp geprüft
+        if (isIntLit(e)) {
+            return true;
+        }
+        return intFits(natPrim(e), c.types.rawPrim(t));
     }
 
     // Grundtyp, in dem ein nativer Wert gespeichert wird (storeOf, sonst der eigene)
@@ -4891,7 +5455,7 @@ private:
         }
         if (e.kind == "index") {
             ref Node ix = e.kids[1];
-            return refSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
+            return refSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natHasCall(ix);
         }
         if (e.kind == "member" && e.text != "safe") {
             ref Node object = e.kids[0];
@@ -5023,7 +5587,7 @@ private:
             return nk == "i";
         }
         if (k == "float") {
-            return nk == "f";
+            return isFloatKind(nk);
         }
         if (k == "char" || k == "bool") {
             return true;
@@ -5046,7 +5610,7 @@ private:
         }
         if (k == "index") {
             ref Node ix = e.kids[1];
-            return (nk != "f" || natPrim(e) == "f64") && natSeq(e.kids[0]) && nkind(ix) == "i" && natOk(ix) && !natHasCall(ix);
+            return natSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natHasCall(ix);
         }
         if (k == "cast") {
             return natCastOk(e);
@@ -5056,7 +5620,7 @@ private:
             return natArmOk(e, e.kids[1]) && natArmOk(e, e.kids[2]);
         }
         if (k == "call") {
-            return natCallOk(e, false);
+            return primCmpCall(e) != "" || natVecCallOk(e, "pop") || natVecCallOk(e, "remove") || natCallOk(e, false);
         }
         if (k == "unary") {
             ref Node x = e.kids[0];
@@ -5064,11 +5628,11 @@ private:
                 return nk == "b" && natOk(x);
             }
             if (e.text == "-") {
-                if (nk == "f") {
+                if (isFloatKind(nk)) {
                     if (x.kind == "float") {
                         return true;
                     }
-                    return nkind(x) == "f" && natOk(x);
+                    return nkind(x) == nk && natOk(x);
                 }
                 if (nk != "i") {
                     return false;
@@ -5076,7 +5640,11 @@ private:
                 if (x.kind == "int") {
                     return true;
                 }
-                return natPrim(x) == natPrim(e) && natOk(x);
+                return natPrim(x) == natPrim(e) && natPrim(e) != "byte" && natOk(x);
+            }
+            if (e.text == "~") {
+                // M34: alle Bits gedreht, in der Breite des Typs
+                return nk == "i" && natPrim(x) == natPrim(e) && natOk(x);
             }
             return false;
         }
@@ -5099,32 +5667,201 @@ private:
                 return ka == "b" && kb == "b";
             }
             if (op == "==" || op == "!=") {
-                return ka == kb;
+                return ka == kb && (ka != "i" || cmpU64Ok(a, b));
             }
             if (isCmpOp(op)) {
-                return ka == kb && ka != "b";
+                return ka == kb && ka != "b" && (ka != "i" || cmpU64Ok(a, b));
             }
             if (op == "<<" || op == ">>") {
                 // Schiebeweite in beliebiger Ganzzahl, Ergebnis im Typ des linken Operanden (R-4.16)
-                return nk == "i" && ka == "i" && kb == "i" && natPrim(a) == natPrim(e);
+                return nk == "i" && ka == "i" && kb == "i" && natPrim(a) == natPrim(e) && natPrim(b) != "ui64";
             }
-            if (nk == "f") {
-                return isArithOp(op) && ka == "f" && kb == "f";
+            if (isFloatKind(nk)) {
+                return isArithOp(op) && ka == nk && kb == nk;
             }
             if (isArithOp(op) || isBitOp(op)) {
                 if (nk != "i" || ka != "i" || kb != "i") {
                     return false;
                 }
-                i64 ra = intRank(natPrim(a));
-                i64 rb = intRank(natPrim(b));
-                if (rb > ra) {
-                    ra = rb;
+                // im gemeinsamen Typ der Operanden (R-4.12); byte kennt nur & | ^
+                string pe = natPrim(e);
+                if (pe == "byte" && !isBitOp(op)) {
+                    return false;
                 }
-                return intRank(natPrim(e)) == ra;
+                return intCommon(natPrim(a), natPrim(b)) == pe;
             }
             return false;
         }
         return false;
+    }
+
+    // M34: v.push(x) bzw. v.pop() auf einem Vektor mit Grundwerten als Elementen, dessen Ort
+    // ohne Sperre feststeht: mit der Art der Elemente, der Wert bleibt ein C-Wert
+    bool natVecCallOk(Node e, string name) mut {
+        if (e.kind != "call" || e.kids.length < 2) {
+            return false;
+        }
+        ref Node callee = e.kids[0];
+        ref Node argsNode = e.kids[1];
+        if (callee.kind != "member" || callee.text == "safe" || callee.kids.length < 2 || callee.kids[1].text != name) {
+            return false;
+        }
+        Target? t = targetOf(e);
+        if (t == null || t.kind != TargetKind::BuiltinMethod || t.name != name) {
+            return false;
+        }
+        ref Node o = callee.kids[0];
+        i64 ot = typeOf(o);
+        if (ot < 0 || c.types.kind(ot) != TK::Vector || c.types.nargs(ot) == 0) {
+            return false;
+        }
+        i64 et = c.types.arg(ot, 0);
+        if (ekOf(ot) == "" || nkindOf(et) == "" || rvPlace(o) == "" || rootVar(o) != "") {
+            return false;
+        }
+        if (name == "pop") {
+            return argsNode.kids.length == 0 && nkind(e) == nkindOf(et) && natPrim(e) == c.types.rawPrim(et);
+        }
+        if (name == "remove") {
+            if (argsNode.kids.length != 1 || nkind(e) != nkindOf(et) || natPrim(e) != c.types.rawPrim(et)) {
+                return false;
+            }
+            ref Node ri = argsNode.kids[0].kids[0];
+            return natIdx(ri) && natOk(ri) && !natHasCall(ri);
+        }
+        if (name == "insert") {
+            if (argsNode.kids.length != 2) {
+                return false;
+            }
+            ref Node ii = argsNode.kids[0].kids[0];
+            ref Node iv = argsNode.kids[1].kids[0];
+            return natIdx(ii) && natOk(ii) && !natHasCall(ii) && natOk(iv) && !natHasCall(iv) && natFits(iv, et);
+        }
+        if (argsNode.kids.length != 1) {
+            return false;
+        }
+        ref Node a = argsNode.kids[0].kids[0];
+        return natOk(a) && !natHasCall(a) && natFits(a, et);
+    }
+
+    void natPush(Node e) mut {
+        ref Node o = e.kids[0].kids[0];
+        i64 ot = typeOf(o);
+        string ek = ekOf(ot);
+        if (e.kids[0].kids[1].text == "insert") {
+            string at = nat(e.kids[1].kids[0].kids[0]);
+            string iv = nat(e.kids[1].kids[1].kids[0]);
+            string iplace = rvPlace(o);
+            call("rn_insert_k(" + iplace + ", " + at + ", " + rnBox(iv, ek) + ", " + ek + ")");
+            return;
+        }
+        ref Node a = e.kids[1].kids[0].kids[0];
+        string x = nat(a);
+        string place = rvPlace(o);
+        call("rn_push_k(" + place + ", " + rnBox(x, ek) + ", " + ek + ")");
+    }
+
+    string natPop(Node e) mut {
+        ref Node o = e.kids[0].kids[0];
+        i64 ot = typeOf(o);
+        string ek = ekOf(ot);
+        string fn = "pop";
+        string at = "";
+        if (e.kids[0].kids[1].text == "remove") {
+            fn = "remove";
+            at = ", " + nat(e.kids[1].kids[0].kids[0]);
+        }
+        string place = rvPlace(o);
+        string nk = nkind(e);
+        if (isFloatKind(nk)) {
+            string dn = natTmpOf("f");
+            call("rn_" + fn + "_fk(&" + dn + ", " + place + at + ", " + ek + ")");
+            if (nk == "g") {
+                return "((float)" + dn + ")";
+            }
+            return dn;
+        }
+        string n = natTmp();
+        call("rn_" + fn + "_k(&" + n + ", " + place + at + ", " + ek + ")");
+        return n;
+    }
+
+    // M34: x.compareTo(y), x.equals(y) oder x.less(y) auf nativen Werten desselben Grundtyps
+    // (in einer Fassung der Aufruf über die Schranke Comparable oder Equatable): der Name der
+    // Methode, wenn der Aufruf als Vergleich in C geht; "" sonst
+    string primCmpCall(Node e) mut {
+        if (e.kind != "call" || e.kids.length < 2) {
+            return "";
+        }
+        ref Node callee = e.kids[0];
+        if (callee.kind != "member" || callee.text == "safe" || callee.kids.length < 2) {
+            return "";
+        }
+        string name = callee.kids[1].text;
+        if (name != "compareTo" && name != "equals" && name != "less") {
+            return "";
+        }
+        ref Node argsNode = e.kids[1];
+        if (argsNode.kids.length != 1) {
+            return "";
+        }
+        Target? t = targetOf(e);
+        if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::BuiltinMethod)) {
+            return "";
+        }
+        ref Node x = callee.kids[0];
+        ref Node y = argsNode.kids[0].kids[0];
+        string kx = nkind(x);
+        if (kx == "" || kx != nkind(y) || natPrim(x) != natPrim(y) || natHasCall(y)) {
+            return "";
+        }
+        if (name == "equals") {
+            // Gleitkomma bleibt bei rt_equal
+            if (isFloatKind(kx) || nkind(e) != "b") {
+                return "";
+            }
+        } else if (kx == "b") {
+            return "";
+        } else if (name == "compareTo") {
+            if (natPrim(e) != "i32") {
+                return "";
+            }
+        } else if (nkind(e) != "b") {
+            return "";
+        }
+        if (!natOk(x) || !natOk(y)) {
+            return "";
+        }
+        return name;
+    }
+
+    string natPrimCmp(Node e, string name) mut {
+        ref Node x = e.kids[0].kids[0];
+        ref Node y = e.kids[1].kids[0].kids[0];
+        string kx = nkind(x);
+        string a = nat(x);
+        if (!a.startsWith("x")) {
+            string n = natTmpOf(kx);
+            emit(n + " = " + a + ";");
+            a = n;
+        }
+        string b = nat(y);
+        if (!b.startsWith("x")) {
+            string n = natTmpOf(kx);
+            emit(n + " = " + b + ";");
+            b = n;
+        }
+        if (natPrim(x) == "ui64") {
+            a = "(uint64_t)" + a;
+            b = "(uint64_t)" + b;
+        }
+        if (name == "equals") {
+            return "(" + a + " == " + b + ")";
+        }
+        if (name == "less") {
+            return "(" + a + " < " + b + ")";
+        }
+        return "((int64_t)((" + a + " > " + b + ") - (" + a + " < " + b + ")))";
     }
 
     // Zweig von a ? b : c: nativ, in der Art des Ganzen und im selben Grundtyp (Literale passen sich an)
@@ -5151,19 +5888,27 @@ private:
         return false;
     }
 
-    // cast zwischen Ganzzahlen mit Vorzeichen und f64 (R-4.9, R-4.10; M17)
+    // cast zwischen Ganzzahlen, f64 und f32 (R-4.9, R-4.10; M17, M34); byte nur von und nach ui8
     bool natCastOk(Node e) mut {
         i64 t = typeOf(e);
         if (t < 0 || classOf(t) >= 0) {
             return false;
         }
         string tk = nkindOf(t);
-        if (tk != "i" && tk != "f") {
+        if (tk != "i" && !isFloatKind(tk)) {
             return false;
         }
         ref Node x = e.kids[1];
         string sk = nkind(x);
-        if (sk != "i" && sk != "f") {
+        if (sk != "i" && !isFloatKind(sk)) {
+            return false;
+        }
+        string tp = c.types.rawPrim(t);
+        string sp = natPrim(x);
+        if (tp == "byte" && sp != "byte" && sp != "ui8") {
+            return false;
+        }
+        if (sp == "byte" && tp != "byte" && tp != "ui8") {
             return false;
         }
         return natOk(x);
@@ -5211,6 +5956,11 @@ private:
         if (found == null || (needBody && !found.hasBody) || found.tparams.length > 0) {
             return "";
         }
+        return sigOf(found);
+    }
+
+    // Arten der Parameter und des Ergebnisses einer Methode, wenn alle nativ gehen; "" sonst
+    string sigOf(MethodInfo found) {
         string sig = "";
         for (PInfo p : found.params) {
             string k = nkindOf(p.ty);
@@ -5227,7 +5977,8 @@ private:
         if (found.ret.kind == RetKind::Void) {
             return sig + "v";
         }
-        if (found.ret.kind != RetKind::Val) {
+        // M34: ein geliehener Grundwert (ref T mit T als Grundtyp, nicht mut) kommt als Wert zurück
+        if (found.ret.kind != RetKind::Val && (found.ret.kind != RetKind::Ref || found.ret.mutable)) {
             return "";
         }
         string rk = nkindOf(found.ret.ty);
@@ -5277,6 +6028,9 @@ private:
         if (k == "f") {
             return "double";
         }
+        if (k == "g") {
+            return "float";
+        }
         if (k == "r") {
             return "rv";
         }
@@ -5293,10 +6047,20 @@ private:
         if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
             return false;
         }
-        ref MethodInfo? m = t.m;
-        if (m == null || m.targs.length > 0) {
+        ref MethodInfo? m0 = t.m;
+        if (m0 == null) {
             return false;
         }
+        if (f.sub.keys.length > 0) {
+            MethodInfo? cm = classTarget(t, m0, e.kids[0]);
+            if (cm != null) {
+                return natCallOkFor(e, asStmt, t, cm);
+            }
+        }
+        return natCallOkFor(e, asStmt, t, m0);
+    }
+
+    bool natCallOkFor(Node e, bool asStmt, Target t, MethodInfo m) mut {
         ref Node callee = e.kids[0];
         if (m.isStatic) {
             if (!m.hasBody) {
@@ -5327,7 +6091,26 @@ private:
                 return false;
             }
         }
-        string sig = natVirtual(t, m) ? computeSig(m.owner, m.member, false) : fastSig(m.owner, m.member);
+        // M34: die Fassung zur Belegung der Typ-Parameter, wenn der Aufruf direkt geht
+        bool virt = natVirtual(t, m);
+        string[] vd = [];
+        if (!virt) {
+            vd = versionDescs(m, callee);
+        }
+        string ver = "";
+        if (vd.length > 0) {
+            ver = versionFor(0, m.owner, m.member, vd);
+        }
+        string sig = "";
+        if (ver != "") {
+            sig = versionSig(ver, m.owner, m.member, vd);
+        } else if (m.targs.length > 0) {
+            return false;
+        } else if (virt) {
+            sig = computeSig(m.owner, m.member, false);
+        } else {
+            sig = fastSig(m.owner, m.member);
+        }
         if (sig == "") {
             return false;
         }
@@ -5343,6 +6126,10 @@ private:
         if (argsNode.kids.length != m.params.length) {
             return false;
         }
+        MethodInfo? vm = null;
+        if (ver != "") {
+            vm = versionMethod(m.owner, m.member, vd);
+        }
         bool hasR = sig.contains("r");
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
@@ -5354,7 +6141,11 @@ private:
                 }
                 continue;
             }
-            if (!natOk(a) || !natFits(a, m.params[i].ty) || (hasR && natHasCall(a))) {
+            i64 pty = m.params[i].ty;
+            if (vm != null && i < vm.params.length) {
+                pty = vm.params[i].ty;
+            }
+            if (!natOk(a) || !natFits(a, pty) || (hasR && natHasCall(a))) {
                 return false;
             }
         }
@@ -5500,15 +6291,41 @@ private:
         if (t.kind == TargetKind::FuncValue) {
             return natValueCall(e);
         }
-        ref MethodInfo? m = t.m;
-        if (m == null) {
+        ref MethodInfo? m0 = t.m;
+        if (m0 == null) {
             return r;
         }
+        if (f.sub.keys.length > 0) {
+            MethodInfo? cm = classTarget(t, m0, e.kids[0]);
+            if (cm != null) {
+                return natCallFor(e, t, cm);
+            }
+        }
+        return natCallFor(e, t, m0);
+    }
+
+    string natCallFor(Node e, Target t, MethodInfo m) mut {
+        string r = "";
         bool virt = natVirtual(t, m);
-        string sig = virt ? computeSig(m.owner, m.member, false) : fastSig(m.owner, m.member);
-        string rk = sig.substring(sig.length - 1, sig.length);
         ref Node argsNode = e.kids[1];
         ref Node callee = e.kids[0];
+        string[] vd = [];
+        if (!virt) {
+            vd = versionDescs(m, callee);
+        }
+        string ver = "";
+        if (vd.length > 0) {
+            ver = versionFor(0, m.owner, m.member, vd);
+        }
+        string sig = "";
+        if (ver != "") {
+            sig = versionSig(ver, m.owner, m.member, vd);
+        } else if (virt) {
+            sig = computeSig(m.owner, m.member, false);
+        } else {
+            sig = fastSig(m.owner, m.member);
+        }
+        string rk = sig.substring(sig.length - 1, sig.length);
         // der Empfänger steht vor den Argumenten fest (R-8.2): als Sicht in einem Zwischenwert,
         // wenn ein Argument einen Aufruf enthält
         string self0 = "rv_null()";
@@ -5539,7 +6356,7 @@ private:
             string x = nat(a);
             // Argumente in ihrer Reihenfolge festhalten (R-8.2), ein späterer Aufruf kann Felder ändern
             if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
-                string n = natTmpOf(nkindOf(m.params[i].ty));
+                string n = natTmpOf(sig.substring(i, i + 1));
                 emit(n + " = " + x + ";");
                 x = n;
             }
@@ -5548,6 +6365,9 @@ private:
         string fn = "cres__N_" + m.owner.toString() + "_" + m.member.toString();
         if (virt) {
             fn = nativeDispatchName(m);
+        } else if (ver != "") {
+            // cres__M_… → cres__N_…
+            fn = "cres__N_" + ver.substring(8, ver.length);
         }
         string list = self0;
         for (string x : xs) {
@@ -5621,6 +6441,9 @@ private:
             return "((int64_t)" + mag.toString() + "ULL)";
         }
         if (k == "float") {
+            if (nkind(e) == "g") {
+                return "(" + floatC(e.text.replace("_", "")) + "f)";
+            }
             return "(" + floatC(e.text.replace("_", "")) + ")";
         }
         if (k == "char") {
@@ -5700,12 +6523,16 @@ private:
                 kfn = "k";
                 karg = ", " + ek;
             }
-            if (nkind(e) == "f") {
+            if (isFloatKind(nkind(e))) {
                 string dn = natTmpOf("f");
                 if (h >= 0) {
                     call("rn_hindex_f" + kfn + "(&" + dn + ", " + pre + obj + ", " + iv + karg + ")");
                 } else {
                     call("rn_index_f" + kfn + "(&" + dn + ", " + obj + ", " + iv + karg + ")");
+                }
+                if (nkind(e) == "g") {
+                    // die Laufzeit liefert ein f32 als double (exakt)
+                    return "((float)" + dn + ")";
                 }
                 return dn;
             }
@@ -5721,6 +6548,13 @@ private:
             return n;
         }
         if (k == "call") {
+            string pc = primCmpCall(e);
+            if (pc != "") {
+                return natPrimCmp(e, pc);
+            }
+            if (natVecCallOk(e, "pop") || natVecCallOk(e, "remove")) {
+                return natPop(e);
+            }
             return natCall(e);
         }
         if (k == "cond") {
@@ -5742,22 +6576,40 @@ private:
             string sk = nkind(x);
             string tk = nkind(e);
             string tag = ctag(natPrim(e));
-            if (sk == "f" && tk == "f") {
+            string sp = natPrim(x);
+            string tp = natPrim(e);
+            if (sk == tk && isFloatKind(sk)) {
                 return xa;
             }
-            if (sk == "i" && tk == "f") {
-                return "rn_i2f(" + xa + ")";
+            if (sk == "g" && tk == "f") {
+                return "((double)" + xa + ")";
             }
-            if (sk == "f") {
+            if (sk == "f" && tk == "g") {
+                return "((float)" + xa + ")";
+            }
+            if (sk == "i" && tk == "f") {
+                return (sp == "ui64" ? "rn_u2f(" : "rn_i2f(") + xa + ")";
+            }
+            if (sk == "i" && tk == "g") {
+                return (sp == "ui64" ? "rn_u2g(" : "rn_i2g(") + xa + ")";
+            }
+            if (isFloatKind(sk)) {
                 string n = natTmp();
+                if (sk == "g") {
+                    xa = "(double)" + xa;
+                }
                 call("rn_f2i(&" + n + ", " + xa + ", " + tag + ")");
                 return n;
             }
-            if (intRank(natPrim(e)) >= intRank(natPrim(x))) {
+            if (intFits(sp, tp) || (sp == "byte" && tp == "ui8") || (sp == "ui8" && tp == "byte")) {
                 return xa;
             }
             string n = natTmp();
-            call("rn_cast_i(&" + n + ", " + xa + ", " + tag + ")");
+            if (sp == "ui64") {
+                call("rn_cast_u(&" + n + ", " + xa + ", " + tag + ")");
+            } else {
+                call("rn_cast_i(&" + n + ", " + xa + ", " + tag + ")");
+            }
             return n;
         }
         if (k == "unary") {
@@ -5765,11 +6617,14 @@ private:
             if (e.text == "!") {
                 return "(!" + nat(x) + ")";
             }
-            if (nkind(e) == "f") {
+            if (isFloatKind(nkind(e))) {
                 if (x.kind == "float") {
-                    return "(-" + floatC(x.text.replace("_", "")) + ")";
+                    return "(-" + floatC(x.text.replace("_", "")) + (nkind(e) == "g" ? "f)" : ")");
                 }
                 return "(-" + nat(x) + ")";
+            }
+            if (e.text == "~") {
+                return "rn_trunc(~" + nat(x) + ", " + ctag(natPrim(e)) + ")";
             }
             if (x.kind == "int") {
                 (bool ok, ui64 mag) = Num::value(x.text);
@@ -5818,19 +6673,31 @@ private:
             xa = n;
         }
         string xb = nat(rhs);
-        if (nkind(lhs) == "f") {
+        if (isFloatKind(nkind(lhs))) {
+            string fl = nkind(lhs) == "g" ? "g" : "f";
             if (op == "%") {
-                return "rn_fmod(" + xa + ", " + xb + ")";
+                return "rn_" + fl + "mod(" + xa + ", " + xb + ")";
             }
             if (op == "/") {
                 // über eine Funktion: MSVC lehnt konstante Division durch null ab (C2124)
-                return "rn_fdiv(" + xa + ", " + xb + ")";
+                return "rn_" + fl + "div(" + xa + ", " + xb + ")";
             }
             return "(" + xa + " " + op + " " + xb + ")";
         }
+        if (isCmpOp(op) && (natPrim(lhs) == "ui64" || natPrim(rhs) == "ui64")) {
+            // M34: ui64 steht als seine Bits; beide Seiten sind ohne Vorzeichen (cmpU64Ok)
+            return "((uint64_t)" + xa + " " + op + " (uint64_t)" + xb + ")";
+        }
         if (op == "<<" || op == ">>") {
-            string n = natTmp();
             string ep = natPrim(e);
+            if (isPlainInt(rhs)) {
+                // M34: feste Schiebeweite innerhalb der Breite: ein Ausdruck ohne Prüfung
+                (bool ok, ui64 mag) = Num::value(intLitText(rhs));
+                if (ok && mag < cast<ui64>(8 * intBits(ep))) {
+                    return (op == "<<" ? "rn_shl_k(" : "rn_shr_k(") + xa + ", " + mag.toString() + ", " + ctag(ep) + ")";
+                }
+            }
+            string n = natTmp();
             call("rn_shift(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(ep) + ")");
             return n;
         }
@@ -5839,6 +6706,11 @@ private:
             string ep = natPrim(e);
             call(rnFn("rn_arith") + "(&" + n + ", " + arithOp(op) + ", " + xa + ", " + xb + ", " + ctag(ep) + ")");
             return n;
+        }
+        if (isBitOp(op) && natPrim(e) == "ui32") {
+            // M34: in 32 Bit, damit der C-Compiler eine Kette aus Schiebungen und Bit-Operationen
+            // ohne Erweiterung auf 64 Bit rechnet
+            return "((int64_t)((uint32_t)" + xa + " " + op + " (uint32_t)" + xb + "))";
         }
         return "(" + xa + " " + op + " " + xb + ")";
     }
@@ -5894,7 +6766,7 @@ private:
                 return false;
             }
             string o1 = op.substring(0, 1);
-            if (nkind(t) == "f" && nkind(v) == "f") {
+            if (isFloatKind(nkind(t)) && nkind(v) == nkind(t)) {
                 return isArithOp(o1);
             }
             if (nkind(t) != "i" || nkind(v) != "i") {
@@ -5903,18 +6775,22 @@ private:
             if (!isArithOp(o1) && !isBitOp(o1)) {
                 return false;
             }
-            return intRank(natPrim(v)) <= intRank(natPrim(t));
+            string pt = natPrim(t);
+            if (pt == "byte" && !isBitOp(o1)) {
+                return false;
+            }
+            return intCommon(pt, natPrim(v)) == pt;
         }
         if (es.kids.length == 0) {
             return false;
         }
         ref Node x = es.kids[0];
         if (x.kind == "call") {
-            return natCallOk(x, true);
+            return natVecCallOk(x, "push") || natVecCallOk(x, "insert") || natCallOk(x, true);
         }
         if (x.kind == "postinc" || x.kind == "postdec" || (x.kind == "unary" && (x.text == "++" || x.text == "--"))) {
             ref Node t = x.kids[0];
-            return nkind(t) == "i" && natPlace(t) != "";
+            return nkind(t) == "i" && natPrim(t) != "byte" && natPlace(t) != "";
         }
         return false;
     }
@@ -5932,7 +6808,7 @@ private:
             return false;
         }
         string nk = nkind(t);
-        if (nk == "" || !natSeq(o) || nkind(ix) != "i" || !natOk(ix) || natHasCall(ix)) {
+        if (nk == "" || !natSeq(o) || !natIdx(ix) || !natOk(ix) || natHasCall(ix)) {
             return false;
         }
         if (!natOk(v) || natHasCall(v)) {
@@ -5951,8 +6827,23 @@ private:
             string np = natPrim(t);
             i64 setTy = typeOf(t.kids[0]);
             string ek = ekOf(setTy);
+            i64 h = hoistOf(t.kids[0]);
+            string hpre = "";
+            string hk = "";
+            if (h >= 0) {
+                hpre = f.hoistP[h] + ", " + f.hoistN[h] + ", ";
+                hk = f.hoistK[h];
+            }
             if (ek != "" && ek == ctag(np)) {
+                if (h >= 0 && hk == ek) {
+                    call("rn_hset_index_k(" + hpre + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
+                    return;
+                }
                 call("rn_set_index_k(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
+                return;
+            }
+            if (h >= 0 && hk == "" && ek == "") {
+                call("rn_hset_index(" + hpre + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
                 return;
             }
             call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
@@ -5969,11 +6860,12 @@ private:
                 return;
             }
             string o1 = es.text.substring(0, 1);
-            if (nkind(t) == "f") {
+            if (isFloatKind(nkind(t))) {
+                string fl = nkind(t) == "g" ? "g" : "f";
                 if (o1 == "%") {
-                    emit(natSet(place, "rn_fmod(" + natGet(place, tag) + ", " + x + ")", tag));
+                    emit(natSet(place, "rn_" + fl + "mod(" + natGet(place, tag) + ", " + x + ")", tag));
                 } else if (o1 == "/") {
-                    emit(natSet(place, "rn_fdiv(" + natGet(place, tag) + ", " + x + ")", tag));
+                    emit(natSet(place, "rn_" + fl + "div(" + natGet(place, tag) + ", " + x + ")", tag));
                 } else {
                     emit(natSet(place, "(" + natGet(place, tag) + " " + o1 + " " + x + ")", tag));
                 }
@@ -5986,6 +6878,10 @@ private:
         }
         ref Node x0 = es.kids[0];
         if (x0.kind == "call") {
+            if (natVecCallOk(x0, "push") || natVecCallOk(x0, "insert")) {
+                natPush(x0);
+                return;
+            }
             discard natCall(x0);
             return;
         }
@@ -6082,6 +6978,9 @@ private:
         }
         string p = primOf(t);
         if (Num::isNumeric(p)) {
+            if (justOwned(v) && f.exactAt == f.lines && f.exactTag == ctag(p)) {
+                return;
+            }
             emit(v + " = rt_conv_num(" + v + ", " + ctag(p) + ");");
         }
     }
@@ -6317,17 +7216,18 @@ private:
         }
         if (k == "postinc" || k == "postdec") {
             string xv = natVarOf(e.kids[0]);
-            if (xv != "" && natVarTag(unwrapName(e.kids[0])) == "RT_F64") {
+            string xtag = xv != "" ? natVarTag(unwrapName(e.kids[0])) : "";
+            if (xtag == "RT_F64" || xtag == "RT_F32") {
                 // Gleitkomma über den rv-Pfad (M17)
                 string cur = tmp();
-                emit(cur + " = rv_f64(" + xv + ");");
+                emit(cur + " = " + rnBox(xv, xtag) + ";");
                 string nx = tmp();
                 string d0 = "1";
                 if (k == "postdec") {
                     d0 = "-1";
                 }
                 call("rt_incdec(&" + nx + ", " + cur + ", " + d0 + ")");
-                emit(xv + " = RNF(" + nx + ");");
+                emit(xv + " = " + rnRead(nx, xtag) + ";");
                 return cur;
             }
             if (xv != "") {
@@ -6530,16 +7430,17 @@ private:
         }
         // ++x, --x
         string nv = natVarOf(x);
-        if (nv != "" && natVarTag(unwrapName(x)) == "RT_F64") {
+        string nvtag = nv != "" ? natVarTag(unwrapName(x)) : "";
+        if (nvtag == "RT_F64" || nvtag == "RT_F32") {
             // Gleitkomma über den rv-Pfad (M17)
             string cur = tmp();
-            emit(cur + " = rv_f64(" + nv + ");");
+            emit(cur + " = " + rnBox(nv, nvtag) + ";");
             string d0 = "1";
             if (op == "--") {
                 d0 = "-1";
             }
             call("rt_incdec(&" + r + ", " + cur + ", " + d0 + ")");
-            emit(nv + " = RNF(" + r + ");");
+            emit(nv + " = " + rnRead(r, nvtag) + ";");
             return r;
         }
         if (nv != "") {
@@ -6693,20 +7594,32 @@ private:
         }
         if (t.kind == TargetKind::Ctor) {
             i64 d = t.def;
-            string kname = "cres__K_" + d.toString() + "_i";
+            // M34: mit Grundtypen als Typargument die Fassung des Konstruktors zu dieser Belegung
+            i64 newTy = typeOf(e);
+            string[] kd = newDescs(d, newTy);
+            string vkey = "";
+            if (kd.length > 0) {
+                vkey = "_S" + CGen::descKey(kd);
+            }
+            string kname = "cres__K_" + d.toString() + "_i" + vkey;
+            i64 kmember = -1;
             PInfo[] ps = [];
             ref MethodInfo? m = t.m;
             if (m != null) {
-                kname = "cres__K_" + d.toString() + "_" + m.member.toString();
+                kname = "cres__K_" + d.toString() + "_" + m.member.toString() + vkey;
+                kmember = m.member;
                 for (PInfo x : m.params) {
                     ps.push(new PInfo(x.name, x.ty, x.mode));
                 }
             }
+            if (kd.length > 0) {
+                discard versionFor(1, d, kmember, kd);
+            }
             string arr = "";
-            if (m != null && natCtorOk(d, m, e.kids[1])) {
+            if (m != null && natCtorOk(d, m, e.kids[1], kd)) {
                 // M31: Argumente als C-Werte an KN_…, in ihrer Reihenfolge festgehalten (R-8.2)
                 ref Node argsNode = e.kids[1];
-                string ksig = ctorSig(d, m.member);
+                string ksig = ctorSigV(d, m.member, kd);
                 for (i64 i = 0; i < argsNode.kids.length; i++) {
                     string x = nat(argsNode.kids[i].kids[0]);
                     if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
@@ -6719,7 +7632,7 @@ private:
                     }
                     arr = arr + x;
                 }
-                kname = "cres__KN_" + d.toString() + "_" + m.member.toString();
+                kname = "cres__KN_" + d.toString() + "_" + m.member.toString() + vkey;
             } else {
                 arr = args(e.kids[1], ps, []);
             }
@@ -6740,14 +7653,15 @@ private:
     }
 
     // new mit nativen Argumenten für einen Konstruktor mit Einstieg KN_… (M31)
-    bool natCtorOk(i64 d, MethodInfo m, Node argsNode) mut {
-        string ksig = ctorSig(d, m.member);
+    bool natCtorOk(i64 d, MethodInfo m, Node argsNode, string[] kd) mut {
+        string ksig = ctorSigV(d, m.member, kd);
         if (ksig == "" || argsNode.kids.length != ksig.length || m.params.length != ksig.length) {
             return false;
         }
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
-            if (nkindOf(m.params[i].ty) != ksig.substring(i, i + 1) || !natOk(a) || !natFits(a, m.params[i].ty)) {
+            i64 pty = ctorParamTyV(d, m.member, i, kd);
+            if (nkindOf(pty) != ksig.substring(i, i + 1) || !natOk(a) || !natFits(a, pty)) {
                 return false;
             }
         }
@@ -6776,7 +7690,8 @@ private:
 
     // Laufzeittyp; Typ-Parameter über die Typargumente von this
     string rtTyExpr(i64 t0) mut {
-        i64 t = c.types.core(t0);
+        i64 ts = substOf(t0);
+        i64 t = c.types.core(ts);
         if (c.types.kind(t) == TK::Param && f.mtExpr != "") {
             for (i64 i = 0; i < f.mparams.length; i++) {
                 if (f.mparams[i] == c.types.idOf(t)) {
@@ -6913,6 +7828,70 @@ private:
             emit("st = rt_internal(\"Methode fehlt\"); goto " + target() + ";");
             return;
         }
+        if (f.sub.keys.length > 0) {
+            MethodInfo? cm = classTarget(t, mi, callee);
+            if (cm != null) {
+                methodCallFor(r, t, cm, callee, argsNode);
+                return;
+            }
+        }
+        methodCallFor(r, t, mi, callee, argsNode);
+    }
+
+    // M34: Map.get(k), Map.contains(k) und Set.contains(k) mit einem nativen Ganzzahlschlüssel:
+    // die Laufzeit bekommt den Schlüssel als C-Wert mit seiner Art, ohne Hülle und Argumentfeld
+    bool collKeyCall(string r, MethodInfo m, Node callee, Node argsNode) mut {
+        if (m.isStatic || m.params.length != 1 || argsNode.kids.length != 1 || (m.name != "get" && m.name != "contains")) {
+            return false;
+        }
+        if (callee.kind != "member" || callee.text == "safe" || callee.kids[0].kind == "base") {
+            return false;
+        }
+        if (c.p.defs[m.owner].pkg != "cres.collections" || !isNative(m.owner, m.member)) {
+            return false;
+        }
+        string cn = c.p.defs[m.owner].name;
+        if (cn != "Map" && !(cn == "Set" && m.name == "contains")) {
+            return false;
+        }
+        ref Node o = callee.kids[0];
+        ref Node a = argsNode.kids[0].kids[0];
+        i64 kt = substOf(m.params[0].ty);
+        if (rootVar(o) != "" || rootVar(a) != "" || kt < 0 || nkindOf(kt) != "i" || !f.natVars) {
+            return false;
+        }
+        if (!natOk(a) || CGen::natHasCall(a) || !natFits(a, kt)) {
+            return false;
+        }
+        string rv0 = eval(o);
+        tempEmit(rv0);
+        string x = nat(a);
+        string tag = CGen::ctag(c.types.rawPrim(kt));
+        if (m.name == "get") {
+            call("rn_map_get_k(&" + r + ", rv_view(" + rv0 + "), " + x + ", " + tag + ")");
+            // ein Grundwert oder null gehört niemandem: promote und own_str entfallen
+            i64 ot = typeOf(o);
+            i64 inst = instOf(ot, m.owner);
+            if (inst >= 0 && c.types.nargs(inst) == 2 && nkindOf(c.types.arg(inst, 1)) != "") {
+                markOwned(r);
+                f.exactTag = CGen::ctag(c.types.rawPrim(c.types.arg(inst, 1)));
+                f.exactAt = f.lines;
+            }
+            return true;
+        }
+        string isMap = "0";
+        if (cn == "Map") {
+            isMap = "1";
+        }
+        call("rn_coll_contains_k(&" + r + ", rv_view(" + rv0 + "), " + x + ", " + tag + ", " + isMap + ")");
+        markOwned(r);
+        return true;
+    }
+
+    void methodCallFor(string r, Target t, MethodInfo mi, Node callee, Node argsNode) mut {
+        if (collKeyCall(r, mi, callee, argsNode)) {
+            return;
+        }
         MethodInfo m = mi.copied();
         bool exact = t.kind == TargetKind::Exact;
         string recv = "rv_null()";
@@ -6980,10 +7959,14 @@ private:
             fn = dispatchName(m);
         } else if (m.isStatic && !m.hasBody && !c.p.defs[m.owner].isExternClass()) {
             fn = dispatchName(m);
-        } else if (m.isStatic && m.hasBody && m.targs.length > 0 && !isNative(m.owner, m.member) && !c.p.defs[m.owner].isExternClass()) {
-            string sp = specFor(m);
-            if (sp != "") {
-                fn = sp;
+        } else {
+            // M34: die Fassung zur Belegung der Typ-Parameter (Klasse des Empfängers, Methode)
+            string[] vd = versionDescs(m, callee);
+            if (vd.length > 0) {
+                string sp = versionFor(0, m.owner, m.member, vd);
+                if (sp != "") {
+                    fn = sp;
+                }
             }
         }
         string rview = recv;
@@ -7169,6 +8152,7 @@ private:
         // Rumpf als eigene Funktion
         Fn saved = replace(mut f, new Fn());
         f.cls = saved.cls;
+        f.sub = CGen::subCopy(saved.sub);
         if (!isOwn && saved.thisExpr != "") {
             f.thisExpr = "C->self";
         }
@@ -7299,6 +8283,9 @@ private:
     static string tagKind(string tag) {
         if (tag == "RT_F64") {
             return "f";
+        }
+        if (tag == "RT_F32") {
+            return "g";
         }
         return "i";
     }

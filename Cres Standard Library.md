@@ -134,7 +134,7 @@ The mixin implements the following methods in cursor order, and the callback bor
 
 | Member | Significance |
 |---|---|
-| `N::MIN`, `N::MAX` | Minimum and maximum value (for floating point: largest finite) |
+| `N::MIN`, `N::MAX` | Minimum and maximum value (for floating point: the smallest and the largest finite value, `N::MIN` is `-N::MAX`) |
 | `n.toString()` | Decimal representation; for floating point, the shortest one giving an exact reading `n` |
 | `N::parse(string s)` | reads a number in the spelling of the literals (chapter 2), without delimiter `_`; throws `FormatException` if `s` is not a valid number or does not fit in `N` |
 | `N::tryParse(string s)` | As `parse` but delivers `N?` (`null` instead of exception) |
@@ -239,6 +239,8 @@ public:
 ```
 
 Entries are passed through in insert order (V-13.2); `put` with an existing key retains the position.
+
+`Map` has two methods `at`: its own `at(K key) mut` and, from `Iterable` (R-13.9), `at(i64 cursor)`. Which one a call means is decided by the resolution of R-7.17 from the type of the argument, not from whether the receiver is mutable: for `Map<string, V>`, `m.at(c)` with a cursor `c` yields the entry on a mutable map as well. If `K` itself is `i64`, `m.at(x)` means the key (the class's own method takes precedence over the imported one) and requires a mutable map; the entries are then traversed with `for`.
 
 **R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` with `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterable in insertion order.
 

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-9.2
+// Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// M34: Schreiben hinter dem Ende in einer Indexschleife, deren Grenze nicht die Länge ist.
+i32 main(string[] args) {
+    f64[] v = [1.0, 2.0, 3.0];
+    i64 n = v.length + 1;
+    print("vorher");
+    for (i64 i = 0; i < n; i++) {
+        v[i] = 1.5;
+    }
+    print(v.length.toString());
+    return 0;
+}

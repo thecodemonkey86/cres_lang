@@ -1,0 +1,1643 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.12, R-7.13, R-7.20, R-7.23, R-7.24, R-7.25, R-7.26, R-7.27, R-7.28
+// Erwartet: Ausgabe "bool 18 772021376\nchar 20 440673789\nbyte 20 440673789\ni8 20 440673789\ni16 20 440673789\ni32 20 440673789\ni64 20 440673789\nui8 20 440673789\nui16 20 440673789\nui32 20 440673789\nui64 20 440673789\nf32 20 440673789\nf64 20 440673789\nstring 20 440673789\nItem 20 440673789\nobjects 4 346383180"; Exit-Code 0
+// M34: Generischer Code verhält sich für jede Belegung gleich. Derselbe Ablauf läuft für jeden
+// der 13 Grundtypen, für string und für eine Klasse: generische Klassen (Felder, T?, T[],
+// Vererbung mit virtuellen Methoden, Mixin, Schranke Comparable<T>), generische statische
+// Methoden (auch mit Func<T, …>, mit einer Lambda, die einen Wert vom Typ T einfängt, und mit
+// new T()), replace und take auf Feldern vom Typ T. Jede Belegung liefert denselben Streuwert;
+// bool ist nicht vergleichbar und lässt den Teil mit Schranke aus. Der letzte Teil ruft über
+// eine Schranke Methoden einer Klassenhierarchie auf (virtuell und überschrieben). Der native
+// Compiler erzeugt für die Belegungen eigene Fassungen der Methoden; der Test sichert, dass
+// sie sich von der allgemeinen Fassung (CRES_GEN_NOSPEC=1) und den Interpretern nicht
+// unterscheiden.
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Acc {
+public:
+    i64 sum = 7;
+    i64 lines = 0;
+    bool echo = false;
+    void add(string s) mut {
+        for (char ch : s) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+        }
+        sum = (sum * 31 + 10) % 1000000007;
+        lines++;
+        if (echo) {
+            print(s);
+        }
+    }
+    string summary(string name) {
+        return name + " " + lines.toString() + " " + sum.toString();
+    }
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 value;
+    constructor() { value = 7; }
+    constructor(i64 v) { value = v; }
+    nodiscard i32 compareTo(Item o) {
+        if (value < o.value) { return -1; }
+        if (value > o.value) { return 1; }
+        return 0;
+    }
+    bool equals(Item o) { return value == o.value; }
+}
+
+// eine Unterklasse überschreibt compareTo: Aufrufe über die Schranke bleiben virtuell
+class Rank {
+    import Comparable<Rank>;
+public:
+    i64 value;
+    constructor() { value = 7; }
+    constructor(i64 v) { value = v; }
+    nodiscard virtual i32 compareTo(Rank o) {
+        if (value < o.value) { return -1; }
+        if (value > o.value) { return 1; }
+        return 0;
+    }
+    bool equals(Rank o) { return value == o.value; }
+}
+
+class Odd : Rank {
+public:
+    constructor(i64 v) : base(v) { }
+    nodiscard override i32 compareTo(Rank o) {
+        if (value % 2 != o.value % 2) {
+            if (value % 2 == 1) { return 1; }
+            return -1;
+        }
+        if (value < o.value) { return -1; }
+        if (value > o.value) { return 1; }
+        return 0;
+    }
+}
+
+mixin Shown<T> {
+    string tag();
+    string show(T x, Func<T, i64> back) { return tag() + back(x).toString(); }
+}
+
+class Cell<T> {
+    import Shown<T>;
+private:
+    T value;
+    T? spare = null;
+    T[] items = [];
+    i64 sets = 0;
+public:
+    constructor(own T v) { value = v; }
+    static own Cell<T> of(own T v) { return new Cell<T>(v); }
+    string tag() { return "cell" + sets.toString() + ":"; }
+    ref T get() { return value; }
+    void set(own T v) mut { value = v; sets++; }
+    own T swap(own T v) mut {
+        T old = replace(value, v);
+        return old;
+    }
+    void add(own T x) mut { items.push(x); }
+    own T last() mut { return items.pop(); }
+    ref T at(i64 i) { return items[i]; }
+    nodiscard i64 count() { return items.length; }
+    i64 total(Func<T, i64> back) {
+        i64 n = 0;
+        for (T x : items) {
+            n = n + back(x);
+        }
+        for (i64 i = 0; i < items.length; i++) {
+            n = n * 3 + back(items[i]);
+        }
+        return n;
+    }
+    nodiscard bool hasSpare() { return spare != null; }
+    void stash(own T x) mut { spare = x; }
+    own T? unstash() mut { return take(spare); }
+}
+
+class Pair<A, B> {
+public:
+    A first;
+    B second;
+    constructor(own A a, own B b) { first = a; second = b; }
+    i64 firstVia(Func<A, i64> back) { return back(first); }
+    i64 secondVia(Func<B, i64> back) { return back(second); }
+}
+
+class Best<T : Comparable<T>> {
+private:
+    T best;
+    i64 wins = 0;
+public:
+    constructor(own T first) { best = first; }
+    void offer(own T x) mut {
+        if (x.compareTo(best) > 0) {
+            best = x;
+            wins++;
+        }
+    }
+    bool beats(T x) { return best.compareTo(x) > 0 && !best.equals(x) && x.less(best); }
+    ref T get() { return best; }
+    nodiscard i64 won() { return wins; }
+}
+
+class Weigher<T> {
+public:
+    i64 calls = 0;
+    constructor() { }
+    virtual i64 weigh(T x, Func<T, i64> back) mut {
+        calls++;
+        return back(x);
+    }
+    i64 twice(T x, Func<T, i64> back) mut { return weigh(x, back) * 2 + calls; }
+}
+
+class Heavy<T> : Weigher<T> {
+public:
+    constructor() : base() { }
+    override i64 weigh(T x, Func<T, i64> back) mut {
+        calls = calls + 10;
+        return back(x) * 100;
+    }
+}
+
+class Gen {
+public:
+    static void put<T>(mut T[] v, i64 i, own T x) { v[i] = x; }
+    static void reset<T>(mut Cell<T> c, own T x) {
+        c.set(x);
+        T l = c.last();
+        T o = c.swap(l);
+        c.add(o);
+    }
+    static i64 countIf<T>(Slice<T> s, Func<T, bool> p) {
+        i64 n = 0;
+        for (T x : s) {
+            if (p(x)) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sumVia<T>(Slice<T> s, Func<T, i64> back) {
+        i64 n = 0;
+        for (i64 i = 0; i < s.length; i++) {
+            n = n * 2 + back(s[i]);
+        }
+        return n;
+    }
+    static T[] drain<T>(mut T[] v) {
+        T[] r = [];
+        while (v.length > 0) {
+            r.push(v.pop());
+        }
+        return r;
+    }
+    static i64 above<T : Comparable<T>>(Slice<T> s, T limit) {
+        i64 n = 0;
+        for (T e : s) {
+            if (e.compareTo(limit) > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+    // ein Lambda im Rumpf, das einen Wert vom Typ T einfängt und die Schranke ruft
+    static i64 aboveVia<T : Comparable<T>>(Slice<T> s, T limit) {
+        return Gen::countIf(s, (T x) => x.compareTo(limit) > 0);
+    }
+    static i64 same<T : Equatable<T>>(Slice<T> a, Slice<T> b) {
+        i64 n = 0;
+        for (i64 i = 0; i < a.length && i < b.length; i++) {
+            if (a[i] == b[i]) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 maxAt<T : Comparable<T>>(Slice<T> s) {
+        i64 at = 0;
+        for (i64 i = 1; i < s.length; i++) {
+            if (s[at].less(s[i])) {
+                at = i;
+            }
+        }
+        return at;
+    }
+    static T fresh<T : new()>(T like) { return new T(); }
+}
+
+class KBool {
+public:
+    static bool mk(i64 e) { return e % 2 == 1; }
+    static i64 back(bool x) { if (x) { return 1; } return 0; }
+}
+
+class RunBool {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<bool> c = new Cell<bool>(KBool::mk(3));
+        acc.add("get " + KBool::back(c.get()).toString());
+        c.set(KBool::mk(4));
+        bool old = c.swap(KBool::mk(5));
+        acc.add("swap " + KBool::back(old).toString() + " " + KBool::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KBool::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KBool::back(c.at(2)).toString() + " " + c.total((bool x) => KBool::back(x)).toString());
+        bool last = c.last();
+        acc.add("last " + KBool::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KBool::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        bool? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KBool::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        bool? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KBool::mk(2));
+        acc.add("reset " + KBool::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((bool x) => KBool::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<bool, i64> p = new Pair<bool, i64>(KBool::mk(3), 30);
+        Pair<string, bool> q = new Pair<string, bool>("q", KBool::mk(4));
+        Pair<bool, bool> pp = new Pair<bool, bool>(KBool::mk(1), KBool::mk(2));
+        acc.add("pair " + KBool::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KBool::back(q.second).toString());
+        acc.add("via " + p.firstVia((bool x) => KBool::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((bool x) => KBool::back(x)).toString() + " " + pp.firstVia((bool x) => KBool::back(x)).toString() + pp.secondVia((bool x) => KBool::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<bool> made = Cell<bool>::of(KBool::mk(5));
+        acc.add("of " + KBool::back(made.get()).toString() + " " + made.show(KBool::mk(2), (bool x) => KBool::back(x)));
+        made.set(KBool::mk(1));
+        acc.add("show " + made.show(KBool::mk(4), (bool x) => KBool::back(x) * 2));
+        bool[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KBool::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (bool x) => KBool::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (bool x) => KBool::back(x)).toString());
+        bool[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KBool::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KBool::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        bool[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (bool x) => KBool::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<bool> w1 = new Weigher<bool>();
+        Weigher<bool> w2 = new Heavy<bool>();
+        Heavy<bool> w3 = new Heavy<bool>();
+        acc.add("weigh " + w1.twice(KBool::mk(3), (bool x) => KBool::back(x)).toString() + " " + w2.twice(KBool::mk(3), (bool x) => KBool::back(x)).toString() + " " + w3.weigh(KBool::mk(2), (bool x) => KBool::back(x)).toString() + " " + w3.twice(KBool::mk(1), (bool x) => KBool::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<bool>> tx, Receiver<Cell<bool>> rx) = Channel<Cell<bool>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<bool> mine = new Cell<bool>(KBool::mk(6));
+                mine.add(KBool::mk(1));
+                mine.add(KBool::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<bool>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KBool::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((bool x) => KBool::back(x)).toString());
+        }
+    }
+}
+
+class KChar {
+public:
+    static char mk(i64 e) { return cast<char>(65 + e); }
+    static i64 back(char x) { return cast<i64>(x) - 65; }
+}
+
+class RunChar {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<char> c = new Cell<char>(KChar::mk(3));
+        acc.add("get " + KChar::back(c.get()).toString());
+        c.set(KChar::mk(4));
+        char old = c.swap(KChar::mk(5));
+        acc.add("swap " + KChar::back(old).toString() + " " + KChar::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KChar::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KChar::back(c.at(2)).toString() + " " + c.total((char x) => KChar::back(x)).toString());
+        char last = c.last();
+        acc.add("last " + KChar::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KChar::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        char? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KChar::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        char? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KChar::mk(2));
+        acc.add("reset " + KChar::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((char x) => KChar::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<char, i64> p = new Pair<char, i64>(KChar::mk(3), 30);
+        Pair<string, char> q = new Pair<string, char>("q", KChar::mk(4));
+        Pair<char, char> pp = new Pair<char, char>(KChar::mk(1), KChar::mk(2));
+        acc.add("pair " + KChar::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KChar::back(q.second).toString());
+        acc.add("via " + p.firstVia((char x) => KChar::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((char x) => KChar::back(x)).toString() + " " + pp.firstVia((char x) => KChar::back(x)).toString() + pp.secondVia((char x) => KChar::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<char> made = Cell<char>::of(KChar::mk(5));
+        acc.add("of " + KChar::back(made.get()).toString() + " " + made.show(KChar::mk(2), (char x) => KChar::back(x)));
+        made.set(KChar::mk(1));
+        acc.add("show " + made.show(KChar::mk(4), (char x) => KChar::back(x) * 2));
+        char[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KChar::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (char x) => KChar::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (char x) => KChar::back(x)).toString());
+        char[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KChar::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KChar::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        char limit = KChar::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<char> best = new Best<char>(KChar::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KChar::mk(i * 3 % 4));
+        }
+        acc.add("best " + KChar::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        char[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (char x) => KChar::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<char> w1 = new Weigher<char>();
+        Weigher<char> w2 = new Heavy<char>();
+        Heavy<char> w3 = new Heavy<char>();
+        acc.add("weigh " + w1.twice(KChar::mk(3), (char x) => KChar::back(x)).toString() + " " + w2.twice(KChar::mk(3), (char x) => KChar::back(x)).toString() + " " + w3.weigh(KChar::mk(2), (char x) => KChar::back(x)).toString() + " " + w3.twice(KChar::mk(1), (char x) => KChar::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<char>> tx, Receiver<Cell<char>> rx) = Channel<Cell<char>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<char> mine = new Cell<char>(KChar::mk(6));
+                mine.add(KChar::mk(1));
+                mine.add(KChar::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<char>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KChar::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((char x) => KChar::back(x)).toString());
+        }
+    }
+}
+
+class KByte {
+public:
+    static byte mk(i64 e) { return cast<byte>(cast<ui8>(e)); }
+    static i64 back(byte x) { return cast<i64>(cast<ui8>(x)); }
+}
+
+class RunByte {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<byte> c = new Cell<byte>(KByte::mk(3));
+        acc.add("get " + KByte::back(c.get()).toString());
+        c.set(KByte::mk(4));
+        byte old = c.swap(KByte::mk(5));
+        acc.add("swap " + KByte::back(old).toString() + " " + KByte::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KByte::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KByte::back(c.at(2)).toString() + " " + c.total((byte x) => KByte::back(x)).toString());
+        byte last = c.last();
+        acc.add("last " + KByte::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KByte::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        byte? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KByte::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        byte? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KByte::mk(2));
+        acc.add("reset " + KByte::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((byte x) => KByte::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<byte, i64> p = new Pair<byte, i64>(KByte::mk(3), 30);
+        Pair<string, byte> q = new Pair<string, byte>("q", KByte::mk(4));
+        Pair<byte, byte> pp = new Pair<byte, byte>(KByte::mk(1), KByte::mk(2));
+        acc.add("pair " + KByte::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KByte::back(q.second).toString());
+        acc.add("via " + p.firstVia((byte x) => KByte::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((byte x) => KByte::back(x)).toString() + " " + pp.firstVia((byte x) => KByte::back(x)).toString() + pp.secondVia((byte x) => KByte::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<byte> made = Cell<byte>::of(KByte::mk(5));
+        acc.add("of " + KByte::back(made.get()).toString() + " " + made.show(KByte::mk(2), (byte x) => KByte::back(x)));
+        made.set(KByte::mk(1));
+        acc.add("show " + made.show(KByte::mk(4), (byte x) => KByte::back(x) * 2));
+        byte[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KByte::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (byte x) => KByte::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (byte x) => KByte::back(x)).toString());
+        byte[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KByte::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KByte::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        byte limit = KByte::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<byte> best = new Best<byte>(KByte::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KByte::mk(i * 3 % 4));
+        }
+        acc.add("best " + KByte::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        byte[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (byte x) => KByte::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<byte> w1 = new Weigher<byte>();
+        Weigher<byte> w2 = new Heavy<byte>();
+        Heavy<byte> w3 = new Heavy<byte>();
+        acc.add("weigh " + w1.twice(KByte::mk(3), (byte x) => KByte::back(x)).toString() + " " + w2.twice(KByte::mk(3), (byte x) => KByte::back(x)).toString() + " " + w3.weigh(KByte::mk(2), (byte x) => KByte::back(x)).toString() + " " + w3.twice(KByte::mk(1), (byte x) => KByte::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<byte>> tx, Receiver<Cell<byte>> rx) = Channel<Cell<byte>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<byte> mine = new Cell<byte>(KByte::mk(6));
+                mine.add(KByte::mk(1));
+                mine.add(KByte::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<byte>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KByte::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((byte x) => KByte::back(x)).toString());
+        }
+    }
+}
+
+class KI8 {
+public:
+    static i8 mk(i64 e) { return cast<i8>(e); }
+    static i64 back(i8 x) { return x; }
+}
+
+class RunI8 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<i8> c = new Cell<i8>(KI8::mk(3));
+        acc.add("get " + KI8::back(c.get()).toString());
+        c.set(KI8::mk(4));
+        i8 old = c.swap(KI8::mk(5));
+        acc.add("swap " + KI8::back(old).toString() + " " + KI8::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KI8::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KI8::back(c.at(2)).toString() + " " + c.total((i8 x) => KI8::back(x)).toString());
+        i8 last = c.last();
+        acc.add("last " + KI8::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KI8::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        i8? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KI8::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        i8? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KI8::mk(2));
+        acc.add("reset " + KI8::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((i8 x) => KI8::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<i8, i64> p = new Pair<i8, i64>(KI8::mk(3), 30);
+        Pair<string, i8> q = new Pair<string, i8>("q", KI8::mk(4));
+        Pair<i8, i8> pp = new Pair<i8, i8>(KI8::mk(1), KI8::mk(2));
+        acc.add("pair " + KI8::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KI8::back(q.second).toString());
+        acc.add("via " + p.firstVia((i8 x) => KI8::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((i8 x) => KI8::back(x)).toString() + " " + pp.firstVia((i8 x) => KI8::back(x)).toString() + pp.secondVia((i8 x) => KI8::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<i8> made = Cell<i8>::of(KI8::mk(5));
+        acc.add("of " + KI8::back(made.get()).toString() + " " + made.show(KI8::mk(2), (i8 x) => KI8::back(x)));
+        made.set(KI8::mk(1));
+        acc.add("show " + made.show(KI8::mk(4), (i8 x) => KI8::back(x) * 2));
+        i8[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KI8::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (i8 x) => KI8::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (i8 x) => KI8::back(x)).toString());
+        i8[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KI8::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KI8::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        i8 limit = KI8::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<i8> best = new Best<i8>(KI8::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KI8::mk(i * 3 % 4));
+        }
+        acc.add("best " + KI8::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        i8[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (i8 x) => KI8::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<i8> w1 = new Weigher<i8>();
+        Weigher<i8> w2 = new Heavy<i8>();
+        Heavy<i8> w3 = new Heavy<i8>();
+        acc.add("weigh " + w1.twice(KI8::mk(3), (i8 x) => KI8::back(x)).toString() + " " + w2.twice(KI8::mk(3), (i8 x) => KI8::back(x)).toString() + " " + w3.weigh(KI8::mk(2), (i8 x) => KI8::back(x)).toString() + " " + w3.twice(KI8::mk(1), (i8 x) => KI8::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<i8>> tx, Receiver<Cell<i8>> rx) = Channel<Cell<i8>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<i8> mine = new Cell<i8>(KI8::mk(6));
+                mine.add(KI8::mk(1));
+                mine.add(KI8::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<i8>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KI8::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((i8 x) => KI8::back(x)).toString());
+        }
+    }
+}
+
+class KI16 {
+public:
+    static i16 mk(i64 e) { return cast<i16>(e); }
+    static i64 back(i16 x) { return x; }
+}
+
+class RunI16 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<i16> c = new Cell<i16>(KI16::mk(3));
+        acc.add("get " + KI16::back(c.get()).toString());
+        c.set(KI16::mk(4));
+        i16 old = c.swap(KI16::mk(5));
+        acc.add("swap " + KI16::back(old).toString() + " " + KI16::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KI16::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KI16::back(c.at(2)).toString() + " " + c.total((i16 x) => KI16::back(x)).toString());
+        i16 last = c.last();
+        acc.add("last " + KI16::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KI16::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        i16? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KI16::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        i16? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KI16::mk(2));
+        acc.add("reset " + KI16::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((i16 x) => KI16::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<i16, i64> p = new Pair<i16, i64>(KI16::mk(3), 30);
+        Pair<string, i16> q = new Pair<string, i16>("q", KI16::mk(4));
+        Pair<i16, i16> pp = new Pair<i16, i16>(KI16::mk(1), KI16::mk(2));
+        acc.add("pair " + KI16::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KI16::back(q.second).toString());
+        acc.add("via " + p.firstVia((i16 x) => KI16::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((i16 x) => KI16::back(x)).toString() + " " + pp.firstVia((i16 x) => KI16::back(x)).toString() + pp.secondVia((i16 x) => KI16::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<i16> made = Cell<i16>::of(KI16::mk(5));
+        acc.add("of " + KI16::back(made.get()).toString() + " " + made.show(KI16::mk(2), (i16 x) => KI16::back(x)));
+        made.set(KI16::mk(1));
+        acc.add("show " + made.show(KI16::mk(4), (i16 x) => KI16::back(x) * 2));
+        i16[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KI16::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (i16 x) => KI16::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (i16 x) => KI16::back(x)).toString());
+        i16[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KI16::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KI16::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        i16 limit = KI16::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<i16> best = new Best<i16>(KI16::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KI16::mk(i * 3 % 4));
+        }
+        acc.add("best " + KI16::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        i16[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (i16 x) => KI16::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<i16> w1 = new Weigher<i16>();
+        Weigher<i16> w2 = new Heavy<i16>();
+        Heavy<i16> w3 = new Heavy<i16>();
+        acc.add("weigh " + w1.twice(KI16::mk(3), (i16 x) => KI16::back(x)).toString() + " " + w2.twice(KI16::mk(3), (i16 x) => KI16::back(x)).toString() + " " + w3.weigh(KI16::mk(2), (i16 x) => KI16::back(x)).toString() + " " + w3.twice(KI16::mk(1), (i16 x) => KI16::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<i16>> tx, Receiver<Cell<i16>> rx) = Channel<Cell<i16>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<i16> mine = new Cell<i16>(KI16::mk(6));
+                mine.add(KI16::mk(1));
+                mine.add(KI16::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<i16>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KI16::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((i16 x) => KI16::back(x)).toString());
+        }
+    }
+}
+
+class KI32 {
+public:
+    static i32 mk(i64 e) { return cast<i32>(e); }
+    static i64 back(i32 x) { return x; }
+}
+
+class RunI32 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<i32> c = new Cell<i32>(KI32::mk(3));
+        acc.add("get " + KI32::back(c.get()).toString());
+        c.set(KI32::mk(4));
+        i32 old = c.swap(KI32::mk(5));
+        acc.add("swap " + KI32::back(old).toString() + " " + KI32::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KI32::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KI32::back(c.at(2)).toString() + " " + c.total((i32 x) => KI32::back(x)).toString());
+        i32 last = c.last();
+        acc.add("last " + KI32::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KI32::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        i32? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KI32::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        i32? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KI32::mk(2));
+        acc.add("reset " + KI32::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((i32 x) => KI32::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<i32, i64> p = new Pair<i32, i64>(KI32::mk(3), 30);
+        Pair<string, i32> q = new Pair<string, i32>("q", KI32::mk(4));
+        Pair<i32, i32> pp = new Pair<i32, i32>(KI32::mk(1), KI32::mk(2));
+        acc.add("pair " + KI32::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KI32::back(q.second).toString());
+        acc.add("via " + p.firstVia((i32 x) => KI32::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((i32 x) => KI32::back(x)).toString() + " " + pp.firstVia((i32 x) => KI32::back(x)).toString() + pp.secondVia((i32 x) => KI32::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<i32> made = Cell<i32>::of(KI32::mk(5));
+        acc.add("of " + KI32::back(made.get()).toString() + " " + made.show(KI32::mk(2), (i32 x) => KI32::back(x)));
+        made.set(KI32::mk(1));
+        acc.add("show " + made.show(KI32::mk(4), (i32 x) => KI32::back(x) * 2));
+        i32[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KI32::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (i32 x) => KI32::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (i32 x) => KI32::back(x)).toString());
+        i32[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KI32::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KI32::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        i32 limit = KI32::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<i32> best = new Best<i32>(KI32::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KI32::mk(i * 3 % 4));
+        }
+        acc.add("best " + KI32::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        i32[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (i32 x) => KI32::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<i32> w1 = new Weigher<i32>();
+        Weigher<i32> w2 = new Heavy<i32>();
+        Heavy<i32> w3 = new Heavy<i32>();
+        acc.add("weigh " + w1.twice(KI32::mk(3), (i32 x) => KI32::back(x)).toString() + " " + w2.twice(KI32::mk(3), (i32 x) => KI32::back(x)).toString() + " " + w3.weigh(KI32::mk(2), (i32 x) => KI32::back(x)).toString() + " " + w3.twice(KI32::mk(1), (i32 x) => KI32::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<i32>> tx, Receiver<Cell<i32>> rx) = Channel<Cell<i32>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<i32> mine = new Cell<i32>(KI32::mk(6));
+                mine.add(KI32::mk(1));
+                mine.add(KI32::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<i32>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KI32::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((i32 x) => KI32::back(x)).toString());
+        }
+    }
+}
+
+class KI64 {
+public:
+    static i64 mk(i64 e) { return e; }
+    static i64 back(i64 x) { return x; }
+}
+
+class RunI64 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<i64> c = new Cell<i64>(KI64::mk(3));
+        acc.add("get " + KI64::back(c.get()).toString());
+        c.set(KI64::mk(4));
+        i64 old = c.swap(KI64::mk(5));
+        acc.add("swap " + KI64::back(old).toString() + " " + KI64::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KI64::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KI64::back(c.at(2)).toString() + " " + c.total((i64 x) => KI64::back(x)).toString());
+        i64 last = c.last();
+        acc.add("last " + KI64::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KI64::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        i64? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KI64::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        i64? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KI64::mk(2));
+        acc.add("reset " + KI64::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((i64 x) => KI64::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<i64, i64> p = new Pair<i64, i64>(KI64::mk(3), 30);
+        Pair<string, i64> q = new Pair<string, i64>("q", KI64::mk(4));
+        Pair<i64, i64> pp = new Pair<i64, i64>(KI64::mk(1), KI64::mk(2));
+        acc.add("pair " + KI64::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KI64::back(q.second).toString());
+        acc.add("via " + p.firstVia((i64 x) => KI64::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((i64 x) => KI64::back(x)).toString() + " " + pp.firstVia((i64 x) => KI64::back(x)).toString() + pp.secondVia((i64 x) => KI64::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<i64> made = Cell<i64>::of(KI64::mk(5));
+        acc.add("of " + KI64::back(made.get()).toString() + " " + made.show(KI64::mk(2), (i64 x) => KI64::back(x)));
+        made.set(KI64::mk(1));
+        acc.add("show " + made.show(KI64::mk(4), (i64 x) => KI64::back(x) * 2));
+        i64[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KI64::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (i64 x) => KI64::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (i64 x) => KI64::back(x)).toString());
+        i64[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KI64::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KI64::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        i64 limit = KI64::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<i64> best = new Best<i64>(KI64::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KI64::mk(i * 3 % 4));
+        }
+        acc.add("best " + KI64::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        i64[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (i64 x) => KI64::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<i64> w1 = new Weigher<i64>();
+        Weigher<i64> w2 = new Heavy<i64>();
+        Heavy<i64> w3 = new Heavy<i64>();
+        acc.add("weigh " + w1.twice(KI64::mk(3), (i64 x) => KI64::back(x)).toString() + " " + w2.twice(KI64::mk(3), (i64 x) => KI64::back(x)).toString() + " " + w3.weigh(KI64::mk(2), (i64 x) => KI64::back(x)).toString() + " " + w3.twice(KI64::mk(1), (i64 x) => KI64::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<i64>> tx, Receiver<Cell<i64>> rx) = Channel<Cell<i64>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<i64> mine = new Cell<i64>(KI64::mk(6));
+                mine.add(KI64::mk(1));
+                mine.add(KI64::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<i64>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KI64::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((i64 x) => KI64::back(x)).toString());
+        }
+    }
+}
+
+class KUI8 {
+public:
+    static ui8 mk(i64 e) { return cast<ui8>(e); }
+    static i64 back(ui8 x) { return x; }
+}
+
+class RunUI8 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<ui8> c = new Cell<ui8>(KUI8::mk(3));
+        acc.add("get " + KUI8::back(c.get()).toString());
+        c.set(KUI8::mk(4));
+        ui8 old = c.swap(KUI8::mk(5));
+        acc.add("swap " + KUI8::back(old).toString() + " " + KUI8::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KUI8::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KUI8::back(c.at(2)).toString() + " " + c.total((ui8 x) => KUI8::back(x)).toString());
+        ui8 last = c.last();
+        acc.add("last " + KUI8::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KUI8::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        ui8? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KUI8::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        ui8? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KUI8::mk(2));
+        acc.add("reset " + KUI8::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((ui8 x) => KUI8::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<ui8, i64> p = new Pair<ui8, i64>(KUI8::mk(3), 30);
+        Pair<string, ui8> q = new Pair<string, ui8>("q", KUI8::mk(4));
+        Pair<ui8, ui8> pp = new Pair<ui8, ui8>(KUI8::mk(1), KUI8::mk(2));
+        acc.add("pair " + KUI8::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KUI8::back(q.second).toString());
+        acc.add("via " + p.firstVia((ui8 x) => KUI8::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((ui8 x) => KUI8::back(x)).toString() + " " + pp.firstVia((ui8 x) => KUI8::back(x)).toString() + pp.secondVia((ui8 x) => KUI8::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<ui8> made = Cell<ui8>::of(KUI8::mk(5));
+        acc.add("of " + KUI8::back(made.get()).toString() + " " + made.show(KUI8::mk(2), (ui8 x) => KUI8::back(x)));
+        made.set(KUI8::mk(1));
+        acc.add("show " + made.show(KUI8::mk(4), (ui8 x) => KUI8::back(x) * 2));
+        ui8[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KUI8::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (ui8 x) => KUI8::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (ui8 x) => KUI8::back(x)).toString());
+        ui8[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KUI8::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KUI8::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        ui8 limit = KUI8::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<ui8> best = new Best<ui8>(KUI8::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KUI8::mk(i * 3 % 4));
+        }
+        acc.add("best " + KUI8::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        ui8[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (ui8 x) => KUI8::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<ui8> w1 = new Weigher<ui8>();
+        Weigher<ui8> w2 = new Heavy<ui8>();
+        Heavy<ui8> w3 = new Heavy<ui8>();
+        acc.add("weigh " + w1.twice(KUI8::mk(3), (ui8 x) => KUI8::back(x)).toString() + " " + w2.twice(KUI8::mk(3), (ui8 x) => KUI8::back(x)).toString() + " " + w3.weigh(KUI8::mk(2), (ui8 x) => KUI8::back(x)).toString() + " " + w3.twice(KUI8::mk(1), (ui8 x) => KUI8::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<ui8>> tx, Receiver<Cell<ui8>> rx) = Channel<Cell<ui8>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<ui8> mine = new Cell<ui8>(KUI8::mk(6));
+                mine.add(KUI8::mk(1));
+                mine.add(KUI8::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<ui8>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KUI8::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((ui8 x) => KUI8::back(x)).toString());
+        }
+    }
+}
+
+class KUI16 {
+public:
+    static ui16 mk(i64 e) { return cast<ui16>(e); }
+    static i64 back(ui16 x) { return x; }
+}
+
+class RunUI16 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<ui16> c = new Cell<ui16>(KUI16::mk(3));
+        acc.add("get " + KUI16::back(c.get()).toString());
+        c.set(KUI16::mk(4));
+        ui16 old = c.swap(KUI16::mk(5));
+        acc.add("swap " + KUI16::back(old).toString() + " " + KUI16::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KUI16::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KUI16::back(c.at(2)).toString() + " " + c.total((ui16 x) => KUI16::back(x)).toString());
+        ui16 last = c.last();
+        acc.add("last " + KUI16::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KUI16::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        ui16? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KUI16::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        ui16? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KUI16::mk(2));
+        acc.add("reset " + KUI16::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((ui16 x) => KUI16::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<ui16, i64> p = new Pair<ui16, i64>(KUI16::mk(3), 30);
+        Pair<string, ui16> q = new Pair<string, ui16>("q", KUI16::mk(4));
+        Pair<ui16, ui16> pp = new Pair<ui16, ui16>(KUI16::mk(1), KUI16::mk(2));
+        acc.add("pair " + KUI16::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KUI16::back(q.second).toString());
+        acc.add("via " + p.firstVia((ui16 x) => KUI16::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((ui16 x) => KUI16::back(x)).toString() + " " + pp.firstVia((ui16 x) => KUI16::back(x)).toString() + pp.secondVia((ui16 x) => KUI16::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<ui16> made = Cell<ui16>::of(KUI16::mk(5));
+        acc.add("of " + KUI16::back(made.get()).toString() + " " + made.show(KUI16::mk(2), (ui16 x) => KUI16::back(x)));
+        made.set(KUI16::mk(1));
+        acc.add("show " + made.show(KUI16::mk(4), (ui16 x) => KUI16::back(x) * 2));
+        ui16[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KUI16::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (ui16 x) => KUI16::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (ui16 x) => KUI16::back(x)).toString());
+        ui16[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KUI16::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KUI16::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        ui16 limit = KUI16::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<ui16> best = new Best<ui16>(KUI16::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KUI16::mk(i * 3 % 4));
+        }
+        acc.add("best " + KUI16::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        ui16[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (ui16 x) => KUI16::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<ui16> w1 = new Weigher<ui16>();
+        Weigher<ui16> w2 = new Heavy<ui16>();
+        Heavy<ui16> w3 = new Heavy<ui16>();
+        acc.add("weigh " + w1.twice(KUI16::mk(3), (ui16 x) => KUI16::back(x)).toString() + " " + w2.twice(KUI16::mk(3), (ui16 x) => KUI16::back(x)).toString() + " " + w3.weigh(KUI16::mk(2), (ui16 x) => KUI16::back(x)).toString() + " " + w3.twice(KUI16::mk(1), (ui16 x) => KUI16::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<ui16>> tx, Receiver<Cell<ui16>> rx) = Channel<Cell<ui16>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<ui16> mine = new Cell<ui16>(KUI16::mk(6));
+                mine.add(KUI16::mk(1));
+                mine.add(KUI16::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<ui16>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KUI16::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((ui16 x) => KUI16::back(x)).toString());
+        }
+    }
+}
+
+class KUI32 {
+public:
+    static ui32 mk(i64 e) { return cast<ui32>(e); }
+    static i64 back(ui32 x) { return x; }
+}
+
+class RunUI32 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<ui32> c = new Cell<ui32>(KUI32::mk(3));
+        acc.add("get " + KUI32::back(c.get()).toString());
+        c.set(KUI32::mk(4));
+        ui32 old = c.swap(KUI32::mk(5));
+        acc.add("swap " + KUI32::back(old).toString() + " " + KUI32::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KUI32::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KUI32::back(c.at(2)).toString() + " " + c.total((ui32 x) => KUI32::back(x)).toString());
+        ui32 last = c.last();
+        acc.add("last " + KUI32::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KUI32::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        ui32? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KUI32::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        ui32? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KUI32::mk(2));
+        acc.add("reset " + KUI32::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((ui32 x) => KUI32::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<ui32, i64> p = new Pair<ui32, i64>(KUI32::mk(3), 30);
+        Pair<string, ui32> q = new Pair<string, ui32>("q", KUI32::mk(4));
+        Pair<ui32, ui32> pp = new Pair<ui32, ui32>(KUI32::mk(1), KUI32::mk(2));
+        acc.add("pair " + KUI32::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KUI32::back(q.second).toString());
+        acc.add("via " + p.firstVia((ui32 x) => KUI32::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((ui32 x) => KUI32::back(x)).toString() + " " + pp.firstVia((ui32 x) => KUI32::back(x)).toString() + pp.secondVia((ui32 x) => KUI32::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<ui32> made = Cell<ui32>::of(KUI32::mk(5));
+        acc.add("of " + KUI32::back(made.get()).toString() + " " + made.show(KUI32::mk(2), (ui32 x) => KUI32::back(x)));
+        made.set(KUI32::mk(1));
+        acc.add("show " + made.show(KUI32::mk(4), (ui32 x) => KUI32::back(x) * 2));
+        ui32[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KUI32::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (ui32 x) => KUI32::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (ui32 x) => KUI32::back(x)).toString());
+        ui32[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KUI32::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KUI32::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        ui32 limit = KUI32::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<ui32> best = new Best<ui32>(KUI32::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KUI32::mk(i * 3 % 4));
+        }
+        acc.add("best " + KUI32::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        ui32[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (ui32 x) => KUI32::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<ui32> w1 = new Weigher<ui32>();
+        Weigher<ui32> w2 = new Heavy<ui32>();
+        Heavy<ui32> w3 = new Heavy<ui32>();
+        acc.add("weigh " + w1.twice(KUI32::mk(3), (ui32 x) => KUI32::back(x)).toString() + " " + w2.twice(KUI32::mk(3), (ui32 x) => KUI32::back(x)).toString() + " " + w3.weigh(KUI32::mk(2), (ui32 x) => KUI32::back(x)).toString() + " " + w3.twice(KUI32::mk(1), (ui32 x) => KUI32::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<ui32>> tx, Receiver<Cell<ui32>> rx) = Channel<Cell<ui32>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<ui32> mine = new Cell<ui32>(KUI32::mk(6));
+                mine.add(KUI32::mk(1));
+                mine.add(KUI32::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<ui32>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KUI32::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((ui32 x) => KUI32::back(x)).toString());
+        }
+    }
+}
+
+class KUI64 {
+public:
+    static ui64 mk(i64 e) { return cast<ui64>(e); }
+    static i64 back(ui64 x) { return cast<i64>(x); }
+}
+
+class RunUI64 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<ui64> c = new Cell<ui64>(KUI64::mk(3));
+        acc.add("get " + KUI64::back(c.get()).toString());
+        c.set(KUI64::mk(4));
+        ui64 old = c.swap(KUI64::mk(5));
+        acc.add("swap " + KUI64::back(old).toString() + " " + KUI64::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KUI64::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KUI64::back(c.at(2)).toString() + " " + c.total((ui64 x) => KUI64::back(x)).toString());
+        ui64 last = c.last();
+        acc.add("last " + KUI64::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KUI64::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        ui64? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KUI64::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        ui64? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KUI64::mk(2));
+        acc.add("reset " + KUI64::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((ui64 x) => KUI64::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<ui64, i64> p = new Pair<ui64, i64>(KUI64::mk(3), 30);
+        Pair<string, ui64> q = new Pair<string, ui64>("q", KUI64::mk(4));
+        Pair<ui64, ui64> pp = new Pair<ui64, ui64>(KUI64::mk(1), KUI64::mk(2));
+        acc.add("pair " + KUI64::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KUI64::back(q.second).toString());
+        acc.add("via " + p.firstVia((ui64 x) => KUI64::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((ui64 x) => KUI64::back(x)).toString() + " " + pp.firstVia((ui64 x) => KUI64::back(x)).toString() + pp.secondVia((ui64 x) => KUI64::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<ui64> made = Cell<ui64>::of(KUI64::mk(5));
+        acc.add("of " + KUI64::back(made.get()).toString() + " " + made.show(KUI64::mk(2), (ui64 x) => KUI64::back(x)));
+        made.set(KUI64::mk(1));
+        acc.add("show " + made.show(KUI64::mk(4), (ui64 x) => KUI64::back(x) * 2));
+        ui64[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KUI64::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (ui64 x) => KUI64::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (ui64 x) => KUI64::back(x)).toString());
+        ui64[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KUI64::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KUI64::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        ui64 limit = KUI64::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<ui64> best = new Best<ui64>(KUI64::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KUI64::mk(i * 3 % 4));
+        }
+        acc.add("best " + KUI64::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        ui64[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (ui64 x) => KUI64::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<ui64> w1 = new Weigher<ui64>();
+        Weigher<ui64> w2 = new Heavy<ui64>();
+        Heavy<ui64> w3 = new Heavy<ui64>();
+        acc.add("weigh " + w1.twice(KUI64::mk(3), (ui64 x) => KUI64::back(x)).toString() + " " + w2.twice(KUI64::mk(3), (ui64 x) => KUI64::back(x)).toString() + " " + w3.weigh(KUI64::mk(2), (ui64 x) => KUI64::back(x)).toString() + " " + w3.twice(KUI64::mk(1), (ui64 x) => KUI64::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<ui64>> tx, Receiver<Cell<ui64>> rx) = Channel<Cell<ui64>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<ui64> mine = new Cell<ui64>(KUI64::mk(6));
+                mine.add(KUI64::mk(1));
+                mine.add(KUI64::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<ui64>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KUI64::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((ui64 x) => KUI64::back(x)).toString());
+        }
+    }
+}
+
+class KF32 {
+public:
+    static f32 mk(i64 e) { return cast<f32>(e); }
+    static i64 back(f32 x) { return cast<i64>(x); }
+}
+
+class RunF32 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<f32> c = new Cell<f32>(KF32::mk(3));
+        acc.add("get " + KF32::back(c.get()).toString());
+        c.set(KF32::mk(4));
+        f32 old = c.swap(KF32::mk(5));
+        acc.add("swap " + KF32::back(old).toString() + " " + KF32::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KF32::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KF32::back(c.at(2)).toString() + " " + c.total((f32 x) => KF32::back(x)).toString());
+        f32 last = c.last();
+        acc.add("last " + KF32::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KF32::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        f32? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KF32::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        f32? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KF32::mk(2));
+        acc.add("reset " + KF32::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((f32 x) => KF32::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<f32, i64> p = new Pair<f32, i64>(KF32::mk(3), 30);
+        Pair<string, f32> q = new Pair<string, f32>("q", KF32::mk(4));
+        Pair<f32, f32> pp = new Pair<f32, f32>(KF32::mk(1), KF32::mk(2));
+        acc.add("pair " + KF32::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KF32::back(q.second).toString());
+        acc.add("via " + p.firstVia((f32 x) => KF32::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((f32 x) => KF32::back(x)).toString() + " " + pp.firstVia((f32 x) => KF32::back(x)).toString() + pp.secondVia((f32 x) => KF32::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<f32> made = Cell<f32>::of(KF32::mk(5));
+        acc.add("of " + KF32::back(made.get()).toString() + " " + made.show(KF32::mk(2), (f32 x) => KF32::back(x)));
+        made.set(KF32::mk(1));
+        acc.add("show " + made.show(KF32::mk(4), (f32 x) => KF32::back(x) * 2));
+        f32[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KF32::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (f32 x) => KF32::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (f32 x) => KF32::back(x)).toString());
+        f32[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KF32::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KF32::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        f32 limit = KF32::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<f32> best = new Best<f32>(KF32::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KF32::mk(i * 3 % 4));
+        }
+        acc.add("best " + KF32::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        f32[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (f32 x) => KF32::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<f32> w1 = new Weigher<f32>();
+        Weigher<f32> w2 = new Heavy<f32>();
+        Heavy<f32> w3 = new Heavy<f32>();
+        acc.add("weigh " + w1.twice(KF32::mk(3), (f32 x) => KF32::back(x)).toString() + " " + w2.twice(KF32::mk(3), (f32 x) => KF32::back(x)).toString() + " " + w3.weigh(KF32::mk(2), (f32 x) => KF32::back(x)).toString() + " " + w3.twice(KF32::mk(1), (f32 x) => KF32::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<f32>> tx, Receiver<Cell<f32>> rx) = Channel<Cell<f32>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<f32> mine = new Cell<f32>(KF32::mk(6));
+                mine.add(KF32::mk(1));
+                mine.add(KF32::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<f32>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KF32::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((f32 x) => KF32::back(x)).toString());
+        }
+    }
+}
+
+class KF64 {
+public:
+    static f64 mk(i64 e) { return cast<f64>(e); }
+    static i64 back(f64 x) { return cast<i64>(x); }
+}
+
+class RunF64 {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<f64> c = new Cell<f64>(KF64::mk(3));
+        acc.add("get " + KF64::back(c.get()).toString());
+        c.set(KF64::mk(4));
+        f64 old = c.swap(KF64::mk(5));
+        acc.add("swap " + KF64::back(old).toString() + " " + KF64::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KF64::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KF64::back(c.at(2)).toString() + " " + c.total((f64 x) => KF64::back(x)).toString());
+        f64 last = c.last();
+        acc.add("last " + KF64::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KF64::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        f64? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KF64::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        f64? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KF64::mk(2));
+        acc.add("reset " + KF64::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((f64 x) => KF64::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<f64, i64> p = new Pair<f64, i64>(KF64::mk(3), 30);
+        Pair<string, f64> q = new Pair<string, f64>("q", KF64::mk(4));
+        Pair<f64, f64> pp = new Pair<f64, f64>(KF64::mk(1), KF64::mk(2));
+        acc.add("pair " + KF64::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KF64::back(q.second).toString());
+        acc.add("via " + p.firstVia((f64 x) => KF64::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((f64 x) => KF64::back(x)).toString() + " " + pp.firstVia((f64 x) => KF64::back(x)).toString() + pp.secondVia((f64 x) => KF64::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<f64> made = Cell<f64>::of(KF64::mk(5));
+        acc.add("of " + KF64::back(made.get()).toString() + " " + made.show(KF64::mk(2), (f64 x) => KF64::back(x)));
+        made.set(KF64::mk(1));
+        acc.add("show " + made.show(KF64::mk(4), (f64 x) => KF64::back(x) * 2));
+        f64[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KF64::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (f64 x) => KF64::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (f64 x) => KF64::back(x)).toString());
+        f64[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KF64::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KF64::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        f64 limit = KF64::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<f64> best = new Best<f64>(KF64::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KF64::mk(i * 3 % 4));
+        }
+        acc.add("best " + KF64::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        f64[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (f64 x) => KF64::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<f64> w1 = new Weigher<f64>();
+        Weigher<f64> w2 = new Heavy<f64>();
+        Heavy<f64> w3 = new Heavy<f64>();
+        acc.add("weigh " + w1.twice(KF64::mk(3), (f64 x) => KF64::back(x)).toString() + " " + w2.twice(KF64::mk(3), (f64 x) => KF64::back(x)).toString() + " " + w3.weigh(KF64::mk(2), (f64 x) => KF64::back(x)).toString() + " " + w3.twice(KF64::mk(1), (f64 x) => KF64::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<f64>> tx, Receiver<Cell<f64>> rx) = Channel<Cell<f64>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<f64> mine = new Cell<f64>(KF64::mk(6));
+                mine.add(KF64::mk(1));
+                mine.add(KF64::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<f64>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KF64::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((f64 x) => KF64::back(x)).toString());
+        }
+    }
+}
+
+class KStr {
+public:
+    static string mk(i64 e) { return "s" + e.toString(); }
+    static i64 back(string x) { return i64::parse(x.substring(1, x.length)); }
+}
+
+class RunStr {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<string> c = new Cell<string>(KStr::mk(3));
+        acc.add("get " + KStr::back(c.get()).toString());
+        c.set(KStr::mk(4));
+        string old = c.swap(KStr::mk(5));
+        acc.add("swap " + KStr::back(old).toString() + " " + KStr::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KStr::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KStr::back(c.at(2)).toString() + " " + c.total((string x) => KStr::back(x)).toString());
+        string last = c.last();
+        acc.add("last " + KStr::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KStr::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        string? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KStr::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        string? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KStr::mk(2));
+        acc.add("reset " + KStr::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((string x) => KStr::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<string, i64> p = new Pair<string, i64>(KStr::mk(3), 30);
+        Pair<string, string> q = new Pair<string, string>("q", KStr::mk(4));
+        Pair<string, string> pp = new Pair<string, string>(KStr::mk(1), KStr::mk(2));
+        acc.add("pair " + KStr::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KStr::back(q.second).toString());
+        acc.add("via " + p.firstVia((string x) => KStr::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((string x) => KStr::back(x)).toString() + " " + pp.firstVia((string x) => KStr::back(x)).toString() + pp.secondVia((string x) => KStr::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<string> made = Cell<string>::of(KStr::mk(5));
+        acc.add("of " + KStr::back(made.get()).toString() + " " + made.show(KStr::mk(2), (string x) => KStr::back(x)));
+        made.set(KStr::mk(1));
+        acc.add("show " + made.show(KStr::mk(4), (string x) => KStr::back(x) * 2));
+        string[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KStr::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (string x) => KStr::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (string x) => KStr::back(x)).toString());
+        string[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KStr::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KStr::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        string limit = KStr::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<string> best = new Best<string>(KStr::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KStr::mk(i * 3 % 4));
+        }
+        acc.add("best " + KStr::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        string[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (string x) => KStr::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<string> w1 = new Weigher<string>();
+        Weigher<string> w2 = new Heavy<string>();
+        Heavy<string> w3 = new Heavy<string>();
+        acc.add("weigh " + w1.twice(KStr::mk(3), (string x) => KStr::back(x)).toString() + " " + w2.twice(KStr::mk(3), (string x) => KStr::back(x)).toString() + " " + w3.weigh(KStr::mk(2), (string x) => KStr::back(x)).toString() + " " + w3.twice(KStr::mk(1), (string x) => KStr::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<string>> tx, Receiver<Cell<string>> rx) = Channel<Cell<string>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<string> mine = new Cell<string>(KStr::mk(6));
+                mine.add(KStr::mk(1));
+                mine.add(KStr::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<string>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KStr::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((string x) => KStr::back(x)).toString());
+        }
+    }
+}
+
+class KItem {
+public:
+    static Item mk(i64 e) { return new Item(e); }
+    static i64 back(Item x) { return x.value; }
+}
+
+class RunItem {
+public:
+    static void run(mut Acc acc) {
+        // Feld, Konstruktor, Ergebnis als Verweis und als Besitz, Parameter mit own
+        Cell<Item> c = new Cell<Item>(KItem::mk(3));
+        acc.add("get " + KItem::back(c.get()).toString());
+        c.set(KItem::mk(4));
+        Item old = c.swap(KItem::mk(5));
+        acc.add("swap " + KItem::back(old).toString() + " " + KItem::back(c.get()).toString());
+        // T[] im Rumpf
+        for (i64 i = 0; i < 6; i++) {
+            c.add(KItem::mk(i * 2 % 7));
+        }
+        acc.add("items " + c.count().toString() + " " + KItem::back(c.at(2)).toString() + " " + c.total((Item x) => KItem::back(x)).toString());
+        Item last = c.last();
+        acc.add("last " + KItem::back(last).toString() + " " + c.count().toString());
+        // T?
+        acc.add("spare " + c.hasSpare().toString());
+        c.stash(KItem::mk(6));
+        acc.add("stashed " + c.hasSpare().toString());
+        Item? sp = c.unstash();
+        if (sp != null) {
+            acc.add("unstash " + KItem::back(sp).toString() + " " + c.hasSpare().toString());
+        }
+        Item? none = c.unstash();
+        acc.add("again " + (none == null).toString());
+        // Parameter mit mut
+        Gen::reset(mut c, KItem::mk(2));
+        acc.add("reset " + KItem::back(c.get()).toString() + " " + c.count().toString() + " " + c.total((Item x) => KItem::back(x)).toString());
+        // zwei Typ-Parameter, nur einer ein Grundtyp
+        Pair<Item, i64> p = new Pair<Item, i64>(KItem::mk(3), 30);
+        Pair<string, Item> q = new Pair<string, Item>("q", KItem::mk(4));
+        Pair<Item, Item> pp = new Pair<Item, Item>(KItem::mk(1), KItem::mk(2));
+        acc.add("pair " + KItem::back(p.first).toString() + " " + p.second.toString() + " " + q.first + " " + KItem::back(q.second).toString());
+        acc.add("via " + p.firstVia((Item x) => KItem::back(x)).toString() + " " + p.secondVia((i64 x) => x + 1).toString() + " " + q.secondVia((Item x) => KItem::back(x)).toString() + " " + pp.firstVia((Item x) => KItem::back(x)).toString() + pp.secondVia((Item x) => KItem::back(x)).toString());
+        // statische Methode einer generischen Klasse (R-7.27), generische statische Methoden
+        Cell<Item> made = Cell<Item>::of(KItem::mk(5));
+        acc.add("of " + KItem::back(made.get()).toString() + " " + made.show(KItem::mk(2), (Item x) => KItem::back(x)));
+        made.set(KItem::mk(1));
+        acc.add("show " + made.show(KItem::mk(4), (Item x) => KItem::back(x) * 2));
+        Item[] v = [];
+        for (i64 i = 0; i < 8; i++) {
+            v.push(KItem::mk(i * 3 % 5));
+        }
+        acc.add("countIf " + Gen::countIf(v, (Item x) => KItem::back(x) > 1).toString() + " " + Gen::sumVia(v[1..6], (Item x) => KItem::back(x)).toString());
+        Item[] w = [];
+        for (i64 i = 0; i < 8; i++) {
+            w.push(KItem::mk((i + 1) * 3 % 5));
+        }
+        Gen::put(mut w, 2, KItem::mk(4));
+        acc.add("same " + Gen::same(v, w).toString() + " " + Gen::same(v[1..], w).toString());
+        Item limit = KItem::mk(1);
+        acc.add("bound " + Gen::above(v, limit).toString() + " " + Gen::aboveVia(v[2..], limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<Item> best = new Best<Item>(KItem::mk(1));
+        for (i64 i = 0; i < 6; i++) {
+            best.offer(KItem::mk(i * 3 % 4));
+        }
+        acc.add("best " + KItem::back(best.get()).toString() + " " + best.won().toString() + " " + best.beats(limit).toString() + " " + best.beats(best.get()).toString());
+        Item[] d = Gen::drain(mut v);
+        acc.add("drain " + v.length.toString() + " " + d.length.toString() + " " + Gen::sumVia(d, (Item x) => KItem::back(x)).toString());
+        // generische Basisklasse, überschriebene Methode
+        Weigher<Item> w1 = new Weigher<Item>();
+        Weigher<Item> w2 = new Heavy<Item>();
+        Heavy<Item> w3 = new Heavy<Item>();
+        acc.add("weigh " + w1.twice(KItem::mk(3), (Item x) => KItem::back(x)).toString() + " " + w2.twice(KItem::mk(3), (Item x) => KItem::back(x)).toString() + " " + w3.weigh(KItem::mk(2), (Item x) => KItem::back(x)).toString() + " " + w3.twice(KItem::mk(1), (Item x) => KItem::back(x)).toString());
+        // ein Objekt aus einem anderen Thread
+        (Sender<Cell<Item>> tx, Receiver<Cell<Item>> rx) = Channel<Cell<Item>>::open(2);
+        Thread::scope((mut Scope sc) => {
+            sc.spawn(() => {
+                Cell<Item> mine = new Cell<Item>(KItem::mk(6));
+                mine.add(KItem::mk(1));
+                mine.add(KItem::mk(2));
+                discard tx.send(mine);
+            });
+        });
+        Cell<Item>? got = rx.receive();
+        if (got != null) {
+            acc.add("thread " + KItem::back(got.get()).toString() + " " + got.count().toString() + " " + got.total((Item x) => KItem::back(x)).toString());
+        }
+    }
+}
+
+class RunObjects {
+public:
+    static void run(mut Acc acc) {
+        // new T() mit einer Klasse; eine Unterklasse, die die Methode der Schranke überschreibt
+        Rank like = new Rank(1);
+        Rank made = Gen::fresh(like);
+        Item plain = Gen::fresh(new Item(3));
+        acc.add("fresh " + made.value.toString() + " " + plain.value.toString());
+        Rank[] v = [];
+        v.push(new Rank(4));
+        v.push(new Odd(3));
+        v.push(new Rank(6));
+        v.push(new Odd(1));
+        Rank limit = new Rank(5);
+        Rank oddLimit = new Odd(2);
+        acc.add("virtual " + Gen::above(v, limit).toString() + " " + Gen::above(v, oddLimit).toString() + " " + Gen::aboveVia(v, limit).toString() + " " + Gen::maxAt(v).toString());
+        Best<Rank> best = new Best<Rank>(new Rank(2));
+        best.offer(new Odd(1));
+        best.offer(new Rank(8));
+        best.offer(new Odd(3));
+        acc.add("best " + best.get().value.toString() + " " + best.won().toString() + " " + best.beats(limit).toString());
+        Cell<Rank> cell = new Cell<Rank>(new Odd(5));
+        cell.add(new Rank(1));
+        cell.add(new Odd(2));
+        acc.add("cell " + cell.get().compareTo(limit).toString() + " " + cell.total((Rank x) => x.value).toString());
+    }
+}
+
+i32 main(string[] args) {
+    Acc aBool = new Acc();
+    aBool.echo = args.length > 0;
+    RunBool::run(mut aBool);
+    print(aBool.summary("bool"));
+    Acc aChar = new Acc();
+    aChar.echo = args.length > 0;
+    RunChar::run(mut aChar);
+    print(aChar.summary("char"));
+    Acc aByte = new Acc();
+    aByte.echo = args.length > 0;
+    RunByte::run(mut aByte);
+    print(aByte.summary("byte"));
+    Acc aI8 = new Acc();
+    aI8.echo = args.length > 0;
+    RunI8::run(mut aI8);
+    print(aI8.summary("i8"));
+    Acc aI16 = new Acc();
+    aI16.echo = args.length > 0;
+    RunI16::run(mut aI16);
+    print(aI16.summary("i16"));
+    Acc aI32 = new Acc();
+    aI32.echo = args.length > 0;
+    RunI32::run(mut aI32);
+    print(aI32.summary("i32"));
+    Acc aI64 = new Acc();
+    aI64.echo = args.length > 0;
+    RunI64::run(mut aI64);
+    print(aI64.summary("i64"));
+    Acc aUI8 = new Acc();
+    aUI8.echo = args.length > 0;
+    RunUI8::run(mut aUI8);
+    print(aUI8.summary("ui8"));
+    Acc aUI16 = new Acc();
+    aUI16.echo = args.length > 0;
+    RunUI16::run(mut aUI16);
+    print(aUI16.summary("ui16"));
+    Acc aUI32 = new Acc();
+    aUI32.echo = args.length > 0;
+    RunUI32::run(mut aUI32);
+    print(aUI32.summary("ui32"));
+    Acc aUI64 = new Acc();
+    aUI64.echo = args.length > 0;
+    RunUI64::run(mut aUI64);
+    print(aUI64.summary("ui64"));
+    Acc aF32 = new Acc();
+    aF32.echo = args.length > 0;
+    RunF32::run(mut aF32);
+    print(aF32.summary("f32"));
+    Acc aF64 = new Acc();
+    aF64.echo = args.length > 0;
+    RunF64::run(mut aF64);
+    print(aF64.summary("f64"));
+    Acc aStr = new Acc();
+    aStr.echo = args.length > 0;
+    RunStr::run(mut aStr);
+    print(aStr.summary("string"));
+    Acc aItem = new Acc();
+    aItem.echo = args.length > 0;
+    RunItem::run(mut aItem);
+    print(aItem.summary("Item"));
+    Acc objects = new Acc();
+    objects.echo = args.length > 0;
+    RunObjects::run(mut objects);
+    print(objects.summary("objects"));
+    return 0;
+}

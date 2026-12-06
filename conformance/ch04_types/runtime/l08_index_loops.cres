@@ -1,0 +1,3061 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.30, R-4.32, R-4.33, R-13.27
+// Erwartet: Ausgabe "bool 16 124987791\nchar 16 324289738\nbyte 16 324289738\ni8 16 324289738\ni16 16 324289738\ni32 16 324289738\ni64 16 324289738\nui8 16 324289738\nui16 16 324289738\nui32 16 324289738\nui64 16 324289738\nf32 16 324289738\nf64 16 324289738\nstring 16 324289738"; Exit-Code 0
+// M34: Schleifen über Vektoren mit Elementen eines Grundtyps (und zum Vergleich string). Je
+// Typ derselbe Ablauf: Indexschleifen mit einer anderen Grenze als der Länge, rückwärts und
+// über zwei Vektoren; Elemente in der Schleife schreiben (schieben, umkehren, spiegeln);
+// for über die Elemente ohne und mit Aufruf im Rumpf; push, pop, insert und remove in der
+// Schleife, die denselben Vektor liest; Vektoren in Feldern und verschachtelt; ein Vektor,
+// der in der Schleife ersetzt wird; leere Vektoren; generischer Code. Die native Laufzeit
+// liest und schreibt solche Elemente über einen vor der Schleife geholten Zeiger; beobachtbar
+// ist das nicht. Alle Typen außer bool liefern denselben Hash; die Erwartung ist unabhängig
+// von den Implementierungen berechnet.
+class Acc {
+public:
+    i64 sum = 7;
+    i64 lines = 0;
+    bool echo = false;
+    void add(string s) mut {
+        for (char ch : s) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+        }
+        sum = (sum * 31 + 10) % 1000000007;
+        lines++;
+        if (echo) {
+            print(s);
+        }
+    }
+    string summary(string name) {
+        return name + " " + lines.toString() + " " + sum.toString();
+    }
+}
+class Gen {
+public:
+    // die letzten n Elemente von v in einem neuen Vektor, in umgekehrter Folge
+    static T[] takeLast<T>(mut T[] v, i64 n) {
+        T[] r = [];
+        for (i64 i = 0; i < n && v.length > 0; i++) {
+            r.push(v.pop());
+        }
+        return r;
+    }
+    static void rotate<T>(mut T[] v) {
+        if (v.length > 1) {
+            T x = v.remove(0);
+            v.push(x);
+            T z = v.pop();
+            v.insert(0, z);
+            T y = v.remove(0);
+            v.push(y);
+        }
+    }
+    static i64 same<T : Equatable<T>>(Slice<T> a, Slice<T> b) {
+        i64 n = 0;
+        for (i64 i = 0; i < a.length && i < b.length; i++) {
+            if (a[i] == b[i]) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+class KBool {
+public:
+    static bool mk(i64 e) { return e % 2 == 1; }
+    static i64 back(bool x) { if (x) { return 1; } return 0; }
+}
+
+class VecBool {
+public:
+    bool[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KBool::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        bool first = items[0];
+        for (bool x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<bool> s) {
+        i64 t = 0;
+        for (bool x : s) {
+            t += KBool::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<bool> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KBool::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        bool[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KBool::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecBool::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        bool first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        bool[] m = [KBool::mk(0), KBool::mk(1), KBool::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecBool::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            bool t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecBool::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (bool x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        bool[] w = [];
+        for (bool x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecBool::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            bool y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            bool y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecBool::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            bool x = v.pop();
+            ps += KBool::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KBool::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KBool::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KBool::mk(3));
+        acc.add("insert " + VecBool::show(v));
+        bool r0 = v.remove(0);
+        mid = v.length / 2;
+        bool r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        bool r2 = v.remove(tailAt);
+        acc.add("remove " + KBool::back(r0).toString() + KBool::back(r1).toString() + KBool::back(r2).toString() + " " + VecBool::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            bool y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            bool y = v.remove(i);
+            rs += KBool::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecBool::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                bool y = v.remove(k);
+                gone += 1 + KBool::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecBool::show(v));
+        // Vektor in einem Feld
+        var o = new VecBool();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KBool::mk(4));
+        bool last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecBool::show(o.items));
+        // verschachtelte Vektoren
+        bool[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            bool[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KBool::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KBool::mk(1));
+        bool dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecBool::show(rows[0]) + VecBool::show(rows[1]) + VecBool::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KBool::mk(i), KBool::mk(i + 1), KBool::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecBool::show(v));
+        // leere Vektoren
+        bool[] e = [];
+        i64 z = 0;
+        for (bool x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        bool[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecBool::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KChar {
+public:
+    static char mk(i64 e) { return cast<char>(65 + e); }
+    static i64 back(char x) { return cast<i64>(x) - 65; }
+}
+
+class VecChar {
+public:
+    char[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KChar::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        char first = items[0];
+        for (char x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<char> s) {
+        i64 t = 0;
+        for (char x : s) {
+            t += KChar::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<char> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KChar::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        char[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KChar::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecChar::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        char first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        char[] m = [KChar::mk(0), KChar::mk(1), KChar::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecChar::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            char t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecChar::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (char x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        char[] w = [];
+        for (char x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecChar::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            char y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            char y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecChar::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            char x = v.pop();
+            ps += KChar::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KChar::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KChar::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KChar::mk(3));
+        acc.add("insert " + VecChar::show(v));
+        char r0 = v.remove(0);
+        mid = v.length / 2;
+        char r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        char r2 = v.remove(tailAt);
+        acc.add("remove " + KChar::back(r0).toString() + KChar::back(r1).toString() + KChar::back(r2).toString() + " " + VecChar::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            char y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            char y = v.remove(i);
+            rs += KChar::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecChar::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                char y = v.remove(k);
+                gone += 1 + KChar::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecChar::show(v));
+        // Vektor in einem Feld
+        var o = new VecChar();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KChar::mk(4));
+        char last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecChar::show(o.items));
+        // verschachtelte Vektoren
+        char[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            char[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KChar::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KChar::mk(1));
+        char dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecChar::show(rows[0]) + VecChar::show(rows[1]) + VecChar::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KChar::mk(i), KChar::mk(i + 1), KChar::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecChar::show(v));
+        // leere Vektoren
+        char[] e = [];
+        i64 z = 0;
+        for (char x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        char[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecChar::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KByte {
+public:
+    static byte mk(i64 e) { return cast<byte>(cast<ui8>(e)); }
+    static i64 back(byte x) { return cast<i64>(cast<ui8>(x)); }
+}
+
+class VecByte {
+public:
+    byte[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KByte::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        byte first = items[0];
+        for (byte x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<byte> s) {
+        i64 t = 0;
+        for (byte x : s) {
+            t += KByte::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<byte> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KByte::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        byte[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KByte::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecByte::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        byte first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        byte[] m = [KByte::mk(0), KByte::mk(1), KByte::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecByte::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            byte t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecByte::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (byte x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        byte[] w = [];
+        for (byte x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecByte::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            byte y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            byte y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecByte::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            byte x = v.pop();
+            ps += KByte::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KByte::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KByte::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KByte::mk(3));
+        acc.add("insert " + VecByte::show(v));
+        byte r0 = v.remove(0);
+        mid = v.length / 2;
+        byte r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        byte r2 = v.remove(tailAt);
+        acc.add("remove " + KByte::back(r0).toString() + KByte::back(r1).toString() + KByte::back(r2).toString() + " " + VecByte::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            byte y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            byte y = v.remove(i);
+            rs += KByte::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecByte::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                byte y = v.remove(k);
+                gone += 1 + KByte::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecByte::show(v));
+        // Vektor in einem Feld
+        var o = new VecByte();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KByte::mk(4));
+        byte last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecByte::show(o.items));
+        // verschachtelte Vektoren
+        byte[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            byte[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KByte::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KByte::mk(1));
+        byte dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecByte::show(rows[0]) + VecByte::show(rows[1]) + VecByte::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KByte::mk(i), KByte::mk(i + 1), KByte::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecByte::show(v));
+        // leere Vektoren
+        byte[] e = [];
+        i64 z = 0;
+        for (byte x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        byte[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecByte::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KI8 {
+public:
+    static i8 mk(i64 e) { return cast<i8>(e); }
+    static i64 back(i8 x) { return x; }
+}
+
+class VecI8 {
+public:
+    i8[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KI8::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        i8 first = items[0];
+        for (i8 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<i8> s) {
+        i64 t = 0;
+        for (i8 x : s) {
+            t += KI8::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<i8> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KI8::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        i8[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KI8::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecI8::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        i8 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        i8[] m = [KI8::mk(0), KI8::mk(1), KI8::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecI8::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            i8 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecI8::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (i8 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        i8[] w = [];
+        for (i8 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecI8::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            i8 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            i8 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecI8::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            i8 x = v.pop();
+            ps += KI8::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KI8::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KI8::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KI8::mk(3));
+        acc.add("insert " + VecI8::show(v));
+        i8 r0 = v.remove(0);
+        mid = v.length / 2;
+        i8 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        i8 r2 = v.remove(tailAt);
+        acc.add("remove " + KI8::back(r0).toString() + KI8::back(r1).toString() + KI8::back(r2).toString() + " " + VecI8::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            i8 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            i8 y = v.remove(i);
+            rs += KI8::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecI8::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                i8 y = v.remove(k);
+                gone += 1 + KI8::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecI8::show(v));
+        // Vektor in einem Feld
+        var o = new VecI8();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KI8::mk(4));
+        i8 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecI8::show(o.items));
+        // verschachtelte Vektoren
+        i8[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            i8[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KI8::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KI8::mk(1));
+        i8 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecI8::show(rows[0]) + VecI8::show(rows[1]) + VecI8::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KI8::mk(i), KI8::mk(i + 1), KI8::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecI8::show(v));
+        // leere Vektoren
+        i8[] e = [];
+        i64 z = 0;
+        for (i8 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        i8[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecI8::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KI16 {
+public:
+    static i16 mk(i64 e) { return cast<i16>(e); }
+    static i64 back(i16 x) { return x; }
+}
+
+class VecI16 {
+public:
+    i16[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KI16::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        i16 first = items[0];
+        for (i16 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<i16> s) {
+        i64 t = 0;
+        for (i16 x : s) {
+            t += KI16::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<i16> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KI16::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        i16[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KI16::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecI16::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        i16 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        i16[] m = [KI16::mk(0), KI16::mk(1), KI16::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecI16::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            i16 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecI16::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (i16 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        i16[] w = [];
+        for (i16 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecI16::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            i16 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            i16 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecI16::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            i16 x = v.pop();
+            ps += KI16::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KI16::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KI16::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KI16::mk(3));
+        acc.add("insert " + VecI16::show(v));
+        i16 r0 = v.remove(0);
+        mid = v.length / 2;
+        i16 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        i16 r2 = v.remove(tailAt);
+        acc.add("remove " + KI16::back(r0).toString() + KI16::back(r1).toString() + KI16::back(r2).toString() + " " + VecI16::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            i16 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            i16 y = v.remove(i);
+            rs += KI16::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecI16::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                i16 y = v.remove(k);
+                gone += 1 + KI16::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecI16::show(v));
+        // Vektor in einem Feld
+        var o = new VecI16();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KI16::mk(4));
+        i16 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecI16::show(o.items));
+        // verschachtelte Vektoren
+        i16[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            i16[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KI16::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KI16::mk(1));
+        i16 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecI16::show(rows[0]) + VecI16::show(rows[1]) + VecI16::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KI16::mk(i), KI16::mk(i + 1), KI16::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecI16::show(v));
+        // leere Vektoren
+        i16[] e = [];
+        i64 z = 0;
+        for (i16 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        i16[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecI16::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KI32 {
+public:
+    static i32 mk(i64 e) { return cast<i32>(e); }
+    static i64 back(i32 x) { return x; }
+}
+
+class VecI32 {
+public:
+    i32[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KI32::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        i32 first = items[0];
+        for (i32 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<i32> s) {
+        i64 t = 0;
+        for (i32 x : s) {
+            t += KI32::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<i32> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KI32::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        i32[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KI32::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecI32::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        i32 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        i32[] m = [KI32::mk(0), KI32::mk(1), KI32::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecI32::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            i32 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecI32::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (i32 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        i32[] w = [];
+        for (i32 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecI32::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            i32 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            i32 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecI32::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            i32 x = v.pop();
+            ps += KI32::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KI32::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KI32::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KI32::mk(3));
+        acc.add("insert " + VecI32::show(v));
+        i32 r0 = v.remove(0);
+        mid = v.length / 2;
+        i32 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        i32 r2 = v.remove(tailAt);
+        acc.add("remove " + KI32::back(r0).toString() + KI32::back(r1).toString() + KI32::back(r2).toString() + " " + VecI32::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            i32 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            i32 y = v.remove(i);
+            rs += KI32::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecI32::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                i32 y = v.remove(k);
+                gone += 1 + KI32::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecI32::show(v));
+        // Vektor in einem Feld
+        var o = new VecI32();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KI32::mk(4));
+        i32 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecI32::show(o.items));
+        // verschachtelte Vektoren
+        i32[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            i32[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KI32::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KI32::mk(1));
+        i32 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecI32::show(rows[0]) + VecI32::show(rows[1]) + VecI32::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KI32::mk(i), KI32::mk(i + 1), KI32::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecI32::show(v));
+        // leere Vektoren
+        i32[] e = [];
+        i64 z = 0;
+        for (i32 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        i32[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecI32::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KI64 {
+public:
+    static i64 mk(i64 e) { return e; }
+    static i64 back(i64 x) { return x; }
+}
+
+class VecI64 {
+public:
+    i64[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KI64::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        i64 first = items[0];
+        for (i64 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<i64> s) {
+        i64 t = 0;
+        for (i64 x : s) {
+            t += KI64::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<i64> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KI64::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        i64[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KI64::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecI64::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        i64 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        i64[] m = [KI64::mk(0), KI64::mk(1), KI64::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecI64::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            i64 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecI64::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (i64 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        i64[] w = [];
+        for (i64 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecI64::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            i64 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            i64 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecI64::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            i64 x = v.pop();
+            ps += KI64::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KI64::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KI64::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KI64::mk(3));
+        acc.add("insert " + VecI64::show(v));
+        i64 r0 = v.remove(0);
+        mid = v.length / 2;
+        i64 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        i64 r2 = v.remove(tailAt);
+        acc.add("remove " + KI64::back(r0).toString() + KI64::back(r1).toString() + KI64::back(r2).toString() + " " + VecI64::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            i64 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            i64 y = v.remove(i);
+            rs += KI64::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecI64::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                i64 y = v.remove(k);
+                gone += 1 + KI64::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecI64::show(v));
+        // Vektor in einem Feld
+        var o = new VecI64();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KI64::mk(4));
+        i64 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecI64::show(o.items));
+        // verschachtelte Vektoren
+        i64[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            i64[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KI64::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KI64::mk(1));
+        i64 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecI64::show(rows[0]) + VecI64::show(rows[1]) + VecI64::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KI64::mk(i), KI64::mk(i + 1), KI64::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecI64::show(v));
+        // leere Vektoren
+        i64[] e = [];
+        i64 z = 0;
+        for (i64 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        i64[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecI64::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KUI8 {
+public:
+    static ui8 mk(i64 e) { return cast<ui8>(e); }
+    static i64 back(ui8 x) { return x; }
+}
+
+class VecUI8 {
+public:
+    ui8[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KUI8::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        ui8 first = items[0];
+        for (ui8 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<ui8> s) {
+        i64 t = 0;
+        for (ui8 x : s) {
+            t += KUI8::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<ui8> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KUI8::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        ui8[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KUI8::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecUI8::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        ui8 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        ui8[] m = [KUI8::mk(0), KUI8::mk(1), KUI8::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecUI8::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            ui8 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecUI8::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (ui8 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        ui8[] w = [];
+        for (ui8 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecUI8::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            ui8 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            ui8 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecUI8::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            ui8 x = v.pop();
+            ps += KUI8::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KUI8::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KUI8::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KUI8::mk(3));
+        acc.add("insert " + VecUI8::show(v));
+        ui8 r0 = v.remove(0);
+        mid = v.length / 2;
+        ui8 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        ui8 r2 = v.remove(tailAt);
+        acc.add("remove " + KUI8::back(r0).toString() + KUI8::back(r1).toString() + KUI8::back(r2).toString() + " " + VecUI8::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            ui8 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            ui8 y = v.remove(i);
+            rs += KUI8::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecUI8::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                ui8 y = v.remove(k);
+                gone += 1 + KUI8::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecUI8::show(v));
+        // Vektor in einem Feld
+        var o = new VecUI8();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KUI8::mk(4));
+        ui8 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecUI8::show(o.items));
+        // verschachtelte Vektoren
+        ui8[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            ui8[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KUI8::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KUI8::mk(1));
+        ui8 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecUI8::show(rows[0]) + VecUI8::show(rows[1]) + VecUI8::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KUI8::mk(i), KUI8::mk(i + 1), KUI8::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecUI8::show(v));
+        // leere Vektoren
+        ui8[] e = [];
+        i64 z = 0;
+        for (ui8 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        ui8[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecUI8::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KUI16 {
+public:
+    static ui16 mk(i64 e) { return cast<ui16>(e); }
+    static i64 back(ui16 x) { return x; }
+}
+
+class VecUI16 {
+public:
+    ui16[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KUI16::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        ui16 first = items[0];
+        for (ui16 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<ui16> s) {
+        i64 t = 0;
+        for (ui16 x : s) {
+            t += KUI16::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<ui16> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KUI16::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        ui16[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KUI16::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecUI16::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        ui16 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        ui16[] m = [KUI16::mk(0), KUI16::mk(1), KUI16::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecUI16::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            ui16 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecUI16::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (ui16 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        ui16[] w = [];
+        for (ui16 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecUI16::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            ui16 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            ui16 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecUI16::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            ui16 x = v.pop();
+            ps += KUI16::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KUI16::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KUI16::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KUI16::mk(3));
+        acc.add("insert " + VecUI16::show(v));
+        ui16 r0 = v.remove(0);
+        mid = v.length / 2;
+        ui16 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        ui16 r2 = v.remove(tailAt);
+        acc.add("remove " + KUI16::back(r0).toString() + KUI16::back(r1).toString() + KUI16::back(r2).toString() + " " + VecUI16::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            ui16 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            ui16 y = v.remove(i);
+            rs += KUI16::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecUI16::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                ui16 y = v.remove(k);
+                gone += 1 + KUI16::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecUI16::show(v));
+        // Vektor in einem Feld
+        var o = new VecUI16();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KUI16::mk(4));
+        ui16 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecUI16::show(o.items));
+        // verschachtelte Vektoren
+        ui16[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            ui16[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KUI16::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KUI16::mk(1));
+        ui16 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecUI16::show(rows[0]) + VecUI16::show(rows[1]) + VecUI16::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KUI16::mk(i), KUI16::mk(i + 1), KUI16::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecUI16::show(v));
+        // leere Vektoren
+        ui16[] e = [];
+        i64 z = 0;
+        for (ui16 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        ui16[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecUI16::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KUI32 {
+public:
+    static ui32 mk(i64 e) { return cast<ui32>(e); }
+    static i64 back(ui32 x) { return x; }
+}
+
+class VecUI32 {
+public:
+    ui32[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KUI32::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        ui32 first = items[0];
+        for (ui32 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<ui32> s) {
+        i64 t = 0;
+        for (ui32 x : s) {
+            t += KUI32::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<ui32> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KUI32::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        ui32[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KUI32::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecUI32::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        ui32 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        ui32[] m = [KUI32::mk(0), KUI32::mk(1), KUI32::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecUI32::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            ui32 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecUI32::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (ui32 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        ui32[] w = [];
+        for (ui32 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecUI32::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            ui32 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            ui32 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecUI32::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            ui32 x = v.pop();
+            ps += KUI32::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KUI32::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KUI32::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KUI32::mk(3));
+        acc.add("insert " + VecUI32::show(v));
+        ui32 r0 = v.remove(0);
+        mid = v.length / 2;
+        ui32 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        ui32 r2 = v.remove(tailAt);
+        acc.add("remove " + KUI32::back(r0).toString() + KUI32::back(r1).toString() + KUI32::back(r2).toString() + " " + VecUI32::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            ui32 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            ui32 y = v.remove(i);
+            rs += KUI32::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecUI32::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                ui32 y = v.remove(k);
+                gone += 1 + KUI32::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecUI32::show(v));
+        // Vektor in einem Feld
+        var o = new VecUI32();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KUI32::mk(4));
+        ui32 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecUI32::show(o.items));
+        // verschachtelte Vektoren
+        ui32[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            ui32[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KUI32::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KUI32::mk(1));
+        ui32 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecUI32::show(rows[0]) + VecUI32::show(rows[1]) + VecUI32::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KUI32::mk(i), KUI32::mk(i + 1), KUI32::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecUI32::show(v));
+        // leere Vektoren
+        ui32[] e = [];
+        i64 z = 0;
+        for (ui32 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        ui32[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecUI32::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KUI64 {
+public:
+    static ui64 mk(i64 e) { return cast<ui64>(e); }
+    static i64 back(ui64 x) { return cast<i64>(x); }
+}
+
+class VecUI64 {
+public:
+    ui64[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KUI64::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        ui64 first = items[0];
+        for (ui64 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<ui64> s) {
+        i64 t = 0;
+        for (ui64 x : s) {
+            t += KUI64::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<ui64> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KUI64::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        ui64[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KUI64::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecUI64::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        ui64 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        ui64[] m = [KUI64::mk(0), KUI64::mk(1), KUI64::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecUI64::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            ui64 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecUI64::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (ui64 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        ui64[] w = [];
+        for (ui64 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecUI64::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            ui64 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            ui64 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecUI64::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            ui64 x = v.pop();
+            ps += KUI64::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KUI64::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KUI64::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KUI64::mk(3));
+        acc.add("insert " + VecUI64::show(v));
+        ui64 r0 = v.remove(0);
+        mid = v.length / 2;
+        ui64 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        ui64 r2 = v.remove(tailAt);
+        acc.add("remove " + KUI64::back(r0).toString() + KUI64::back(r1).toString() + KUI64::back(r2).toString() + " " + VecUI64::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            ui64 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            ui64 y = v.remove(i);
+            rs += KUI64::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecUI64::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                ui64 y = v.remove(k);
+                gone += 1 + KUI64::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecUI64::show(v));
+        // Vektor in einem Feld
+        var o = new VecUI64();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KUI64::mk(4));
+        ui64 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecUI64::show(o.items));
+        // verschachtelte Vektoren
+        ui64[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            ui64[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KUI64::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KUI64::mk(1));
+        ui64 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecUI64::show(rows[0]) + VecUI64::show(rows[1]) + VecUI64::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KUI64::mk(i), KUI64::mk(i + 1), KUI64::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecUI64::show(v));
+        // leere Vektoren
+        ui64[] e = [];
+        i64 z = 0;
+        for (ui64 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        ui64[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecUI64::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KF32 {
+public:
+    static f32 mk(i64 e) { return cast<f32>(e); }
+    static i64 back(f32 x) { return cast<i64>(x); }
+}
+
+class VecF32 {
+public:
+    f32[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KF32::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        f32 first = items[0];
+        for (f32 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<f32> s) {
+        i64 t = 0;
+        for (f32 x : s) {
+            t += KF32::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<f32> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KF32::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        f32[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KF32::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecF32::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        f32 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        f32[] m = [KF32::mk(0), KF32::mk(1), KF32::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecF32::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            f32 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecF32::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (f32 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        f32[] w = [];
+        for (f32 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecF32::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            f32 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            f32 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecF32::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            f32 x = v.pop();
+            ps += KF32::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KF32::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KF32::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KF32::mk(3));
+        acc.add("insert " + VecF32::show(v));
+        f32 r0 = v.remove(0);
+        mid = v.length / 2;
+        f32 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        f32 r2 = v.remove(tailAt);
+        acc.add("remove " + KF32::back(r0).toString() + KF32::back(r1).toString() + KF32::back(r2).toString() + " " + VecF32::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            f32 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            f32 y = v.remove(i);
+            rs += KF32::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecF32::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                f32 y = v.remove(k);
+                gone += 1 + KF32::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecF32::show(v));
+        // Vektor in einem Feld
+        var o = new VecF32();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KF32::mk(4));
+        f32 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecF32::show(o.items));
+        // verschachtelte Vektoren
+        f32[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            f32[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KF32::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KF32::mk(1));
+        f32 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecF32::show(rows[0]) + VecF32::show(rows[1]) + VecF32::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KF32::mk(i), KF32::mk(i + 1), KF32::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecF32::show(v));
+        // leere Vektoren
+        f32[] e = [];
+        i64 z = 0;
+        for (f32 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        f32[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecF32::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KF64 {
+public:
+    static f64 mk(i64 e) { return cast<f64>(e); }
+    static i64 back(f64 x) { return cast<i64>(x); }
+}
+
+class VecF64 {
+public:
+    f64[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KF64::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        f64 first = items[0];
+        for (f64 x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<f64> s) {
+        i64 t = 0;
+        for (f64 x : s) {
+            t += KF64::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<f64> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KF64::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        f64[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KF64::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecF64::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        f64 first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        f64[] m = [KF64::mk(0), KF64::mk(1), KF64::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecF64::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            f64 t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecF64::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (f64 x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        f64[] w = [];
+        for (f64 x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecF64::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            f64 y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            f64 y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecF64::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            f64 x = v.pop();
+            ps += KF64::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KF64::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KF64::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KF64::mk(3));
+        acc.add("insert " + VecF64::show(v));
+        f64 r0 = v.remove(0);
+        mid = v.length / 2;
+        f64 r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        f64 r2 = v.remove(tailAt);
+        acc.add("remove " + KF64::back(r0).toString() + KF64::back(r1).toString() + KF64::back(r2).toString() + " " + VecF64::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            f64 y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            f64 y = v.remove(i);
+            rs += KF64::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecF64::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                f64 y = v.remove(k);
+                gone += 1 + KF64::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecF64::show(v));
+        // Vektor in einem Feld
+        var o = new VecF64();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KF64::mk(4));
+        f64 last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecF64::show(o.items));
+        // verschachtelte Vektoren
+        f64[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            f64[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KF64::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KF64::mk(1));
+        f64 dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecF64::show(rows[0]) + VecF64::show(rows[1]) + VecF64::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KF64::mk(i), KF64::mk(i + 1), KF64::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecF64::show(v));
+        // leere Vektoren
+        f64[] e = [];
+        i64 z = 0;
+        for (f64 x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        f64[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecF64::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+class KStr {
+public:
+    static string mk(i64 e) { return "s" + e.toString(); }
+    static i64 back(string x) { return i64::parse(x.substring(1, x.length)); }
+}
+
+class VecStr {
+public:
+    string[] items = [];
+    void fill(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            items.push(KStr::mk(i % 7));
+        }
+    }
+    // überschreibt jedes Element mit dem gespiegelten; die hintere Hälfte liest schon geänderte
+    void mirror() mut {
+        for (i64 i = 0; i < items.length; i++) {
+            items[i] = items[items.length - 1 - i];
+        }
+    }
+    i64 countFirst() {
+        i64 n = 0;
+        string first = items[0];
+        for (string x : items) {
+            if (x == first) {
+                n++;
+            }
+        }
+        return n;
+    }
+    static i64 sum(Slice<string> s) {
+        i64 t = 0;
+        for (string x : s) {
+            t += KStr::back(x);
+        }
+        return t;
+    }
+    static string show(Slice<string> s) {
+        string r = "";
+        for (i64 i = 0; i < s.length; i++) {
+            r = r + KStr::back(s[i]).toString();
+        }
+        return r;
+    }
+    static void run(mut Acc acc) {
+        string[] v = [];
+        for (i64 i = 0; i < 50; i++) {
+            v.push(KStr::mk(i % 5));
+        }
+        acc.add("push " + v.length.toString() + " " + VecStr::show(v));
+        // Indexschleifen mit einer anderen Grenze als der Länge des Vektors
+        i64 n = v.length - 5;
+        string first = v[0];
+        i64 eq = 0;
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] == first) {
+                eq++;
+            }
+        }
+        string[] m = [KStr::mk(0), KStr::mk(1), KStr::mk(0)];
+        for (i64 i = 0; i < m.length; i++) {
+            if (v[i] == m[i]) {
+                eq += 100;
+            }
+        }
+        for (i64 i = 48; i >= 40; i -= 2) {
+            if (v[i] == first) {
+                eq += 1000;
+            }
+        }
+        acc.add("bound " + eq.toString());
+        // Elemente in der Schleife schreiben: nach links schieben, umkehren
+        for (i64 i = 0; i + 1 < v.length; i++) {
+            v[i] = v[i + 1];
+        }
+        acc.add("shift " + VecStr::show(v));
+        i64 lo = 0;
+        i64 hi = v.length - 1;
+        while (lo < hi) {
+            string t = v[lo];
+            v[lo] = v[hi];
+            v[hi] = t;
+            lo++;
+            hi--;
+        }
+        acc.add("reverse " + VecStr::show(v));
+        // for über die Elemente, ohne und mit Aufruf im Rumpf
+        i64 c = 0;
+        for (string x : v) {
+            if (x == first) {
+                c++;
+            }
+        }
+        string[] w = [];
+        for (string x : v) {
+            w.push(x);
+        }
+        acc.add("each " + c.toString() + " " + w.length.toString() + " " + VecStr::sum(w).toString());
+        // der Vektor wächst in der Schleife, die ihn liest
+        for (i64 i = 0; i < 10; i++) {
+            string y = v[i];
+            v.push(y);
+        }
+        for (i64 i = 0; i < v.length && v.length < 70; i++) {
+            string y = v[i * 2];
+            v.push(y);
+        }
+        acc.add("grow " + v.length.toString() + " " + VecStr::show(v));
+        // pop, insert, remove
+        i64 ps = 0;
+        while (v.length > 40) {
+            string x = v.pop();
+            ps += KStr::back(x);
+        }
+        acc.add("pop " + ps.toString() + " " + v.length.toString());
+        v.insert(0, KStr::mk(1));
+        i64 mid = v.length / 2;
+        v.insert(mid, KStr::mk(2));
+        i64 tailAt = v.length;
+        v.insert(tailAt, KStr::mk(3));
+        acc.add("insert " + VecStr::show(v));
+        string r0 = v.remove(0);
+        mid = v.length / 2;
+        string r1 = v.remove(mid);
+        tailAt = v.length - 1;
+        string r2 = v.remove(tailAt);
+        acc.add("remove " + KStr::back(r0).toString() + KStr::back(r1).toString() + KStr::back(r2).toString() + " " + VecStr::show(v));
+        for (i64 i = 0; i < 5; i++) {
+            string y = v[i + 3];
+            v.insert(i * 2, y);
+        }
+        i64 rs = 0;
+        for (i64 i = 0; i < 5; i++) {
+            string y = v.remove(i);
+            rs += KStr::back(y);
+        }
+        acc.add("mixed " + rs.toString() + " " + VecStr::show(v));
+        // entfernen in einer while-Schleife über den Index
+        i64 k = 0;
+        i64 gone = 0;
+        while (k < v.length) {
+            if (v[k] == first) {
+                string y = v.remove(k);
+                gone += 1 + KStr::back(y);
+            } else {
+                k++;
+            }
+        }
+        acc.add("filter " + gone.toString() + " " + VecStr::show(v));
+        // Vektor in einem Feld
+        var o = new VecStr();
+        o.fill(20);
+        o.mirror();
+        o.items.push(KStr::mk(4));
+        string last = o.items.pop();
+        o.items[0] = last;
+        acc.add("field " + o.countFirst().toString() + " " + VecStr::show(o.items));
+        // verschachtelte Vektoren
+        string[][] rows = [];
+        for (i64 r = 0; r < 3; r++) {
+            string[] row = [];
+            for (i64 q = 0; q < 4; q++) {
+                row.push(KStr::mk(r + q));
+            }
+            rows.push(row);
+        }
+        rows[1].push(KStr::mk(1));
+        string dropped = rows[2].pop();
+        rows[0][2] = dropped;
+        i64 hits = 0;
+        for (i64 r = 0; r < rows.length; r++) {
+            for (i64 q = 0; q < rows[r].length; q++) {
+                if (rows[r][q] == first) {
+                    hits++;
+                }
+            }
+        }
+        acc.add("nested " + hits.toString() + " " + VecStr::show(rows[0]) + VecStr::show(rows[1]) + VecStr::show(rows[2]));
+        // der Vektor wird in der Schleife ersetzt
+        i64 same = 0;
+        for (i64 i = 0; i < 4; i++) {
+            v = [KStr::mk(i), KStr::mk(i + 1), KStr::mk(0)];
+            for (i64 j = 0; j < v.length; j++) {
+                if (v[j] == first) {
+                    same++;
+                }
+            }
+        }
+        acc.add("replace " + same.toString() + " " + VecStr::show(v));
+        // leere Vektoren
+        string[] e = [];
+        i64 z = 0;
+        for (string x : e) {
+            if (x == first) {
+                z++;
+            }
+        }
+        for (i64 i = 0; i < e.length; i++) {
+            if (e[i] == first) {
+                z++;
+            }
+        }
+        acc.add("empty " + z.toString());
+        // generischer Code über denselben Vektor
+        Gen::rotate(mut w);
+        string[] tail = Gen::takeLast(mut w, 4);
+        acc.add("generic " + VecStr::show(tail) + " " + Gen::same(w, v).toString() + " " + w.length.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Acc aBool = new Acc();
+    aBool.echo = args.length > 0;
+    VecBool::run(mut aBool);
+    print(aBool.summary("bool"));
+    Acc aChar = new Acc();
+    aChar.echo = args.length > 0;
+    VecChar::run(mut aChar);
+    print(aChar.summary("char"));
+    Acc aByte = new Acc();
+    aByte.echo = args.length > 0;
+    VecByte::run(mut aByte);
+    print(aByte.summary("byte"));
+    Acc aI8 = new Acc();
+    aI8.echo = args.length > 0;
+    VecI8::run(mut aI8);
+    print(aI8.summary("i8"));
+    Acc aI16 = new Acc();
+    aI16.echo = args.length > 0;
+    VecI16::run(mut aI16);
+    print(aI16.summary("i16"));
+    Acc aI32 = new Acc();
+    aI32.echo = args.length > 0;
+    VecI32::run(mut aI32);
+    print(aI32.summary("i32"));
+    Acc aI64 = new Acc();
+    aI64.echo = args.length > 0;
+    VecI64::run(mut aI64);
+    print(aI64.summary("i64"));
+    Acc aUI8 = new Acc();
+    aUI8.echo = args.length > 0;
+    VecUI8::run(mut aUI8);
+    print(aUI8.summary("ui8"));
+    Acc aUI16 = new Acc();
+    aUI16.echo = args.length > 0;
+    VecUI16::run(mut aUI16);
+    print(aUI16.summary("ui16"));
+    Acc aUI32 = new Acc();
+    aUI32.echo = args.length > 0;
+    VecUI32::run(mut aUI32);
+    print(aUI32.summary("ui32"));
+    Acc aUI64 = new Acc();
+    aUI64.echo = args.length > 0;
+    VecUI64::run(mut aUI64);
+    print(aUI64.summary("ui64"));
+    Acc aF32 = new Acc();
+    aF32.echo = args.length > 0;
+    VecF32::run(mut aF32);
+    print(aF32.summary("f32"));
+    Acc aF64 = new Acc();
+    aF64.echo = args.length > 0;
+    VecF64::run(mut aF64);
+    print(aF64.summary("f64"));
+    Acc aStr = new Acc();
+    aStr.echo = args.length > 0;
+    VecStr::run(mut aStr);
+    print(aStr.summary("string"));
+    return 0;
+}

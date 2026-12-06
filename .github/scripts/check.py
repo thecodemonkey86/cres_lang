@@ -1720,7 +1720,8 @@ def check_lsp_comfort(crescc):
                 impl_checked += len(impl)
         # ---------------------------------------------------------------- Bereich formatieren
         ranges = 0
-        fmt_files = rng.sample(files, 6)
+        # ohne Checker.cres: die Datei bleibt für den Teil danach offen (am Ende der Schleife steht didClose)
+        fmt_files = rng.sample([f for f in files if f != checker], 6)
         for k, path in enumerate(fmt_files):
             text = path.read_text(encoding="utf-8")
             lines = text.split("\n")

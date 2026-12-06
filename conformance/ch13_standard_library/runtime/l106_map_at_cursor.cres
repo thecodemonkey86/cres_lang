@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-7.17, R-13.9, R-13.17, R-13.18
+// Erwartet: Ausgabe "a=1\na=1\n7\na1,b7,c3,\nb7,c3,\nb/c/\n10\n7:70,0:10,\nxy"; Exit-Code 0
+// M34: Map hat zwei Methoden at: at(K key) mut für den Wert zu einem Schlüssel und, aus
+// Iterable, at(i64 cursor) für den Eintrag an einer Stelle des Durchlaufs. Welche gemeint ist,
+// entscheidet R-7.17 am statischen Typ des Arguments, nicht am mut des Empfängers: bei
+// Map<string, V> liefert at(cursor) auch auf einer veränderlichen Map den Eintrag; ist der
+// Schlüsseltyp selbst i64, meint at(x) den Schlüssel (der Durchlauf geht dann über for).
+// Beide Interpreter wählten bis M34 bei gleichem Namen und gleicher Parameterzahl die erste
+// Methode ohne Rücksicht auf mut.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+
+class Peek {
+public:
+    // nur lesend: at(cursor) aus Iterable
+    static string first(Map<string, i64> m) {
+        ref Entry<string, i64> e = m.at(m.begin());
+        return e.key + "=" + e.value.toString();
+    }
+    // veränderlich: at(cursor) und at(key) nebeneinander
+    static string firstMut(mut Map<string, i64> m) {
+        string r = "";
+        i64 c = m.begin();
+        if (!m.done(c)) {
+            ref Entry<string, i64> e = m.at(c);
+            r = e.key + "=" + e.value.toString();
+        }
+        i64 old = m.at("b");
+        m.put("b", old + 5);
+        return r;
+    }
+    static string walk(mut Map<string, i64> m) {
+        string r = "";
+        i64 c = m.begin();
+        while (!m.done(c)) {
+            ref Entry<string, i64> e = m.at(c);
+            r = r + e.key + e.value.toString() + ",";
+            c = m.next(c);
+        }
+        return r;
+    }
+    // der Schlüsseltyp ist selbst i64: at(x) meint den Schlüssel
+    static i64 byKey(mut Map<i64, i64> m) {
+        i64 c = m.begin();
+        return m.at(c);
+    }
+    static string walkKeys(Map<i64, i64> m) {
+        string r = "";
+        for (Entry<i64, i64> e : m) {
+            r = r + e.key.toString() + ":" + e.value.toString() + ",";
+        }
+        return r;
+    }
+    static string each<C : Iterable<Entry<string, i64>, i64>>(C c) {
+        string r = "";
+        i64 k = c.begin();
+        while (!c.done(k)) {
+            ref Entry<string, i64> e = c.at(k);
+            r = r + e.key + "/";
+            k = c.next(k);
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 2);
+    m.put("c", 3);
+    print(Peek::first(m));
+    print(Peek::firstMut(mut m));
+    print(m.at("b").toString());
+    print(Peek::walk(mut m));
+    discard m.remove("a");
+    print(Peek::walk(mut m));
+    print(Peek::each(m));
+    Map<i64, i64> n = new Map<i64, i64>();
+    n.put(7, 70);
+    n.put(0, 10);
+    print(Peek::byKey(mut n).toString());
+    print(Peek::walkKeys(n));
+    Set<string> s = new Set<string>();
+    s.add("x");
+    s.add("y");
+    i64 c = s.begin();
+    string all = "";
+    while (!s.done(c)) {
+        all = all + s.at(c);
+        c = s.next(c);
+    }
+    print(all);
+    return 0;
+}

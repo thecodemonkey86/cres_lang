@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.9
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "CastError"
+// Erwartet (release): Ausgabe "vorher\n18446744073709551615\n18446744073709551611\n9223372036854775808"; Exit-Code 0
+// M34: cast zwischen Ganzzahlen außerhalb des Zieltyps für ui64. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;
+// der Releasemodus rechnet weiter (modulo 2ⁿ, Schiebeweite modulo Bitbreite, Sättigung
+// beim cast von Gleitkomma). Die Erwartung ist unabhängig von den Implementierungen berechnet.
+i32 main(string[] args) {
+    i64[] src = [-1, -5, i64::MIN];
+    print("vorher");
+    for (i64 s : src) {
+        ui64 r = cast<ui64>(s);
+        print(r.toString());
+    }
+    return 0;
+}

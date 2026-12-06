@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark-Suite von Meilenstein M17.
+"""Benchmark-Suite von Meilenstein M17 (b01 bis b08) und M34 (b09, b10).
 
 Baut jedes Programm bench/bNN_*.cres mit crescc im Release- und im Debugmodus und das
 Vergleichsprogramm bench/c/bNN_*.c mit dem C-Compiler, prüft, dass alle dieselbe Ausgabe
@@ -70,6 +70,8 @@ def measure(cmd, runs, timeout):
 
 
 TIMEOUT = [0.0]
+# die Programme von M17; ihr Mittel wird neben dem aller Programme gemeldet
+OLD = ["b01", "b02", "b03", "b04", "b05", "b06", "b07", "b08"]
 
 
 def fmt(v, spec=".3f"):
@@ -142,6 +144,9 @@ def main():
     if "release" in modes:
         print("\nGeometrisches Mittel release/C: " + format(geomean([ratio(r["release"], r["c"]) for r in results.values()]), ".2f")
               + " (ohne Zeitüberschreitungen)")
+        old = [ratio(r["release"], r["c"]) for n, r in results.items() if n[:3] in OLD]
+        if len(old) == len(OLD) and len(results) > len(OLD):
+            print("Geometrisches Mittel release/C der acht Programme b01 bis b08: " + format(geomean(old), ".2f"))
     if "release" in modes and "debug" in modes:
         print("Geometrisches Mittel debug/release: " + format(geomean([ratio(r["debug"], r["release"]) for r in results.values()]), ".2f"))
     if args.json:

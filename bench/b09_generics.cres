@@ -1,0 +1,75 @@
+// Benchmark M34: generische Klassen mit Grundtypen als Typargument (Stapel, Zelle, Bestwert
+// über die Schranke Comparable).
+class Stack<T> {
+private:
+    T[] items;
+public:
+    constructor() { items = []; }
+    void push(own T x) mut { items.push(x); }
+    own T pop() mut { return items.pop(); }
+    nodiscard i64 length() { return items.length; }
+    ref T at(i64 i) { return items[i]; }
+}
+
+class Cell<T> {
+private:
+    T value;
+public:
+    constructor(own T v) { value = v; }
+    ref T get() { return value; }
+    void set(own T v) mut { value = v; }
+}
+
+class Best<T : Comparable<T>> {
+private:
+    T best;
+public:
+    constructor(own T first) { best = first; }
+    void offer(own T x) mut {
+        if (x.compareTo(best) > 0) {
+            best = x;
+        }
+    }
+    ref T get() { return best; }
+}
+
+i32 main(string[] args) {
+    i64 n = 3000000;
+    Stack<i64> s = new Stack<i64>();
+    i64 sum = 0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            s.push(i * 31 % 1000);
+        }
+        for (i64 i = 0; i < s.length(); i++) {
+            sum = sum + s.at(i);
+        }
+        while (s.length() > 0) {
+            sum = (sum + s.pop()) % 1000000007;
+        }
+    }
+    print("stack " + sum.toString());
+
+    Stack<f64> f = new Stack<f64>();
+    f64 total = 0.0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            f.push(cast<f64>(i % 1000) * 0.5);
+        }
+        while (f.length() > 0) {
+            total = total + f.pop();
+        }
+    }
+    print("floats " + cast<i64>(total).toString());
+
+    Cell<i64> c = new Cell<i64>(1);
+    Best<i64> b = new Best<i64>(0);
+    for (i64 i = 0; i < 8 * n; i++) {
+        i64 cur = c.get();
+        c.set((cur * 3 + i) % 1000003);
+        b.offer(cur);
+    }
+    print("cell " + c.get().toString());
+    print("best " + b.get().toString());
+    return 0;
+}

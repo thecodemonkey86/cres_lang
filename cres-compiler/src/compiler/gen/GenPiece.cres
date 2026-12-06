@@ -21,12 +21,14 @@ public:
     string[] nsigs = [];
     string[] cSymbols = [];
     string[] cDecls = [];
-    // angeforderte Spezialisierungen: Typ, Member, Name, Beginn der Typargumente in specPrims
+    // angeforderte Fassungen je Belegung (M17, M34): Typ, Member, Art, Name, Beginn der
+    // Deskriptoren in specDescs
     i64[] specDefs = [];
     i64[] specMembers = [];
+    i64[] specKinds = [];
     string[] specNames = [];
     i64[] specStart = [];
-    string[] specPrims = [];
+    string[] specDescs = [];
     // angeforderte Verteiler (Typ, Member)
     i64[] dispDefs = [];
     i64[] dispMembers = [];

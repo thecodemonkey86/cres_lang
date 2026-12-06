@@ -1,0 +1,177 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.6, R-4.10, R-4.11, R-4.12, R-4.13, R-4.15, R-4.17, R-13.11
+// Erwartet: Ausgabe "f32 1258 195175192"; Exit-Code 0
+// M34: f32 rechnet in einfacher Genauigkeit. +, -, *, /, % für alle Paare aus 17 Werten
+// (darunter -0, die kleinste Zahl, f32::MAX, unendlich und NaN), als Ausdruck, als
+// zusammengesetzte Zuweisung an eine Variable, ein Vektorelement und ein Feld und über eine
+// Funktion; alle Vergleiche (mit NaN ist nur != wahr); Umwandlungen f64 -> f32 und
+// i64 -> f32 (Rundung zum nächsten Wert, bei Gleichstand zur geraden Mantisse, zu große
+// Werte werden unendlich), f32 -> Ganzzahl; gemischte Ausdrücke (mit f64 in f64, mit i16
+// und ui8 in f32). Jeder Wert erscheint genau (Mantisse und Exponent zur Basis 2); die
+// Erwartung ist unabhängig von den Implementierungen berechnet.
+class Acc {
+public:
+    i64 sum = 7;
+    i64 lines = 0;
+    bool echo = false;
+    void add(string s) mut {
+        for (char ch : s) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+        }
+        sum = (sum * 31 + 10) % 1000000007;
+        lines++;
+        if (echo) {
+            print(s);
+        }
+    }
+    string summary(string name) {
+        return name + " " + lines.toString() + " " + sum.toString();
+    }
+}
+
+class Fx {
+public:
+    // der genaue Wert: Mantisse (53 Bit) und Exponent zur Basis 2
+    static string exact(f64 d) {
+        if (d != d) {
+            return "nan";
+        }
+        if (d == 0.0) {
+            if (1.0 / d < 0.0) {
+                return "-0";
+            }
+            return "0";
+        }
+        f64 big = 1.0e300;
+        f64 inf = big * big;
+        if (d == inf) {
+            return "inf";
+        }
+        if (d == -inf) {
+            return "-inf";
+        }
+        string sign = "";
+        f64 m = d;
+        if (m < 0.0) {
+            sign = "-";
+            m = -m;
+        }
+        i32 e = 0;
+        while (m < 4503599627370496.0) {
+            m = m * 2.0;
+            e--;
+        }
+        while (m >= 9007199254740992.0) {
+            m = m / 2.0;
+            e++;
+        }
+        return sign + cast<i64>(m).toString() + "p" + e.toString();
+    }
+}
+
+class TabF32 {
+public:
+    f32 x = 0.0;
+    f32 y = 0.0;
+    static f32 f_add(f32 a, f32 b) { return a + b; }
+    static f32 f_mul(f32 a, f32 b) { return a * b; }
+    static void run(mut Acc acc) {
+        f32[] vals = [0.0, 1.0, -1.0, 0.1, 1.5, 3.0, 16777216.0, 123456.789, -2.5e10, 1.0e-45, 1.1754944e-38, 0.333];
+        f32 zero = 0.0;
+        f32 one = 1.0;
+        vals.push(f32::MAX);
+        vals.push(-zero);
+        vals.push(one / zero);
+        vals.push(-one / zero);
+        vals.push(zero / zero);
+        f32[] cell = [0.0];
+        var h = new TabF32();
+        for (f32 a : vals) {
+            acc.add(Fx::exact(a) + " " + Fx::exact(-a));
+        }
+        for (i64 i = 0; i < vals.length; i++) {
+            for (i64 j = 0; j < vals.length; j++) {
+                f32 a = vals[i];
+                f32 b = vals[j];
+                acc.add(Fx::exact(a + b) + " " + Fx::exact(a - b) + " " + Fx::exact(a * b) + " " + Fx::exact(a / b) + " " + Fx::exact(a % b));
+                f32 c_add = a;
+                c_add += b;
+                cell[0] = a;
+                cell[0] += b;
+                h.x = a;
+                h.y = b;
+                h.x += h.y;
+                acc.add(Fx::exact(c_add) + " " + Fx::exact(cell[0]) + " " + Fx::exact(h.x) + " " + Fx::exact(TabF32::f_add(a, b)));
+                f32 c_mul = a;
+                c_mul *= b;
+                cell[0] = a;
+                cell[0] *= b;
+                h.x = a;
+                h.y = b;
+                h.x *= h.y;
+                acc.add(Fx::exact(c_mul) + " " + Fx::exact(cell[0]) + " " + Fx::exact(h.x) + " " + Fx::exact(TabF32::f_mul(a, b)));
+                i32 bits = 0;
+                if (a == b) { bits += 1; }
+                if (a != b) { bits += 2; }
+                if (a < b) { bits += 4; }
+                if (a <= b) { bits += 8; }
+                if (a > b) { bits += 16; }
+                if (a >= b) { bits += 32; }
+                acc.add(bits.toString());
+            }
+        }
+        f64[] dsrc = [0.1, 1.0e39, -1.0e39, 16777217.0, 16777219.0, 1.0e-46, 3.4028235e38, 3.4028235677973366e38, 2.5, 1.0e-40];
+        for (f64 d : dsrc) {
+            f32 r = cast<f32>(d);
+            acc.add(Fx::exact(r));
+        }
+        i64[] isrc = [16777217, 16777219, 33554433, 123456789, -123456789, 9007199254740992, 9223372036854775807, i64::MIN, 0, -1];
+        for (i64 s : isrc) {
+            f32 r = cast<f32>(s);
+            acc.add(Fx::exact(r));
+        }
+        ui64 um = ui64::MAX;
+        f32 uf = cast<f32>(um);
+        acc.add(Fx::exact(uf));
+        i32[] i_i32 = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13];
+        for (i32 i : i_i32) {
+            acc.add(cast<i32>(vals[i]).toString());
+        }
+        i32[] i_i64 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13];
+        for (i32 i : i_i64) {
+            acc.add(cast<i64>(vals[i]).toString());
+        }
+        i32[] i_ui8 = [0, 1, 3, 4, 5, 9, 10, 11, 13];
+        for (i32 i : i_ui8) {
+            acc.add(cast<ui8>(vals[i]).toString());
+        }
+        i32[] i_ui64 = [0, 1, 3, 4, 5, 6, 7, 9, 10, 11, 13];
+        for (i32 i : i_ui64) {
+            acc.add(cast<ui64>(vals[i]).toString());
+        }
+        f64 dd = 0.1;
+        i16 small = 3;
+        ui8 u = 200;
+        for (f32 a : vals) {
+            acc.add(Fx::exact(a + dd) + " " + Fx::exact(a * small) + " " + Fx::exact(a + u));
+        }
+        f32 s = 0.0;
+        f32 step = 0.1;
+        for (i32 i = 0; i < 1000; i++) {
+            s += step;
+        }
+        acc.add(Fx::exact(s));
+        f32 t1 = 0.1;
+        f32 t2 = 1.5;
+        f32 t3 = 100.25;
+        acc.add(t1.toString() + " " + t2.toString() + " " + t3.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Acc acc = new Acc();
+    acc.echo = args.length > 0;
+    TabF32::run(mut acc);
+    print(acc.summary("f32"));
+    return 0;
+}

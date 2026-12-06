@@ -91,6 +91,11 @@ public:
     }
 
     static shared Val minMax(i64 k, bool max) {
+        if (Tag::isFloat(k)) {
+            // der kleinste und der größte endliche Wert (R-13.11)
+            f64 m = k == Tag::F32 ? 3.4028234663852886e38 : 1.7976931348623157e308;
+            return makeFloat(k, max ? m : -m);
+        }
         if (max) {
             return make(rangeHi(k), k);
         }
@@ -376,6 +381,23 @@ public:
                 return asF64(a) == asF64(b);
             }
             return Wide::cmp(Wide::ofVal(a), Wide::ofVal(b)) == 0;
+        }
+        return false;
+    }
+
+    // ob einer der Werte NaN ist: dann sind <, <=, > und >= falsch (R-4.17)
+    static bool unordered(shared Val a, shared Val b) {
+        if (Tag::isFloat(a.k)) {
+            f64 x = asF64(a);
+            if (x != x) {
+                return true;
+            }
+        }
+        if (Tag::isFloat(b.k)) {
+            f64 y = asF64(b);
+            if (y != y) {
+                return true;
+            }
         }
         return false;
     }

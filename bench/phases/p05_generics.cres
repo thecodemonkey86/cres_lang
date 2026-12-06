@@ -1,0 +1,174 @@
+// Phasen M34: generische Klassen mit i64 als Typargument gegen dieselben Klassen von Hand für i64
+// (Stapel über einem Vektor, Zelle mit einem Feld, Bestwert über die Schranke Comparable, Deque).
+using cres.env.ElapsedTimer;
+using cres.collections.Deque;
+
+class Stack<T> {
+private:
+    T[] items;
+public:
+    constructor() { items = []; }
+    void push(own T x) mut { items.push(x); }
+    own T pop() mut { return items.pop(); }
+    nodiscard i64 length() { return items.length; }
+    ref T at(i64 i) { return items[i]; }
+}
+
+class StackI {
+private:
+    i64[] items;
+public:
+    constructor() { items = []; }
+    void push(i64 x) mut { items.push(x); }
+    i64 pop() mut { return items.pop(); }
+    nodiscard i64 length() { return items.length; }
+    i64 at(i64 i) { return items[i]; }
+}
+
+class Cell<T> {
+private:
+    T value;
+public:
+    constructor(own T v) { value = v; }
+    ref T get() { return value; }
+    void set(own T v) mut { value = v; }
+}
+
+class CellI {
+private:
+    i64 value;
+public:
+    constructor(i64 v) { value = v; }
+    i64 get() { return value; }
+    void set(i64 v) mut { value = v; }
+}
+
+class Best<T : Comparable<T>> {
+private:
+    T best;
+public:
+    constructor(own T first) { best = first; }
+    void offer(own T x) mut {
+        if (x.compareTo(best) > 0) {
+            best = x;
+        }
+    }
+    ref T get() { return best; }
+}
+
+class BestI {
+private:
+    i64 best;
+public:
+    constructor(i64 first) { best = first; }
+    void offer(i64 x) mut {
+        if (x > best) {
+            best = x;
+        }
+    }
+    i64 get() { return best; }
+}
+
+class DequeI {
+private:
+    i64[] items;
+public:
+    constructor() { items = []; }
+    nodiscard bool isEmpty() { return items.length == 0; }
+    void pushBack(i64 x) mut { items.push(x); }
+    i64 popBack() mut { return items.pop(); }
+}
+
+i32 main(string[] args) {
+    i64 n = 5000000;
+    ElapsedTimer t = new ElapsedTimer();
+
+    Stack<i64> s = new Stack<i64>();
+    i64 sum = 0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            s.push(i * 31 % 1000);
+        }
+        for (i64 i = 0; i < s.length(); i++) {
+            sum = sum + s.at(i);
+        }
+        while (s.length() > 0) {
+            sum = (sum + s.pop()) % 1000000007;
+        }
+    }
+    print("phase stack_generic " + t.restart().toString());
+    print("check stack_generic " + sum.toString());
+
+    StackI si = new StackI();
+    sum = 0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            si.push(i * 31 % 1000);
+        }
+        for (i64 i = 0; i < si.length(); i++) {
+            sum = sum + si.at(i);
+        }
+        while (si.length() > 0) {
+            sum = (sum + si.pop()) % 1000000007;
+        }
+    }
+    print("phase stack_hand " + t.restart().toString());
+    print("check stack_hand " + sum.toString());
+
+    Cell<i64> c = new Cell<i64>(1);
+    for (i64 i = 0; i < 8 * n; i++) {
+        i64 cur = c.get();
+        c.set((cur * 3 + i) % 1000003);
+    }
+    print("phase cell_generic " + t.restart().toString());
+    print("check cell_generic " + c.get().toString());
+
+    CellI ci = new CellI(1);
+    for (i64 i = 0; i < 8 * n; i++) {
+        i64 cur = ci.get();
+        ci.set((cur * 3 + i) % 1000003);
+    }
+    print("phase cell_hand " + t.restart().toString());
+    print("check cell_hand " + ci.get().toString());
+
+    Best<i64> b = new Best<i64>(0);
+    for (i64 i = 0; i < 8 * n; i++) {
+        b.offer(i * 7919 % 1000003);
+    }
+    print("phase best_generic " + t.restart().toString());
+    print("check best_generic " + b.get().toString());
+
+    BestI bi = new BestI(0);
+    for (i64 i = 0; i < 8 * n; i++) {
+        bi.offer(i * 7919 % 1000003);
+    }
+    print("phase best_hand " + t.restart().toString());
+    print("check best_hand " + bi.get().toString());
+
+    Deque<i64> d = new Deque<i64>();
+    sum = 0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            d.pushBack(i * 31 % 1000);
+        }
+        while (!d.isEmpty()) {
+            sum = (sum + d.popBack()) % 1000000007;
+        }
+    }
+    print("phase deque_generic " + t.restart().toString());
+    print("check deque_generic " + sum.toString());
+
+    DequeI di = new DequeI();
+    sum = 0;
+    for (i64 round = 0; round < 4; round++) {
+        for (i64 i = 0; i < n; i++) {
+            di.pushBack(i * 31 % 1000);
+        }
+        while (!di.isEmpty()) {
+            sum = (sum + di.popBack()) % 1000000007;
+        }
+    }
+    print("phase deque_hand " + t.restart().toString());
+    print("check deque_hand " + sum.toString());
+    return 0;
+}

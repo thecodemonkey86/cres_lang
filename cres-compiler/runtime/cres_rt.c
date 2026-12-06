@@ -682,6 +682,84 @@ int rn_set_index_slow(rv obj, int64_t i, rv val) {
     return rt_drop(old);
 }
 
+/* M34: push und pop mit Art, wenn der schnelle Pfad nicht greift (anderer Vektor, voll, leer) */
+int rn_push_slow(rv recv, rv x) {
+    rv out;
+    return rt_bm_push(&out, recv, x);
+}
+
+int rn_pop_slow(int64_t* out, rv recv) {
+    rv v, none[1];
+    int st = rt_bm_pop(&v, recv, none);
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+int rn_pop_f_slow(double* out, rv recv) {
+    rv v, none[1];
+    int st = rt_bm_pop(&v, recv, none);
+    if (st == ST_OK) *out = v.tag == RT_F32 ? (double)v.v.f32 : v.v.f;
+    return st;
+}
+
+/* M34: insert und remove auf einem kompakten Vektor der Art k; sonst der allgemeine Weg */
+int rn_insert_k(rv recv, int64_t i, rv x, uint8_t k) {
+    rv out, args[2];
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && o->len < o->cap && i >= 0 && i <= o->len) {
+            size_t es = (size_t)rt_ek_width(k);
+            memmove((char*)o->slots + es * (size_t)(i + 1), (char*)o->slots + es * (size_t)i, es * (size_t)(o->len - i));
+            rt_ek_seti(o->slots, k, i, x.v.i);
+            o->len++;
+            return ST_OK;
+        }
+    }
+    args[0] = rv_i64(i);
+    args[1] = x;
+    return rt_bm(&out, recv, BM_insert, 2, args);
+}
+
+static int rn_remove_at(rv recv, int64_t i, uint8_t k) {
+    RObj* o = (RObj*)recv.v.p;
+    size_t es = (size_t)rt_ek_width(k);
+    memmove((char*)o->slots + es * (size_t)i, (char*)o->slots + es * (size_t)(i + 1), es * (size_t)(o->len - i - 1));
+    o->len--;
+    return ST_OK;
+}
+
+int rn_remove_k(int64_t* out, rv recv, int64_t i, uint8_t k) {
+    rv v, args[1];
+    int st;
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && i >= 0 && i < o->len) {
+            *out = rt_ek_geti(o->slots, k, i);
+            return rn_remove_at(recv, i, k);
+        }
+    }
+    args[0] = rv_i64(i);
+    st = rt_bm(&v, recv, BM_remove, 1, args);
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+int rn_remove_fk(double* out, rv recv, int64_t i, uint8_t k) {
+    rv v, args[1];
+    int st;
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && i >= 0 && i < o->len) {
+            *out = rt_ek_getf(o->slots, k, i);
+            return rn_remove_at(recv, i, k);
+        }
+    }
+    args[0] = rv_i64(i);
+    st = rt_bm(&v, recv, BM_remove, 1, args);
+    if (st == ST_OK) *out = v.tag == RT_F32 ? (double)v.v.f32 : v.v.f;
+    return st;
+}
+
 int rn_len_slow(int64_t* out, rv obj, int bytes) {
     rv v;
     int st = rt_member_len_slow(&v, obj, bytes);
@@ -742,6 +820,27 @@ int rn_cast_i_slow(int64_t* out, int64_t x, uint8_t tag) {
 
 double rn_i2f_slow(int64_t x) {
     return rt_num_to(rv_i64(x), RT_F64).v.f;
+}
+
+/* M34: cast aus ui64; x sind die Bits des Werts */
+int rn_cast_u_slow(int64_t* out, int64_t x, uint8_t tag) {
+    rv v;
+    int st = rt_cast_prim(&v, rv_mk(x, 0, RT_U64, F_OWN), tag);
+    if (st == ST_OK) *out = v.v.i;
+    return st;
+}
+
+float rn_gmod(float a, float b) {
+    return fmodf(a, b);
+}
+
+float rn_checkg(const rv* x) {
+    if (x->tag != RT_F32) {
+        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)RT_F32);
+        fflush(stderr);
+        abort();
+    }
+    return x->v.f32;
 }
 
 double rn_fmod(double a, double b) {
@@ -2355,6 +2454,9 @@ static int int_range(uint8_t p, W* lo, W* hi) {
 }
 
 rv rt_minmax(uint8_t tag, int max) {
+    /* Gleitkomma: der kleinste und der größte endliche Wert (R-13.11) */
+    if (tag == RT_F32) return rv_f32(max ? FLT_MAX : -FLT_MAX);
+    if (tag == RT_F64) return rv_f64(max ? DBL_MAX : -DBL_MAX);
     W lo, hi;
     int_range(tag, &lo, &hi);
     return make_int_w(max ? hi : lo, tag);
@@ -4565,6 +4667,54 @@ int rt_map_get(rv* out, rv self, rv* args) {
     *out = pos >= 0 ? rv_view(o->slots[2 * pos + 1]) : rv_null();
     return ST_OK;
 }
+/* M34: Suche mit einem Ganzzahlschlüssel als C-Wert, wenn alle Schlüssel der Sammlung dieselbe
+ * Art haben (der Hash ist dann der Wert, gleicher Wert heißt gleicher Schlüssel); 1 gefunden
+ * oder sicher nicht enthalten (*pos -1), 0: der allgemeine Weg entscheidet */
+static int find_int_key(int64_t* pos, rv self, int64_t key, uint8_t ktag, int map) {
+    if (self.tag != RT_OBJ) return 0;
+    RObj* o = (RObj*)self.v.p;
+    if (!o->cls || !is_collection(o->cls)) return 0;
+    HIdx* h = (HIdx*)o->native;
+    *pos = -1;
+    if (!h || h->used == 0) return 1;
+    if (h->mixed || h->ktag != ktag || h->hs) return 0;
+    const uint64_t* tab = h->tab;
+    const rv* slots = o->slots;
+    int64_t mask = h->size - 1;
+    uint64_t mx = (uint64_t)key * HS_PHI;
+    uint32_t frag = (uint32_t)mx;
+    int stride = map ? 2 : 1;
+    for (int64_t i = (int64_t)(mx >> h->shift);; i = (i + 1) & mask) {
+        uint64_t e = tab[i];
+        if (!e) return 1;
+        if ((uint32_t)(e >> 32) != frag) continue;
+        int64_t p = (int64_t)(uint32_t)e - 1;
+        if (slots[stride * p].v.i == key) { *pos = p; return 1; }
+    }
+}
+
+int rn_map_get_k(rv* out, rv self, int64_t key, uint8_t ktag) {
+    int64_t pos;
+    if (find_int_key(&pos, self, key, ktag, 1)) {
+        *out = pos >= 0 ? rv_view(((RObj*)self.v.p)->slots[2 * pos + 1]) : rv_null();
+        return ST_OK;
+    }
+    rv a[1];
+    a[0] = rv_mk(key, 0, ktag, F_OWN);
+    return rt_map_get(out, self, a);
+}
+
+int rn_coll_contains_k(rv* out, rv self, int64_t key, uint8_t ktag, int map) {
+    int64_t pos;
+    if (find_int_key(&pos, self, key, ktag, map)) {
+        *out = rv_bool(pos >= 0);
+        return ST_OK;
+    }
+    rv a[1];
+    a[0] = rv_mk(key, 0, ktag, F_OWN);
+    return map ? rt_map_contains(out, self, a) : rt_set_contains(out, self, a);
+}
+
 int rt_map_at(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     int64_t pos;

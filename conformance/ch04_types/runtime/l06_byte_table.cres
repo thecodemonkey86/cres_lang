@@ -1,0 +1,102 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.5, R-4.16, R-4.17
+// Erwartet: Ausgabe "byte 660 719379244"; Exit-Code 0
+// M34: byte in der nativen Laufzeit. &, |, ^ für alle Paare aus elf Werten (als Ausdruck, in
+// einer Variable, einem Vektorelement, einem Feld und über eine Funktion), alle Vergleiche,
+// ~, << und >> (logisch, das Ergebnis behält die unteren acht Bits). Die Erwartung ist
+// unabhängig von den Implementierungen berechnet.
+class Acc {
+public:
+    i64 sum = 7;
+    i64 lines = 0;
+    bool echo = false;
+    void add(string s) mut {
+        for (char ch : s) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+        }
+        sum = (sum * 31 + 10) % 1000000007;
+        lines++;
+        if (echo) {
+            print(s);
+        }
+    }
+    string summary(string name) {
+        return name + " " + lines.toString() + " " + sum.toString();
+    }
+}
+
+class TabByte {
+public:
+    byte x;
+    byte y;
+    constructor() {
+        x = cast<byte>(cast<ui8>(0));
+        y = cast<byte>(cast<ui8>(0));
+    }
+    static string s(byte b) { return cast<ui8>(b).toString(); }
+    static byte f_and(byte a, byte b) { return a & b; }
+    static void run(mut Acc acc) {
+        ui8[] raw = [0, 1, 2, 15, 85, 127, 128, 170, 200, 254, 255];
+        byte[] vals = [];
+        for (ui8 u : raw) {
+            vals.push(cast<byte>(u));
+        }
+        byte[] cell = [vals[0]];
+        var h = new TabByte();
+        for (i64 i = 0; i < vals.length; i++) {
+            for (i64 j = 0; j < vals.length; j++) {
+                byte a = vals[i];
+                byte b = vals[j];
+                byte c23 = a;
+                c23 = c23 & b;
+                cell[0] = a;
+                cell[0] = cell[0] & b;
+                h.x = a;
+                h.y = b;
+                h.x = h.x & h.y;
+                acc.add(TabByte::s(a & b) + " " + TabByte::s(c23) + " " + TabByte::s(cell[0]) + " " + TabByte::s(h.x));
+                byte c31 = a;
+                c31 = c31 | b;
+                cell[0] = a;
+                cell[0] = cell[0] | b;
+                h.x = a;
+                h.y = b;
+                h.x = h.x | h.y;
+                acc.add(TabByte::s(a | b) + " " + TabByte::s(c31) + " " + TabByte::s(cell[0]) + " " + TabByte::s(h.x));
+                byte c39 = a;
+                c39 = c39 ^ b;
+                cell[0] = a;
+                cell[0] = cell[0] ^ b;
+                h.x = a;
+                h.y = b;
+                h.x = h.x ^ h.y;
+                acc.add(TabByte::s(a ^ b) + " " + TabByte::s(c39) + " " + TabByte::s(cell[0]) + " " + TabByte::s(h.x));
+                acc.add(TabByte::s(TabByte::f_and(a, b)));
+                i32 bits = 0;
+                if (a == b) { bits += 1; }
+                if (a != b) { bits += 2; }
+                if (a < b) { bits += 4; }
+                if (a <= b) { bits += 8; }
+                if (a > b) { bits += 16; }
+                if (a >= b) { bits += 32; }
+                acc.add(bits.toString());
+            }
+        }
+        i32[] ks = [0, 1, 4, 7];
+        i64 kw = 7;
+        for (byte a : vals) {
+            for (i32 k : ks) {
+                acc.add(TabByte::s(a << k) + " " + TabByte::s(a >> k));
+            }
+            acc.add(TabByte::s(a >> kw) + " " + TabByte::s(a << 3) + " " + TabByte::s(~a));
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Acc acc = new Acc();
+    acc.echo = args.length > 0;
+    TabByte::run(mut acc);
+    print(acc.summary("byte"));
+    return 0;
+}

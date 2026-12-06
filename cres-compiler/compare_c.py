@@ -1,6 +1,6 @@
 """Compare native programs with crescc run --interp in debug and release mode.
 
-    python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [-j N]
+    python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [-j N] [--nospec]
                                      [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
     python cres-compiler/compare_c.py --interp [--check-invariants] [-v] [--fr N] [--only-fr]
                                      [-j N] [--exe CRESCC] [PATTERN ...]
@@ -8,6 +8,9 @@
 With --interp nothing is compiled: `crescc run --interp` runs against `cresc run` of the
 Rust implementation (cresc/target/debug/cresc), the independent cross-check; with
 --check-invariants both check the invariants.
+
+With --nospec the C code is generated without versions of generic code per instantiation
+(CRES_GEN_NOSPEC=1, M34), the cross-check of the specialization.
 
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time.
@@ -30,6 +33,8 @@ DEFAULT_EXE = HERE / "build" / ("crescc.exe" if sys.platform == "win32" else "cr
 CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
 STD = ROOT / "cresc" / "std"
 RUNTIME = HERE / "runtime"
+# Umgebung für das Erzeugen des C-Codes; --nospec setzt darin CRES_GEN_NOSPEC
+GEN_ENV = None
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe"
 
@@ -241,7 +246,7 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
     try:
         c_file = own / "prog.c"
         exe = own / "prog.exe"
-        gen = subprocess.run([compiler, "c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"")
+        gen = subprocess.run([compiler, "c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"", env=GEN_ENV)
         if gen.returncode != 0 or not c_file.exists():
             lines.append(f"MISMATCH {rel} ({mode}): C code generation failed\n{gen.stdout.decode('utf-8', 'replace')}{gen.stderr.decode('utf-8', 'replace')}")
             return False, lines
@@ -302,6 +307,10 @@ def main():
         jobs = max(1, int(argv[k + 1]))
         del argv[k:k + 2]
     interp = "--interp" in argv
+    if "--nospec" in argv:
+        global GEN_ENV
+        GEN_ENV = dict(os.environ)
+        GEN_ENV["CRES_GEN_NOSPEC"] = "1"
     check = ["--check-invariants"] if "--check-invariants" in argv else []
     if check and not interp:
         raise SystemExit("--check-invariants needs --interp")

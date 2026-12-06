@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.10
+// Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "CastError"
+// Erwartet (release): Ausgabe "vorher\n255 300 300 300\n0 -32768 0 -10000000000\n255 32767 4294967295 9223372036854775807\n0 -32768 0 -9223372036854775808\n0 -1 0 -1\n255 255 255 255\n0 0 0 0"; Exit-Code 0
+// M34: cast von f32 zu Ganzzahltypen außerhalb des Zieltyps. Debugmodus: Programmfehler;
+// Releasemodus: Sättigung, NaN wird 0.
+i32 main(string[] args) {
+    f32[] src = [300.5, -1.0e10, 1.0e30, -1.0e30, -1.5, 255.5];
+    f32 zero = 0.0;
+    src.push(zero / zero);
+    print("vorher");
+    for (f32 s : src) {
+        ui8 a = cast<ui8>(s);
+        i16 b = cast<i16>(s);
+        ui32 c = cast<ui32>(s);
+        i64 d = cast<i64>(s);
+        print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString());
+    }
+    return 0;
+}

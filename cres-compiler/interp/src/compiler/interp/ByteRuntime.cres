@@ -1355,7 +1355,8 @@ public:
         // (void- und Ergebnisform von Mutex.lock), dann alle
         for (i32 pass = 0; pass < 2 && code < 0; pass++) {
             for (MethodInfo x : ms) {
-                if (!x.hasBody || x.params.length != m.params.length) {
+                // gleiche Parameterzahl und gleicher mut-Modus (Map.at(i64) neben Map.at(K) mut, M34)
+                if (!x.hasBody || x.params.length != m.params.length || x.mutThis != m.mutThis) {
                     continue;
                 }
                 if (pass == 0 && !Program::sameShape(x, m)) {

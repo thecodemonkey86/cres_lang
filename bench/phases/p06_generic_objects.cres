@@ -1,0 +1,124 @@
+// Phasen M34: generische Klasse und generische statische Methode mit einer Klasse als Typargument
+// gegen dieselben von Hand für die Klasse (Stapel von Objekten, Aufruf über die Schranke Comparable).
+using cres.env.ElapsedTimer;
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 value;
+    constructor(i64 v) { value = v; }
+    i32 compareTo(Item o) { if (value < o.value) { return -1; } if (value > o.value) { return 1; } return 0; }
+    bool equals(Item o) { return value == o.value; }
+}
+
+class Stack<T> {
+private:
+    T[] items;
+public:
+    constructor() { items = []; }
+    void push(own T x) mut { items.push(x); }
+    own T pop() mut { return items.pop(); }
+    nodiscard i64 length() { return items.length; }
+    ref T at(i64 i) { return items[i]; }
+}
+
+class StackItem {
+private:
+    Item[] items;
+public:
+    constructor() { items = []; }
+    void push(own Item x) mut { items.push(x); }
+    own Item pop() mut { return items.pop(); }
+    nodiscard i64 length() { return items.length; }
+    ref Item at(i64 i) { return items[i]; }
+}
+
+class Top {
+public:
+    static i64 above<T : Comparable<T>>(Slice<T> s, T limit) {
+        i64 n = 0;
+        for (T e : s) {
+            if (e.compareTo(limit) > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+class TopItem {
+public:
+    static i64 above(Slice<Item> s, Item limit) {
+        i64 n = 0;
+        for (Item e : s) {
+            if (e.compareTo(limit) > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64 n = 2000000;
+    ElapsedTimer t = new ElapsedTimer();
+
+    Stack<Item> s = new Stack<Item>();
+    i64 sum = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 i = 0; i < n; i++) {
+            s.push(new Item(i * 31 % 1000));
+        }
+        for (i64 pass = 0; pass < 5; pass++) {
+            for (i64 i = 0; i < s.length(); i++) {
+                sum = sum + s.at(i).value;
+            }
+        }
+        while (s.length() > 0) {
+            Item it = s.pop();
+            sum = (sum + it.value) % 1000000007;
+        }
+    }
+    print("phase ostack_generic " + t.restart().toString());
+    print("check ostack_generic " + sum.toString());
+
+    StackItem si = new StackItem();
+    sum = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 i = 0; i < n; i++) {
+            si.push(new Item(i * 31 % 1000));
+        }
+        for (i64 pass = 0; pass < 5; pass++) {
+            for (i64 i = 0; i < si.length(); i++) {
+                sum = sum + si.at(i).value;
+            }
+        }
+        while (si.length() > 0) {
+            Item it = si.pop();
+            sum = (sum + it.value) % 1000000007;
+        }
+    }
+    print("phase ostack_hand " + t.restart().toString());
+    print("check ostack_hand " + sum.toString());
+
+    Item[] v = [];
+    for (i64 i = 0; i < n; i++) {
+        v.push(new Item(i * 31 % 1000));
+    }
+    Item limit = new Item(500);
+    i64 setup1 = t.restart();
+    i64 hits = 0;
+    for (i64 round = 0; round < 10; round++) {
+        hits = hits + Top::above(v, limit);
+    }
+    print("phase oabove_generic " + t.restart().toString());
+    print("check oabove_generic " + hits.toString());
+
+    hits = 0;
+    for (i64 round = 0; round < 10; round++) {
+        hits = hits + TopItem::above(v, limit);
+    }
+    print("phase oabove_hand " + t.restart().toString());
+    print("check oabove_hand " + hits.toString());
+    return 0;
+}

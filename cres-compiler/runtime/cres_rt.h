@@ -814,12 +814,78 @@ RN_INLINE int rn_fits(int64_t r, uint8_t tag) {
     case RT_I8: return r >= -128 && r <= 127;
     case RT_I16: return r >= -32768 && r <= 32767;
     case RT_I32: return r >= INT32_MIN && r <= INT32_MAX;
+    /* M34: Typen ohne Vorzeichen; r ist der mathematische Wert (bei ui64 nur bis INT64_MAX) */
+    case RT_U8: case RT_BYTE: return r >= 0 && r <= 255;
+    case RT_U16: return r >= 0 && r <= 65535;
+    case RT_U32: return r >= 0 && r <= 4294967295LL;
+    case RT_U64: return r >= 0;
     default: return 1;
     }
 }
-/* a op b im Typ tag (Ganzzahl mit Vorzeichen; beide Werte liegen schon in tag) */
+/* a * b in 64 Bit; 1, wenn das Ergebnis nicht passt oder nicht ohne Weiteres feststeht (M34) */
+RN_INLINE int rn_mul_i64(int64_t a, int64_t b, int64_t* r) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_mul_overflow(a, b, r);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    int64_t hi;
+    *r = _mul128(a, b, &hi);
+    return hi != (*r >> 63);
+#else
+    if (a < -2147483647 || a > 2147483647 || b < -2147483647 || b > 2147483647) return 1;
+    *r = a * b;
+    return 0;
+#endif
+}
+RN_INLINE int rn_mul_u64(uint64_t a, uint64_t b, uint64_t* r) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_mul_overflow(a, b, r);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    uint64_t hi;
+    *r = _umul128(a, b, &hi);
+    return hi != 0;
+#else
+    if ((a | b) >> 32) return 1;
+    *r = a * b;
+    return 0;
+#endif
+}
+/* M34: a op b in ui64; a und b sind die Bits des Werts */
+RN_INLINE int rn_arith_u64(int64_t* out, int op, int64_t a, int64_t b) {
+    uint64_t x = (uint64_t)a, y = (uint64_t)b, r;
+    switch (op) {
+    case OP_ADD:
+        r = x + y;
+        if (r < x) break;
+        *out = (int64_t)r;
+        return ST_OK;
+    case OP_SUB:
+        if (x < y) break;
+        *out = (int64_t)(x - y);
+        return ST_OK;
+    case OP_MUL:
+        if (rn_mul_u64(x, y, &r)) break;
+        *out = (int64_t)r;
+        return ST_OK;
+    case OP_DIV:
+        if (y == 0) break;
+        *out = (int64_t)(x / y);
+        return ST_OK;
+    case OP_REM:
+        if (y == 0) break;
+        *out = (int64_t)(x % y);
+        return ST_OK;
+    case OP_AND: *out = a & b; return ST_OK;
+    case OP_OR: *out = a | b; return ST_OK;
+    case OP_XOR: *out = a ^ b; return ST_OK;
+    default: break;
+    }
+    return rn_arith_slow(out, op, a, b, RT_U64);
+}
+/* a op b im Typ tag (Ganzzahl; beide Werte liegen schon in tag). Ein Wert steht als sein
+ * mathematischer Wert in int64_t, bei ui64 als seine Bits (M34). */
 RN_INLINE int rn_arith(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
     int64_t r;
+    if (tag == RT_U64) return rn_arith_u64(out, op, a, b);
     switch (op) {
     case OP_ADD:
         if (tag == RT_I64 && ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b))) return rn_arith_slow(out, op, a, b, tag);
@@ -830,8 +896,7 @@ RN_INLINE int rn_arith(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) 
         r = a - b;
         break;
     case OP_MUL:
-        if (a < -2147483647 || a > 2147483647 || b < -2147483647 || b > 2147483647) return rn_arith_slow(out, op, a, b, tag);
-        r = a * b;
+        if (rn_mul_i64(a, b, &r)) return rn_arith_slow(out, op, a, b, tag);
         break;
     case OP_DIV:
         if (b == 0 || b == -1) return rn_arith_slow(out, op, a, b, tag);
@@ -851,11 +916,21 @@ RN_INLINE int rn_arith(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) 
     return ST_OK;
 }
 RN_INLINE int rn_neg(int64_t* out, int64_t a, uint8_t tag) {
+    if (tag == RT_U64) {
+        if (a != 0) return rn_neg_slow(out, a, tag);
+        *out = 0;
+        return ST_OK;
+    }
     if (a == INT64_MIN || !rn_fits(-a, tag)) return rn_neg_slow(out, a, tag);
     *out = -a;
     return ST_OK;
 }
 RN_INLINE int rn_incdec(int64_t* out, int64_t a, int d, uint8_t tag) {
+    if (tag == RT_U64) {
+        if ((d > 0 && (uint64_t)a == UINT64_MAX) || (d < 0 && a == 0)) return rn_incdec_slow(out, a, d, tag);
+        *out = (int64_t)((uint64_t)a + (uint64_t)(int64_t)d);
+        return ST_OK;
+    }
     if ((d > 0 && a == INT64_MAX) || (d < 0 && a == INT64_MIN) || !rn_fits(a + d, tag)) return rn_incdec_slow(out, a, d, tag);
     *out = a + d;
     return ST_OK;
@@ -1009,6 +1084,15 @@ RN_INLINE int rn_hindex_k(int64_t* out, rv* hp, int64_t hn, rv obj, int64_t i, u
     if (i >= 0 && i < hn) { *out = rt_ek_geti(hp, k, i); return ST_OK; }
     return rn_index_k(out, obj, i, k);
 }
+/* M34: a[i] = v über Zeiger und Länge von vor der Schleife; die Länge ändert kein Schreiben */
+RN_INLINE int rn_hset_index(rv* hp, int64_t hn, rv obj, int64_t i, rv val) {
+    if (i >= 0 && i < hn && hp[i].tag < RT_STR) { hp[i] = val; return ST_OK; }
+    return rn_set_index(obj, i, val);
+}
+RN_INLINE int rn_hset_index_k(rv* hp, int64_t hn, rv obj, int64_t i, rv val, uint8_t k) {
+    if (i >= 0 && i < hn) { rt_ek_seti(hp, k, i, val.v.i); return ST_OK; }
+    return rn_set_index_k(obj, i, val, k);
+}
 RN_INLINE int rn_hindex_fk(double* out, rv* hp, int64_t hn, rv obj, int64_t i, uint8_t k) {
     if (i >= 0 && i < hn) { *out = rt_ek_getf(hp, k, i); return ST_OK; }
     return rn_index_fk(out, obj, i, k);
@@ -1026,29 +1110,48 @@ double rn_checkf(const rv* x);
 int rn_shift_slow(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
 int rn_f2i_slow(int64_t* out, double x, uint8_t tag);
 int rn_cast_i_slow(int64_t* out, int64_t x, uint8_t tag);
+int rn_cast_u_slow(int64_t* out, int64_t x, uint8_t tag);
 double rn_i2f_slow(int64_t x);
 double rn_fmod(double a, double b);
 RN_INLINE double rn_fdiv(double a, double b) { return a / b; }
 
-/* auf die Breite von tag gekürzt, mit Vorzeichen */
+/* auf die Breite von tag gekürzt, mit oder ohne Vorzeichen */
 RN_INLINE int64_t rn_trunc(int64_t r, uint8_t tag) {
     switch (tag) {
     case RT_I8: return (int8_t)r;
     case RT_I16: return (int16_t)r;
     case RT_I32: return (int32_t)r;
+    case RT_U8: case RT_BYTE: return (uint8_t)r;
+    case RT_U16: return (uint16_t)r;
+    case RT_U32: return (uint32_t)r;
     default: return r;
     }
 }
 RN_INLINE int rn_bits(uint8_t tag) {
-    return tag == RT_I8 ? 8 : tag == RT_I16 ? 16 : tag == RT_I32 ? 32 : 64;
+    switch (tag) {
+    case RT_I8: case RT_U8: case RT_BYTE: return 8;
+    case RT_I16: case RT_U16: return 16;
+    case RT_I32: case RT_U32: return 32;
+    default: return 64;
+    }
 }
 /* a << b bzw. a >> b im Typ tag (R-4.16): Bits, die links herausfallen, entfallen */
 RN_INLINE int rn_shift(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
     if (b >= 0 && b < rn_bits(tag)) {
-        *out = op == OP_SHL ? rn_trunc((int64_t)((uint64_t)a << b), tag) : (a >> b);
+        /* ui32 in 32 Bit geschoben: das Ergebnis ist ohne weiteren Schritt auf die Breite gekürzt */
+        if (op == OP_SHL) *out = tag == RT_U32 ? (int64_t)((uint32_t)a << b) : rn_trunc((int64_t)((uint64_t)a << b), tag);
+        else if (tag == RT_U64) *out = (int64_t)((uint64_t)a >> b);
+        else *out = a >> b;
         return ST_OK;
     }
     return rn_shift_slow(out, op, a, b, tag);
+}
+/* M34: dasselbe mit einer festen Schiebeweite b in 0 bis Breite - 1: ein Ausdruck, der nicht scheitert */
+RN_INLINE int64_t rn_shl_k(int64_t a, int b, uint8_t tag) {
+    return tag == RT_U32 ? (int64_t)((uint32_t)a << b) : rn_trunc((int64_t)((uint64_t)a << b), tag);
+}
+RN_INLINE int64_t rn_shr_k(int64_t a, int b, uint8_t tag) {
+    return tag == RT_U64 ? (int64_t)((uint64_t)a >> b) : tag == RT_U32 ? (int64_t)((uint32_t)a >> b) : a >> b;
 }
 /* Releasemodus: Überlauf rechnet modulo 2ⁿ (R-4.14); Division durch null bleibt ein Programmfehler */
 RN_INLINE int rn_arith_rel(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) {
@@ -1058,11 +1161,13 @@ RN_INLINE int rn_arith_rel(int64_t* out, int op, int64_t a, int64_t b, uint8_t t
     case OP_MUL: *out = rn_trunc((int64_t)((uint64_t)a * (uint64_t)b), tag); return ST_OK;
     case OP_DIV:
         if (b == 0) break;
-        *out = b == -1 ? rn_trunc((int64_t)(0ULL - (uint64_t)a), tag) : a / b;
+        if (tag == RT_U64) *out = (int64_t)((uint64_t)a / (uint64_t)b);
+        else *out = b == -1 ? rn_trunc((int64_t)(0ULL - (uint64_t)a), tag) : a / b;
         return ST_OK;
     case OP_REM:
         if (b == 0) break;
-        *out = b == -1 ? 0 : a % b;
+        if (tag == RT_U64) *out = (int64_t)((uint64_t)a % (uint64_t)b);
+        else *out = b == -1 ? 0 : a % b;
         return ST_OK;
     case OP_AND: *out = a & b; return ST_OK;
     case OP_OR: *out = a | b; return ST_OK;
@@ -1103,6 +1208,30 @@ RN_INLINE int rn_cast_i(int64_t* out, int64_t x, uint8_t tag) {
     }
     return rn_cast_i_slow(out, x, tag);
 }
+/* M34: cast aus ui64 (x sind die Bits) in einen anderen Ganzzahltyp */
+RN_INLINE int rn_cast_u(int64_t* out, int64_t x, uint8_t tag) {
+    if (x >= 0 && rn_fits(x, tag)) {
+        *out = x;
+        return ST_OK;
+    }
+    return rn_cast_u_slow(out, x, tag);
+}
+/* M34: cast<f64> eines ui64 */
+RN_INLINE double rn_u2f(int64_t x) { return (double)(uint64_t)x; }
+
+/* ---------------------------------------------------------------- f32 als float (M34)
+ * Rechnen, Vergleichen und Negieren stehen direkt in C; die Laufzeit rechnet f32 ebenfalls in
+ * float (rt_arith). Umwandlungen aus Ganzzahlen gehen wie dort über double. */
+#ifdef CRES_NATCHECK
+float rn_checkg(const rv* x);
+#define RNG(x) rn_checkg(&(x))
+#else
+#define RNG(x) ((x).v.f32)
+#endif
+float rn_gmod(float a, float b);
+RN_INLINE float rn_gdiv(float a, float b) { return a / b; }
+RN_INLINE float rn_i2g(int64_t x) { return (float)(double)x; }
+RN_INLINE float rn_u2g(int64_t x) { return (float)(double)(uint64_t)x; }
 
 /* eingebaute Funktionen und Methoden */
 void rt_print(rv v);
@@ -1145,6 +1274,48 @@ RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
     }
     return rt_bm(out, recv, BM_pop, 0, args);
 }
+/* M34: push und pop mit der Art k der Elemente nach dem statischen Typ: der kompakte Vektor
+ * dieser Art direkt, alles andere (Vektor aus rv, voll, leer) wie rt_bm_push und rt_bm_pop */
+int rn_push_slow(rv recv, rv x);
+int rn_pop_slow(int64_t* out, rv recv);
+int rn_pop_f_slow(double* out, rv recv);
+RN_INLINE int rn_push_k(rv recv, rv x, uint8_t k) {
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && o->len < o->cap) {
+            rt_ek_seti(o->slots, k, o->len++, x.v.i);
+            return ST_OK;
+        }
+    }
+    return rn_push_slow(recv, x);
+}
+RN_INLINE int rn_pop_k(int64_t* out, rv recv, uint8_t k) {
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && o->len > 0) {
+            *out = rt_ek_geti(o->slots, k, --o->len);
+            return ST_OK;
+        }
+    }
+    return rn_pop_slow(out, recv);
+}
+RN_INLINE int rn_pop_fk(double* out, rv recv, uint8_t k) {
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && o->ek == k && o->len > 0) {
+            *out = rt_ek_getf(o->slots, k, --o->len);
+            return ST_OK;
+        }
+    }
+    return rn_pop_f_slow(out, recv);
+}
+/* insert und remove mit der Art k der Elemente; alles andere über rt_bm */
+int rn_insert_k(rv recv, int64_t i, rv x, uint8_t k);
+int rn_remove_k(int64_t* out, rv recv, int64_t i, uint8_t k);
+int rn_remove_fk(double* out, rv recv, int64_t i, uint8_t k);
+/* M34: Map.get und Map.contains, Set.contains mit einem Ganzzahlschlüssel der Art ktag als C-Wert */
+int rn_map_get_k(rv* out, rv self, int64_t key, uint8_t ktag);
+int rn_coll_contains_k(rv* out, rv self, int64_t key, uint8_t ktag, int map);
 /* direkte Einstiege für Map, Set und StringBuilder (M31): wie rt_native mit dem Namen der Methode */
 int rt_map_length(rv* out, rv self, rv* args);
 int rt_map_contains(rv* out, rv self, rv* args);

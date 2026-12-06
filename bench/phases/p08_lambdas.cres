@@ -1,0 +1,91 @@
+// Phasen M34: Funktionswerte in Schleifen und generische statische Methoden mit einem Lambda
+// (die Phasen von b07_lambdas einzeln, dazu Vectors::count und Vectors::any).
+using cres.collections.Vectors;
+using cres.env.ElapsedTimer;
+
+class Apply {
+public:
+    static i64 twice(Func<i64, i64> f, i64 x) { return f(f(x)); }
+    static i64 step(i64 x) { return (x * 3 + 1) % 1000003; }
+    static i64 twiceDirect(i64 x) { return Apply::step(Apply::step(x)); }
+    static i64 sumIf<T>(Slice<T> s, Func<T, bool> p) {
+        i64 n = 0;
+        for (T e : s) {
+            if (p(e)) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    Func<i64, i64> step = own (i64 x) => (x * 3 + 1) % 1000003;
+    i64 x = 1;
+    for (i64 i = 0; i < 20000000; i++) {
+        x = Apply::twice(step, x);
+    }
+    print("phase func_twice " + t.restart().toString());
+    print("check func_twice " + x.toString());
+
+    x = 1;
+    for (i64 i = 0; i < 20000000; i++) {
+        x = Apply::twiceDirect(x);
+    }
+    print("phase direct_twice " + t.restart().toString());
+    print("check direct_twice " + x.toString());
+
+    i64 offset = 17;
+    Func<i64, bool> even = own (i64 v) => (v + offset) % 2 == 0;
+    i64[] v = [];
+    for (i64 i = 0; i < 1000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 setup1 = t.restart();
+    i64 hits = 0;
+    for (i64 round = 0; round < 40; round++) {
+        for (i64 e : v) {
+            if (even(e)) {
+                hits++;
+            }
+        }
+    }
+    print("phase func_loop " + t.restart().toString());
+    print("check func_loop " + hits.toString());
+
+    hits = 0;
+    for (i64 round = 0; round < 40; round++) {
+        for (i64 e : v) {
+            if ((e + offset) % 2 == 0) {
+                hits++;
+            }
+        }
+    }
+    print("phase inline_loop " + t.restart().toString());
+    print("check inline_loop " + hits.toString());
+
+    hits = 0;
+    for (i64 round = 0; round < 40; round++) {
+        hits = hits + Vectors::count(v, round);
+    }
+    print("phase vectors_count " + t.restart().toString());
+    print("check vectors_count " + hits.toString());
+
+    hits = 0;
+    for (i64 round = 0; round < 40; round++) {
+        hits = hits + Apply::sumIf(v, even);
+    }
+    print("phase generic_func " + t.restart().toString());
+    print("check generic_func " + hits.toString());
+
+    hits = 0;
+    for (i64 round = 0; round < 40; round++) {
+        if (Vectors::any(v, (i64 e) => e == 1000 + round)) {
+            hits++;
+        }
+    }
+    print("phase vectors_any " + t.restart().toString());
+    print("check vectors_any " + hits.toString());
+    return 0;
+}

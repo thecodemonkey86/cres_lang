@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-9.2
+// Erwartet: Ausgabe "vorher\n1\n1\n2"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// M34: Eine rückwärts laufende Indexschleife erreicht den Index -1.
+i32 main(string[] args) {
+    bool[] v = [true, false, true];
+    i64 hits = 0;
+    print("vorher");
+    for (i64 i = 2; i >= -1; i--) {
+        if (v[i]) {
+            hits++;
+        }
+        print(hits.toString());
+    }
+    return 0;
+}

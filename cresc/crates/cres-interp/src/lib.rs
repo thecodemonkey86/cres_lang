@@ -308,6 +308,26 @@ fn make_int(v: i128, p: P) -> Value {
     }
 }
 
+/// `N::MIN` und `N::MAX` (R-13.11); bei Gleitkomma der kleinste und der größte endliche Wert.
+fn min_max_value(p: P, max: bool) -> Value {
+    match p {
+        P::F32 => Value::F32(if max { f32::MAX } else { f32::MIN }),
+        P::F64 => Value::F64(if max { f64::MAX } else { f64::MIN }),
+        _ => {
+            let r = ty::int_range(p).unwrap_or((0, 0));
+            make_int(if max { r.1 } else { r.0 }, p)
+        }
+    }
+}
+
+fn is_nan_value(v: &Value) -> bool {
+    match v {
+        Value::F32(x) => x.is_nan(),
+        Value::F64(x) => x.is_nan(),
+        _ => false,
+    }
+}
+
 fn prim_of_value(v: &Value) -> Option<P> {
     Some(match v {
         Value::I8(_) => P::I8,
@@ -1963,8 +1983,8 @@ impl Interp {
                 _ => {
                     let E::Static(sr) = &e.kind else { unreachable!() };
                     match (&sr.owner, sr.member.name.as_str()) {
-                        (ast::StaticOwner::Primitive(p), "MIN") => Ok(make_int(ty::int_range(*p).map(|r| r.0).unwrap_or(0), *p)),
-                        (ast::StaticOwner::Primitive(p), "MAX") => Ok(make_int(ty::int_range(*p).map(|r| r.1).unwrap_or(0), *p)),
+                        (ast::StaticOwner::Primitive(p), "MIN") => Ok(min_max_value(*p, false)),
+                        (ast::StaticOwner::Primitive(p), "MAX") => Ok(min_max_value(*p, true)),
                         _ => Err(self.internal("statischer Wert")),
                     }
                 }
@@ -2124,7 +2144,8 @@ impl Interp {
             U::BitNot => {
                 let v = self.eval(x)?;
                 let p = prim_of_value(&v).unwrap_or(P::I32);
-                Ok(make_int(!v.as_i128().unwrap_or(0), p))
+                let bits = if let Value::Byte(b) = &v { *b as i128 } else { v.as_i128().unwrap_or(0) };
+                Ok(make_int(!bits, p))
             }
             U::PreInc | U::PreDec => {
                 let s = self.slot(x)?;
@@ -2151,6 +2172,10 @@ impl Interp {
                     B::Eq => Ok(Value::Bool(self.equal(&a, &b)?)),
                     B::Ne => Ok(Value::Bool(!self.equal(&a, &b)?)),
                     B::Lt | B::Gt | B::Le | B::Ge => {
+                        // Vergleiche mit NaN sind falsch (R-4.17), auch <= und >=
+                        if is_nan_value(&a) || is_nan_value(&b) {
+                            return Ok(Value::Bool(false));
+                        }
                         let c = self.compare(&a, &b)?;
                         Ok(Value::Bool(match op {
                             B::Lt => c == std::cmp::Ordering::Less,
@@ -2192,7 +2217,8 @@ impl Interp {
                 }
                 n = n.rem_euclid(bits);
             }
-            let x = a.as_i128().unwrap_or(0);
+            // byte hat keinen Zahlwert in as_i128 (M34: vorher rechneten << und >> mit 0)
+            let x = if let Value::Byte(v) = a { *v as i128 } else { a.as_i128().unwrap_or(0) };
             let r = if op == B::Shl { x << n } else { x >> n };
             return Ok(make_int(r, p));
         }
@@ -2225,7 +2251,9 @@ impl Interp {
         let r = match op {
             B::Add => x + y,
             B::Sub => x - y,
-            B::Mul => x * y,
+            // ui64::MAX * ui64::MAX passt nicht in i128: die unteren Bits stimmen trotzdem, und der
+            // Wert bleibt außerhalb des Typs (M34; im Debug-Build von cresc brach die Rechnung ab)
+            B::Mul => x.wrapping_mul(y),
             B::Div | B::Rem => {
                 if y == 0 {
                     return Err(self.fatal("DivisionError", "Division by zero"));
@@ -2717,8 +2745,10 @@ impl Interp {
     /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22).
     fn dispatch(&mut self, site: Key, d: DefId, m: &MethodInfo) -> Option<Rc<MethodInfo>> {
         self.virtual_methods.entry((site, d)).or_insert_with(|| {
+            // gleicher mut-Modus: Map.at(i64) steht neben Map.at(K) mut (M34)
             let fits = |c: &MethodInfo| {
                 c.has_body
+                    && c.mut_this == m.mut_this
                     && c.params.len() == m.params.len()
                     && c.params.iter().zip(&m.params).all(|(a, b)| a.mode == b.mode && (a.ty.unformed() == b.ty.unformed() || a.ty.mentions_param() || b.ty.mentions_param()))
             };

@@ -1,0 +1,1431 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-4.6, R-16.11
+// Erwartet: Ausgabe "i8 24 754546171\ni16 24 922540354\ni32 24 922540354\ni64 24 922540354\nui8 20 803945847\nui16 20 868187150\nui32 20 868187150\nui64 20 868187150\nwiden 4 877619723\nshared 1 502545240"; Exit-Code 0
+// M34: Map und Set mit Ganzzahlen als Schlüssel. Je Ganzzahltyp derselbe Ablauf: get und
+// contains auf einer leeren Map, nach put, mit Randwerten (MIN, MAX, -1), nach remove,
+// erneutem put und clear; der Schlüssel als Literal, Rechenausdruck, Vektorelement, Feld und
+// umgewandelter Wert; Werte vom Typ des Schlüssels, f64, bool und string; die Map als Feld,
+// als Ergebnis eines Aufrufs und als Vektorelement; generischer Code; Tabellen, die mehrfach
+// wachsen. Dazu Schlüssel, die erst zum Schlüsseltyp erweitert werden (R-4.6), und mehrere
+// Threads, die dieselbe Map lesen. Die native Laufzeit sucht solche Schlüssel über einen
+// eigenen Einstieg ohne den allgemeinen Aufrufweg; beobachtbar ist das nicht. Die Erwartung
+// ist unabhängig von den Implementierungen berechnet.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Acc {
+public:
+    i64 sum = 7;
+    i64 lines = 0;
+    bool echo = false;
+    void add(string s) mut {
+        for (char ch : s) {
+            sum = (sum * 31 + cast<i64>(ch)) % 1000000007;
+        }
+        sum = (sum * 31 + 10) % 1000000007;
+        lines++;
+        if (echo) {
+            print(s);
+        }
+    }
+    string summary(string name) {
+        return name + " " + lines.toString() + " " + sum.toString();
+    }
+}
+class MGen {
+public:
+    // generischer Code über Schlüssel jeder Art
+    static i64 probe<Q : Hashable & Equatable<Q>>(Map<Q, i64> m, Slice<Q> keys) {
+        i64 r = 0;
+        for (i64 i = 0; i < keys.length; i++) {
+            if (m.contains(keys[i])) {
+                r += 1000;
+            }
+            r += m.get(keys[i]) ?? 1;
+        }
+        return r;
+    }
+    static i64 members<Q : Hashable & Equatable<Q>>(Set<Q> s, Slice<Q> keys) {
+        i64 r = 0;
+        for (i64 i = 0; i < keys.length; i++) {
+            if (s.contains(keys[i])) {
+                r++;
+            }
+        }
+        return r;
+    }
+}
+
+class HoldI8 {
+public:
+    Map<i8, i64> m;
+    Set<i8> s;
+    i8 key;
+    constructor() {
+        m = new Map<i8, i64>();
+        s = new Set<i8>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<i8, i64> make(i64 n) {
+        Map<i8, i64> r = new Map<i8, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<i8>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyI8 {
+public:
+    static string scan(Map<i8, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            i8 k = cast<i8>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<i8, i64> m = new Map<i8, i64>();
+        i8 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyI8::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<i8>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyI8::scan(m));
+        // Randwerte als Schlüssel
+        i8[] edge = [i8::MIN, i8::MIN + 1, -1, i8::MAX - 1, i8::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        i8 five = 5;
+        i8[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<i8>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<i8>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<i8>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyI8::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<i8>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyI8::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<i8, i8> mine = new Map<i8, i8>();
+        Map<i8, f64> real = new Map<i8, f64>();
+        Map<i8, bool> flag = new Map<i8, bool>();
+        Map<i8, string> text = new Map<i8, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            i8 k = cast<i8>(i);
+            mine.put(k, cast<i8>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            i8 k = cast<i8>(i);
+            i8 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<i8> s = new Set<i8>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<i8>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<i8>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<i8>(3));
+        s.remove(cast<i8>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldI8();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldI8::make(10).get(9) ?? -1;
+        Map<i8, i64>[] maps = [];
+        maps.push(HoldI8::make(3));
+        maps.push(HoldI8::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        i8[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<i8, i64> big = new Map<i8, i64>();
+        for (i64 i = 0; i < 120; i++) {
+            big.put(cast<i8>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 120; i++) {
+            bs += big.get(cast<i8>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyI8::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldI16 {
+public:
+    Map<i16, i64> m;
+    Set<i16> s;
+    i16 key;
+    constructor() {
+        m = new Map<i16, i64>();
+        s = new Set<i16>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<i16, i64> make(i64 n) {
+        Map<i16, i64> r = new Map<i16, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<i16>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyI16 {
+public:
+    static string scan(Map<i16, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            i16 k = cast<i16>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<i16, i64> m = new Map<i16, i64>();
+        i16 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyI16::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<i16>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyI16::scan(m));
+        // Randwerte als Schlüssel
+        i16[] edge = [i16::MIN, i16::MIN + 1, -1, i16::MAX - 1, i16::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        i16 five = 5;
+        i16[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<i16>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<i16>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<i16>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyI16::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<i16>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyI16::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<i16, i16> mine = new Map<i16, i16>();
+        Map<i16, f64> real = new Map<i16, f64>();
+        Map<i16, bool> flag = new Map<i16, bool>();
+        Map<i16, string> text = new Map<i16, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            i16 k = cast<i16>(i);
+            mine.put(k, cast<i16>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            i16 k = cast<i16>(i);
+            i16 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<i16> s = new Set<i16>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<i16>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<i16>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<i16>(3));
+        s.remove(cast<i16>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldI16();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldI16::make(10).get(9) ?? -1;
+        Map<i16, i64>[] maps = [];
+        maps.push(HoldI16::make(3));
+        maps.push(HoldI16::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        i16[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<i16, i64> big = new Map<i16, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<i16>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<i16>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyI16::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldI32 {
+public:
+    Map<i32, i64> m;
+    Set<i32> s;
+    i32 key;
+    constructor() {
+        m = new Map<i32, i64>();
+        s = new Set<i32>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<i32, i64> make(i64 n) {
+        Map<i32, i64> r = new Map<i32, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<i32>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyI32 {
+public:
+    static string scan(Map<i32, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            i32 k = cast<i32>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<i32, i64> m = new Map<i32, i64>();
+        i32 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyI32::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<i32>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyI32::scan(m));
+        // Randwerte als Schlüssel
+        i32[] edge = [i32::MIN, i32::MIN + 1, -1, i32::MAX - 1, i32::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        i32 five = 5;
+        i32[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<i32>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<i32>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<i32>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyI32::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<i32>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyI32::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<i32, i32> mine = new Map<i32, i32>();
+        Map<i32, f64> real = new Map<i32, f64>();
+        Map<i32, bool> flag = new Map<i32, bool>();
+        Map<i32, string> text = new Map<i32, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            i32 k = cast<i32>(i);
+            mine.put(k, cast<i32>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            i32 k = cast<i32>(i);
+            i32 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<i32> s = new Set<i32>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<i32>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<i32>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<i32>(3));
+        s.remove(cast<i32>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldI32();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldI32::make(10).get(9) ?? -1;
+        Map<i32, i64>[] maps = [];
+        maps.push(HoldI32::make(3));
+        maps.push(HoldI32::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        i32[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<i32, i64> big = new Map<i32, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<i32>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<i32>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyI32::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldI64 {
+public:
+    Map<i64, i64> m;
+    Set<i64> s;
+    i64 key;
+    constructor() {
+        m = new Map<i64, i64>();
+        s = new Set<i64>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<i64, i64> make(i64 n) {
+        Map<i64, i64> r = new Map<i64, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<i64>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyI64 {
+public:
+    static string scan(Map<i64, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            i64 k = cast<i64>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<i64, i64> m = new Map<i64, i64>();
+        i64 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyI64::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<i64>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyI64::scan(m));
+        // Randwerte als Schlüssel
+        i64[] edge = [i64::MIN, i64::MIN + 1, -1, i64::MAX - 1, i64::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        i64 five = 5;
+        i64[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<i64>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<i64>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<i64>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyI64::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<i64>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyI64::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<i64, i64> mine = new Map<i64, i64>();
+        Map<i64, f64> real = new Map<i64, f64>();
+        Map<i64, bool> flag = new Map<i64, bool>();
+        Map<i64, string> text = new Map<i64, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            i64 k = cast<i64>(i);
+            mine.put(k, cast<i64>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            i64 k = cast<i64>(i);
+            i64 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<i64> s = new Set<i64>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<i64>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<i64>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<i64>(3));
+        s.remove(cast<i64>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldI64();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldI64::make(10).get(9) ?? -1;
+        Map<i64, i64>[] maps = [];
+        maps.push(HoldI64::make(3));
+        maps.push(HoldI64::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        i64[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<i64, i64> big = new Map<i64, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<i64>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<i64>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyI64::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldUI8 {
+public:
+    Map<ui8, i64> m;
+    Set<ui8> s;
+    ui8 key;
+    constructor() {
+        m = new Map<ui8, i64>();
+        s = new Set<ui8>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<ui8, i64> make(i64 n) {
+        Map<ui8, i64> r = new Map<ui8, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<ui8>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyUI8 {
+public:
+    static string scan(Map<ui8, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            ui8 k = cast<ui8>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<ui8, i64> m = new Map<ui8, i64>();
+        ui8 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyUI8::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<ui8>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyUI8::scan(m));
+        // Randwerte als Schlüssel
+        ui8[] edge = [ui8::MAX / 2 + 1, ui8::MAX - 1, ui8::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        ui8 five = 5;
+        ui8[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<ui8>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<ui8>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<ui8>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyUI8::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<ui8>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyUI8::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<ui8, ui8> mine = new Map<ui8, ui8>();
+        Map<ui8, f64> real = new Map<ui8, f64>();
+        Map<ui8, bool> flag = new Map<ui8, bool>();
+        Map<ui8, string> text = new Map<ui8, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            ui8 k = cast<ui8>(i);
+            mine.put(k, cast<ui8>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            ui8 k = cast<ui8>(i);
+            ui8 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<ui8> s = new Set<ui8>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<ui8>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<ui8>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<ui8>(3));
+        s.remove(cast<ui8>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldUI8();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldUI8::make(10).get(9) ?? -1;
+        Map<ui8, i64>[] maps = [];
+        maps.push(HoldUI8::make(3));
+        maps.push(HoldUI8::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        ui8[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<ui8, i64> big = new Map<ui8, i64>();
+        for (i64 i = 0; i < 250; i++) {
+            big.put(cast<ui8>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 250; i++) {
+            bs += big.get(cast<ui8>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyUI8::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldUI16 {
+public:
+    Map<ui16, i64> m;
+    Set<ui16> s;
+    ui16 key;
+    constructor() {
+        m = new Map<ui16, i64>();
+        s = new Set<ui16>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<ui16, i64> make(i64 n) {
+        Map<ui16, i64> r = new Map<ui16, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<ui16>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyUI16 {
+public:
+    static string scan(Map<ui16, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            ui16 k = cast<ui16>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<ui16, i64> m = new Map<ui16, i64>();
+        ui16 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyUI16::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<ui16>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyUI16::scan(m));
+        // Randwerte als Schlüssel
+        ui16[] edge = [ui16::MAX / 2 + 1, ui16::MAX - 1, ui16::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        ui16 five = 5;
+        ui16[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<ui16>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<ui16>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<ui16>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyUI16::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<ui16>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyUI16::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<ui16, ui16> mine = new Map<ui16, ui16>();
+        Map<ui16, f64> real = new Map<ui16, f64>();
+        Map<ui16, bool> flag = new Map<ui16, bool>();
+        Map<ui16, string> text = new Map<ui16, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            ui16 k = cast<ui16>(i);
+            mine.put(k, cast<ui16>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            ui16 k = cast<ui16>(i);
+            ui16 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<ui16> s = new Set<ui16>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<ui16>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<ui16>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<ui16>(3));
+        s.remove(cast<ui16>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldUI16();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldUI16::make(10).get(9) ?? -1;
+        Map<ui16, i64>[] maps = [];
+        maps.push(HoldUI16::make(3));
+        maps.push(HoldUI16::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        ui16[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<ui16, i64> big = new Map<ui16, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<ui16>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<ui16>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyUI16::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldUI32 {
+public:
+    Map<ui32, i64> m;
+    Set<ui32> s;
+    ui32 key;
+    constructor() {
+        m = new Map<ui32, i64>();
+        s = new Set<ui32>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<ui32, i64> make(i64 n) {
+        Map<ui32, i64> r = new Map<ui32, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<ui32>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyUI32 {
+public:
+    static string scan(Map<ui32, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            ui32 k = cast<ui32>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<ui32, i64> m = new Map<ui32, i64>();
+        ui32 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyUI32::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<ui32>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyUI32::scan(m));
+        // Randwerte als Schlüssel
+        ui32[] edge = [ui32::MAX / 2 + 1, ui32::MAX - 1, ui32::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        ui32 five = 5;
+        ui32[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<ui32>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<ui32>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<ui32>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyUI32::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<ui32>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyUI32::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<ui32, ui32> mine = new Map<ui32, ui32>();
+        Map<ui32, f64> real = new Map<ui32, f64>();
+        Map<ui32, bool> flag = new Map<ui32, bool>();
+        Map<ui32, string> text = new Map<ui32, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            ui32 k = cast<ui32>(i);
+            mine.put(k, cast<ui32>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            ui32 k = cast<ui32>(i);
+            ui32 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<ui32> s = new Set<ui32>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<ui32>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<ui32>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<ui32>(3));
+        s.remove(cast<ui32>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldUI32();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldUI32::make(10).get(9) ?? -1;
+        Map<ui32, i64>[] maps = [];
+        maps.push(HoldUI32::make(3));
+        maps.push(HoldUI32::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        ui32[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<ui32, i64> big = new Map<ui32, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<ui32>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<ui32>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyUI32::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class HoldUI64 {
+public:
+    Map<ui64, i64> m;
+    Set<ui64> s;
+    ui64 key;
+    constructor() {
+        m = new Map<ui64, i64>();
+        s = new Set<ui64>();
+        key = 0;
+    }
+    i64 look() {
+        return (m.get(key) ?? -1) + (s.contains(key) ? 100 : 0);
+    }
+    static own Map<ui64, i64> make(i64 n) {
+        Map<ui64, i64> r = new Map<ui64, i64>();
+        for (i64 i = 0; i < n; i++) {
+            r.put(cast<ui64>(i), i + 1);
+        }
+        return r;
+    }
+}
+
+class MapKeyUI64 {
+public:
+    static string scan(Map<ui64, i64> m) {
+        i64 hit = 0;
+        i64 sum = 0;
+        for (i64 i = 0; i < 120; i++) {
+            ui64 k = cast<ui64>(i);
+            if (m.contains(k)) {
+                hit++;
+            }
+            sum += m.get(k) ?? -1;
+        }
+        return hit.toString() + " " + sum.toString() + " " + m.length().toString();
+    }
+    static void run(mut Acc acc) {
+        Map<ui64, i64> m = new Map<ui64, i64>();
+        ui64 three = 3;
+        acc.add("empty " + m.contains(three).toString() + " " + (m.get(three) ?? -1).toString() + " " + MapKeyUI64::scan(m));
+        for (i64 i = 0; i < 100; i++) {
+            m.put(cast<ui64>(i), i * 3);
+        }
+        acc.add("fill " + MapKeyUI64::scan(m));
+        // Randwerte als Schlüssel
+        ui64[] edge = [ui64::MAX / 2 + 1, ui64::MAX - 1, ui64::MAX];
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge before " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            m.put(edge[i], 1000 + i);
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            acc.add("edge " + m.contains(edge[i]).toString() + " " + (m.get(edge[i]) ?? -1).toString());
+        }
+        // der Schlüssel als Literal, Rechenausdruck, Element, Feld und umgewandelter Wert
+        ui64 five = 5;
+        ui64[] ks = [7, 8, 9];
+        acc.add("forms " + (m.get(5) ?? -1).toString() + " " + (m.get(five + 1) ?? -1).toString() + " " + (m.get(ks[1]) ?? -1).toString() + " " + (m.get(cast<ui64>(ks.length * 4)) ?? -1).toString() + " " + m.contains(5).toString() + " " + m.contains(five * 2).toString() + " " + m.contains(ks[2]).toString());
+        i64? found = m.get(five);
+        i64? none = m.get(cast<ui64>(110));
+        acc.add("null " + (found == null).toString() + " " + (none == null).toString() + " " + (found ?? -7).toString());
+        // entfernen, wieder einfügen, überschreiben
+        i64 old = 0;
+        for (i64 i = 0; i < 50; i += 2) {
+            old += m.remove(cast<ui64>(i)) ?? 0;
+        }
+        acc.add("remove " + old.toString() + " " + MapKeyUI64::scan(m));
+        for (i64 i = 0; i < 20; i += 4) {
+            m.put(cast<ui64>(i), 7);
+        }
+        m.put(five, 55);
+        acc.add("again " + MapKeyUI64::scan(m) + " " + (m.get(five) ?? -1).toString());
+        // Wert vom Typ des Schlüssels und andere Grundwerte als Wert
+        Map<ui64, ui64> mine = new Map<ui64, ui64>();
+        Map<ui64, f64> real = new Map<ui64, f64>();
+        Map<ui64, bool> flag = new Map<ui64, bool>();
+        Map<ui64, string> text = new Map<ui64, string>();
+        for (i64 i = 0; i < 60; i += 3) {
+            ui64 k = cast<ui64>(i);
+            mine.put(k, cast<ui64>(i / 3));
+            real.put(k, cast<f64>(i) / 2.0);
+            flag.put(k, i % 2 == 0);
+            text.put(k, "t" + i.toString());
+        }
+        i64 sv = 0;
+        f64 rv = 0.0;
+        i64 fv = 0;
+        string tv = "";
+        for (i64 i = 0; i < 70; i += 2) {
+            ui64 k = cast<ui64>(i);
+            ui64 zero = 0;
+            sv += cast<i64>(mine.get(k) ?? zero);
+            rv += real.get(k) ?? 0.25;
+            if (flag.get(k) ?? false) {
+                fv++;
+            }
+            tv = tv + (text.get(k) ?? "-");
+        }
+        acc.add("values " + sv.toString() + " " + rv.toString() + " " + fv.toString() + " " + tv);
+        // Set
+        Set<ui64> s = new Set<ui64>();
+        acc.add("set empty " + s.contains(three).toString());
+        for (i64 i = 0; i < 50; i += 3) {
+            s.add(cast<ui64>(i));
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            s.add(edge[i]);
+        }
+        i64 inside = 0;
+        for (i64 i = 0; i < 60; i++) {
+            if (s.contains(cast<ui64>(i))) {
+                inside++;
+            }
+        }
+        for (i64 i = 0; i < edge.length; i++) {
+            if (s.contains(edge[i])) {
+                inside += 100;
+            }
+        }
+        s.remove(cast<ui64>(3));
+        s.remove(cast<ui64>(4));
+        acc.add("set " + inside.toString() + " " + s.contains(three).toString() + " " + s.contains(6).toString() + " " + s.length().toString());
+        // Feld, Ergebnis eines Aufrufs, Element eines Vektors als Empfänger
+        var h = new HoldUI64();
+        h.m.put(4, 40);
+        h.s.add(4);
+        i64 a = h.look();
+        h.key = 4;
+        i64 b = h.look();
+        i64 viaCall = HoldUI64::make(10).get(9) ?? -1;
+        Map<ui64, i64>[] maps = [];
+        maps.push(HoldUI64::make(3));
+        maps.push(HoldUI64::make(6));
+        i64 viaElem = (maps[0].get(5) ?? -1) + (maps[1].get(5) ?? -1) + (maps[1].contains(2) ? 10 : 0);
+        acc.add("places " + a.toString() + " " + b.toString() + " " + viaCall.toString() + " " + viaElem.toString());
+        // generischer Code
+        ui64[] probe = [0, 1, 2, 5, 50, 99, 110];
+        acc.add("generic " + MGen::probe(m, probe).toString() + " " + MGen::members(s, probe).toString());
+        // viele Einträge (die Tabelle wächst mehrfach)
+        Map<ui64, i64> big = new Map<ui64, i64>();
+        for (i64 i = 0; i < 5000; i++) {
+            big.put(cast<ui64>(i), i);
+        }
+        i64 bs = 0;
+        for (i64 i = 0; i < 5000; i++) {
+            bs += big.get(cast<ui64>(i)) ?? -1000000;
+        }
+        acc.add("big " + bs.toString() + " " + big.length().toString());
+        m.clear();
+        s.clear();
+        acc.add("clear " + MapKeyUI64::scan(m) + " " + s.contains(three).toString());
+        m.put(three, 33);
+        acc.add("after " + (m.get(three) ?? -1).toString() + " " + m.contains(5).toString());
+    }
+}
+
+class Widen {
+public:
+    // der Schlüssel wird zum Schlüsseltyp der Map erweitert (R-4.6)
+    static void run(mut Acc acc) {
+        Map<i64, i64> a = new Map<i64, i64>();
+        Map<ui64, i64> b = new Map<ui64, i64>();
+        Map<i32, i64> c = new Map<i32, i64>();
+        Set<i64> d = new Set<i64>();
+        for (i64 i = -5; i < 300; i++) {
+            a.put(i, i * 2);
+            d.add(i);
+            if (i >= 0) {
+                b.put(cast<ui64>(i), i * 3);
+            }
+            c.put(cast<i32>(i), i * 5);
+        }
+        i8 s8 = -3;
+        i16 s16 = 290;
+        i32 s32 = 17;
+        ui8 u8 = 200;
+        ui16 u16 = 299;
+        ui32 u32 = 5;
+        acc.add("i64 " + (a.get(s8) ?? -1).toString() + " " + (a.get(s16) ?? -1).toString() + " " + (a.get(s32) ?? -1).toString() + " " + (a.get(u8) ?? -1).toString() + " " + (a.get(u16) ?? -1).toString() + " " + (a.get(u32) ?? -1).toString());
+        acc.add("ui64 " + (b.get(u8) ?? -1).toString() + " " + (b.get(u16) ?? -1).toString() + " " + (b.get(u32) ?? -1).toString() + " " + b.contains(u8).toString());
+        acc.add("i32 " + (c.get(s8) ?? -1).toString() + " " + (c.get(s16) ?? -1).toString() + " " + (c.get(u8) ?? -1).toString() + " " + (c.get(u16) ?? -1).toString() + " " + c.contains(s8).toString());
+        acc.add("set " + d.contains(s8).toString() + " " + d.contains(u16).toString() + " " + d.contains(u8 + 50).toString() + " " + d.contains(s16 + 10).toString());
+    }
+}
+
+class Shared {
+public:
+    static i64 read(Map<ui8, i64> m, Set<i64> s, i64 rounds) {
+        i64 sum = 0;
+        for (i64 r = 0; r < rounds; r++) {
+            for (i64 i = 0; i < 250; i++) {
+                sum = (sum + (m.get(cast<ui8>(i)) ?? 7)) % 1000000007;
+                if (s.contains(i * 3 - 100)) {
+                    sum = sum + 1;
+                }
+            }
+        }
+        return sum;
+    }
+    // mehrere Threads lesen dieselbe Map und dasselbe Set
+    static void run(mut Acc acc) {
+        Map<ui8, i64> m = new Map<ui8, i64>();
+        Set<i64> s = new Set<i64>();
+        for (i64 i = 0; i < 200; i++) {
+            m.put(cast<ui8>(i), i * i);
+            s.add(i * 2 - 50);
+        }
+        i64 expected = Shared::read(m, s, 20);
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);
+        Thread::scope((mut Scope sc) => {
+            for (i64 t = 0; t < 6; t++) {
+                sc.spawn(() => { discard tx.send(Shared::read(m, s, 20)); });
+            }
+        });
+        i64 same = 0;
+        for (i64 t = 0; t < 6; t++) {
+            i64? got = rx.receive();
+            if (got != null && got == expected) {
+                same++;
+            }
+        }
+        acc.add("threads " + same.toString() + " " + expected.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Acc aI8 = new Acc();
+    aI8.echo = args.length > 0;
+    MapKeyI8::run(mut aI8);
+    print(aI8.summary("i8"));
+    Acc aI16 = new Acc();
+    aI16.echo = args.length > 0;
+    MapKeyI16::run(mut aI16);
+    print(aI16.summary("i16"));
+    Acc aI32 = new Acc();
+    aI32.echo = args.length > 0;
+    MapKeyI32::run(mut aI32);
+    print(aI32.summary("i32"));
+    Acc aI64 = new Acc();
+    aI64.echo = args.length > 0;
+    MapKeyI64::run(mut aI64);
+    print(aI64.summary("i64"));
+    Acc aUI8 = new Acc();
+    aUI8.echo = args.length > 0;
+    MapKeyUI8::run(mut aUI8);
+    print(aUI8.summary("ui8"));
+    Acc aUI16 = new Acc();
+    aUI16.echo = args.length > 0;
+    MapKeyUI16::run(mut aUI16);
+    print(aUI16.summary("ui16"));
+    Acc aUI32 = new Acc();
+    aUI32.echo = args.length > 0;
+    MapKeyUI32::run(mut aUI32);
+    print(aUI32.summary("ui32"));
+    Acc aUI64 = new Acc();
+    aUI64.echo = args.length > 0;
+    MapKeyUI64::run(mut aUI64);
+    print(aUI64.summary("ui64"));
+    Acc a_widen = new Acc();
+    a_widen.echo = args.length > 0;
+    Widen::run(mut a_widen);
+    print(a_widen.summary("widen"));
+    Acc a_shared = new Acc();
+    a_shared.echo = args.length > 0;
+    Shared::run(mut a_shared);
+    print(a_shared.summary("shared"));
+    return 0;
+}

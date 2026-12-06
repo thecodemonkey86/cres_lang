@@ -1227,7 +1227,7 @@ public:
                         if (x == Op::EQ || x == Op::NE) {
                             bool eq = Ops::equal(mut it, l, r);
                             res = x == Op::EQ ? eq : !eq;
-                        } else {
+                        } else if (!Ops::unordered(l, r)) {
                             i64 cmp = Ops::compare(mut it, l, r);
                             res = cmpInt(cmp, 0, x);
                         }
@@ -2097,8 +2097,9 @@ public:
         if (o == Op::NE) { return !(l == r); }
         if (o == Op::LT) { return l < r; }
         if (o == Op::GT) { return l > r; }
-        if (o == Op::LE) { return !(l > r); }
-        return !(l < r);
+        // mit NaN falsch (R-4.17)
+        if (o == Op::LE) { return l <= r; }
+        return l >= r;
     }
 
     // Ganzzahlarithmetik über Ops (Überlauf, gemischte Typen)
