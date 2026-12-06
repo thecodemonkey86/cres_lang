@@ -80,10 +80,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Bootstrap crescc from the C seed and check the fixpoint
+      - name: Bootstrap crescc from the C seed, check the fixpoint and build cresi
         if: runner.os != 'Windows'
         run: sh cres-compiler/bootstrap/bootstrap.sh --check-seed
-      - name: Bootstrap crescc from the C seed and check the fixpoint
+      - name: Bootstrap crescc from the C seed, check the fixpoint and build cresi
         if: runner.os == 'Windows'
         shell: cmd
         run: cres-compiler\bootstrap\bootstrap.cmd --check-seed
@@ -91,7 +91,7 @@ jobs:
         run: |
           python -m pip install antlr4-python3-runtime==4.13.2
           python -X utf8 cres-grammar/tools/run_tests.py
-      - name: Check English CLI output and interactive console I/O
+      - name: Check English CLI output, forwarding to cresi and interactive console I/O
         run: python .github/scripts/check.py cli
       - name: Compare native smoke tests with the interpreter
         shell: pwsh
@@ -127,7 +127,7 @@ jobs:
           }
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
-      - name: Run the conformance tests in the interpreter of crescc (debug and release mode)
+      - name: Run the conformance tests in the interpreter cresi (debug and release mode)
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -137,7 +137,7 @@ jobs:
             & ./cres-compiler/build/crescc test --interp
           }
           exit $LASTEXITCODE
-      - name: Check the debugger crescc dap
+      - name: Check the debugger crescc dap (cresi dap)
         run: python .github/scripts/check.py dap
       - name: Check crescc fmt (syntax trees unchanged, cres-compiler formatted)
         run: python .github/scripts/check.py fmt

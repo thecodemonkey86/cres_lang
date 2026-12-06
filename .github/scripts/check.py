@@ -83,7 +83,112 @@ def check_cli(executable):
     if code != 0 or out or not re.fullmatch(timings, err):
         raise RuntimeError(f"Unexpected timing output: {(code, out, err)!r}")
     print("English help, argument errors, compiler diagnostics, and timings passed.")
+    check_forwarding(Path(executable))
     check_live_stdio(executable)
+
+
+def check_forwarding(crescc):
+    """M32: `crescc run --interp`, `run --bytecode` and `dap` start cresi next to crescc; output,
+    error output, input and exit code are those of cresi."""
+    cresi = crescc.parent / f"cresi{EXE_SUFFIX}"
+    if not cresi.is_file():
+        raise RuntimeError(f"{cresi} is missing; the bootstrap script builds it")
+    expect_output([cresi, "--help"], 0, "Usage:\n  cresi run [--release]")
+    expect_output([cresi], 2, "Usage:\n  cresi run", stderr=True)
+
+    def both(flags, program, args, data):
+        results = []
+        for command in ([crescc, "run", *flags, program, "--", *args],
+                        [cresi, "run", *[f for f in flags if f != "--interp"], program, "--", *args]):
+            r = subprocess.run([str(c) for c in command], cwd=ROOT, input=data, capture_output=True, timeout=120)
+            results.append((r.returncode, r.stdout, r.stderr))
+        if results[0] != results[1]:
+            raise RuntimeError(f"crescc run {flags} {program} returned {results[0]!r}, cresi run {results[1]!r}")
+        return results[0]
+
+    runtime = CONFORMANCE / "ch12_execution/runtime"
+    cases = [
+        (ARGUMENTS, ["Ada", "two words", "--release", "--"], b"", 0),
+        (CONSOLE, [], "a\r\n\nGrüße".encode("utf-8"), 0),
+        (NULL_ERROR, [], b"", 1),
+        (runtime / "l04_exit_code.cres", [], b"", None),
+        (runtime / "l05_exception_from_main.cres", [], b"", 1),
+        (runtime / "l06_program_error.cres", [], b"", 2),
+        (DIVISION, [], b"", 2),
+    ]
+    for program, args, data, code in cases:
+        for flags in (["--interp"], ["--interp", "--release"], ["--interp", "--check-invariants"], ["--bytecode"]):
+            got = both(flags, program, args, data)
+            if code is not None and got[0] != code:
+                raise RuntimeError(f"crescc run {flags} {program} returned {got!r}, expected exit code {code}")
+    if both(["--interp"], ARGUMENTS, ["Ada"], b"")[1] != b"1\nAda\n":
+        raise RuntimeError("crescc run --interp did not pass the arguments on")
+
+    # crescc and cresi from different states of the interface
+    code, out, err = run([cresi, "--forwarded-by-crescc=0", "run", ARGUMENTS])
+    if code != 2 or out or "crescc and cresi do not match" not in err:
+        raise RuntimeError(f"cresi with another interface returned {(code, out, err)!r}")
+
+    # crescc without cresi next to it: the message names the expected path and the command
+    with tempfile.TemporaryDirectory(prefix="cres-forward-") as tmp:
+        alone = Path(tmp) / crescc.name
+        shutil.copy(crescc, alone)
+        missing = str(Path(tmp) / cresi.name).replace("\\", "/")
+        for command in (["run", "--interp", ARGUMENTS], ["run", "--bytecode", ARGUMENTS], ["dap"], ["test", "--interp"]):
+            code, out, err = run([alone, *command], env={"CRES_HOME": str(ROOT)})
+            shown = err.replace("\\", "/")
+            if code != 2 or out or "Cannot find the interpreter" not in err or Path(missing).name not in shown \
+                    or "crescc build --release -o" not in err or "cres-compiler/interp" not in shown:
+                raise RuntimeError(f"crescc {command} without cresi returned {(code, out, err)!r}")
+    # cresi ends with crescc: when crescc is killed while the program runs, the pipes close
+    # (Process::call binds the process it starts to the caller)
+    with tempfile.TemporaryDirectory(prefix="cres-forward-") as tmp:
+        loop = Path(tmp) / "loop.cres"
+        loop.write_text('i32 main(string[] args) {\n    print("started");\n    i64 n = 0;\n    while (n >= 0) {\n'
+                        '        n = (n + 1) % 1000;\n    }\n    return 0;\n}\n', encoding="utf-8")
+        for flags in (["--interp"], ["--bytecode", "--release"]):
+            process = subprocess.Popen([str(crescc), "run", *flags, str(loop)], cwd=ROOT, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            reader = ThreadPoolExecutor(1)
+            try:
+                first = reader.submit(process.stdout.readline).result(timeout=60)
+                if first.strip() != b"started":
+                    raise RuntimeError(f"crescc run {flags} of the endless loop printed {first!r}")
+                kids = child_processes(process.pid)
+                process.kill()
+                try:
+                    reader.submit(process.stdout.read).result(timeout=20)
+                except TimeoutError:
+                    for pid in kids:
+                        kill_process(pid)
+                    raise RuntimeError(f"cresi keeps running after crescc run {flags} was killed") from None
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait()
+                reader.shutdown()
+                process.stdout.close()
+                process.stderr.close()
+    print("Forwarding to cresi passed: output, error output, input, exit codes, mismatch, missing cresi "
+          "and cresi ending with crescc.")
+
+
+def child_processes(pid):
+    """Process ids of the direct children of a process."""
+    if WINDOWS:
+        command = ["powershell", "-NoProfile", "-Command",
+                   f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"]
+    else:
+        command = ["pgrep", "-P", str(pid)]
+    out = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
+    return [int(word) for word in out.split() if word.isdigit()]
+
+
+def kill_process(pid):
+    if WINDOWS:
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+    else:
+        subprocess.run(["kill", "-9", str(pid)], capture_output=True)
 
 
 def check_live_stdio(executable):
@@ -479,7 +584,8 @@ def check_registry_net(compiler):
           "rewritten log, changed file and HTTPS with a library of several MB.")
 
 
-FMT_TREES = ["conformance", "cres-grammar/tests", "cres-compiler/src", "cresc/std"]
+COMPILER_SOURCES = ["cres-compiler/src", "cres-compiler/front/src", "cres-compiler/interp/src"]
+FMT_TREES = ["conformance", "cres-grammar/tests", *COMPILER_SOURCES, "cresc/std"]
 FMT_SYMBOLS = ["debug,windows", "release,linux", "debug,TRACE,macos"]
 POSITION = re.compile(r" @\d+:\d+$|^Line \d+:\d+ | end=\d+:\d+", re.M)
 
@@ -540,9 +646,9 @@ def check_fmt(crescc):
         code, out, err = run([str(crescc), "fmt", str(work / "open.cres")])
         if code != 1 or "unterminated block comment" not in err or (work / "open.cres").read_bytes() != samples["open.cres"]:
             raise RuntimeError(f"crescc fmt on an open comment returned {(code, out, err)!r}")
-    code, out, err = run([str(crescc), "fmt", "--check", str(COMPILER / "src")])
+    code, out, err = run([str(crescc), "fmt", "--check"] + [str(ROOT / t) for t in COMPILER_SOURCES])
     if code != 0 or out or err:
-        raise RuntimeError(f"cres-compiler/src is not formatted: {(code, out, err)!r}")
+        raise RuntimeError(f"cres-compiler is not formatted: {(code, out, err)!r}")
     print(f"crescc fmt: {len(pairs)} files, {changed} changed, syntax trees and tokens unchanged, idempotent")
 
 
@@ -1023,12 +1129,12 @@ def check_lsp_tools(crescc):
         fast = LspClient(crescc, env={"CRES_LSP_TIMINGS": "1"})
         fast.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})
         fast.notify("initialized", {})
-        program = work / "src" / "compiler" / "sema" / "Program.cres"
+        program = work / "front" / "src" / "compiler" / "sema" / "Program.cres"
         ptext = program.read_text(encoding="utf-8")
         puri = file_uri(program)
         for c in (fast, full):
             lsp_open(c, program, ptext)
-        checker_path = work / "src" / "compiler" / "sema" / "Checker.cres"
+        checker_path = work / "front" / "src" / "compiler" / "sema" / "Checker.cres"
         checker_lines = checker_path.read_text(encoding="utf-8").split("\n")
         original = ptext.split("\n")
         body_lines = [n for n, line in enumerate(original) if line.startswith("        ") and line.rstrip().endswith(";")]
@@ -1208,7 +1314,8 @@ def check_lsp_comfort(crescc):
         work = Path(tmp) / "cres-compiler"
         shutil.copytree(COMPILER, work, ignore=shutil.ignore_patterns("build", "bootstrap"))
         src = work / "src"
-        checker = src / "compiler" / "sema" / "Checker.cres"
+        front = work / "front" / "src"
+        checker = front / "compiler" / "sema" / "Checker.cres"
         server = src / "compiler" / "tools" / "LanguageServer.cres"
         client = LspClient(crescc)
         init = client.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})["result"]
@@ -1395,7 +1502,7 @@ def check_lsp_comfort(crescc):
                         raise RuntimeError(f"{action['title']} in {path.name} does not remove {d['message']!r}")
             client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
         # (c) Zufallsänderungen in cres-compiler: eine gelöschte using-Zeile, ein Tippfehler
-        files = sorted(p for p in src.rglob("*.cres"))
+        files = sorted(p for p in src.rglob("*.cres")) + sorted(p for p in front.rglob("*.cres"))
         restored = 0
         for path in rng.sample(files, 12):
             text = path.read_text(encoding="utf-8")
@@ -1429,7 +1536,7 @@ def check_lsp_comfort(crescc):
             raise RuntimeError(f"only {restored} deleted using lines could be checked")
         typos = 0
         word = re.compile(r"\b[a-z][A-Za-z]{4,}\b")
-        token_source = (COMPILER / "src/compiler/lexer/Token.cres").read_text(encoding="utf-8")
+        token_source = (COMPILER / "front/src/compiler/lexer/Token.cres").read_text(encoding="utf-8")
         keywords = set(re.findall(r'"([a-z][a-z0-9]*)"', token_source[token_source.index("static string[] texts()"):]))
         for attempt in range(60):
             if typos >= 8:
@@ -1501,6 +1608,9 @@ def check_lsp_comfort(crescc):
         declared = []
         for path in rng.sample(files, 10):
             for s in client.request("textDocument/documentSymbol", {"textDocument": {"uri": file_uri(path)}})["result"]:
+                if s["kind"] == 12:
+                    # die Funktion main: workspace/symbol listet Typen und ihre Member (T-2.18)
+                    continue
                 declared.append((path, s["name"], s["selectionRange"]["start"]["line"]))
                 for child in s.get("children", []):
                     if child["name"] not in ("constructor", "destructor"):
@@ -1591,7 +1701,7 @@ def check_lsp_comfort(crescc):
             if len(incoming(err_item)) < 20:
                 raise RuntimeError("Checker.err has fewer than 20 callers")
         # Implementierungen sind Verweise in Unterklassen
-        program = src / "compiler" / "sema" / "Program.cres"
+        program = front / "compiler" / "sema" / "Program.cres"
         impl_checked = 0
         for path in (checker, program, server):
             text_lines = path.read_text(encoding="utf-8").split("\n")
@@ -2087,7 +2197,8 @@ def check_jobs(crescc):
         project = work / "project"
         shutil.copytree(COMPILER / "src", project / "src")
         shutil.copy(COMPILER / "cres.yaml", project / "cres.yaml")
-        files = sorted((project / "src").rglob("*.cres"))
+        shutil.copytree(COMPILER / "front", project / "front")
+        files = sorted((project / "src").rglob("*.cres")) + sorted((project / "front").rglob("*.cres"))
         for i, path in enumerate(files[::4]):
             with open(path, "a", encoding="utf-8", newline="") as f:
                 f.write(f"\nclass M27Jobs{i} {{\npublic:\n    i64 f(string s) {{\n        i32 a = s;\n"

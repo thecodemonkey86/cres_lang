@@ -1,0 +1,67 @@
+// Wurzel der Installation (home): das Verzeichnis mit `cresc/std` und `cres-compiler/runtime`.
+// Gesucht wird in CRES_HOME, sonst aufwärts vom Verzeichnis des laufenden Programms. crescc
+// und cresi (M32) finden so dieselbe Standardbibliothek.
+package compiler.project;
+
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.env.Env;
+using cres.env.Os;
+using cres.core.Exception;
+
+// Es gibt keine Wurzel; die Meldung ist für die Fehlerausgabe gedacht
+export class HomeError : Exception {
+public:
+    constructor(string message) : base(message) { }
+}
+
+export class Home {
+public:
+    // Stand der Schnittstelle zwischen crescc und cresi (Argumente der Weiterleitung und ihr
+    // Verhalten). crescc reicht ihn bei der Weiterleitung mit; cresi lehnt einen anderen ab.
+    // Bei jeder Änderung an dieser Schnittstelle erhöhen.
+    static const string INTERFACE = "1";
+
+    // erstes Argument einer Weiterleitung von crescc an cresi: FORWARDED + INTERFACE
+    static const string FORWARDED = "--forwarded-by-crescc=";
+
+    static bool isHome(string dir) {
+        return Dir::exists(Path::join(dir, "cresc/std/cres")) && File::exists(Path::join(dir, "cres-compiler/runtime/cres_rt.c"));
+    }
+
+    // Wurzel suchen; wirft HomeError, wenn es keine gibt
+    static string locate() {
+        string? env = Env::get("CRES_HOME");
+        if (env != null && env.length > 0) {
+            string dir = Path::absolute(env);
+            if (!isHome(dir)) {
+                throw new HomeError("CRES_HOME=" + env + " does not contain cresc/std and cres-compiler/runtime");
+            }
+            return dir;
+        }
+        string dir = Path::parent(Env::executablePath());
+        while (dir.length > 0) {
+            if (isHome(dir)) {
+                return dir;
+            }
+            string up = Path::parent(dir);
+            if (up == dir) {
+                break;
+            }
+            dir = up;
+        }
+        throw new HomeError("Cannot find cresc/std and cres-compiler/runtime above " + Env::executablePath() + "; set CRES_HOME");
+    }
+
+    // Standardbibliothek unter der Wurzel
+    static string stdDir(string home) {
+        return Path::join(home, "cresc/std");
+    }
+
+    // Pfad eines Programms im Verzeichnis des laufenden Programms (cresi neben crescc)
+    static string sibling(string stem) {
+        string name = Env::os() == Os::Windows ? stem + ".exe" : stem;
+        return Path::join(Path::parent(Env::executablePath()), name);
+    }
+}

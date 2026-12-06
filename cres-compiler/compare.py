@@ -273,7 +273,8 @@ def project_inputs():
     outer = [d for d in dirs if not any(o != d and o in d.parents for o in dirs)]
     singles = sorted((ROOT / "conformance").rglob("*.cres"))
     singles = [f for f in singles if not any(o in f.parents for o in dirs)]
-    return outer + [ROOT / "cres-compiler"] + singles
+    compiler = ROOT / "cres-compiler"
+    return outer + [compiler, compiler / "front", compiler / "interp"] + singles
 
 
 def defs_inputs():
@@ -283,7 +284,8 @@ def defs_inputs():
 
 def files():
     out = []
-    for sub in ["conformance", "cres-grammar/tests", "cresc/std", "cres-compiler/src"]:
+    for sub in ["conformance", "cres-grammar/tests", "cresc/std", "cres-compiler/src",
+                "cres-compiler/front/src", "cres-compiler/interp/src"]:
         out += sorted((ROOT / sub).rglob("*.cres"))
     return out
 

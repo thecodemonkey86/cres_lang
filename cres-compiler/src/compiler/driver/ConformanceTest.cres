@@ -24,6 +24,7 @@ using cres.process.Child;
 using cres.process.ProcessReader;
 using cres.time.Instant;
 using compiler.project.Workspace;
+using compiler.project.Home;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
@@ -713,9 +714,9 @@ private:
                 if (work.length == 0) {
                     work = tc.freshDir(shards > 0 ? "crescc-test-s" + shard.toString() : "crescc-test");
                 }
-                exe = Env::executablePath();
+                // M32: der Interpreter ist das Programm cresi neben crescc
+                exe = Home::sibling("cresi");
                 runArgs.push("run");
-                runArgs.push("--interp");
                 if (mode == 1) {
                     runArgs.push("--release");
                 }

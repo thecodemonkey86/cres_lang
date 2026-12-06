@@ -41,7 +41,7 @@ The ownership modifiers are shown with default styles: `own` bold, `shared` like
 
 **Cres: Run File** (the run button in the editor title, or Ctrl+F5) saves the file and runs `crescc run` in a terminal. A file inside a project (a directory with `cres.yaml` above it) runs the project.
 
-F5 in a `.cres` file debugs it in the interpreter of `crescc` (`crescc dap`): breakpoints with conditions, hit counts and log messages, stepping, the call stack of every thread, variables, watches, hover and the debug console. A `launch.json` may contain configurations of type `cres` with `program`, `args`, `cwd`, `env`, `stopAtEntry`, `release` and `input` (a file the program reads as standard input).
+F5 in a `.cres` file debugs it in the interpreter (`crescc dap`, which starts `cresi` next to `crescc`): breakpoints with conditions, hit counts and log messages, stepping, the call stack of every thread, variables, watches, hover and the debug console. A `launch.json` may contain configurations of type `cres` with `program`, `args`, `cwd`, `env`, `stopAtEntry`, `release` and `input` (a file the program reads as standard input).
 
 With `"native": true` the extension builds the program with `crescc build -g` and starts the debugger of the C/C++ extension (`ms-vscode.cpptools`): `cppvsdbg` on Windows, `cppdbg` with gdb (lldb on macOS) otherwise. Variables then have the names of the generated C code.
 

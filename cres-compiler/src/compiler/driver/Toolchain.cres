@@ -29,6 +29,8 @@ using cres.sync.AtomicI64;
 using compiler.project.Workspace;
 using compiler.project.Project;
 using compiler.project.SourceFile;
+using compiler.project.Home;
+using compiler.project.HomeError;
 using compiler.syntax.Node;
 using compiler.gen.CText;
 
@@ -84,32 +86,15 @@ public:
         msvc = name == "cl" || name == "cl.exe";
     }
 
-    static bool isHome(string dir) {
-        return Dir::exists(Path::join(dir, "cresc/std/cres")) && File::exists(Path::join(dir, "cres-compiler/runtime/cres_rt.c"));
-    }
-
-    // Wurzel suchen; wirft ToolchainError, wenn es keine gibt
+    // Wurzel suchen (Home, gemeinsam mit cresi); wirft ToolchainError, wenn es keine gibt
     static own Toolchain locate() {
-        string? env = Env::get("CRES_HOME");
-        if (env != null && env.length > 0) {
-            string dir = Path::absolute(env);
-            if (!isHome(dir)) {
-                throw new ToolchainError("CRES_HOME=" + env + " does not contain cresc/std and cres-compiler/runtime");
-            }
-            return new Toolchain(dir);
+        string home = "";
+        try {
+            home = Home::locate();
+        } catch (HomeError e) {
+            throw new ToolchainError(e.message);
         }
-        string dir = Path::parent(Env::executablePath());
-        while (dir.length > 0) {
-            if (isHome(dir)) {
-                return new Toolchain(dir);
-            }
-            string up = Path::parent(dir);
-            if (up == dir) {
-                break;
-            }
-            dir = up;
-        }
-        throw new ToolchainError("Cannot find cresc/std and cres-compiler/runtime above " + Env::executablePath() + "; set CRES_HOME");
+        return new Toolchain(home);
     }
 
     // Dateiname eines Programms auf dieser Plattform

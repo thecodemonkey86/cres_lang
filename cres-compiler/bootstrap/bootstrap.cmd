@@ -8,8 +8,10 @@ rem    (parts.ps1, M30).
 rem 2. Stufe 0 uebersetzt den Compiler aus dem Quelltext (C-Code gen1, Stufe 1).
 rem 3. Stufe 1 uebersetzt ihn noch einmal (gen2). Fixpunkt: gen1 und gen2 sind gleich.
 rem Mit --check-seed muss ausserdem gen1 gleich dem Startpunkt sein (er ist aktuell).
-rem Ergebnis: cres-compiler\build\crescc.exe. Ist cl nicht im Suchpfad, wird die
-rem Umgebung von Visual Studio ueber vswhere geladen.
+rem 4. Das neue crescc baut den Interpreter und Debugger cresi aus cres-compiler\interp (M32);
+rem    cresi hat keinen eigenen Startpunkt.
+rem Ergebnis: cres-compiler\build\crescc.exe und cres-compiler\build\cresi.exe. Ist cl nicht
+rem im Suchpfad, wird die Umgebung von Visual Studio ueber vswhere geladen.
 setlocal
 
 set "here=%~dp0"
@@ -81,6 +83,11 @@ if errorlevel 1 (
     echo The seed is up to date.
 )
 echo Built %build%\crescc.exe
+
+echo Building cresi ^(interpreter and debugger^) with the new crescc
+"%build%\crescc.exe" build --release -o "%build%\cresi.exe" "%compiler%\interp"
+if errorlevel 1 exit /b 1
+echo Built %build%\cresi.exe
 exit /b 0
 
 :msvc

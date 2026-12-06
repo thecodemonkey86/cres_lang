@@ -740,7 +740,7 @@ public:
 | Arbeitsverzeichnis | `workDir`, bei `null` das des Aufrufers. Die Umgebungsvariablen werden geerbt. |
 | Exit-Code | der Exit-Code des Prozesses; endet er durch ein Signal (POSIX), `128` plus die Nummer des Signals |
 | Ausgaben | Standard- und Fehlerausgabe werden vollständig gesammelt, auch wenn sie groß sind; der Aufruf verklemmt nicht. Bytes, die kein gültiges UTF-8 sind, werden durch U+FFFD ersetzt; wie viele Ersatzzeichen entstehen, ist nicht festgelegt. |
-| `call` | wie `run`, aber der Prozess erbt Standardeingabe, -ausgabe und Fehlerausgabe des Aufrufers; zurück kommt nur der Exit-Code. Was der Aufrufer vorher ausgegeben hat, steht vor der Ausgabe des Prozesses. |
+| `call` | wie `run`, aber der Prozess erbt Standardeingabe, -ausgabe und Fehlerausgabe des Aufrufers; zurück kommt nur der Exit-Code. Was der Aufrufer vorher ausgegeben hat, steht vor der Ausgabe des Prozesses. Endet der Aufrufer, während er wartet (zum Beispiel weil ihn ein anderes Programm beendet), beendet das System unter Windows und Linux auch den gestarteten Prozess; dessen eigene Kindprozesse sind davon nicht betroffen. |
 | Fehler | Lässt sich der Prozess nicht starten (Programm nicht gefunden, `workDir` fehlt), wirft `run` eine `IOException` mit `program` als Pfad (V-13.12). Ein Exit-Code ungleich 0 ist kein Fehler von `run`. |
 
 **R-13.44 (Programmpfad).** `cres.env.Env` erhält `static string executablePath()`: den absoluten Pfad des laufenden Programms mit `/` als Trenner (R-13.20). Im Debugmodus mit Interpreter ist das der Interpreter, im Releasemodus das übersetzte Programm.

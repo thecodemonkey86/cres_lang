@@ -209,7 +209,13 @@ impl Interp {
             Ok(command) => command,
             Err(v) => return Ok(v),
         };
-        match command.status() {
+        bind_to_caller::before_spawn(&mut command);
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(e) => return self.io_error(format!("{program}: {e}"), &program),
+        };
+        bind_to_caller::after_spawn(&child);
+        match child.wait() {
             Ok(status) => Ok(Value::I32(Self::exit_code(status))),
             Err(e) => self.io_error(format!("{program}: {e}"), &program),
         }
@@ -1040,4 +1046,100 @@ mod clock {
             + tm.sec as i64;
         local - secs
     }
+}
+
+/// `Process::call` (R-13.43): Der gestartete Prozess endet mit dem Aufrufer, seine eigenen
+/// Kindprozesse nicht. Unter Linux über `PR_SET_PDEATHSIG`, unter Windows über einen Job, den
+/// das System schließt, wenn der Aufrufer endet; sonst ohne Wirkung.
+mod bind_to_caller {
+    use std::process::{Child, Command};
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn before_spawn(command: &mut Command) {
+        use std::os::unix::process::CommandExt;
+        extern "C" {
+            fn prctl(option: i32, ...) -> i32;
+            fn getppid() -> i32;
+        }
+        const PR_SET_PDEATHSIG: i32 = 1;
+        const SIGKILL: std::ffi::c_ulong = 9;
+        let caller = std::process::id() as i32;
+        // SAFETY: Zwischen fork und exec laufen nur prctl und getppid, beide dort erlaubt.
+        unsafe {
+            command.pre_exec(move || {
+                prctl(PR_SET_PDEATHSIG, SIGKILL);
+                if getppid() != caller {
+                    return Err(std::io::Error::from_raw_os_error(3));
+                }
+                Ok(())
+            });
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn before_spawn(_command: &mut Command) {}
+
+    #[cfg(windows)]
+    pub(super) fn after_spawn(child: &Child) {
+        use std::ffi::c_void;
+        use std::os::windows::io::AsRawHandle;
+        use std::sync::OnceLock;
+
+        #[repr(C)]
+        struct BasicLimits {
+            per_process_user_time_limit: i64,
+            per_job_user_time_limit: i64,
+            limit_flags: u32,
+            minimum_working_set_size: usize,
+            maximum_working_set_size: usize,
+            active_process_limit: u32,
+            affinity: usize,
+            priority_class: u32,
+            scheduling_class: u32,
+        }
+        #[repr(C)]
+        struct ExtendedLimits {
+            basic: BasicLimits,
+            io_counters: [u64; 6],
+            process_memory_limit: usize,
+            job_memory_limit: usize,
+            peak_process_memory_used: usize,
+            peak_job_memory_used: usize,
+        }
+        extern "system" {
+            fn CreateJobObjectW(attributes: *mut c_void, name: *const u16) -> *mut c_void;
+            fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, length: u32) -> i32;
+            fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        }
+        const EXTENDED_LIMIT_INFORMATION: i32 = 9;
+        const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+        const SILENT_BREAKAWAY_OK: u32 = 0x1000;
+        // Ein Job für alle Aufrufe; das Handle bleibt bis zum Ende des Programms offen.
+        static JOB: OnceLock<usize> = OnceLock::new();
+        let job = *JOB.get_or_init(|| {
+            // SAFETY: Aufrufe der Windows-API mit gültigen Zeigern; die Struktur ist mit Nullen gefüllt.
+            unsafe {
+                let job = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
+                if job.is_null() {
+                    return 0;
+                }
+                let mut info: ExtendedLimits = std::mem::zeroed();
+                info.basic.limit_flags = KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK;
+                let size = std::mem::size_of::<ExtendedLimits>() as u32;
+                if SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, &info as *const ExtendedLimits as *const c_void, size) == 0 {
+                    return 0;
+                }
+                job as usize
+            }
+        });
+        if job != 0 {
+            // SAFETY: Beide Handles sind gültig, solange child lebt.
+            unsafe {
+                AssignProcessToJobObject(job as *mut c_void, child.as_raw_handle() as *mut c_void);
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn after_spawn(_child: &Child) {}
 }

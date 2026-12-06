@@ -10,25 +10,28 @@ As of 22 November 2026, the compiler covered lexical analysis, preprocessing, pa
 
 | Path | Purpose |
 |---|---|
-| `cres.yaml` | Manifest for the `crescc` executable |
-| `src/compiler/lexer/` | Token species, tokens and lexer |
-| `src/compiler/pre/` | conditional compilation (R-11.23 to R-11.25) |
-| `src/compiler/syntax/Node.cres` | Node of the syntax tree (kind, text, position, children) and its text form |
-| `src/compiler/syntax/Parser.cres` | Parser (recursive descent, precedence parser, reset via an exception), with the checking of the expression statements (R-8.12) |
-| `src/compiler/syntax/Source.cres` | read a source file (preprocessor, lexer, parser, R-8.12); the first error is as `SyntaxError` |
-| `src/compiler/project/Yaml.cres` | the YAML part of R-11.13 |
-| `src/compiler/project/Project.cres` | Projects, source folders, local dependencies, standard library (R-11.13, R-11.15 to R-11.17) |
-| `src/compiler/sema/Ty.cres` | Immutable semantic types represented as `shared Ty` |
-| `src/compiler/sema/Defs.cres` | Declaration tables: types, fields, methods, constructors, variants |
-| `src/compiler/sema/Program.cres` | Declaration phase: collect types, resolve names, member tables, constraints, file and class level rules |
-| `src/compiler/sema/Flow.cres` | Flow state for type narrowing, initialization, moves, places, and loans |
-| `src/compiler/sema/Checker.cres` | Checks statements, expressions, calls, lambdas, and built-ins. Tracks flow and records execution data. |
-| `src/compiler/sema/Rt.cres` | Execution data per node: types, target types, moves, call targets, lambda captures, base constructors, declaration types |
+| `cres.yaml` | Manifest for the `crescc` executable: code generation, building, tools; depends locally on `front` |
+| `front/cres.yaml` | Library `compiler` (M32): lexer, conditional compilation, parser, projects and checking, shared by `crescc` and `cresi` |
+| `interp/cres.yaml`, `interp/src/main.cres` | Manifest and commands (`run`, `dap`) of the `cresi` executable (`native: true`, M32): interpreter and debugger; depends locally on `front` |
+| `front/src/compiler/lexer/` | Token species, tokens and lexer |
+| `front/src/compiler/pre/` | conditional compilation (R-11.23 to R-11.25) |
+| `front/src/compiler/syntax/Node.cres` | Node of the syntax tree (kind, text, position, children) and its text form |
+| `front/src/compiler/syntax/Parser.cres` | Parser (recursive descent, precedence parser, reset via an exception), with the checking of the expression statements (R-8.12) |
+| `front/src/compiler/syntax/Source.cres` | read a source file (preprocessor, lexer, parser, R-8.12); the first error is as `SyntaxError` |
+| `front/src/compiler/project/Home.cres`, `Diags.cres` | Finding the root (`CRES_HOME`, otherwise upwards from the program) and printing diagnostics, shared by `crescc` and `cresi` |
+| `front/src/compiler/project/Yaml.cres` | the YAML part of R-11.13 |
+| `front/src/compiler/project/Project.cres` | Projects, source folders, local dependencies, standard library (R-11.13, R-11.15 to R-11.17) |
+| `front/src/compiler/sema/Ty.cres` | Immutable semantic types represented as `shared Ty` |
+| `front/src/compiler/sema/Defs.cres` | Declaration tables: types, fields, methods, constructors, variants |
+| `front/src/compiler/sema/Program.cres` | Declaration phase: collect types, resolve names, member tables, constraints, file and class level rules |
+| `front/src/compiler/sema/Flow.cres` | Flow state for type narrowing, initialization, moves, places, and loans |
+| `front/src/compiler/sema/Checker.cres` | Checks statements, expressions, calls, lambdas, and built-ins. Tracks flow and records execution data. |
+| `front/src/compiler/sema/Rt.cres` | Execution data per node: types, target types, moves, call targets, lambda captures, base constructors, declaration types |
 | `src/compiler/gen/CGen.cres` | C code generator for debug and release semantics |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Runtime for the generated code (C17, MSVC and gcc): values with ownership mode, release, exceptions and program errors, numbers of both modes, strings, vectors, built-in parts of the standard library |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) and the language server `crescc lsp` (`LanguageServer.cres`), see [Cres Tools](../Cres%20Tools.md) |
 | `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` and the registry commands |
-| `src/compiler/interp/` | Register machine of the interpreter (`Vm*.cres`), object model and runtime (`ByteRuntime.cres`), DAP debugger, and numeric fast path |
+| `interp/src/compiler/interp/` | Register machine of the interpreter (`Vm*.cres`), object model and runtime (`ByteRuntime.cres`), DAP debugger, and numeric fast path |
 | `compare.py` | Compares the inspection output of two compiler builds |
 | `compare_c.py`, `tests_c/` | Compares native programs with `crescc run --interp` |
 
@@ -113,7 +116,7 @@ crescc publish [--registry DIR] PROJECT         # check the library and its vers
 crescc withdraw [--registry DIR] NAME VERSION   # mark a version as withdrawn
 ```
 
-The parts: `src/compiler/project/Registry.cres` (versions, checksums, form of `cres.lock`) and `Workspace.resolve` in `Project.cres` (Minimal Version Selection, checking against `cres.lock`, loading the selected versions). The checksums are computed by `cres.hash.Sha256` from the standard library (R-13.46), written in Cres. `publish` compares the exported interface with the previous version in the form of `defs` (exported types, their `public` and `protected` parts, without positions); removed or changed lines require a new major version, new lines a new minor version.
+The parts: `front/src/compiler/project/Registry.cres` (versions, checksums, form of `cres.lock`) and `Workspace.resolve` in `Project.cres` (Minimal Version Selection, checking against `cres.lock`, loading the selected versions). The checksums are computed by `cres.hash.Sha256` from the standard library (R-13.46), written in Cres. `publish` compares the exported interface with the previous version in the form of `defs` (exported types, their `public` and `protected` parts, without positions); removed or changed lines require a new major version, new lines a new minor version.
 
 `.github/scripts/check.py registry` runs `publish`, `withdraw` and `lock` once end to end.
 
@@ -164,7 +167,9 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 
 ## Interpreters
 
-`crescc run --interp`, `crescc test --interp`, and `crescc dap` use the register machine (M24). `VmLower.cres` lowers the entry point and each method, constructor, field initializer, and lambda body on first use into register code (`Vm.cres`): fixed registers for variables and intermediate values, unboxed numbers in typed instructions, and ownership decided at lowering time as in `CGen`. `VmExec.cres` executes the code in one loop per thread; a frame is a window into the thread's register banks, and calls between interpreted methods stay inside the loop. `VmCode.cres` keeps the lowered functions, and `ByteRuntime.cres` holds the object model, ownership and release, locks, and program start. DAP uses the source locations attached to instructions and lowers watch expressions with the same translator. `CRES_VMDUMP=1` prints the register code to stderr. `crescc run --bytecode PATH` also supports projects, release mode, invariant checks, and program arguments. For eligible single source files in debug mode it uses the numeric fast path and its cache. [Fast path and cache](../bench/README.md#numeric-bytecode)
+Since M32 the interpreter and the debugger are the program `cresi` (`interp/`). `crescc run --interp`, `crescc run --bytecode`, and `crescc dap` start `cresi` from the directory of `crescc` with the same arguments and return its exit code; `crescc test --interp` calls `cresi run` for each test. If `cresi` is missing, `crescc` names the expected path and the command that builds it (exit code 2).
+
+`cresi run`, `crescc test --interp`, and `cresi dap` use the register machine (M24). `VmLower.cres` lowers the entry point and each method, constructor, field initializer, and lambda body on first use into register code (`Vm.cres`): fixed registers for variables and intermediate values, unboxed numbers in typed instructions, and ownership decided at lowering time as in `CGen`. `VmExec.cres` executes the code in one loop per thread; a frame is a window into the thread's register banks, and calls between interpreted methods stay inside the loop. `VmCode.cres` keeps the lowered functions, and `ByteRuntime.cres` holds the object model, ownership and release, locks, and program start. DAP uses the source locations attached to instructions and lowers watch expressions with the same translator. `CRES_VMDUMP=1` prints the register code to stderr. `crescc run --bytecode PATH` also supports projects, release mode, invariant checks, and program arguments. For eligible single source files in debug mode it uses the numeric fast path and its cache. [Fast path and cache](../bench/README.md#numeric-bytecode)
 
 ## Bootstrap without Rust
 
@@ -181,4 +186,6 @@ Stage 0 compiles the seed and uses it to generate the compiler from source (`gen
 cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c
 ```
 
-The result is `cres-compiler/build/crescc` (`crescc.exe`); the directory `build/` is not checked in; the starting point is the same on all platforms: on Windows (MSVC) and Linux (gcc), the compiler generates the same C code from the same source code.
+After that the new `crescc` builds the interpreter `cresi` from `cres-compiler/interp` (`crescc build --release`, with the build cache); `cresi` has no seed of its own, and the seed contains only `crescc`.
+
+The results are `cres-compiler/build/crescc` and `cres-compiler/build/cresi` (`crescc.exe`, `cresi.exe`); the directory `build/` is not checked in; the starting point is the same on all platforms: on Windows (MSVC) and Linux (gcc), the compiler generates the same C code from the same source code.

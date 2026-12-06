@@ -242,7 +242,7 @@ i32 main(string[] args) {
 
 ## Build a native executable
 
-The bootstrap scripts build the generated C seed in `cres-compiler/bootstrap/crescc.c`, then compile two generations of `crescc` and check that both generate identical C. The binary finds the standard library and the C runtime in the checkout above it. Keep it there or set `CRES_HOME` to the repository root.
+The bootstrap scripts build the generated C seed in `cres-compiler/bootstrap/crescc.c`, then compile two generations of `crescc` and check that both generate identical C. The new `crescc` then builds `cresi`, the interpreter and debugger, into the same directory. The binary finds the standard library and the C runtime in the checkout above it. Keep it there or set `CRES_HOME` to the repository root.
 
 ```sh
 cres-compiler/build/crescc run hello -- Ada
@@ -268,7 +268,7 @@ To generate the C file yourself, use `crescc c [--release] cresc/std hello hello
 | `crescc test [-v] [--check-only] [-j N] [ROOT]` | Run the conformance suite. Runtime cases are built natively and run in debug and release mode. `--check-only` skips them. The cases run in N processes (default: number of processors, at most 16); cases whose result depends on time run afterwards one at a time. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
-| `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter of `crescc`, without a C compiler. `crescc test --interp` runs the runtime cases this way. |
+| `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter, without a C compiler. `crescc test --interp` runs the runtime cases this way. The interpreter and the debugger are the program `cresi` next to `crescc`, which the bootstrap scripts build; `crescc` starts it with the same arguments. |
 | `crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS…]` | Run bytecode with the numeric fast path available for eligible single files in debug mode. [Fast path and cache settings](bench/README.md#numeric-bytecode) |
 | `crescc dap [--std DIR]` | Run the debugger for editors (Debug Adapter Protocol): breakpoints, stepping, variables and read-only evaluation of expressions. [Tools](Cres%20Tools.md) |
 | `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
@@ -301,7 +301,7 @@ The CI workflow bootstraps `crescc` on Linux and Windows, verifies the seed, and
 
 ### Cross-check with `cresc`
 
-`crescc` is the primary implementation, and its interpreter is the reference for program behavior (R-12.3). The Rust implementation `cresc` in [`cresc/`](cresc/README.md) is an independent second implementation that checks it: every language and library feature is implemented in both, and the CI compares them. Build it with Rust and Cargo (no third-party crates), then run the conformance suite and the comparisons from the repository root:
+`crescc` is the primary implementation, and its interpreter `cresi` is the reference for program behavior (R-12.3). The Rust implementation `cresc` in [`cresc/`](cresc/README.md) is an independent second implementation that checks it: every language and library feature is implemented in both, and the CI compares them. Build it with Rust and Cargo (no third-party crates), then run the conformance suite and the comparisons from the repository root:
 
 ```sh
 cargo build --manifest-path cresc/Cargo.toml
@@ -312,7 +312,7 @@ python -X utf8 cres-compiler/compare_c.py --interp --fr 200
 
 `compare.py --cresc` compares tokens, syntax trees, projects, lock files, declaration tables and diagnostics of both; `compare_c.py --interp` compares `cresc run` with `crescc run --interp` on the runtime tests and random FCres programs. `compare.py --baseline EXE` compares two builds of `crescc` instead. The standard library in `cresc/std` is shared by both implementations.
 
-The interpreter in `crescc` supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
+The interpreter `cresi` (a program of its own since M32, in `cres-compiler/interp`) supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
 
 | Where to look | What you will find |
 | --- | --- |

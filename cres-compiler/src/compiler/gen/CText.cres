@@ -43,7 +43,9 @@ public:
 
     // Teilt die Gruppen in Teile der Größe size: ein Teil je Quelldatei für ihre kleinen
     // Einheiten; eine Einheit ab size Bytes und die Gruppen ohne Einheit werden nach einer
-    // Gruppe geteilt, deren Name einen festen Hashwert trifft
+    // Gruppe geteilt, deren Name einen festen Hashwert trifft. Ist ein solcher Teil schon size
+    // Bytes groß, genügt ein achtmal so häufiger Hashwert; ab 3 * size wird immer geteilt (M32:
+    // ohne Obergrenze entstand für CGen ein Teil von 1,6 MB, der den ganzen Bau aufhielt).
     void split(i64 size) mut {
         i64[] first = [0];
         starts = first;
@@ -82,16 +84,24 @@ public:
         if (every < 1) {
             every = 1;
         }
+        i64 often = every / 8;
+        if (often < 1) {
+            often = 1;
+        }
+        // Bytes des laufenden Teils bis zur Gruppe g - 1
+        i64 filled = 0;
         for (i64 g = 1; g < n; g++) {
             i64 a = units[g - 1];
             i64 b = units[g];
             bool bigA = a < 0 || unitSize[a] >= size;
             bool bigB = b < 0 || unitSize[b] >= size;
             bool cut = false;
+            filled += groups[g - 1].byteLength;
             if (a != b) {
                 cut = files[g - 1] != files[g] || bigA || bigB;
             } else if (bigA) {
-                cut = CText::nameHash(names[g - 1]) % every == 0;
+                i64 h = CText::nameHash(names[g - 1]);
+                cut = h % every == 0 || (filled >= size && h % often == 0) || filled >= size * 3;
             }
             // eine Funktion ab der halben Größe ist ein Teil für sich: der C-Compiler braucht
             // für sie am längsten, sie soll nicht auf andere Funktionen warten
@@ -100,6 +110,7 @@ public:
             }
             if (cut) {
                 starts.push(g);
+                filled = 0;
             }
         }
     }

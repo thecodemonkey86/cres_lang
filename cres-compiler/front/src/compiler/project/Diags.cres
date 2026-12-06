@@ -1,0 +1,87 @@
+// Ausgabe von Meldungen in der Reihenfolge von cresc; gemeinsam für crescc und cresi (M32)
+package compiler.project;
+
+using cres.io.Dir;
+using cres.io.Path;
+
+export class Diags {
+public:
+    // Vergleich von Pfaden wie Path in Rust: Komponente für Komponente
+    static i32 comparePaths(string a, string b) {
+        string[] pa = a.split("/");
+        string[] pb = b.split("/");
+        for (i64 i = 0; i < pa.length && i < pb.length; i++) {
+            if (pa[i] != pb[i]) {
+                if (pa[i] < pb[i]) {
+                    return -1;
+                }
+                return 1;
+            }
+        }
+        if (pa.length < pb.length) {
+            return -1;
+        }
+        if (pa.length > pb.length) {
+            return 1;
+        }
+        return 0;
+    }
+
+    static bool before(Diag a, Diag b) {
+        i32 c = comparePaths(a.file, b.file);
+        if (c != 0) {
+            return c < 0;
+        }
+        if (a.line != b.line) {
+            return a.line < b.line;
+        }
+        return a.col < b.col;
+    }
+
+    static Path inputDir(string input) {
+        string full = Path::absolute(input);
+        return new Path(Dir::exists(full) ? full : Path::join(full, ".."));
+    }
+
+    static string displayPath(string file, Path baseDir) {
+        Path path = new Path(file);
+        Path? relative = path.relativeTo(baseDir);
+        if (relative != null) { return relative.toString(); }
+        return path.toString();
+    }
+
+    // Meldungen in der Reihenfolge von cresc: nach Datei und Position, stabil, ohne Duplikate
+    static string[] sorted(Diag[] ds, Path baseDir) {
+        i64[] order = [];
+        for (i64 i = 0; i < ds.length; i++) {
+            i64 at = order.length;
+            while (at > 0 && before(ds[i], ds[order[at - 1]])) {
+                at--;
+            }
+            order.push(0);
+            for (i64 k = order.length - 1; k > at; k--) {
+                order[k] = order[k - 1];
+            }
+            order[at] = i;
+        }
+        string[] out = [];
+        string last = "";
+        for (i64 i : order) {
+            ref Diag d = ds[i];
+            string kind = "error";
+            if (d.warning) {
+                kind = "warning";
+            }
+            string rules = d.rule;
+            for (string a : d.also) {
+                rules = rules + ", " + a;
+            }
+            string line = kind + " " + displayPath(d.file, baseDir) + ":" + d.line.toString() + ":" + d.col.toString() + " [" + rules + "] " + d.message;
+            if (out.length == 0 || line != last) {
+                out.push(line);
+            }
+            last = line;
+        }
+        return out;
+    }
+}

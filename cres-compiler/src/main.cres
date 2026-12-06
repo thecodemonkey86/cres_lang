@@ -15,7 +15,7 @@
 //                                 bauen und ausführen (M8)
 //   crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //   crescc run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
-//                                 im Interpreter ausführen (M21)
+//                                 im Interpreter ausführen (M21); startet cresi (M32)
 //   crescc test [-v] [--check-only] [--interp] [-j N] [WURZEL]
 //                                 Konformitätstests wie `cresc test`, Laufzeittests nativ in beiden Modi (M8),
 //                                 mit --interp im Interpreter (M21)
@@ -52,6 +52,9 @@ using compiler.project.Project;
 using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
+using compiler.project.Diags;
+using compiler.project.Home;
+using compiler.project.HomeError;
 using compiler.project.Registry;
 using compiler.project.RegistryLog;
 using compiler.project.RegistryError;
@@ -99,12 +102,6 @@ using cres.io.FileType;
 using compiler.tools.Formatter;
 using compiler.tools.FormatError;
 using compiler.tools.LanguageServer;
-using compiler.interp.ByteRuntime;
-using compiler.interp.World;
-using compiler.interp.Debug;
-using compiler.interp.Bytecode;
-using compiler.interp.BytecodeCache;
-using compiler.interp.ByteProgram;
 
 class Main {
 public:
@@ -179,85 +176,6 @@ public:
         return " @" + line.toString() + ":" + col.toString();
     }
 
-    // Vergleich von Pfaden wie Path in Rust: Komponente für Komponente
-    static i32 comparePaths(string a, string b) {
-        string[] pa = a.split("/");
-        string[] pb = b.split("/");
-        for (i64 i = 0; i < pa.length && i < pb.length; i++) {
-            if (pa[i] != pb[i]) {
-                if (pa[i] < pb[i]) {
-                    return -1;
-                }
-                return 1;
-            }
-        }
-        if (pa.length < pb.length) {
-            return -1;
-        }
-        if (pa.length > pb.length) {
-            return 1;
-        }
-        return 0;
-    }
-
-    static bool diagBefore(Diag a, Diag b) {
-        i32 c = comparePaths(a.file, b.file);
-        if (c != 0) {
-            return c < 0;
-        }
-        if (a.line != b.line) {
-            return a.line < b.line;
-        }
-        return a.col < b.col;
-    }
-
-    static Path inputDir(string input) {
-        string full = Path::absolute(input);
-        return new Path(Dir::exists(full) ? full : Path::join(full, ".."));
-    }
-
-    static string displayPath(string file, Path baseDir) {
-        Path path = new Path(file);
-        Path? relative = path.relativeTo(baseDir);
-        if (relative != null) { return relative.toString(); }
-        return path.toString();
-    }
-
-    // Meldungen in der Reihenfolge von cresc: nach Datei und Position, stabil, ohne Duplikate
-    static string[] sortedDiags(Diag[] ds, Path baseDir) {
-        i64[] order = [];
-        for (i64 i = 0; i < ds.length; i++) {
-            i64 at = order.length;
-            while (at > 0 && diagBefore(ds[i], ds[order[at - 1]])) {
-                at--;
-            }
-            order.push(0);
-            for (i64 k = order.length - 1; k > at; k--) {
-                order[k] = order[k - 1];
-            }
-            order[at] = i;
-        }
-        string[] out = [];
-        string last = "";
-        for (i64 i : order) {
-            ref Diag d = ds[i];
-            string kind = "error";
-            if (d.warning) {
-                kind = "warning";
-            }
-            string rules = d.rule;
-            for (string a : d.also) {
-                rules = rules + ", " + a;
-            }
-            string line = kind + " " + displayPath(d.file, baseDir) + ":" + d.line.toString() + ":" + d.col.toString() + " [" + rules + "] " + d.message;
-            if (out.length == 0 || line != last) {
-                out.push(line);
-            }
-            last = line;
-        }
-        return out;
-    }
-
     // Deklarationsphase; Ausgabe wie `cresc defs`
     static i32 defs(string stdDir, string input, bool release) {
         Workspace ws = Workspace::load(input, stdDir, release);
@@ -268,7 +186,7 @@ public:
                 print(line);
             }
         }
-        for (string line : sortedDiags(p.diags, inputDir(input))) {
+        for (string line : Diags::sorted(p.diags, Diags::inputDir(input))) {
             print(line);
         }
         return 0;
@@ -386,7 +304,7 @@ public:
             Console::error("Declaration checking: " + deklarationen.toString() + " ms");
             Console::error("Body checking: " + ruempfe.toString() + " ms");
         }
-        for (string line : sortedDiags(c.p.diags, inputDir(input))) {
+        for (string line : Diags::sorted(c.p.diags, Diags::inputDir(input))) {
             print(line);
         }
         return 0;
@@ -430,7 +348,7 @@ public:
             }
         }
         if (failed) {
-            for (string line : sortedDiags(c.p.diags, inputDir(input))) {
+            for (string line : Diags::sorted(c.p.diags, Diags::inputDir(input))) {
                 print(line);
             }
             return 1;
@@ -494,7 +412,7 @@ public:
             print("projekt " + i.toString() + " " + p.name + " " + kind + flags + " " + p.dir);
             string? m = p.mainFile;
             if (m != null) {
-                print("  main " + displayPath(m, new Path(p.dir)));
+                print("  main " + Diags::displayPath(m, new Path(p.dir)));
             }
             if (rv != null) {
                 print("  version " + rv);
@@ -516,7 +434,7 @@ public:
                 print("  allowNative " + string::join(" ", allowed));
             }
             for (string np : p.nativePaths) {
-                print("  nativePath " + displayPath(np, new Path(p.dir)));
+                print("  nativePath " + Diags::displayPath(np, new Path(p.dir)));
             }
             i++;
         }
@@ -537,15 +455,15 @@ public:
             if (f.hasMain()) {
                 mainMark = " main";
             }
-            print("datei " + displayPath(f.path, new Path(ws.projects[f.project].dir)) + " projekt=" + f.project.toString() + " paket=" + pkg + " erwartet=" + exp + " typen=" + f.typeNames() + mainMark);
+            print("datei " + Diags::displayPath(f.path, new Path(ws.projects[f.project].dir)) + " projekt=" + f.project.toString() + " paket=" + pkg + " erwartet=" + exp + " typen=" + f.typeNames() + mainMark);
         }
         for (i64 k = 0; k < ws.resolvedNames.length; k++) {
             print("gewählt " + ws.resolvedNames[k] + " " + ws.resolvedVersions[k] + " " + ws.resolvedSums[k]
                 + (ws.resolvedNative[k] ? " native" : ""));
         }
-        Path baseDir = inputDir(input);
+        Path baseDir = Diags::inputDir(input);
         for (Diag d : ws.diags) {
-            print("error " + displayPath(d.file, baseDir) + ":" + d.line.toString() + ":" + d.col.toString() + " [" + d.rule + "] " + d.message);
+            print("error " + Diags::displayPath(d.file, baseDir) + ":" + d.line.toString() + ":" + d.col.toString() + " [" + d.rule + "] " + d.message);
         }
         return 0;
     }
@@ -599,7 +517,7 @@ public:
                 failed = true;
             }
         }
-        for (string line : sortedDiags(ds, inputDir(input))) {
+        for (string line : Diags::sorted(ds, Diags::inputDir(input))) {
             print(line);
         }
         return failed;
@@ -1083,55 +1001,30 @@ public:
         }
     }
 
-    // Prüft das Programm und führt den Bytecode aus (M22); Exit-Code des Programms,
-    // 1 bei Fehlern der Prüfung
-    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool numeric) {
+    // cresi fehlt: erwarteter Pfad und der Befehl, der es baut; Exit-Code 2
+    static i32 missingInterpreter() {
+        string exe = Home::sibling("cresi");
+        string project = "cres-compiler/interp";
         try {
-            Toolchain tc = Toolchain::locate();
-            BytecodeCache? cache = numeric ? BytecodeCache::open(input, tc.stdDir) : null;
-            if (cache != null) {
-                ByteProgram? code = cache.load();
-                if (code != null) {
-                    return Bytecode::execute(code);
-                }
-            }
-            Workspace ws = cache == null ? Workspace::load(input, tc.stdDir, release)
-                : Workspace::loadEdited(input, tc.stdDir, cache.sources, false);
-            Types tys_p = new Types();
-            Program p = Program::build(ws, mut tys_p);
-            Checker c = new Checker(p, tys_p);
-            c.withStd = true;
-            c.run(ws);
-            bool failed = false;
-            for (Diag d : c.p.diags) {
-                if (!d.warning) {
-                    failed = true;
-                }
-            }
-            if (failed) {
-                for (string line : sortedDiags(c.p.diags, inputDir(input))) {
-                    print(line);
-                }
-                return 1;
-            }
-            c.shareTypes();
-            shared Checker sc = c;
-            shared Workspace sw = ws;
-            if (numeric) {
-                i32? exitCode = Bytecode::tryRun(sc, sw, cache);
-                if (exitCode != null) {
-                    return exitCode;
-                }
-            }
-            shared World world = new World();
-            i64 nodeCount = sw.nodeCount;
-            ByteRuntime it = new ByteRuntime(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
-            it.check = check;
-            return it.run(programArgs);
-        } catch (ToolchainError e) {
-            Console::error(e.message);
-            return 1;
+            project = Path::join(Home::locate(), project);
+        } catch (HomeError e) {
         }
+        Console::error("Cannot find the interpreter " + exe + "; build it with\n  crescc build --release -o " + exe + " " + project);
+        return 2;
+    }
+
+    // M32: Der Interpreter und der Debugger sind das Programm cresi im Verzeichnis von crescc.
+    // Startet es mit denselben Argumenten; Ein- und Ausgabe gehen durch, der Exit-Code ist seiner.
+    static i32 forward(string[] args) {
+        string exe = Home::sibling("cresi");
+        if (!File::exists(exe)) {
+            return missingInterpreter();
+        }
+        string[] all = [Home::FORWARDED + Home::INTERFACE];
+        for (string a : args) {
+            all.push(a);
+        }
+        return Process::call(exe, all, null);
     }
 
     // Alle .cres-Dateien unter dir, sortiert wie Dir::entries
@@ -1210,6 +1103,9 @@ public:
     }
 
     static i32 test(string? root, bool verbose, bool runtime, bool interp, i64 jobs, i64 shard, i64 shards, string results, string prebuilt) {
+        if (interp && runtime && !File::exists(Home::sibling("cresi"))) {
+            return missingInterpreter();
+        }
         try {
             Toolchain tc = Toolchain::locate();
             string dir = root ?? tc.home;
@@ -1315,7 +1211,6 @@ i32 main(string[] args) {
         bool release = false;
         bool debugInfo = false;
         bool interp = false;
-        bool checkInvariants = false;
         bool bytecode = false;
         string? input = null;
         string? output = null;
@@ -1335,7 +1230,6 @@ i32 main(string[] args) {
                 bytecode = true;
             } else if (command == "run" && a == "--check-invariants") {
                 interp = true;
-                checkInvariants = true;
             } else if (command == "build" && (a == "-o" || a == "--output") && i + 1 < args.length) {
                 i++;
                 output = args[i];
@@ -1361,8 +1255,7 @@ i32 main(string[] args) {
             return Main::build(input, output, release, debugInfo);
         }
         if (interp || bytecode) {
-            bool numeric = bytecode && !interp && !release && !debugInfo && programArgs.length == 0 && !Dir::exists(input);
-            return Main::interpret(input, programArgs, release, checkInvariants, numeric);
+            return Main::forward(args);
         }
         return Main::runProgram(input, programArgs, release, debugInfo);
     }
@@ -1419,27 +1312,16 @@ i32 main(string[] args) {
         return Main::test(root, verbose, runtime, interp, jobs, shard, shards, results, prebuilt);
     }
     if (command == "dap") {
-        string stdDir = "";
         i64 i = 1;
         while (i < args.length) {
             if (args[i] == "--std" && i + 1 < args.length) {
-                stdDir = args[i + 1];
                 i = i + 2;
             } else {
                 Console::error("unexpected argument " + args[i] + "\n" + usage);
                 return 2;
             }
         }
-        if (stdDir == "") {
-            try {
-                Toolchain tc = Toolchain::locate();
-                stdDir = tc.stdDir;
-            } catch (ToolchainError e) {
-                Console::error(e.message);
-                return 1;
-            }
-        }
-        return Debug::serve(stdDir);
+        return Main::forward(args);
     }
     if (command == "lsp") {
         string stdDir = "";

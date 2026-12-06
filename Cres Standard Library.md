@@ -740,7 +740,7 @@ public:
 | Working list | `workDir` in the case of `null` that of the caller. the environment variables are inherited. |
 | Exit code | the exit code of the process; it ends with a signal (POSIX), `128` plus the signal number |
 | Expenditure | Standard and error outputs are fully collected, even if they are large; the call does not jam; bytes that are not valid UTF-8 are replaced by U+FFFD; the number of substitute characters created is not specified. |
-| `call` | like `run`, but the process inherits the caller's default input, output and error output; only the exit code comes back. |
+| `call` | like `run`, but the process inherits the caller's default input, output and error output; only the exit code comes back. If the caller ends while it waits (for example because another program terminates it), the system also terminates the started process on Windows and Linux; that process's own child processes are not affected. |
 | Error | If the process cannot be started (program not found, `workDir` Missing, tosses `run` one of the following: `IOException` with `program` as a path ()V-13.12An exit code unequal to 0 is not an error of `run`. |
 
 **R-13.44 (Program path).** `cres.env.Env` receives `static string executablePath()`: the absolute path of the running program with `/` as separator (R-13.20).In debug mode with interpreter, this is the interpreter, in release mode the translated program.

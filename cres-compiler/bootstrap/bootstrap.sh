@@ -8,7 +8,10 @@
 # 3. Stufe 1 übersetzt ihn noch einmal (gen2). Fixpunkt: gen1 und gen2 sind gleich.
 #    Ist gen1 gleich dem Startpunkt, wird Stufe 1 nicht neu übersetzt (gleicher C-Code).
 # Mit --check-seed muss außerdem gen1 gleich dem Startpunkt sein (er ist aktuell).
-# Ergebnis: cres-compiler/build/crescc. Der C-Compiler ist $CC, sonst cc.
+# 4. Das neue crescc baut den Interpreter und Debugger cresi aus cres-compiler/interp (M32);
+#    cresi hat keinen eigenen Startpunkt.
+# Ergebnis: cres-compiler/build/crescc und cres-compiler/build/cresi. Der C-Compiler ist $CC,
+# sonst cc.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -101,3 +104,7 @@ fi
 
 cp "$build/stage1/crescc" "$build/crescc"
 echo "Built $build/crescc"
+
+echo "Building cresi (interpreter and debugger) with the new crescc"
+CRES_CC="$cc" "$build/crescc" build --release -o "$build/cresi" "$compiler/interp"
+echo "Built $build/cresi"

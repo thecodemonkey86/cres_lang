@@ -10,25 +10,28 @@ Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, De
 
 | Pfad | Zweck |
 |---|---|
-| `cres.yaml` | Projekt `crescc` (ausführbar) |
-| `src/compiler/lexer/` | Token-Arten, Tokens und Lexer |
-| `src/compiler/pre/` | bedingte Kompilierung (R-11.23 bis R-11.25) |
-| `src/compiler/syntax/Node.cres` | Knoten des Syntaxbaums (Art, Text, Position, Kinder) und seine Textform |
-| `src/compiler/syntax/Parser.cres` | Parser (rekursiver Abstieg, Vorrangparser, Rücksetzen über eine Exception), mit der Prüfung der Ausdrucksanweisungen (R-8.12) |
-| `src/compiler/syntax/Source.cres` | eine Quelldatei lesen (Präprozessor, Lexer, Parser, R-8.12); der erste Fehler als `SyntaxError` |
-| `src/compiler/project/Yaml.cres` | der YAML-Teil aus R-11.13 |
-| `src/compiler/project/Project.cres` | Projekte, Quellordner, lokale Abhängigkeiten, Standardbibliothek (R-11.13, R-11.15 bis R-11.17) |
-| `src/compiler/sema/Ty.cres` | semantische Typen (unveränderlich, als `shared Ty` geteilt) |
-| `src/compiler/sema/Defs.cres` | Deklarationstabellen: Typen, Felder, Methoden, Konstruktoren, Varianten |
-| `src/compiler/sema/Program.cres` | Deklarationsphase: Typen sammeln, Namen auflösen, Membertabellen, Constraints, Regeln auf Ebene von Dateien und Klassen |
-| `src/compiler/sema/Flow.cres` | Zustand der Flussanalyse: Verengung, Initialisierung, Moves, Orte und Loans; |
-| `src/compiler/sema/Checker.cres` | Prüfung der Rümpfe: Anweisungen, Ausdrücke, Aufrufe, Lambdas, Eingebautes, Flussanalyse;, dazu die Angaben für die Ausführung |
-| `src/compiler/sema/Rt.cres` | Angaben für die Ausführung je Knoten: Typen, Zieltypen, Moves, Aufrufziele, Erfassungen der Lambdas, Basiskonstruktoren, Typen der Deklarationen |
+| `cres.yaml` | Projekt `crescc` (ausführbar): Codeerzeugung, Bauen, Werkzeuge; hängt lokal von `front` ab |
+| `front/cres.yaml` | Bibliothek `compiler` (M32): Lexer, bedingte Kompilierung, Parser, Projekte und Prüfung, gemeinsam für `crescc` und `cresi` |
+| `interp/cres.yaml`, `interp/src/main.cres` | Projekt `cresi` (ausführbar, `native: true`, M32): Interpreter und Debugger, Befehle `run` und `dap`; hängt lokal von `front` ab |
+| `front/src/compiler/lexer/` | Token-Arten, Tokens und Lexer |
+| `front/src/compiler/pre/` | bedingte Kompilierung (R-11.23 bis R-11.25) |
+| `front/src/compiler/syntax/Node.cres` | Knoten des Syntaxbaums (Art, Text, Position, Kinder) und seine Textform |
+| `front/src/compiler/syntax/Parser.cres` | Parser (rekursiver Abstieg, Vorrangparser, Rücksetzen über eine Exception), mit der Prüfung der Ausdrucksanweisungen (R-8.12) |
+| `front/src/compiler/syntax/Source.cres` | eine Quelldatei lesen (Präprozessor, Lexer, Parser, R-8.12); der erste Fehler als `SyntaxError` |
+| `front/src/compiler/project/Home.cres`, `Diags.cres` | Suche nach der Wurzel (`CRES_HOME`, sonst aufwärts vom Programm) und Ausgabe der Meldungen, gemeinsam für `crescc` und `cresi` |
+| `front/src/compiler/project/Yaml.cres` | der YAML-Teil aus R-11.13 |
+| `front/src/compiler/project/Project.cres` | Projekte, Quellordner, lokale Abhängigkeiten, Standardbibliothek (R-11.13, R-11.15 bis R-11.17) |
+| `front/src/compiler/sema/Ty.cres` | semantische Typen (unveränderlich, als `shared Ty` geteilt) |
+| `front/src/compiler/sema/Defs.cres` | Deklarationstabellen: Typen, Felder, Methoden, Konstruktoren, Varianten |
+| `front/src/compiler/sema/Program.cres` | Deklarationsphase: Typen sammeln, Namen auflösen, Membertabellen, Constraints, Regeln auf Ebene von Dateien und Klassen |
+| `front/src/compiler/sema/Flow.cres` | Zustand der Flussanalyse: Verengung, Initialisierung, Moves, Orte und Loans; |
+| `front/src/compiler/sema/Checker.cres` | Prüfung der Rümpfe: Anweisungen, Ausdrücke, Aufrufe, Lambdas, Eingebautes, Flussanalyse;, dazu die Angaben für die Ausführung |
+| `front/src/compiler/sema/Rt.cres` | Angaben für die Ausführung je Knoten: Typen, Zieltypen, Moves, Aufrufziele, Erfassungen der Lambdas, Basiskonstruktoren, Typen der Deklarationen |
 | `src/compiler/gen/CGen.cres` | C-Codegenerator für die Semantik beider Sprachmodi |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Laufzeit für den erzeugten Code (C17, MSVC und gcc): Werte mit Besitzform des Interpreters, Freigabe, Exceptions und Programmfehler, Zahlen beider Modi, Strings, Vektoren, eingebaute Teile der Standardbibliothek |
 | `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
 | `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` und die Befehle für das Verzeichnis |
-| `src/compiler/interp/` | Register-Maschine des Interpreters (`Vm*.cres`), Objektmodell und Laufzeit (`ByteRuntime.cres`), DAP-Debugger und numerischer Schnellpfad |
+| `interp/src/compiler/interp/` | Register-Maschine des Interpreters (`Vm*.cres`), Objektmodell und Laufzeit (`ByteRuntime.cres`), DAP-Debugger und numerischer Schnellpfad |
 | `compare.py` | Vergleicht die Ausgaben zweier Compiler-Builds |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
 
@@ -113,7 +116,7 @@ crescc publish [--registry VERZEICHNIS] PROJEKT        # Bibliothek prüfen, Ver
 crescc withdraw [--registry VERZEICHNIS] NAME VERSION  # Version als zurückgezogen markieren
 ```
 
-Die Teile: `src/compiler/project/Registry.cres` (Versionen, Prüfsummen, Form von `cres.lock`) und `Workspace.resolve` in `Project.cres` (Auswahl nach Minimal Version Selection, Prüfung gegen `cres.lock`, Laden der gewählten Versionen). Die Prüfsummen rechnet `cres.hash.Sha256` aus der Standardbibliothek (R-13.46), in Cres geschrieben. `publish` vergleicht die exportierte Schnittstelle mit der Vorversion in der Form von `defs` (exportierte Typen, ihre `public`- und `protected`-Teile, ohne Positionen); entfallene oder geänderte Zeilen verlangen eine neue Hauptversion, neue Zeilen eine neue Nebenversion.
+Die Teile: `front/src/compiler/project/Registry.cres` (Versionen, Prüfsummen, Form von `cres.lock`) und `Workspace.resolve` in `Project.cres` (Auswahl nach Minimal Version Selection, Prüfung gegen `cres.lock`, Laden der gewählten Versionen). Die Prüfsummen rechnet `cres.hash.Sha256` aus der Standardbibliothek (R-13.46), in Cres geschrieben. `publish` vergleicht die exportierte Schnittstelle mit der Vorversion in der Form von `defs` (exportierte Typen, ihre `public`- und `protected`-Teile, ohne Positionen); entfallene oder geänderte Zeilen verlangen eine neue Hauptversion, neue Zeilen eine neue Nebenversion.
 
 `.github/scripts/check.py registry` spielt `publish`, `withdraw` und `lock` einmal ganz durch.
 
@@ -164,7 +167,9 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 
 ## Interpreter
 
-`crescc run --interp`, `crescc test --interp` und `crescc dap` verwenden die Register-Maschine (M24). `VmLower.cres` übersetzt den Einstiegspunkt und jede Methode, jeden Konstruktor, jeden Feldinitialisierer und jeden Lambda-Rumpf bei der ersten Verwendung in Register-Code (`Vm.cres`): feste Register für Variablen und Zwischenwerte, unverpackte Zahlen in typisierten Befehlen, Besitz beim Übersetzen entschieden wie in `CGen`. `VmExec.cres` führt den Code in einer Schleife je Thread aus; ein Rahmen ist ein Fenster in den Registerbänken des Threads, und Aufrufe zwischen interpretierten Methoden bleiben in der Schleife. `VmCode.cres` hält die übersetzten Funktionen, `ByteRuntime.cres` das Objektmodell, Besitz und Freigabe, Sperren und den Programmstart. DAP nutzt die Quellpositionen der Befehle und übersetzt Watch-Ausdrücke mit demselben Übersetzer. `CRES_VMDUMP=1` gibt den Register-Code auf stderr aus. `crescc run --bytecode PFAD` unterstützt auch Projekte, Releasemodus, Invariantenprüfung und Programmargumente. Geeignete Einzeldateien im Debugmodus verwenden den numerischen Schnellpfad mit Cache. [Schnellpfad und Cache](../bench/README.de.md#numerischer-bytecode)
+Der Interpreter und der Debugger sind seit M32 das Programm `cresi` (`interp/`); `crescc run --interp`, `crescc run --bytecode` und `crescc dap` starten `cresi` aus dem Verzeichnis von `crescc` mit denselben Argumenten und geben dessen Exit-Code zurück, `crescc test --interp` ruft `cresi run` je Test. Fehlt `cresi`, nennt `crescc` den erwarteten Pfad und den Befehl, der es baut (Exit-Code 2).
+
+`cresi run`, `crescc test --interp` und `cresi dap` verwenden die Register-Maschine (M24). `VmLower.cres` übersetzt den Einstiegspunkt und jede Methode, jeden Konstruktor, jeden Feldinitialisierer und jeden Lambda-Rumpf bei der ersten Verwendung in Register-Code (`Vm.cres`): feste Register für Variablen und Zwischenwerte, unverpackte Zahlen in typisierten Befehlen, Besitz beim Übersetzen entschieden wie in `CGen`. `VmExec.cres` führt den Code in einer Schleife je Thread aus; ein Rahmen ist ein Fenster in den Registerbänken des Threads, und Aufrufe zwischen interpretierten Methoden bleiben in der Schleife. `VmCode.cres` hält die übersetzten Funktionen, `ByteRuntime.cres` das Objektmodell, Besitz und Freigabe, Sperren und den Programmstart. DAP nutzt die Quellpositionen der Befehle und übersetzt Watch-Ausdrücke mit demselben Übersetzer. `CRES_VMDUMP=1` gibt den Register-Code auf stderr aus. `crescc run --bytecode PFAD` unterstützt auch Projekte, Releasemodus, Invariantenprüfung und Programmargumente. Geeignete Einzeldateien im Debugmodus verwenden den numerischen Schnellpfad mit Cache. [Schnellpfad und Cache](../bench/README.de.md#numerischer-bytecode)
 
 ## Bootstrap ohne Rust
 
@@ -181,4 +186,6 @@ Stufe 0 ist der übersetzte Startpunkt. Er übersetzt den Compiler aus dem Quell
 cres-compiler/build/crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c
 ```
 
-Das Ergebnis ist `cres-compiler/build/crescc` (`crescc.exe`); das Verzeichnis `build/` ist nicht eingecheckt. Der Startpunkt ist auf allen Plattformen derselbe: Unter Windows (MSVC) und Linux (gcc) erzeugt der Compiler aus demselben Quelltext denselben C-Code.
+Danach baut das neue `crescc` den Interpreter `cresi` aus `cres-compiler/interp` (`crescc build --release`, mit dem Bau-Cache); `cresi` hat keinen eigenen Startpunkt, und der Startpunkt enthält nur `crescc`.
+
+Das Ergebnis sind `cres-compiler/build/crescc` und `cres-compiler/build/cresi` (`crescc.exe`, `cresi.exe`); das Verzeichnis `build/` ist nicht eingecheckt. Der Startpunkt ist auf allen Plattformen derselbe: Unter Windows (MSVC) und Linux (gcc) erzeugt der Compiler aus demselben Quelltext denselben C-Code.

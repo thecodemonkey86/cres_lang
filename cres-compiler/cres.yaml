@@ -1,9 +1,11 @@
-# Der Cres-Compiler in Cres (Meilenstein M6). Erster Teil: der Lexer.
+# Der Cres-Compiler in Cres (Meilenstein M6): Codeerzeugung, Bauen, Sprachserver, Formatierer
+# und Verzeichnis. Den Interpreter und Debugger enthält das Programm cresi (interp/, M32).
 name: crescc
 version: 0.1.0
 type: executable
-# cres.native (Parcel, Native::invoke) für den Interpreter, R-15.18
-native: true
 main: src/main.cres
 sources:
   - src
+dependencies:
+  - name: compiler
+    path: front

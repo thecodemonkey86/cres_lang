@@ -51,6 +51,9 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <poll.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -3374,7 +3377,32 @@ static void posix_read_all(int fd, Buf* raw) {
 }
 #endif
 
-/* Prozess starten und warten (R-13.43). Mit inherit erbt er die Standardströme (Process::call);
+#ifdef _WIN32
+/* Job für die Prozesse von Process::call (M32): Endet der Aufrufer, schließt das System den
+   Job und beendet damit den gestarteten Prozess; dessen eigene Kindprozesse gehören nicht
+   dazu. NULL, wenn es keinen Job gibt. Aufruf unter spawn_mu. */
+static HANDLE call_job(void) {
+    static HANDLE job = NULL;
+    static int tried = 0;
+    if (!tried) {
+        tried = 1;
+        job = CreateJobObjectW(NULL, NULL);
+        if (job) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION info;
+            memset(&info, 0, sizeof info);
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+            if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info, sizeof info)) {
+                CloseHandle(job);
+                job = NULL;
+            }
+        }
+    }
+    return job;
+}
+#endif
+
+/* Prozess starten und warten (R-13.43). Mit inherit erbt er die Standardströme (Process::call)
+   und endet mit dem Aufrufer (M32: Job unter Windows, PR_SET_PDEATHSIG unter Linux);
    sonst gehen sie über temporäre Dateien, damit große Ein- und Ausgaben ohne Lese-Thread nicht
    verklemmen (Process::run). 0 bei Erfolg, sonst steht der Text des Fehlers in err. */
 static int process_run(const char* program, const char** argv, int64_t argc, const char* input, int64_t input_len,
@@ -3424,8 +3452,13 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
     wchar_t* wcmd = u8w(cmd.p);
     wchar_t* wwork = work ? u8w(work) : NULL;
     mu_lock(&spawn_mu);
-    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, 0, NULL, wwork, &si, &pi);
+    HANDLE job = inherit ? call_job() : NULL;
+    BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, job ? CREATE_SUSPENDED : 0, NULL, wwork, &si, &pi);
     DWORD last = GetLastError();
+    if (ok && job) {
+        AssignProcessToJobObject(job, pi.hProcess);
+        ResumeThread(pi.hThread);
+    }
     mu_unlock(&spawn_mu);
     xfree(wcmd);
     if (wwork) xfree(wwork);
@@ -3502,9 +3535,19 @@ static int process_run(const char* program, const char** argv, int64_t argc, con
     for (int64_t i = 0; i < argc; i++) av[i + 1] = (char*)argv[i];
     av[argc + 1] = NULL;
     mu_lock(&spawn_mu);
+#ifdef __linux__
+    pid_t caller = getpid();
+#endif
     pid_t pid = fork();
     if (pid == 0) {
         int e = 0;
+#ifdef __linux__
+        /* Process::call: der Prozess endet mit dem Aufrufer; ist der schon fort, gar nicht erst starten */
+        if (inherit) {
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+            if (getppid() != caller) _exit(127);
+        }
+#endif
         if (work && chdir(work) != 0) e = errno;
         if (!e && !inherit && (dup2(fd[0], 0) < 0 || dup2(fd[1], 1) < 0 || dup2(fd[2], 2) < 0)) e = errno;
         if (!e) {
