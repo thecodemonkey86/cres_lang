@@ -1418,368 +1418,368 @@ int cres__I_150(RObj* o);
 int cres__KN_150_7(RObj* o, int64_t a0, int64_t a1);
 int cres__K_150_7(RObj* o, rv* args);
 int cres__K_150_i(RObj* o, rv* args);
-int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, rv a3, rv a4, rv a5, int64_t a6);
-int cres__M_151_51(rv* ret, rv self, rv* args);
-int cres__N_151_53(rv self);
+int cres__N_151_53(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, rv a3, rv a4, rv a5, int64_t a6);
 int cres__M_151_53(rv* ret, rv self, rv* args);
-int cres__M_151_54(rv* ret, rv self, rv* args);
+int cres__N_151_55(rv self);
 int cres__M_151_55(rv* ret, rv self, rv* args);
 int cres__M_151_56(rv* ret, rv self, rv* args);
-int cres__N_151_57(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_57(rv* ret, rv self, rv* args);
 int cres__M_151_58(rv* ret, rv self, rv* args);
-int cres__N_151_59(int64_t* nret, rv self, int64_t a0);
+int cres__N_151_59(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_59(rv* ret, rv self, rv* args);
-int cres__N_151_60(rv self, rv a0);
 int cres__M_151_60(rv* ret, rv self, rv* args);
-int cres__N_151_61(rv self, rv a0, rv a1);
+int cres__N_151_61(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_61(rv* ret, rv self, rv* args);
-int cres__N_151_62(int64_t* nret, rv self);
+int cres__N_151_62(rv self, rv a0);
 int cres__M_151_62(rv* ret, rv self, rv* args);
+int cres__N_151_63(rv self, rv a0, rv a1);
 int cres__M_151_63(rv* ret, rv self, rv* args);
+int cres__N_151_64(int64_t* nret, rv self);
+int cres__M_151_64(rv* ret, rv self, rv* args);
 int cres__M_151_65(rv* ret, rv self, rv* args);
-int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2);
-int cres__M_151_66(rv* ret, rv self, rv* args);
 int cres__M_151_67(rv* ret, rv self, rv* args);
-int cres__N_151_68(int64_t* nret, rv self, rv a0);
+int cres__N_151_68(rv self, rv a0, rv a1, int64_t a2);
 int cres__M_151_68(rv* ret, rv self, rv* args);
 int cres__M_151_69(rv* ret, rv self, rv* args);
+int cres__N_151_70(int64_t* nret, rv self, rv a0);
 int cres__M_151_70(rv* ret, rv self, rv* args);
 int cres__M_151_71(rv* ret, rv self, rv* args);
-int cres__N_151_73(rv self, rv a0, rv a1, rv a2);
+int cres__M_151_72(rv* ret, rv self, rv* args);
 int cres__M_151_73(rv* ret, rv self, rv* args);
-int cres__M_151_74(rv* ret, rv self, rv* args);
-int cres__N_151_75(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_75(rv self, rv a0, rv a1, rv a2);
 int cres__M_151_75(rv* ret, rv self, rv* args);
-int cres__N_151_76(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_76(rv* ret, rv self, rv* args);
 int cres__N_151_77(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_77(rv* ret, rv self, rv* args);
-int cres__N_151_78(int64_t* nret, rv self, int64_t a0, rv a1);
+int cres__N_151_78(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_78(rv* ret, rv self, rv* args);
+int cres__N_151_79(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__M_151_79(rv* ret, rv self, rv* args);
+int cres__N_151_80(int64_t* nret, rv self, int64_t a0, rv a1);
 int cres__M_151_80(rv* ret, rv self, rv* args);
-int cres__M_151_81(rv* ret, rv self, rv* args);
 int cres__M_151_82(rv* ret, rv self, rv* args);
-int cres__N_151_84(rv self, rv a0, int64_t a1);
+int cres__M_151_83(rv* ret, rv self, rv* args);
 int cres__M_151_84(rv* ret, rv self, rv* args);
-int cres__N_151_86(rv self, rv a0, int64_t a1, int64_t a2);
+int cres__N_151_86(rv self, rv a0, int64_t a1);
 int cres__M_151_86(rv* ret, rv self, rv* args);
 int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_88(rv* ret, rv self, rv* args);
-int cres__M_151_89(rv* ret, rv self, rv* args);
+int cres__N_151_90(rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_90(rv* ret, rv self, rv* args);
-int cres__N_151_91(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3);
 int cres__M_151_91(rv* ret, rv self, rv* args);
-int cres__N_151_92(rv self, int64_t a0, int64_t a1, rv a2, rv a3);
 int cres__M_151_92(rv* ret, rv self, rv* args);
-int cres__N_151_93(rv self, int64_t a0, int64_t a1, rv a2, rv a3, rv a4);
+int cres__N_151_93(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3);
 int cres__M_151_93(rv* ret, rv self, rv* args);
 int cres__N_151_94(rv self, int64_t a0, int64_t a1, rv a2, rv a3);
 int cres__M_151_94(rv* ret, rv self, rv* args);
+int cres__N_151_95(rv self, int64_t a0, int64_t a1, rv a2, rv a3, rv a4);
 int cres__M_151_95(rv* ret, rv self, rv* args);
+int cres__N_151_96(rv self, int64_t a0, int64_t a1, rv a2, rv a3);
 int cres__M_151_96(rv* ret, rv self, rv* args);
-int cres__N_151_97(int64_t* nret, rv self, rv a0);
 int cres__M_151_97(rv* ret, rv self, rv* args);
-int cres__N_151_98(rv self, int64_t a0, int64_t a1);
 int cres__M_151_98(rv* ret, rv self, rv* args);
-int cres__N_151_99(rv self, int64_t a0, int64_t a1);
+int cres__N_151_99(int64_t* nret, rv self, rv a0);
 int cres__M_151_99(rv* ret, rv self, rv* args);
 int cres__N_151_100(rv self, int64_t a0, int64_t a1);
 int cres__M_151_100(rv* ret, rv self, rv* args);
-int cres__N_151_101(rv self, int64_t a0);
+int cres__N_151_101(rv self, int64_t a0, int64_t a1);
 int cres__M_151_101(rv* ret, rv self, rv* args);
+int cres__N_151_102(rv self, int64_t a0, int64_t a1);
 int cres__M_151_102(rv* ret, rv self, rv* args);
+int cres__N_151_103(rv self, int64_t a0);
 int cres__M_151_103(rv* ret, rv self, rv* args);
-int cres__N_151_104(rv self);
 int cres__M_151_104(rv* ret, rv self, rv* args);
 int cres__M_151_105(rv* ret, rv self, rv* args);
 int cres__N_151_106(rv self);
 int cres__M_151_106(rv* ret, rv self, rv* args);
 int cres__M_151_107(rv* ret, rv self, rv* args);
-int cres__N_151_108(int64_t* nret, rv self, rv a0);
+int cres__N_151_108(rv self);
 int cres__M_151_108(rv* ret, rv self, rv* args);
-int cres__N_151_109(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2);
 int cres__M_151_109(rv* ret, rv self, rv* args);
+int cres__N_151_110(int64_t* nret, rv self, rv a0);
 int cres__M_151_110(rv* ret, rv self, rv* args);
-int cres__N_151_111(int64_t* nret, rv self, rv a0);
+int cres__N_151_111(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2);
 int cres__M_151_111(rv* ret, rv self, rv* args);
-int cres__N_151_112(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_112(rv* ret, rv self, rv* args);
-int cres__N_151_113(int64_t* nret, rv self);
+int cres__N_151_113(int64_t* nret, rv self, rv a0);
 int cres__M_151_113(rv* ret, rv self, rv* args);
-int cres__N_151_114(int64_t* nret, rv self);
+int cres__N_151_114(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_114(rv* ret, rv self, rv* args);
 int cres__N_151_115(int64_t* nret, rv self);
 int cres__M_151_115(rv* ret, rv self, rv* args);
+int cres__N_151_116(int64_t* nret, rv self);
 int cres__M_151_116(rv* ret, rv self, rv* args);
-int cres__N_151_117(int64_t* nret, rv self, int64_t a0, int64_t a1);
+int cres__N_151_117(int64_t* nret, rv self);
 int cres__M_151_117(rv* ret, rv self, rv* args);
-int cres__N_151_118(rv self, rv a0, rv a1);
 int cres__M_151_118(rv* ret, rv self, rv* args);
-int cres__N_151_119(int64_t* nret, rv self, rv a0);
+int cres__N_151_119(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_119(rv* ret, rv self, rv* args);
-int cres__N_151_120(rv self, rv a0);
+int cres__N_151_120(rv self, rv a0, rv a1);
 int cres__M_151_120(rv* ret, rv self, rv* args);
-int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_t a5, int64_t a6, int64_t a7);
+int cres__N_151_121(int64_t* nret, rv self, rv a0);
 int cres__M_151_121(rv* ret, rv self, rv* args);
-int cres__N_151_122(rv self, int64_t a0, rv a1);
+int cres__N_151_122(rv self, rv a0);
 int cres__M_151_122(rv* ret, rv self, rv* args);
-int cres__N_151_123(rv self, rv a0);
+int cres__N_151_123(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_t a5, int64_t a6, int64_t a7);
 int cres__M_151_123(rv* ret, rv self, rv* args);
-int cres__N_151_124(rv self);
+int cres__N_151_124(rv self, int64_t a0, rv a1);
 int cres__M_151_124(rv* ret, rv self, rv* args);
-int cres__N_151_125(rv self);
+int cres__N_151_125(rv self, rv a0);
 int cres__M_151_125(rv* ret, rv self, rv* args);
-int cres__N_151_126(int64_t* nret, rv self, rv a0);
+int cres__N_151_126(rv self);
 int cres__M_151_126(rv* ret, rv self, rv* args);
-int cres__N_151_127(int64_t* nret, rv self, int64_t a0);
+int cres__N_151_127(rv self);
 int cres__M_151_127(rv* ret, rv self, rv* args);
-int cres__N_151_128(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4);
+int cres__N_151_128(int64_t* nret, rv self, rv a0);
 int cres__M_151_128(rv* ret, rv self, rv* args);
-int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4);
+int cres__N_151_129(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_129(rv* ret, rv self, rv* args);
-int cres__N_151_130(int64_t* nret, rv self);
+int cres__N_151_130(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4);
 int cres__M_151_130(rv* ret, rv self, rv* args);
-int cres__N_151_131(int64_t* nret, rv self, int64_t a0);
+int cres__N_151_131(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4);
 int cres__M_151_131(rv* ret, rv self, rv* args);
-int cres__N_151_132(int64_t* nret, rv self, int64_t a0);
+int cres__N_151_132(int64_t* nret, rv self);
 int cres__M_151_132(rv* ret, rv self, rv* args);
-int cres__N_151_133(int64_t* nret, rv self, int64_t a0, int64_t a1);
+int cres__N_151_133(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_133(rv* ret, rv self, rv* args);
-int cres__N_151_134(int64_t* nret, rv self, rv a0);
+int cres__N_151_134(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_134(rv* ret, rv self, rv* args);
+int cres__N_151_135(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_135(rv* ret, rv self, rv* args);
+int cres__N_151_136(int64_t* nret, rv self, rv a0);
 int cres__M_151_136(rv* ret, rv self, rv* args);
 int cres__M_151_137(rv* ret, rv self, rv* args);
 int cres__M_151_138(rv* ret, rv self, rv* args);
-int cres__N_151_139(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_139(rv* ret, rv self, rv* args);
-int cres__N_151_140(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_140(rv* ret, rv self, rv* args);
-int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3);
+int cres__N_151_141(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_141(rv* ret, rv self, rv* args);
+int cres__N_151_142(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_142(rv* ret, rv self, rv* args);
-int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3);
+int cres__N_151_143(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_143(rv* ret, rv self, rv* args);
-int cres__N_151_144(rv self, int64_t a0, int64_t a1);
 int cres__M_151_144(rv* ret, rv self, rv* args);
-int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4);
+int cres__N_151_145(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3);
 int cres__M_151_145(rv* ret, rv self, rv* args);
-int cres__N_151_146(rv self);
+int cres__N_151_146(rv self, int64_t a0, int64_t a1);
 int cres__M_151_146(rv* ret, rv self, rv* args);
-int cres__N_151_147(rv self, rv a0);
+int cres__N_151_147(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4);
 int cres__M_151_147(rv* ret, rv self, rv* args);
+int cres__N_151_148(rv self);
 int cres__M_151_148(rv* ret, rv self, rv* args);
-int cres__N_151_149(rv self);
+int cres__N_151_149(rv self, rv a0);
 int cres__M_151_149(rv* ret, rv self, rv* args);
-int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_150(rv* ret, rv self, rv* args);
+int cres__N_151_151(rv self);
 int cres__M_151_151(rv* ret, rv self, rv* args);
-int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2);
+int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_152(rv* ret, rv self, rv* args);
-int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_153(rv* ret, rv self, rv* args);
-int cres__N_151_154(int64_t* nret, rv self, rv a0);
+int cres__N_151_154(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2);
 int cres__M_151_154(rv* ret, rv self, rv* args);
-int cres__N_151_155(int64_t* nret, rv self, rv a0);
+int cres__N_151_155(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_155(rv* ret, rv self, rv* args);
 int cres__N_151_156(int64_t* nret, rv self, rv a0);
 int cres__M_151_156(rv* ret, rv self, rv* args);
+int cres__N_151_157(int64_t* nret, rv self, rv a0);
 int cres__M_151_157(rv* ret, rv self, rv* args);
 int cres__N_151_158(int64_t* nret, rv self, rv a0);
 int cres__M_151_158(rv* ret, rv self, rv* args);
-int cres__N_151_159(int64_t* nret, rv self, rv a0);
 int cres__M_151_159(rv* ret, rv self, rv* args);
+int cres__N_151_160(int64_t* nret, rv self, rv a0);
 int cres__M_151_160(rv* ret, rv self, rv* args);
-int cres__N_151_161(rv self, rv a0);
+int cres__N_151_161(int64_t* nret, rv self, rv a0);
 int cres__M_151_161(rv* ret, rv self, rv* args);
-int cres__N_151_162(rv self, rv a0);
 int cres__M_151_162(rv* ret, rv self, rv* args);
-int cres__N_151_163(rv self, rv a0, int64_t a1);
+int cres__N_151_163(rv self, rv a0);
 int cres__M_151_163(rv* ret, rv self, rv* args);
 int cres__N_151_164(rv self, rv a0);
 int cres__M_151_164(rv* ret, rv self, rv* args);
+int cres__N_151_165(rv self, rv a0, int64_t a1);
 int cres__M_151_165(rv* ret, rv self, rv* args);
-int cres__N_151_166(int64_t* nret, rv self, rv a0);
+int cres__N_151_166(rv self, rv a0);
 int cres__M_151_166(rv* ret, rv self, rv* args);
-int cres__N_151_167(int64_t* nret, rv self);
 int cres__M_151_167(rv* ret, rv self, rv* args);
-int cres__N_151_168(rv self, rv a0);
+int cres__N_151_168(int64_t* nret, rv self, rv a0);
 int cres__M_151_168(rv* ret, rv self, rv* args);
-int cres__N_151_169(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3);
+int cres__N_151_169(int64_t* nret, rv self);
 int cres__M_151_169(rv* ret, rv self, rv* args);
-int cres__N_151_170(rv self, int64_t a0, rv a1);
+int cres__N_151_170(rv self, rv a0);
 int cres__M_151_170(rv* ret, rv self, rv* args);
-int cres__N_151_171(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_171(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3);
 int cres__M_151_171(rv* ret, rv self, rv* args);
-int cres__N_151_172(rv self, int64_t a0);
+int cres__N_151_172(rv self, int64_t a0, rv a1);
 int cres__M_151_172(rv* ret, rv self, rv* args);
-int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2);
+int cres__N_151_173(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_173(rv* ret, rv self, rv* args);
+int cres__N_151_174(rv self, int64_t a0);
 int cres__M_151_174(rv* ret, rv self, rv* args);
+int cres__N_151_175(rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_175(rv* ret, rv self, rv* args);
-int cres__N_151_176(rv self, rv a0);
 int cres__M_151_176(rv* ret, rv self, rv* args);
-int cres__N_151_177(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_177(rv* ret, rv self, rv* args);
 int cres__N_151_178(rv self, rv a0);
 int cres__M_151_178(rv* ret, rv self, rv* args);
-int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2);
+int cres__N_151_179(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_179(rv* ret, rv self, rv* args);
-int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
+int cres__N_151_180(rv self, rv a0);
 int cres__M_151_180(rv* ret, rv self, rv* args);
-int cres__N_151_181(rv self, rv a0, rv a1, rv a2);
+int cres__N_151_181(rv self, rv a0, rv a1, int64_t a2);
 int cres__M_151_181(rv* ret, rv self, rv* args);
-int cres__N_151_182(int64_t* nret, rv self, rv a0);
+int cres__N_151_182(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_182(rv* ret, rv self, rv* args);
-int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
+int cres__N_151_183(rv self, rv a0, rv a1, rv a2);
 int cres__M_151_183(rv* ret, rv self, rv* args);
 int cres__N_151_184(int64_t* nret, rv self, rv a0);
 int cres__M_151_184(rv* ret, rv self, rv* args);
+int cres__N_151_185(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_185(rv* ret, rv self, rv* args);
-int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_186(int64_t* nret, rv self, rv a0);
 int cres__M_151_186(rv* ret, rv self, rv* args);
-int cres__N_151_187(rv self, int64_t a0, rv a1);
 int cres__M_151_187(rv* ret, rv self, rv* args);
-int cres__N_151_188(int64_t* nret, rv self, rv a0);
+int cres__N_151_188(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_188(rv* ret, rv self, rv* args);
-int cres__N_151_189(rv self, rv a0, rv a1);
+int cres__N_151_189(rv self, int64_t a0, rv a1);
 int cres__M_151_189(rv* ret, rv self, rv* args);
-int cres__N_151_190(rv self, rv a0);
+int cres__N_151_190(int64_t* nret, rv self, rv a0);
 int cres__M_151_190(rv* ret, rv self, rv* args);
+int cres__N_151_191(rv self, rv a0, rv a1);
 int cres__M_151_191(rv* ret, rv self, rv* args);
-int cres__N_151_192(int64_t* nret, rv self, rv a0);
+int cres__N_151_192(rv self, rv a0);
 int cres__M_151_192(rv* ret, rv self, rv* args);
-int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_193(rv* ret, rv self, rv* args);
 int cres__N_151_194(int64_t* nret, rv self, rv a0);
 int cres__M_151_194(rv* ret, rv self, rv* args);
-int cres__N_151_195(int64_t* nret, rv self, rv a0);
+int cres__N_151_195(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_195(rv* ret, rv self, rv* args);
-int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_196(int64_t* nret, rv self, rv a0);
 int cres__M_151_196(rv* ret, rv self, rv* args);
 int cres__N_151_197(int64_t* nret, rv self, rv a0);
 int cres__M_151_197(rv* ret, rv self, rv* args);
-int cres__N_151_198(int64_t* nret, rv self, rv a0);
+int cres__N_151_198(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_198(rv* ret, rv self, rv* args);
-int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4);
+int cres__N_151_199(int64_t* nret, rv self, rv a0);
 int cres__M_151_199(rv* ret, rv self, rv* args);
-int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_200(int64_t* nret, rv self, rv a0);
 int cres__M_151_200(rv* ret, rv self, rv* args);
-int cres__N_151_201(int64_t* nret, rv self, rv a0);
+int cres__N_151_201(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4);
 int cres__M_151_201(rv* ret, rv self, rv* args);
-int cres__N_151_202(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3);
+int cres__N_151_202(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_202(rv* ret, rv self, rv* args);
-int cres__N_151_203(int64_t* nret, rv self, int64_t a0, int64_t a1);
+int cres__N_151_203(int64_t* nret, rv self, rv a0);
 int cres__M_151_203(rv* ret, rv self, rv* args);
-int cres__N_151_204(int64_t* nret, rv self, int64_t a0);
+int cres__N_151_204(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_204(rv* ret, rv self, rv* args);
-int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_205(int64_t* nret, rv self, int64_t a0, int64_t a1);
 int cres__M_151_205(rv* ret, rv self, rv* args);
-int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
+int cres__N_151_206(int64_t* nret, rv self, int64_t a0);
 int cres__M_151_206(rv* ret, rv self, rv* args);
-int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
+int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_207(rv* ret, rv self, rv* args);
-int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4);
+int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2);
 int cres__M_151_208(rv* ret, rv self, rv* args);
-int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_209(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
 int cres__M_151_209(rv* ret, rv self, rv* args);
+int cres__N_151_210(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4);
 int cres__M_151_210(rv* ret, rv self, rv* args);
+int cres__N_151_211(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_211(rv* ret, rv self, rv* args);
-int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int64_t a4);
 int cres__M_151_212(rv* ret, rv self, rv* args);
-int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_213(rv* ret, rv self, rv* args);
-int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
+int cres__N_151_214(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int64_t a4);
 int cres__M_151_214(rv* ret, rv self, rv* args);
-int cres__N_151_215(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_215(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_215(rv* ret, rv self, rv* args);
-int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
+int cres__N_151_216(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 int cres__M_151_216(rv* ret, rv self, rv* args);
-int cres__N_151_217(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
+int cres__N_151_217(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_217(rv* ret, rv self, rv* args);
-int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
 int cres__M_151_218(rv* ret, rv self, rv* args);
+int cres__N_151_219(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4);
 int cres__M_151_219(rv* ret, rv self, rv* args);
-int cres__N_151_220(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_220(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_220(rv* ret, rv self, rv* args);
-int cres__N_151_221(rv self, rv a0);
 int cres__M_151_221(rv* ret, rv self, rv* args);
 int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_222(rv* ret, rv self, rv* args);
-int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_223(rv self, rv a0);
 int cres__M_151_223(rv* ret, rv self, rv* args);
+int cres__N_151_224(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_224(rv* ret, rv self, rv* args);
-int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4);
+int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_225(rv* ret, rv self, rv* args);
-int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_226(rv* ret, rv self, rv* args);
-int cres__N_151_227(int64_t* nret, rv self, rv a0);
+int cres__N_151_227(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4);
 int cres__M_151_227(rv* ret, rv self, rv* args);
+int cres__N_151_228(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_228(rv* ret, rv self, rv* args);
 int cres__N_151_229(int64_t* nret, rv self, rv a0);
 int cres__M_151_229(rv* ret, rv self, rv* args);
-int cres__N_151_230(int64_t* nret, rv self, rv a0);
 int cres__M_151_230(rv* ret, rv self, rv* args);
 int cres__N_151_231(int64_t* nret, rv self, rv a0);
 int cres__M_151_231(rv* ret, rv self, rv* args);
+int cres__N_151_232(int64_t* nret, rv self, rv a0);
 int cres__M_151_232(rv* ret, rv self, rv* args);
-int cres__N_151_233(int64_t* nret, rv self, rv a0, int64_t a1);
+int cres__N_151_233(int64_t* nret, rv self, rv a0);
 int cres__M_151_233(rv* ret, rv self, rv* args);
-int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, rv a6);
 int cres__M_151_234(rv* ret, rv self, rv* args);
-int cres__N_151_235(rv self);
+int cres__N_151_235(int64_t* nret, rv self, rv a0, int64_t a1);
 int cres__M_151_235(rv* ret, rv self, rv* args);
-int cres__N_151_236(int64_t* nret, rv self, rv a0);
+int cres__N_151_236(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, rv a6);
 int cres__M_151_236(rv* ret, rv self, rv* args);
-int cres__N_151_237(int64_t* nret, rv self);
+int cres__N_151_237(rv self);
 int cres__M_151_237(rv* ret, rv self, rv* args);
-int cres__N_151_238(rv self, int64_t a0);
+int cres__N_151_238(int64_t* nret, rv self, rv a0);
 int cres__M_151_238(rv* ret, rv self, rv* args);
-int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2);
+int cres__N_151_239(int64_t* nret, rv self);
 int cres__M_151_239(rv* ret, rv self, rv* args);
+int cres__N_151_240(rv self, int64_t a0);
 int cres__M_151_240(rv* ret, rv self, rv* args);
-int cres__N_151_241(int64_t* nret, rv self, rv a0);
+int cres__N_151_241(rv self, rv a0, rv a1, int64_t a2);
 int cres__M_151_241(rv* ret, rv self, rv* args);
-int cres__N_151_242(int64_t* nret, rv self, int64_t a0, rv a1);
 int cres__M_151_242(rv* ret, rv self, rv* args);
 int cres__N_151_243(int64_t* nret, rv self, rv a0);
 int cres__M_151_243(rv* ret, rv self, rv* args);
-int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2);
+int cres__N_151_244(int64_t* nret, rv self, int64_t a0, rv a1);
 int cres__M_151_244(rv* ret, rv self, rv* args);
-int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t a4);
+int cres__N_151_245(int64_t* nret, rv self, rv a0);
 int cres__M_151_245(rv* ret, rv self, rv* args);
+int cres__N_151_246(rv self, int64_t a0, rv a1, int64_t a2);
 int cres__M_151_246(rv* ret, rv self, rv* args);
-int cres__N_151_247(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_247(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t a4);
 int cres__M_151_247(rv* ret, rv self, rv* args);
-int cres__N_151_248(int64_t* nret, rv self, rv a0, rv a1);
 int cres__M_151_248(rv* ret, rv self, rv* args);
-int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
+int cres__N_151_249(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_249(rv* ret, rv self, rv* args);
-int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6);
+int cres__N_151_250(int64_t* nret, rv self, rv a0, rv a1);
 int cres__M_151_250(rv* ret, rv self, rv* args);
+int cres__N_151_251(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_251(rv* ret, rv self, rv* args);
+int cres__N_151_252(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6);
 int cres__M_151_252(rv* ret, rv self, rv* args);
 int cres__M_151_253(rv* ret, rv self, rv* args);
 int cres__M_151_254(rv* ret, rv self, rv* args);
-int cres__N_151_255(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_255(rv* ret, rv self, rv* args);
 int cres__M_151_256(rv* ret, rv self, rv* args);
+int cres__N_151_257(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3);
 int cres__M_151_257(rv* ret, rv self, rv* args);
-int cres__N_151_258(int64_t* nret, rv self, rv a0);
 int cres__M_151_258(rv* ret, rv self, rv* args);
 int cres__M_151_259(rv* ret, rv self, rv* args);
 int cres__N_151_260(int64_t* nret, rv self, rv a0);
 int cres__M_151_260(rv* ret, rv self, rv* args);
-int cres__N_151_261(int64_t* nret, rv self, rv a0);
 int cres__M_151_261(rv* ret, rv self, rv* args);
 int cres__N_151_262(int64_t* nret, rv self, rv a0);
 int cres__M_151_262(rv* ret, rv self, rv* args);
+int cres__N_151_263(int64_t* nret, rv self, rv a0);
 int cres__M_151_263(rv* ret, rv self, rv* args);
+int cres__N_151_264(int64_t* nret, rv self, rv a0);
 int cres__M_151_264(rv* ret, rv self, rv* args);
 int cres__M_151_265(rv* ret, rv self, rv* args);
+int cres__M_151_266(rv* ret, rv self, rv* args);
+int cres__M_151_267(rv* ret, rv self, rv* args);
 int cres__I_151(RObj* o);
-int cres__K_151_50(RObj* o, rv* args);
+int cres__K_151_52(RObj* o, rv* args);
 int cres__K_151_i(RObj* o, rv* args);
 int cres__I_152(RObj* o);
 int cres__K_152_i(RObj* o, rv* args);
@@ -5775,9 +5775,9 @@ int cres__K_6_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_6(o);
@@ -5840,9 +5840,9 @@ int cres__K_7_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_7(o);
@@ -5914,9 +5914,9 @@ int cres__K_8_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_8(o);
@@ -6459,9 +6459,9 @@ int cres__K_14_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_6_1(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_14(o);
@@ -10846,9 +10846,9 @@ int cres__K_26_1(RObj* o, rv* args) {
     t1 = rv_view(V[1]);
     (A0)[0] = t0;
     (A0)[1] = t1;
-    L1:;
-    if (st) goto X0;
     st = cres__K_53_1(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_26(o);
@@ -19056,9 +19056,9 @@ int cres__K_46_3(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_6_1(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_46(o);
@@ -23205,9 +23205,9 @@ int cres__K_53_1(RObj* o, rv* args) {
     t1 = rv_view(V[1]);
     (A0)[0] = t0;
     (A0)[1] = t1;
-    L1:;
-    if (st) goto X0;
     st = cres__K_7_2(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_53(o);
@@ -28808,9 +28808,9 @@ int cres__K_71_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_6_1(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_71(o);
@@ -43643,9 +43643,9 @@ int cres__K_100_1(RObj* o, rv* args) {
     t1 = rv_view(V[1]);
     (A0)[0] = t0;
     (A0)[1] = t1;
-    L1:;
-    if (st) goto X0;
     st = cres__K_53_1(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_100(o);
@@ -48034,9 +48034,9 @@ int cres__K_111_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[1]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_111(o);
@@ -50759,9 +50759,9 @@ int cres__K_117_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_117(o);
@@ -51243,9 +51243,9 @@ int cres__K_119_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_119(o);
@@ -68324,9 +68324,9 @@ int cres__K_136_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[1]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_136(o);
@@ -70566,9 +70566,9 @@ int cres__K_138_2(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[1]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_138(o);
@@ -73729,7 +73729,7 @@ int cres__K_150_i(RObj* o, rv* args) {
 #if !defined(CRES_PART) || CRES_PART == 36
 static RStr* Sd151g0_0;
 static RStr* Sd151g0_1;
-int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, rv a3, rv a4, rv a5, int64_t a6) {
+int cres__N_151_53(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, rv a3, rv a4, rv a5, int64_t a6) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[5];
@@ -73747,7 +73747,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     x2 = a2;
     x3 = a6;
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     st = rt_deep_copy(&t1, t0);
     if (st) goto L2;
     t1 = rt_promote(t1);
@@ -73756,7 +73756,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     if (st) goto L2;
     L2:;
     if (st) goto X1;
-    st = cres__N_178_12(rv_view(rv_o(self)->slots[44]), x3);
+    st = cres__N_178_12(rv_view(rv_o(self)->slots[46]), x3);
     if (st) goto X1;
     M[1] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
@@ -73804,7 +73804,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_91(rv_view(self), x0, x1, x2, rv_view(V[0]));
+    st = cres__N_151_93(rv_view(self), x0, x1, x2, rv_view(V[0]));
     if (st) goto X1;
     M[3] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
@@ -73828,7 +73828,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     if (st) goto L12;
     L12:;
     if (st) goto X1;
-    rv_o(self)->slots[26] = rn_box(0, RT_BOOL);
+    rv_o(self)->slots[28] = rn_box(0, RT_BOOL);
     M[4] = rt_tmark();
     x5 = ((int64_t)0ULL);
     L15:;
@@ -73858,7 +73858,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_128(&t0, rv_view(self), A0);
+    st = cres__M_151_130(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     st = rt_drop(t0);
@@ -73884,9 +73884,9 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     st = cres__N_181_36(&n0, rv_view(rv_o(self)->slots[1]), rv_enum(179, 1));
     if (st) goto X1;
     x6 = n0;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[23], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[23] = rn_box(n0, RT_I64);
     M[6] = rt_tmark();
     t1 = rv_view(a5);
     t2 = rv_view(rv_o(t1)->slots[0]);
@@ -73901,7 +73901,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     M[7] = rt_tmark();
     n0 = RN(rv_o(a5)->slots[2], RT_I32);
     n1 = RN(rv_o(a5)->slots[3], RT_I32);
-    st = cres__N_151_180(&n2, rv_view(self), rv_view(a5), n0, n1);
+    st = cres__N_151_182(&n2, rv_view(self), rv_view(a5), n0, n1);
     if (st) goto L24;
     t4 = rn_box(n2, RT_BOOL);
     st = rt_drop(t4);
@@ -73933,7 +73933,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     t13 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t12;
     (A0)[1] = t13;
-    st = cres__M_151_186(&t8, rv_view(self), A0);
+    st = cres__M_151_188(&t8, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     x6 = RN(t8, RT_I64);
@@ -73943,7 +73943,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     if (st) goto X27;
     X27:;
     } else {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a5), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a5), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X32;
     x6 = n0;
     X32:;
@@ -73954,9 +73954,9 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     X25:;
     }
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[23], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[23] = rn_box(n0, RT_I64);
     M[10] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
     st = rt_bm_pop(&t0, t1, NULL);
@@ -73971,7 +73971,7 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     if (st) goto L34;
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
-    t2 = *(&rv_o(self)->slots[47]); *(&rv_o(self)->slots[47]) = t1;
+    t2 = *(&rv_o(self)->slots[49]); *(&rv_o(self)->slots[49]) = t1;
     st = rt_drop(t2);
     if (st) goto L34;
     L34:;
@@ -73987,14 +73987,14 @@ int cres__N_151_51(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     return st;
 }
 
-int cres__M_151_51(rv* ret, rv self, rv* args) {
+int cres__M_151_53(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_51(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_BOOL), args[3], args[4], args[5], RN(args[6], RT_I64));
+    int st = cres__N_151_53(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_BOOL), args[3], args[4], args[5], RN(args[6], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_53(rv self) {
+int cres__N_151_55(rv self) {
     int st = ST_OK;
     rv t0, t1, t2;
     int64_t M[1];
@@ -74005,7 +74005,7 @@ int cres__N_151_53(rv self) {
     if (st) goto L2;
     t1 = rt_promote(t1);
     t1 = rt_to_shared(t1);
-    t2 = *(&rv_o(self)->slots[47]); *(&rv_o(self)->slots[47]) = t1;
+    t2 = *(&rv_o(self)->slots[49]); *(&rv_o(self)->slots[49]) = t1;
     st = rt_drop(t2);
     if (st) goto L2;
     L2:;
@@ -74018,20 +74018,20 @@ int cres__N_151_53(rv self) {
     return st;
 }
 
-int cres__M_151_53(rv* ret, rv self, rv* args) {
+int cres__M_151_55(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_53(self);
+    return cres__N_151_55(self);
 }
 
-int cres__M_151_54(rv* ret, rv self, rv* args) {
+int cres__M_151_56(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0;
     int64_t M[1];
     *ret = rv_void();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     *ret = t0;
@@ -74049,7 +74049,7 @@ int cres__M_151_54(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_55(rv* ret, rv self, rv* args) {
+int cres__M_151_57(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[3];
@@ -74064,7 +74064,7 @@ int cres__M_151_55(rv* ret, rv self, rv* args) {
     x0 = RN(args[0], RT_I64);
     V[0] = args[1];
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     V[1] = t0;
@@ -74073,7 +74073,7 @@ int cres__M_151_55(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 313); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 318); if (st) { K[0] = NULL; goto L4; } }
     t2 = rv_view(V[1]);
     t3 = rn_box(x0, RT_I64);
     t4 = rv_view(V[0]);
@@ -74100,7 +74100,7 @@ int cres__M_151_55(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_56(rv* ret, rv self, rv* args) {
+int cres__M_151_58(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -74114,7 +74114,7 @@ int cres__M_151_56(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = RN(args[0], RT_I64);
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     V[0] = t0;
@@ -74123,7 +74123,7 @@ int cres__M_151_56(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 318); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 323); if (st) { K[0] = NULL; goto L4; } }
     t2 = rv_view(V[0]);
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t2;
@@ -74147,7 +74147,7 @@ int cres__M_151_56(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_57(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+int cres__N_151_59(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[3];
@@ -74162,7 +74162,7 @@ int cres__N_151_57(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     x0 = a0;
     x1 = a1;
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     V[0] = t0;
@@ -74171,7 +74171,7 @@ int cres__N_151_57(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     M[1] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     K[0] = rt_shared_root(V[0]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 323); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 328); if (st) { K[0] = NULL; goto L4; } }
     t2 = rv_view(V[0]);
     t3 = rn_box(x0, RT_I64);
     t4 = rn_box(x1, RT_I64);
@@ -74196,14 +74196,14 @@ int cres__N_151_57(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_57(rv* ret, rv self, rv* args) {
+int cres__M_151_59(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_57(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = cres__N_151_59(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__M_151_58(rv* ret, rv self, rv* args) {
+int cres__M_151_60(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[3];
@@ -74218,7 +74218,7 @@ int cres__M_151_58(rv* ret, rv self, rv* args) {
     x0 = RN(args[0], RT_I64);
     V[0] = args[1];
     M[0] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     V[1] = t0;
@@ -74227,7 +74227,7 @@ int cres__M_151_58(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 328); if (st) { K[0] = NULL; goto L4; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 333); if (st) { K[0] = NULL; goto L4; } }
     t2 = rv_view(V[1]);
     t3 = rn_box(x0, RT_I64);
     t4 = rv_view(V[0]);
@@ -74254,7 +74254,7 @@ int cres__M_151_58(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_59(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_61(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -74274,7 +74274,7 @@ int cres__N_151_59(int64_t* nret, rv self, int64_t a0) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[47]);
+    t0 = rv_view(rv_o(self)->slots[49]);
     t0 = rt_promote(t0);
     t0 = rt_to_shared(t0);
     V[1] = t0;
@@ -74283,7 +74283,7 @@ int cres__N_151_59(int64_t* nret, rv self, int64_t a0) {
     M[2] = rt_tmark();
     t1 = rv_view(V[1]);
     K[0] = rt_shared_root(V[1]);
-    if (K[0]) { st = rt_acquire(K[0], 1, 335); if (st) { K[0] = NULL; goto L5; } }
+    if (K[0]) { st = rt_acquire(K[0], 1, 340); if (st) { K[0] = NULL; goto L5; } }
     t2 = rn_box(x0, RT_I64);
     t3 = rv_view(V[0]);
     (A0)[0] = t2;
@@ -74308,14 +74308,14 @@ int cres__N_151_59(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_59(rv* ret, rv self, rv* args) {
+int cres__M_151_61(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_59(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_61(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_60(rv self, rv a0) {
+int cres__N_151_62(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -74329,7 +74329,7 @@ int cres__N_151_60(rv self, rv a0) {
     n0 = RN(rv_o(a0)->slots[4], RT_I64);
     { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, n0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L2;
-    t1 = *(&rv_o(self)->slots[44]); *(&rv_o(self)->slots[44]) = t0;
+    t1 = *(&rv_o(self)->slots[46]); *(&rv_o(self)->slots[46]) = t0;
     st = rt_drop(t1);
     if (st) goto L2;
     L2:;
@@ -74348,7 +74348,7 @@ int cres__N_151_60(rv self, rv a0) {
     (A0)[0] = t3;
     (A0)[1] = t4;
     (A0)[2] = t5;
-    st = cres__M_151_65(&t2, rv_view(self), A0);
+    st = cres__M_151_67(&t2, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     t2 = rt_temp(t2);
@@ -74356,7 +74356,7 @@ int cres__N_151_60(rv self, rv a0) {
     (A1)[0] = t1;
     (A1)[1] = t2;
     (A1)[2] = t6;
-    st = cres__M_151_66(&t0, rv_view(self), A1);
+    st = cres__M_151_68(&t0, rv_view(self), A1);
     L5:;
     if (st) goto L4;
     L4: st = rt_trelease(M[2], st);
@@ -74370,12 +74370,12 @@ int cres__N_151_60(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_60(rv* ret, rv self, rv* args) {
+int cres__M_151_62(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_60(self, args[0]);
+    return cres__N_151_62(self, args[0]);
 }
 
-int cres__N_151_61(rv self, rv a0, rv a1) {
+int cres__N_151_63(rv self, rv a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -74384,7 +74384,7 @@ int cres__N_151_61(rv self, rv a0, rv a1) {
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
     n0 = RN(rv_o(a0)->slots[4], RT_I64);
-    st = cres__N_178_12(rv_view(rv_o(self)->slots[44]), n0);
+    st = cres__N_178_12(rv_view(rv_o(self)->slots[46]), n0);
     if (st) goto X1;
     M[0] = rt_tmark();
     t1 = rv_view(a0);
@@ -74394,7 +74394,7 @@ int cres__N_151_61(rv self, rv a0, rv a1) {
     (A0)[0] = t3;
     (A0)[1] = t4;
     (A0)[2] = t5;
-    st = cres__M_151_65(&t2, rv_view(self), A0);
+    st = cres__M_151_67(&t2, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     t2 = rt_temp(t2);
@@ -74402,7 +74402,7 @@ int cres__N_151_61(rv self, rv a0, rv a1) {
     (A1)[0] = t1;
     (A1)[1] = t2;
     (A1)[2] = t6;
-    st = cres__M_151_66(&t0, rv_view(self), A1);
+    st = cres__M_151_68(&t0, rv_view(self), A1);
     L3:;
     if (st) goto L2;
     L2: st = rt_trelease(M[0], st);
@@ -74415,13 +74415,13 @@ int cres__N_151_61(rv self, rv a0, rv a1) {
     return st;
 }
 
-int cres__M_151_61(rv* ret, rv self, rv* args) {
+int cres__M_151_63(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_61(self, args[0], args[1]);
+    return cres__N_151_63(self, args[0], args[1]);
 }
 
 static RStr* Sd151g16_0;
-int cres__N_151_62(int64_t* nret, rv self) {
+int cres__N_151_64(int64_t* nret, rv self) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[1];
@@ -74495,15 +74495,15 @@ int cres__N_151_62(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_62(rv* ret, rv self, rv* args) {
+int cres__M_151_64(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_62(&r, self);
+    int st = cres__N_151_64(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__M_151_63(rv* ret, rv self, rv* args) {
+int cres__M_151_65(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -74560,7 +74560,7 @@ int cres__M_151_63(rv* ret, rv self, rv* args) {
     (A0)[0] = t4;
     (A0)[1] = t5;
     (A0)[2] = t6;
-    st = cres__M_151_69(&t3, rv_view(self), A0);
+    st = cres__M_151_71(&t3, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     (A1)[0] = t3;
@@ -74592,7 +74592,7 @@ int cres__M_151_63(rv* ret, rv self, rv* args) {
 static RStr* Sd151g19_0;
 static RStr* Sd151g19_1;
 static RStr* Sd151g19_2;
-int cres__M_151_65(rv* ret, rv self, rv* args) {
+int cres__M_151_67(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv V[5];
@@ -74655,7 +74655,7 @@ int cres__M_151_65(rv* ret, rv self, rv* args) {
     if (st) goto X13;
     st = rn_index_k(&n1, rv_o(rv_o(self)->slots[0])->slots[5], RN(rv_o((*P[0]))->slots[3], RT_I64), RT_BOOL);
     if (st) goto X13;
-    if (((n1 && (!RN(rv_o(self)->slots[46], RT_BOOL))))) {
+    if (((n1 && (!RN(rv_o(self)->slots[48], RT_BOOL))))) {
     st = ST_CONT; goto X15;
     X15:;
     if (st) goto X14;
@@ -74713,7 +74713,7 @@ int cres__M_151_65(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[0], rv_o(rv_o(self)->slots[0])->slots[0], x1);
     if (st) goto X19;
     n1 = RN(rv_o((*P[0]))->slots[5], RT_I64);
-    st = cres__N_151_68(&n2, rv_null(), rv_view(V[3]));
+    st = cres__N_151_70(&n2, rv_null(), rv_view(V[3]));
     if (st) goto X19;
     st = rn_arith_rel(&n3, OP_ADD, n2, ((int64_t)1ULL), RT_I64);
     if (st) goto X19;
@@ -74829,7 +74829,7 @@ int cres__M_151_65(rv* ret, rv self, rv* args) {
     if (st) goto X34;
     if (B[3]) {
     t13 = rv_view(V[2]);
-    st = cres__N_151_68(&n1, rv_null(), rv_view(V[4]));
+    st = cres__N_151_70(&n1, rv_null(), rv_view(V[4]));
     if (st) goto X38;
     st = rn_arith_rel(&n2, OP_ADD, n1, ((int64_t)1ULL), RT_I64);
     if (st) goto X38;
@@ -74898,7 +74898,7 @@ int cres__M_151_65(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
+int cres__N_151_68(rv self, rv a0, rv a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[5];
@@ -74909,7 +74909,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     for (int i = 0; i < 2; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a2;
-    st = cres__N_151_62(&n0, rv_null());
+    st = cres__N_151_64(&n0, rv_null());
     if (st) goto X1;
     x1 = n0;
     st = cres__N_184_8(&n0, rv_view(a1));
@@ -75009,7 +75009,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     st = rn_arith_rel(&n2, OP_ADD, x6, n1, RT_I64);
     if (st) goto X23;
     n3 = n2;
-    st = cres__N_178_10(rv_view(rv_o(self)->slots[44]), x6, n3);
+    st = cres__N_178_10(rv_view(rv_o(self)->slots[46]), x6, n3);
     if (st) goto X23;
     X23:;
     if (st) goto X22;
@@ -75023,7 +75023,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     st = rn_index_k(&n2, rv_o(a1)->slots[0], x5, RT_I64);
     if (st) goto X26;
     n3 = n2;
-    st = cres__N_151_84(rv_view(self), rv_view(a0), n3);
+    st = cres__N_151_86(rv_view(self), rv_view(a0), n3);
     if (st) goto X26;
     X26:;
     if (st) goto X25;
@@ -75039,7 +75039,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto X28;
     n3 = n2;
     n4 = 1;
-    st = cres__N_151_91(rv_view(self), n3, ((int64_t)(0ULL - 1ULL)), n4, rv_view(V[0]));
+    st = cres__N_151_93(rv_view(self), n3, ((int64_t)(0ULL - 1ULL)), n4, rv_view(V[0]));
     if (st) goto X28;
     M[4] = rt_tmark();
     t1 = rv_view(a0);
@@ -75059,7 +75059,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto L31;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_120(&t0, rv_view(self), A0);
+    st = cres__M_151_122(&t0, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     L30: st = rt_trelease(M[4], st);
@@ -75097,7 +75097,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     t1 = rv_view(a0);
     t2 = rv_view(a1);
     t3 = rn_box(x1, RT_I64);
-    t4 = rv_view(rv_o(self)->slots[46]);
+    t4 = rv_view(rv_o(self)->slots[48]);
     t5 = rv_view(rv_o(self)->slots[0]);
     t6 = rv_view(rv_o(t5)->slots[8]);
     (A0)[0] = t1;
@@ -75105,7 +75105,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t6;
-    st = cres__M_151_67(&t0, rv_null(), A0);
+    st = cres__M_151_69(&t0, rv_null(), A0);
     L33:;
     if (st) goto L32;
     V[1] = t0;
@@ -75118,7 +75118,7 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_151_71(&t0, rv_view(self), A0);
+    st = cres__M_151_73(&t0, rv_view(self), A0);
     L35:;
     if (st) goto L34;
     L34:;
@@ -75132,9 +75132,9 @@ int cres__N_151_66(rv self, rv a0, rv a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_66(rv* ret, rv self, rv* args) {
+int cres__M_151_68(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_66(self, args[0], args[1], RN(args[2], RT_BOOL));
+    return cres__N_151_68(self, args[0], args[1], RN(args[2], RT_BOOL));
 }
 
 static int NLd151g22_1(RFun* C) {
@@ -75170,12 +75170,12 @@ static int NLd151g22_1(RFun* C) {
     t2 = rt_transfer_var(&V[0]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L5;
     V[2] = t0;
     L5:;
     if (st) goto X1;
-    rv_o(V[2])->slots[46] = rn_box(RN((*C->cells[2]), RT_BOOL), RT_BOOL);
+    rv_o(V[2])->slots[48] = rn_box(RN((*C->cells[2]), RT_BOOL), RT_BOOL);
     M[3] = rt_tmark();
     { RObj* o_ = rt_obj_new(&cres__CL_186, NULL, 0); st = cres__K_186_i(o_, NULL); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L6;
@@ -75192,7 +75192,7 @@ static int NLd151g22_1(RFun* C) {
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_151_63(&t0, rv_view(t1), A0);
+    st = cres__M_151_65(&t0, rv_view(t1), A0);
     L8:;
     if (st) goto L7;
     L7:;
@@ -75299,7 +75299,7 @@ static int Ld151g22_0(rv* ret, RFun* C, rv* args) {
     return st;
 }
 
-int cres__M_151_67(rv* ret, rv self, rv* args) {
+int cres__M_151_69(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -75430,7 +75430,7 @@ int cres__M_151_67(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_68(int64_t* nret, rv self, rv a0) {
+int cres__N_151_70(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[1];
@@ -75461,7 +75461,7 @@ int cres__N_151_68(int64_t* nret, rv self, rv a0) {
     if (st) goto L5;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_68(&t0, rv_null(), A0);
+    st = cres__M_151_70(&t0, rv_null(), A0);
     L5:;
     if (st) goto L4;
     RV = t0;
@@ -75478,14 +75478,14 @@ int cres__N_151_68(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_68(rv* ret, rv self, rv* args) {
+int cres__M_151_70(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_68(&r, self, args[0]);
+    int st = cres__N_151_70(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__M_151_69(rv* ret, rv self, rv* args) {
+int cres__M_151_71(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -75523,19 +75523,19 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     x2 = RN(rv_o(V[2])->slots[5], RT_I64);
-    st = cres__N_151_68(&n0, rv_null(), rv_view(V[2]));
+    st = cres__N_151_70(&n0, rv_null(), rv_view(V[2]));
     if (st) goto X1;
     st = rn_arith_rel(&n1, OP_ADD, n0, ((int64_t)1ULL), RT_I64);
     if (st) goto X1;
     x3 = n1;
-    rv_o(self)->slots[45] = rn_box(x2, RT_I64);
+    rv_o(self)->slots[47] = rn_box(x2, RT_I64);
     M[1] = rt_tmark();
     st = rn_arith_rel(&n0, OP_SUB, x3, x2, RT_I64);
     if (st) goto L3;
     n1 = n0;
     { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, n1); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L3;
-    t1 = *(&rv_o(self)->slots[44]); *(&rv_o(self)->slots[44]) = t0;
+    t1 = *(&rv_o(self)->slots[46]); *(&rv_o(self)->slots[46]) = t0;
     st = rt_drop(t1);
     if (st) goto L3;
     L3:;
@@ -75549,7 +75549,7 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n1, rv_o(V[1])->slots[0], x0, RT_I64);
     if (st) goto X5;
     n2 = n1;
-    st = cres__N_151_84(rv_view(self), rv_view(V[0]), n2);
+    st = cres__N_151_86(rv_view(self), rv_view(V[0]), n2);
     if (st) goto X5;
     X5:;
     if (st) goto X4;
@@ -75562,9 +75562,9 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     L8:;
     if (st) goto X7;
     n1 = 1;
-    st = cres__N_151_91(rv_view(self), x1, ((int64_t)(0ULL - 1ULL)), n1, rv_view(V[3]));
+    st = cres__N_151_93(rv_view(self), x1, ((int64_t)(0ULL - 1ULL)), n1, rv_view(V[3]));
     if (st) goto X7;
-    st = cres__N_151_120(rv_view(self), rv_view(V[2]));
+    st = cres__N_151_122(rv_view(self), rv_view(V[2]));
     if (st) goto X7;
     X7:;
     st = rt_scope_drop(st, &V[3], 1);
@@ -75583,14 +75583,14 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t0)->slots[2];
     { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, ((int64_t)0ULL)); if (st) rt_obj_fail(o_); else t2 = rv_obj(o_, F_OWN); }
     if (st) goto L10;
-    t1 = *(&rv_o(self)->slots[44]); *(&rv_o(self)->slots[44]) = t2;
+    t1 = *(&rv_o(self)->slots[46]); *(&rv_o(self)->slots[46]) = t2;
     t1 = rt_promote(t1);
     t3 = *P[0]; *P[0] = t1;
     st = rt_drop(t3);
     if (st) goto L10;
     L10:;
     if (st) goto X1;
-    rv_o(self)->slots[45] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[47] = rn_box(((int64_t)0ULL), RT_I64);
     M[5] = rt_tmark();
     x5 = x4;
     L13:;
@@ -75607,7 +75607,7 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     if (st) goto L18;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_70(&t3, rv_null(), A0);
+    st = cres__M_151_72(&t3, rv_null(), A0);
     L18:;
     if (st) goto L17;
     (A1)[0] = t3;
@@ -75712,7 +75712,7 @@ int cres__M_151_69(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_70(rv* ret, rv self, rv* args) {
+int cres__M_151_72(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[5];
@@ -75799,7 +75799,7 @@ int cres__M_151_70(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_71(rv* ret, rv self, rv* args) {
+int cres__M_151_73(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[5];
@@ -76110,7 +76110,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     st = rn_arith_rel(&n3, OP_ADD, RN(rv_o(V[9])->slots[1], RT_I64), n2, RT_I64);
     if (st) goto X54;
     n4 = n3;
-    st = cres__N_178_10(rv_view(rv_o(self)->slots[44]), n1, n4);
+    st = cres__N_178_10(rv_view(rv_o(self)->slots[46]), n1, n4);
     if (st) goto X54;
     X54:;
     if (st) goto X53;
@@ -76132,7 +76132,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     x10 = n2;
     if (((x10 >= ((int64_t)0ULL)))) {
     M[22] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rn_box(x9, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n2, t1, t2);
@@ -76151,7 +76151,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     t4 = t6;
@@ -76174,7 +76174,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     x10 = n2;
     if (((x10 >= ((int64_t)0ULL)))) {
     M[23] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t2 = rn_box(x9, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n2, t1, t2);
@@ -76193,7 +76193,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L68:;
     if (st) goto L67;
     t4 = t6;
@@ -76216,7 +76216,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     x10 = n2;
     if (((x10 >= ((int64_t)0ULL)))) {
     M[24] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[7]);
     t2 = rn_box(x9, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n2, t1, t2);
@@ -76235,7 +76235,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L72:;
     if (st) goto L71;
     t4 = t6;
@@ -76256,7 +76256,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n2, rv_o(rv_o(V[9])->slots[2])->slots[2], x8, RT_BOOL);
     if (st) goto X60;
     if ((n2)) {
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[2], x9, rn_box(1, RT_BOOL), RT_BOOL);
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[2], x9, rn_box(1, RT_BOOL), RT_BOOL);
     if (st) goto X74;
     X74:;
     if (st) goto X73;
@@ -76305,13 +76305,13 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     (A0)[0] = t8;
     (A0)[1] = t9;
     (A0)[2] = t10;
-    st = cres__M_151_82(&t7, rv_view(self), A0);
+    st = cres__M_151_84(&t7, rv_view(self), A0);
     L83:;
     if (st) goto L82;
     L82:;
     if (st) goto X80;
     M[29] = rt_tmark();
-    t7 = rv_view(rv_o(self)->slots[44]);
+    t7 = rv_view(rv_o(self)->slots[46]);
     t8 = rv_view(rv_o(t7)->slots[3]);
     t9 = rn_box(x9, RT_I64);
     st = rt_index_slot(&P[0], t8, t9);
@@ -76353,7 +76353,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     if (st) goto X60;
     if (B[1]) {
     M[31] = rt_tmark();
-    t7 = rv_view(rv_o(self)->slots[44]);
+    t7 = rv_view(rv_o(self)->slots[46]);
     t8 = rv_view(rv_o(t7)->slots[4]);
     t9 = rn_box(x9, RT_I64);
     st = rt_index_slot(&P[0], t8, t9);
@@ -76380,7 +76380,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n2, rv_o(rv_o(V[9])->slots[2])->slots[6], x8, RT_BOOL);
     if (st) goto X60;
     if ((n2)) {
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[6], x9, rn_box(1, RT_BOOL), RT_BOOL);
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[6], x9, rn_box(1, RT_BOOL), RT_BOOL);
     if (st) goto X90;
     M[32] = rt_tmark();
     t1 = rv_view(V[9]);
@@ -76407,13 +76407,13 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_151_81(&t0, rv_view(self), A0);
+    st = cres__M_151_83(&t0, rv_view(self), A0);
     L96:;
     if (st) goto L95;
     L95:;
     if (st) goto X93;
     M[35] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[5]);
     t2 = rn_box(x9, RT_I64);
     st = rt_index_slot(&P[0], t1, t2);
@@ -76473,7 +76473,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     t5 = rv_view(rv_o(t4)->slots[2]);
     t7 = rv_view(V[16]);
     (A0)[0] = t7;
-    st = cres__M_151_70(&t6, rv_null(), A0);
+    st = cres__M_151_72(&t6, rv_null(), A0);
     L105:;
     if (st) goto L104;
     (A1)[0] = t6;
@@ -76589,7 +76589,7 @@ int cres__M_151_71(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_73(rv self, rv a0, rv a1, rv a2) {
+int cres__N_151_75(rv self, rv a0, rv a1, rv a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[5];
@@ -76717,7 +76717,7 @@ int cres__N_151_73(rv self, rv a0, rv a1, rv a2) {
     B[0]++;
     V[2] = t2;
     x3 = RN(rv_o(V[2])->slots[5], RT_I64);
-    st = cres__N_151_68(&n1, rv_null(), rv_view(V[2]));
+    st = cres__N_151_70(&n1, rv_null(), rv_view(V[2]));
     if (st) goto X25;
     st = rn_arith_rel(&n2, OP_ADD, n1, ((int64_t)1ULL), RT_I64);
     if (st) goto X25;
@@ -76730,7 +76730,7 @@ int cres__N_151_73(rv self, rv a0, rv a1, rv a2) {
     } else {
     }
     if (st) goto X25;
-    st = rn_len(&n1, rv_o(rv_o(self)->slots[44])->slots[0], 0);
+    st = rn_len(&n1, rv_o(rv_o(self)->slots[46])->slots[0], 0);
     if (st) goto X25;
     x5 = n1;
     M[6] = rt_tmark();
@@ -76750,7 +76750,7 @@ int cres__N_151_73(rv self, rv a0, rv a1, rv a2) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_74(&t3, rv_view(self), A0);
+    st = cres__M_151_76(&t3, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     L28:;
@@ -76794,12 +76794,12 @@ int cres__N_151_73(rv self, rv a0, rv a1, rv a2) {
     return st;
 }
 
-int cres__M_151_73(rv* ret, rv self, rv* args) {
+int cres__M_151_75(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_73(self, args[0], args[1], args[2]);
+    return cres__N_151_75(self, args[0], args[1], args[2]);
 }
 
-int cres__M_151_74(rv* ret, rv self, rv* args) {
+int cres__M_151_76(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[3];
@@ -76822,12 +76822,12 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     x3 = x1;
     L4:;
     if (!((x3 < x2))) goto L5;
-    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[44])->slots[0], x3, RT_I64);
+    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[46])->slots[0], x3, RT_I64);
     if (st) goto X7;
     x4 = n0;
     if (((x4 >= x0))) {
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[0]);
     t2 = rn_box(x3, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n0, t1, t2);
@@ -76846,7 +76846,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     t4 = t6;
@@ -76864,12 +76864,12 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X7;
-    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[44])->slots[1], x3, RT_I64);
+    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[46])->slots[1], x3, RT_I64);
     if (st) goto X7;
     x4 = n0;
     if (((x4 >= x0))) {
     M[2] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[1]);
     t2 = rn_box(x3, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n0, t1, t2);
@@ -76888,7 +76888,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     t4 = t6;
@@ -76906,12 +76906,12 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X7;
-    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[44])->slots[7], x3, RT_I64);
+    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[46])->slots[7], x3, RT_I64);
     if (st) goto X7;
     x4 = n0;
     if (((x4 >= x0))) {
     M[3] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[7]);
     t2 = rn_box(x3, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n0, t1, t2);
@@ -76930,7 +76930,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_80(&t6, rv_view(self), A0);
+    st = cres__M_151_82(&t6, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     t4 = t6;
@@ -76949,7 +76949,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     }
     if (st) goto X7;
     M[4] = rt_tmark();
-    t2 = rv_view(rv_o(self)->slots[44]);
+    t2 = rv_view(rv_o(self)->slots[46]);
     t3 = rv_view(rv_o(t2)->slots[3]);
     t4 = rn_box(x3, RT_I64);
     st = rt_index(&t5, t3, t4);
@@ -76961,7 +76961,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     t1 = rv_bool(!B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    t8 = rv_view(rv_o(self)->slots[44]);
+    t8 = rv_view(rv_o(self)->slots[46]);
     t9 = rv_view(rv_o(t8)->slots[3]);
     t10 = rn_box(x3, RT_I64);
     st = rt_index(&t11, t9, t10);
@@ -76970,7 +76970,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     t12 = rn_box(x0, RT_I64);
     (A0)[0] = t11;
     (A0)[1] = t12;
-    st = cres__M_151_77(&t7, rv_null(), A0);
+    st = cres__M_151_79(&t7, rv_null(), A0);
     L21:;
     if (st) goto L20;
     t0 = rv_bool(rv_truthy(t7));
@@ -76980,7 +76980,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     if (st) goto X7;
     if (B[1]) {
     M[5] = rt_tmark();
-    t14 = rv_view(rv_o(self)->slots[44]);
+    t14 = rv_view(rv_o(self)->slots[46]);
     t15 = rv_view(rv_o(t14)->slots[3]);
     t16 = rn_box(x3, RT_I64);
     st = rt_index_slot(&P[0], t15, t16);
@@ -77003,13 +77003,13 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     (A1)[0] = t14;
     (A1)[1] = t15;
     (A1)[2] = t16;
-    st = cres__M_151_82(&t13, rv_view(self), A1);
+    st = cres__M_151_84(&t13, rv_view(self), A1);
     L29:;
     if (st) goto L28;
     L28:;
     if (st) goto X26;
     M[8] = rt_tmark();
-    t13 = rv_view(rv_o(self)->slots[44]);
+    t13 = rv_view(rv_o(self)->slots[46]);
     t14 = rv_view(rv_o(t13)->slots[3]);
     t15 = rn_box(x3, RT_I64);
     st = rt_index_slot(&P[0], t14, t15);
@@ -77035,12 +77035,12 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     }
     if (st) goto X7;
     M[9] = rt_tmark();
-    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[44])->slots[6], x3, RT_BOOL);
+    st = rn_index_k(&n0, rv_o(rv_o(self)->slots[46])->slots[6], x3, RT_BOOL);
     if (st) goto L31;
     t1 = rn_box(n0, RT_BOOL);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    t3 = rv_view(rv_o(self)->slots[44]);
+    t3 = rv_view(rv_o(self)->slots[46]);
     t4 = rv_view(rv_o(t3)->slots[5]);
     t5 = rn_box(x3, RT_I64);
     st = rt_index(&t6, t4, t5);
@@ -77049,7 +77049,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     t7 = rn_box(x0, RT_I64);
     (A0)[0] = t6;
     (A0)[1] = t7;
-    st = cres__M_151_76(&t2, rv_null(), A0);
+    st = cres__M_151_78(&t2, rv_null(), A0);
     L32:;
     if (st) goto L31;
     t0 = rv_bool(rv_truthy(t2));
@@ -77059,7 +77059,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     if (st) goto X7;
     if (B[0]) {
     M[10] = rt_tmark();
-    t9 = rv_view(rv_o(self)->slots[44]);
+    t9 = rv_view(rv_o(self)->slots[46]);
     t10 = rv_view(rv_o(t9)->slots[5]);
     t11 = rn_box(x3, RT_I64);
     st = rt_index_slot(&P[0], t10, t11);
@@ -77082,13 +77082,13 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     (A1)[0] = t9;
     (A1)[1] = t10;
     (A1)[2] = t11;
-    st = cres__M_151_81(&t8, rv_view(self), A1);
+    st = cres__M_151_83(&t8, rv_view(self), A1);
     L40:;
     if (st) goto L39;
     L39:;
     if (st) goto X37;
     M[13] = rt_tmark();
-    t8 = rv_view(rv_o(self)->slots[44]);
+    t8 = rv_view(rv_o(self)->slots[46]);
     t9 = rv_view(rv_o(t8)->slots[5]);
     t10 = rn_box(x3, RT_I64);
     st = rt_index_slot(&P[0], t9, t10);
@@ -77139,7 +77139,7 @@ int cres__M_151_74(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_75(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_77(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv V[1];
@@ -77247,14 +77247,14 @@ int cres__N_151_75(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_75(rv* ret, rv self, rv* args) {
+int cres__M_151_77(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_75(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_77(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_76(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_78(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     int64_t x0 = 0;
     int64_t n0, n1;
@@ -77262,7 +77262,7 @@ int cres__N_151_76(int64_t* nret, rv self, rv a0, int64_t a1) {
     x0 = a1;
     n0 = ((rv_isnull(a0) == 0)) != 0;
     if (n0) {
-    st = cres__N_151_75(&n1, rv_null(), rv_view(a0), x0);
+    st = cres__N_151_77(&n1, rv_null(), rv_view(a0), x0);
     if (st) goto X1;
     n0 = (n1) != 0;
     }
@@ -77276,14 +77276,14 @@ int cres__N_151_76(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_76(rv* ret, rv self, rv* args) {
+int cres__M_151_78(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_76(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_78(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_77(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_79(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv V[2];
@@ -77311,7 +77311,7 @@ int cres__N_151_77(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto X1;
     n0 = ((rv_isnull(V[0]) == 0)) != 0;
     if (n0) {
-    st = cres__N_151_75(&n1, rv_null(), rv_view(V[0]), x0);
+    st = cres__N_151_77(&n1, rv_null(), rv_view(V[0]), x0);
     if (st) goto X1;
     n0 = (n1) != 0;
     }
@@ -77371,14 +77371,14 @@ int cres__N_151_77(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_77(rv* ret, rv self, rv* args) {
+int cres__M_151_79(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_77(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_79(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_78(int64_t* nret, rv self, int64_t a0, rv a1) {
+int cres__N_151_80(int64_t* nret, rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -77395,7 +77395,7 @@ int cres__N_151_78(int64_t* nret, rv self, int64_t a0, rv a1) {
     t2 = rv_view(a1);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_254(&t0, rv_view(self), A0);
+    st = cres__M_151_256(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     st = rt_unpack(t0, 2, A1);
@@ -77424,14 +77424,14 @@ int cres__N_151_78(int64_t* nret, rv self, int64_t a0, rv a1) {
     return st;
 }
 
-int cres__M_151_78(rv* ret, rv self, rv* args) {
+int cres__M_151_80(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_78(&r, self, RN(args[0], RT_I64), args[1]);
+    int st = cres__N_151_80(&r, self, RN(args[0], RT_I64), args[1]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__M_151_80(rv* ret, rv self, rv* args) {
+int cres__M_151_82(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv V[2];
@@ -77495,7 +77495,7 @@ int cres__M_151_80(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_81(rv* ret, rv self, rv* args) {
+int cres__M_151_83(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[3];
@@ -77535,7 +77535,7 @@ int cres__M_151_81(rv* ret, rv self, rv* args) {
     (A0)[0] = t5;
     (A0)[1] = t6;
     (A0)[2] = t8;
-    st = cres__M_151_80(&t4, rv_view(self), A0);
+    st = cres__M_151_82(&t4, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     t4 = rt_conv_num(t4, RT_I64);
@@ -77570,7 +77570,7 @@ int cres__M_151_81(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t4;
     (A0)[2] = t7;
-    st = cres__M_151_80(&t2, rv_view(self), A0);
+    st = cres__M_151_82(&t2, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     t2 = rt_conv_num(t2, RT_I64);
@@ -77599,7 +77599,7 @@ int cres__M_151_81(rv* ret, rv self, rv* args) {
     (A0)[0] = t5;
     (A0)[1] = t6;
     (A0)[2] = t7;
-    st = cres__M_151_80(&t4, rv_view(self), A0);
+    st = cres__M_151_82(&t4, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     t4 = rt_conv_num(t4, RT_I64);
@@ -77636,7 +77636,7 @@ int cres__M_151_81(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_82(rv* ret, rv self, rv* args) {
+int cres__M_151_84(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[3];
@@ -77671,7 +77671,7 @@ int cres__M_151_82(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_151_81(&t0, rv_view(self), A0);
+    st = cres__M_151_83(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     L6:;
@@ -77716,7 +77716,7 @@ int cres__M_151_82(rv* ret, rv self, rv* args) {
     (A0)[0] = t5;
     (A0)[1] = t6;
     (A0)[2] = t8;
-    st = cres__M_151_80(&t4, rv_view(self), A0);
+    st = cres__M_151_82(&t4, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     t4 = rt_conv_num(t4, RT_I64);
@@ -77751,37 +77751,12 @@ int cres__M_151_82(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_84(rv self, rv a0, int64_t a1) {
+int cres__N_151_86(rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     int64_t x0 = 0;
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a1;
-    st = cres__N_151_88(rv_view(self), rv_view(a0), x0, ((int64_t)(0ULL - 1ULL)));
-    if (st) goto X1;
-    X1:;
-    if (st) goto X0;
-    X0:;
-    XF: rt_leave();
-    if (st == ST_RET) st = ST_OK;
-    return st;
-}
-
-int cres__M_151_84(rv* ret, rv self, rv* args) {
-    *ret = rv_void();
-    return cres__N_151_84(self, args[0], RN(args[1], RT_I64));
-}
-
-int cres__N_151_86(rv self, rv a0, int64_t a1, int64_t a2) {
-    int st = ST_OK;
-    int64_t x0 = 0, x1 = 0;
-    int64_t n0;
-    if ((st = rt_enter_rel()) != 0) return st;
-    x0 = a1;
-    x1 = a2;
-    n0 = RN(rv_o(a0)->slots[4], RT_I64);
-    st = cres__N_178_12(rv_view(rv_o(self)->slots[44]), n0);
-    if (st) goto X1;
-    st = cres__N_151_88(rv_view(self), rv_view(a0), x0, x1);
+    st = cres__N_151_90(rv_view(self), rv_view(a0), x0, ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     X1:;
     if (st) goto X0;
@@ -77793,7 +77768,32 @@ int cres__N_151_86(rv self, rv a0, int64_t a1, int64_t a2) {
 
 int cres__M_151_86(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_86(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64));
+    return cres__N_151_86(self, args[0], RN(args[1], RT_I64));
+}
+
+int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
+    int st = ST_OK;
+    int64_t x0 = 0, x1 = 0;
+    int64_t n0;
+    if ((st = rt_enter_rel()) != 0) return st;
+    x0 = a1;
+    x1 = a2;
+    n0 = RN(rv_o(a0)->slots[4], RT_I64);
+    st = cres__N_178_12(rv_view(rv_o(self)->slots[46]), n0);
+    if (st) goto X1;
+    st = cres__N_151_90(rv_view(self), rv_view(a0), x0, x1);
+    if (st) goto X1;
+    X1:;
+    if (st) goto X0;
+    X0:;
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    return st;
+}
+
+int cres__M_151_88(rv* ret, rv self, rv* args) {
+    *ret = rv_void();
+    return cres__N_151_88(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64));
 }
 
 static RStr* Sd151g46_0;
@@ -77804,7 +77804,7 @@ static RStr* Sd151g46_4;
 static RStr* Sd151g46_5;
 static RStr* Sd151g46_6;
 static RStr* Sd151g46_7;
-int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
+int cres__N_151_90(rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28;
     rv A0[8];
@@ -78085,7 +78085,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     L38:;
     if (st) goto X30;
     n1 = RN(rv_o(V[4])->slots[6], RT_BOOL);
-    st = cres__N_151_91(rv_view(self), x2, x0, n1, rv_view(V[6]));
+    st = cres__N_151_93(rv_view(self), x2, x0, n1, rv_view(V[6]));
     if (st) goto X30;
     M[14] = rt_tmark();
     t9 = rv_view(V[4]);
@@ -78097,7 +78097,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     t13 = rt_temp(t13);
     (A0)[0] = t9;
     (A0)[1] = t13;
-    st = cres__M_151_118(&t8, rv_view(self), A0);
+    st = cres__M_151_120(&t8, rv_view(self), A0);
     L45:;
     if (st) goto L44;
     L44: st = rt_trelease(M[14], st);
@@ -78195,7 +78195,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     t15 = rt_temp(t15);
     t16 = rv_view(rv_o(t15)->slots[0]);
     (A0)[0] = t16;
-    st = cres__M_151_89(&t8, rv_null(), A0);
+    st = cres__M_151_91(&t8, rv_null(), A0);
     L57:;
     if (st) goto L56;
     V[7] = t8;
@@ -78234,7 +78234,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     L59:;
     if (st) goto X52;
     n0 = 0;
-    st = cres__N_151_91(rv_view(self), x2, x0, n0, rv_view(V[2]));
+    st = cres__N_151_93(rv_view(self), x2, x0, n0, rv_view(V[2]));
     if (st) goto X52;
     if (((x8 >= ((int64_t)0ULL)))) {
     M[21] = rt_tmark();
@@ -78276,7 +78276,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[5] = t24;
     (A0)[6] = t26;
     (A0)[7] = t28;
-    st = cres__M_151_121(&t8, rv_view(self), A0);
+    st = cres__M_151_123(&t8, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     L63: st = rt_trelease(M[21], st);
@@ -78314,7 +78314,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[5] = t18;
     (A0)[6] = t20;
     (A0)[7] = t22;
-    st = cres__M_151_121(&t8, rv_view(self), A0);
+    st = cres__M_151_123(&t8, rv_view(self), A0);
     L68:;
     if (st) goto L67;
     L67: st = rt_trelease(M[22], st);
@@ -78384,7 +78384,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     L81:;
     if (st) goto X80;
     n1 = 0;
-    st = cres__N_151_91(rv_view(self), x2, x0, n1, rv_view(V[2]));
+    st = cres__N_151_93(rv_view(self), x2, x0, n1, rv_view(V[2]));
     if (st) goto X80;
     M[27] = rt_tmark();
     t5 = rv_view(V[10]);
@@ -78411,7 +78411,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[5] = t14;
     (A0)[6] = t16;
     (A0)[7] = t18;
-    st = cres__M_151_121(&t4, rv_view(self), A0);
+    st = cres__M_151_123(&t4, rv_view(self), A0);
     L83:;
     if (st) goto L82;
     L82: st = rt_trelease(M[27], st);
@@ -78491,7 +78491,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     L92: st = rt_trelease(M[32], st);
     if (st) goto X87;
     n1 = 0;
-    st = cres__N_151_91(rv_view(self), x2, x0, n1, rv_view(V[2]));
+    st = cres__N_151_93(rv_view(self), x2, x0, n1, rv_view(V[2]));
     if (st) goto X87;
     M[33] = rt_tmark();
     t9 = rv_view(V[12]);
@@ -78518,7 +78518,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[5] = t18;
     (A0)[6] = t20;
     (A0)[7] = t22;
-    st = cres__M_151_121(&t8, rv_view(self), A0);
+    st = cres__M_151_123(&t8, rv_view(self), A0);
     L94:;
     if (st) goto L93;
     L93: st = rt_trelease(M[33], st);
@@ -78622,7 +78622,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     (A1)[1] = t16;
     (A1)[2] = t17;
     (A1)[3] = t20;
-    st = cres__M_151_91(&t14, rv_view(self), A1);
+    st = cres__M_151_93(&t14, rv_view(self), A1);
     L109:;
     if (st) goto L108;
     L108:;
@@ -78637,7 +78637,7 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     t19 = rt_temp(t19);
     (A0)[0] = t15;
     (A0)[1] = t19;
-    st = cres__M_151_122(&t14, rv_view(self), A0);
+    st = cres__M_151_124(&t14, rv_view(self), A0);
     L112:;
     if (st) goto L111;
     L111: st = rt_trelease(M[38], st);
@@ -78683,12 +78683,12 @@ int cres__N_151_88(rv self, rv a0, int64_t a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_88(rv* ret, rv self, rv* args) {
+int cres__M_151_90(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_88(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64));
+    return cres__N_151_90(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64));
 }
 
-int cres__M_151_89(rv* ret, rv self, rv* args) {
+int cres__M_151_91(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[3];
@@ -78768,7 +78768,7 @@ int cres__M_151_89(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_90(rv* ret, rv self, rv* args) {
+int cres__M_151_92(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -78805,7 +78805,7 @@ int cres__M_151_90(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_91(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
+int cres__N_151_93(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[1];
@@ -78895,45 +78895,45 @@ int cres__N_151_91(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     M[6] = rt_tmark();
     { RObj* o_ = rt_obj_new(&cres__CL_167, NULL, 0); st = cres__K_167_i(o_, NULL); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L13;
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
     if (st) goto X1;
-    rv_o(self)->slots[19] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[21] = rn_box(((int64_t)0ULL), RT_I64);
     M[7] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L14;
     L14:;
     if (st) goto X1;
-    rv_o(self)->slots[21] = rn_box(((int64_t)0ULL), RT_I64);
-    rv_o(self)->slots[22] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[23] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[24] = rn_box(((int64_t)0ULL), RT_I64);
     M[8] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[23]); *(&rv_o(self)->slots[23]) = t0;
+    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
     st = rt_drop(t1);
     if (st) goto L15;
     L15:;
     if (st) goto X1;
-    rv_o(self)->slots[24] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[26] = rn_box(((int64_t)0ULL), RT_I64);
     M[9] = rt_tmark();
     t0 = rv_null();
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t1);
     if (st) goto L16;
     L16:;
     if (st) goto X1;
-    rv_o(self)->slots[26] = rn_box(0, RT_BOOL);
-    rv_o(self)->slots[31] = rn_box(((int64_t)0ULL), RT_I64);
-    st = cres__N_151_104(rv_view(self));
+    rv_o(self)->slots[28] = rn_box(0, RT_BOOL);
+    rv_o(self)->slots[33] = rn_box(((int64_t)0ULL), RT_I64);
+    st = cres__N_151_106(rv_view(self));
     if (st) goto X1;
     M[10] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[30]);
+    t1 = rv_view(rv_o(self)->slots[32]);
     st = cres__M_2_10(&t0, rv_view(t1), NULL);
     L18:;
     if (st) goto L17;
@@ -78947,12 +78947,12 @@ int cres__N_151_91(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     return st;
 }
 
-int cres__M_151_91(rv* ret, rv self, rv* args) {
+int cres__M_151_93(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_91(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_BOOL), args[3]);
+    return cres__N_151_93(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_BOOL), args[3]);
 }
 
-int cres__N_151_92(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
+int cres__N_151_94(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
     int st = ST_OK;
     rv t0;
     rv V[1];
@@ -78989,12 +78989,12 @@ int cres__N_151_92(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
     return st;
 }
 
-int cres__M_151_92(rv* ret, rv self, rv* args) {
+int cres__M_151_94(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_92(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3]);
+    return cres__N_151_94(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3]);
 }
 
-int cres__N_151_93(rv self, int64_t a0, int64_t a1, rv a2, rv a3, rv a4) {
+int cres__N_151_95(rv self, int64_t a0, int64_t a1, rv a2, rv a3, rv a4) {
     int st = ST_OK;
     int64_t x0 = 0, x1 = 0, x2 = 0;
     int64_t n0;
@@ -79020,12 +79020,12 @@ int cres__N_151_93(rv self, int64_t a0, int64_t a1, rv a2, rv a3, rv a4) {
     return st;
 }
 
-int cres__M_151_93(rv* ret, rv self, rv* args) {
+int cres__M_151_95(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_93(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3], args[4]);
+    return cres__N_151_95(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3], args[4]);
 }
 
-int cres__N_151_94(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
+int cres__N_151_96(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
     int st = ST_OK;
     rv t0;
     rv V[1];
@@ -79062,12 +79062,12 @@ int cres__N_151_94(rv self, int64_t a0, int64_t a1, rv a2, rv a3) {
     return st;
 }
 
-int cres__M_151_94(rv* ret, rv self, rv* args) {
+int cres__M_151_96(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_94(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3]);
+    return cres__N_151_96(self, RN(args[0], RT_I32), RN(args[1], RT_I32), args[2], args[3]);
 }
 
-int cres__M_151_95(rv* ret, rv self, rv* args) {
+int cres__M_151_97(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[3];
@@ -79085,7 +79085,7 @@ int cres__M_151_95(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[9]);
     t2 = rv_view(rv_o(self)->slots[10]);
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L3:;
     if (st) goto L2;
@@ -79098,7 +79098,7 @@ int cres__M_151_95(rv* ret, rv self, rv* args) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L7:;
     if (t0.tag == RT_OBJ) {
@@ -79138,7 +79138,7 @@ int cres__M_151_95(rv* ret, rv self, rv* args) {
     M[3] = rt_tmark();
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[4];
-    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = rv_null();
+    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
     t1 = rt_promote(t1);
     t2 = *P[0]; *P[0] = t1;
     st = rt_drop(t2);
@@ -79162,7 +79162,7 @@ int cres__M_151_95(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_96(rv* ret, rv self, rv* args) {
+int cres__M_151_98(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv V[2];
@@ -79182,7 +79182,7 @@ int cres__M_151_96(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t2)->slots[2];
     t0 = *P[0]; *P[0] = t1;
     t0 = rt_promote(t0);
-    t3 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t3 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t3);
     if (st) goto L2;
     L2:;
@@ -79199,7 +79199,7 @@ int cres__M_151_96(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t2)->slots[3];
     t0 = *P[0]; *P[0] = t1;
     t0 = rt_promote(t0);
-    t3 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t3 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t3);
     if (st) goto L4;
     L4:;
@@ -79209,7 +79209,7 @@ int cres__M_151_96(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t1)->slots[4];
     t0 = *P[0]; *P[0] = rv_null();
     t0 = rt_promote(t0);
-    t2 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t2 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t2);
     if (st) goto L5;
     L5:;
@@ -79227,7 +79227,7 @@ int cres__M_151_96(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_97(int64_t* nret, rv self, rv a0) {
+int cres__N_151_99(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1;
     rv A0[1];
@@ -79238,19 +79238,19 @@ int cres__N_151_97(int64_t* nret, rv self, rv a0) {
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    st = cres__M_151_95(&t0, rv_view(self), NULL);
+    st = cres__M_151_97(&t0, rv_view(self), NULL);
     L3:;
     if (st) goto L2;
     V[0] = t0;
     L2:;
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     M[1] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_96(&t0, rv_view(self), A0);
+    st = cres__M_151_98(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     L4:;
@@ -79266,89 +79266,11 @@ int cres__N_151_97(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_97(rv* ret, rv self, rv* args) {
+int cres__M_151_99(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_97(&r, self, args[0]);
+    int st = cres__N_151_99(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
-}
-
-int cres__N_151_98(rv self, int64_t a0, int64_t a1) {
-    int st = ST_OK;
-    int64_t x0 = 0, x1 = 0;
-    int64_t n0, n1;
-    if ((st = rt_enter_rel()) != 0) return st;
-    x0 = a0;
-    x1 = a1;
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
-    st = rn_push_k(rv_o(self)->slots[32], rn_box(x0, RT_I64), RT_I64);
-    if (st) goto X3;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto X3;
-    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[44])->slots[0], n0, RT_I64);
-    if (st) goto X3;
-    st = rn_push_k(rv_o(self)->slots[33], rn_box(n1, RT_I64), RT_I64);
-    if (st) goto X3;
-    X3:;
-    if (st) goto X2;
-    X2:;
-    } else {
-    }
-    if (st) goto X1;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto X1;
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[0], n0, rn_box(x1, RT_I64), RT_I64);
-    if (st) goto X1;
-    X1:;
-    if (st) goto X0;
-    X0:;
-    XF: rt_leave();
-    if (st == ST_RET) st = ST_OK;
-    return st;
-}
-
-int cres__M_151_98(rv* ret, rv self, rv* args) {
-    *ret = rv_void();
-    return cres__N_151_98(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
-}
-
-int cres__N_151_99(rv self, int64_t a0, int64_t a1) {
-    int st = ST_OK;
-    int64_t x0 = 0, x1 = 0;
-    int64_t n0, n1;
-    if ((st = rt_enter_rel()) != 0) return st;
-    x0 = a0;
-    x1 = a1;
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
-    st = rn_push_k(rv_o(self)->slots[34], rn_box(x0, RT_I64), RT_I64);
-    if (st) goto X3;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto X3;
-    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[44])->slots[1], n0, RT_I64);
-    if (st) goto X3;
-    st = rn_push_k(rv_o(self)->slots[35], rn_box(n1, RT_I64), RT_I64);
-    if (st) goto X3;
-    X3:;
-    if (st) goto X2;
-    X2:;
-    } else {
-    }
-    if (st) goto X1;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto X1;
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[1], n0, rn_box(x1, RT_I64), RT_I64);
-    if (st) goto X1;
-    X1:;
-    if (st) goto X0;
-    X0:;
-    XF: rt_leave();
-    if (st == ST_RET) st = ST_OK;
-    return st;
-}
-
-int cres__M_151_99(rv* ret, rv self, rv* args) {
-    *ret = rv_void();
-    return cres__N_151_99(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
 }
 
 int cres__N_151_100(rv self, int64_t a0, int64_t a1) {
@@ -79358,14 +79280,14 @@ int cres__N_151_100(rv self, int64_t a0, int64_t a1) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
     x1 = a1;
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
-    st = rn_push_k(rv_o(self)->slots[36], rn_box(x0, RT_I64), RT_I64);
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
+    st = rn_push_k(rv_o(self)->slots[34], rn_box(x0, RT_I64), RT_I64);
     if (st) goto X3;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto X3;
-    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[44])->slots[7], n0, RT_I64);
+    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[46])->slots[0], n0, RT_I64);
     if (st) goto X3;
-    st = rn_push_k(rv_o(self)->slots[37], rn_box(n1, RT_I64), RT_I64);
+    st = rn_push_k(rv_o(self)->slots[35], rn_box(n1, RT_I64), RT_I64);
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -79373,9 +79295,9 @@ int cres__N_151_100(rv self, int64_t a0, int64_t a1) {
     } else {
     }
     if (st) goto X1;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto X1;
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[7], n0, rn_box(x1, RT_I64), RT_I64);
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[0], n0, rn_box(x1, RT_I64), RT_I64);
     if (st) goto X1;
     X1:;
     if (st) goto X0;
@@ -79390,20 +79312,21 @@ int cres__M_151_100(rv* ret, rv self, rv* args) {
     return cres__N_151_100(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
 }
 
-int cres__N_151_101(rv self, int64_t a0) {
+int cres__N_151_101(rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
-    int64_t x0 = 0;
+    int64_t x0 = 0, x1 = 0;
     int64_t n0, n1;
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
-    st = rn_push_k(rv_o(self)->slots[38], rn_box(x0, RT_I64), RT_I64);
+    x1 = a1;
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
+    st = rn_push_k(rv_o(self)->slots[36], rn_box(x0, RT_I64), RT_I64);
     if (st) goto X3;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto X3;
-    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[44])->slots[2], n0, RT_BOOL);
+    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[46])->slots[1], n0, RT_I64);
     if (st) goto X3;
-    st = rn_push_k(rv_o(self)->slots[39], rn_box(n1, RT_BOOL), RT_BOOL);
+    st = rn_push_k(rv_o(self)->slots[37], rn_box(n1, RT_I64), RT_I64);
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -79411,9 +79334,9 @@ int cres__N_151_101(rv self, int64_t a0) {
     } else {
     }
     if (st) goto X1;
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto X1;
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[2], n0, rn_box(1, RT_BOOL), RT_BOOL);
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[1], n0, rn_box(x1, RT_I64), RT_I64);
     if (st) goto X1;
     X1:;
     if (st) goto X0;
@@ -79425,41 +79348,24 @@ int cres__N_151_101(rv self, int64_t a0) {
 
 int cres__M_151_101(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_101(self, RN(args[0], RT_I64));
+    return cres__N_151_101(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
 }
 
-int cres__M_151_102(rv* ret, rv self, rv* args) {
+int cres__N_151_102(rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
-    rv t0, t1, t2, t3, t4, t5;
-    rv A0[1];
-    rv V[1];
-    int64_t M[2];
-    rv* P[1];
-    int64_t x0 = 0;
-    int64_t n0;
-    for (int i = 0; i < 1; i++) V[i] = rv_moved();
-    *ret = rv_void();
+    int64_t x0 = 0, x1 = 0;
+    int64_t n0, n1;
     if ((st = rt_enter_rel()) != 0) return st;
-    x0 = RN(args[0], RT_I64);
-    V[0] = args[1];
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
-    st = rn_push_k(rv_o(self)->slots[40], rn_box(x0, RT_I64), RT_I64);
+    x0 = a0;
+    x1 = a1;
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
+    st = rn_push_k(rv_o(self)->slots[38], rn_box(x0, RT_I64), RT_I64);
     if (st) goto X3;
-    M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[41]);
-    t3 = rv_view(rv_o(self)->slots[44]);
-    t4 = rv_view(rv_o(t3)->slots[3]);
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto L4;
-    t5 = rn_box(n0, RT_I64);
-    st = rt_index_slot(&P[0], t4, t5);
-    if (st) goto L4;
-    t2 = *P[0]; *P[0] = rv_null();
-    t2 = rt_promote(t2);
-    (A0)[0] = t2;
-    st = rt_bm_push(&t0, t1, (A0)[0]);
-    if (st) goto L4;
-    L4:;
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto X3;
+    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[46])->slots[7], n0, RT_I64);
+    if (st) goto X3;
+    st = rn_push_k(rv_o(self)->slots[39], rn_box(n1, RT_I64), RT_I64);
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -79467,33 +79373,65 @@ int cres__M_151_102(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
-    t1 = rv_view(rv_o(t0)->slots[3]);
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
-    if (st) goto L5;
-    t2 = rn_box(n0, RT_I64);
-    st = rt_index_slot(&P[0], t1, t2);
-    if (st) goto L5;
-    t3 = rt_transfer_var(&V[0]);
-    t4 = *P[0]; *P[0] = t3;
-    st = rt_drop(t4);
-    if (st) goto L5;
-    L5:;
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto X1;
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[7], n0, rn_box(x1, RT_I64), RT_I64);
     if (st) goto X1;
     X1:;
     if (st) goto X0;
     X0:;
-    st = rt_scope_drop(st, &V[0], 1);
     XF: rt_leave();
     if (st == ST_RET) st = ST_OK;
-    XR: return st;
+    return st;
+}
+
+int cres__M_151_102(rv* ret, rv self, rv* args) {
+    *ret = rv_void();
+    return cres__N_151_102(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
 }
 
 #endif
 
 #if !defined(CRES_PART) || CRES_PART == 37
+int cres__N_151_103(rv self, int64_t a0) {
+    int st = ST_OK;
+    int64_t x0 = 0;
+    int64_t n0, n1;
+    if ((st = rt_enter_rel()) != 0) return st;
+    x0 = a0;
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
+    st = rn_push_k(rv_o(self)->slots[40], rn_box(x0, RT_I64), RT_I64);
+    if (st) goto X3;
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto X3;
+    st = rn_index_k(&n1, rv_o(rv_o(self)->slots[46])->slots[2], n0, RT_BOOL);
+    if (st) goto X3;
+    st = rn_push_k(rv_o(self)->slots[41], rn_box(n1, RT_BOOL), RT_BOOL);
+    if (st) goto X3;
+    X3:;
+    if (st) goto X2;
+    X2:;
+    } else {
+    }
+    if (st) goto X1;
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto X1;
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[2], n0, rn_box(1, RT_BOOL), RT_BOOL);
+    if (st) goto X1;
+    X1:;
+    if (st) goto X0;
+    X0:;
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    return st;
+}
+
 int cres__M_151_103(rv* ret, rv self, rv* args) {
+    *ret = rv_void();
+    return cres__N_151_103(self, RN(args[0], RT_I64));
+}
+
+int cres__M_151_104(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -79507,14 +79445,14 @@ int cres__M_151_103(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = RN(args[0], RT_I64);
     V[0] = args[1];
-    if (((RN(rv_o(self)->slots[31], RT_I64) > ((int64_t)0ULL)))) {
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
     st = rn_push_k(rv_o(self)->slots[42], rn_box(x0, RT_I64), RT_I64);
     if (st) goto X3;
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[43]);
-    t3 = rv_view(rv_o(self)->slots[44]);
-    t4 = rv_view(rv_o(t3)->slots[4]);
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    t3 = rv_view(rv_o(self)->slots[46]);
+    t4 = rv_view(rv_o(t3)->slots[3]);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L4;
     t5 = rn_box(n0, RT_I64);
     st = rt_index_slot(&P[0], t4, t5);
@@ -79533,9 +79471,9 @@ int cres__M_151_103(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
-    t1 = rv_view(rv_o(t0)->slots[4]);
-    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    t0 = rv_view(rv_o(self)->slots[46]);
+    t1 = rv_view(rv_o(t0)->slots[3]);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L5;
     t2 = rn_box(n0, RT_I64);
     st = rt_index_slot(&P[0], t1, t2);
@@ -79555,7 +79493,69 @@ int cres__M_151_103(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_104(rv self) {
+int cres__M_151_105(rv* ret, rv self, rv* args) {
+    int st = ST_OK;
+    rv t0, t1, t2, t3, t4, t5;
+    rv A0[1];
+    rv V[1];
+    int64_t M[2];
+    rv* P[1];
+    int64_t x0 = 0;
+    int64_t n0;
+    for (int i = 0; i < 1; i++) V[i] = rv_moved();
+    *ret = rv_void();
+    if ((st = rt_enter_rel()) != 0) return st;
+    x0 = RN(args[0], RT_I64);
+    V[0] = args[1];
+    if (((RN(rv_o(self)->slots[33], RT_I64) > ((int64_t)0ULL)))) {
+    st = rn_push_k(rv_o(self)->slots[44], rn_box(x0, RT_I64), RT_I64);
+    if (st) goto X3;
+    M[0] = rt_tmark();
+    t1 = rv_view(rv_o(self)->slots[45]);
+    t3 = rv_view(rv_o(self)->slots[46]);
+    t4 = rv_view(rv_o(t3)->slots[4]);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto L4;
+    t5 = rn_box(n0, RT_I64);
+    st = rt_index_slot(&P[0], t4, t5);
+    if (st) goto L4;
+    t2 = *P[0]; *P[0] = rv_null();
+    t2 = rt_promote(t2);
+    (A0)[0] = t2;
+    st = rt_bm_push(&t0, t1, (A0)[0]);
+    if (st) goto L4;
+    L4:;
+    if (st) goto X3;
+    X3:;
+    if (st) goto X2;
+    X2:;
+    } else {
+    }
+    if (st) goto X1;
+    M[1] = rt_tmark();
+    t0 = rv_view(rv_o(self)->slots[46]);
+    t1 = rv_view(rv_o(t0)->slots[4]);
+    st = rn_arith_rel(&n0, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
+    if (st) goto L5;
+    t2 = rn_box(n0, RT_I64);
+    st = rt_index_slot(&P[0], t1, t2);
+    if (st) goto L5;
+    t3 = rt_transfer_var(&V[0]);
+    t4 = *P[0]; *P[0] = t3;
+    st = rt_drop(t4);
+    if (st) goto L5;
+    L5:;
+    if (st) goto X1;
+    X1:;
+    if (st) goto X0;
+    X0:;
+    st = rt_scope_drop(st, &V[0], 1);
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    XR: return st;
+}
+
+int cres__N_151_106(rv self) {
     int st = ST_OK;
     rv t0, t1;
     int64_t M[12];
@@ -79563,7 +79563,7 @@ int cres__N_151_104(rv self) {
     M[0] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[32]); *(&rv_o(self)->slots[32]) = t0;
+    t1 = *(&rv_o(self)->slots[34]); *(&rv_o(self)->slots[34]) = t0;
     st = rt_drop(t1);
     if (st) goto L2;
     L2:;
@@ -79571,7 +79571,7 @@ int cres__N_151_104(rv self) {
     M[1] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[33]); *(&rv_o(self)->slots[33]) = t0;
+    t1 = *(&rv_o(self)->slots[35]); *(&rv_o(self)->slots[35]) = t0;
     st = rt_drop(t1);
     if (st) goto L3;
     L3:;
@@ -79579,7 +79579,7 @@ int cres__N_151_104(rv self) {
     M[2] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[34]); *(&rv_o(self)->slots[34]) = t0;
+    t1 = *(&rv_o(self)->slots[36]); *(&rv_o(self)->slots[36]) = t0;
     st = rt_drop(t1);
     if (st) goto L4;
     L4:;
@@ -79587,7 +79587,7 @@ int cres__N_151_104(rv self) {
     M[3] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[35]); *(&rv_o(self)->slots[35]) = t0;
+    t1 = *(&rv_o(self)->slots[37]); *(&rv_o(self)->slots[37]) = t0;
     st = rt_drop(t1);
     if (st) goto L5;
     L5:;
@@ -79595,7 +79595,7 @@ int cres__N_151_104(rv self) {
     M[4] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[36]); *(&rv_o(self)->slots[36]) = t0;
+    t1 = *(&rv_o(self)->slots[38]); *(&rv_o(self)->slots[38]) = t0;
     st = rt_drop(t1);
     if (st) goto L6;
     L6:;
@@ -79603,7 +79603,7 @@ int cres__N_151_104(rv self) {
     M[5] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[37]); *(&rv_o(self)->slots[37]) = t0;
+    t1 = *(&rv_o(self)->slots[39]); *(&rv_o(self)->slots[39]) = t0;
     st = rt_drop(t1);
     if (st) goto L7;
     L7:;
@@ -79611,7 +79611,7 @@ int cres__N_151_104(rv self) {
     M[6] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[38]); *(&rv_o(self)->slots[38]) = t0;
+    t1 = *(&rv_o(self)->slots[40]); *(&rv_o(self)->slots[40]) = t0;
     st = rt_drop(t1);
     if (st) goto L8;
     L8:;
@@ -79619,7 +79619,7 @@ int cres__N_151_104(rv self) {
     M[7] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_BOOL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[39]); *(&rv_o(self)->slots[39]) = t0;
+    t1 = *(&rv_o(self)->slots[41]); *(&rv_o(self)->slots[41]) = t0;
     st = rt_drop(t1);
     if (st) goto L9;
     L9:;
@@ -79627,7 +79627,7 @@ int cres__N_151_104(rv self) {
     M[8] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[40]); *(&rv_o(self)->slots[40]) = t0;
+    t1 = *(&rv_o(self)->slots[42]); *(&rv_o(self)->slots[42]) = t0;
     st = rt_drop(t1);
     if (st) goto L10;
     L10:;
@@ -79635,7 +79635,7 @@ int cres__N_151_104(rv self) {
     M[9] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[41]); *(&rv_o(self)->slots[41]) = t0;
+    t1 = *(&rv_o(self)->slots[43]); *(&rv_o(self)->slots[43]) = t0;
     st = rt_drop(t1);
     if (st) goto L11;
     L11:;
@@ -79643,7 +79643,7 @@ int cres__N_151_104(rv self) {
     M[10] = rt_tmark();
     t0 = rt_vec_from_k(0, NULL, RT_I64);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[42]); *(&rv_o(self)->slots[42]) = t0;
+    t1 = *(&rv_o(self)->slots[44]); *(&rv_o(self)->slots[44]) = t0;
     st = rt_drop(t1);
     if (st) goto L12;
     L12:;
@@ -79651,7 +79651,7 @@ int cres__N_151_104(rv self) {
     M[11] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[43]); *(&rv_o(self)->slots[43]) = t0;
+    t1 = *(&rv_o(self)->slots[45]); *(&rv_o(self)->slots[45]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
@@ -79664,13 +79664,13 @@ int cres__N_151_104(rv self) {
     return st;
 }
 
-int cres__M_151_104(rv* ret, rv self, rv* args) {
+int cres__M_151_106(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_104(self);
+    return cres__N_151_106(self);
 }
 
-int cres__M_151_105(rv* ret, rv self, rv* args) {
+int cres__M_151_107(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
     rv A0[6];
@@ -79685,7 +79685,7 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[9]);
     t2 = rv_view(rv_o(self)->slots[10]);
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L3:;
     if (st) goto L2;
@@ -79698,7 +79698,7 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L7:;
     if (t0.tag == RT_OBJ) {
@@ -79736,7 +79736,7 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     L4:;
     if (st) goto X1;
     M[3] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = rv_null();
+    t0 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
     t0 = rt_promote(t0);
     V[2] = t0;
     L12:;
@@ -79762,7 +79762,7 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[5] = rt_tmark();
     t0 = rt_transfer_var(&V[2]);
-    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t1);
     if (st) goto L17;
     L17:;
@@ -79773,22 +79773,22 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[6];
-    t1 = rv_view(rv_o(self)->slots[32]);
+    t1 = rv_view(rv_o(self)->slots[34]);
     st = rt_member_len(&t2, t1, 0);
     if (st) goto L18;
-    t3 = rv_view(rv_o(self)->slots[34]);
+    t3 = rv_view(rv_o(self)->slots[36]);
     st = rt_member_len(&t4, t3, 0);
     if (st) goto L18;
-    t5 = rv_view(rv_o(self)->slots[36]);
+    t5 = rv_view(rv_o(self)->slots[38]);
     st = rt_member_len(&t6, t5, 0);
     if (st) goto L18;
-    t7 = rv_view(rv_o(self)->slots[38]);
+    t7 = rv_view(rv_o(self)->slots[40]);
     st = rt_member_len(&t8, t7, 0);
     if (st) goto L18;
-    t9 = rv_view(rv_o(self)->slots[40]);
+    t9 = rv_view(rv_o(self)->slots[42]);
     st = rt_member_len(&t10, t9, 0);
     if (st) goto L18;
-    t11 = rv_view(rv_o(self)->slots[42]);
+    t11 = rv_view(rv_o(self)->slots[44]);
     st = rt_member_len(&t12, t11, 0);
     if (st) goto L18;
     (A0)[0] = t2;
@@ -79804,9 +79804,9 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     if (st) goto L18;
     L18:;
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[31], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[33], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[31] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[33] = rn_box(n0, RT_I64);
     M[7] = rt_tmark();
     t0 = rt_transfer_var(&V[0]);
     *ret = t0;
@@ -79825,15 +79825,15 @@ int cres__M_151_105(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_106(rv self) {
+int cres__N_151_108(rv self) {
     int st = ST_OK;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[31], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[33], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[31] = rn_box(n0, RT_I64);
-    if (((RN(rv_o(self)->slots[31], RT_I64) == ((int64_t)0ULL)))) {
-    st = cres__N_151_104(rv_view(self));
+    rv_o(self)->slots[33] = rn_box(n0, RT_I64);
+    if (((RN(rv_o(self)->slots[33], RT_I64) == ((int64_t)0ULL)))) {
+    st = cres__N_151_106(rv_view(self));
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -79849,13 +79849,13 @@ int cres__N_151_106(rv self) {
     return st;
 }
 
-int cres__M_151_106(rv* ret, rv self, rv* args) {
+int cres__M_151_108(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_106(self);
+    return cres__N_151_108(self);
 }
 
-int cres__M_151_107(rv* ret, rv self, rv* args) {
+int cres__M_151_109(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv V[2];
@@ -79876,7 +79876,7 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t2)->slots[2];
     t0 = *P[0]; *P[0] = t1;
     t0 = rt_promote(t0);
-    t3 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t3 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t3);
     if (st) goto L2;
     L2:;
@@ -79893,7 +79893,7 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t2)->slots[3];
     t0 = *P[0]; *P[0] = t1;
     t0 = rt_promote(t0);
-    t3 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t3 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t3);
     if (st) goto L4;
     L4:;
@@ -79903,7 +79903,7 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     P[0] = &rv_o(t1)->slots[4];
     t0 = *P[0]; *P[0] = rv_null();
     t0 = rt_promote(t0);
-    t2 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t2 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t2);
     if (st) goto L5;
     L5:;
@@ -79912,23 +79912,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     st = cres__N_171_44(rv_view(rv_o(self)->slots[0]), n0);
     if (st) goto X1;
     L6:;
-    st = rn_len(&n0, rv_o(self)->slots[32], 0);
+    st = rn_len(&n0, rv_o(self)->slots[34], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)0ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L7;
-    st = rn_pop_k(&n2, rv_o(self)->slots[32], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[34], RT_I64);
     if (st) goto X9;
     x0 = n2;
     M[4] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[0]);
-    st = rn_arith_rel(&n2, OP_SUB, x0, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x0, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L10;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n3, t1, t2);
     if (st) goto L10;
-    st = rn_pop_k(&n4, rv_o(self)->slots[33], RT_I64);
+    st = rn_pop_k(&n4, rv_o(self)->slots[35], RT_I64);
     if (st) goto L10;
     t4 = rn_box(n4, RT_I64);
     t4 = rt_conv_num(t4, RT_I64);
@@ -79948,23 +79948,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     goto L6;
     L7:;
     L11:;
-    st = rn_len(&n0, rv_o(self)->slots[34], 0);
+    st = rn_len(&n0, rv_o(self)->slots[36], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)1ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L12;
-    st = rn_pop_k(&n2, rv_o(self)->slots[34], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[36], RT_I64);
     if (st) goto X14;
     x1 = n2;
     M[5] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[1]);
-    st = rn_arith_rel(&n2, OP_SUB, x1, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x1, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L15;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n3, t1, t2);
     if (st) goto L15;
-    st = rn_pop_k(&n4, rv_o(self)->slots[35], RT_I64);
+    st = rn_pop_k(&n4, rv_o(self)->slots[37], RT_I64);
     if (st) goto L15;
     t4 = rn_box(n4, RT_I64);
     t4 = rt_conv_num(t4, RT_I64);
@@ -79984,23 +79984,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     goto L11;
     L12:;
     L16:;
-    st = rn_len(&n0, rv_o(self)->slots[36], 0);
+    st = rn_len(&n0, rv_o(self)->slots[38], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)2ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L17;
-    st = rn_pop_k(&n2, rv_o(self)->slots[36], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[38], RT_I64);
     if (st) goto X19;
     x2 = n2;
     M[6] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[7]);
-    st = rn_arith_rel(&n2, OP_SUB, x2, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x2, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L20;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n3, t1, t2);
     if (st) goto L20;
-    st = rn_pop_k(&n4, rv_o(self)->slots[37], RT_I64);
+    st = rn_pop_k(&n4, rv_o(self)->slots[39], RT_I64);
     if (st) goto L20;
     t4 = rn_box(n4, RT_I64);
     t4 = rt_conv_num(t4, RT_I64);
@@ -80020,23 +80020,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     goto L16;
     L17:;
     L21:;
-    st = rn_len(&n0, rv_o(self)->slots[38], 0);
+    st = rn_len(&n0, rv_o(self)->slots[40], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)3ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L22;
-    st = rn_pop_k(&n2, rv_o(self)->slots[38], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[40], RT_I64);
     if (st) goto X24;
     x3 = n2;
     M[7] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[2]);
-    st = rn_arith_rel(&n2, OP_SUB, x3, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x3, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L25;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_cell(&P[0], &t3, &P[1], &n3, t1, t2);
     if (st) goto L25;
-    st = rn_pop_k(&n4, rv_o(self)->slots[39], RT_BOOL);
+    st = rn_pop_k(&n4, rv_o(self)->slots[41], RT_BOOL);
     if (st) goto L25;
     t4 = rn_box(n4, RT_BOOL);
     t5 = *P[0]; *P[0] = t4;
@@ -80055,23 +80055,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     goto L21;
     L22:;
     L26:;
-    st = rn_len(&n0, rv_o(self)->slots[40], 0);
+    st = rn_len(&n0, rv_o(self)->slots[42], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)4ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L27;
-    st = rn_pop_k(&n2, rv_o(self)->slots[40], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[42], RT_I64);
     if (st) goto X29;
     x4 = n2;
     M[8] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[3]);
-    st = rn_arith_rel(&n2, OP_SUB, x4, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x4, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L30;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_slot(&P[0], t1, t2);
     if (st) goto L30;
-    t4 = rv_view(rv_o(self)->slots[41]);
+    t4 = rv_view(rv_o(self)->slots[43]);
     st = rt_bm_pop(&t3, t4, NULL);
     if (st) goto L30;
     t3 = rt_promote(t3);
@@ -80090,23 +80090,23 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     goto L26;
     L27:;
     L31:;
-    st = rn_len(&n0, rv_o(self)->slots[42], 0);
+    st = rn_len(&n0, rv_o(self)->slots[44], 0);
     if (st) goto X1;
     st = rn_index_k(&n1, rv_o(V[0])->slots[6], ((int64_t)5ULL), RT_I64);
     if (st) goto X1;
     if (!((n0 > n1))) goto L32;
-    st = rn_pop_k(&n2, rv_o(self)->slots[42], RT_I64);
+    st = rn_pop_k(&n2, rv_o(self)->slots[44], RT_I64);
     if (st) goto X34;
     x5 = n2;
     M[9] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[44]);
+    t0 = rv_view(rv_o(self)->slots[46]);
     t1 = rv_view(rv_o(t0)->slots[4]);
-    st = rn_arith_rel(&n2, OP_SUB, x5, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n2, OP_SUB, x5, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L35;
     t2 = rn_box(n2, RT_I64);
     st = rt_index_slot(&P[0], t1, t2);
     if (st) goto L35;
-    t4 = rv_view(rv_o(self)->slots[43]);
+    t4 = rv_view(rv_o(self)->slots[45]);
     st = rt_bm_pop(&t3, t4, NULL);
     if (st) goto L35;
     t3 = rt_promote(t3);
@@ -80124,11 +80124,11 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     goto L31;
     L32:;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[31], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[33], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[31] = rn_box(n0, RT_I64);
-    if (((RN(rv_o(self)->slots[31], RT_I64) == ((int64_t)0ULL)))) {
-    st = cres__N_151_104(rv_view(self));
+    rv_o(self)->slots[33] = rn_box(n0, RT_I64);
+    if (((RN(rv_o(self)->slots[33], RT_I64) == ((int64_t)0ULL)))) {
+    st = cres__N_151_106(rv_view(self));
     if (st) goto X37;
     X37:;
     if (st) goto X36;
@@ -80146,7 +80146,7 @@ int cres__M_151_107(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_108(int64_t* nret, rv self, rv a0) {
+int cres__N_151_110(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[4];
@@ -80157,7 +80157,7 @@ int cres__N_151_108(int64_t* nret, rv self, rv a0) {
     int64_t n0, n1;
     if ((st = rt_enter_rel()) != 0) return st;
     if (((RN(rv_o(a0)->slots[5], RT_I64) < ((int64_t)0ULL)))) {
-    st = cres__N_151_97(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_99(&n0, rv_view(self), rv_view(a0));
     if (st) goto X3;
     *nret = n0;
     st = ST_RET; goto X3;
@@ -80184,7 +80184,7 @@ int cres__N_151_108(int64_t* nret, rv self, rv a0) {
     }
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_109(&n1, rv_view(self), n0, x0, x1);
+    st = cres__N_151_111(&n1, rv_view(self), n0, x0, x1);
     if (st) goto X1;
     x2 = n1;
     if (((x2 >= ((int64_t)0ULL)))) {
@@ -80196,15 +80196,15 @@ int cres__N_151_108(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_97(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_99(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x3 = n0;
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[30]);
+    t1 = rv_view(rv_o(self)->slots[32]);
     t2 = rv_view(a0);
     t3 = rv_view(rv_o(t2)->slots[5]);
     t5 = rn_box(x3, RT_I64);
-    t6 = rv_view(rv_o(self)->slots[18]);
+    t6 = rv_view(rv_o(self)->slots[20]);
     t7 = rn_box(x0, RT_I64);
     t8 = rn_box(x1, RT_I64);
     (A0)[0] = t5;
@@ -80230,14 +80230,14 @@ int cres__N_151_108(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_108(rv* ret, rv self, rv* args) {
+int cres__M_151_110(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_108(&r, self, args[0]);
+    int st = cres__N_151_110(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_109(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) {
+int cres__N_151_111(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1;
     rv V[1];
@@ -80250,7 +80250,7 @@ int cres__N_151_109(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) 
     x1 = a1;
     x2 = a2;
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[30]);
+    t1 = rv_view(rv_o(self)->slots[32]);
     st = rn_map_get_k(&t0, rv_view(t1), x0, RT_I64);
     if (st) goto L2;
     t0 = rt_temp(t0);
@@ -80259,7 +80259,7 @@ int cres__N_151_109(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) 
     if (st) goto X1;
     n0 = ((rv_isnull(V[0]) == 0)) != 0;
     if (n0) {
-    st = cres__N_149_10(&n1, rv_view(V[0]), rv_view(rv_o(self)->slots[18]), x1, x2);
+    st = cres__N_149_10(&n1, rv_view(V[0]), rv_view(rv_o(self)->slots[20]), x1, x2);
     if (st) goto X1;
     n0 = (n1) != 0;
     }
@@ -80283,14 +80283,14 @@ int cres__N_151_109(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) 
     return st;
 }
 
-int cres__M_151_109(rv* ret, rv self, rv* args) {
+int cres__M_151_111(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_109(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I64));
+    int st = cres__N_151_111(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__M_151_110(rv* ret, rv self, rv* args) {
+int cres__M_151_112(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -80322,7 +80322,7 @@ int cres__M_151_110(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_111(int64_t* nret, rv self, rv a0) {
+int cres__N_151_113(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[4];
@@ -80435,14 +80435,14 @@ int cres__N_151_111(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_111(rv* ret, rv self, rv* args) {
+int cres__M_151_113(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_111(&r, self, args[0]);
+    int st = cres__N_151_113(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_112(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
+int cres__N_151_114(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[6];
@@ -80565,14 +80565,14 @@ int cres__N_151_112(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_112(rv* ret, rv self, rv* args) {
+int cres__M_151_114(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_112(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
+    int st = cres__N_151_114(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_113(int64_t* nret, rv self) {
+int cres__N_151_115(int64_t* nret, rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -80653,15 +80653,15 @@ int cres__N_151_113(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_113(rv* ret, rv self, rv* args) {
+int cres__M_151_115(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_113(&r, self);
+    int st = cres__N_151_115(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_114(int64_t* nret, rv self) {
+int cres__N_151_116(int64_t* nret, rv self) {
     int st = ST_OK;
     rv* P[1];
     int64_t n0;
@@ -80682,15 +80682,15 @@ int cres__N_151_114(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_114(rv* ret, rv self, rv* args) {
+int cres__M_151_116(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_114(&r, self);
+    int st = cres__N_151_116(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_115(int64_t* nret, rv self) {
+int cres__N_151_117(int64_t* nret, rv self) {
     int st = ST_OK;
     rv t0, t1;
     rv V[1];
@@ -80743,16 +80743,16 @@ int cres__N_151_115(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_115(rv* ret, rv self, rv* args) {
+int cres__M_151_117(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_115(&r, self);
+    int st = cres__N_151_117(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g93_0;
-int cres__M_151_116(rv* ret, rv self, rv* args) {
+int cres__M_151_118(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[2];
@@ -80828,7 +80828,7 @@ int cres__M_151_116(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_117(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+int cres__N_151_119(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     int64_t x0 = 0, x1 = 0;
     int64_t n0, n1;
@@ -80849,9 +80849,9 @@ int cres__N_151_117(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_117(rv* ret, rv self, rv* args) {
+int cres__M_151_119(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_117(&r, self, RN(args[0], RT_I32), RN(args[1], RT_I32));
+    int st = cres__N_151_119(&r, self, RN(args[0], RT_I32), RN(args[1], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -80859,7 +80859,7 @@ int cres__M_151_117(rv* ret, rv self, rv* args) {
 static RStr* Sd151g96_0;
 static RStr* Sd151g96_1;
 static RStr* Sd151g96_2;
-int cres__N_151_118(rv self, rv a0, rv a1) {
+int cres__N_151_120(rv self, rv a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[5];
@@ -80877,7 +80877,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     t4 = rv_view(a0);
     t5 = rv_view(rv_o(t4)->slots[3]);
     (A0)[0] = t5;
-    st = cres__M_151_90(&t3, rv_null(), A0);
+    st = cres__M_151_92(&t3, rv_null(), A0);
     L3:;
     if (st) goto L2;
     t6 = rv_bool(0);
@@ -80890,7 +80890,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     if (st) goto L2;
     L2:;
     if (st) goto X1;
-    rv_o(self)->slots[26] = rn_box(RN(rv_o(a0)->slots[9], RT_BOOL), RT_BOOL);
+    rv_o(self)->slots[28] = rn_box(RN(rv_o(a0)->slots[9], RT_BOOL), RT_BOOL);
     M[1] = rt_tmark();
     t0 = rv_view(a0);
     t1 = rv_view(rv_o(t0)->slots[2]);
@@ -80919,7 +80919,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     (A0)[2] = t8;
     (A0)[3] = t10;
     (A0)[4] = t11;
-    st = cres__M_151_128(&t3, rv_view(self), A0);
+    st = cres__M_151_130(&t3, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     st = rt_drop(t3);
@@ -80939,7 +80939,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     if (st) goto L4;
     L4:;
     if (st) goto X1;
-    st = cres__N_151_154(&n0, rv_view(self), rv_view(a1));
+    st = cres__N_151_156(&n0, rv_view(self), rv_view(a1));
     if (st) goto X1;
     x0 = n0;
     n0 = (x0) != 0;
@@ -80969,7 +80969,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     if (st) goto L16;
     t6 = rt_temp(t6);
     (A0)[0] = t6;
-    st = cres__M_151_119(&t2, rv_null(), A0);
+    st = cres__M_151_121(&t2, rv_null(), A0);
     L16:;
     if (st) goto L15;
     t0 = rv_bool(rv_truthy(t2));
@@ -80996,7 +80996,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     M[6] = rt_tmark();
     t1 = rv_view(a1);
     (A0)[0] = t1;
-    st = cres__M_151_116(&t0, rv_null(), A0);
+    st = cres__M_151_118(&t0, rv_null(), A0);
     L21:;
     if (st) goto L20;
     st = rt_unpack(t0, 2, A1);
@@ -81025,7 +81025,7 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_93(&t0, rv_view(self), A0);
+    st = cres__M_151_95(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     L22: st = rt_trelease(M[7], st);
@@ -81055,9 +81055,9 @@ int cres__N_151_118(rv self, rv a0, rv a1) {
     return st;
 }
 
-int cres__M_151_118(rv* ret, rv self, rv* args) {
+int cres__M_151_120(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_118(self, args[0], args[1]);
+    return cres__N_151_120(self, args[0], args[1]);
 }
 
 static RStr* Sd151g98_0;
@@ -81065,7 +81065,7 @@ static RStr* Sd151g98_1;
 static RStr* Sd151g98_2;
 static RStr* Sd151g98_3;
 static RStr* Sd151g98_4;
-int cres__N_151_119(int64_t* nret, rv self, rv a0) {
+int cres__N_151_121(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv V[1];
@@ -81174,9 +81174,9 @@ int cres__N_151_119(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_119(rv* ret, rv self, rv* args) {
+int cres__M_151_121(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_119(&r, self, args[0]);
+    int st = cres__N_151_121(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -81185,7 +81185,7 @@ static RStr* Sd151g100_0;
 static RStr* Sd151g100_1;
 static RStr* Sd151g100_2;
 static RStr* Sd151g100_3;
-int cres__N_151_120(rv self, rv a0) {
+int cres__N_151_122(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[5];
@@ -81253,7 +81253,7 @@ int cres__N_151_120(rv self, rv a0) {
     (A0)[2] = t7;
     (A0)[3] = t8;
     (A0)[4] = t9;
-    st = cres__M_151_128(&t0, rv_view(self), A0);
+    st = cres__M_151_130(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_drop(t0);
@@ -81270,13 +81270,13 @@ int cres__N_151_120(rv self, rv a0) {
     V[0] = t3;
     L8: st = rt_trelease(M[3], st);
     if (st) goto X1;
-    st = cres__N_151_154(&n0, rv_view(self), rv_view(V[0]));
+    st = cres__N_151_156(&n0, rv_view(self), rv_view(V[0]));
     if (st) goto X1;
     if ((n0)) {
     M[4] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_116(&t0, rv_null(), A0);
+    st = cres__M_151_118(&t0, rv_null(), A0);
     L12:;
     if (st) goto L11;
     st = rt_unpack(t0, 2, A1);
@@ -81298,7 +81298,7 @@ int cres__N_151_120(rv self, rv a0) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     L13:;
@@ -81328,14 +81328,14 @@ int cres__N_151_120(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_120(rv* ret, rv self, rv* args) {
+int cres__M_151_122(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_120(self, args[0]);
+    return cres__N_151_122(self, args[0]);
 }
 
 static RStr* Sd151g102_0;
 static RStr* Sd151g102_1;
-int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_t a5, int64_t a6, int64_t a7) {
+int cres__N_151_123(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_t a5, int64_t a6, int64_t a7) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[5];
@@ -81376,7 +81376,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     if (st) goto L2;
     L2:;
     if (st) goto X1;
-    rv_o(self)->slots[26] = rn_box(1, RT_BOOL);
+    rv_o(self)->slots[28] = rn_box(1, RT_BOOL);
     M[1] = rt_tmark();
     t0 = rv_view(a0);
     B[0] = 0; B[1] = 0;
@@ -81404,7 +81404,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     (A0)[2] = t7;
     (A0)[3] = t9;
     (A0)[4] = t10;
-    st = cres__M_151_128(&t2, rv_view(self), A0);
+    st = cres__M_151_130(&t2, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     st = rt_drop(t2);
@@ -81460,13 +81460,13 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     M[4] = rt_tmark();
     t7 = rv_null();
     t7 = rt_promote(t7);
-    t8 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t7;
+    t8 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t7;
     st = rt_drop(t8);
     if (st) goto L19;
     L19:;
     if (st) goto X18;
     M[5] = rt_tmark();
-    st = cres__N_151_249(&n0, rv_view(self), x5, rv_view(a2), x2, x3);
+    st = cres__N_151_251(&n0, rv_view(self), x5, rv_view(a2), x2, x3);
     if (st) goto L20;
     t7 = rn_box(n0, RT_I64);
     st = rt_drop(t7);
@@ -81474,7 +81474,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     L20:;
     if (st) goto X18;
     M[6] = rt_tmark();
-    t7 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
+    t7 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = rv_null();
     t7 = rt_promote(t7);
     V[1] = t7;
     L21:;
@@ -81484,9 +81484,9 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     n0 = ((RN(rv_o(V[1])->slots[0], RT_ENUM) == ((int64_t)2))) != 0;
     }
     if (((n0 && (RN(rv_o(self)->slots[16], RT_I64) == ((int64_t)0ULL))))) {
-    st = rn_arith_rel(&n1, OP_SUB, x4, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n1, OP_SUB, x4, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto X23;
-    st = rn_set_index_k(rv_o(rv_o(self)->slots[44])->slots[6], n1, rn_box(1, RT_BOOL), RT_BOOL);
+    st = rn_set_index_k(rv_o(rv_o(self)->slots[46])->slots[6], n1, rn_box(1, RT_BOOL), RT_BOOL);
     if (st) goto X23;
     M[7] = rt_tmark();
     t8 = rv_view(V[1]);
@@ -81498,9 +81498,9 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     if (st) goto X23;
     if (((rv_isnull(V[2]) == 0))) {
     M[8] = rt_tmark();
-    t7 = rv_view(rv_o(self)->slots[44]);
+    t7 = rv_view(rv_o(self)->slots[46]);
     t8 = rv_view(rv_o(t7)->slots[5]);
-    st = rn_arith_rel(&n1, OP_SUB, x4, RN(rv_o(self)->slots[45], RT_I64), RT_I64);
+    st = rn_arith_rel(&n1, OP_SUB, x4, RN(rv_o(self)->slots[47], RT_I64), RT_I64);
     if (st) goto L27;
     t9 = rn_box(n1, RT_I64);
     st = rt_index_slot(&P[0], t8, t9);
@@ -81541,7 +81541,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L32:;
     if (st) goto L31;
     L31:;
@@ -81558,7 +81558,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     }
     if (st) goto X1;
     M[10] = rt_tmark();
-    st = cres__N_151_154(&n0, rv_view(self), rv_view(a3));
+    st = cres__N_151_156(&n0, rv_view(self), rv_view(a3));
     if (st) goto L33;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -81566,7 +81566,7 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     L33:;
     if (st) goto X1;
     if ((x1)) {
-    st = cres__N_151_123(rv_view(self), rv_view(a3));
+    st = cres__N_151_125(rv_view(self), rv_view(a3));
     if (st) goto X35;
     X35:;
     if (st) goto X34;
@@ -81590,13 +81590,13 @@ int cres__N_151_121(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     return st;
 }
 
-int cres__M_151_121(rv* ret, rv self, rv* args) {
+int cres__M_151_123(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_121(self, args[0], RN(args[1], RT_BOOL), args[2], args[3], RN(args[4], RT_BOOL), RN(args[5], RT_I32), RN(args[6], RT_I32), RN(args[7], RT_I64));
+    return cres__N_151_123(self, args[0], RN(args[1], RT_BOOL), args[2], args[3], RN(args[4], RT_BOOL), RN(args[5], RT_I32), RN(args[6], RT_I32), RN(args[7], RT_I64));
 }
 
 static RStr* Sd151g104_0;
-int cres__N_151_122(rv self, int64_t a0, rv a1) {
+int cres__N_151_124(rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[5];
@@ -81622,11 +81622,11 @@ int cres__N_151_122(rv self, int64_t a0, rv a1) {
     if (st) goto L2;
     L2:;
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), x0);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), x0);
     if (st) goto X1;
     x1 = n0;
     M[1] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x1, x0, rv_view(a1));
+    st = cres__N_151_154(&n0, rv_view(self), x1, x0, rv_view(a1));
     if (st) goto L3;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -81650,7 +81650,7 @@ int cres__N_151_122(rv self, int64_t a0, rv a1) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     L5:;
@@ -81672,16 +81672,16 @@ int cres__N_151_122(rv self, int64_t a0, rv a1) {
     return st;
 }
 
-int cres__M_151_122(rv* ret, rv self, rv* args) {
+int cres__M_151_124(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_122(self, RN(args[0], RT_I64), args[1]);
+    return cres__N_151_124(self, RN(args[0], RT_I64), args[1]);
 }
 
 static RStr* Sd151g106_0;
 static RStr* Sd151g106_1;
 static RStr* Sd151g106_2;
 static RStr* Sd151g106_3;
-int cres__N_151_123(rv self, rv a0) {
+int cres__N_151_125(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[2];
@@ -81792,7 +81792,7 @@ int cres__N_151_123(rv self, rv a0) {
     t2 = rv_uint(0ULL, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_263(&t0, rv_null(), A0);
+    st = cres__M_151_265(&t0, rv_null(), A0);
     L19:;
     if (st) goto L18;
     V[2] = t0;
@@ -81834,7 +81834,7 @@ int cres__N_151_123(rv self, rv a0) {
     M[7] = rt_tmark();
     t9 = rv_view(a0);
     (A1)[0] = t9;
-    st = cres__M_151_116(&t8, rv_null(), A1);
+    st = cres__M_151_118(&t8, rv_null(), A1);
     L31:;
     if (st) goto L30;
     st = rt_unpack(t8, 2, A2);
@@ -81864,7 +81864,7 @@ int cres__N_151_123(rv self, rv a0) {
     (A1)[1] = t10;
     (A1)[2] = t11;
     (A1)[3] = t12;
-    st = cres__M_151_92(&t8, rv_view(self), A1);
+    st = cres__M_151_94(&t8, rv_view(self), A1);
     L33:;
     if (st) goto L32;
     L32: st = rt_trelease(M[8], st);
@@ -81901,12 +81901,12 @@ int cres__N_151_123(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_123(rv* ret, rv self, rv* args) {
+int cres__M_151_125(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_123(self, args[0]);
+    return cres__N_151_125(self, args[0]);
 }
 
-int cres__N_151_124(rv self) {
+int cres__N_151_126(rv self) {
     int st = ST_OK;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
@@ -81922,13 +81922,13 @@ int cres__N_151_124(rv self) {
     return st;
 }
 
-int cres__M_151_124(rv* ret, rv self, rv* args) {
+int cres__M_151_126(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_124(self);
+    return cres__N_151_126(self);
 }
 
-int cres__N_151_125(rv self) {
+int cres__N_151_127(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -81949,7 +81949,7 @@ int cres__N_151_125(rv self) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L6:;
     if (t0.tag == RT_OBJ) {
@@ -81994,7 +81994,7 @@ int cres__N_151_125(rv self) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rt_transfer_var(&V[0]);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
@@ -82032,13 +82032,13 @@ int cres__N_151_125(rv self) {
     return st;
 }
 
-int cres__M_151_125(rv* ret, rv self, rv* args) {
+int cres__M_151_127(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_125(self);
+    return cres__N_151_127(self);
 }
 
-int cres__N_151_126(int64_t* nret, rv self, rv a0) {
+int cres__N_151_128(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     int64_t M[2];
@@ -82103,14 +82103,14 @@ int cres__N_151_126(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_126(rv* ret, rv self, rv* args) {
+int cres__M_151_128(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_126(&r, self, args[0]);
+    int st = cres__N_151_128(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_127(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_129(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv* P[1];
     int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0;
@@ -82180,14 +82180,17 @@ int cres__N_151_127(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_127(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 38
+int cres__M_151_129(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_127(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_129(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_128(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4) {
+int cres__N_151_130(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[5];
@@ -82200,10 +82203,10 @@ int cres__N_151_128(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a1;
     x1 = a4;
-    x2 = RN(rv_o(self)->slots[19], RT_I64);
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[19], RT_I64), 1, RT_I64);
+    x2 = RN(rv_o(self)->slots[21], RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[19] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
     M[0] = rt_tmark();
     t1 = rv_view(a0);
     t2 = rn_box(x0, RT_I64);
@@ -82251,16 +82254,16 @@ int cres__N_151_128(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     return st;
 }
 
-int cres__M_151_128(rv* ret, rv self, rv* args) {
+int cres__M_151_130(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_128(&r, self, args[0], RN(args[1], RT_I64), args[2], args[3], RN(args[4], RT_BOOL));
+    int st = cres__N_151_130(&r, self, args[0], RN(args[1], RT_I64), args[2], args[3], RN(args[4], RT_BOOL));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
 static RStr* Sd151g118_0;
 static RStr* Sd151g118_1;
-int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4) {
+int cres__N_151_131(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
     rv A0[5];
@@ -82275,7 +82278,7 @@ int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     x1 = a4;
     if ((((RN(rv_o(self)->slots[16], RT_I64) == ((int64_t)0ULL)) && (RN(rv_o(a0)->slots[5], RT_I64) >= ((int64_t)0ULL))))) {
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_100(rv_view(self), n0, x0);
+    st = cres__N_151_102(rv_view(self), n0, x0);
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -82287,7 +82290,7 @@ int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     t2 = rv_view(a0);
     t3 = rv_view(rv_o(t2)->slots[1]);
     (A0)[0] = t3;
-    st = cres__M_151_126(&t1, rv_view(self), A0);
+    st = cres__M_151_128(&t1, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t4 = rv_uint(0ULL, RT_I64);
@@ -82314,7 +82317,7 @@ int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L9:;
     if (st) goto L8;
     L8: st = rt_trelease(M[1], st);
@@ -82337,7 +82340,7 @@ int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     (A0)[2] = t4;
     (A0)[3] = t5;
     (A0)[4] = t6;
-    st = cres__M_151_128(&t0, rv_view(self), A0);
+    st = cres__M_151_130(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     x2 = RN(t0, RT_I64);
@@ -82388,17 +82391,14 @@ int cres__N_151_129(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3, int
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 38
-int cres__M_151_129(rv* ret, rv self, rv* args) {
+int cres__M_151_131(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_129(&r, self, args[0], RN(args[1], RT_I64), args[2], args[3], RN(args[4], RT_BOOL));
+    int st = cres__N_151_131(&r, self, args[0], RN(args[1], RT_I64), args[2], args[3], RN(args[4], RT_BOOL));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_130(int64_t* nret, rv self) {
+int cres__N_151_132(int64_t* nret, rv self) {
     int st = ST_OK;
     int64_t n0, n1;
     if ((st = rt_enter_rel()) != 0) return st;
@@ -82416,15 +82416,15 @@ int cres__N_151_130(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_130(rv* ret, rv self, rv* args) {
+int cres__M_151_132(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_130(&r, self);
+    int st = cres__N_151_132(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_131(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_133(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[1];
@@ -82436,11 +82436,11 @@ int cres__N_151_131(int64_t* nret, rv self, int64_t a0) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rv_view(rv_o(t1)->slots[0]);
     t0 = rv_bool(rv_truthy(t2));
     if (!rv_truthy(t0)) {
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     t5 = rv_view(rv_o(t4)->slots[1]);
     t6 = rv_view(rv_o(self)->slots[6]);
     t7 = rn_box(x0, RT_I64);
@@ -82483,14 +82483,14 @@ int cres__N_151_131(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_131(rv* ret, rv self, rv* args) {
+int cres__M_151_133(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_131(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_133(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_132(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_134(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[1];
@@ -82703,7 +82703,7 @@ int cres__N_151_132(int64_t* nret, rv self, int64_t a0) {
         x1 = rn_at_k(rv_o(t5), B[2], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X33; }
     B[2]++;
-    st = cres__N_151_132(&n0, rv_view(self), x1);
+    st = cres__N_151_134(&n0, rv_view(self), x1);
     if (st) goto X34;
     if ((n0)) {
     *nret = 1;
@@ -82754,7 +82754,7 @@ int cres__N_151_132(int64_t* nret, rv self, int64_t a0) {
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x0, ((int64_t)0ULL));
     if (st) goto X40;
     n1 = n0;
-    st = cres__N_151_132(&n2, rv_view(self), n1);
+    st = cres__N_151_134(&n2, rv_view(self), n1);
     if (st) goto X40;
     *nret = n2;
     st = ST_RET; goto X40;
@@ -82774,14 +82774,14 @@ int cres__N_151_132(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_132(rv* ret, rv self, rv* args) {
+int cres__M_151_134(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_132(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_134(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_133(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+int cres__N_151_135(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[1];
@@ -82900,7 +82900,7 @@ int cres__N_151_133(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     if (st) goto X1;
     n0 = (x5) != 0;
     if (!n0) {
-    st = cres__N_151_132(&n1, rv_view(self), x2);
+    st = cres__N_151_134(&n1, rv_view(self), x2);
     if (st) goto X1;
     n0 = ((!n1)) != 0;
     }
@@ -82914,16 +82914,16 @@ int cres__N_151_133(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_133(rv* ret, rv self, rv* args) {
+int cres__M_151_135(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_133(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = cres__N_151_135(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g128_0;
 static RStr* Sd151g128_1;
-int cres__N_151_134(int64_t* nret, rv self, rv a0) {
+int cres__N_151_136(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[1];
@@ -82952,7 +82952,7 @@ int cres__N_151_134(int64_t* nret, rv self, rv a0) {
     if (st) goto L6;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_134(&t4, rv_view(self), A0);
+    st = cres__M_151_136(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     RV = t4;
@@ -82982,7 +82982,7 @@ int cres__N_151_134(int64_t* nret, rv self, rv a0) {
     t5 = rv_view(a0);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     x0 = RN(t4, RT_I64);
@@ -83015,9 +83015,12 @@ int cres__N_151_134(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_134(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 39
+int cres__M_151_136(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_134(&r, self, args[0]);
+    int st = cres__N_151_136(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -83035,7 +83038,7 @@ static RStr* Sd151g130_9;
 static RStr* Sd151g130_10;
 static RStr* Sd151g130_11;
 static RStr* Sd151g130_12;
-int cres__M_151_135(rv* ret, rv self, rv* args) {
+int cres__M_151_137(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32;
     rv A0[2];
@@ -83068,7 +83071,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_135(&t4, rv_view(self), A0);
+    st = cres__M_151_137(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     *ret = t4;
@@ -83110,7 +83113,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L11;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_135(&t9, rv_view(self), A0);
+    st = cres__M_151_137(&t9, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     st = rt_unpack(t9, 2, A1);
@@ -83169,7 +83172,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L17;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_135(&t9, rv_view(self), A0);
+    st = cres__M_151_137(&t9, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     st = rt_unpack(t9, 2, A1);
@@ -83188,7 +83191,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L19;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_135(&t9, rv_view(self), A0);
+    st = cres__M_151_137(&t9, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     st = rt_unpack(t9, 2, A1);
@@ -83261,7 +83264,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L27;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_135(&t9, rv_view(self), A0);
+    st = cres__M_151_137(&t9, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     st = rt_unpack(t9, 2, A1);
@@ -83280,7 +83283,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L29;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_135(&t9, rv_view(self), A0);
+    st = cres__M_151_137(&t9, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     st = rt_unpack(t9, 2, A1);
@@ -83380,7 +83383,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L40;
     t25 = rt_temp(t25);
     (A0)[0] = t25;
-    st = cres__M_151_134(&t21, rv_view(self), A0);
+    st = cres__M_151_136(&t21, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     x0 = RN(t21, RT_I64);
@@ -83414,7 +83417,7 @@ int cres__M_151_135(rv* ret, rv self, rv* args) {
     if (st) goto L46;
     t32 = rt_temp(t32);
     (A0)[0] = t32;
-    st = cres__M_151_134(&t28, rv_view(self), A0);
+    st = cres__M_151_136(&t28, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     x0 = RN(t28, RT_I64);
@@ -83533,7 +83536,7 @@ static RStr* Sd151g131_13;
 static RStr* Sd151g131_14;
 static RStr* Sd151g131_15;
 static RStr* Sd151g131_16;
-int cres__M_151_136(rv* ret, rv self, rv* args) {
+int cres__M_151_138(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44, t45, t46;
     rv A0[1];
@@ -83570,7 +83573,7 @@ int cres__M_151_136(rv* ret, rv self, rv* args) {
     if (st) goto L7;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_136(&t4, rv_view(self), A0);
+    st = cres__M_151_138(&t4, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     *ret = t4;
@@ -83598,7 +83601,7 @@ int cres__M_151_136(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     x0 = RN(t4, RT_I64);
@@ -83627,7 +83630,7 @@ int cres__M_151_136(rv* ret, rv self, rv* args) {
     }
     if (st) goto X10;
     M[7] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     t6 = rv_view(rv_o(t5)->slots[2]);
     t7 = rv_view(rv_o(self)->slots[6]);
     t8 = rn_box(x0, RT_I64);
@@ -83645,7 +83648,7 @@ int cres__M_151_136(rv* ret, rv self, rv* args) {
     if (((x1 >= ((int64_t)0ULL)))) {
     M[8] = rt_tmark();
     t5 = rv_view(V[1]);
-    t6 = rv_view(rv_o(self)->slots[18]);
+    t6 = rv_view(rv_o(self)->slots[20]);
     t7 = rv_view(rv_o(t6)->slots[2]);
     t8 = rv_view(rv_o(t7)->slots[1]);
     t9 = rn_box(x1, RT_I64);
@@ -83936,7 +83939,7 @@ static RStr* Sd151g132_2;
 static RStr* Sd151g132_3;
 static RStr* Sd151g132_4;
 static RStr* Sd151g132_5;
-int cres__M_151_137(rv* ret, rv self, rv* args) {
+int cres__M_151_139(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
     rv A0[3];
@@ -83969,7 +83972,7 @@ int cres__M_151_137(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     *ret = t4;
@@ -84021,7 +84024,7 @@ int cres__M_151_137(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     x0 = RN(t4, RT_I64);
@@ -84044,7 +84047,7 @@ int cres__M_151_137(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X13;
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X13;
     x1 = n0;
     if ((((x1 < ((int64_t)0ULL)) || RN(rv_o(self)->slots[4], RT_BOOL)))) {
@@ -84130,7 +84133,7 @@ int cres__M_151_137(rv* ret, rv self, rv* args) {
     if (st) goto L33;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     V[2] = t4;
@@ -84193,7 +84196,7 @@ int cres__M_151_137(rv* ret, rv self, rv* args) {
     if (st) goto L43;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     V[3] = t4;
@@ -84254,7 +84257,7 @@ static RStr* Sd151g133_1;
 static RStr* Sd151g133_2;
 static RStr* Sd151g133_3;
 static RStr* Sd151g133_4;
-int cres__M_151_138(rv* ret, rv self, rv* args) {
+int cres__M_151_140(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv V[3];
@@ -84274,7 +84277,7 @@ int cres__M_151_138(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((RN(rv_o(V[0])->slots[0], RT_I64) != ((int64_t)(0ULL - 1ULL))))) {
     n0 = RN(rv_o(V[0])->slots[0], RT_I64);
-    st = cres__N_151_127(&n1, rv_view(self), n0);
+    st = cres__N_151_129(&n1, rv_view(self), n0);
     if (st) goto X4;
     x0 = n1;
     M[1] = rt_tmark();
@@ -84401,7 +84404,7 @@ int cres__M_151_138(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_139(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_141(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv* P[1];
     int64_t x0 = 0, x1 = 0, x2 = 0;
@@ -84417,7 +84420,7 @@ int cres__N_151_139(int64_t* nret, rv self, int64_t a0) {
     if (st) goto X2;
     X2:;
     } else {
-    st = cres__N_151_127(&n0, rv_view(self), x0);
+    st = cres__N_151_129(&n0, rv_view(self), x0);
     if (st) goto X5;
     x2 = n0;
     if (((x2 >= ((int64_t)0ULL)))) {
@@ -84457,14 +84460,14 @@ int cres__N_151_139(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_139(rv* ret, rv self, rv* args) {
+int cres__M_151_141(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_139(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_141(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_140(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_142(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     int64_t M[1];
     rv* P[1];
@@ -84472,7 +84475,7 @@ int cres__N_151_140(int64_t* nret, rv self, int64_t a0) {
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
-    st = cres__N_151_139(&n0, rv_view(self), x0);
+    st = cres__N_151_141(&n0, rv_view(self), x0);
     if (st) goto X1;
     x1 = n0;
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
@@ -84519,9 +84522,9 @@ int cres__N_151_140(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_140(rv* ret, rv self, rv* args) {
+int cres__M_151_142(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_140(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_142(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -84533,7 +84536,7 @@ static RStr* Sd151g138_3;
 static RStr* Sd151g138_4;
 static RStr* Sd151g138_5;
 static RStr* Sd151g138_6;
-int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_143(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[2];
@@ -84549,7 +84552,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     x0 = a1;
     x1 = a2;
     x2 = a3;
-    if ((RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL))) {
+    if ((RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -84558,7 +84561,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     }
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[0], RT_I64);
-    st = cres__N_151_139(&n1, rv_view(self), n0);
+    st = cres__N_151_141(&n1, rv_view(self), n0);
     if (st) goto X1;
     x3 = n1;
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
@@ -84743,7 +84746,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     if (st) goto X1;
     x7 = ((int64_t)(0ULL - 1ULL));
     M[9] = rt_tmark();
-    st = rn_len(&n0, rv_o(self)->slots[20], 0);
+    st = rn_len(&n0, rv_o(self)->slots[22], 0);
     if (st) goto X27;
     st = rn_arith_rel(&n1, OP_SUB, n0, ((int64_t)1ULL), RT_I64);
     if (st) goto X27;
@@ -84751,7 +84754,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     L28:;
     if (!((x8 >= ((int64_t)0ULL)))) goto L29;
     M[10] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[20]);
+    t1 = rv_view(rv_o(self)->slots[22]);
     t2 = rn_box(x8, RT_I64);
     st = rt_index(&t3, t1, t2);
     if (st) goto L32;
@@ -84800,7 +84803,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     }
     if (st) goto X1;
     M[11] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     t1 = rn_box(x7, RT_I64);
     st = rt_index(&t2, t0, t1);
     if (st) goto L38;
@@ -84816,7 +84819,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     V[1] = t0;
     L39:;
     if (st) goto X1;
-    st = rn_index_ref(&P[0], rv_o(self)->slots[20], x7);
+    st = rn_index_ref(&P[0], rv_o(self)->slots[22], x7);
     if (st) goto X1;
     if ((RN(rv_o((*P[0]))->slots[0], RT_BOOL))) {
     M[13] = rt_tmark();
@@ -84855,7 +84858,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     }
     if (st) goto X1;
     M[16] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[20]);
+    t5 = rv_view(rv_o(self)->slots[22]);
     t6 = rn_box(x7, RT_I64);
     st = rt_index(&t7, t5, t6);
     if (st) goto L47;
@@ -84884,7 +84887,7 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     V[3] = t0;
     L47: st = rt_trelease(M[16], st);
     if (st) goto X1;
-    st = cres__N_151_92(rv_view(self), x1, x2, rv_view(V[0]), rv_view(V[3]));
+    st = cres__N_151_94(rv_view(self), x1, x2, rv_view(V[0]), rv_view(V[3]));
     if (st) goto X1;
     X1:;
     st = rt_scope_drop(st, &V[3], 1);
@@ -84898,12 +84901,15 @@ int cres__N_151_141(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-int cres__M_151_141(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 40
+int cres__M_151_143(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_141(self, args[0], RN(args[1], RT_BOOL), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    return cres__N_151_143(self, args[0], RN(args[1], RT_BOOL), RN(args[2], RT_I32), RN(args[3], RT_I32));
 }
 
-int cres__M_151_142(rv* ret, rv self, rv* args) {
+int cres__M_151_144(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[7];
@@ -84924,7 +84930,7 @@ int cres__M_151_142(rv* ret, rv self, rv* args) {
     x2 = 0;
     if (((RN(rv_o(V[0])->slots[0], RT_I64) != ((int64_t)(0ULL - 1ULL))))) {
     n0 = RN(rv_o(V[0])->slots[0], RT_I64);
-    st = cres__N_151_127(&n1, rv_view(self), n0);
+    st = cres__N_151_129(&n1, rv_view(self), n0);
     if (st) goto X3;
     x3 = n1;
     n0 = ((x3 >= ((int64_t)0ULL))) != 0;
@@ -84946,14 +84952,14 @@ int cres__M_151_142(rv* ret, rv self, rv* args) {
     M[0] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_138(&t0, rv_view(self), A0);
+    st = cres__M_151_140(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     V[3] = t0;
     L4:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[20]);
+    t1 = rv_view(rv_o(self)->slots[22]);
     t3 = rn_box(x0, RT_BOOL);
     t4 = rt_transfer_var(&V[0]);
     t5 = rn_box(x2, RT_BOOL);
@@ -84991,7 +84997,7 @@ static RStr* Sd151g141_0;
 static RStr* Sd151g141_1;
 static RStr* Sd151g141_2;
 static RStr* Sd151g141_3;
-int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3) {
+int cres__N_151_145(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -85005,7 +85011,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     x0 = a1;
     x1 = a2;
     if (((RN(rv_o(a0)->slots[0], RT_I64) == ((int64_t)(0ULL - 1ULL))))) {
-    if (((!RN(rv_o(self)->slots[26], RT_BOOL)))) {
+    if (((!RN(rv_o(self)->slots[28], RT_BOOL)))) {
     M[0] = rt_tmark();
     t1 = rn_box(x0, RT_I32);
     t2 = rn_box(x1, RT_I32);
@@ -85015,7 +85021,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     L6:;
@@ -85037,7 +85043,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     }
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[0], RT_I64);
-    st = cres__N_151_127(&n1, rv_view(self), n0);
+    st = cres__N_151_129(&n1, rv_view(self), n0);
     if (st) goto X1;
     x2 = n1;
     if (((x2 < ((int64_t)0ULL)))) {
@@ -85077,7 +85083,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     st = rn_index_ref(&P[0], rv_o(self)->slots[6], x2);
     if (st) goto X1;
     n0 = RN(rv_o((*P[0]))->slots[5], RT_I64);
-    st = cres__N_151_140(&n1, rv_view(self), n0);
+    st = cres__N_151_142(&n1, rv_view(self), n0);
     if (st) goto X1;
     if ((n1)) {
     M[2] = rt_tmark();
@@ -85093,7 +85099,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     L15: st = rt_trelease(M[2], st);
@@ -85171,7 +85177,7 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     L25: st = rt_trelease(M[4], st);
@@ -85194,18 +85200,15 @@ int cres__N_151_143(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 39
-int cres__M_151_143(rv* ret, rv self, rv* args) {
+int cres__M_151_145(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_143(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32), args[3]);
+    int st = cres__N_151_145(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32), args[3]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g143_0;
-int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
+int cres__N_151_146(rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -85215,7 +85218,7 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
     x1 = a1;
-    if ((RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL))) {
+    if ((RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -85224,7 +85227,7 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     }
     if (st) goto X1;
     M[0] = rt_tmark();
-    st = cres__N_167_16(&n0, rv_view(rv_o(self)->slots[18]), x0);
+    st = cres__N_167_16(&n0, rv_view(rv_o(self)->slots[20]), x0);
     if (st) goto L4;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -85232,7 +85235,7 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     L4:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t2;
     st = cres__M_167_20(&t0, rv_view(t1), A0);
@@ -85252,7 +85255,7 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     }
     if ((n1)) {
     M[2] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x0, RT_I64);
     t3 = rt_lit(&Sd151g143_0, "R-6.11", 6);
     (A0)[0] = t2;
@@ -85266,10 +85269,10 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     if (st) goto X7;
     X7:;
     } else {
-    st = cres__N_167_13(rv_view(rv_o(self)->slots[18]), x0);
+    st = cres__N_167_13(rv_view(rv_o(self)->slots[20]), x0);
     if (st) goto X12;
     M[3] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t2;
     st = cres__M_167_18(&t0, rv_view(t1), A0);
@@ -85292,9 +85295,9 @@ int cres__N_151_144(rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_144(rv* ret, rv self, rv* args) {
+int cres__M_151_146(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_144(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    return cres__N_151_146(self, RN(args[0], RT_I64), RN(args[1], RT_I64));
 }
 
 static RStr* Sd151g145_0;
@@ -85334,7 +85337,7 @@ static RStr* Sd151g145_33;
 static RStr* Sd151g145_34;
 static RStr* Sd151g145_35;
 static RStr* Sd151g145_36;
-int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
+int cres__N_151_147(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39;
     rv A0[5];
@@ -85361,7 +85364,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     if (st) goto X1;
     n1 = (n2) != 0;
     }
-    if (((n1 || RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL)))) {
+    if (((n1 || RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL)))) {
     st = ST_RET; goto X3;
     X3:;
     if (st) goto X2;
@@ -85411,7 +85414,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     if (st) goto X1;
     if (B[3]) {
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_101(rv_view(self), n0);
+    st = cres__N_151_103(rv_view(self), n0);
     if (st) goto X6;
     X6:;
     if (st) goto X5;
@@ -85446,7 +85449,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     L10: st = rt_trelease(M[2], st);
@@ -85485,7 +85488,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     L15: st = rt_trelease(M[4], st);
@@ -85506,7 +85509,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17: st = rt_trelease(M[5], st);
@@ -85545,7 +85548,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     L22: st = rt_trelease(M[7], st);
@@ -85566,7 +85569,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L25:;
     if (st) goto L24;
     L24: st = rt_trelease(M[8], st);
@@ -85590,7 +85593,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     t7 = rv_view(a0);
     t8 = rv_view(rv_o(t7)->slots[1]);
     (A0)[0] = t8;
-    st = cres__M_151_126(&t6, rv_view(self), A0);
+    st = cres__M_151_128(&t6, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     t9 = rv_uint(0ULL, RT_I64);
@@ -85607,7 +85610,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     t11 = rv_view(a0);
     t12 = rv_view(rv_o(t11)->slots[1]);
     (A1)[0] = t12;
-    st = cres__M_151_126(&t10, rv_view(self), A1);
+    st = cres__M_151_128(&t10, rv_view(self), A1);
     L31:;
     if (st) goto L30;
     x2 = RN(t10, RT_I64);
@@ -85710,7 +85713,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     if (st) goto X29;
     n1 = ((n0 && x5)) != 0;
     if (n1) {
-    st = cres__N_151_132(&n2, rv_view(self), x1);
+    st = cres__N_151_134(&n2, rv_view(self), x1);
     if (st) goto X29;
     n1 = (n2) != 0;
     }
@@ -85783,7 +85786,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[2] = t15;
     (A1)[3] = t16;
     (A1)[4] = t17;
-    st = cres__M_151_93(&t10, rv_view(self), A1);
+    st = cres__M_151_95(&t10, rv_view(self), A1);
     L50:;
     if (st) goto L49;
     L49: st = rt_trelease(M[16], st);
@@ -85796,7 +85799,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     } else {
     }
     if (st) goto X29;
-    st = cres__N_151_132(&n0, rv_view(self), x3);
+    st = cres__N_151_134(&n0, rv_view(self), x3);
     if (st) goto X29;
     if (((!n0))) {
     st = ST_RET; goto X52;
@@ -85909,7 +85912,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[2] = t19;
     (A1)[3] = t20;
     (A1)[4] = t21;
-    st = cres__M_151_93(&t14, rv_view(self), A1);
+    st = cres__M_151_95(&t14, rv_view(self), A1);
     L71:;
     if (st) goto L70;
     L70: st = rt_trelease(M[23], st);
@@ -85922,7 +85925,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     } else {
     }
     if (st) goto X29;
-    st = cres__N_151_139(&n0, rv_view(self), x4);
+    st = cres__N_151_141(&n0, rv_view(self), x4);
     if (st) goto X29;
     x6 = n0;
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
@@ -85976,7 +85979,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_92(&t10, rv_view(self), A1);
+    st = cres__M_151_94(&t10, rv_view(self), A1);
     L85:;
     if (st) goto L84;
     L84: st = rt_trelease(M[25], st);
@@ -86004,7 +86007,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_92(&t10, rv_view(self), A1);
+    st = cres__M_151_94(&t10, rv_view(self), A1);
     L89:;
     if (st) goto L88;
     L88: st = rt_trelease(M[26], st);
@@ -86034,19 +86037,19 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[1] = t12;
     (A1)[2] = t14;
     (A1)[3] = t16;
-    st = cres__M_151_141(&t10, rv_view(self), A1);
+    st = cres__M_151_143(&t10, rv_view(self), A1);
     L91:;
     if (st) goto L90;
     L90: st = rt_trelease(M[27], st);
     if (st) goto X29;
-    st = cres__N_167_19(rv_view(rv_o(self)->slots[18]), x4, rv_view(a3));
+    st = cres__N_167_19(rv_view(rv_o(self)->slots[20]), x4, rv_view(a3));
     if (st) goto X29;
-    st = rn_len(&n0, rv_o(self)->slots[23], 0);
+    st = rn_len(&n0, rv_o(self)->slots[25], 0);
     if (st) goto X29;
     if (((n0 > ((int64_t)0ULL)))) {
     M[28] = rt_tmark();
-    t11 = rv_view(rv_o(self)->slots[23]);
-    st = rn_len(&n1, rv_o(self)->slots[23], 0);
+    t11 = rv_view(rv_o(self)->slots[25]);
+    st = rn_len(&n1, rv_o(self)->slots[25], 0);
     if (st) goto L94;
     st = rn_arith_rel(&n2, OP_SUB, n1, ((int64_t)1ULL), RT_I64);
     if (st) goto L94;
@@ -86087,7 +86090,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     t8 = rv_view(rv_o(self)->slots[17]);
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_117(&n2, rv_null(), n0, n1);
+    st = cres__N_151_119(&n2, rv_null(), n0, n1);
     if (st) goto L96;
     t9 = rn_box(n2, RT_I64);
     (A0)[0] = t8;
@@ -86103,7 +86106,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    st = cres__N_151_132(&n3, rv_view(self), x0);
+    st = cres__N_151_134(&n3, rv_view(self), x0);
     if (st) goto L95;
     t11 = rn_box(n3, RT_BOOL);
     t0 = rv_bool(rv_truthy(t11));
@@ -86126,7 +86129,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A1)[2] = t17;
     (A1)[3] = t18;
     (A1)[4] = t19;
-    st = cres__M_151_93(&t12, rv_view(self), A1);
+    st = cres__M_151_95(&t12, rv_view(self), A1);
     L100:;
     if (st) goto L99;
     L99: st = rt_trelease(M[30], st);
@@ -86180,7 +86183,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     if (st) goto X1;
     if (B[4]) {
     M[32] = rt_tmark();
-    st = cres__N_151_132(&n0, rv_view(self), x0);
+    st = cres__N_151_134(&n0, rv_view(self), x0);
     if (st) goto L104;
     t20 = rn_box((!n0), RT_BOOL);
     t19 = rv_bool(rv_truthy(t20));
@@ -86360,7 +86363,7 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     (A0)[2] = t24;
     (A0)[3] = t25;
     (A0)[4] = t26;
-    st = cres__M_151_93(&t19, rv_view(self), A0);
+    st = cres__M_151_95(&t19, rv_view(self), A0);
     L130:;
     if (st) goto L129;
     L129:;
@@ -86381,14 +86384,14 @@ int cres__N_151_145(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     return st;
 }
 
-int cres__M_151_145(rv* ret, rv self, rv* args) {
+int cres__M_151_147(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_145(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64), args[3], args[4]);
+    return cres__N_151_147(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64), args[3], args[4]);
 }
 
 static RStr* Sd151g147_0;
 static RStr* Sd151g147_1;
-int cres__N_151_146(rv self) {
+int cres__N_151_148(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[3];
@@ -86410,7 +86413,7 @@ int cres__N_151_146(rv self) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto X1;
     x0 = n0;
     M[0] = rt_tmark();
@@ -86444,7 +86447,7 @@ int cres__N_151_146(rv self) {
     st = rt_index(&t13, t11, t12);
     if (st) goto L11;
     t13 = rt_temp(t13);
-    t14 = rv_view(rv_o(self)->slots[18]);
+    t14 = rv_view(rv_o(self)->slots[20]);
     t15 = rt_lit(&Sd151g147_0, "R-6.12", 6);
     t16 = rt_lit(&Sd151g147_1, "R-9.17", 6);
     (A0)[0] = t14;
@@ -86497,17 +86500,17 @@ int cres__N_151_146(rv self) {
     return st;
 }
 
-int cres__M_151_146(rv* ret, rv self, rv* args) {
+int cres__M_151_148(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_146(self);
+    return cres__N_151_148(self);
 }
 
 static RStr* Sd151g149_0;
 static RStr* Sd151g149_1;
 static RStr* Sd151g149_2;
 static RStr* Sd151g149_3;
-int cres__N_151_147(rv self, rv a0) {
+int cres__N_151_149(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[3];
@@ -86519,7 +86522,7 @@ int cres__N_151_147(rv self, rv a0) {
     for (int i = 0; i < 12; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L3:;
     if (st) goto L2;
@@ -86534,9 +86537,9 @@ int cres__N_151_147(rv self, rv a0) {
     V[1] = t0;
     L4:;
     if (st) goto X1;
-    x0 = RN(rv_o(self)->slots[19], RT_I64);
+    x0 = RN(rv_o(self)->slots[21], RT_I64);
     M[2] = rt_tmark();
-    st = cres__M_151_105(&t0, rv_view(self), NULL);
+    st = cres__M_151_107(&t0, rv_view(self), NULL);
     L7:;
     if (st) goto L6;
     V[2] = t0;
@@ -86547,7 +86550,7 @@ int cres__N_151_147(rv self, rv a0) {
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L9:;
     if (st) goto L8;
-    t2 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t2 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t2);
     if (st) goto L8;
     L8:;
@@ -86555,7 +86558,7 @@ int cres__N_151_147(rv self, rv a0) {
     M[4] = rt_tmark();
     t1 = rv_view(a0);
     (A0)[0] = t1;
-    st = cres__M_151_148(&t0, rv_view(self), A0);
+    st = cres__M_151_150(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     st = rt_unpack(t0, 2, A1);
@@ -86589,11 +86592,11 @@ int cres__N_151_147(rv self, rv a0) {
     n1 = (n2) != 0;
     }
     if ((n1)) {
-    st = cres__N_151_106(rv_view(self));
+    st = cres__N_151_108(rv_view(self));
     if (st) goto X15;
     M[6] = rt_tmark();
     t0 = rt_transfer_var(&V[4]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L16;
     L16:;
@@ -86608,7 +86611,7 @@ int cres__N_151_147(rv self, rv a0) {
     M[7] = rt_tmark();
     t1 = rv_view(V[2]);
     (A0)[0] = t1;
-    st = cres__M_151_107(&t0, rv_view(self), A0);
+    st = cres__M_151_109(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17:;
@@ -86625,7 +86628,7 @@ int cres__N_151_147(rv self, rv a0) {
     L22:;
     if (!((x1 < ((int64_t)6ULL)))) goto L23;
     M[10] = rt_tmark();
-    st = cres__M_151_95(&t0, rv_view(self), NULL);
+    st = cres__M_151_97(&t0, rv_view(self), NULL);
     L27:;
     if (st) goto L26;
     V[6] = t0;
@@ -86636,7 +86639,7 @@ int cres__N_151_147(rv self, rv a0) {
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L29:;
     if (st) goto L28;
-    t2 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t2 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t2);
     if (st) goto L28;
     L28:;
@@ -86644,7 +86647,7 @@ int cres__N_151_147(rv self, rv a0) {
     M[12] = rt_tmark();
     t1 = rv_view(a0);
     (A0)[0] = t1;
-    st = cres__M_151_148(&t0, rv_view(self), A0);
+    st = cres__M_151_150(&t0, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     st = rt_unpack(t0, 2, A1);
@@ -86658,7 +86661,7 @@ int cres__N_151_147(rv self, rv a0) {
     M[13] = rt_tmark();
     t1 = rv_view(V[6]);
     (A0)[0] = t1;
-    st = cres__M_151_96(&t0, rv_view(self), A0);
+    st = cres__M_151_98(&t0, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     L32:;
@@ -86722,7 +86725,7 @@ int cres__N_151_147(rv self, rv a0) {
     if (st) goto X1;
     M[16] = rt_tmark();
     t0 = rt_transfer_var(&V[1]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L39;
     L39:;
@@ -86730,7 +86733,7 @@ int cres__N_151_147(rv self, rv a0) {
     M[17] = rt_tmark();
     t1 = rv_view(a0);
     (A0)[0] = t1;
-    st = cres__M_151_148(&t0, rv_view(self), A0);
+    st = cres__M_151_150(&t0, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     st = rt_unpack(t0, 2, A1);
@@ -86743,7 +86746,7 @@ int cres__N_151_147(rv self, rv a0) {
     if (st) goto X1;
     M[18] = rt_tmark();
     t0 = rt_transfer_var(&V[11]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L42;
     L42:;
@@ -86764,16 +86767,16 @@ int cres__N_151_147(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_147(rv* ret, rv self, rv* args) {
+int cres__M_151_149(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_147(self, args[0]);
+    return cres__N_151_149(self, args[0]);
 }
 
 static RStr* Sd151g151_0;
 static RStr* Sd151g151_1;
 static RStr* Sd151g151_2;
 static RStr* Sd151g151_3;
-int cres__M_151_148(rv* ret, rv self, rv* args) {
+int cres__M_151_150(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[3];
@@ -86788,7 +86791,7 @@ int cres__M_151_148(rv* ret, rv self, rv* args) {
     V[0] = args[0];
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L2;
     t2 = rn_box(n0, RT_I64);
     st = rt_index(&t3, t1, t2);
@@ -86806,7 +86809,7 @@ int cres__M_151_148(rv* ret, rv self, rv* args) {
     M[1] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_160(&t0, rv_view(self), A0);
+    st = cres__M_151_162(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     st = rt_unpack(t0, 2, A1);
@@ -86819,7 +86822,7 @@ int cres__M_151_148(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[2] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L5;
     t2 = rn_box(n0, RT_I64);
     st = rt_index(&t3, t1, t2);
@@ -86945,7 +86948,7 @@ int cres__M_151_148(rv* ret, rv self, rv* args) {
 
 static RStr* Sd151g152_0;
 static RStr* Sd151g152_1;
-int cres__N_151_149(rv self) {
+int cres__N_151_151(rv self) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[3];
@@ -86957,7 +86960,7 @@ int cres__N_151_149(rv self) {
     int64_t n0;
     for (int i = 0; i < 3; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto X1;
     x0 = n0;
     M[0] = rt_tmark();
@@ -87085,7 +87088,7 @@ int cres__N_151_149(rv self) {
     B[0]++;
     V[2] = t1;
     M[7] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[18]);
+    t3 = rv_view(rv_o(self)->slots[20]);
     t4 = rv_view(V[2]);
     t5 = rt_lit(&Sd151g152_0, "R-6.9", 5);
     t6 = rt_lit(&Sd151g152_1, "R-5.16", 6);
@@ -87095,7 +87098,7 @@ int cres__N_151_149(rv self) {
     st = cres__M_167_8(&t2, rv_view(t3), A0);
     L23:;
     if (st) goto L22;
-    t7 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t2;
+    t7 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t2;
     st = rt_drop(t7);
     if (st) goto L22;
     L22:;
@@ -87122,13 +87125,13 @@ int cres__N_151_149(rv self) {
     return st;
 }
 
-int cres__M_151_149(rv* ret, rv self, rv* args) {
+int cres__M_151_151(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_149(self);
+    return cres__N_151_151(self);
 }
 
-int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[1];
@@ -87240,7 +87243,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n1, rv_view(rv_o(self)->slots[1]), x0, ((int64_t)0ULL));
     if (st) goto X16;
     x3 = n1;
-    st = cres__N_151_150(&n1, rv_view(self), x3, x2);
+    st = cres__N_151_152(&n1, rv_view(self), x3, x2);
     if (st) goto X16;
     *nret = n1;
     st = ST_RET; goto X16;
@@ -87253,7 +87256,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n1, rv_view(rv_o(self)->slots[1]), x1, ((int64_t)0ULL));
     if (st) goto X8;
     x4 = n1;
-    st = cres__N_151_150(&n1, rv_view(self), x0, x4);
+    st = cres__N_151_152(&n1, rv_view(self), x0, x4);
     if (st) goto X8;
     *nret = n1;
     st = ST_RET; goto X8;
@@ -87316,7 +87319,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x0, ((int64_t)0ULL));
     if (st) goto X25;
     x6 = n0;
-    st = cres__N_151_150(&n0, rv_view(self), x6, x5);
+    st = cres__N_151_152(&n0, rv_view(self), x6, x5);
     if (st) goto X25;
     *nret = n0;
     st = ST_RET; goto X25;
@@ -87449,7 +87452,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x7, ((int64_t)0ULL));
     if (st) goto X42;
     x10 = n0;
-    st = cres__N_151_150(&n0, rv_view(self), x10, x9);
+    st = cres__N_151_152(&n0, rv_view(self), x10, x9);
     if (st) goto X42;
     *nret = n0;
     st = ST_RET; goto X42;
@@ -87478,7 +87481,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x8, ((int64_t)0ULL));
     if (st) goto X46;
     x11 = n0;
-    st = cres__N_151_150(&n0, rv_view(self), x7, x11);
+    st = cres__N_151_152(&n0, rv_view(self), x7, x11);
     if (st) goto X46;
     *nret = n0;
     st = ST_RET; goto X46;
@@ -87617,7 +87620,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n2, rv_view(rv_o(self)->slots[1]), x8, ((int64_t)0ULL));
     if (st) goto X62;
     n3 = n2;
-    st = cres__N_151_133(&n4, rv_view(self), n1, n3);
+    st = cres__N_151_135(&n4, rv_view(self), n1, n3);
     if (st) goto X62;
     *nret = n4;
     st = ST_RET; goto X62;
@@ -87664,7 +87667,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n2, rv_view(rv_o(self)->slots[1]), x8, ((int64_t)0ULL));
     if (st) goto X67;
     n3 = n2;
-    st = cres__N_151_133(&n4, rv_view(self), n1, n3);
+    st = cres__N_151_135(&n4, rv_view(self), n1, n3);
     if (st) goto X67;
     n5 = (n4) != 0;
     if (n5) {
@@ -87752,7 +87755,7 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     st = cres__N_181_21(&n1, rv_view(rv_o(self)->slots[1]), x7, x12);
     if (st) goto X80;
     x14 = n1;
-    st = cres__N_151_150(&n1, rv_view(self), x14, x13);
+    st = cres__N_151_152(&n1, rv_view(self), x14, x13);
     if (st) goto X80;
     if (((!n1))) {
     *nret = 0;
@@ -87957,12 +87960,9 @@ int cres__N_151_150(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 40
-int cres__M_151_150(rv* ret, rv self, rv* args) {
+int cres__M_151_152(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_150(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = cres__N_151_152(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -87980,7 +87980,7 @@ static RStr* Sd151g156_9;
 static RStr* Sd151g156_10;
 static RStr* Sd151g156_11;
 static RStr* Sd151g156_12;
-int cres__M_151_151(rv* ret, rv self, rv* args) {
+int cres__M_151_153(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29;
     rv A0[1];
@@ -88192,7 +88192,7 @@ int cres__M_151_151(rv* ret, rv self, rv* args) {
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x3, ((int64_t)0ULL));
     if (st) goto X23;
     x5 = n0;
-    st = cres__N_151_150(&n0, rv_view(self), x5, x4);
+    st = cres__N_151_152(&n0, rv_view(self), x5, x4);
     if (st) goto X23;
     if ((n0)) {
     M[6] = rt_tmark();
@@ -88644,7 +88644,7 @@ static RStr* Sd151g157_1;
 static RStr* Sd151g157_2;
 static RStr* Sd151g157_3;
 static RStr* Sd151g157_4;
-int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
+int cres__N_151_154(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[2];
@@ -88660,7 +88660,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     x1 = a1;
     if ((((RN(rv_o(self)->slots[16], RT_I64) == ((int64_t)0ULL)) && (RN(rv_o(a2)->slots[5], RT_I64) >= ((int64_t)0ULL))))) {
     n0 = RN(rv_o(a2)->slots[5], RT_I64);
-    st = cres__N_151_99(rv_view(self), n0, x1);
+    st = cres__N_151_101(rv_view(self), n0, x1);
     if (st) goto X3;
     X3:;
     if (st) goto X2;
@@ -88668,7 +88668,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_150(&n0, rv_view(self), x0, x1);
+    st = cres__N_151_152(&n0, rv_view(self), x0, x1);
     if (st) goto X1;
     if ((n0)) {
     *nret = 1;
@@ -88684,7 +88684,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     t2 = rn_box(x1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_151(&t0, rv_view(self), A0);
+    st = cres__M_151_153(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     V[0] = t0;
@@ -88709,7 +88709,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     M[3] = rt_tmark();
     t4 = rv_view(a2);
     (A0)[0] = t4;
-    st = cres__M_151_136(&t3, rv_view(self), A0);
+    st = cres__M_151_138(&t3, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     t5 = *(&V[1]); *(&V[1]) = t3;
@@ -88757,7 +88757,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     M[6] = rt_tmark();
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     t2 = rt_temp(t2);
@@ -88767,7 +88767,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     t1 = rt_temp(t1);
     t6 = rn_box(x1, RT_I64);
     (A1)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A1);
+    st = cres__M_151_112(&t5, rv_view(self), A1);
     L21:;
     if (st) goto L19;
     t5 = rt_temp(t5);
@@ -88779,7 +88779,7 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     if (st) goto X1;
     n0 = RN(rv_o(a2)->slots[2], RT_I32);
     n1 = RN(rv_o(a2)->slots[3], RT_I32);
-    st = cres__N_151_93(rv_view(self), n0, n1, rv_view(V[0]), rv_view(V[1]), rv_view(V[2]));
+    st = cres__N_151_95(rv_view(self), n0, n1, rv_view(V[0]), rv_view(V[1]), rv_view(V[2]));
     if (st) goto X1;
     *nret = 0;
     st = ST_RET; goto X1;
@@ -88794,9 +88794,9 @@ int cres__N_151_152(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2) {
     return st;
 }
 
-int cres__M_151_152(rv* ret, rv self, rv* args) {
+int cres__M_151_154(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_152(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), args[2]);
+    int st = cres__N_151_154(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), args[2]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -88805,7 +88805,7 @@ static RStr* Sd151g159_0;
 static RStr* Sd151g159_1;
 static RStr* Sd151g159_2;
 static RStr* Sd151g159_3;
-int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_155(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[2];
@@ -88821,7 +88821,7 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     x1 = a1;
     x2 = a2;
     x3 = a3;
-    st = cres__N_151_150(&n0, rv_view(self), x0, x1);
+    st = cres__N_151_152(&n0, rv_view(self), x0, x1);
     if (st) goto X1;
     if ((n0)) {
     *nret = 1;
@@ -88837,7 +88837,7 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     t2 = rn_box(x1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_151(&t0, rv_view(self), A0);
+    st = cres__M_151_153(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     V[0] = t0;
@@ -88882,7 +88882,7 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     M[4] = rt_tmark();
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     t2 = rt_temp(t2);
@@ -88892,7 +88892,7 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     t1 = rt_temp(t1);
     t6 = rn_box(x1, RT_I64);
     (A1)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A1);
+    st = cres__M_151_112(&t5, rv_view(self), A1);
     L13:;
     if (st) goto L11;
     t5 = rt_temp(t5);
@@ -88902,7 +88902,7 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     V[2] = t0;
     L11: st = rt_trelease(M[4], st);
     if (st) goto X1;
-    st = cres__N_151_93(rv_view(self), x2, x3, rv_view(V[0]), rv_view(V[1]), rv_view(V[2]));
+    st = cres__N_151_95(rv_view(self), x2, x3, rv_view(V[0]), rv_view(V[1]), rv_view(V[2]));
     if (st) goto X1;
     *nret = 0;
     st = ST_RET; goto X1;
@@ -88917,24 +88917,24 @@ int cres__N_151_153(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     return st;
 }
 
-int cres__M_151_153(rv* ret, rv self, rv* args) {
+int cres__M_151_155(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_153(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_155(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_154(int64_t* nret, rv self, rv a0) {
+int cres__N_151_156(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     int64_t x0 = 0;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X1;
-    st = cres__N_151_155(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_157(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x0 = n0;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X1;
     *nret = x0;
     st = ST_RET; goto X1;
@@ -88946,16 +88946,16 @@ int cres__N_151_154(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_154(rv* ret, rv self, rv* args) {
+int cres__M_151_156(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_154(&r, self, args[0]);
+    int st = cres__N_151_156(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g163_0;
 static RStr* Sd151g163_1;
-int cres__N_151_155(int64_t* nret, rv self, rv a0) {
+int cres__N_151_157(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[4];
@@ -88994,7 +88994,7 @@ int cres__N_151_155(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_94(&t3, rv_view(self), A0);
+    st = cres__M_151_96(&t3, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     L10:;
@@ -89006,7 +89006,7 @@ int cres__N_151_155(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X7;
-    st = cres__N_151_158(&n0, rv_view(self), rv_view(V[0]));
+    st = cres__N_151_160(&n0, rv_view(self), rv_view(V[0]));
     if (st) goto X7;
     if (((!n0))) {
     x0 = 0;
@@ -89039,24 +89039,24 @@ int cres__N_151_155(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_155(rv* ret, rv self, rv* args) {
+int cres__M_151_157(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_155(&r, self, args[0]);
+    int st = cres__N_151_157(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_156(int64_t* nret, rv self, rv a0) {
+int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     int64_t x0 = 0;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X1;
-    st = cres__N_151_158(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_160(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x0 = n0;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X1;
     *nret = x0;
     st = ST_RET; goto X1;
@@ -89068,9 +89068,9 @@ int cres__N_151_156(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_156(rv* ret, rv self, rv* args) {
+int cres__M_151_158(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_156(&r, self, args[0]);
+    int st = cres__N_151_158(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -89079,7 +89079,7 @@ static RStr* Sd151g167_0;
 static RStr* Sd151g167_1;
 static RStr* Sd151g167_2;
 static RStr* Sd151g167_3;
-int cres__M_151_157(rv* ret, rv self, rv* args) {
+int cres__M_151_159(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -89101,7 +89101,7 @@ int cres__M_151_157(rv* ret, rv self, rv* args) {
     x0 = RN(t0, RT_I64);
     L2:;
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), x0);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), x0);
     if (st) goto X1;
     x1 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x1);
@@ -89117,7 +89117,7 @@ int cres__M_151_157(rv* ret, rv self, rv* args) {
     t2 = rt_lit(&Sd151g167_1, "Condition has type ", 19);
     t4 = rn_box(x1, RT_I64);
     (A0)[0] = t4;
-    st = cres__M_151_110(&t3, rv_view(self), A0);
+    st = cres__M_151_112(&t3, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     t3 = rt_temp(t3);
@@ -89142,7 +89142,7 @@ int cres__M_151_157(rv* ret, rv self, rv* args) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     L8:;
@@ -89157,7 +89157,7 @@ int cres__M_151_157(rv* ret, rv self, rv* args) {
     M[3] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_135(&t0, rv_view(self), A0);
+    st = cres__M_151_137(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     *ret = t0;
@@ -89175,7 +89175,7 @@ int cres__M_151_157(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_158(int64_t* nret, rv self, rv a0) {
+int cres__N_151_160(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -89186,13 +89186,13 @@ int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     int64_t n0;
     for (int i = 0; i < 2; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[23], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
-    st = cres__N_151_159(&n0, rv_view(self), rv_view(a0));
+    rv_o(self)->slots[23] = rn_box(n0, RT_I64);
+    st = cres__N_151_161(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x0 = n0;
-    x1 = RN(rv_o(self)->slots[21], RT_I64);
+    x1 = RN(rv_o(self)->slots[23], RT_I64);
     M[0] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
@@ -89200,7 +89200,7 @@ int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L6:;
     if (t0.tag == RT_OBJ) {
@@ -89245,20 +89245,20 @@ int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rt_transfer_var(&V[0]);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[21], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[23], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[21] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[23] = rn_box(n0, RT_I64);
     if (((!x0))) {
     M[4] = rt_tmark();
     st = cres__M_167_6(&t0, rv_null(), NULL);
     L17:;
     if (st) goto L16;
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L16;
     L16:;
@@ -89269,7 +89269,7 @@ int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_146(rv_view(self));
+    st = cres__N_151_148(rv_view(self));
     if (st) goto X1;
     *nret = x0;
     st = ST_RET; goto X1;
@@ -89282,9 +89282,9 @@ int cres__N_151_158(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_158(rv* ret, rv self, rv* args) {
+int cres__M_151_160(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_158(&r, self, args[0]);
+    int st = cres__N_151_160(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -89319,7 +89319,7 @@ static RStr* Sd151g170_26;
 static RStr* Sd151g170_27;
 static RStr* Sd151g170_28;
 static RStr* Sd151g170_29;
-int cres__N_151_159(int64_t* nret, rv self, rv a0) {
+int cres__N_151_161(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[4];
@@ -89349,7 +89349,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L3:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_154(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_156(&n0, rv_view(self), rv_view(a0));
     if (st) goto X5;
     *nret = n0;
     st = ST_RET; goto X5;
@@ -89371,7 +89371,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (B[1]) {
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_173(rv_view(self), rv_view(a0), n0, n1);
+    st = cres__N_151_175(rv_view(self), rv_view(a0), n0, n1);
     if (st) goto X8;
     *nret = 1;
     st = ST_RET; goto X8;
@@ -89391,7 +89391,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L9:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_176(rv_view(self), rv_view(a0));
+    st = cres__N_151_178(rv_view(self), rv_view(a0));
     if (st) goto X11;
     *nret = 1;
     st = ST_RET; goto X11;
@@ -89411,7 +89411,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L12:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_178(rv_view(self), rv_view(a0));
+    st = cres__N_151_180(rv_view(self), rv_view(a0));
     if (st) goto X14;
     *nret = 1;
     st = ST_RET; goto X14;
@@ -89445,7 +89445,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     (A0)[0] = t7;
     (A0)[1] = t9;
     (A0)[2] = t11;
-    st = cres__M_151_180(&t3, rv_view(self), A0);
+    st = cres__M_151_182(&t3, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     RV = t3;
@@ -89490,7 +89490,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L24:;
     if (st) goto X22;
     rv_o(self)->slots[9] = rn_box(0, RT_BOOL);
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X22;
     x1 = n0;
     if (((!x0))) {
@@ -89505,7 +89505,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     L27:;
@@ -89541,7 +89541,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t12;
     (A1)[2] = t13;
     (A1)[3] = t14;
-    st = cres__M_151_92(&t8, rv_view(self), A1);
+    st = cres__M_151_94(&t8, rv_view(self), A1);
     L35:;
     if (st) goto L34;
     L34:;
@@ -89562,7 +89562,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t12;
     (A1)[2] = t13;
     (A1)[3] = t14;
-    st = cres__M_151_92(&t8, rv_view(self), A1);
+    st = cres__M_151_94(&t8, rv_view(self), A1);
     L40:;
     if (st) goto L39;
     L39:;
@@ -89606,7 +89606,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L45;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_157(&t3, rv_view(self), A0);
+    st = cres__M_151_159(&t3, rv_view(self), A0);
     L45:;
     if (st) goto L44;
     st = rt_unpack(t3, 2, A1);
@@ -89618,14 +89618,14 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L44: st = rt_trelease(M[15], st);
     if (st) goto X43;
     M[16] = rt_tmark();
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L47:;
     if (st) goto L46;
     V[4] = t3;
     L46:;
     if (st) goto X43;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[2]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[2]));
     if (st) goto X43;
     M[17] = rt_tmark();
     t4 = rv_view(a0);
@@ -89635,14 +89635,14 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L49;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_156(&t3, rv_view(self), A0);
+    st = cres__M_151_158(&t3, rv_view(self), A0);
     L49:;
     if (st) goto L48;
     x2 = RN(t3, RT_BOOL);
     L48: st = rt_trelease(M[17], st);
     if (st) goto X43;
     M[18] = rt_tmark();
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L51:;
     if (st) goto L50;
@@ -89651,12 +89651,12 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto X43;
     M[19] = rt_tmark();
     t3 = rt_transfer_var(&V[4]);
-    t4 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t3;
+    t4 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t3;
     st = rt_drop(t4);
     if (st) goto L52;
     L52:;
     if (st) goto X43;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[3]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[3]));
     if (st) goto X43;
     x3 = 1;
     st = rn_len(&n0, rv_o(a0)->slots[4], 0);
@@ -89670,7 +89670,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L56;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_156(&t3, rv_view(self), A0);
+    st = cres__M_151_158(&t3, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     x3 = RN(t3, RT_BOOL);
@@ -89684,7 +89684,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto X43;
     M[21] = rt_tmark();
     t4 = rv_view(V[5]);
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     t6 = rt_lit(&Sd151g170_14, "R-6.8", 5);
     t7 = rt_lit(&Sd151g170_15, "R-5.15", 6);
     (A0)[0] = t5;
@@ -89693,7 +89693,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     st = cres__M_167_8(&t3, rv_view(t4), A0);
     L58:;
     if (st) goto L57;
-    t8 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t3;
+    t8 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t3;
     st = rt_drop(t8);
     if (st) goto L57;
     L57:;
@@ -89728,13 +89728,13 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L63;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_261(&t3, rv_null(), A0);
+    st = cres__M_151_263(&t3, rv_null(), A0);
     L63:;
     if (st) goto L62;
     x4 = RN(t3, RT_BOOL);
     L62: st = rt_trelease(M[23], st);
     if (st) goto X61;
-    st = cres__N_151_147(rv_view(self), rv_view(a0));
+    st = cres__N_151_149(rv_view(self), rv_view(a0));
     if (st) goto X61;
     M[24] = rt_tmark();
     t4 = rn_box((!x4), RT_BOOL);
@@ -89747,7 +89747,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L65;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_262(&t5, rv_null(), A0);
+    st = cres__M_151_264(&t5, rv_null(), A0);
     L65:;
     if (st) goto L64;
     t3 = rv_bool(rv_truthy(t5));
@@ -89781,13 +89781,13 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L70;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_261(&t3, rv_null(), A0);
+    st = cres__M_151_263(&t3, rv_null(), A0);
     L70:;
     if (st) goto L69;
     x5 = RN(t3, RT_BOOL);
     L69: st = rt_trelease(M[26], st);
     if (st) goto X68;
-    st = cres__N_151_147(rv_view(self), rv_view(a0));
+    st = cres__N_151_149(rv_view(self), rv_view(a0));
     if (st) goto X68;
     M[27] = rt_tmark();
     t4 = rn_box((!x5), RT_BOOL);
@@ -89800,7 +89800,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L72;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_262(&t5, rv_null(), A0);
+    st = cres__M_151_264(&t5, rv_null(), A0);
     L72:;
     if (st) goto L71;
     t3 = rv_bool(rv_truthy(t5));
@@ -89826,7 +89826,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L73:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X75;
     M[29] = rt_tmark();
     t3 = rv_view(a0);
@@ -89851,7 +89851,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (B[3]) {
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_173(rv_view(self), rv_view(V[6]), n0, n1);
+    st = cres__N_151_175(rv_view(self), rv_view(V[6]), n0, n1);
     if (st) goto X79;
     X79:;
     if (st) goto X78;
@@ -89868,7 +89868,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L81:;
     if (st) goto X80;
     if (B[5]) {
-    st = cres__N_151_178(rv_view(self), rv_view(V[6]));
+    st = cres__N_151_180(rv_view(self), rv_view(V[6]));
     if (st) goto X83;
     X83:;
     if (st) goto X82;
@@ -89902,7 +89902,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     M[34] = rt_tmark();
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_180(&n2, rv_view(self), rv_view(V[7]), n0, n1);
+    st = cres__N_151_182(&n2, rv_view(self), rv_view(V[7]), n0, n1);
     if (st) goto L94;
     t18 = rn_box(n2, RT_BOOL);
     st = rt_drop(t18);
@@ -89934,9 +89934,9 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     X80:;
     }
     if (st) goto X75;
-    st = cres__N_151_147(rv_view(self), rv_view(a0));
+    st = cres__N_151_149(rv_view(self), rv_view(a0));
     if (st) goto X75;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X75;
     M[35] = rt_tmark();
     t5 = rv_view(a0);
@@ -89959,7 +89959,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     if (st) goto L96;
     t15 = rt_temp(t15);
     (A0)[0] = t15;
-    st = cres__M_151_262(&t11, rv_null(), A0);
+    st = cres__M_151_264(&t11, rv_null(), A0);
     L96:;
     if (st) goto L95;
     t3 = rv_bool(rv_truthy(t11));
@@ -89986,7 +89986,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L97:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_161(rv_view(self), rv_view(a0));
+    st = cres__N_151_163(rv_view(self), rv_view(a0));
     if (st) goto X99;
     *nret = 1;
     st = ST_RET; goto X99;
@@ -90006,7 +90006,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L100:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_184(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0));
     if (st) goto X102;
     *nret = n0;
     st = ST_RET; goto X102;
@@ -90026,7 +90026,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L103:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_162(rv_view(self), rv_view(a0));
+    st = cres__N_151_164(rv_view(self), rv_view(a0));
     if (st) goto X105;
     *nret = 0;
     st = ST_RET; goto X105;
@@ -90064,7 +90064,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     t9 = rv_bool(B[3]);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = cres__M_151_163(&t7, rv_view(self), A0);
+    st = cres__M_151_165(&t7, rv_view(self), A0);
     L110:;
     if (st) goto L109;
     L109:;
@@ -90087,7 +90087,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     L111:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_164(rv_view(self), rv_view(a0));
+    st = cres__N_151_166(rv_view(self), rv_view(a0));
     if (st) goto X113;
     *nret = 0;
     st = ST_RET; goto X113;
@@ -90097,7 +90097,7 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_166(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_168(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     *nret = n0;
     st = ST_RET; goto X1;
@@ -90110,9 +90110,9 @@ int cres__N_151_159(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_159(rv* ret, rv self, rv* args) {
+int cres__M_151_161(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_159(&r, self, args[0]);
+    int st = cres__N_151_161(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -90122,7 +90122,7 @@ static RStr* Sd151g172_1;
 static RStr* Sd151g172_2;
 static RStr* Sd151g172_3;
 static RStr* Sd151g172_4;
-int cres__M_151_160(rv* ret, rv self, rv* args) {
+int cres__M_151_162(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[2];
@@ -90155,7 +90155,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_261(&t4, rv_null(), A0);
+    st = cres__M_151_263(&t4, rv_null(), A0);
     L6:;
     if (st) goto L5;
     x0 = RN(t4, RT_BOOL);
@@ -90169,7 +90169,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L8;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_157(&t4, rv_view(self), A0);
+    st = cres__M_151_159(&t4, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     st = rt_unpack(t4, 2, A1);
@@ -90181,7 +90181,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X4;
     M[3] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L10:;
     if (st) goto L9;
@@ -90206,7 +90206,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     st = cres__N_167_11(rv_view(V[3]), rv_view(V[2]));
     if (st) goto X4;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[1]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[1]));
     if (st) goto X4;
     M[5] = rt_tmark();
     t5 = rv_view(V[0]);
@@ -90216,13 +90216,13 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L16;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_168(&t4, rv_view(self), A0);
+    st = cres__M_151_170(&t4, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     L15: st = rt_trelease(M[5], st);
     if (st) goto X4;
     M[6] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L18:;
     if (st) goto L17;
@@ -90263,7 +90263,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L23;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_261(&t4, rv_null(), A0);
+    st = cres__M_151_263(&t4, rv_null(), A0);
     L23:;
     if (st) goto L22;
     x1 = RN(t4, RT_BOOL);
@@ -90277,12 +90277,12 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L25;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_168(&t4, rv_view(self), A0);
+    st = cres__M_151_170(&t4, rv_view(self), A0);
     L25:;
     if (st) goto L24;
     L24: st = rt_trelease(M[9], st);
     if (st) goto X21;
-    st = cres__N_151_149(rv_view(self));
+    st = cres__N_151_151(rv_view(self));
     if (st) goto X21;
     M[10] = rt_tmark();
     t5 = rv_view(V[0]);
@@ -90292,7 +90292,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L27;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_157(&t4, rv_view(self), A0);
+    st = cres__M_151_159(&t4, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     st = rt_unpack(t4, 2, A1);
@@ -90304,7 +90304,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     L26: st = rt_trelease(M[10], st);
     if (st) goto X21;
     M[11] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L29:;
     if (st) goto L28;
@@ -90330,7 +90330,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     st = cres__N_167_11(rv_view(V[6]), rv_view(V[5]));
     if (st) goto X21;
     M[13] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L35:;
     if (st) goto L34;
@@ -90407,7 +90407,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     M[20] = rt_tmark();
     t9 = rv_view(V[8]);
     (A0)[0] = t9;
-    st = cres__M_151_157(&t8, rv_view(self), A0);
+    st = cres__M_151_159(&t8, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     st = rt_unpack(t8, 2, A1);
@@ -90459,7 +90459,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto X39;
     if (B[3]) {
     M[25] = rt_tmark();
-    t9 = rv_view(rv_o(self)->slots[18]);
+    t9 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t8, rv_view(t9), NULL);
     L56:;
     if (st) goto L55;
@@ -90476,7 +90476,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto X39;
     st = cres__N_167_11(rv_view(V[13]), rv_view(V[10]));
     if (st) goto X39;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[9]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[9]));
     if (st) goto X39;
     M[26] = rt_tmark();
     t5 = rv_view(V[0]);
@@ -90486,12 +90486,12 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L58;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_168(&t4, rv_view(self), A0);
+    st = cres__M_151_170(&t4, rv_view(self), A0);
     L58:;
     if (st) goto L57;
     L57: st = rt_trelease(M[26], st);
     if (st) goto X39;
-    st = cres__N_151_149(rv_view(self));
+    st = cres__N_151_151(rv_view(self));
     if (st) goto X39;
     M[27] = rt_tmark();
     t4 = rv_view(V[0]);
@@ -90515,7 +90515,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     M[28] = rt_tmark();
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_180(&n2, rv_view(self), rv_view(V[14]), n0, n1);
+    st = cres__N_151_182(&n2, rv_view(self), rv_view(V[14]), n0, n1);
     if (st) goto L65;
     t10 = rn_box(n2, RT_BOOL);
     st = rt_drop(t10);
@@ -90536,7 +90536,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     L59: st = rt_trelease(M[27], st);
     if (st) goto X39;
     M[29] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L67:;
     if (st) goto L66;
@@ -90560,7 +90560,7 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[30] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L69:;
     if (st) goto L68;
@@ -90575,13 +90575,13 @@ int cres__M_151_160(rv* ret, rv self, rv* args) {
     if (st) goto L71;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_168(&t0, rv_view(self), A0);
+    st = cres__M_151_170(&t0, rv_view(self), A0);
     L71:;
     if (st) goto L70;
     L70: st = rt_trelease(M[31], st);
     if (st) goto X1;
     M[32] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L73:;
     if (st) goto L72;
@@ -90617,7 +90617,7 @@ static RStr* Sd151g173_7;
 static RStr* Sd151g173_8;
 static RStr* Sd151g173_9;
 static RStr* Sd151g173_10;
-int cres__N_151_161(rv self, rv a0) {
+int cres__N_151_163(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[5];
@@ -90661,7 +90661,7 @@ int cres__N_151_161(rv self, rv a0) {
     V[0] = t3;
     L6: st = rt_trelease(M[2], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x2 = n0;
     st = cres__N_181_55(&n0, rv_view(rv_o(self)->slots[1]), x2);
@@ -90676,7 +90676,7 @@ int cres__N_151_161(rv self, rv a0) {
     M[3] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_136(&t0, rv_view(self), A0);
+    st = cres__M_151_138(&t0, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     V[1] = t0;
@@ -90685,7 +90685,7 @@ int cres__N_151_161(rv self, rv a0) {
     M[4] = rt_tmark();
     t2 = rn_box(x2, RT_I64);
     (A0)[0] = t2;
-    st = cres__M_151_110(&t1, rv_view(self), A0);
+    st = cres__M_151_112(&t1, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     t1 = rt_temp(t1);
@@ -90709,7 +90709,7 @@ int cres__N_151_161(rv self, rv a0) {
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_93(&t0, rv_view(self), A0);
+    st = cres__M_151_95(&t0, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     L13:;
@@ -90727,15 +90727,15 @@ int cres__N_151_161(rv self, rv a0) {
     x2 = n0;
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_183(&n2, rv_view(self), x2, x0, n0, n1);
+    st = cres__N_151_185(&n2, rv_view(self), x2, x0, n0, n1);
     if (st) goto X1;
     x3 = n2;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X1;
     M[6] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     V[3] = t0;
@@ -90754,7 +90754,7 @@ int cres__N_151_161(rv self, rv a0) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_143(&t0, rv_view(self), A0);
+    st = cres__M_151_145(&t0, rv_view(self), A0);
     L22:;
     if (st) goto L21;
     st = rt_drop(t0);
@@ -90764,7 +90764,7 @@ int cres__N_151_161(rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(V[0])->slots[2], RT_I32);
     n2 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[3]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[3]), n0, n1, n2);
     if (st) goto X20;
     X20:;
     if (st) goto X19;
@@ -90827,7 +90827,7 @@ int cres__N_151_161(rv self, rv a0) {
     (A0)[2] = t4;
     (A0)[3] = t5;
     (A0)[4] = t6;
-    st = cres__M_151_142(&t0, rv_view(self), A0);
+    st = cres__M_151_144(&t0, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     L29:;
@@ -90864,7 +90864,7 @@ int cres__N_151_161(rv self, rv a0) {
     if (st) goto L36;
     t11 = rt_temp(t11);
     (A0)[0] = t11;
-    st = cres__M_151_111(&t7, rv_view(self), A0);
+    st = cres__M_151_113(&t7, rv_view(self), A0);
     L36:;
     if (st) goto L35;
     x6 = RN(t7, RT_I64);
@@ -90874,7 +90874,7 @@ int cres__N_151_161(rv self, rv a0) {
     if (st) goto X34;
     n1 = ((!n0)) != 0;
     if (n1) {
-    st = cres__N_151_150(&n2, rv_view(self), x3, x6);
+    st = cres__N_151_152(&n2, rv_view(self), x3, x6);
     if (st) goto X34;
     n1 = ((!n2)) != 0;
     }
@@ -90883,7 +90883,7 @@ int cres__N_151_161(rv self, rv a0) {
     t10 = rt_lit(&Sd151g173_8, "Elements of type ", 17);
     t12 = rn_box(x3, RT_I64);
     (A0)[0] = t12;
-    st = cres__M_151_110(&t11, rv_view(self), A0);
+    st = cres__M_151_112(&t11, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     t11 = rt_temp(t11);
@@ -90896,7 +90896,7 @@ int cres__N_151_161(rv self, rv a0) {
     t8 = rt_temp(t8);
     t15 = rn_box(x6, RT_I64);
     (A1)[0] = t15;
-    st = cres__M_151_110(&t14, rv_view(self), A1);
+    st = cres__M_151_112(&t14, rv_view(self), A1);
     L41:;
     if (st) goto L39;
     t14 = rt_temp(t14);
@@ -90927,7 +90927,7 @@ int cres__N_151_161(rv self, rv a0) {
     (A0)[1] = t17;
     (A0)[2] = t18;
     (A0)[3] = t19;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     L42: st = rt_trelease(M[15], st);
@@ -90962,16 +90962,16 @@ int cres__N_151_161(rv self, rv a0) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L45:;
     if (st) goto L44;
     st = rt_drop(t0);
     if (st) goto L44;
     L44: st = rt_trelease(M[16], st);
     if (st) goto X1;
-    st = cres__N_151_147(rv_view(self), rv_view(a0));
+    st = cres__N_151_149(rv_view(self), rv_view(a0));
     if (st) goto X1;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X1;
     X1:;
     st = rt_scope_drop(st, &V[3], 1);
@@ -90983,9 +90983,9 @@ int cres__N_151_161(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_161(rv* ret, rv self, rv* args) {
+int cres__M_151_163(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_161(self, args[0]);
+    return cres__N_151_163(self, args[0]);
 }
 
 static RStr* Sd151g175_0;
@@ -91006,7 +91006,7 @@ static RStr* Sd151g175_14;
 static RStr* Sd151g175_15;
 static RStr* Sd151g175_16;
 static RStr* Sd151g175_17;
-int cres__N_151_162(rv self, rv a0) {
+int cres__N_151_164(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[5];
@@ -91018,7 +91018,7 @@ int cres__N_151_162(rv self, rv a0) {
     int64_t n0, n1, n2;
     for (int i = 0; i < 8; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto X1;
     x0 = n0;
     st = rn_index_ref(&P[0], rv_o(self)->slots[8], x0);
@@ -91035,7 +91035,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     L4:;
@@ -91142,7 +91142,7 @@ int cres__N_151_162(rv self, rv a0) {
     t5 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = cres__M_151_186(&t0, rv_view(self), A0);
+    st = cres__M_151_188(&t0, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     st = rt_drop(t0);
@@ -91170,7 +91170,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     L16: st = rt_trelease(M[6], st);
@@ -91193,7 +91193,7 @@ int cres__N_151_162(rv self, rv a0) {
     t1 = rt_lit(&Sd151g175_4, "return requires a value of type ", 32);
     t3 = rn_box(x2, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     t2 = rt_temp(t2);
@@ -91214,7 +91214,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     L22:;
@@ -91242,11 +91242,11 @@ int cres__N_151_162(rv self, rv a0) {
     V[2] = t3;
     L26: st = rt_trelease(M[9], st);
     if (st) goto X25;
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(V[2]), x2);
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(V[2]), x2);
     if (st) goto X25;
     x5 = n1;
     M[10] = rt_tmark();
-    st = cres__N_151_152(&n1, rv_view(self), x5, x2, rv_view(V[2]));
+    st = cres__N_151_154(&n1, rv_view(self), x5, x2, rv_view(V[2]));
     if (st) goto L27;
     t0 = rn_box(n1, RT_BOOL);
     st = rt_drop(t0);
@@ -91290,7 +91290,7 @@ int cres__N_151_162(rv self, rv a0) {
     M[12] = rt_tmark();
     t1 = rv_view(V[2]);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     V[3] = t0;
@@ -91319,7 +91319,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_93(&t0, rv_view(self), A0);
+    st = cres__M_151_95(&t0, rv_view(self), A0);
     L35:;
     if (st) goto L34;
     L34:;
@@ -91357,7 +91357,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[1] = t9;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_143(&t6, rv_view(self), A0);
+    st = cres__M_151_145(&t6, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     st = rt_drop(t6);
@@ -91385,7 +91385,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     L46:;
@@ -91418,11 +91418,11 @@ int cres__N_151_162(rv self, rv a0) {
     V[5] = t3;
     L50: st = rt_trelease(M[18], st);
     if (st) goto X49;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[5]), x2);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[5]), x2);
     if (st) goto X49;
     x7 = n0;
     M[19] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x7, x2, rv_view(V[5]));
+    st = cres__N_151_154(&n0, rv_view(self), x7, x2, rv_view(V[5]));
     if (st) goto L51;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -91449,7 +91449,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L54:;
     if (st) goto L53;
     L53:;
@@ -91477,7 +91477,7 @@ int cres__N_151_162(rv self, rv a0) {
     t5 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = cres__M_151_186(&t0, rv_view(self), A0);
+    st = cres__M_151_188(&t0, rv_view(self), A0);
     L58:;
     if (st) goto L57;
     x8 = RN(t0, RT_I64);
@@ -91505,7 +91505,7 @@ int cres__N_151_162(rv self, rv a0) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     L60: st = rt_trelease(M[24], st);
@@ -91519,7 +91519,7 @@ int cres__N_151_162(rv self, rv a0) {
     if (st) goto X1;
     M[25] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L62;
     t2 = rn_box(n0, RT_I64);
     st = rt_index(&t3, t1, t2);
@@ -91541,9 +91541,9 @@ int cres__N_151_162(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_162(rv* ret, rv self, rv* args) {
+int cres__M_151_164(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_162(self, args[0]);
+    return cres__N_151_164(self, args[0]);
 }
 
 static RStr* Sd151g177_0;
@@ -91552,7 +91552,7 @@ static RStr* Sd151g177_2;
 static RStr* Sd151g177_3;
 static RStr* Sd151g177_4;
 static RStr* Sd151g177_5;
-int cres__N_151_163(rv self, rv a0, int64_t a1) {
+int cres__N_151_165(rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[4];
@@ -91586,7 +91586,7 @@ int cres__N_151_163(rv self, rv a0, int64_t a1) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto X1;
     x1 = n0;
     st = rn_index_ref(&P[0], rv_o(self)->slots[8], x1);
@@ -91613,7 +91613,7 @@ int cres__N_151_163(rv self, rv a0, int64_t a1) {
     V[1] = t0;
     L10:;
     if (st) goto X9;
-    st = cres__N_151_167(&n0, rv_view(self));
+    st = cres__N_151_169(&n0, rv_view(self));
     if (st) goto X9;
     if ((n0)) {
     M[3] = rt_tmark();
@@ -91663,7 +91663,7 @@ int cres__N_151_163(rv self, rv a0, int64_t a1) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     L18: st = rt_trelease(M[5], st);
@@ -91676,7 +91676,7 @@ int cres__N_151_163(rv self, rv a0, int64_t a1) {
     }
     if (st) goto X1;
     M[6] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L21:;
     if (st) goto L20;
@@ -91824,9 +91824,9 @@ int cres__N_151_163(rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_163(rv* ret, rv self, rv* args) {
+int cres__M_151_165(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_163(self, args[0], RN(args[1], RT_BOOL));
+    return cres__N_151_165(self, args[0], RN(args[1], RT_BOOL));
 }
 
 static RStr* Sd151g179_0;
@@ -91838,7 +91838,7 @@ static RStr* Sd151g179_5;
 static RStr* Sd151g179_6;
 static RStr* Sd151g179_7;
 static RStr* Sd151g179_8;
-int cres__N_151_164(rv self, rv a0) {
+int cres__N_151_166(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[4];
@@ -91852,7 +91852,7 @@ int cres__N_151_164(rv self, rv a0) {
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L2;
     t2 = rn_box(n0, RT_I64);
     st = rt_index(&t3, t1, t2);
@@ -91878,7 +91878,7 @@ int cres__N_151_164(rv self, rv a0) {
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t6, rv_view(self), A0);
+    st = cres__M_151_94(&t6, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     L5:;
@@ -91899,7 +91899,7 @@ int cres__N_151_164(rv self, rv a0) {
     V[0] = t3;
     L7: st = rt_trelease(M[2], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     M[3] = rt_tmark();
@@ -91913,7 +91913,7 @@ int cres__N_151_164(rv self, rv a0) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_169(&t0, rv_view(self), A0);
+    st = cres__M_151_171(&t0, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     L8:;
@@ -91931,7 +91931,7 @@ int cres__N_151_164(rv self, rv a0) {
     t1 = rt_lit(&Sd151g179_3, "throw requires an own value, got ", 33);
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     t2 = rt_temp(t2);
@@ -91952,7 +91952,7 @@ int cres__N_151_164(rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     L14:;
@@ -91986,7 +91986,7 @@ int cres__N_151_164(rv self, rv a0) {
     t5 = rv_view(V[0]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     x1 = RN(t4, RT_I64);
@@ -92031,7 +92031,7 @@ int cres__N_151_164(rv self, rv a0) {
     V[3] = t1;
     L25:;
     if (st) goto X1;
-    st = cres__N_151_145(rv_view(self), rv_view(V[0]), x0, x2, rv_view(V[2]), rv_view(V[3]));
+    st = cres__N_151_147(rv_view(self), rv_view(V[0]), x0, x2, rv_view(V[2]), rv_view(V[3]));
     if (st) goto X1;
     X1:;
     st = rt_scope_drop(st, &V[3], 1);
@@ -92044,14 +92044,14 @@ int cres__N_151_164(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_164(rv* ret, rv self, rv* args) {
+int cres__M_151_166(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_164(self, args[0]);
+    return cres__N_151_166(self, args[0]);
 }
 
 static RStr* Sd151g181_0;
 static RStr* Sd151g181_1;
-int cres__M_151_165(rv* ret, rv self, rv* args) {
+int cres__M_151_167(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[1];
@@ -92242,7 +92242,7 @@ static RStr* Sd151g182_9;
 static RStr* Sd151g182_10;
 static RStr* Sd151g182_11;
 static RStr* Sd151g182_12;
-int cres__N_151_166(int64_t* nret, rv self, rv a0) {
+int cres__N_151_168(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[5];
@@ -92256,14 +92256,14 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     for (int i = 0; i < 12; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L3:;
     if (st) goto L2;
     V[0] = t0;
     L2:;
     if (st) goto X1;
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto X1;
     x0 = n0;
     M[1] = rt_tmark();
@@ -92290,7 +92290,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto L7;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_154(&t0, rv_view(self), A0);
+    st = cres__M_151_156(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     x1 = RN(t0, RT_BOOL);
@@ -92311,7 +92311,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     M[4] = rt_tmark();
     t1 = rv_view(V[1]);
-    t2 = rv_view(rv_o(self)->slots[18]);
+    t2 = rv_view(rv_o(self)->slots[20]);
     t3 = rt_lit(&Sd151g182_0, "R-6.12", 6);
     t4 = rt_lit(&Sd151g182_1, "R-9.17", 6);
     (A0)[0] = t2;
@@ -92336,7 +92336,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     t2 = rv_view(V[0]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_165(&t0, rv_null(), A0);
+    st = cres__M_151_167(&t0, rv_null(), A0);
     L16:;
     if (st) goto L15;
     t3 = *(&V[3]); *(&V[3]) = t0;
@@ -92351,7 +92351,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     }
     if (st) goto X1;
     M[7] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L18:;
     if (st) goto L17;
@@ -92414,7 +92414,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     V[8] = t6;
     L31: st = rt_trelease(M[12], st);
     if (st) goto X27;
-    st = cres__N_151_111(&n0, rv_view(self), rv_view(V[8]));
+    st = cres__N_151_113(&n0, rv_view(self), rv_view(V[8]));
     if (st) goto X27;
     x2 = n0;
     M[13] = rt_tmark();
@@ -92428,7 +92428,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t6;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_169(&t3, rv_view(self), A0);
+    st = cres__M_151_171(&t3, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     L32:;
@@ -92502,7 +92502,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_94(&t3, rv_view(self), A0);
+    st = cres__M_151_96(&t3, rv_view(self), A0);
     L49:;
     if (st) goto L48;
     L48:;
@@ -92526,7 +92526,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L51:;
     if (st) goto L50;
-    t5 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t3;
+    t5 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t3;
     st = rt_drop(t5);
     if (st) goto L50;
     L50:;
@@ -92547,7 +92547,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto L52;
     L52: st = rt_trelease(M[18], st);
     if (st) goto X27;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X27;
     M[19] = rt_tmark();
     t4 = rv_view(V[7]);
@@ -92565,7 +92565,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     (A0)[2] = t9;
     (A0)[3] = t10;
     (A0)[4] = t11;
-    st = cres__M_151_129(&t3, rv_view(self), A0);
+    st = cres__M_151_131(&t3, rv_view(self), A0);
     L55:;
     if (st) goto L54;
     st = rt_drop(t3);
@@ -92580,7 +92580,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto L57;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_154(&t3, rv_view(self), A0);
+    st = cres__M_151_156(&t3, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     B[2] = rv_truthy(t3);
@@ -92594,7 +92594,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X27;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X27;
     M[21] = rt_tmark();
     t4 = rv_view(rv_o(self)->slots[8]);
@@ -92621,7 +92621,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     L62:;
     if (st) goto L61;
     t4 = rt_temp(t4);
-    t9 = rv_view(rv_o(self)->slots[18]);
+    t9 = rv_view(rv_o(self)->slots[20]);
     t10 = rt_lit(&Sd151g182_8, "R-6.12", 6);
     t11 = rt_lit(&Sd151g182_9, "R-9.17", 6);
     (A1)[0] = t9;
@@ -92637,7 +92637,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto X27;
     M[23] = rt_tmark();
     t4 = rv_view(V[4]);
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     t6 = rt_lit(&Sd151g182_10, "R-6.8", 5);
     t7 = rt_lit(&Sd151g182_11, "R-5.15", 6);
     (A0)[0] = t5;
@@ -92668,7 +92668,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     M[24] = rt_tmark();
     t0 = rt_transfer_var(&V[4]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L66;
     L66:;
@@ -92699,7 +92699,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     if (B[1]) {
     M[27] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L72:;
     if (st) goto L71;
@@ -92710,7 +92710,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     st = cres__M_167_6(&t4, rv_null(), NULL);
     L74:;
     if (st) goto L73;
-    t5 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t4;
+    t5 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t4;
     st = rt_drop(t5);
     if (st) goto L73;
     L73:;
@@ -92721,10 +92721,10 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     t6 = rv_view(V[0]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = cres__M_151_165(&t4, rv_null(), A0);
+    st = cres__M_151_167(&t4, rv_null(), A0);
     L78:;
     if (st) goto L77;
-    t7 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t4;
+    t7 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t4;
     st = rt_drop(t7);
     if (st) goto L77;
     L77:;
@@ -92790,7 +92790,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     if (st) goto L83;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_154(&t4, rv_view(self), A0);
+    st = cres__M_151_156(&t4, rv_view(self), A0);
     L83:;
     if (st) goto L82;
     x9 = RN(t4, RT_BOOL);
@@ -92850,7 +92850,7 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     st = cres__M_167_6(&t4, rv_null(), NULL);
     L92:;
     if (st) goto L91;
-    t5 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t4;
+    t5 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t4;
     st = rt_drop(t5);
     if (st) goto L91;
     L91:;
@@ -92886,14 +92886,14 @@ int cres__N_151_166(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_166(rv* ret, rv self, rv* args) {
+int cres__M_151_168(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_166(&r, self, args[0]);
+    int st = cres__N_151_168(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_167(int64_t* nret, rv self) {
+int cres__N_151_169(int64_t* nret, rv self) {
     int st = ST_OK;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
@@ -92909,15 +92909,15 @@ int cres__N_151_167(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_167(rv* ret, rv self, rv* args) {
+int cres__M_151_169(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_167(&r, self);
+    int st = cres__N_151_169(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_168(rv self, rv a0) {
+int cres__N_151_170(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     int64_t M[3];
@@ -92926,7 +92926,7 @@ int cres__N_151_168(rv self, rv a0) {
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
     t0 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L2;
     t1 = rn_box(n0, RT_I64);
     st = rt_index(&t2, t0, t1);
@@ -92940,7 +92940,7 @@ int cres__N_151_168(rv self, rv a0) {
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     M[1] = rt_tmark();
-    st = cres__N_151_156(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_158(&n0, rv_view(self), rv_view(a0));
     if (st) goto L3;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -92949,7 +92949,7 @@ int cres__N_151_168(rv self, rv a0) {
     if (st) goto X1;
     M[2] = rt_tmark();
     t0 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L4;
     t1 = rn_box(n0, RT_I64);
     st = rt_index(&t2, t0, t1);
@@ -92970,14 +92970,14 @@ int cres__N_151_168(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_168(rv* ret, rv self, rv* args) {
+int cres__M_151_170(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_168(self, args[0]);
+    return cres__N_151_170(self, args[0]);
 }
 
 static RStr* Sd151g188_0;
 static RStr* Sd151g188_1;
-int cres__N_151_169(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
+int cres__N_151_171(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[1];
@@ -93075,7 +93075,7 @@ int cres__N_151_169(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     M[4] = rt_tmark();
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t2;
-    st = cres__M_151_110(&t1, rv_view(self), A0);
+    st = cres__M_151_112(&t1, rv_view(self), A0);
     L19:;
     if (st) goto L18;
     t1 = rt_temp(t1);
@@ -93086,7 +93086,7 @@ int cres__N_151_169(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     V[1] = t0;
     L18: st = rt_trelease(M[4], st);
     if (st) goto X17;
-    st = cres__N_151_92(rv_view(self), x1, x2, rv_view(a3), rv_view(V[1]));
+    st = cres__N_151_94(rv_view(self), x1, x2, rv_view(a3), rv_view(V[1]));
     if (st) goto X17;
     X17:;
     st = rt_scope_drop(st, &V[1], 1);
@@ -93103,12 +93103,12 @@ int cres__N_151_169(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     return st;
 }
 
-int cres__M_151_169(rv* ret, rv self, rv* args) {
+int cres__M_151_171(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_169(self, RN(args[0], RT_I64), RN(args[1], RT_I32), RN(args[2], RT_I32), args[3]);
+    return cres__N_151_171(self, RN(args[0], RT_I64), RN(args[1], RT_I32), RN(args[2], RT_I32), args[3]);
 }
 
-int cres__N_151_170(rv self, int64_t a0, rv a1) {
+int cres__N_151_172(rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -93121,7 +93121,7 @@ int cres__N_151_170(rv self, int64_t a0, rv a1) {
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a0;
-    st = cres__N_151_127(&n0, rv_view(self), x0);
+    st = cres__N_151_129(&n0, rv_view(self), x0);
     if (st) goto X1;
     x1 = n0;
     if (((x1 >= ((int64_t)0ULL)))) {
@@ -93192,13 +93192,13 @@ int cres__N_151_170(rv self, int64_t a0, rv a1) {
     return st;
 }
 
-int cres__M_151_170(rv* ret, rv self, rv* args) {
+int cres__M_151_172(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_170(self, RN(args[0], RT_I64), args[1]);
+    return cres__N_151_172(self, RN(args[0], RT_I64), args[1]);
 }
 
 static RStr* Sd151g192_0;
-int cres__N_151_171(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_173(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[5];
@@ -93228,12 +93228,12 @@ int cres__N_151_171(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     L3:;
     if (st) goto X1;
-    st = cres__N_151_144(rv_view(self), x0, x1);
+    st = cres__N_151_146(rv_view(self), x0, x1);
     if (st) goto X1;
     st = cres__N_181_55(&n0, rv_view(rv_o(self)->slots[1]), x2);
     if (st) goto X1;
@@ -93241,13 +93241,13 @@ int cres__N_151_171(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     M[2] = rt_tmark();
     t1 = rv_view(a1);
     (A0)[0] = t1;
-    st = cres__M_151_136(&t0, rv_view(self), A0);
+    st = cres__M_151_138(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     V[1] = t0;
     L7:;
     if (st) goto X6;
-    st = cres__N_151_170(rv_view(self), x0, rv_view(V[1]));
+    st = cres__N_151_172(rv_view(self), x0, rv_view(V[1]));
     if (st) goto X6;
     X6:;
     st = rt_scope_drop(st, &V[1], 1);
@@ -93265,12 +93265,12 @@ int cres__N_151_171(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-int cres__M_151_171(rv* ret, rv self, rv* args) {
+int cres__M_151_173(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_171(self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I64), RN(args[3], RT_I64));
+    return cres__N_151_173(self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I64), RN(args[3], RT_I64));
 }
 
-int cres__N_151_172(rv self, int64_t a0) {
+int cres__N_151_174(rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     int64_t M[3];
@@ -93282,24 +93282,24 @@ int cres__N_151_172(rv self, int64_t a0) {
     st = rn_len(&n0, rv_o(self)->slots[7], 0);
     if (st) goto X1;
     x1 = n0;
-    x2 = RN(rv_o(self)->slots[21], RT_I64);
+    x2 = RN(rv_o(self)->slots[23], RT_I64);
     M[0] = rt_tmark();
     x3 = x0;
     L4:;
-    st = rn_len(&n0, rv_o(self)->slots[20], 0);
+    st = rn_len(&n0, rv_o(self)->slots[22], 0);
     if (st) goto X3;
     if (!((x3 < n0))) goto L5;
-    st = rn_index_ref(&P[0], rv_o(self)->slots[20], x3);
+    st = rn_index_ref(&P[0], rv_o(self)->slots[22], x3);
     if (st) goto X7;
     n1 = ((RN(rv_o((*P[0]))->slots[3], RT_ENUM) == ((int64_t)1))) != 0;
     if (n1) {
-    st = rn_index_ref(&P[1], rv_o(self)->slots[20], x3);
+    st = rn_index_ref(&P[1], rv_o(self)->slots[22], x3);
     if (st) goto X7;
     n1 = ((RN(rv_o((*P[1]))->slots[4], RT_I64) == x2)) != 0;
     }
     if ((n1)) {
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     t1 = rn_box(x3, RT_I64);
     st = rt_index(&t2, t0, t1);
     if (st) goto L10;
@@ -93313,7 +93313,7 @@ int cres__N_151_172(rv self, int64_t a0) {
     L10: st = rt_trelease(M[1], st);
     if (st) goto X9;
     M[2] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     t1 = rn_box(x3, RT_I64);
     st = rt_index(&t2, t0, t1);
     if (st) goto L11;
@@ -93356,9 +93356,9 @@ int cres__N_151_172(rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_172(rv* ret, rv self, rv* args) {
+int cres__M_151_174(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_172(self, RN(args[0], RT_I64));
+    return cres__N_151_174(self, RN(args[0], RT_I64));
 }
 
 static RStr* Sd151g196_0;
@@ -93374,7 +93374,7 @@ static RStr* Sd151g196_9;
 static RStr* Sd151g196_10;
 static RStr* Sd151g196_11;
 static RStr* Sd151g196_12;
-int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
+int cres__N_151_175(rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33;
     rv A0[5];
@@ -93420,7 +93420,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     } else {
     }
     if (st) goto X1;
-    st = rn_len(&n0, rv_o(self)->slots[20], 0);
+    st = rn_len(&n0, rv_o(self)->slots[22], 0);
     if (st) goto X1;
     x2 = n0;
     st = rn_len(&n0, rv_o(a0)->slots[4], 0);
@@ -93454,7 +93454,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     if (st) goto L11;
     t11 = rt_temp(t11);
     (A0)[0] = t11;
-    st = cres__M_151_111(&t7, rv_view(self), A0);
+    st = cres__M_151_113(&t7, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     x4 = RN(t7, RT_I64);
@@ -93471,7 +93471,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     t12 = rn_box(x4, RT_I64);
     (A0)[0] = t11;
     (A0)[1] = t12;
-    st = cres__M_151_186(&t7, rv_view(self), A0);
+    st = cres__M_151_188(&t7, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     x6 = RN(t7, RT_I64);
@@ -93489,7 +93489,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[0] = t8;
     (A0)[1] = t9;
     (A0)[2] = t13;
-    st = cres__M_151_152(&t7, rv_view(self), A0);
+    st = cres__M_151_154(&t7, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     st = rt_drop(t7);
@@ -93517,7 +93517,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[1] = t9;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L22:;
     if (st) goto L21;
     L21:;
@@ -93571,7 +93571,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[1] = t20;
     (A0)[2] = t21;
     (A0)[3] = t22;
-    st = cres__M_151_92(&t16, rv_view(self), A0);
+    st = cres__M_151_94(&t16, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     L29:;
@@ -93583,7 +93583,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     if (st) goto X27;
     X27:;
     } else {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X32;
     x7 = n0;
     M[11] = rt_tmark();
@@ -93613,7 +93613,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A1)[1] = t25;
     (A1)[2] = t26;
     (A1)[3] = t27;
-    st = cres__M_151_92(&t21, rv_view(self), A1);
+    st = cres__M_151_94(&t21, rv_view(self), A1);
     L38:;
     if (st) goto L37;
     L37:;
@@ -93647,7 +93647,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     V[2] = t26;
     L44:;
     if (st) goto X43;
-    st = cres__N_151_260(&n0, rv_null(), rv_view(V[1]));
+    st = cres__N_151_262(&n0, rv_null(), rv_view(V[1]));
     if (st) goto X43;
     if ((n0)) {
     M[15] = rt_tmark();
@@ -93678,7 +93678,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A2)[2] = t31;
     (A2)[3] = t32;
     (A2)[4] = t33;
-    st = cres__M_151_93(&t26, rv_view(self), A2);
+    st = cres__M_151_95(&t26, rv_view(self), A2);
     L49:;
     if (st) goto L48;
     L48:;
@@ -93733,7 +93733,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     L52: st = rt_trelease(M[17], st);
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_172(rv_view(self), x2);
+    st = cres__N_151_174(rv_view(self), x2);
     if (st) goto X55;
     X55:;
     if (st) goto X54;
@@ -93757,7 +93757,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     x8 = RN(t0, RT_I64);
@@ -93778,7 +93778,7 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_171(&t0, rv_view(self), A0);
+    st = cres__M_151_173(&t0, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     L60: st = rt_trelease(M[19], st);
@@ -93787,8 +93787,8 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     if (st) goto X58;
     X58:;
     } else {
-    if (((!RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL)))) {
-    st = cres__N_167_15(rv_view(rv_o(self)->slots[18]), x8);
+    if (((!RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL)))) {
+    st = cres__N_167_15(rv_view(rv_o(self)->slots[20]), x8);
     if (st) goto X64;
     X64:;
     if (st) goto X63;
@@ -93808,9 +93808,9 @@ int cres__N_151_173(rv self, rv a0, int64_t a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_173(rv* ret, rv self, rv* args) {
+int cres__M_151_175(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_173(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
+    return cres__N_151_175(self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
 }
 
 static RStr* Sd151g198_0;
@@ -93818,7 +93818,7 @@ static RStr* Sd151g198_1;
 static RStr* Sd151g198_2;
 static RStr* Sd151g198_3;
 static RStr* Sd151g198_4;
-int cres__M_151_174(rv* ret, rv self, rv* args) {
+int cres__M_151_176(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -93858,7 +93858,7 @@ int cres__M_151_174(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_174(&t9, rv_null(), A0);
+    st = cres__M_151_176(&t9, rv_null(), A0);
     L6:;
     if (st) goto L5;
     *ret = t9;
@@ -93926,7 +93926,7 @@ int cres__M_151_174(rv* ret, rv self, rv* args) {
 
 static RStr* Sd151g199_0;
 static RStr* Sd151g199_1;
-int cres__M_151_175(rv* ret, rv self, rv* args) {
+int cres__M_151_177(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -93966,7 +93966,7 @@ int cres__M_151_175(rv* ret, rv self, rv* args) {
     if (st) goto L6;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_175(&t9, rv_view(self), A0);
+    st = cres__M_151_177(&t9, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     *ret = t9;
@@ -93982,7 +93982,7 @@ int cres__M_151_175(rv* ret, rv self, rv* args) {
     M[2] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     *ret = t0;
@@ -94007,7 +94007,7 @@ static RStr* Sd151g200_3;
 static RStr* Sd151g200_4;
 static RStr* Sd151g200_5;
 static RStr* Sd151g200_6;
-int cres__N_151_176(rv self, rv a0) {
+int cres__N_151_178(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[5];
@@ -94036,13 +94036,13 @@ int cres__N_151_176(rv self, rv a0) {
     if (st) goto L4;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_111(&t0, rv_view(self), A0);
+    st = cres__M_151_113(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     x1 = RN(t0, RT_I64);
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
-    st = rn_len(&n0, rv_o(self)->slots[20], 0);
+    st = rn_len(&n0, rv_o(self)->slots[22], 0);
     if (st) goto X1;
     x2 = n0;
     M[2] = rt_tmark();
@@ -94055,11 +94055,11 @@ int cres__N_151_176(rv self, rv a0) {
     V[0] = t3;
     L5: st = rt_trelease(M[2], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), x1);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), x1);
     if (st) goto X1;
     x3 = n0;
     M[3] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x3, x1, rv_view(V[0]));
+    st = cres__N_151_154(&n0, rv_view(self), x3, x1, rv_view(V[0]));
     if (st) goto L6;
     t0 = rn_box(n0, RT_BOOL);
     st = rt_drop(t0);
@@ -94072,7 +94072,7 @@ int cres__N_151_176(rv self, rv a0) {
     M[4] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_175(&t0, rv_view(self), A0);
+    st = cres__M_151_177(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     V[1] = t0;
@@ -94081,7 +94081,7 @@ int cres__N_151_176(rv self, rv a0) {
     M[5] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_174(&t0, rv_null(), A0);
+    st = cres__M_151_176(&t0, rv_null(), A0);
     L10:;
     if (st) goto L9;
     V[2] = t0;
@@ -94100,7 +94100,7 @@ int cres__N_151_176(rv self, rv a0) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_143(&t0, rv_view(self), A0);
+    st = cres__M_151_145(&t0, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     st = rt_drop(t0);
@@ -94110,7 +94110,7 @@ int cres__N_151_176(rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(V[0])->slots[2], RT_I32);
     n2 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[1]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[1]), n0, n1, n2);
     if (st) goto X14;
     X14:;
     if (st) goto X13;
@@ -94132,7 +94132,7 @@ int cres__N_151_176(rv self, rv a0) {
     (A0)[2] = t4;
     (A0)[3] = t5;
     (A0)[4] = t6;
-    st = cres__M_151_142(&t0, rv_view(self), A0);
+    st = cres__M_151_144(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17:;
@@ -94149,7 +94149,7 @@ int cres__N_151_176(rv self, rv a0) {
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    st = cres__N_151_177(&n0, rv_view(self), x2);
+    st = cres__N_151_179(&n0, rv_view(self), x2);
     if (st) goto L21;
     t4 = rn_box(n0, RT_BOOL);
     t0 = rv_bool(rv_truthy(t4));
@@ -94158,7 +94158,7 @@ int cres__N_151_176(rv self, rv a0) {
     L21:;
     if (st) goto X20;
     if (B[1]) {
-    st = cres__N_151_172(rv_view(self), x2);
+    st = cres__N_151_174(rv_view(self), x2);
     if (st) goto X23;
     X23:;
     if (st) goto X22;
@@ -94196,7 +94196,7 @@ int cres__N_151_176(rv self, rv a0) {
     (A0)[1] = t14;
     (A0)[2] = t15;
     (A0)[3] = t16;
-    st = cres__M_151_92(&t10, rv_view(self), A0);
+    st = cres__M_151_94(&t10, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     L30:;
@@ -94228,13 +94228,13 @@ int cres__N_151_176(rv self, rv a0) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     x5 = RN(t0, RT_I64);
     L32: st = rt_trelease(M[11], st);
     if (st) goto X1;
-    st = cres__N_151_144(rv_view(self), x5, x3);
+    st = cres__N_151_146(rv_view(self), x5, x3);
     if (st) goto X1;
     st = cres__N_181_55(&n0, rv_view(rv_o(self)->slots[1]), x1);
     if (st) goto X1;
@@ -94242,13 +94242,13 @@ int cres__N_151_176(rv self, rv a0) {
     M[12] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_136(&t0, rv_view(self), A0);
+    st = cres__M_151_138(&t0, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     V[3] = t0;
     L36:;
     if (st) goto X35;
-    st = cres__N_151_170(rv_view(self), x5, rv_view(V[3]));
+    st = cres__N_151_172(rv_view(self), x5, rv_view(V[3]));
     if (st) goto X35;
     X35:;
     st = rt_scope_drop(st, &V[3], 1);
@@ -94268,12 +94268,12 @@ int cres__N_151_176(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_176(rv* ret, rv self, rv* args) {
+int cres__M_151_178(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_176(self, args[0]);
+    return cres__N_151_178(self, args[0]);
 }
 
-int cres__N_151_177(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_179(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     int64_t M[1];
     rv* P[2];
@@ -94284,16 +94284,16 @@ int cres__N_151_177(int64_t* nret, rv self, int64_t a0) {
     M[0] = rt_tmark();
     x1 = x0;
     L4:;
-    st = rn_len(&n0, rv_o(self)->slots[20], 0);
+    st = rn_len(&n0, rv_o(self)->slots[22], 0);
     if (st) goto X3;
     if (!((x1 < n0))) goto L5;
-    st = rn_index_ref(&P[0], rv_o(self)->slots[20], x1);
+    st = rn_index_ref(&P[0], rv_o(self)->slots[22], x1);
     if (st) goto X7;
     n1 = ((RN(rv_o((*P[0]))->slots[3], RT_ENUM) == ((int64_t)1))) != 0;
     if (n1) {
-    st = rn_index_ref(&P[1], rv_o(self)->slots[20], x1);
+    st = rn_index_ref(&P[1], rv_o(self)->slots[22], x1);
     if (st) goto X7;
-    n1 = ((RN(rv_o((*P[1]))->slots[4], RT_I64) == RN(rv_o(self)->slots[21], RT_I64))) != 0;
+    n1 = ((RN(rv_o((*P[1]))->slots[4], RT_I64) == RN(rv_o(self)->slots[23], RT_I64))) != 0;
     }
     if ((n1)) {
     *nret = 1;
@@ -94330,15 +94330,15 @@ int cres__N_151_177(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_177(rv* ret, rv self, rv* args) {
+int cres__M_151_179(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_177(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_179(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g204_0;
-int cres__N_151_178(rv self, rv a0) {
+int cres__N_151_180(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[5];
@@ -94399,7 +94399,7 @@ int cres__N_151_178(rv self, rv a0) {
     if (st) goto L12;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_111(&t5, rv_view(self), A0);
+    st = cres__M_151_113(&t5, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     (A1)[0] = t5;
@@ -94423,7 +94423,7 @@ int cres__N_151_178(rv self, rv a0) {
     st = cres__N_181_41(&n0, rv_view(rv_o(self)->slots[1]), rv_enum(179, 9), rv_view(V[2]));
     if (st) goto X1;
     x0 = n0;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), x0);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), x0);
     if (st) goto X1;
     x1 = n0;
     M[5] = rt_tmark();
@@ -94444,7 +94444,7 @@ int cres__N_151_178(rv self, rv a0) {
     L13: st = rt_trelease(M[5], st);
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_179(rv_view(self), rv_view(a0), rv_view(V[2]), x1);
+    st = cres__N_151_181(rv_view(self), rv_view(a0), rv_view(V[2]), x1);
     if (st) goto X16;
     st = ST_RET; goto X16;
     X16:;
@@ -94456,7 +94456,7 @@ int cres__N_151_178(rv self, rv a0) {
     M[6] = rt_tmark();
     n0 = RN(rv_o(V[1])->slots[2], RT_I32);
     n1 = RN(rv_o(V[1])->slots[3], RT_I32);
-    st = cres__N_151_153(&n2, rv_view(self), x1, x0, n0, n1);
+    st = cres__N_151_155(&n2, rv_view(self), x1, x0, n0, n1);
     if (st) goto L17;
     t0 = rn_box(n2, RT_BOOL);
     st = rt_drop(t0);
@@ -94480,7 +94480,7 @@ int cres__N_151_178(rv self, rv a0) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     L19:;
@@ -94538,7 +94538,7 @@ int cres__N_151_178(rv self, rv a0) {
     (A0)[2] = t9;
     (A0)[3] = t10;
     (A0)[4] = t11;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     x4 = RN(t0, RT_I64);
@@ -94548,7 +94548,7 @@ int cres__N_151_178(rv self, rv a0) {
     st = cres__N_181_21(&n1, rv_view(rv_o(self)->slots[1]), x1, x3);
     if (st) goto X32;
     x5 = n1;
-    st = cres__N_151_144(rv_view(self), x4, x5);
+    st = cres__N_151_146(rv_view(self), x4, x5);
     if (st) goto X32;
     X32:;
     if (st) goto X31;
@@ -94557,7 +94557,7 @@ int cres__N_151_178(rv self, rv a0) {
     st = rn_index_k(&n1, V[2], x3, RT_I64);
     if (st) goto X34;
     n2 = n1;
-    st = cres__N_151_144(rv_view(self), x4, n2);
+    st = cres__N_151_146(rv_view(self), x4, n2);
     if (st) goto X34;
     X34:;
     if (st) goto X33;
@@ -94592,9 +94592,9 @@ int cres__N_151_178(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_178(rv* ret, rv self, rv* args) {
+int cres__M_151_180(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_178(self, args[0]);
+    return cres__N_151_180(self, args[0]);
 }
 
 static RStr* Sd151g206_0;
@@ -94612,7 +94612,7 @@ static RStr* Sd151g206_11;
 static RStr* Sd151g206_12;
 static RStr* Sd151g206_13;
 static RStr* Sd151g206_14;
-int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
+int cres__N_151_181(rv self, rv a0, rv a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[5];
@@ -94649,7 +94649,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto X1;
     x1 = RN(rv_o(V[1])->slots[2], RT_I32);
     x2 = RN(rv_o(V[1])->slots[3], RT_I32);
-    st = cres__N_151_209(&n0, rv_view(self), x0, rv_view(V[1]), x1, x2);
+    st = cres__N_151_211(&n0, rv_view(self), x0, rv_view(V[1]), x1, x2);
     if (st) goto X1;
     x3 = n0;
     M[2] = rt_tmark();
@@ -94690,7 +94690,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     t1 = rt_lit(&Sd151g206_0, "Destructuring requires an own object, got ", 42);
     t3 = rn_box(x3, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     t2 = rt_temp(t2);
@@ -94709,7 +94709,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     L12:;
@@ -94778,7 +94778,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L25:;
     if (st) goto L24;
     L24:;
@@ -94882,7 +94882,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     L42:;
@@ -95016,7 +95016,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     M[21] = rt_tmark();
     t6 = rn_box(x3, RT_I64);
     (A0)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A0);
+    st = cres__M_151_112(&t5, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     t5 = rt_temp(t5);
@@ -95064,7 +95064,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L63:;
     if (st) goto L62;
     L62:;
@@ -95116,7 +95116,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t6;
     (A0)[3] = t8;
-    st = cres__M_151_202(&t0, rv_view(self), A0);
+    st = cres__M_151_204(&t0, rv_view(self), A0);
     L74:;
     if (st) goto L73;
     L73: st = rt_trelease(M[25], st);
@@ -95127,7 +95127,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     st = rn_index_k(&n3, a1, x10, RT_I64);
     if (st) goto X71;
     n4 = n3;
-    st = cres__N_151_150(&n5, rv_view(self), n2, n4);
+    st = cres__N_151_152(&n5, rv_view(self), n2, n4);
     if (st) goto X71;
     if (((!n5))) {
     M[26] = rt_tmark();
@@ -95148,7 +95148,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto L78;
     t11 = rn_box(n6, RT_I64);
     (A0)[0] = t11;
-    st = cres__M_151_110(&t10, rv_view(self), A0);
+    st = cres__M_151_112(&t10, rv_view(self), A0);
     L78:;
     if (st) goto L77;
     t10 = rt_temp(t10);
@@ -95163,7 +95163,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto L79;
     t14 = rn_box(n7, RT_I64);
     (A1)[0] = t14;
-    st = cres__M_151_110(&t13, rv_view(self), A1);
+    st = cres__M_151_112(&t13, rv_view(self), A1);
     L79:;
     if (st) goto L77;
     t13 = rt_temp(t13);
@@ -95184,7 +95184,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L81:;
     if (st) goto L80;
     L80:;
@@ -95239,7 +95239,7 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L84:;
     if (st) goto L83;
     L83:;
@@ -95288,13 +95288,13 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[2] = t9;
     (A0)[3] = t10;
     (A0)[4] = t11;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L94:;
     if (st) goto L93;
     x14 = RN(t0, RT_I64);
     L93: st = rt_trelease(M[31], st);
     if (st) goto X90;
-    st = cres__N_151_144(rv_view(self), x14, x13);
+    st = cres__N_151_146(rv_view(self), x14, x13);
     if (st) goto X90;
     X90:;
     if (st) goto X89;
@@ -95328,9 +95328,9 @@ int cres__N_151_179(rv self, rv a0, rv a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_179(rv* ret, rv self, rv* args) {
+int cres__M_151_181(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_179(self, args[0], args[1], RN(args[2], RT_I64));
+    return cres__N_151_181(self, args[0], args[1], RN(args[2], RT_I64));
 }
 
 static RStr* Sd151g208_0;
@@ -95338,7 +95338,7 @@ static RStr* Sd151g208_1;
 static RStr* Sd151g208_2;
 static RStr* Sd151g208_3;
 static RStr* Sd151g208_4;
-int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
+int cres__N_151_182(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[3];
@@ -95381,7 +95381,7 @@ int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[0] = t8;
     (A0)[1] = t10;
     (A0)[2] = t14;
-    st = cres__M_151_181(&t4, rv_view(self), A0);
+    st = cres__M_151_183(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     L5: st = rt_trelease(M[1], st);
@@ -95405,7 +95405,7 @@ int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     L7: st = rt_trelease(M[2], st);
     if (st) goto X1;
     rv_o(self)->slots[9] = rn_box(0, RT_BOOL);
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x2 = n0;
     M[3] = rt_tmark();
@@ -95486,7 +95486,7 @@ int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_92(&t13, rv_view(self), A1);
+    st = cres__M_151_94(&t13, rv_view(self), A1);
     L22:;
     if (st) goto L21;
     L21:;
@@ -95515,9 +95515,9 @@ int cres__N_151_180(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_180(rv* ret, rv self, rv* args) {
+int cres__M_151_182(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_180(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
+    int st = cres__N_151_182(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -95546,7 +95546,7 @@ static RStr* Sd151g210_20;
 static RStr* Sd151g210_21;
 static RStr* Sd151g210_22;
 static RStr* Sd151g210_23;
-int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
+int cres__N_151_183(rv self, rv a0, rv a1, rv a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
     rv A0[5];
@@ -95571,7 +95571,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     L2:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X4;
     x0 = n0;
     M[1] = rt_tmark();
@@ -95596,7 +95596,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     V[1] = t6;
     M[3] = rt_tmark();
     t8 = rv_view(V[0]);
-    st = cres__N_151_182(&n0, rv_view(self), rv_view(V[1]));
+    st = cres__N_151_184(&n0, rv_view(self), rv_view(V[1]));
     if (st) goto L12;
     t9 = rn_box(n0, RT_I64);
     (A0)[0] = t9;
@@ -95623,7 +95623,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     M[4] = rt_tmark();
     n0 = RN(rv_o(a2)->slots[2], RT_I32);
     n1 = RN(rv_o(a2)->slots[3], RT_I32);
-    st = cres__N_151_153(&n2, rv_view(self), x0, x1, n0, n1);
+    st = cres__N_151_155(&n2, rv_view(self), x0, x1, n0, n1);
     if (st) goto L13;
     t4 = rn_box(n2, RT_BOOL);
     st = rt_drop(t4);
@@ -95647,7 +95647,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     (A0)[2] = t7;
     (A0)[3] = t8;
     (A0)[4] = t9;
-    st = cres__M_151_145(&t4, rv_view(self), A0);
+    st = cres__M_151_147(&t4, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     L15:;
@@ -95690,7 +95690,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto L26;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_134(&t4, rv_view(self), A0);
+    st = cres__M_151_136(&t4, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     x4 = RN(t4, RT_I64);
@@ -95701,7 +95701,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     st = cres__N_181_21(&n1, rv_view(rv_o(self)->slots[1]), x0, x3);
     if (st) goto X30;
     x5 = n1;
-    st = cres__N_151_144(rv_view(self), x4, x5);
+    st = cres__N_151_146(rv_view(self), x4, x5);
     if (st) goto X30;
     X30:;
     if (st) goto X29;
@@ -95710,7 +95710,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     st = cres__N_181_37(&n1, rv_view(rv_o(self)->slots[1]));
     if (st) goto X32;
     x6 = n1;
-    st = cres__N_151_144(rv_view(self), x4, x6);
+    st = cres__N_151_146(rv_view(self), x4, x6);
     if (st) goto X32;
     X32:;
     if (st) goto X31;
@@ -95770,7 +95770,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     t10 = rv_view(a0);
     t11 = rv_view(rv_o(t10)->slots[1]);
     (A0)[0] = t11;
-    st = cres__M_151_126(&t9, rv_view(self), A0);
+    st = cres__M_151_128(&t9, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     t12 = rv_uint(0ULL, RT_I64);
@@ -95784,7 +95784,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto X35;
     if (B[4]) {
     M[12] = rt_tmark();
-    st = cres__N_151_201(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_203(&n0, rv_view(self), rv_view(a0));
     if (st) goto L40;
     t13 = rn_box(n0, RT_I64);
     st = rt_drop(t13);
@@ -95803,7 +95803,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_182(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_184(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x7 = n0;
     M[13] = rt_tmark();
@@ -95848,7 +95848,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     (A0)[1] = t16;
     (A0)[2] = t17;
     (A0)[3] = t18;
-    st = cres__M_151_92(&t12, rv_view(self), A0);
+    st = cres__M_151_94(&t12, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     L47:;
@@ -95860,11 +95860,11 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     } else {
     }
     if (st) goto X43;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a2), x7);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a2), x7);
     if (st) goto X43;
     x8 = n0;
     M[16] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x8, x7, rv_view(a2));
+    st = cres__N_151_154(&n0, rv_view(self), x8, x7, rv_view(a2));
     if (st) goto L49;
     t3 = rn_box(n0, RT_BOOL);
     st = rt_drop(t3);
@@ -95914,7 +95914,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_145(&t3, rv_view(self), A0);
+    st = cres__M_151_147(&t3, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     L55:;
@@ -95933,7 +95933,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     M[22] = rt_tmark();
     t8 = rv_view(a0);
     (A0)[0] = t8;
-    st = cres__M_151_137(&t7, rv_view(self), A0);
+    st = cres__M_151_139(&t7, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     V[4] = t7;
@@ -95941,7 +95941,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto X59;
     if ((((rv_isnull(V[4]) == 0) && (RN(rv_o(V[4])->slots[0], RT_I64) != ((int64_t)(0ULL - 1ULL)))))) {
     M[23] = rt_tmark();
-    t8 = rv_view(rv_o(self)->slots[18]);
+    t8 = rv_view(rv_o(self)->slots[20]);
     t9 = rv_view(V[4]);
     t10 = rv_view(rv_o(t9)->slots[0]);
     (A0)[0] = t10;
@@ -95967,7 +95967,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto L70;
     t11 = rt_temp(t11);
     (A0)[0] = t11;
-    st = cres__M_151_138(&t10, rv_view(self), A0);
+    st = cres__M_151_140(&t10, rv_view(self), A0);
     L70:;
     if (st) goto L69;
     V[6] = t10;
@@ -96005,7 +96005,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     (A0)[2] = t15;
     (A0)[3] = t16;
     (A0)[4] = t17;
-    st = cres__M_151_93(&t10, rv_view(self), A0);
+    st = cres__M_151_95(&t10, rv_view(self), A0);
     L73:;
     if (st) goto L72;
     L72: st = rt_trelease(M[27], st);
@@ -96032,11 +96032,11 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     } else {
     }
     if (st) goto X43;
-    st = cres__N_151_134(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_136(&n0, rv_view(self), rv_view(a0));
     if (st) goto X43;
     x9 = n0;
     if (((x9 >= ((int64_t)0ULL)))) {
-    st = cres__N_151_144(rv_view(self), x9, x8);
+    st = cres__N_151_146(rv_view(self), x9, x8);
     if (st) goto X75;
     X75:;
     if (st) goto X74;
@@ -96066,7 +96066,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x7, rv_view(a0), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x7, rv_view(a0), n0, n1);
     if (st) goto X1;
     x7 = n2;
     M[29] = rt_tmark();
@@ -96086,13 +96086,13 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     L77:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(a2), x7);
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(a2), x7);
     if (st) goto X79;
     x10 = n1;
     M[30] = rt_tmark();
     n1 = RN(rv_o(a2)->slots[2], RT_I32);
     n2 = RN(rv_o(a2)->slots[3], RT_I32);
-    st = cres__N_151_153(&n3, rv_view(self), x10, x7, n1, n2);
+    st = cres__N_151_155(&n3, rv_view(self), x10, x7, n1, n2);
     if (st) goto L80;
     t5 = rn_box(n3, RT_BOOL);
     st = rt_drop(t5);
@@ -96109,17 +96109,17 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X1;
     x11 = n0;
-    st = cres__N_151_231(&n0, rv_null(), rv_view(a2));
+    st = cres__N_151_233(&n0, rv_null(), rv_view(a2));
     if (st) goto X1;
     if ((n0)) {
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(a2), x7);
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(a2), x7);
     if (st) goto X82;
     x11 = n1;
     X82:;
     if (st) goto X81;
     X81:;
     } else {
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X84;
     x11 = n1;
     X84:;
@@ -96129,12 +96129,12 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     if (st) goto X1;
     n0 = RN(rv_o(a2)->slots[2], RT_I32);
     n1 = RN(rv_o(a2)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x11, rv_view(a2), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x11, rv_view(a2), n0, n1);
     if (st) goto X1;
     x11 = n2;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_208(&n2, rv_view(self), rv_view(V[8]), x7, x11, n0, n1);
+    st = cres__N_151_210(&n2, rv_view(self), rv_view(V[8]), x7, x11, n0, n1);
     if (st) goto X1;
     x12 = n2;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x12);
@@ -96147,7 +96147,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     }
     n3 = (n1) != 0;
     if (n3) {
-    st = cres__N_151_150(&n4, rv_view(self), x12, x7);
+    st = cres__N_151_152(&n4, rv_view(self), x12, x7);
     if (st) goto X1;
     n3 = ((!n4)) != 0;
     }
@@ -96155,7 +96155,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     M[31] = rt_tmark();
     t9 = rn_box(x7, RT_I64);
     (A0)[0] = t9;
-    st = cres__M_151_110(&t8, rv_view(self), A0);
+    st = cres__M_151_112(&t8, rv_view(self), A0);
     L88:;
     if (st) goto L87;
     t8 = rt_temp(t8);
@@ -96173,7 +96173,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     t5 = rt_temp(t5);
     t14 = rn_box(x11, RT_I64);
     (A1)[0] = t14;
-    st = cres__M_151_110(&t13, rv_view(self), A1);
+    st = cres__M_151_112(&t13, rv_view(self), A1);
     L89:;
     if (st) goto L87;
     t13 = rt_temp(t13);
@@ -96186,7 +96186,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     t3 = rt_temp(t3);
     t17 = rn_box(x12, RT_I64);
     (A2)[0] = t17;
-    st = cres__M_151_110(&t16, rv_view(self), A2);
+    st = cres__M_151_112(&t16, rv_view(self), A2);
     L90:;
     if (st) goto L87;
     t16 = rt_temp(t16);
@@ -96199,7 +96199,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     t1 = rt_temp(t1);
     t20 = rn_box(x7, RT_I64);
     (A3)[0] = t20;
-    st = cres__M_151_110(&t19, rv_view(self), A3);
+    st = cres__M_151_112(&t19, rv_view(self), A3);
     L91:;
     if (st) goto L87;
     t19 = rt_temp(t19);
@@ -96220,7 +96220,7 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L93:;
     if (st) goto L92;
     L92:;
@@ -96241,9 +96241,9 @@ int cres__N_151_181(rv self, rv a0, rv a1, rv a2) {
     return st;
 }
 
-int cres__M_151_181(rv* ret, rv self, rv* args) {
+int cres__M_151_183(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_181(self, args[0], args[1], args[2]);
+    return cres__N_151_183(self, args[0], args[1], args[2]);
 }
 
 static RStr* Sd151g212_0;
@@ -96269,7 +96269,7 @@ static RStr* Sd151g212_19;
 static RStr* Sd151g212_20;
 static RStr* Sd151g212_21;
 static RStr* Sd151g212_22;
-int cres__N_151_182(int64_t* nret, rv self, rv a0) {
+int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
     rv A0[4];
@@ -96298,7 +96298,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     t5 = rv_view(a0);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     x0 = RN(t4, RT_I64);
@@ -96359,7 +96359,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     L14: st = rt_trelease(M[5], st);
@@ -96392,7 +96392,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     L19: st = rt_trelease(M[6], st);
@@ -96458,7 +96458,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A1)[2] = t16;
     (A1)[3] = t17;
     (A1)[4] = t18;
-    st = cres__M_151_93(&t11, rv_view(self), A1);
+    st = cres__M_151_95(&t11, rv_view(self), A1);
     L28:;
     if (st) goto L27;
     L27: st = rt_trelease(M[9], st);
@@ -96484,7 +96484,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_92(&t11, rv_view(self), A1);
+    st = cres__M_151_94(&t11, rv_view(self), A1);
     L33:;
     if (st) goto L32;
     L32: st = rt_trelease(M[10], st);
@@ -96493,7 +96493,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     if (st) goto X30;
     X30:;
     } else {
-    st = cres__N_151_140(&n4, rv_view(self), x3);
+    st = cres__N_151_142(&n4, rv_view(self), x3);
     if (st) goto X34;
     if ((n4)) {
     M[11] = rt_tmark();
@@ -96511,7 +96511,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_92(&t11, rv_view(self), A1);
+    st = cres__M_151_94(&t11, rv_view(self), A1);
     L38:;
     if (st) goto L37;
     L37: st = rt_trelease(M[11], st);
@@ -96547,7 +96547,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t6;
     (A0)[2] = t8;
     (A0)[3] = t10;
-    st = cres__M_151_141(&t4, rv_view(self), A0);
+    st = cres__M_151_143(&t4, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     L39: st = rt_trelease(M[12], st);
@@ -96574,7 +96574,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     if (st) goto X8;
     if (B[3]) {
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_98(rv_view(self), n0, x2);
+    st = cres__N_151_100(rv_view(self), n0, x2);
     if (st) goto X44;
     X44:;
     if (st) goto X43;
@@ -96593,13 +96593,13 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X4;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X4;
     x4 = n0;
     M[14] = rt_tmark();
     t5 = rv_view(a0);
     (A0)[0] = t5;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     V[4] = t4;
@@ -96617,7 +96617,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_143(&t4, rv_view(self), A0);
+    st = cres__M_151_145(&t4, rv_view(self), A0);
     L50:;
     if (st) goto L49;
     st = rt_drop(t4);
@@ -96627,7 +96627,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[4]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[4]), n0, n1, n2);
     if (st) goto X48;
     X48:;
     if (st) goto X47;
@@ -96663,7 +96663,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     if (st) goto L55;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_97(&t4, rv_view(self), A0);
+    st = cres__M_151_99(&t4, rv_view(self), A0);
     L55:;
     if (st) goto L54;
     x5 = RN(t4, RT_I64);
@@ -96683,7 +96683,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     L58:;
@@ -96698,13 +96698,13 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X53;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X53;
     x6 = n0;
     M[19] = rt_tmark();
     t5 = rv_view(a0);
     (A0)[0] = t5;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L61:;
     if (st) goto L60;
     V[5] = t4;
@@ -96722,7 +96722,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_143(&t4, rv_view(self), A0);
+    st = cres__M_151_145(&t4, rv_view(self), A0);
     L65:;
     if (st) goto L64;
     st = rt_drop(t4);
@@ -96732,7 +96732,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[5]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[5]), n0, n1, n2);
     if (st) goto X63;
     X63:;
     if (st) goto X62;
@@ -96760,13 +96760,13 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     L66:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X68;
     x7 = n0;
     M[22] = rt_tmark();
     t5 = rv_view(a0);
     (A0)[0] = t5;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L70:;
     if (st) goto L69;
     V[6] = t4;
@@ -96784,7 +96784,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t7;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_143(&t4, rv_view(self), A0);
+    st = cres__M_151_145(&t4, rv_view(self), A0);
     L74:;
     if (st) goto L73;
     st = rt_drop(t4);
@@ -96794,7 +96794,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[6]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[6]), n0, n1, n2);
     if (st) goto X72;
     X72:;
     if (st) goto X71;
@@ -96830,7 +96830,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     if (st) goto L79;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_182(&t4, rv_view(self), A0);
+    st = cres__M_151_184(&t4, rv_view(self), A0);
     L79:;
     if (st) goto L78;
     RV = t4;
@@ -96856,7 +96856,7 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L81:;
     if (st) goto L80;
     L80:;
@@ -96873,9 +96873,9 @@ int cres__N_151_182(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_182(rv* ret, rv self, rv* args) {
+int cres__M_151_184(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_182(&r, self, args[0]);
+    int st = cres__N_151_184(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -96886,7 +96886,7 @@ static RStr* Sd151g214_2;
 static RStr* Sd151g214_3;
 static RStr* Sd151g214_4;
 static RStr* Sd151g214_5;
-int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_185(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[4];
@@ -97056,7 +97056,7 @@ int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     st = cres__N_181_21(&n0, rv_view(rv_o(self)->slots[1]), x4, ((int64_t)0ULL));
     if (st) goto X22;
     x5 = n0;
-    st = cres__N_151_183(&n0, rv_view(self), x5, x1, x2, x3);
+    st = cres__N_151_185(&n0, rv_view(self), x5, x1, x2, x3);
     if (st) goto X22;
     *nret = n0;
     st = ST_RET; goto X22;
@@ -97232,7 +97232,7 @@ int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     M[12] = rt_tmark();
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t2;
-    st = cres__M_151_110(&t1, rv_view(self), A0);
+    st = cres__M_151_112(&t1, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     t1 = rt_temp(t1);
@@ -97252,7 +97252,7 @@ int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L54:;
     if (st) goto L53;
     L53:;
@@ -97270,9 +97270,9 @@ int cres__N_151_183(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     return st;
 }
 
-int cres__M_151_183(rv* ret, rv self, rv* args) {
+int cres__M_151_185(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_183(&r, self, RN(args[0], RT_I64), RN(args[1], RT_BOOL), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_185(&r, self, RN(args[0], RT_I64), RN(args[1], RT_BOOL), RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -97297,7 +97297,7 @@ static RStr* Sd151g216_16;
 static RStr* Sd151g216_17;
 static RStr* Sd151g216_18;
 static RStr* Sd151g216_19;
-int cres__N_151_184(int64_t* nret, rv self, rv a0) {
+int cres__N_151_186(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[5];
@@ -97319,7 +97319,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     V[0] = t3;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     st = cres__N_181_55(&n0, rv_view(rv_o(self)->slots[1]), x0);
@@ -97334,7 +97334,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     M[1] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_136(&t0, rv_view(self), A0);
+    st = cres__M_151_138(&t0, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     V[1] = t0;
@@ -97344,7 +97344,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     t1 = rt_lit(&Sd151g216_0, "switch cannot use the nullable value ", 37);
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     t2 = rt_temp(t2);
@@ -97367,7 +97367,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_93(&t0, rv_view(self), A0);
+    st = cres__M_151_95(&t0, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     L9:;
@@ -97475,7 +97475,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     t2 = rt_lit(&Sd151g216_4, "switch on ", 10);
     t4 = rn_box(x0, RT_I64);
     (A0)[0] = t4;
-    st = cres__M_151_110(&t3, rv_view(self), A0);
+    st = cres__M_151_112(&t3, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     t3 = rt_temp(t3);
@@ -97500,7 +97500,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     L22:;
@@ -97513,7 +97513,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     }
     if (st) goto X1;
     M[9] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L25:;
     if (st) goto L24;
@@ -97579,12 +97579,12 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L40:;
     if (st) goto L39;
-    t2 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t2 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t2);
     if (st) goto L39;
     L39:;
     if (st) goto X34;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X34;
     M[16] = rt_tmark();
     t0 = rv_view(V[8]);
@@ -97612,7 +97612,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_151_185(&t6, rv_view(self), A0);
+    st = cres__M_151_187(&t6, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     V[10] = t6;
@@ -97640,7 +97640,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t6, rv_view(self), A0);
+    st = cres__M_151_94(&t6, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     L51: st = rt_trelease(M[18], st);
@@ -97673,7 +97673,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     if (st) goto L41;
     L41: st = rt_trelease(M[16], st);
     if (st) goto X34;
-    st = cres__N_151_130(&n1, rv_view(self));
+    st = cres__N_151_132(&n1, rv_view(self));
     if (st) goto X34;
     x8 = n1;
     M[20] = rt_tmark();
@@ -97712,7 +97712,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     if (st) goto L57;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_155(&t0, rv_view(self), A0);
+    st = cres__M_151_157(&t0, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     x9 = RN(t0, RT_BOOL);
@@ -97750,7 +97750,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     } else { st = rt_internal("for über diesen Wert"); goto X60; }
     B[0]++;
     V[12] = t5;
-    st = cres__N_151_262(&n1, rv_null(), rv_view(V[12]));
+    st = cres__N_151_264(&n1, rv_null(), rv_view(V[12]));
     if (st) goto X64;
     if ((n1)) {
     x9 = 1;
@@ -97796,7 +97796,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     if (st) goto X34;
     M[26] = rt_tmark();
     t1 = rv_view(V[6]);
-    t2 = rv_view(rv_o(self)->slots[18]);
+    t2 = rv_view(rv_o(self)->slots[20]);
     t3 = rt_lit(&Sd151g216_11, "R-6.8", 5);
     t4 = rt_lit(&Sd151g216_12, "R-5.15", 6);
     (A0)[0] = t2;
@@ -97853,7 +97853,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     if (st) goto L72;
     L72:;
     if (st) goto X34;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X34;
     X34:;
     st = rt_scope_drop(st, &V[11], 1);
@@ -97974,7 +97974,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L99:;
     if (st) goto L98;
     L98:;
@@ -98011,7 +98011,7 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     M[35] = rt_tmark();
     t0 = rt_transfer_var(&V[6]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L104;
     L104:;
@@ -98040,9 +98040,9 @@ int cres__N_151_184(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_184(rv* ret, rv self, rv* args) {
+int cres__M_151_186(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_184(&r, self, args[0]);
+    int st = cres__N_151_186(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -98077,7 +98077,7 @@ static RStr* Sd151g218_26;
 static RStr* Sd151g218_27;
 static RStr* Sd151g218_28;
 static RStr* Sd151g218_29;
-int cres__M_151_185(rv* ret, rv self, rv* args) {
+int cres__M_151_187(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[5];
@@ -98280,7 +98280,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     if (st) goto X4;
     n1 = ((!n0)) != 0;
     if (n1) {
-    st = cres__N_151_150(&n2, rv_view(self), x3, x0);
+    st = cres__N_151_152(&n2, rv_view(self), x3, x0);
     if (st) goto X4;
     n1 = ((!n2)) != 0;
     }
@@ -98289,7 +98289,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     t5 = rt_lit(&Sd151g218_12, "The case label is incompatible with ", 36);
     t7 = rn_box(x0, RT_I64);
     (A0)[0] = t7;
-    st = cres__M_151_110(&t6, rv_view(self), A0);
+    st = cres__M_151_112(&t6, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     t6 = rt_temp(t6);
@@ -98308,7 +98308,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     (A0)[1] = t6;
     (A0)[2] = t7;
     (A0)[3] = t8;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     L42:;
@@ -98564,7 +98564,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     (A0)[0] = t15;
     (A0)[1] = t17;
     (A0)[2] = t19;
-    st = cres__M_151_112(&t11, rv_view(self), A0);
+    st = cres__M_151_114(&t11, rv_view(self), A0);
     L81:;
     if (st) goto L80;
     x6 = RN(t11, RT_I64);
@@ -98707,7 +98707,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     t7 = rt_temp(t7);
     t8 = rv_view(rv_o(t7)->slots[1]);
     (A0)[0] = t8;
-    st = cres__M_151_89(&t0, rv_null(), A0);
+    st = cres__M_151_91(&t0, rv_null(), A0);
     L104:;
     if (st) goto L103;
     V[9] = t0;
@@ -98762,7 +98762,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L109:;
     if (st) goto L108;
     L108: st = rt_trelease(M[40], st);
@@ -98807,7 +98807,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     (A0)[2] = t9;
     (A0)[3] = t10;
     (A0)[4] = t11;
-    st = cres__M_151_129(&t0, rv_view(self), A0);
+    st = cres__M_151_131(&t0, rv_view(self), A0);
     L117:;
     if (st) goto L116;
     st = rt_drop(t0);
@@ -98870,7 +98870,7 @@ int cres__M_151_185(rv* ret, rv self, rv* args) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L122:;
     if (st) goto L121;
     L121:;
@@ -98912,7 +98912,7 @@ static RStr* Sd151g219_2;
 static RStr* Sd151g219_3;
 static RStr* Sd151g219_4;
 static RStr* Sd151g219_5;
-int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_188(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[1];
@@ -98976,9 +98976,9 @@ int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
     x1 = RN(t0, RT_BOOL);
     L3:;
     if (st) goto X1;
-    x2 = RN(rv_o(self)->slots[24], RT_I64);
+    x2 = RN(rv_o(self)->slots[26], RT_I64);
     if (((!x1))) {
-    rv_o(self)->slots[24] = rn_box(((int64_t)0ULL), RT_I64);
+    rv_o(self)->slots[26] = rn_box(((int64_t)0ULL), RT_I64);
     X5:;
     if (st) goto X4;
     X4:;
@@ -99001,7 +99001,7 @@ int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
     M[3] = rt_tmark();
     t6 = rv_view(a0);
     (A0)[0] = t6;
-    st = cres__M_151_137(&t5, rv_view(self), A0);
+    st = cres__M_151_139(&t5, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     V[1] = t5;
@@ -99011,7 +99011,7 @@ int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
     n0 = 0;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[1]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[1]), n0, n1, n2);
     if (st) goto X13;
     X13:;
     if (st) goto X12;
@@ -99029,13 +99029,13 @@ int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     }
     if (st) goto X1;
-    st = cres__N_151_193(&n0, rv_view(self), rv_view(a0), x0);
+    st = cres__N_151_195(&n0, rv_view(self), rv_view(a0), x0);
     if (st) goto X1;
     x3 = n0;
-    rv_o(self)->slots[24] = rn_box(x2, RT_I64);
+    rv_o(self)->slots[26] = rn_box(x2, RT_I64);
     if ((((RN(rv_o(self)->slots[16], RT_I64) == ((int64_t)0ULL)) && (RN(rv_o(a0)->slots[5], RT_I64) >= ((int64_t)0ULL))))) {
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_98(rv_view(self), n0, x3);
+    st = cres__N_151_100(rv_view(self), n0, x3);
     if (st) goto X15;
     X15:;
     if (st) goto X14;
@@ -99054,14 +99054,14 @@ int cres__N_151_186(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_186(rv* ret, rv self, rv* args) {
+int cres__M_151_188(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_186(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_188(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_187(rv self, int64_t a0, rv a1) {
+int cres__N_151_189(rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[2];
@@ -99108,12 +99108,9 @@ int cres__N_151_187(rv self, int64_t a0, rv a1) {
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 41
-int cres__M_151_187(rv* ret, rv self, rv* args) {
+int cres__M_151_189(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_187(self, RN(args[0], RT_I64), args[1]);
+    return cres__N_151_189(self, RN(args[0], RT_I64), args[1]);
 }
 
 static RStr* Sd151g223_0;
@@ -99122,7 +99119,7 @@ static RStr* Sd151g223_2;
 static RStr* Sd151g223_3;
 static RStr* Sd151g223_4;
 static RStr* Sd151g223_5;
-int cres__N_151_188(int64_t* nret, rv self, rv a0) {
+int cres__N_151_190(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv V[1];
@@ -99375,9 +99372,9 @@ int cres__N_151_188(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_188(rv* ret, rv self, rv* args) {
+int cres__M_151_190(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_188(&r, self, args[0]);
+    int st = cres__N_151_190(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -99385,7 +99382,7 @@ int cres__M_151_188(rv* ret, rv self, rv* args) {
 static RStr* Sd151g225_0;
 static RStr* Sd151g225_1;
 static RStr* Sd151g225_2;
-int cres__N_151_189(rv self, rv a0, rv a1) {
+int cres__N_151_191(rv self, rv a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[2];
@@ -99397,7 +99394,7 @@ int cres__N_151_189(rv self, rv a0, rv a1) {
     int64_t n0, n1, n2;
     for (int i = 0; i < 6; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_188(&n0, rv_null(), rv_view(a0));
+    st = cres__N_151_190(&n0, rv_null(), rv_view(a0));
     if (st) goto X1;
     x0 = n0;
     if (((x0 < ((int64_t)0ULL)))) {
@@ -99653,12 +99650,12 @@ int cres__N_151_189(rv self, rv a0, rv a1) {
     return st;
 }
 
-int cres__M_151_189(rv* ret, rv self, rv* args) {
+int cres__M_151_191(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_189(self, args[0], args[1]);
+    return cres__N_151_191(self, args[0], args[1]);
 }
 
-int cres__N_151_190(rv self, rv a0) {
+int cres__N_151_192(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -99669,7 +99666,7 @@ int cres__N_151_190(rv self, rv a0) {
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
+    t0 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = rv_null();
     t0 = rt_promote(t0);
     V[0] = t0;
     L2:;
@@ -99683,7 +99680,7 @@ int cres__N_151_190(rv self, rv a0) {
     }
     if (st) goto X1;
     if ((RN(rv_o(rv_o(self)->slots[0])->slots[8], RT_BOOL))) {
-    st = cres__N_151_189(rv_view(self), rv_view(a0), rv_view(V[0]));
+    st = cres__N_151_191(rv_view(self), rv_view(a0), rv_view(V[0]));
     if (st) goto X6;
     X6:;
     if (st) goto X5;
@@ -99706,7 +99703,7 @@ int cres__N_151_190(rv self, rv a0) {
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[1]);
     (A0)[0] = t3;
-    st = cres__M_151_191(&t1, rv_null(), A0);
+    st = cres__M_151_193(&t1, rv_null(), A0);
     L10:;
     if (st) goto L9;
     t4 = *P[0]; *P[0] = t1;
@@ -99726,9 +99723,9 @@ int cres__N_151_190(rv self, rv a0) {
     M[2] = rt_tmark();
     t0 = rv_view(V[0]);
     P[0] = &rv_o(t0)->slots[6];
-    t2 = rv_view(rv_o(self)->slots[28]);
+    t2 = rv_view(rv_o(self)->slots[30]);
     (A0)[0] = t2;
-    st = cres__M_151_191(&t1, rv_null(), A0);
+    st = cres__M_151_193(&t1, rv_null(), A0);
     L15:;
     if (st) goto L14;
     t3 = *P[0]; *P[0] = t1;
@@ -99751,7 +99748,7 @@ int cres__N_151_190(rv self, rv a0) {
     t3 = rt_transfer_var(&V[0]);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = cres__M_151_102(&t0, rv_view(self), A0);
+    st = cres__M_151_104(&t0, rv_view(self), A0);
     L17:;
     if (st) goto L16;
     L16:;
@@ -99765,12 +99762,12 @@ int cres__N_151_190(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_190(rv* ret, rv self, rv* args) {
+int cres__M_151_192(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_190(self, args[0]);
+    return cres__N_151_192(self, args[0]);
 }
 
-int cres__M_151_191(rv* ret, rv self, rv* args) {
+int cres__M_151_193(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[1];
@@ -99804,7 +99801,7 @@ int cres__M_151_191(rv* ret, rv self, rv* args) {
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[2]);
     (A0)[0] = t2;
-    st = cres__M_151_89(&t0, rv_null(), A0);
+    st = cres__M_151_91(&t0, rv_null(), A0);
     L7:;
     if (st) goto L6;
     *ret = t0;
@@ -99828,7 +99825,7 @@ static RStr* Sd151g230_2;
 static RStr* Sd151g230_3;
 static RStr* Sd151g230_4;
 static RStr* Sd151g230_5;
-int cres__N_151_192(int64_t* nret, rv self, rv a0) {
+int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     int64_t M[1];
@@ -99899,9 +99896,12 @@ int cres__N_151_192(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_192(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 41
+int cres__M_151_194(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_192(&r, self, args[0]);
+    int st = cres__N_151_194(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -99942,7 +99942,7 @@ static RStr* Sd151g232_32;
 static RStr* Sd151g232_33;
 static RStr* Sd151g232_34;
 static RStr* Sd151g232_35;
-int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_195(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[7];
@@ -99965,13 +99965,13 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     V[0] = t1;
     L2:;
     if (st) goto X1;
-    st = cres__N_151_192(&n0, rv_null(), rv_view(V[0]));
+    st = cres__N_151_194(&n0, rv_null(), rv_view(V[0]));
     if (st) goto X1;
     if ((n0)) {
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
     n3 = 0;
-    st = cres__N_151_199(&n4, rv_view(self), rv_view(a0), x0, n1, n2, n3);
+    st = cres__N_151_201(&n4, rv_view(self), rv_view(a0), x0, n1, n2, n3);
     if (st) goto X4;
     *nret = n4;
     st = ST_RET; goto X4;
@@ -99991,7 +99991,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L5:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_201(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_203(&n0, rv_view(self), rv_view(a0));
     if (st) goto X7;
     *nret = n0;
     st = ST_RET; goto X7;
@@ -100023,7 +100023,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     L13:;
@@ -100038,7 +100038,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     } else {
     }
     if (st) goto X10;
-    st = cres__N_151_115(&n0, rv_view(self));
+    st = cres__N_151_117(&n0, rv_view(self));
     if (st) goto X10;
     if ((n0)) {
     M[4] = rt_tmark();
@@ -100052,7 +100052,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17:;
@@ -100067,7 +100067,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     } else {
     }
     if (st) goto X10;
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X10;
     x2 = n0;
     if (((x2 >= ((int64_t)0ULL)))) {
@@ -100106,7 +100106,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     L22:;
@@ -100142,7 +100142,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     t8 = rn_box(x0, RT_I64);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = cres__M_151_186(&t3, rv_view(self), A0);
+    st = cres__M_151_188(&t3, rv_view(self), A0);
     L28:;
     if (st) goto L27;
     RV = t3;
@@ -100240,7 +100240,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     } else {
     }
     if (st) goto X42;
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(V[2]), x6);
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(V[2]), x6);
     if (st) goto X42;
     x7 = n1;
     M[14] = rt_tmark();
@@ -100269,7 +100269,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[2] = t6;
     (A0)[3] = t9;
     (A0)[4] = t10;
-    st = cres__M_151_145(&t3, rv_view(self), A0);
+    st = cres__M_151_147(&t3, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     L47:;
@@ -100315,7 +100315,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L49:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_200(&n0, rv_view(self), rv_view(a0), x0);
+    st = cres__N_151_202(&n0, rv_view(self), rv_view(a0), x0);
     if (st) goto X51;
     *nret = n0;
     st = ST_RET; goto X51;
@@ -100349,7 +100349,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[0] = t7;
     (A0)[1] = t9;
     (A0)[2] = t11;
-    st = cres__M_151_112(&t3, rv_view(self), A0);
+    st = cres__M_151_114(&t3, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     x8 = RN(t3, RT_I64);
@@ -100358,7 +100358,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     M[19] = rt_tmark();
     t3 = rv_null();
     t3 = rt_promote(t3);
-    t4 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t3;
+    t4 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t3;
     st = rt_drop(t4);
     if (st) goto L57;
     L57:;
@@ -100379,13 +100379,13 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t8;
     (A0)[2] = t10;
     (A0)[3] = t12;
-    st = cres__M_151_249(&t3, rv_view(self), A0);
+    st = cres__M_151_251(&t3, rv_view(self), A0);
     L59:;
     if (st) goto L58;
     x9 = RN(t3, RT_I64);
     L58: st = rt_trelease(M[20], st);
     if (st) goto X54;
-    st = cres__N_151_190(rv_view(self), rv_view(a0));
+    st = cres__N_151_192(rv_view(self), rv_view(a0));
     if (st) goto X54;
     *nret = x9;
     st = ST_RET; goto X54;
@@ -100426,7 +100426,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t11;
     (A0)[2] = t13;
     (A0)[3] = t15;
-    st = cres__M_151_205(&t3, rv_view(self), A0);
+    st = cres__M_151_207(&t3, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     RV = t3;
@@ -100451,7 +100451,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L65:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_194(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_196(&n0, rv_view(self), rv_view(a0));
     if (st) goto X67;
     *nret = n0;
     st = ST_RET; goto X67;
@@ -100474,7 +100474,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     M[25] = rt_tmark();
     t3 = rv_null();
     t3 = rt_promote(t3);
-    t4 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t3;
+    t4 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t3;
     st = rt_drop(t4);
     if (st) goto L71;
     L71:;
@@ -100487,13 +100487,13 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto L73;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_227(&t3, rv_view(self), A0);
+    st = cres__M_151_229(&t3, rv_view(self), A0);
     L73:;
     if (st) goto L72;
     x10 = RN(t3, RT_I64);
     L72: st = rt_trelease(M[26], st);
     if (st) goto X70;
-    st = cres__N_151_190(rv_view(self), rv_view(a0));
+    st = cres__N_151_192(rv_view(self), rv_view(a0));
     if (st) goto X70;
     *nret = x10;
     st = ST_RET; goto X70;
@@ -100516,7 +100516,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     M[28] = rt_tmark();
     t3 = rt_vec_from(0, NULL);
     t3 = rt_promote(t3);
-    t4 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t3;
+    t4 = *(&rv_o(self)->slots[31]); *(&rv_o(self)->slots[31]) = t3;
     st = rt_drop(t4);
     if (st) goto L77;
     L77:;
@@ -100553,7 +100553,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[4] = t17;
     (A0)[5] = t19;
     (A0)[6] = t21;
-    st = cres__M_151_250(&t3, rv_view(self), A0);
+    st = cres__M_151_252(&t3, rv_view(self), A0);
     L79:;
     if (st) goto L78;
     x11 = RN(t3, RT_I64);
@@ -100567,7 +100567,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L82:;
     if (st) goto X81;
     M[31] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[29]);
+    t3 = rv_view(rv_o(self)->slots[31]);
     B[2] = 0; B[3] = 0;
     L86:;
     if (t3.tag == RT_OBJ) {
@@ -100607,7 +100607,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     t6 = rt_transfer_var(&V[4]);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = cres__M_151_103(&t3, rv_view(self), A0);
+    st = cres__M_151_105(&t3, rv_view(self), A0);
     L91:;
     if (st) goto L90;
     L90:;
@@ -100656,7 +100656,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[2] = t10;
     (A0)[3] = t12;
     (A0)[4] = t14;
-    st = cres__M_151_207(&t3, rv_view(self), A0);
+    st = cres__M_151_209(&t3, rv_view(self), A0);
     L96:;
     if (st) goto L95;
     RV = t3;
@@ -100705,7 +100705,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[2] = t13;
     (A0)[3] = t15;
     (A0)[4] = t17;
-    st = cres__M_151_212(&t3, rv_view(self), A0);
+    st = cres__M_151_214(&t3, rv_view(self), A0);
     L101:;
     if (st) goto L100;
     RV = t3;
@@ -100730,7 +100730,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L102:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_195(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_197(&n0, rv_view(self), rv_view(a0));
     if (st) goto X104;
     *nret = n0;
     st = ST_RET; goto X104;
@@ -100750,7 +100750,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L105:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_196(&n0, rv_view(self), rv_view(a0), x0);
+    st = cres__N_151_198(&n0, rv_view(self), rv_view(a0), x0);
     if (st) goto X107;
     *nret = n0;
     st = ST_RET; goto X107;
@@ -100778,7 +100778,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto L112;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_157(&t3, rv_view(self), A0);
+    st = cres__M_151_159(&t3, rv_view(self), A0);
     L112:;
     if (st) goto L111;
     st = rt_unpack(t3, 2, A1);
@@ -100790,14 +100790,14 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L111: st = rt_trelease(M[41], st);
     if (st) goto X110;
     M[42] = rt_tmark();
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L114:;
     if (st) goto L113;
     V[8] = t3;
     L113:;
     if (st) goto X110;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[6]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[6]));
     if (st) goto X110;
     M[43] = rt_tmark();
     t4 = rv_view(a0);
@@ -100809,14 +100809,14 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     t8 = rn_box(x0, RT_I64);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = cres__M_151_186(&t3, rv_view(self), A0);
+    st = cres__M_151_188(&t3, rv_view(self), A0);
     L116:;
     if (st) goto L115;
     x12 = RN(t3, RT_I64);
     L115: st = rt_trelease(M[43], st);
     if (st) goto X110;
     M[44] = rt_tmark();
-    t4 = rv_view(rv_o(self)->slots[18]);
+    t4 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t3, rv_view(t4), NULL);
     L118:;
     if (st) goto L117;
@@ -100825,12 +100825,12 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto X110;
     M[45] = rt_tmark();
     t3 = rt_transfer_var(&V[8]);
-    t4 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t3;
+    t4 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t3;
     st = rt_drop(t4);
     if (st) goto L119;
     L119:;
     if (st) goto X110;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[7]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[7]));
     if (st) goto X110;
     M[46] = rt_tmark();
     t4 = rv_view(a0);
@@ -100842,7 +100842,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     t8 = rn_box(x0, RT_I64);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = cres__M_151_186(&t3, rv_view(self), A0);
+    st = cres__M_151_188(&t3, rv_view(self), A0);
     L121:;
     if (st) goto L120;
     x13 = RN(t3, RT_I64);
@@ -100850,7 +100850,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto X110;
     M[47] = rt_tmark();
     t4 = rv_view(V[9]);
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     t6 = rt_lit(&Sd151g232_25, "R-6.7", 5);
     t7 = rt_lit(&Sd151g232_26, "R-5.15", 6);
     (A0)[0] = t5;
@@ -100859,19 +100859,19 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     st = cres__M_167_8(&t3, rv_view(t4), A0);
     L123:;
     if (st) goto L122;
-    t8 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t3;
+    t8 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t3;
     st = rt_drop(t8);
     if (st) goto L122;
     L122:;
     if (st) goto X110;
-    st = cres__N_151_203(&n0, rv_view(self), x12, x13);
+    st = cres__N_151_205(&n0, rv_view(self), x12, x13);
     if (st) goto X110;
     x14 = n0;
     if (((x14 < ((int64_t)0ULL)))) {
     M[48] = rt_tmark();
     t7 = rn_box(x12, RT_I64);
     (A0)[0] = t7;
-    st = cres__M_151_110(&t6, rv_view(self), A0);
+    st = cres__M_151_112(&t6, rv_view(self), A0);
     L127:;
     if (st) goto L126;
     t6 = rt_temp(t6);
@@ -100881,7 +100881,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     t5 = rt_temp(t5);
     t10 = rn_box(x13, RT_I64);
     (A1)[0] = t10;
-    st = cres__M_151_110(&t9, rv_view(self), A1);
+    st = cres__M_151_112(&t9, rv_view(self), A1);
     L128:;
     if (st) goto L126;
     t9 = rt_temp(t9);
@@ -100906,7 +100906,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L130:;
     if (st) goto L129;
     L129:;
@@ -100972,7 +100972,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[2] = t12;
     (A0)[3] = t17;
     (A0)[4] = t19;
-    st = cres__M_151_217(&t3, rv_view(self), A0);
+    st = cres__M_151_219(&t3, rv_view(self), A0);
     L135:;
     if (st) goto L134;
     RV = t3;
@@ -101000,7 +101000,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     M[53] = rt_tmark();
     t3 = rv_null();
     t3 = rt_promote(t3);
-    t4 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t3;
+    t4 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t3;
     st = rt_drop(t4);
     if (st) goto L139;
     L139:;
@@ -101026,13 +101026,13 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t11;
     (A0)[2] = t13;
     (A0)[3] = t15;
-    st = cres__M_151_220(&t3, rv_view(self), A0);
+    st = cres__M_151_222(&t3, rv_view(self), A0);
     L141:;
     if (st) goto L140;
     x15 = RN(t3, RT_I64);
     L140: st = rt_trelease(M[54], st);
     if (st) goto X138;
-    st = cres__N_151_190(rv_view(self), rv_view(a0));
+    st = cres__N_151_192(rv_view(self), rv_view(a0));
     if (st) goto X138;
     *nret = x15;
     st = ST_RET; goto X138;
@@ -101052,7 +101052,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L142:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_197(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_199(&n0, rv_view(self), rv_view(a0));
     if (st) goto X144;
     *nret = n0;
     st = ST_RET; goto X144;
@@ -101072,7 +101072,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     L145:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_198(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_200(&n0, rv_view(self), rv_view(a0));
     if (st) goto X147;
     *nret = n0;
     st = ST_RET; goto X147;
@@ -101116,7 +101116,7 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[0] = t4;
     (A0)[1] = t6;
     (A0)[2] = t8;
-    st = cres__M_151_206(&t0, rv_view(self), A0);
+    st = cres__M_151_208(&t0, rv_view(self), A0);
     L152:;
     if (st) goto L151;
     RV = t0;
@@ -101134,9 +101134,9 @@ int cres__N_151_193(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_193(rv* ret, rv self, rv* args) {
+int cres__M_151_195(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_193(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_195(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -101150,7 +101150,7 @@ static RStr* Sd151g234_5;
 static RStr* Sd151g234_6;
 static RStr* Sd151g234_7;
 static RStr* Sd151g234_8;
-int cres__N_151_194(int64_t* nret, rv self, rv a0) {
+int cres__N_151_196(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23;
     rv A0[1];
@@ -101173,12 +101173,12 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     V[0] = t3;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x1 = n2;
     st = cres__N_181_49(&n0, rv_view(rv_o(self)->slots[1]), x1);
@@ -101211,7 +101211,7 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L8:;
     if (st) goto L7;
     L7:;
@@ -101290,7 +101290,7 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_92(&t11, rv_view(self), A1);
+    st = cres__M_151_94(&t11, rv_view(self), A1);
     L16:;
     if (st) goto L15;
     L15: st = rt_trelease(M[5], st);
@@ -101439,7 +101439,7 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     (A1)[2] = t19;
     (A1)[3] = t20;
     (A1)[4] = t21;
-    st = cres__M_151_93(&t14, rv_view(self), A1);
+    st = cres__M_151_95(&t14, rv_view(self), A1);
     L38:;
     if (st) goto L37;
     L37: st = rt_trelease(M[10], st);
@@ -101465,7 +101465,7 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t18;
     (A1)[2] = t19;
     (A1)[3] = t20;
-    st = cres__M_151_92(&t14, rv_view(self), A1);
+    st = cres__M_151_94(&t14, rv_view(self), A1);
     L42:;
     if (st) goto L41;
     L41: st = rt_trelease(M[11], st);
@@ -101501,16 +101501,16 @@ int cres__N_151_194(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_194(rv* ret, rv self, rv* args) {
+int cres__M_151_196(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_194(&r, self, args[0]);
+    int st = cres__N_151_196(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
 static RStr* Sd151g236_0;
 static RStr* Sd151g236_1;
-int cres__N_151_195(int64_t* nret, rv self, rv a0) {
+int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[1];
@@ -101543,15 +101543,15 @@ int cres__N_151_195(int64_t* nret, rv self, rv a0) {
     V[1] = t3;
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x1 = n2;
-    st = cres__N_151_111(&n0, rv_view(self), rv_view(V[1]));
+    st = cres__N_151_113(&n0, rv_view(self), rv_view(V[1]));
     if (st) goto X1;
     x2 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x1);
@@ -101669,7 +101669,7 @@ int cres__N_151_195(int64_t* nret, rv self, rv a0) {
     M[4] = rt_tmark();
     t10 = rn_box(x2, RT_I64);
     (A1)[0] = t10;
-    st = cres__M_151_110(&t9, rv_view(self), A1);
+    st = cres__M_151_112(&t9, rv_view(self), A1);
     L15:;
     if (st) goto L14;
     t9 = rt_temp(t9);
@@ -101679,7 +101679,7 @@ int cres__N_151_195(int64_t* nret, rv self, rv a0) {
     t8 = rt_temp(t8);
     t13 = rn_box(x1, RT_I64);
     (A2)[0] = t13;
-    st = cres__M_151_110(&t12, rv_view(self), A2);
+    st = cres__M_151_112(&t12, rv_view(self), A2);
     L16:;
     if (st) goto L14;
     t12 = rt_temp(t12);
@@ -101700,7 +101700,7 @@ int cres__N_151_195(int64_t* nret, rv self, rv a0) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L18:;
     if (st) goto L17;
     L17:;
@@ -101761,9 +101761,9 @@ int cres__N_151_195(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_195(rv* ret, rv self, rv* args) {
+int cres__M_151_197(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_195(&r, self, args[0]);
+    int st = cres__N_151_197(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -101772,7 +101772,7 @@ static RStr* Sd151g238_0;
 static RStr* Sd151g238_1;
 static RStr* Sd151g238_2;
 static RStr* Sd151g238_3;
-int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_198(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -101814,7 +101814,7 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), x1);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), x1);
     if (st) goto X1;
     x2 = n0;
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
@@ -101823,7 +101823,7 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x2);
     if (st) goto X1;
     if (((!n0))) {
-    st = cres__N_151_215(&n1, rv_view(self), rv_view(V[0]), x2);
+    st = cres__N_151_217(&n1, rv_view(self), rv_view(V[0]), x2);
     if (st) goto X7;
     if ((n1)) {
     st = cres__N_181_56(&n2, rv_view(rv_o(self)->slots[1]), x2);
@@ -101837,7 +101837,7 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     t1 = rt_lit(&Sd151g238_0, "The left operand of \077\077 must be nullable, got ", 45);
     t3 = rn_box(x2, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     t2 = rt_temp(t2);
@@ -101858,7 +101858,7 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     L14:;
@@ -101877,7 +101877,7 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     }
     if (st) goto X1;
     M[4] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L17:;
     if (st) goto L16;
@@ -101890,12 +101890,12 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     n0 = x3;
     }
     n1 = n0;
-    st = cres__N_151_186(&n2, rv_view(self), rv_view(V[1]), n1);
+    st = cres__N_151_188(&n2, rv_view(self), rv_view(V[1]), n1);
     if (st) goto X1;
     x4 = n2;
     M[5] = rt_tmark();
     t1 = rv_view(V[3]);
-    t2 = rv_view(rv_o(self)->slots[18]);
+    t2 = rv_view(rv_o(self)->slots[20]);
     t3 = rt_lit(&Sd151g238_2, "R-6.18", 6);
     t4 = rt_lit(&Sd151g238_3, "R-5.15", 6);
     (A0)[0] = t2;
@@ -101904,12 +101904,12 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     st = cres__M_167_8(&t0, rv_view(t1), A0);
     L19:;
     if (st) goto L18;
-    t5 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t5 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t5);
     if (st) goto L18;
     L18:;
     if (st) goto X1;
-    st = cres__N_151_203(&n0, rv_view(self), x3, x4);
+    st = cres__N_151_205(&n0, rv_view(self), x3, x4);
     if (st) goto X1;
     x5 = n0;
     if (((x5 >= ((int64_t)0ULL)))) {
@@ -101932,9 +101932,9 @@ int cres__N_151_196(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_196(rv* ret, rv self, rv* args) {
+int cres__M_151_198(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_196(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_198(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -101946,7 +101946,7 @@ static RStr* Sd151g240_3;
 static RStr* Sd151g240_4;
 static RStr* Sd151g240_5;
 static RStr* Sd151g240_6;
-int cres__N_151_197(int64_t* nret, rv self, rv a0) {
+int cres__N_151_199(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[4];
@@ -101980,22 +101980,22 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     V[1] = t3;
     L3: st = rt_trelease(M[1], st);
     if (st) goto X1;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[24], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[26], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[24] = rn_box(n0, RT_I64);
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    rv_o(self)->slots[26] = rn_box(n0, RT_I64);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[24], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[26], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[24] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[26] = rn_box(n0, RT_I64);
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x1 = n2;
-    x2 = RN(rv_o(self)->slots[24], RT_I64);
-    rv_o(self)->slots[24] = rn_box(((int64_t)0ULL), RT_I64);
+    x2 = RN(rv_o(self)->slots[26], RT_I64);
+    rv_o(self)->slots[26] = rn_box(((int64_t)0ULL), RT_I64);
     M[2] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[1]);
     t2 = rt_lit(&Sd151g240_0, "i64", 3);
@@ -102006,15 +102006,15 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     x3 = RN(t0, RT_I64);
     L4:;
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), x3);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), x3);
     if (st) goto X1;
     x4 = n0;
-    rv_o(self)->slots[24] = rn_box(x2, RT_I64);
+    rv_o(self)->slots[26] = rn_box(x2, RT_I64);
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x4);
     if (st) goto X1;
     n1 = ((!n0)) != 0;
     if (n1) {
-    st = cres__N_151_150(&n2, rv_view(self), x4, x3);
+    st = cres__N_151_152(&n2, rv_view(self), x4, x3);
     if (st) goto X1;
     n1 = ((!n2)) != 0;
     }
@@ -102023,7 +102023,7 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     t1 = rt_lit(&Sd151g240_1, "An index must be an integer, got ", 33);
     t3 = rn_box(x4, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     t2 = rt_temp(t2);
@@ -102044,7 +102044,7 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     L10:;
@@ -102192,7 +102192,7 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     M[9] = rt_tmark();
     t2 = rn_box(x5, RT_I64);
     (A0)[0] = t2;
-    st = cres__M_151_110(&t1, rv_view(self), A0);
+    st = cres__M_151_112(&t1, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     t1 = rt_temp(t1);
@@ -102214,7 +102214,7 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L32:;
     if (st) goto L31;
     L31:;
@@ -102234,9 +102234,9 @@ int cres__N_151_197(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_197(rv* ret, rv self, rv* args) {
+int cres__M_151_199(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_197(&r, self, args[0]);
+    int st = cres__N_151_199(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -102248,7 +102248,7 @@ static RStr* Sd151g242_3;
 static RStr* Sd151g242_4;
 static RStr* Sd151g242_5;
 static RStr* Sd151g242_6;
-int cres__N_151_198(int64_t* nret, rv self, rv a0) {
+int cres__N_151_200(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[5];
@@ -102271,25 +102271,25 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     V[0] = t3;
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     n0 = RN(rv_o(V[0])->slots[2], RT_I32);
     n1 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x0, rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x1 = n2;
     M[1] = rt_tmark();
     t1 = rv_view(V[0]);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L4:;
     if (st) goto L3;
     V[1] = t0;
     L3:;
     if (st) goto X1;
     if (((rv_isnull(V[1]) == 0))) {
-    x2 = RN(rv_o(self)->slots[21], RT_I64);
+    x2 = RN(rv_o(self)->slots[23], RT_I64);
     M[2] = rt_tmark();
     t2 = rv_view(V[1]);
     st = cres__M_168_5(&t1, rv_view(t2), NULL);
@@ -102304,7 +102304,7 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     (A0)[2] = t4;
     (A0)[3] = t5;
     (A0)[4] = t6;
-    st = cres__M_151_142(&t0, rv_view(self), A0);
+    st = cres__M_151_144(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     L7:;
@@ -102357,14 +102357,14 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X17;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[2]), x3);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[2]), x3);
     if (st) goto X17;
     x5 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x5);
     if (st) goto X17;
     n1 = ((!n0)) != 0;
     if (n1) {
-    st = cres__N_151_150(&n2, rv_view(self), x5, x3);
+    st = cres__N_151_152(&n2, rv_view(self), x5, x3);
     if (st) goto X17;
     n1 = ((!n2)) != 0;
     }
@@ -102380,7 +102380,7 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L25:;
     if (st) goto L24;
     L24:;
@@ -102498,7 +102498,7 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     t1 = rt_lit(&Sd151g242_5, "Ranges are not supported for ", 29);
     t3 = rn_box(x6, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     t2 = rt_temp(t2);
@@ -102519,7 +102519,7 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L39:;
     if (st) goto L38;
     L38:;
@@ -102539,9 +102539,9 @@ int cres__N_151_198(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_198(rv* ret, rv self, rv* args) {
+int cres__M_151_200(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_198(&r, self, args[0]);
+    int st = cres__N_151_200(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -102564,7 +102564,7 @@ static RStr* Sd151g244_14;
 static RStr* Sd151g244_15;
 static RStr* Sd151g244_16;
 static RStr* Sd151g244_17;
-int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+int cres__N_151_201(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[4];
@@ -102651,7 +102651,7 @@ int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     L15:;
@@ -102697,7 +102697,7 @@ int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A1)[1] = t5;
     (A1)[2] = t6;
     (A1)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A1);
+    st = cres__M_151_94(&t3, rv_view(self), A1);
     L22:;
     if (st) goto L21;
     L21: st = rt_trelease(M[6], st);
@@ -102791,7 +102791,7 @@ int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A1)[1] = t10;
     (A1)[2] = t11;
     (A1)[3] = t12;
-    st = cres__M_151_92(&t8, rv_view(self), A1);
+    st = cres__M_151_94(&t8, rv_view(self), A1);
     L37:;
     if (st) goto L36;
     L36: st = rt_trelease(M[10], st);
@@ -102828,7 +102828,7 @@ int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     L40: st = rt_trelease(M[11], st);
@@ -102963,9 +102963,9 @@ int cres__N_151_199(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_199(rv* ret, rv self, rv* args) {
+int cres__M_151_201(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_199(&r, self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32), RN(args[4], RT_BOOL));
+    int st = cres__N_151_201(&r, self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32), RN(args[4], RT_BOOL));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -102975,7 +102975,7 @@ static RStr* Sd151g246_1;
 static RStr* Sd151g246_2;
 static RStr* Sd151g246_3;
 static RStr* Sd151g246_4;
-int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_202(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32;
     rv A0[4];
@@ -103202,7 +103202,7 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A1)[1] = t13;
     (A1)[2] = t14;
     (A1)[3] = t15;
-    st = cres__M_151_92(&t9, rv_view(self), A1);
+    st = cres__M_151_94(&t9, rv_view(self), A1);
     L28:;
     if (st) goto L27;
     L27:;
@@ -103235,11 +103235,11 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     } else { st = rt_internal("for über diesen Wert"); goto X32; }
     B[0]++;
     V[1] = t2;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), x2);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), x2);
     if (st) goto X36;
     x4 = n0;
     M[7] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x4, x2, rv_view(V[1]));
+    st = cres__N_151_154(&n0, rv_view(self), x4, x2, rv_view(V[1]));
     if (st) goto L37;
     t3 = rn_box(n0, RT_BOOL);
     st = rt_drop(t3);
@@ -103312,7 +103312,7 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L45:;
     if (st) goto L44;
     L44:;
@@ -103337,7 +103337,7 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     t5 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = cres__M_151_186(&t0, rv_view(self), A0);
+    st = cres__M_151_188(&t0, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     x5 = RN(t0, RT_I64);
@@ -103359,7 +103359,7 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     t5 = rn_box(x5, RT_I64);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = cres__M_151_186(&t0, rv_view(self), A0);
+    st = cres__M_151_188(&t0, rv_view(self), A0);
     L55:;
     if (st) goto L54;
     x7 = RN(t0, RT_I64);
@@ -103377,7 +103377,7 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t6;
-    st = cres__M_151_152(&t0, rv_view(self), A0);
+    st = cres__M_151_154(&t0, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     st = rt_drop(t0);
@@ -103412,9 +103412,9 @@ int cres__N_151_200(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_200(rv* ret, rv self, rv* args) {
+int cres__M_151_202(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_200(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_202(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -103437,7 +103437,7 @@ static RStr* Sd151g248_14;
 static RStr* Sd151g248_15;
 static RStr* Sd151g248_16;
 static RStr* Sd151g248_17;
-int cres__N_151_201(int64_t* nret, rv self, rv a0) {
+int cres__N_151_203(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[5];
@@ -103457,7 +103457,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     V[0] = t1;
     L2:;
     if (st) goto X1;
-    st = cres__N_151_126(&n0, rv_view(self), rv_view(V[0]));
+    st = cres__N_151_128(&n0, rv_view(self), rv_view(V[0]));
     if (st) goto X1;
     x0 = n0;
     if (((x0 >= ((int64_t)0ULL)))) {
@@ -103494,7 +103494,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     t12 = rv_view(rv_o(t11)->slots[9]);
     t16 = rn_box(x2, RT_I64);
     (A0)[0] = t16;
-    st = cres__M_151_110(&t15, rv_view(self), A0);
+    st = cres__M_151_112(&t15, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     t15 = rt_temp(t15);
@@ -103545,8 +103545,8 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     x4 = RN(t0, RT_BOOL);
     L11: st = rt_trelease(M[3], st);
     if (st) goto X4;
-    if (((!RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL)))) {
-    st = cres__N_167_16(&n0, rv_view(rv_o(self)->slots[18]), x1);
+    if (((!RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL)))) {
+    st = cres__N_167_16(&n0, rv_view(rv_o(self)->slots[20]), x1);
     if (st) goto X14;
     if ((n0)) {
     M[4] = rt_tmark();
@@ -103564,7 +103564,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17: st = rt_trelease(M[4], st);
@@ -103576,7 +103576,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     }
     if (st) goto X14;
     M[5] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     t2 = rn_box(x1, RT_I64);
     (A0)[0] = t2;
     st = cres__M_167_20(&t0, rv_view(t1), A0);
@@ -103606,7 +103606,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     if (st) goto X23;
     x5 = 0;
     M[8] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[23]);
+    t3 = rv_view(rv_o(self)->slots[25]);
     B[2] = 0; B[3] = 0;
     L28:;
     if (t3.tag == RT_OBJ) {
@@ -103755,7 +103755,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[2] = t8;
     (A0)[3] = t9;
     (A0)[4] = t10;
-    st = cres__M_151_93(&t3, rv_view(self), A0);
+    st = cres__M_151_95(&t3, rv_view(self), A0);
     L47:;
     if (st) goto L46;
     L46: st = rt_trelease(M[14], st);
@@ -103774,7 +103774,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X4;
-    st = cres__N_151_139(&n0, rv_view(self), x1);
+    st = cres__N_151_141(&n0, rv_view(self), x1);
     if (st) goto X4;
     x7 = n0;
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
@@ -103892,7 +103892,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L68:;
     if (st) goto L67;
     L67: st = rt_trelease(M[19], st);
@@ -103909,10 +103909,10 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X4;
-    st = cres__N_151_126(&n0, rv_view(self), rv_view(V[0]));
+    st = cres__N_151_128(&n0, rv_view(self), rv_view(V[0]));
     if (st) goto X4;
     n1 = n0;
-    st = cres__N_151_131(&n2, rv_view(self), n1);
+    st = cres__N_151_133(&n2, rv_view(self), n1);
     if (st) goto X4;
     *nret = n2;
     st = ST_RET; goto X4;
@@ -103923,7 +103923,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X1;
     x12 = n0;
     if (((x12 >= ((int64_t)0ULL)))) {
@@ -103958,7 +103958,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L78:;
     if (st) goto L77;
     L77: st = rt_trelease(M[21], st);
@@ -103975,7 +103975,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     if (st) goto X74;
     n0 = ((!RN(rv_o(V[5])->slots[2], RT_BOOL))) != 0;
     if (n0) {
-    st = cres__N_151_115(&n1, rv_view(self));
+    st = cres__N_151_117(&n1, rv_view(self));
     if (st) goto X74;
     n0 = (n1) != 0;
     }
@@ -103991,7 +103991,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L82:;
     if (st) goto L81;
     L81:;
@@ -104019,13 +104019,13 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t6;
     (A0)[3] = t8;
-    st = cres__M_151_202(&t0, rv_view(self), A0);
+    st = cres__M_151_204(&t0, rv_view(self), A0);
     L84:;
     if (st) goto L83;
     L83:;
     if (st) goto X74;
     n0 = RN(rv_o(a0)->slots[5], RT_I64);
-    st = cres__N_151_187(rv_view(self), n0, rv_view(V[5]));
+    st = cres__N_151_189(rv_view(self), n0, rv_view(V[5]));
     if (st) goto X74;
     *nret = RN(rv_o(V[5])->slots[1], RT_I64);
     st = ST_RET; goto X74;
@@ -104048,7 +104048,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     V[6] = t0;
     L85:;
     if (st) goto X1;
-    st = cres__N_151_114(&n0, rv_view(self));
+    st = cres__N_151_116(&n0, rv_view(self));
     if (st) goto X1;
     if ((n0)) {
     M[25] = rt_tmark();
@@ -104080,7 +104080,7 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L90:;
     if (st) goto L89;
     L89: st = rt_trelease(M[26], st);
@@ -104099,16 +104099,16 @@ int cres__N_151_201(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_201(rv* ret, rv self, rv* args) {
+int cres__M_151_203(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_201(&r, self, args[0]);
+    int st = cres__N_151_203(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
 static RStr* Sd151g250_0;
 static RStr* Sd151g250_1;
-int cres__N_151_202(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_204(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -104172,7 +104172,7 @@ int cres__N_151_202(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     L10: st = rt_trelease(M[1], st);
@@ -104192,13 +104192,13 @@ int cres__N_151_202(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-int cres__M_151_202(rv* ret, rv self, rv* args) {
+int cres__M_151_204(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_202(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    return cres__N_151_204(self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
 }
 
 static RStr* Sd151g252_0;
-int cres__N_151_203(int64_t* nret, rv self, int64_t a0, int64_t a1) {
+int cres__N_151_205(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -104354,7 +104354,7 @@ int cres__N_151_203(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_150(&n0, rv_view(self), x0, x1);
+    st = cres__N_151_152(&n0, rv_view(self), x0, x1);
     if (st) goto X1;
     if ((n0)) {
     *nret = x1;
@@ -104365,7 +104365,7 @@ int cres__N_151_203(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_150(&n0, rv_view(self), x1, x0);
+    st = cres__N_151_152(&n0, rv_view(self), x1, x0);
     if (st) goto X1;
     if ((n0)) {
     *nret = x0;
@@ -104388,14 +104388,14 @@ int cres__N_151_203(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_203(rv* ret, rv self, rv* args) {
+int cres__M_151_205(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_203(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
+    int st = cres__N_151_205(&r, self, RN(args[0], RT_I64), RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_204(int64_t* nret, rv self, int64_t a0) {
+int cres__N_151_206(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[1];
@@ -104503,9 +104503,12 @@ int cres__N_151_204(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_204(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 42
+int cres__M_151_206(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_204(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_151_206(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -104527,7 +104530,7 @@ static RStr* Sd151g256_13;
 static RStr* Sd151g256_14;
 static RStr* Sd151g256_15;
 static RStr* Sd151g256_16;
-int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42;
     rv A0[4];
@@ -104541,10 +104544,10 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a2;
     x1 = a3;
-    st = cres__N_151_111(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_113(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x2 = n0;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x3 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x3);
@@ -104618,7 +104621,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t9;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     L11:;
@@ -104769,7 +104772,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     L28:;
     if (st) goto X27;
     if (B[12]) {
-    st = cres__N_151_204(&n6, rv_view(self), x5);
+    st = cres__N_151_206(&n6, rv_view(self), x5);
     if (st) goto X30;
     x6 = n6;
     X30:;
@@ -104793,7 +104796,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     L32:;
     if (st) goto X31;
     if (B[14]) {
-    st = cres__N_151_204(&n7, rv_view(self), x4);
+    st = cres__N_151_206(&n7, rv_view(self), x4);
     if (st) goto X34;
     x6 = n7;
     X34:;
@@ -104822,7 +104825,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rt_lit(&Sd151g256_13, "A cast from ", 12);
     t6 = rn_box(x3, RT_I64);
     (A0)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A0);
+    st = cres__M_151_112(&t5, rv_view(self), A0);
     L38:;
     if (st) goto L37;
     t5 = rt_temp(t5);
@@ -104835,7 +104838,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t2 = rt_temp(t2);
     t9 = rn_box(x2, RT_I64);
     (A1)[0] = t9;
-    st = cres__M_151_110(&t8, rv_view(self), A1);
+    st = cres__M_151_112(&t8, rv_view(self), A1);
     L39:;
     if (st) goto L37;
     t8 = rt_temp(t8);
@@ -104858,7 +104861,7 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     L40:;
@@ -104886,16 +104889,16 @@ int cres__N_151_205(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_205(rv* ret, rv self, rv* args) {
+int cres__M_151_207(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_205(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_207(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
 static RStr* Sd151g258_0;
 static RStr* Sd151g258_1;
-int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
+int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[4];
@@ -104907,7 +104910,7 @@ int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a1;
     x1 = a2;
-    st = cres__N_151_182(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_184(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x2 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x2);
@@ -104923,7 +104926,7 @@ int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     t1 = rt_lit(&Sd151g258_0, "++ and -- require integers, got ", 32);
     t3 = rn_box(x2, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     t2 = rt_temp(t2);
@@ -104942,7 +104945,7 @@ int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     L6:;
@@ -104968,12 +104971,9 @@ int cres__N_151_206(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 42
-int cres__M_151_206(rv* ret, rv self, rv* args) {
+int cres__M_151_208(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_206(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
+    int st = cres__N_151_208(&r, self, args[0], RN(args[1], RT_I32), RN(args[2], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -104996,7 +104996,7 @@ static RStr* Sd151g260_14;
 static RStr* Sd151g260_15;
 static RStr* Sd151g260_16;
 static RStr* Sd151g260_17;
-int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
+int cres__N_151_209(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[4];
@@ -105032,12 +105032,12 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     x3 = RN(t3, RT_I64);
     L5:;
     if (st) goto X4;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), x3);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), x3);
     if (st) goto X4;
     x4 = n0;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x4, rv_view(a1), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x4, rv_view(a1), n0, n1);
     if (st) goto X4;
     x5 = n2;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x5);
@@ -105053,7 +105053,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rt_lit(&Sd151g260_2, "! requires bool, got ", 21);
     t6 = rn_box(x5, RT_I64);
     (A0)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A0);
+    st = cres__M_151_112(&t5, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     t5 = rt_temp(t5);
@@ -105072,7 +105072,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     L11:;
@@ -105135,7 +105135,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X17;
     if (B[4]) {
     n0 = 1;
-    st = cres__N_151_199(&n1, rv_view(self), rv_view(a1), x0, x1, x2, n0);
+    st = cres__N_151_201(&n1, rv_view(self), rv_view(a1), x0, x1, x2, n0);
     if (st) goto X20;
     x6 = n1;
     M[7] = rt_tmark();
@@ -105164,7 +105164,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t14;
     (A0)[2] = t15;
     (A0)[3] = t16;
-    st = cres__M_151_92(&t12, rv_view(self), A0);
+    st = cres__M_151_94(&t12, rv_view(self), A0);
     L26:;
     if (st) goto L25;
     L25: st = rt_trelease(M[8], st);
@@ -105184,12 +105184,12 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X17;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), x0);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), x0);
     if (st) goto X17;
     x7 = n0;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x7, rv_view(a1), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x7, rv_view(a1), n0, n1);
     if (st) goto X17;
     x8 = n2;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x8);
@@ -105231,7 +105231,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     L33: st = rt_trelease(M[10], st);
@@ -105261,7 +105261,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rt_lit(&Sd151g260_12, "- requires a number, got ", 25);
     t6 = rn_box(x8, RT_I64);
     (A0)[0] = t6;
-    st = cres__M_151_110(&t5, rv_view(self), A0);
+    st = cres__M_151_112(&t5, rv_view(self), A0);
     L38:;
     if (st) goto L37;
     t5 = rt_temp(t5);
@@ -105280,7 +105280,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     L39:;
@@ -105307,12 +105307,12 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     L41:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), x0);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), x0);
     if (st) goto X43;
     x9 = n0;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x9, rv_view(a1), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x9, rv_view(a1), n0, n1);
     if (st) goto X43;
     x10 = n2;
     M[14] = rt_tmark();
@@ -105348,7 +105348,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t11 = rt_lit(&Sd151g260_16, "~ requires an integer or byte, got ", 35);
     t13 = rn_box(x10, RT_I64);
     (A1)[0] = t13;
-    st = cres__M_151_110(&t12, rv_view(self), A1);
+    st = cres__M_151_112(&t12, rv_view(self), A1);
     L49:;
     if (st) goto L48;
     t12 = rt_temp(t12);
@@ -105367,7 +105367,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A1)[1] = t12;
     (A1)[2] = t13;
     (A1)[3] = t14;
-    st = cres__M_151_92(&t10, rv_view(self), A1);
+    st = cres__M_151_94(&t10, rv_view(self), A1);
     L51:;
     if (st) goto L50;
     L50:;
@@ -105391,7 +105391,7 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_206(&n0, rv_view(self), rv_view(a1), x1, x2);
+    st = cres__N_151_208(&n0, rv_view(self), rv_view(a1), x1, x2);
     if (st) goto X1;
     *nret = n0;
     st = ST_RET; goto X1;
@@ -105403,9 +105403,9 @@ int cres__N_151_207(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_207(rv* ret, rv self, rv* args) {
+int cres__M_151_209(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_207(&r, self, args[0], args[1], RN(args[2], RT_I64), RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_209(&r, self, args[0], args[1], RN(args[2], RT_I64), RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -105434,7 +105434,7 @@ static RStr* Sd151g262_20;
 static RStr* Sd151g262_21;
 static RStr* Sd151g262_22;
 static RStr* Sd151g262_23;
-int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+int cres__N_151_210(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[4];
@@ -105530,7 +105530,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A0);
+    st = cres__M_151_94(&t5, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     L11:;
@@ -105592,7 +105592,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     t10 = rt_temp(t10);
     t14 = rn_box(x0, RT_I64);
     (A0)[0] = t14;
-    st = cres__M_151_110(&t13, rv_view(self), A0);
+    st = cres__M_151_112(&t13, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     t13 = rt_temp(t13);
@@ -105605,7 +105605,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     t8 = rt_temp(t8);
     t17 = rn_box(x1, RT_I64);
     (A1)[0] = t17;
-    st = cres__M_151_110(&t16, rv_view(self), A1);
+    st = cres__M_151_112(&t16, rv_view(self), A1);
     L22:;
     if (st) goto L20;
     t16 = rt_temp(t16);
@@ -105624,7 +105624,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A0)[1] = t9;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L24:;
     if (st) goto L23;
     L23:;
@@ -105788,7 +105788,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L55:;
     if (st) goto L54;
     L54: st = rt_trelease(M[19], st);
@@ -105859,7 +105859,7 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L62:;
     if (st) goto L61;
     L61: st = rt_trelease(M[22], st);
@@ -105889,9 +105889,9 @@ int cres__N_151_208(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_208(rv* ret, rv self, rv* args) {
+int cres__M_151_210(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_208(&r, self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64), RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_210(&r, self, args[0], RN(args[1], RT_I64), RN(args[2], RT_I64), RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -105901,7 +105901,7 @@ static RStr* Sd151g264_1;
 static RStr* Sd151g264_2;
 static RStr* Sd151g264_3;
 static RStr* Sd151g264_4;
-int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_211(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[1];
@@ -106012,7 +106012,7 @@ int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[6] = rt_tmark();
     t1 = rv_view(a1);
     (A0)[0] = t1;
-    st = cres__M_151_136(&t0, rv_view(self), A0);
+    st = cres__M_151_138(&t0, rv_view(self), A0);
     L16:;
     if (st) goto X15;
     t0 = rt_temp(t0);
@@ -106051,7 +106051,7 @@ int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[8] = rt_tmark();
     t4 = rv_view(a1);
     (A0)[0] = t4;
-    st = cres__M_151_259(&t3, rv_null(), A0);
+    st = cres__M_151_261(&t3, rv_null(), A0);
     L23:;
     if (st) goto L22;
     t3 = rt_temp(t3);
@@ -106061,7 +106061,7 @@ int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     t2 = rt_temp(t2);
     t7 = rn_box(x0, RT_I64);
     (A1)[0] = t7;
-    st = cres__M_151_110(&t6, rv_view(self), A1);
+    st = cres__M_151_112(&t6, rv_view(self), A1);
     L24:;
     if (st) goto L22;
     t6 = rt_temp(t6);
@@ -106075,7 +106075,7 @@ int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     V[3] = t0;
     L22: st = rt_trelease(M[8], st);
     if (st) goto X1;
-    st = cres__N_151_93(rv_view(self), x1, x2, rv_view(V[1]), rv_view(V[0]), rv_view(V[3]));
+    st = cres__N_151_95(rv_view(self), x1, x2, rv_view(V[1]), rv_view(V[0]), rv_view(V[3]));
     if (st) goto X1;
     st = cres__N_181_56(&n0, rv_view(rv_o(self)->slots[1]), x0);
     if (st) goto X1;
@@ -106092,14 +106092,14 @@ int cres__N_151_209(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_209(rv* ret, rv self, rv* args) {
+int cres__M_151_211(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_209(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_211(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__M_151_210(rv* ret, rv self, rv* args) {
+int cres__M_151_212(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[2];
@@ -106118,7 +106118,7 @@ int cres__M_151_210(rv* ret, rv self, rv* args) {
     t2 = rv_view(V[1]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_211(&t0, rv_view(self), A0);
+    st = cres__M_151_213(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     st = rt_unpack(t0, 2, A1);
@@ -106134,13 +106134,13 @@ int cres__M_151_210(rv* ret, rv self, rv* args) {
     n0 = RN(V[2], RT_I64);
     n1 = RN(rv_o(V[0])->slots[2], RT_I32);
     n2 = RN(rv_o(V[0])->slots[3], RT_I32);
-    st = cres__N_151_209(&n3, rv_view(self), n0, rv_view(V[0]), n1, n2);
+    st = cres__N_151_211(&n3, rv_view(self), n0, rv_view(V[0]), n1, n2);
     if (st) goto X1;
     x0 = n3;
     n0 = RN(V[3], RT_I64);
     n1 = RN(rv_o(V[1])->slots[2], RT_I32);
     n2 = RN(rv_o(V[1])->slots[3], RT_I32);
-    st = cres__N_151_209(&n3, rv_view(self), n0, rv_view(V[1]), n1, n2);
+    st = cres__N_151_211(&n3, rv_view(self), n0, rv_view(V[1]), n1, n2);
     if (st) goto X1;
     x1 = n3;
     M[1] = rt_tmark();
@@ -106168,7 +106168,7 @@ int cres__M_151_210(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_211(rv* ret, rv self, rv* args) {
+int cres__M_151_213(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[2];
@@ -106181,14 +106181,14 @@ int cres__M_151_211(rv* ret, rv self, rv* args) {
     if ((st = rt_enter_rel()) != 0) return st;
     V[0] = args[0];
     V[1] = args[1];
-    st = cres__N_151_231(&n0, rv_null(), rv_view(V[0]));
+    st = cres__N_151_233(&n0, rv_null(), rv_view(V[0]));
     if (st) goto X1;
     x0 = n0;
-    st = cres__N_151_231(&n0, rv_null(), rv_view(V[1]));
+    st = cres__N_151_233(&n0, rv_null(), rv_view(V[1]));
     if (st) goto X1;
     x1 = n0;
     if (((x0 && (!x1)))) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X3;
     x2 = n0;
     x3 = ((int64_t)(0ULL - 1ULL));
@@ -106202,7 +106202,7 @@ int cres__M_151_211(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X3;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), x3);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), x3);
     if (st) goto X3;
     x4 = n0;
     M[0] = rt_tmark();
@@ -106223,7 +106223,7 @@ int cres__M_151_211(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     if ((((!x0) && x1))) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X8;
     x5 = n0;
     x6 = ((int64_t)(0ULL - 1ULL));
@@ -106237,7 +106237,7 @@ int cres__M_151_211(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X8;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), x6);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), x6);
     if (st) goto X8;
     x7 = n0;
     M[1] = rt_tmark();
@@ -106257,10 +106257,10 @@ int cres__M_151_211(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[0]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x8 = n0;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x9 = n0;
     M[2] = rt_tmark();
@@ -106330,7 +106330,7 @@ static RStr* Sd151g268_40;
 static RStr* Sd151g268_41;
 static RStr* Sd151g268_42;
 static RStr* Sd151g268_43;
-int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int64_t a4) {
+int cres__N_151_214(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23;
     rv A0[4];
@@ -106374,7 +106374,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     L4:;
     if (st) goto X1;
     if (B[2]) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), x2);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), x2);
     if (st) goto X6;
     x3 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x3);
@@ -106394,7 +106394,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t8 = rt_temp(t8);
     t12 = rn_box(x3, RT_I64);
     (A0)[0] = t12;
-    st = cres__M_151_110(&t11, rv_view(self), A0);
+    st = cres__M_151_112(&t11, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     t11 = rt_temp(t11);
@@ -106415,7 +106415,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A0)[1] = t11;
     (A0)[2] = t12;
     (A0)[3] = t13;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     L11:;
@@ -106430,7 +106430,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     M[4] = rt_tmark();
     t8 = rv_view(a1);
     (A0)[0] = t8;
-    st = cres__M_151_135(&t7, rv_view(self), A0);
+    st = cres__M_151_137(&t7, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     st = rt_unpack(t7, 2, A1);
@@ -106442,7 +106442,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     L13:;
     if (st) goto X6;
     M[5] = rt_tmark();
-    t8 = rv_view(rv_o(self)->slots[18]);
+    t8 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t7, rv_view(t8), NULL);
     L16:;
     if (st) goto L15;
@@ -106501,7 +106501,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     } else {
     }
     if (st) goto X6;
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[4]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[4]));
     if (st) goto X6;
     M[11] = rt_tmark();
     t8 = rv_view(V[5]);
@@ -106524,7 +106524,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     } else { st = rt_internal("for über diesen Wert"); goto X33; }
     B[3]++;
     M[12] = rt_tmark();
-    t12 = rv_view(rv_o(self)->slots[18]);
+    t12 = rv_view(rv_o(self)->slots[20]);
     t13 = rn_box(x4, RT_I64);
     t14 = rt_lit(&Sd151g268_6, "R-6.7", 5);
     (A1)[0] = t13;
@@ -106547,7 +106547,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto L28;
     L28: st = rt_trelease(M[11], st);
     if (st) goto X6;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a2), x2);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a2), x2);
     if (st) goto X6;
     x5 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x5);
@@ -106567,7 +106567,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t8 = rt_temp(t8);
     t12 = rn_box(x5, RT_I64);
     (A0)[0] = t12;
-    st = cres__M_151_110(&t11, rv_view(self), A0);
+    st = cres__M_151_112(&t11, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     t11 = rt_temp(t11);
@@ -106588,7 +106588,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A0)[1] = t11;
     (A0)[2] = t12;
     (A0)[3] = t13;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L42:;
     if (st) goto L41;
     L41:;
@@ -106602,7 +106602,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto X6;
     M[15] = rt_tmark();
     t8 = rv_view(V[3]);
-    t9 = rv_view(rv_o(self)->slots[18]);
+    t9 = rv_view(rv_o(self)->slots[20]);
     t10 = rt_lit(&Sd151g268_9, "R-6.7", 5);
     t11 = rt_lit(&Sd151g268_10, "R-5.15", 6);
     (A0)[0] = t9;
@@ -106611,7 +106611,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     st = cres__M_167_8(&t7, rv_view(t8), A0);
     L44:;
     if (st) goto L43;
-    t12 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t7;
+    t12 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t7;
     st = rt_drop(t12);
     if (st) goto L43;
     L43:;
@@ -106680,7 +106680,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t21 = rv_view(a2);
     (A0)[0] = t20;
     (A0)[1] = t21;
-    st = cres__M_151_210(&t19, rv_view(self), A0);
+    st = cres__M_151_212(&t19, rv_view(self), A0);
     L49:;
     if (st) goto L48;
     st = rt_unpack(t19, 2, A1);
@@ -106695,7 +106695,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto X47;
     n0 = RN(V[7], RT_I64);
     n1 = RN(V[8], RT_I64);
-    st = cres__N_151_208(&n2, rv_view(self), rv_view(a0), n0, n1, x0, x1);
+    st = cres__N_151_210(&n2, rv_view(self), rv_view(a0), n0, n1, x0, x1);
     if (st) goto X47;
     *nret = n2;
     st = ST_RET; goto X47;
@@ -106726,12 +106726,12 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     L50:;
     if (st) goto X1;
     if (B[2]) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X52;
     x6 = n0;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x6, rv_view(a1), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x6, rv_view(a1), n0, n1);
     if (st) goto X52;
     x7 = n2;
     M[19] = rt_tmark();
@@ -106744,12 +106744,12 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     x8 = RN(t7, RT_I64);
     L53:;
     if (st) goto X52;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a2), x8);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a2), x8);
     if (st) goto X52;
     x9 = n0;
     n0 = RN(rv_o(a2)->slots[2], RT_I32);
     n1 = RN(rv_o(a2)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x9, rv_view(a2), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x9, rv_view(a2), n0, n1);
     if (st) goto X52;
     x10 = n2;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x7);
@@ -106811,7 +106811,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A1)[1] = t19;
     (A1)[2] = t20;
     (A1)[3] = t21;
-    st = cres__M_151_92(&t17, rv_view(self), A1);
+    st = cres__M_151_94(&t17, rv_view(self), A1);
     L62:;
     if (st) goto L61;
     L61:;
@@ -106867,7 +106867,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t13 = rv_view(a2);
     (A0)[0] = t12;
     (A0)[1] = t13;
-    st = cres__M_151_210(&t11, rv_view(self), A0);
+    st = cres__M_151_212(&t11, rv_view(self), A0);
     L67:;
     if (st) goto L66;
     st = rt_unpack(t11, 2, A1);
@@ -106993,7 +106993,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A0)[1] = t16;
     (A0)[2] = t17;
     (A0)[3] = t18;
-    st = cres__M_151_92(&t14, rv_view(self), A0);
+    st = cres__M_151_94(&t14, rv_view(self), A0);
     L85:;
     if (st) goto L84;
     L84:;
@@ -107027,7 +107027,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t14 = rt_temp(t14);
     t18 = rv_view(V[9]);
     (A0)[0] = t18;
-    st = cres__M_151_110(&t17, rv_view(self), A0);
+    st = cres__M_151_112(&t17, rv_view(self), A0);
     L87:;
     if (st) goto L86;
     t17 = rt_temp(t17);
@@ -107040,7 +107040,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t12 = rt_temp(t12);
     t21 = rv_view(V[10]);
     (A1)[0] = t21;
-    st = cres__M_151_110(&t20, rv_view(self), A1);
+    st = cres__M_151_112(&t20, rv_view(self), A1);
     L88:;
     if (st) goto L86;
     t20 = rt_temp(t20);
@@ -107059,7 +107059,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A0)[1] = t13;
     (A0)[2] = t14;
     (A0)[3] = t15;
-    st = cres__M_151_92(&t11, rv_view(self), A0);
+    st = cres__M_151_94(&t11, rv_view(self), A0);
     L90:;
     if (st) goto L89;
     L89:;
@@ -107119,7 +107119,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t17 = rv_view(a2);
     (A0)[0] = t16;
     (A0)[1] = t17;
-    st = cres__M_151_210(&t15, rv_view(self), A0);
+    st = cres__M_151_212(&t15, rv_view(self), A0);
     L95:;
     if (st) goto L94;
     st = rt_unpack(t15, 2, A1);
@@ -107134,7 +107134,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto X93;
     n0 = RN(V[13], RT_I64);
     n1 = RN(V[14], RT_I64);
-    st = cres__N_151_213(rv_view(self), n0, n1, x0, x1);
+    st = cres__N_151_215(rv_view(self), n0, n1, x0, x1);
     if (st) goto X93;
     *nret = x2;
     st = ST_RET; goto X93;
@@ -107167,10 +107167,10 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     L96:;
     if (st) goto X1;
     if ((x11)) {
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a1), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X98;
     x12 = n0;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a2), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X98;
     x13 = n0;
     M[33] = rt_tmark();
@@ -107194,14 +107194,14 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto X98;
     x16 = 0;
     if ((x14)) {
-    st = cres__N_151_215(&n0, rv_view(self), rv_view(a1), x15);
+    st = cres__N_151_217(&n0, rv_view(self), rv_view(a1), x15);
     if (st) goto X103;
     x16 = n0;
     X103:;
     if (st) goto X102;
     X102:;
     } else {
-    st = cres__N_151_215(&n0, rv_view(self), rv_view(a2), x15);
+    st = cres__N_151_217(&n0, rv_view(self), rv_view(a2), x15);
     if (st) goto X105;
     x16 = n0;
     X105:;
@@ -107234,7 +107234,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L111:;
     if (st) goto L110;
     L110:;
@@ -107249,7 +107249,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     M[36] = rt_tmark();
     t7 = rn_box(x15, RT_I64);
     (A1)[0] = t7;
-    st = cres__M_151_110(&t6, rv_view(self), A1);
+    st = cres__M_151_112(&t6, rv_view(self), A1);
     L116:;
     if (st) goto L115;
     t6 = rt_temp(t6);
@@ -107269,7 +107269,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L118:;
     if (st) goto L117;
     L117:;
@@ -107297,7 +107297,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     t2 = rv_view(a2);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_210(&t0, rv_view(self), A0);
+    st = cres__M_151_212(&t0, rv_view(self), A0);
     L120:;
     if (st) goto L119;
     st = rt_unpack(t0, 2, A1);
@@ -107312,7 +107312,7 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     if (st) goto X1;
     n0 = RN(V[16], RT_I64);
     n1 = RN(V[17], RT_I64);
-    st = cres__N_151_214(rv_view(self), n0, n1, x0, x1);
+    st = cres__N_151_216(rv_view(self), n0, n1, x0, x1);
     if (st) goto X1;
     *nret = x2;
     st = ST_RET; goto X1;
@@ -107326,9 +107326,9 @@ int cres__N_151_212(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     return st;
 }
 
-int cres__M_151_212(rv* ret, rv self, rv* args) {
+int cres__M_151_214(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_212(&r, self, args[0], args[1], args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_214(&r, self, args[0], args[1], args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -107347,7 +107347,7 @@ static RStr* Sd151g270_10;
 static RStr* Sd151g270_11;
 static RStr* Sd151g270_12;
 static RStr* Sd151g270_13;
-int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_215(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[3];
@@ -107465,7 +107465,7 @@ int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_92(&t12, rv_view(self), A1);
+    st = cres__M_151_94(&t12, rv_view(self), A1);
     L18:;
     if (st) goto L17;
     L17: st = rt_trelease(M[4], st);
@@ -107636,7 +107636,7 @@ int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     M[13] = rt_tmark();
     t4 = rn_box(x0, RT_I64);
     (A0)[0] = t4;
-    st = cres__M_151_110(&t3, rv_view(self), A0);
+    st = cres__M_151_112(&t3, rv_view(self), A0);
     L39:;
     if (st) goto L38;
     t3 = rt_temp(t3);
@@ -107646,7 +107646,7 @@ int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     t2 = rt_temp(t2);
     t7 = rn_box(x1, RT_I64);
     (A1)[0] = t7;
-    st = cres__M_151_110(&t6, rv_view(self), A1);
+    st = cres__M_151_112(&t6, rv_view(self), A1);
     L40:;
     if (st) goto L38;
     t6 = rt_temp(t6);
@@ -107660,7 +107660,7 @@ int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     V[4] = t0;
     L38: st = rt_trelease(M[13], st);
     if (st) goto X1;
-    st = cres__N_151_92(rv_view(self), x2, x3, rv_view(V[3]), rv_view(V[4]));
+    st = cres__N_151_94(rv_view(self), x2, x3, rv_view(V[3]), rv_view(V[4]));
     if (st) goto X1;
     X1:;
     st = rt_scope_drop(st, &V[4], 1);
@@ -107674,12 +107674,9 @@ int cres__N_151_213(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 43
-int cres__M_151_213(rv* ret, rv self, rv* args) {
+int cres__M_151_215(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_213(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    return cres__N_151_215(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
 }
 
 static RStr* Sd151g272_0;
@@ -107708,7 +107705,7 @@ static RStr* Sd151g272_22;
 static RStr* Sd151g272_23;
 static RStr* Sd151g272_24;
 static RStr* Sd151g272_25;
-int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+int cres__N_151_216(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51, t52, t53, t54, t55, t56, t57, t58, t59, t60, t61, t62, t63, t64, t65, t66, t67, t68, t69, t70, t71, t72, t73, t74, t75, t76, t77, t78, t79, t80, t81, t82, t83, t84, t85, t86, t87, t88, t89, t90, t91, t92, t93, t94, t95, t96, t97, t98, t99, t100, t101, t102, t103, t104, t105, t106, t107, t108, t109, t110, t111, t112, t113, t114;
     rv A0[1];
@@ -108212,7 +108209,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     L64: st = rt_trelease(M[17], st);
     if (st) goto X63;
     if (B[19]) {
-    st = cres__N_151_204(&n1, rv_view(self), x4);
+    st = cres__N_151_206(&n1, rv_view(self), x4);
     if (st) goto X67;
     if (((!n1))) {
     M[18] = rt_tmark();
@@ -108448,7 +108445,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = cres__N_181_21(&n3, rv_view(rv_o(self)->slots[1]), x11, ((int64_t)0ULL));
     if (st) goto X117;
     x12 = n3;
-    st = cres__N_151_150(&n3, rv_view(self), x5, x12);
+    st = cres__N_151_152(&n3, rv_view(self), x5, x12);
     if (st) goto X117;
     if ((n3)) {
     x7 = 1;
@@ -108534,7 +108531,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     t110 = rt_lit(&Sd151g272_18, "== requires ", 12);
     t112 = rn_box(x4, RT_I64);
     (A21)[0] = t112;
-    st = cres__M_151_110(&t111, rv_view(self), A21);
+    st = cres__M_151_112(&t111, rv_view(self), A21);
     L128:;
     if (st) goto L127;
     t111 = rt_temp(t111);
@@ -108565,7 +108562,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     M[36] = rt_tmark();
     t110 = rn_box(x4, RT_I64);
     (A21)[0] = t110;
-    st = cres__M_151_110(&t109, rv_view(self), A21);
+    st = cres__M_151_112(&t109, rv_view(self), A21);
     L133:;
     if (st) goto L132;
     t109 = rt_temp(t109);
@@ -108604,7 +108601,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     M[38] = rt_tmark();
     t107 = rn_box(x0, RT_I64);
     (A20)[0] = t107;
-    st = cres__M_151_110(&t106, rv_view(self), A20);
+    st = cres__M_151_112(&t106, rv_view(self), A20);
     L138:;
     if (st) goto L137;
     t106 = rt_temp(t106);
@@ -108614,7 +108611,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     t105 = rt_temp(t105);
     t110 = rn_box(x1, RT_I64);
     (A21)[0] = t110;
-    st = cres__M_151_110(&t109, rv_view(self), A21);
+    st = cres__M_151_112(&t109, rv_view(self), A21);
     L139:;
     if (st) goto L137;
     t109 = rt_temp(t109);
@@ -108663,7 +108660,7 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     L140:;
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_92(rv_view(self), x2, x3, rv_view(V[0]), rv_view(V[1]));
+    st = cres__N_151_94(rv_view(self), x2, x3, rv_view(V[0]), rv_view(V[1]));
     if (st) goto X142;
     X142:;
     if (st) goto X141;
@@ -108681,14 +108678,14 @@ int cres__N_151_214(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-int cres__M_151_214(rv* ret, rv self, rv* args) {
+int cres__M_151_216(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_214(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
+    return cres__N_151_216(self, RN(args[0], RT_I64), RN(args[1], RT_I64), RN(args[2], RT_I32), RN(args[3], RT_I32));
 }
 
 static RStr* Sd151g274_0;
 static RStr* Sd151g274_1;
-int cres__N_151_215(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_217(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[2];
@@ -108721,7 +108718,7 @@ int cres__N_151_215(int64_t* nret, rv self, rv a0, int64_t a1) {
     t9 = rn_box(x0, RT_I64);
     (A0)[0] = t8;
     (A0)[1] = t9;
-    st = cres__M_151_215(&t4, rv_view(self), A0);
+    st = cres__M_151_217(&t4, rv_view(self), A0);
     L6:;
     if (st) goto L5;
     RV = t4;
@@ -108750,7 +108747,7 @@ int cres__N_151_215(int64_t* nret, rv self, rv a0, int64_t a1) {
     t5 = rv_view(a0);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     x1 = RN(t4, RT_I64);
@@ -108788,16 +108785,16 @@ int cres__N_151_215(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_215(rv* ret, rv self, rv* args) {
+int cres__M_151_217(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_215(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_217(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g276_0;
 static RStr* Sd151g276_1;
-int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
+int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4;
     rv A0[4];
@@ -108823,14 +108820,14 @@ int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     }
     if (st) goto X1;
     if ((x1)) {
-    st = cres__N_151_215(&n0, rv_view(self), rv_view(a1), x0);
+    st = cres__N_151_217(&n0, rv_view(self), rv_view(a1), x0);
     if (st) goto X5;
     if (((!n0))) {
     M[0] = rt_tmark();
     t1 = rt_lit(&Sd151g276_0, "\077. cannot be used on the non-nullable value ", 44);
     t3 = rn_box(x0, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     t2 = rt_temp(t2);
@@ -108849,7 +108846,7 @@ int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L11:;
     if (st) goto L10;
     L10:;
@@ -108873,7 +108870,7 @@ int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     if (st) goto X1;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_209(&n2, rv_view(self), x0, rv_view(a1), n0, n1);
+    st = cres__N_151_211(&n2, rv_view(self), x0, rv_view(a1), n0, n1);
     if (st) goto X1;
     *nret = n2;
     st = ST_RET; goto X1;
@@ -108885,14 +108882,14 @@ int cres__N_151_216(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_216(rv* ret, rv self, rv* args) {
+int cres__M_151_218(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_216(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_BOOL), RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_218(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_BOOL), RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_217(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
+int cres__N_151_219(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0, x4 = 0, x5 = 0;
     int64_t n0;
@@ -108900,19 +108897,19 @@ int cres__N_151_217(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     x0 = a2;
     x1 = a3;
     x2 = a4;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[24], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[26], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[24] = rn_box(n0, RT_I64);
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    rv_o(self)->slots[26] = rn_box(n0, RT_I64);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x3 = n0;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[24], RT_I64), -1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[26], RT_I64), -1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[24] = rn_box(n0, RT_I64);
-    st = cres__N_151_216(&n0, rv_view(self), x3, rv_view(a0), x0, x1, x2);
+    rv_o(self)->slots[26] = rn_box(n0, RT_I64);
+    st = cres__N_151_218(&n0, rv_view(self), x3, rv_view(a0), x0, x1, x2);
     if (st) goto X1;
     x4 = n0;
-    st = cres__N_151_218(&n0, rv_view(self), x4, rv_view(a1), x1, x2);
+    st = cres__N_151_220(&n0, rv_view(self), x4, rv_view(a1), x1, x2);
     if (st) goto X1;
     x5 = n0;
     if ((x0)) {
@@ -108936,9 +108933,9 @@ int cres__N_151_217(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_217(rv* ret, rv self, rv* args) {
+int cres__M_151_219(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_217(&r, self, args[0], args[1], RN(args[2], RT_BOOL), RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_219(&r, self, args[0], args[1], RN(args[2], RT_BOOL), RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -108954,7 +108951,7 @@ static RStr* Sd151g280_7;
 static RStr* Sd151g280_8;
 static RStr* Sd151g280_9;
 static RStr* Sd151g280_10;
-int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_220(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23;
     rv A0[4];
@@ -109000,7 +108997,7 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     L6:;
@@ -109209,7 +109206,7 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L35:;
     if (st) goto L34;
     L34: st = rt_trelease(M[8], st);
@@ -109233,13 +109230,13 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A1)[1] = t9;
     (A1)[2] = t11;
     (A1)[3] = t13;
-    st = cres__M_151_202(&t5, rv_view(self), A1);
+    st = cres__M_151_204(&t5, rv_view(self), A1);
     L37:;
     if (st) goto L36;
     L36:;
     if (st) goto X31;
     n0 = RN(rv_o(a1)->slots[5], RT_I64);
-    st = cres__N_151_187(rv_view(self), n0, rv_view(V[1]));
+    st = cres__N_151_189(rv_view(self), n0, rv_view(V[1]));
     if (st) goto X31;
     *nret = RN(rv_o(V[1])->slots[1], RT_I64);
     st = ST_RET; goto X31;
@@ -109259,7 +109256,7 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[10] = rt_tmark();
     t1 = rn_box(x3, RT_I64);
     (A0)[0] = t1;
-    st = cres__M_151_219(&t0, rv_view(self), A0);
+    st = cres__M_151_221(&t0, rv_view(self), A0);
     L39:;
     if (st) goto L38;
     V[2] = t0;
@@ -109268,7 +109265,7 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[11] = rt_tmark();
     t3 = rn_box(x3, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     t2 = rt_temp(t2);
@@ -109285,7 +109282,7 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     if (st) goto X1;
     n0 = RN(rv_o(a1)->slots[2], RT_I32);
     n1 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_92(rv_view(self), n0, n1, rv_view(V[2]), rv_view(V[3]));
+    st = cres__N_151_94(rv_view(self), n0, n1, rv_view(V[2]), rv_view(V[3]));
     if (st) goto X1;
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X1;
@@ -109302,9 +109299,12 @@ int cres__N_151_218(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_218(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 43
+int cres__M_151_220(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_218(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_220(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -109312,7 +109312,7 @@ int cres__M_151_218(rv* ret, rv self, rv* args) {
 static RStr* Sd151g282_0;
 static RStr* Sd151g282_1;
 static RStr* Sd151g282_2;
-int cres__M_151_219(rv* ret, rv self, rv* args) {
+int cres__M_151_221(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -109415,20 +109415,66 @@ int cres__M_151_219(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_220(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
-    int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0;
-    int64_t n0;
+    rv t0;
+    int64_t M[1];
+    int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0, x4 = 0, x5 = 0;
+    int64_t n0, n1;
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a2;
     x1 = a3;
     rv_o(self)->slots[9] = rn_box(0, RT_BOOL);
-    st = cres__N_151_222(&n0, rv_view(self), rv_view(a0), rv_view(a1), x0, x1);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[18], RT_I64), 1, RT_I64);
+    if (st) goto X1;
+    rv_o(self)->slots[18] = rn_box(n0, RT_I64);
+    st = cres__N_151_224(&n0, rv_view(self), rv_view(a0), rv_view(a1), x0, x1);
     if (st) goto X1;
     x2 = n0;
-    x3 = RN(rv_o(self)->slots[11], RT_I32);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[18], RT_I64), -1, RT_I64);
+    if (st) goto X1;
+    rv_o(self)->slots[18] = rn_box(n0, RT_I64);
+    st = rn_arith_rel(&n0, OP_ADD, RN(rv_o(self)->slots[18], RT_I64), ((int64_t)1ULL), RT_I64);
+    if (st) goto X1;
+    if (((RN(rv_o(self)->slots[19], RT_I64) != n0))) {
+    st = cres__N_151_119(&n1, rv_null(), x0, x1);
+    if (st) goto X3;
+    x3 = n1;
+    st = cres__N_171_53(&n1, rv_null(), rv_view(rv_o(self)->slots[17]), x3);
+    if (st) goto X3;
+    x4 = n1;
+    L4:;
+    if (!((x4 >= ((int64_t)0ULL)))) goto L5;
+    M[0] = rt_tmark();
+    st = rn_remove_k(&n1, rv_o(self)->slots[17], x4, RT_I64);
+    if (st) goto L8;
+    t0 = rn_box(n1, RT_I64);
+    st = rt_drop(t0);
+    if (st) goto L8;
+    L8:;
+    if (st) goto X7;
+    st = cres__N_171_53(&n1, rv_null(), rv_view(rv_o(self)->slots[17]), x3);
+    if (st) goto X7;
+    x4 = n1;
+    X7:;
+    if (st) goto X6;
+    X6:;
+    if (st == ST_BRK) { st = ST_OK; goto L5; }
+    if (st == ST_CONT) st = ST_OK;
+    if (rt_cancel && !st) st = rt_cancel_point();
+    if (st) goto X3;
+    goto L4;
+    L5:;
+    X3:;
+    if (st) goto X2;
+    X2:;
+    } else {
+    }
+    if (st) goto X1;
+    rv_o(self)->slots[19] = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
+    x5 = RN(rv_o(self)->slots[11], RT_I32);
     rv_o(self)->slots[9] = rn_box(1, RT_BOOL);
-    rv_o(self)->slots[10] = rn_box(x3, RT_I32);
+    rv_o(self)->slots[10] = rn_box(x5, RT_I32);
     *nret = x2;
     st = ST_RET; goto X1;
     X1:;
@@ -109439,17 +109485,14 @@ int cres__N_151_220(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-#endif
-
-#if !defined(CRES_PART) || CRES_PART == 44
-int cres__M_151_220(rv* ret, rv self, rv* args) {
+int cres__M_151_222(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_220(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_222(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_221(rv self, rv a0) {
+int cres__N_151_223(rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[1];
@@ -109480,7 +109523,7 @@ int cres__N_151_221(rv self, rv a0) {
     if (st) goto L9;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
-    st = cres__M_151_97(&t3, rv_view(self), A0);
+    st = cres__M_151_99(&t3, rv_view(self), A0);
     L9:;
     if (st) goto L8;
     st = rt_drop(t3);
@@ -109508,9 +109551,9 @@ int cres__N_151_221(rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_221(rv* ret, rv self, rv* args) {
+int cres__M_151_223(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_221(self, args[0]);
+    return cres__N_151_223(self, args[0]);
 }
 
 static RStr* Sd151g287_0;
@@ -109533,7 +109576,7 @@ static RStr* Sd151g287_16;
 static RStr* Sd151g287_17;
 static RStr* Sd151g287_18;
 static RStr* Sd151g287_19;
-int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_224(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
     rv A0[7];
@@ -109567,20 +109610,20 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     V[0] = t5;
     L5:;
     if (st) goto X4;
-    st = cres__N_151_126(&n0, rv_view(self), rv_view(V[0]));
+    st = cres__N_151_128(&n0, rv_view(self), rv_view(V[0]));
     if (st) goto X4;
     if (((n0 >= ((int64_t)0ULL)))) {
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X7;
     x2 = n1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_209(&n3, rv_view(self), x2, rv_view(a0), n1, n2);
+    st = cres__N_151_211(&n3, rv_view(self), x2, rv_view(a0), n1, n2);
     if (st) goto X7;
     x3 = n3;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_223(&n3, rv_view(self), x3, rv_view(a1), n1, n2);
+    st = cres__N_151_225(&n3, rv_view(self), x3, rv_view(a1), n1, n2);
     if (st) goto X7;
     x4 = n3;
     rv_o(self)->slots[11] = rn_box(((int64_t)2ULL), RT_I32);
@@ -109592,7 +109635,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X4;
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X4;
     x5 = n0;
     M[2] = rt_tmark();
@@ -109631,7 +109674,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t6;
     (A0)[2] = t7;
     (A0)[3] = t8;
-    st = cres__M_151_257(&t4, rv_view(self), A0);
+    st = cres__M_151_259(&t4, rv_view(self), A0);
     L13:;
     if (st) goto L12;
     st = rt_unpack(t4, 3, A1);
@@ -109655,7 +109698,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__M_176_10(&t4, rv_null(), A0);
     L17:;
     if (st) goto L16;
-    t7 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
+    t7 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t4;
     st = rt_drop(t7);
     if (st) goto L16;
     L16:;
@@ -109678,7 +109721,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X4;
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X4;
     x7 = n0;
     if (((x7 < ((int64_t)0ULL)))) {
@@ -109697,7 +109740,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L21:;
     if (st) goto L20;
     L20: st = rt_trelease(M[5], st);
@@ -109750,17 +109793,17 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     L26: st = rt_trelease(M[7], st);
     if (st) goto X25;
     if (B[3]) {
-    st = cres__N_151_186(&n1, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n1, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X29;
     x8 = n1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_209(&n3, rv_view(self), x8, rv_view(a0), n1, n2);
+    st = cres__N_151_211(&n3, rv_view(self), x8, rv_view(a0), n1, n2);
     if (st) goto X29;
     x9 = n3;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_223(&n3, rv_view(self), x9, rv_view(a1), n1, n2);
+    st = cres__N_151_225(&n3, rv_view(self), x9, rv_view(a1), n1, n2);
     if (st) goto X29;
     x10 = n3;
     rv_o(self)->slots[11] = rn_box(((int64_t)2ULL), RT_I32);
@@ -109778,7 +109821,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     V[5] = t4;
     L30:;
     if (st) goto X25;
-    st = cres__N_151_114(&n1, rv_view(self));
+    st = cres__N_151_116(&n1, rv_view(self));
     if (st) goto X25;
     if ((n1)) {
     M[9] = rt_tmark();
@@ -109810,7 +109853,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L35:;
     if (st) goto L34;
     L34: st = rt_trelease(M[10], st);
@@ -109830,7 +109873,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[11] = rt_tmark();
     { RObj* o_ = rt_obj_new(&cres__CL_168, NULL, 0); st = cres__KN_168_3(o_, ((int64_t)(0ULL - 1ULL))); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
     if (st) goto L36;
-    t5 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t4;
+    t5 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
     st = rt_drop(t5);
     if (st) goto L36;
     L36:;
@@ -109838,7 +109881,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X4;
     x11 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[4]), rv_view(a1), x0, x1, ((int64_t)0ULL), x11, rv_view(V[0]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[4]), rv_view(a1), x0, x1, ((int64_t)0ULL), x11, rv_view(V[0]));
     if (st) goto X4;
     *nret = n0;
     st = ST_RET; goto X4;
@@ -109925,7 +109968,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t12;
     (A0)[2] = t13;
     (A0)[3] = t14;
-    st = cres__M_151_92(&t8, rv_view(self), A0);
+    st = cres__M_151_94(&t8, rv_view(self), A0);
     L51:;
     if (st) goto L50;
     L50:;
@@ -109959,7 +110002,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[19] = rt_tmark();
     { RObj* o_ = rt_obj_new(&cres__CL_168, NULL, 0); st = cres__KN_168_3(o_, ((int64_t)(0ULL - 1ULL))); if (st) rt_obj_fail(o_); else t8 = rv_obj(o_, F_OWN); }
     if (st) goto L54;
-    t9 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t8;
+    t9 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t8;
     st = rt_drop(t9);
     if (st) goto L54;
     L54:;
@@ -109983,14 +110026,14 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[4] = t13;
     (A0)[5] = t14;
     (A0)[6] = t16;
-    st = cres__M_151_234(&t8, rv_view(self), A0);
+    st = cres__M_151_236(&t8, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     x15 = RN(t8, RT_I64);
     L55:;
     if (st) goto X45;
     x16 = RN(rv_o(self)->slots[11], RT_I32);
-    st = cres__N_151_235(rv_view(self));
+    st = cres__N_151_237(rv_view(self));
     if (st) goto X45;
     rv_o(self)->slots[11] = rn_box(x16, RT_I32);
     *nret = x15;
@@ -110002,13 +110045,13 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X39;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[6]), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[6]), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X39;
     x17 = n0;
     st = cres__N_181_26(&n0, rv_view(rv_o(self)->slots[1]), x17);
     if (st) goto X39;
     if ((n0)) {
-    st = cres__N_151_221(rv_view(self), rv_view(a1));
+    st = cres__N_151_223(rv_view(self), rv_view(a1));
     if (st) goto X58;
     rv_o(self)->slots[11] = rn_box(((int64_t)0ULL), RT_I32);
     st = cres__N_181_37(&n1, rv_view(rv_o(self)->slots[1]));
@@ -110023,7 +110066,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X39;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_216(&n2, rv_view(self), x17, rv_view(V[6]), x12, n0, n1);
+    st = cres__N_151_218(&n2, rv_view(self), x17, rv_view(V[6]), x12, n0, n1);
     if (st) goto X39;
     x18 = n2;
     M[21] = rt_tmark();
@@ -110034,7 +110077,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X39;
     if ((x12)) {
     M[22] = rt_tmark();
-    t5 = rv_view(rv_o(self)->slots[18]);
+    t5 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t4, rv_view(t5), NULL);
     L63:;
     if (st) goto L62;
@@ -110052,22 +110095,22 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[23] = rt_tmark();
     t5 = rv_view(V[6]);
     (A0)[0] = t5;
-    st = cres__M_151_137(&t4, rv_view(self), A0);
+    st = cres__M_151_139(&t4, rv_view(self), A0);
     L65:;
     if (st) goto L64;
-    t6 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t4;
+    t6 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
     st = rt_drop(t6);
     if (st) goto L64;
     L64:;
     if (st) goto X39;
-    st = cres__N_151_225(&n0, rv_view(self), x18, rv_view(V[7]), rv_view(a1), x0, x1);
+    st = cres__N_151_227(&n0, rv_view(self), x18, rv_view(V[7]), rv_view(a1), x0, x1);
     if (st) goto X39;
     x19 = n0;
     x20 = RN(rv_o(self)->slots[11], RT_I32);
     M[24] = rt_tmark();
     t4 = rv_null();
     t4 = rt_promote(t4);
-    t5 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t4;
+    t5 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
     st = rt_drop(t5);
     if (st) goto L66;
     L66:;
@@ -110075,7 +110118,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (((rv_isnull(V[9]) == 0))) {
     M[25] = rt_tmark();
     t5 = rv_view(V[9]);
-    t6 = rv_view(rv_o(self)->slots[18]);
+    t6 = rv_view(rv_o(self)->slots[20]);
     t7 = rt_lit(&Sd151g287_11, "R-6.16", 6);
     t8 = rt_lit(&Sd151g287_12, "R-5.15", 6);
     (A0)[0] = t6;
@@ -110084,7 +110127,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__M_167_8(&t4, rv_view(t5), A0);
     L70:;
     if (st) goto L69;
-    t9 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t4;
+    t9 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t4;
     st = rt_drop(t9);
     if (st) goto L69;
     L69:;
@@ -110144,7 +110187,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t9;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_226(&t4, rv_view(self), A0);
+    st = cres__M_151_228(&t4, rv_view(self), A0);
     L77:;
     if (st) goto L76;
     RV = t4;
@@ -110224,7 +110267,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t19 = rv_view(V[11]);
     t21 = rv_view(V[12]);
     (A0)[0] = t21;
-    st = cres__M_151_224(&t20, rv_view(self), A0);
+    st = cres__M_151_226(&t20, rv_view(self), A0);
     L90:;
     if (st) goto L89;
     (A1)[0] = t20;
@@ -110275,14 +110318,14 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = rn_index_ref(&P[0], V[11], x21);
     if (st) goto X96;
     n3 = RN(rv_o((*P[0]))->slots[1], RT_I64);
-    st = cres__N_151_186(&n4, rv_view(self), rv_view(V[13]), n3);
+    st = cres__N_151_188(&n4, rv_view(self), rv_view(V[13]), n3);
     if (st) goto X96;
     x22 = n4;
     M[35] = rt_tmark();
     st = rn_index_ref(&P[0], V[11], x21);
     if (st) goto L98;
     n3 = RN(rv_o((*P[0]))->slots[1], RT_I64);
-    st = cres__N_151_152(&n4, rv_view(self), x22, n3, rv_view(V[13]));
+    st = cres__N_151_154(&n4, rv_view(self), x22, n3, rv_view(V[13]));
     if (st) goto L98;
     t12 = rn_box(n4, RT_BOOL);
     st = rt_drop(t12);
@@ -110314,7 +110357,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[2] = t18;
     (A0)[3] = t19;
     (A0)[4] = t20;
-    st = cres__M_151_145(&t12, rv_view(self), A0);
+    st = cres__M_151_147(&t12, rv_view(self), A0);
     L103:;
     if (st) goto L102;
     L102: st = rt_trelease(M[37], st);
@@ -110357,7 +110400,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t14;
     (A0)[2] = t15;
     (A0)[3] = t16;
-    st = cres__M_151_92(&t12, rv_view(self), A0);
+    st = cres__M_151_94(&t12, rv_view(self), A0);
     L107:;
     if (st) goto L106;
     L106:;
@@ -110394,7 +110437,7 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[3] = t22;
     (A0)[4] = t24;
     (A0)[5] = t26;
-    st = cres__M_151_251(&t12, rv_view(self), A0);
+    st = cres__M_151_253(&t12, rv_view(self), A0);
     L109:;
     if (st) goto L108;
     x23 = RN(t12, RT_I64);
@@ -110411,12 +110454,12 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x24 = n0;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_223(&n2, rv_view(self), x24, rv_view(a1), n0, n1);
+    st = cres__N_151_225(&n2, rv_view(self), x24, rv_view(a1), n0, n1);
     if (st) goto X1;
     x25 = n2;
     rv_o(self)->slots[11] = rn_box(((int64_t)2ULL), RT_I32);
@@ -110430,9 +110473,9 @@ int cres__N_151_222(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_222(rv* ret, rv self, rv* args) {
+int cres__M_151_224(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_222(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_224(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -110444,7 +110487,7 @@ static RStr* Sd151g289_3;
 static RStr* Sd151g289_4;
 static RStr* Sd151g289_5;
 static RStr* Sd151g289_6;
-int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[4];
@@ -110504,7 +110547,7 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     t13 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A1)[0] = t12;
     (A1)[1] = t13;
-    st = cres__M_151_186(&t8, rv_view(self), A1);
+    st = cres__M_151_188(&t8, rv_view(self), A1);
     L13:;
     if (st) goto L12;
     st = rt_drop(t8);
@@ -110576,7 +110619,7 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L21:;
     if (st) goto L20;
     L20: st = rt_trelease(M[4], st);
@@ -110671,19 +110714,19 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     if (st) goto X17;
     rv_o(V[1])->slots[6] = rn_box(1, RT_BOOL);
     rv_o(V[1])->slots[11] = rn_box(1, RT_BOOL);
-    st = cres__N_151_237(&n0, rv_view(self));
+    st = cres__N_151_239(&n0, rv_view(self));
     if (st) goto X17;
     x6 = n0;
-    st = cres__N_151_239(rv_view(self), rv_view(V[1]), rv_view(a1), x6);
+    st = cres__N_151_241(rv_view(self), rv_view(V[1]), rv_view(a1), x6);
     if (st) goto X17;
-    st = cres__N_151_238(rv_view(self), x6);
+    st = cres__N_151_240(rv_view(self), x6);
     if (st) goto X17;
     M[8] = rt_tmark();
     t6 = rv_enum(175, 7);
     (A1)[0] = t6;
     { RObj* o_ = rt_obj_new(&cres__CL_176, NULL, 0); st = cres__K_176_8(o_, A1); if (st) rt_obj_fail(o_); else t5 = rv_obj(o_, F_OWN); }
     if (st) goto L31;
-    t7 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t5;
+    t7 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t5;
     st = rt_drop(t7);
     if (st) goto L31;
     L31:;
@@ -110702,7 +110745,7 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[9] = rt_tmark();
     t2 = rn_box(x3, RT_I64);
     (A0)[0] = t2;
-    st = cres__M_151_110(&t1, rv_view(self), A0);
+    st = cres__M_151_112(&t1, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     t1 = rt_temp(t1);
@@ -110722,7 +110765,7 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L35:;
     if (st) goto L34;
     L34:;
@@ -110740,16 +110783,16 @@ int cres__N_151_223(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_223(rv* ret, rv self, rv* args) {
+int cres__M_151_225(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_223(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_225(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
 static RStr* Sd151g291_0;
 static RStr* Sd151g291_1;
-int cres__M_151_224(rv* ret, rv self, rv* args) {
+int cres__M_151_226(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[3];
@@ -110769,7 +110812,7 @@ int cres__M_151_224(rv* ret, rv self, rv* args) {
     if (st) goto L3;
     t4 = rt_temp(t4);
     (A0)[0] = t4;
-    st = cres__M_151_111(&t0, rv_view(self), A0);
+    st = cres__M_151_113(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     x0 = RN(t0, RT_I64);
@@ -110872,7 +110915,7 @@ static RStr* Sd151g292_0;
 static RStr* Sd151g292_1;
 static RStr* Sd151g292_2;
 static RStr* Sd151g292_3;
-int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4) {
+int cres__N_151_227(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24;
     rv A0[4];
@@ -110925,7 +110968,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A0)[0] = t6;
     { RObj* o_ = rt_obj_new(&cres__CL_176, NULL, 0); st = cres__K_176_8(o_, A0); if (st) rt_obj_fail(o_); else t5 = rv_obj(o_, F_OWN); }
     if (st) goto L8;
-    t7 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t5;
+    t7 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t5;
     st = rt_drop(t7);
     if (st) goto L8;
     L8:;
@@ -110956,7 +110999,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     L9:;
@@ -110977,7 +111020,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     t2 = rv_view(V[0]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_151_254(&t0, rv_view(self), A0);
+    st = cres__M_151_256(&t0, rv_view(self), A0);
     L12:;
     if (st) goto L11;
     st = rt_unpack(t0, 2, A1);
@@ -110989,7 +111032,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     L11:;
     if (st) goto X1;
     if ((RN(V[1], RT_BOOL))) {
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[2]), rv_view(a2), x1, x2, ((int64_t)3ULL), x3, rv_view(V[0]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[2]), rv_view(a2), x1, x2, ((int64_t)3ULL), x3, rv_view(V[0]));
     if (st) goto X14;
     *nret = n0;
     st = ST_RET; goto X14;
@@ -111000,7 +111043,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     }
     if (st) goto X1;
     M[5] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = rv_null();
+    t0 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
     t0 = rt_promote(t0);
     V[3] = t0;
     L15:;
@@ -111199,7 +111242,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[1] = t9;
     (A1)[2] = t11;
     (A1)[3] = t13;
-    st = cres__M_151_202(&t5, rv_view(self), A1);
+    st = cres__M_151_204(&t5, rv_view(self), A1);
     L54:;
     if (st) goto L53;
     L53:;
@@ -111207,7 +111250,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     n1 = RN(rv_o(V[6])->slots[1], RT_I64);
     n2 = RN(rv_o(a1)->slots[2], RT_I32);
     n3 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_223(&n4, rv_view(self), n1, rv_view(a2), n2, n3);
+    st = cres__N_151_225(&n4, rv_view(self), n1, rv_view(a2), n2, n3);
     if (st) goto X52;
     x8 = n4;
     rv_o(self)->slots[11] = rn_box(((int64_t)2ULL), RT_I32);
@@ -111229,7 +111272,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     M[16] = rt_tmark();
     t1 = rn_box(x3, RT_I64);
     (A0)[0] = t1;
-    st = cres__M_151_219(&t0, rv_view(self), A0);
+    st = cres__M_151_221(&t0, rv_view(self), A0);
     L56:;
     if (st) goto L55;
     V[7] = t0;
@@ -111238,7 +111281,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     M[17] = rt_tmark();
     t3 = rn_box(x3, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L58:;
     if (st) goto L57;
     t2 = rt_temp(t2);
@@ -111255,9 +111298,9 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     if (st) goto X44;
     n1 = RN(rv_o(a1)->slots[2], RT_I32);
     n2 = RN(rv_o(a1)->slots[3], RT_I32);
-    st = cres__N_151_92(rv_view(self), n1, n2, rv_view(V[7]), rv_view(V[8]));
+    st = cres__N_151_94(rv_view(self), n1, n2, rv_view(V[7]), rv_view(V[8]));
     if (st) goto X44;
-    st = cres__N_151_221(rv_view(self), rv_view(a2));
+    st = cres__N_151_223(rv_view(self), rv_view(a2));
     if (st) goto X44;
     rv_o(self)->slots[11] = rn_box(((int64_t)0ULL), RT_I32);
     st = cres__N_181_37(&n1, rv_view(rv_o(self)->slots[1]));
@@ -111274,7 +111317,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     if (st) goto X1;
     M[18] = rt_tmark();
     t0 = rt_transfer_var(&V[3]);
-    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t1);
     if (st) goto L59;
     L59:;
@@ -111282,7 +111325,7 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X1;
     x9 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[4]), rv_view(a2), x1, x2, ((int64_t)1ULL), x9, rv_view(V[0]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[4]), rv_view(a2), x1, x2, ((int64_t)1ULL), x9, rv_view(V[0]));
     if (st) goto X1;
     *nret = n0;
     st = ST_RET; goto X1;
@@ -111299,9 +111342,9 @@ int cres__N_151_225(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     return st;
 }
 
-int cres__M_151_225(rv* ret, rv self, rv* args) {
+int cres__M_151_227(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_225(&r, self, RN(args[0], RT_I64), args[1], args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
+    int st = cres__N_151_227(&r, self, RN(args[0], RT_I64), args[1], args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -111323,7 +111366,7 @@ static RStr* Sd151g294_13;
 static RStr* Sd151g294_14;
 static RStr* Sd151g294_15;
 static RStr* Sd151g294_16;
-int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_228(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25;
     rv A0[5];
@@ -111379,7 +111422,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[4] = rt_tmark();
     t4 = rv_null();
     t4 = rt_promote(t4);
-    t5 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t4;
+    t5 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
     st = rt_drop(t5);
     if (st) goto L8;
     L8:;
@@ -111390,7 +111433,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t7 = rv_view(V[2]);
     (A0)[0] = t6;
     (A0)[1] = t7;
-    st = cres__M_151_256(&t4, rv_view(self), A0);
+    st = cres__M_151_258(&t4, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     st = rt_unpack(t4, 2, A1);
@@ -111405,11 +111448,11 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X12;
     x2 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[4]), rv_view(a1), x0, x1, ((int64_t)2ULL), x2, rv_view(V[2]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[4]), rv_view(a1), x0, x1, ((int64_t)2ULL), x2, rv_view(V[2]));
     if (st) goto X12;
     x3 = n0;
     x4 = RN(rv_o(self)->slots[11], RT_I32);
-    if (((rv_isnull(rv_o(self)->slots[27]) == 0))) {
+    if (((rv_isnull(rv_o(self)->slots[29]) == 0))) {
     M[6] = rt_tmark();
     t5 = rv_enum(175, 6);
     t6 = rv_view(V[2]);
@@ -111434,7 +111477,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X14;
     M[8] = rt_tmark();
     t4 = rt_transfer_var(&V[5]);
-    t5 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t4;
+    t5 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t4;
     st = rt_drop(t5);
     if (st) goto L18;
     L18:;
@@ -111479,7 +111522,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     L19: st = rt_trelease(M[9], st);
@@ -111499,7 +111542,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_112(&n2, rv_view(self), rv_view(V[0]), n0, n1);
+    st = cres__N_151_114(&n2, rv_view(self), rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x5 = n2;
     M[10] = rt_tmark();
@@ -111532,7 +111575,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L28:;
     if (st) goto L27;
     L27:;
@@ -111673,7 +111716,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t20 = rt_temp(t20);
     t21 = rv_view(rv_o(t20)->slots[1]);
     (A0)[0] = t21;
-    st = cres__M_151_89(&t13, rv_null(), A0);
+    st = cres__M_151_91(&t13, rv_null(), A0);
     L45:;
     if (st) goto L44;
     V[6] = t13;
@@ -111711,7 +111754,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t15;
     (A0)[2] = t16;
     (A0)[3] = t17;
-    st = cres__M_151_92(&t13, rv_view(self), A0);
+    st = cres__M_151_94(&t13, rv_view(self), A0);
     L49:;
     if (st) goto L48;
     L48: st = rt_trelease(M[17], st);
@@ -111752,14 +111795,14 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = rn_index_ref(&P[1], V[6], x9);
     if (st) goto X55;
     n3 = RN(rv_o((*P[1]))->slots[1], RT_I64);
-    st = cres__N_151_186(&n4, rv_view(self), rv_view(V[7]), n3);
+    st = cres__N_151_188(&n4, rv_view(self), rv_view(V[7]), n3);
     if (st) goto X55;
     x10 = n4;
     M[20] = rt_tmark();
     st = rn_index_ref(&P[1], V[6], x9);
     if (st) goto L57;
     n3 = RN(rv_o((*P[1]))->slots[1], RT_I64);
-    st = cres__N_151_152(&n4, rv_view(self), x10, n3, rv_view(V[7]));
+    st = cres__N_151_154(&n4, rv_view(self), x10, n3, rv_view(V[7]));
     if (st) goto L57;
     t13 = rn_box(n4, RT_BOOL);
     st = rt_drop(t13);
@@ -111791,7 +111834,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[2] = t19;
     (A0)[3] = t20;
     (A0)[4] = t21;
-    st = cres__M_151_145(&t13, rv_view(self), A0);
+    st = cres__M_151_147(&t13, rv_view(self), A0);
     L60:;
     if (st) goto L59;
     L59: st = rt_trelease(M[22], st);
@@ -111824,7 +111867,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__M_176_11(&t13, rv_null(), A0);
     L62:;
     if (st) goto L61;
-    t17 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t13;
+    t17 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t13;
     st = rt_drop(t17);
     if (st) goto L61;
     L61:;
@@ -111854,7 +111897,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L64:;
     if (st) goto L63;
     L63: st = rt_trelease(M[24], st);
@@ -111873,7 +111916,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = rn_index_ref(&P[0], rv_o(rv_o(self)->slots[0])->slots[0], x6);
     if (st) goto X1;
     if (((RN(rv_o((*P[0]))->slots[0], RT_ENUM) == ((int64_t)1)))) {
-    st = cres__N_151_113(&n0, rv_view(self));
+    st = cres__N_151_115(&n0, rv_view(self));
     if (st) goto X66;
     x11 = n0;
     x12 = ((int64_t)(0ULL - 1ULL));
@@ -111964,7 +112007,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L83:;
     if (st) goto L82;
     L82:;
@@ -112043,7 +112086,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[31] = rt_tmark();
     { RObj* o_ = rt_obj_new(&cres__CL_168, NULL, 0); st = cres__KN_168_3(o_, ((int64_t)(0ULL - 1ULL))); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L96;
-    t1 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = t0;
+    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
     st = rt_drop(t1);
     if (st) goto L96;
     L96:;
@@ -112051,11 +112094,11 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X66;
     x14 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[9]), rv_view(a1), x0, x1, ((int64_t)0ULL), x14, rv_view(V[2]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[9]), rv_view(a1), x0, x1, ((int64_t)0ULL), x14, rv_view(V[2]));
     if (st) goto X66;
     x15 = n0;
     x16 = RN(rv_o(self)->slots[11], RT_I32);
-    st = cres__N_151_235(rv_view(self));
+    st = cres__N_151_237(rv_view(self));
     if (st) goto X66;
     rv_o(self)->slots[11] = rn_box(x16, RT_I32);
     *nret = x15;
@@ -112161,7 +112204,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L113:;
     if (st) goto L112;
     L112: st = rt_trelease(M[36], st);
@@ -112181,7 +112224,7 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X1;
     x17 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[11]), rv_view(a1), x0, x1, ((int64_t)2ULL), x17, rv_view(V[2]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[11]), rv_view(a1), x0, x1, ((int64_t)2ULL), x17, rv_view(V[2]));
     if (st) goto X1;
     *nret = n0;
     st = ST_RET; goto X1;
@@ -112197,9 +112240,9 @@ int cres__N_151_226(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_226(rv* ret, rv self, rv* args) {
+int cres__M_151_228(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_226(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_228(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -112216,7 +112259,7 @@ static RStr* Sd151g296_8;
 static RStr* Sd151g296_9;
 static RStr* Sd151g296_10;
 static RStr* Sd151g296_11;
-int cres__N_151_227(int64_t* nret, rv self, rv a0) {
+int cres__N_151_229(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19;
     rv A0[4];
@@ -112341,7 +112384,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     L14: st = rt_trelease(M[6], st);
@@ -112358,7 +112401,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     if (st) goto X1;
     n0 = RN(rv_o(a0)->slots[2], RT_I32);
     n1 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_112(&n2, rv_view(self), rv_view(V[0]), n0, n1);
+    st = cres__N_151_114(&n2, rv_view(self), rv_view(V[0]), n0, n1);
     if (st) goto X1;
     x0 = n2;
     M[7] = rt_tmark();
@@ -112498,7 +112541,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     st = cres__M_176_11(&t11, rv_null(), A0);
     L38:;
     if (st) goto L37;
-    t15 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t11;
+    t15 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t11;
     st = rt_drop(t15);
     if (st) goto L37;
     L37:;
@@ -112534,7 +112577,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     L39: st = rt_trelease(M[13], st);
@@ -112583,7 +112626,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t6;
     (A0)[3] = t8;
-    st = cres__M_151_202(&t0, rv_view(self), A0);
+    st = cres__M_151_204(&t0, rv_view(self), A0);
     L46:;
     if (st) goto L45;
     L45:;
@@ -112602,7 +112645,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     rv_o(V[4])->slots[2] = rn_box(RN(rv_o(V[3])->slots[8], RT_I64), RT_I64);
     M[17] = rt_tmark();
     t0 = rt_transfer_var(&V[4]);
-    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t1 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t1);
     if (st) goto L49;
     L49:;
@@ -112651,7 +112694,7 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L52:;
     if (st) goto L51;
     L51: st = rt_trelease(M[19], st);
@@ -112673,9 +112716,9 @@ int cres__N_151_227(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_227(rv* ret, rv self, rv* args) {
+int cres__M_151_229(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_227(&r, self, args[0]);
+    int st = cres__N_151_229(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -112687,7 +112730,7 @@ static RStr* Sd151g298_3;
 static RStr* Sd151g298_4;
 static RStr* Sd151g298_5;
 static RStr* Sd151g298_6;
-int cres__M_151_228(rv* ret, rv self, rv* args) {
+int cres__M_151_230(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[3];
@@ -112965,7 +113008,7 @@ int cres__M_151_228(rv* ret, rv self, rv* args) {
     if (st) goto L37;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_228(&t4, rv_null(), A0);
+    st = cres__M_151_230(&t4, rv_null(), A0);
     L37:;
     if (st) goto L36;
     *ret = t4;
@@ -113009,7 +113052,7 @@ static RStr* Sd151g299_3;
 static RStr* Sd151g299_4;
 static RStr* Sd151g299_5;
 static RStr* Sd151g299_6;
-int cres__N_151_229(int64_t* nret, rv self, rv a0) {
+int cres__N_151_231(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[1];
@@ -113034,7 +113077,7 @@ int cres__N_151_229(int64_t* nret, rv self, rv a0) {
     t5 = rv_view(a0);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_230(&t4, rv_null(), A0);
+    st = cres__M_151_232(&t4, rv_null(), A0);
     L6:;
     if (st) goto L5;
     RV = t4;
@@ -113114,7 +113157,7 @@ int cres__N_151_229(int64_t* nret, rv self, rv a0) {
     t14 = rv_view(V[0]);
     t15 = rv_view(rv_o(t14)->slots[1]);
     (A0)[0] = t15;
-    st = cres__M_151_230(&t13, rv_null(), A0);
+    st = cres__M_151_232(&t13, rv_null(), A0);
     L18:;
     if (st) goto L17;
     RV = t13;
@@ -113176,7 +113219,7 @@ int cres__N_151_229(int64_t* nret, rv self, rv a0) {
     if (st) goto L26;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_229(&t4, rv_null(), A0);
+    st = cres__M_151_231(&t4, rv_null(), A0);
     L26:;
     if (st) goto L25;
     RV = t4;
@@ -113201,14 +113244,14 @@ int cres__N_151_229(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_229(rv* ret, rv self, rv* args) {
+int cres__M_151_231(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_229(&r, self, args[0]);
+    int st = cres__N_151_231(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
 
-int cres__N_151_230(int64_t* nret, rv self, rv a0) {
+int cres__N_151_232(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3;
     rv A0[1];
@@ -113253,18 +113296,18 @@ int cres__N_151_230(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_230(rv* ret, rv self, rv* args) {
+int cres__M_151_232(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_230(&r, self, args[0]);
+    int st = cres__N_151_232(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
 
-int cres__N_151_231(int64_t* nret, rv self, rv a0) {
+int cres__N_151_233(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_229(&n0, rv_null(), rv_view(a0));
+    st = cres__N_151_231(&n0, rv_null(), rv_view(a0));
     if (st) goto X1;
     *nret = (n0 != ((int64_t)0ULL));
     st = ST_RET; goto X1;
@@ -113276,9 +113319,9 @@ int cres__N_151_231(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_231(rv* ret, rv self, rv* args) {
+int cres__M_151_233(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_231(&r, self, args[0]);
+    int st = cres__N_151_233(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -113286,7 +113329,7 @@ int cres__M_151_231(rv* ret, rv self, rv* args) {
 static RStr* Sd151g305_0;
 static RStr* Sd151g305_1;
 static RStr* Sd151g305_2;
-int cres__M_151_232(rv* ret, rv self, rv* args) {
+int cres__M_151_234(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
     rv A0[1];
@@ -113332,7 +113375,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     L6:;
     if (st) goto X5;
     M[3] = rt_tmark();
-    st = cres__M_151_95(&t4, rv_view(self), NULL);
+    st = cres__M_151_97(&t4, rv_view(self), NULL);
     L8:;
     if (st) goto L7;
     V[3] = t4;
@@ -113362,7 +113405,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     t12 = rv_view(rv_o(t11)->slots[4]);
     t14 = rv_view(V[4]);
     (A0)[0] = t14;
-    st = cres__M_151_224(&t13, rv_view(self), A0);
+    st = cres__M_151_226(&t13, rv_view(self), A0);
     L16:;
     if (st) goto L15;
     (A1)[0] = t13;
@@ -113386,7 +113429,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     M[6] = rt_tmark();
     t5 = rv_view(V[3]);
     (A0)[0] = t5;
-    st = cres__M_151_96(&t4, rv_view(self), A0);
+    st = cres__M_151_98(&t4, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17:;
@@ -113432,14 +113475,14 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_229(&n0, rv_null(), rv_view(V[1]));
+    st = cres__N_151_231(&n0, rv_null(), rv_view(V[1]));
     if (st) goto X1;
     x0 = n0;
     if (((x0 == ((int64_t)1ULL)))) {
     M[10] = rt_tmark();
     t1 = rv_view(V[1]);
     (A0)[0] = t1;
-    st = cres__M_151_228(&t0, rv_null(), A0);
+    st = cres__M_151_230(&t0, rv_null(), A0);
     L27:;
     if (st) goto L26;
     st = rt_unpack(t0, 3, A1);
@@ -113513,7 +113556,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[1]);
     t6 = rv_view(rv_o(t5)->slots[1]);
     (A0)[0] = t6;
-    st = cres__M_151_126(&t4, rv_view(self), A0);
+    st = cres__M_151_128(&t4, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     x1 = RN(t4, RT_I64);
@@ -113523,7 +113566,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[0], rv_o(self)->slots[6], x1);
     if (st) goto X39;
     n0 = RN(rv_o((*P[0]))->slots[5], RT_I64);
-    st = cres__N_151_139(&n1, rv_view(self), n0);
+    st = cres__N_151_141(&n1, rv_view(self), n0);
     if (st) goto X39;
     x2 = n1;
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
@@ -113531,7 +113574,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     x3 = n0;
     if (((x2 >= x3))) {
     M[16] = rt_tmark();
-    st = cres__N_151_131(&n0, rv_view(self), x1);
+    st = cres__N_151_133(&n0, rv_view(self), x1);
     if (st) goto L42;
     n1 = n0;
     { RObj* o_ = rt_obj_new(&cres__CL_150, NULL, 0); st = cres__KN_150_7(o_, ((int64_t)0ULL), n1); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
@@ -113559,7 +113602,7 @@ int cres__M_151_232(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[17] = rt_tmark();
-    st = cres__N_151_108(&n0, rv_view(self), rv_view(V[1]));
+    st = cres__N_151_110(&n0, rv_view(self), rv_view(V[1]));
     if (st) goto L43;
     n1 = n0;
     { RObj* o_ = rt_obj_new(&cres__CL_150, NULL, 0); st = cres__KN_150_7(o_, ((int64_t)0ULL), n1); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
@@ -113585,7 +113628,7 @@ static RStr* Sd151g306_1;
 static RStr* Sd151g306_2;
 static RStr* Sd151g306_3;
 static RStr* Sd151g306_4;
-int cres__N_151_233(int64_t* nret, rv self, rv a0, int64_t a1) {
+int cres__N_151_235(int64_t* nret, rv self, rv a0, int64_t a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40;
     rv A0[2];
@@ -114315,7 +114358,7 @@ int cres__N_151_233(int64_t* nret, rv self, rv a0, int64_t a1) {
     st = cres__N_181_21(&n5, rv_view(rv_o(self)->slots[1]), x2, ((int64_t)0ULL));
     if (st) goto L108;
     n6 = n5;
-    st = cres__N_151_133(&n7, rv_view(self), n4, n6);
+    st = cres__N_151_135(&n7, rv_view(self), n4, n6);
     if (st) goto L108;
     t40 = rn_box(n7, RT_BOOL);
     t16 = rv_bool(rv_truthy(t40));
@@ -114329,7 +114372,7 @@ int cres__N_151_233(int64_t* nret, rv self, rv a0, int64_t a1) {
     if (st) goto X113;
     X113:;
     } else {
-    st = cres__N_151_150(&n8, rv_view(self), x10, x2);
+    st = cres__N_151_152(&n8, rv_view(self), x10, x2);
     if (st) goto X115;
     if ((n8)) {
     x4 = ((int64_t)2ULL);
@@ -114411,9 +114454,9 @@ int cres__N_151_233(int64_t* nret, rv self, rv a0, int64_t a1) {
     return st;
 }
 
-int cres__M_151_233(rv* ret, rv self, rv* args) {
+int cres__M_151_235(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_233(&r, self, args[0], RN(args[1], RT_I64));
+    int st = cres__N_151_235(&r, self, args[0], RN(args[1], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
@@ -114446,7 +114489,7 @@ static RStr* Sd151g308_24;
 static RStr* Sd151g308_25;
 static RStr* Sd151g308_26;
 static RStr* Sd151g308_27;
-int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, rv a6) {
+int cres__N_151_236(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, rv a6) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21;
     rv A0[5];
@@ -114473,7 +114516,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X1;
     if (((x2 != ((int64_t)2ULL)))) {
     M[1] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[25]); *(&rv_o(self)->slots[25]) = rv_null();
+    t0 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
     t0 = rt_promote(t0);
     t1 = *(&V[0]); *(&V[0]) = t0;
     st = rt_drop(t1);
@@ -114510,7 +114553,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rv_view(V[1]);
     t6 = rv_view(V[2]);
     (A0)[0] = t6;
-    st = cres__M_151_232(&t5, rv_view(self), A0);
+    st = cres__M_151_234(&t5, rv_view(self), A0);
     L14:;
     if (st) goto L13;
     (A1)[0] = t5;
@@ -114613,7 +114656,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t12 = rv_view(rv_o(t11)->slots[4]);
     (A1)[0] = t10;
     (A1)[1] = t12;
-    st = cres__M_151_242(&t8, rv_view(self), A1);
+    st = cres__M_151_244(&t8, rv_view(self), A1);
     L33:;
     if (st) goto L31;
     t2 = rv_bool(rv_truthy(t8));
@@ -114651,7 +114694,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     }
     if (st) goto X20;
     M[8] = rt_tmark();
-    st = cres__M_151_95(&t0, rv_view(self), NULL);
+    st = cres__M_151_97(&t0, rv_view(self), NULL);
     L39:;
     if (st) goto L38;
     V[4] = t0;
@@ -114673,7 +114716,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t8 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t7;
     (A0)[1] = t8;
-    st = cres__M_151_186(&t0, rv_view(self), A0);
+    st = cres__M_151_188(&t0, rv_view(self), A0);
     L41:;
     if (st) goto L40;
     x8 = RN(t0, RT_I64);
@@ -114683,7 +114726,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     M[10] = rt_tmark();
     t1 = rv_view(V[4]);
     (A0)[0] = t1;
-    st = cres__M_151_96(&t0, rv_view(self), A0);
+    st = cres__M_151_98(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     L42:;
@@ -114789,7 +114832,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rv_view(V[1]);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = cres__M_151_240(&t2, rv_view(self), A0);
+    st = cres__M_151_242(&t2, rv_view(self), A0);
     L60:;
     if (st) goto L59;
     st = rt_unpack(t2, 2, A1);
@@ -114834,7 +114877,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t10 = rv_view(rv_o(t9)->slots[1]);
     (A0)[0] = t5;
     (A0)[1] = t10;
-    st = cres__M_151_233(&t2, rv_view(self), A0);
+    st = cres__M_151_235(&t2, rv_view(self), A0);
     L71:;
     if (st) goto L70;
     x11 = RN(t2, RT_I32);
@@ -114972,7 +115015,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t4 = rv_view(V[1]);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = cres__M_151_240(&t0, rv_view(self), A0);
+    st = cres__M_151_242(&t0, rv_view(self), A0);
     L92:;
     if (st) goto L91;
     st = rt_unpack(t0, 2, A1);
@@ -115022,7 +115065,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t11;
     (A0)[2] = t12;
     (A0)[3] = t13;
-    st = cres__M_151_92(&t9, rv_view(self), A0);
+    st = cres__M_151_94(&t9, rv_view(self), A0);
     L97:;
     if (st) goto L96;
     L96: st = rt_trelease(M[26], st);
@@ -115034,7 +115077,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto L99;
     t12 = rt_temp(t12);
     (A0)[0] = t12;
-    st = cres__M_151_236(&t9, rv_null(), A0);
+    st = cres__M_151_238(&t9, rv_null(), A0);
     L99:;
     if (st) goto L98;
     t9 = rt_conv_num(t9, RT_I32);
@@ -115053,16 +115096,16 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X90;
-    st = cres__N_151_237(&n1, rv_view(self));
+    st = cres__N_151_239(&n1, rv_view(self));
     if (st) goto X90;
     x16 = n1;
-    st = cres__N_151_239(rv_view(self), rv_view(V[12]), rv_view(a1), x16);
+    st = cres__N_151_241(rv_view(self), rv_view(V[12]), rv_view(a1), x16);
     if (st) goto X90;
-    st = cres__N_151_238(rv_view(self), x16);
+    st = cres__N_151_240(rv_view(self), x16);
     if (st) goto X90;
     x17 = RN(rv_o(rv_o(V[12])->slots[3])->slots[1], RT_I64);
     M[28] = rt_tmark();
-    st = cres__N_151_236(&n1, rv_null(), rv_view(V[12]));
+    st = cres__N_151_238(&n1, rv_null(), rv_view(V[12]));
     if (st) goto L100;
     t0 = rn_box(n1, RT_I32);
     t0 = rt_conv_num(t0, RT_I32);
@@ -115132,7 +115175,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L105:;
     if (st) goto L104;
     L104:;
@@ -115222,7 +115265,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L120:;
     if (st) goto L119;
     L119: st = rt_trelease(M[35], st);
@@ -115233,7 +115276,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X106:;
     }
     if (st) goto X79;
-    st = cres__N_151_221(rv_view(self), rv_view(a1));
+    st = cres__N_151_223(rv_view(self), rv_view(a1));
     if (st) goto X79;
     rv_o(self)->slots[11] = rn_box(((int64_t)0ULL), RT_I32);
     st = cres__N_181_37(&n1, rv_view(rv_o(self)->slots[1]));
@@ -115249,7 +115292,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = rn_len(&n0, V[5], 0);
     if (st) goto X1;
     if (((n0 > ((int64_t)1ULL)))) {
-    st = cres__N_151_248(&n1, rv_view(self), rv_view(V[5]), rv_view(V[6]));
+    st = cres__N_151_250(&n1, rv_view(self), rv_view(V[5]), rv_view(V[6]));
     if (st) goto X122;
     x12 = n1;
     if (((x12 < ((int64_t)0ULL)))) {
@@ -115270,7 +115313,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L126:;
     if (st) goto L125;
     L125: st = rt_trelease(M[36], st);
@@ -115319,7 +115362,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L134:;
     if (st) goto L133;
     L133: st = rt_trelease(M[38], st);
@@ -115332,7 +115375,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto X130;
     n0 = ((!RN(rv_o(V[16])->slots[6], RT_BOOL))) != 0;
     if (n0) {
-    st = cres__N_151_115(&n1, rv_view(self));
+    st = cres__N_151_117(&n1, rv_view(self));
     if (st) goto X130;
     n0 = (n1) != 0;
     }
@@ -115346,7 +115389,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L138:;
     if (st) goto L137;
     L137:;
@@ -115376,7 +115419,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L145:;
     if (st) goto L144;
     L144: st = rt_trelease(M[40], st);
@@ -115408,7 +115451,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_202(&t0, rv_view(self), A0);
+    st = cres__M_151_204(&t0, rv_view(self), A0);
     L149:;
     if (st) goto L148;
     L148:;
@@ -115420,7 +115463,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     }
     if (st) goto X1;
     if (((x2 == ((int64_t)3ULL)))) {
-    st = cres__N_151_255(rv_view(self), x3, rv_view(a6), x0, x1);
+    st = cres__N_151_257(rv_view(self), x3, rv_view(a6), x0, x1);
     if (st) goto X151;
     X151:;
     if (st) goto X150;
@@ -115563,7 +115606,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto L187;
     t5 = rt_temp(t5);
     (A0)[0] = t5;
-    st = cres__M_151_241(&t2, rv_view(self), A0);
+    st = cres__M_151_243(&t2, rv_view(self), A0);
     L187:;
     if (st) goto L186;
     x19 = RN(t2, RT_I64);
@@ -115601,7 +115644,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t8;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_246(&t2, rv_view(self), A0);
+    st = cres__M_151_248(&t2, rv_view(self), A0);
     L191:;
     if (st) goto L190;
     L190: st = rt_trelease(M[49], st);
@@ -115689,7 +115732,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t7 = rt_lit(&Sd151g308_21, "R-7.25", 6);
     t10 = rn_box(x22, RT_I64);
     (A0)[0] = t10;
-    st = cres__M_151_110(&t9, rv_view(self), A0);
+    st = cres__M_151_112(&t9, rv_view(self), A0);
     L208:;
     if (st) goto L207;
     t9 = rt_temp(t9);
@@ -115701,7 +115744,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A1)[1] = t6;
     (A1)[2] = t7;
     (A1)[3] = t8;
-    st = cres__M_151_92(&t4, rv_view(self), A1);
+    st = cres__M_151_94(&t4, rv_view(self), A1);
     L207:;
     if (st) goto L206;
     L206: st = rt_trelease(M[52], st);
@@ -115788,7 +115831,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t14 = rt_lit(&Sd151g308_23, "R-7.26", 6);
     t18 = rn_box(x22, RT_I64);
     (A1)[0] = t18;
-    st = cres__M_151_110(&t17, rv_view(self), A1);
+    st = cres__M_151_112(&t17, rv_view(self), A1);
     L228:;
     if (st) goto L227;
     t17 = rt_temp(t17);
@@ -115798,7 +115841,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     t16 = rt_temp(t16);
     t21 = rn_box(x25, RT_I64);
     (A2)[0] = t21;
-    st = cres__M_151_110(&t20, rv_view(self), A2);
+    st = cres__M_151_112(&t20, rv_view(self), A2);
     L229:;
     if (st) goto L227;
     t20 = rt_temp(t20);
@@ -115809,7 +115852,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A3)[1] = t13;
     (A3)[2] = t14;
     (A3)[3] = t15;
-    st = cres__M_151_92(&t11, rv_view(self), A3);
+    st = cres__M_151_94(&t11, rv_view(self), A3);
     L227:;
     if (st) goto L226;
     L226: st = rt_trelease(M[57], st);
@@ -115868,7 +115911,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_237(&n0, rv_view(self));
+    st = cres__N_151_239(&n0, rv_view(self));
     if (st) goto X1;
     x26 = n0;
     if ((RN(rv_o(V[16])->slots[6], RT_BOOL))) {
@@ -115897,7 +115940,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_143(&t0, rv_view(self), A0);
+    st = cres__M_151_145(&t0, rv_view(self), A0);
     L238:;
     if (st) goto L237;
     st = rt_drop(t0);
@@ -115905,7 +115948,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     L237:;
     if (st) goto X236;
     n0 = 1;
-    st = cres__N_151_141(rv_view(self), rv_view(V[0]), n0, x0, x1);
+    st = cres__N_151_143(rv_view(self), rv_view(V[0]), n0, x0, x1);
     if (st) goto X236;
     X236:;
     if (st) goto X235;
@@ -115928,7 +115971,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_142(&t0, rv_view(self), A0);
+    st = cres__M_151_144(&t0, rv_view(self), A0);
     L240:;
     if (st) goto L239;
     L239:;
@@ -115954,15 +115997,15 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     } else {
     }
     if (st) goto X1;
-    st = cres__N_151_239(rv_view(self), rv_view(V[16]), rv_view(a1), x26);
+    st = cres__N_151_241(rv_view(self), rv_view(V[16]), rv_view(a1), x26);
     if (st) goto X1;
     rv_o(self)->slots[15] = rn_box(((int64_t)(0ULL - 2ULL)), RT_I64);
-    st = cres__N_151_238(rv_view(self), x26);
+    st = cres__N_151_240(rv_view(self), x26);
     if (st) goto X1;
     if (((RN(rv_o(rv_o(V[16])->slots[3])->slots[0], RT_ENUM) == ((int64_t)2)))) {
     M[61] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[17]);
-    st = cres__N_151_117(&n0, rv_null(), x0, x1);
+    st = cres__N_151_119(&n0, rv_null(), x0, x1);
     if (st) goto L246;
     t2 = rn_box(n0, RT_I64);
     (A0)[0] = t2;
@@ -115970,8 +116013,9 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     if (st) goto L246;
     L246:;
     if (st) goto X245;
+    rv_o(self)->slots[19] = rn_box(RN(rv_o(self)->slots[18], RT_I64), RT_I64);
     if (((rv_isnull(V[0]) == 0))) {
-    x27 = RN(rv_o(self)->slots[21], RT_I64);
+    x27 = RN(rv_o(self)->slots[23], RT_I64);
     M[62] = rt_tmark();
     t2 = rv_view(V[0]);
     st = cres__M_168_5(&t1, rv_view(t2), NULL);
@@ -115986,7 +116030,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     (A0)[2] = t4;
     (A0)[3] = t5;
     (A0)[4] = t6;
-    st = cres__M_151_142(&t0, rv_view(self), A0);
+    st = cres__M_151_144(&t0, rv_view(self), A0);
     L250:;
     if (st) goto L249;
     L249:;
@@ -116012,7 +116056,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__M_176_10(&t0, rv_null(), A0);
     L255:;
     if (st) goto L254;
-    t3 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t3 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t3);
     if (st) goto L254;
     L254:;
@@ -116029,7 +116073,7 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__M_176_9(&t0, rv_null(), A0);
     L259:;
     if (st) goto L258;
-    t3 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t3 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t3);
     if (st) goto L258;
     L258:;
@@ -116040,12 +116084,12 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     }
     if (st) goto X1;
     x28 = RN(rv_o(rv_o(V[16])->slots[3])->slots[1], RT_I64);
-    st = cres__N_151_236(&n0, rv_null(), rv_view(V[16]));
+    st = cres__N_151_238(&n0, rv_null(), rv_view(V[16]));
     if (st) goto X1;
     x29 = n0;
     M[65] = rt_tmark();
     t0 = rt_transfer_var(&V[16]);
-    t1 = *(&rv_o(self)->slots[28]); *(&rv_o(self)->slots[28]) = t0;
+    t1 = *(&rv_o(self)->slots[30]); *(&rv_o(self)->slots[30]) = t0;
     st = rt_drop(t1);
     if (st) goto L260;
     L260:;
@@ -116066,14 +116110,14 @@ int cres__N_151_234(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_234(rv* ret, rv self, rv* args) {
+int cres__M_151_236(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_234(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32), RN(args[4], RT_I32), RN(args[5], RT_I64), args[6]);
+    int st = cres__N_151_236(&r, self, args[0], args[1], RN(args[2], RT_I32), RN(args[3], RT_I32), RN(args[4], RT_I32), RN(args[5], RT_I64), args[6]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_235(rv self) {
+int cres__N_151_237(rv self) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv V[1];
@@ -116083,7 +116127,7 @@ int cres__N_151_235(rv self) {
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = rv_null();
+    t0 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = rv_null();
     t0 = rt_promote(t0);
     V[0] = t0;
     L2:;
@@ -116111,7 +116155,7 @@ int cres__N_151_235(rv self) {
     if (st) goto X1;
     M[2] = rt_tmark();
     t0 = rt_transfer_var(&V[0]);
-    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t1 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t1);
     if (st) goto L6;
     L6:;
@@ -116125,13 +116169,13 @@ int cres__N_151_235(rv self) {
     return st;
 }
 
-int cres__M_151_235(rv* ret, rv self, rv* args) {
+int cres__M_151_237(rv* ret, rv self, rv* args) {
     (void)args;
     *ret = rv_void();
-    return cres__N_151_235(self);
+    return cres__N_151_237(self);
 }
 
-int cres__N_151_236(int64_t* nret, rv self, rv a0) {
+int cres__N_151_238(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     if ((st = rt_enter_rel()) != 0) return st;
     if ((RN(rv_o(a0)->slots[8], RT_BOOL))) {
@@ -116153,25 +116197,25 @@ int cres__N_151_236(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_236(rv* ret, rv self, rv* args) {
+int cres__M_151_238(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_236(&r, self, args[0]);
+    int st = cres__N_151_238(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
 
-int cres__N_151_237(int64_t* nret, rv self) {
+int cres__N_151_239(int64_t* nret, rv self) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[1];
     int64_t M[1];
     int64_t n0;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[22], RT_I64), 1, RT_I64);
+    st = rn_incdec_rel(&n0, RN(rv_o(self)->slots[24], RT_I64), 1, RT_I64);
     if (st) goto X1;
-    rv_o(self)->slots[22] = rn_box(n0, RT_I64);
+    rv_o(self)->slots[24] = rn_box(n0, RT_I64);
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[23]);
+    t1 = rv_view(rv_o(self)->slots[25]);
     { RObj* o_ = rt_obj_new(&cres__CL_147, NULL, 0); st = cres__K_147_i(o_, NULL); if (st) rt_obj_fail(o_); else t2 = rv_obj(o_, F_OWN); }
     if (st) goto L2;
     (A0)[0] = t2;
@@ -116179,7 +116223,7 @@ int cres__N_151_237(int64_t* nret, rv self) {
     if (st) goto L2;
     L2:;
     if (st) goto X1;
-    *nret = RN(rv_o(self)->slots[22], RT_I64);
+    *nret = RN(rv_o(self)->slots[24], RT_I64);
     st = ST_RET; goto X1;
     X1:;
     if (st) goto X0;
@@ -116189,15 +116233,15 @@ int cres__N_151_237(int64_t* nret, rv self) {
     return st;
 }
 
-int cres__M_151_237(rv* ret, rv self, rv* args) {
+int cres__M_151_239(rv* ret, rv self, rv* args) {
     (void)args;
     int64_t r = 0;
-    int st = cres__N_151_237(&r, self);
+    int st = cres__N_151_239(&r, self);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_238(rv self, int64_t a0) {
+int cres__N_151_240(rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[1];
@@ -116215,7 +116259,7 @@ int cres__N_151_238(rv self, int64_t a0) {
     L2:;
     if (st) goto X1;
     M[1] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L6:;
     if (t0.tag == RT_OBJ) {
@@ -116260,13 +116304,13 @@ int cres__N_151_238(rv self, int64_t a0) {
     if (st) goto X1;
     M[3] = rt_tmark();
     t0 = rt_transfer_var(&V[0]);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
     if (st) goto X1;
     M[4] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[23]);
+    t1 = rv_view(rv_o(self)->slots[25]);
     st = rt_bm_pop(&t0, t1, NULL);
     if (st) goto L14;
     st = rt_drop(t0);
@@ -116282,9 +116326,9 @@ int cres__N_151_238(rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_151_238(rv* ret, rv self, rv* args) {
+int cres__M_151_240(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_238(self, RN(args[0], RT_I64));
+    return cres__N_151_240(self, RN(args[0], RT_I64));
 }
 
 static RStr* Sd151g318_0;
@@ -116299,7 +116343,7 @@ static RStr* Sd151g318_8;
 static RStr* Sd151g318_9;
 static RStr* Sd151g318_10;
 static RStr* Sd151g318_11;
-int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
+int cres__N_151_241(rv self, rv a0, rv a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[5];
@@ -116313,7 +116357,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     for (int i = 0; i < 6; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
     x0 = a2;
-    st = cres__N_151_243(&n0, rv_view(self), rv_view(a0));
+    st = cres__N_151_245(&n0, rv_view(self), rv_view(a0));
     if (st) goto X1;
     x1 = n0;
     x2 = RN(rv_o(self)->slots[15], RT_I64);
@@ -116393,7 +116437,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     n5 = x1;
     }
     n6 = n5;
-    st = cres__N_151_244(rv_view(self), n6, rv_view(V[1]), x2);
+    st = cres__N_151_246(rv_view(self), n6, rv_view(V[1]), x2);
     if (st) goto X13;
     X13:;
     if (st) goto X12;
@@ -116402,7 +116446,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     }
     if (st) goto X7;
     rv_o(self)->slots[12] = rn_box(1, RT_BOOL);
-    st = cres__N_151_186(&n3, rv_view(self), rv_view(V[1]), x4);
+    st = cres__N_151_188(&n3, rv_view(self), rv_view(V[1]), x4);
     if (st) goto X7;
     x5 = n3;
     rv_o(self)->slots[12] = rn_box(0, RT_BOOL);
@@ -116419,7 +116463,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     if (st) goto X7;
     if (((!x6))) {
     M[6] = rt_tmark();
-    st = cres__N_151_152(&n3, rv_view(self), x5, x4, rv_view(V[1]));
+    st = cres__N_151_154(&n3, rv_view(self), x5, x4, rv_view(V[1]));
     if (st) goto L17;
     t0 = rn_box(n3, RT_BOOL);
     st = rt_drop(t0);
@@ -116468,7 +116512,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L22:;
     if (st) goto L21;
     L21: st = rt_trelease(M[8], st);
@@ -116497,7 +116541,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L27:;
     if (st) goto L26;
     L26: st = rt_trelease(M[9], st);
@@ -116549,7 +116593,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_145(&t0, rv_view(self), A0);
+    st = cres__M_151_147(&t0, rv_view(self), A0);
     L32:;
     if (st) goto L31;
     L31:;
@@ -116564,7 +116608,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     M[12] = rt_tmark();
     t1 = rv_view(V[1]);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     V[5] = t0;
@@ -116590,7 +116634,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_143(&t0, rv_view(self), A0);
+    st = cres__M_151_145(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     st = rt_drop(t0);
@@ -116600,7 +116644,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     n3 = 1;
     n4 = RN(rv_o(V[1])->slots[2], RT_I32);
     n5 = RN(rv_o(V[1])->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[5]), n3, n4, n5);
+    st = cres__N_151_143(rv_view(self), rv_view(V[5]), n3, n4, n5);
     if (st) goto X41;
     X41:;
     if (st) goto X40;
@@ -116645,7 +116689,7 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     (A1)[2] = t11;
     (A1)[3] = t12;
     (A1)[4] = t13;
-    st = cres__M_151_142(&t7, rv_view(self), A1);
+    st = cres__M_151_144(&t7, rv_view(self), A1);
     L49:;
     if (st) goto L48;
     L48:;
@@ -116694,13 +116738,13 @@ int cres__N_151_239(rv self, rv a0, rv a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_239(rv* ret, rv self, rv* args) {
+int cres__M_151_241(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_239(self, args[0], args[1], RN(args[2], RT_I64));
+    return cres__N_151_241(self, args[0], args[1], RN(args[2], RT_I64));
 }
 
 static RStr* Sd151g320_0;
-int cres__M_151_240(rv* ret, rv self, rv* args) {
+int cres__M_151_242(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11;
     rv A0[4];
@@ -116829,7 +116873,7 @@ int cres__M_151_240(rv* ret, rv self, rv* args) {
     if (st) goto L30;
     t3 = rt_temp(t3);
     (A0)[0] = t3;
-    st = cres__M_151_241(&t0, rv_view(self), A0);
+    st = cres__M_151_243(&t0, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     x1 = RN(t0, RT_I64);
@@ -116867,7 +116911,7 @@ int cres__M_151_240(rv* ret, rv self, rv* args) {
     (A0)[1] = t6;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_246(&t0, rv_view(self), A0);
+    st = cres__M_151_248(&t0, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     L33: st = rt_trelease(M[6], st);
@@ -117102,7 +117146,7 @@ int cres__M_151_240(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_241(int64_t* nret, rv self, rv a0) {
+int cres__N_151_243(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[1];
@@ -117188,14 +117232,14 @@ int cres__N_151_241(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_241(rv* ret, rv self, rv* args) {
+int cres__M_151_243(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_241(&r, self, args[0]);
+    int st = cres__N_151_243(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
 
-int cres__N_151_242(int64_t* nret, rv self, int64_t a0, rv a1) {
+int cres__N_151_244(int64_t* nret, rv self, int64_t a0, rv a1) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9;
     rv A0[1];
@@ -117266,7 +117310,7 @@ int cres__N_151_242(int64_t* nret, rv self, int64_t a0, rv a1) {
         x1 = rn_at_k(rv_o(t0), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X13; }
     B[0]++;
-    st = cres__N_151_242(&n0, rv_view(self), x1, rv_view(a1));
+    st = cres__N_151_244(&n0, rv_view(self), x1, rv_view(a1));
     if (st) goto X14;
     if ((n0)) {
     *nret = 1;
@@ -117300,9 +117344,9 @@ int cres__N_151_242(int64_t* nret, rv self, int64_t a0, rv a1) {
     return st;
 }
 
-int cres__M_151_242(rv* ret, rv self, rv* args) {
+int cres__M_151_244(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_242(&r, self, RN(args[0], RT_I64), args[1]);
+    int st = cres__N_151_244(&r, self, RN(args[0], RT_I64), args[1]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -117318,7 +117362,7 @@ static RStr* Sd151g325_7;
 static RStr* Sd151g325_8;
 static RStr* Sd151g325_9;
 static RStr* Sd151g325_10;
-int cres__N_151_243(int64_t* nret, rv self, rv a0) {
+int cres__N_151_245(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv V[1];
@@ -117524,9 +117568,9 @@ int cres__N_151_243(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_243(rv* ret, rv self, rv* args) {
+int cres__M_151_245(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_243(&r, self, args[0]);
+    int st = cres__N_151_245(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I32) : rv_void();
     return st;
 }
@@ -117539,7 +117583,7 @@ static RStr* Sd151g327_4;
 static RStr* Sd151g327_5;
 static RStr* Sd151g327_6;
 static RStr* Sd151g327_7;
-int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2) {
+int cres__N_151_246(rv self, int64_t a0, rv a1, int64_t a2) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -117614,7 +117658,7 @@ int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L15:;
     if (st) goto L14;
     L14:;
@@ -117682,7 +117726,7 @@ int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L29:;
     if (st) goto L28;
     L28: st = rt_trelease(M[4], st);
@@ -117715,7 +117759,7 @@ int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2) {
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L33:;
     if (st) goto L32;
     L32:;
@@ -117736,9 +117780,9 @@ int cres__N_151_244(rv self, int64_t a0, rv a1, int64_t a2) {
     return st;
 }
 
-int cres__M_151_244(rv* ret, rv self, rv* args) {
+int cres__M_151_246(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_244(self, RN(args[0], RT_I32), args[1], RN(args[2], RT_I64));
+    return cres__N_151_246(self, RN(args[0], RT_I32), args[1], RN(args[2], RT_I64));
 }
 
 static RStr* Sd151g329_0;
@@ -117760,7 +117804,7 @@ static RStr* Sd151g329_15;
 static RStr* Sd151g329_16;
 static RStr* Sd151g329_17;
 static RStr* Sd151g329_18;
-int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t a4) {
+int cres__N_151_247(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t a4) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[4];
@@ -117791,7 +117835,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
         x4 = rn_at_k(rv_o(t1), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X8; }
     B[0]++;
-    st = cres__N_151_127(&n0, rv_view(self), x4);
+    st = cres__N_151_129(&n0, rv_view(self), x4);
     if (st) goto X9;
     x5 = n0;
     if (((x5 < ((int64_t)0ULL)))) {
@@ -117832,7 +117876,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     t9 = rt_temp(t9);
     t16 = rn_box(x6, RT_I64);
     (A1)[0] = t16;
-    st = cres__M_151_110(&t15, rv_view(self), A1);
+    st = cres__M_151_112(&t15, rv_view(self), A1);
     L17:;
     if (st) goto L16;
     t15 = rt_temp(t15);
@@ -117855,7 +117899,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L19:;
     if (st) goto L18;
     L18:;
@@ -117928,7 +117972,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     L32:;
     if (st) goto X27;
     if (((x7 != ((int64_t)(0ULL - 1ULL))))) {
-    st = cres__N_151_127(&n0, rv_view(self), x7);
+    st = cres__N_151_129(&n0, rv_view(self), x7);
     if (st) goto X34;
     x9 = n0;
     M[7] = rt_tmark();
@@ -117982,7 +118026,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A0)[1] = t4;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_92(&t2, rv_view(self), A0);
+    st = cres__M_151_94(&t2, rv_view(self), A0);
     L40:;
     if (st) goto L39;
     L39: st = rt_trelease(M[9], st);
@@ -118153,7 +118197,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_151_92(&t1, rv_view(self), A0);
+    st = cres__M_151_94(&t1, rv_view(self), A0);
     L75:;
     if (st) goto L74;
     L74:;
@@ -118172,7 +118216,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_151_92(&t1, rv_view(self), A0);
+    st = cres__M_151_94(&t1, rv_view(self), A0);
     L80:;
     if (st) goto L79;
     L79:;
@@ -118190,7 +118234,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     if (st) goto X64;
     X64:;
     } else {
-    st = cres__N_151_127(&n0, rv_view(self), x12);
+    st = cres__N_151_129(&n0, rv_view(self), x12);
     if (st) goto X82;
     x17 = n0;
     if (((x17 < ((int64_t)0ULL)))) {
@@ -118232,7 +118276,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_151_92(&t1, rv_view(self), A0);
+    st = cres__M_151_94(&t1, rv_view(self), A0);
     L89:;
     if (st) goto L88;
     L88: st = rt_trelease(M[20], st);
@@ -118262,7 +118306,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_151_92(&t1, rv_view(self), A0);
+    st = cres__M_151_94(&t1, rv_view(self), A0);
     L93:;
     if (st) goto L92;
     L92: st = rt_trelease(M[21], st);
@@ -118294,7 +118338,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     t8 = rt_temp(t8);
     t12 = rn_box(x18, RT_I64);
     (A1)[0] = t12;
-    st = cres__M_151_110(&t11, rv_view(self), A1);
+    st = cres__M_151_112(&t11, rv_view(self), A1);
     L100:;
     if (st) goto L99;
     t11 = rt_temp(t11);
@@ -118317,7 +118361,7 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     (A1)[1] = t8;
     (A1)[2] = t9;
     (A1)[3] = t10;
-    st = cres__M_151_92(&t6, rv_view(self), A1);
+    st = cres__M_151_94(&t6, rv_view(self), A1);
     L102:;
     if (st) goto L101;
     L101:;
@@ -118407,12 +118451,12 @@ int cres__N_151_245(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     return st;
 }
 
-int cres__M_151_245(rv* ret, rv self, rv* args) {
+int cres__M_151_247(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_245(self, RN(args[0], RT_I32), RN(args[1], RT_I64), args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
+    return cres__N_151_247(self, RN(args[0], RT_I32), RN(args[1], RT_I64), args[2], RN(args[3], RT_I32), RN(args[4], RT_I32));
 }
 
-int cres__M_151_246(rv* ret, rv self, rv* args) {
+int cres__M_151_248(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23;
     rv A0[4];
@@ -118568,7 +118612,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A2)[1] = t13;
     (A2)[2] = t14;
     (A2)[3] = t15;
-    st = cres__M_151_246(&t11, rv_view(self), A2);
+    st = cres__M_151_248(&t11, rv_view(self), A2);
     L18:;
     if (st) goto L17;
     L17:;
@@ -118608,7 +118652,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_246(&t5, rv_view(self), A1);
+    st = cres__M_151_248(&t5, rv_view(self), A1);
     L24:;
     if (st) goto L23;
     L23:;
@@ -118726,7 +118770,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_246(&t0, rv_view(self), A0);
+    st = cres__M_151_248(&t0, rv_view(self), A0);
     L36:;
     if (st) goto L35;
     L35:;
@@ -118800,7 +118844,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A2)[1] = t15;
     (A2)[2] = t16;
     (A2)[3] = t17;
-    st = cres__M_151_246(&t13, rv_view(self), A2);
+    st = cres__M_151_248(&t13, rv_view(self), A2);
     L49:;
     if (st) goto L48;
     L48:;
@@ -118890,7 +118934,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A2)[1] = t15;
     (A2)[2] = t16;
     (A2)[3] = t17;
-    st = cres__M_151_246(&t13, rv_view(self), A2);
+    st = cres__M_151_248(&t13, rv_view(self), A2);
     L62:;
     if (st) goto L61;
     L61:;
@@ -119057,7 +119101,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     (A3)[1] = t21;
     (A3)[2] = t22;
     (A3)[3] = t23;
-    st = cres__M_151_246(&t19, rv_view(self), A3);
+    st = cres__M_151_248(&t19, rv_view(self), A3);
     L93:;
     if (st) goto L92;
     L92:;
@@ -119115,7 +119159,7 @@ int cres__M_151_246(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_151_247(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_249(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     int64_t M[7];
@@ -119224,10 +119268,10 @@ int cres__N_151_247(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     st = cres__N_181_46(&n2, rv_view(rv_o(self)->slots[1]), x7);
     if (st) goto X17;
     if (((!(n1 == n2)))) {
-    st = cres__N_151_150(&n3, rv_view(self), x6, x7);
+    st = cres__N_151_152(&n3, rv_view(self), x6, x7);
     if (st) goto X19;
     x9 = n3;
-    st = cres__N_151_150(&n3, rv_view(self), x7, x6);
+    st = cres__N_151_152(&n3, rv_view(self), x7, x6);
     if (st) goto X19;
     x10 = n3;
     if (((x9 && (!x10)))) {
@@ -119336,14 +119380,14 @@ int cres__N_151_247(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     return st;
 }
 
-int cres__M_151_247(rv* ret, rv self, rv* args) {
+int cres__M_151_249(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_247(&r, self, args[0], args[1], RN(args[2], RT_I64), RN(args[3], RT_I64));
+    int st = cres__N_151_249(&r, self, args[0], args[1], RN(args[2], RT_I64), RN(args[3], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__N_151_248(int64_t* nret, rv self, rv a0, rv a1) {
+int cres__N_151_250(int64_t* nret, rv self, rv a0, rv a1) {
     int st = ST_OK;
     int64_t M[2];
     int64_t x0 = 0, x1 = 0, x2 = 0;
@@ -119364,7 +119408,7 @@ int cres__N_151_248(int64_t* nret, rv self, rv a0, rv a1) {
     if (!((x2 < n1))) goto L11;
     n2 = ((x0 != x2)) != 0;
     if (n2) {
-    st = cres__N_151_247(&n3, rv_view(self), rv_view(a0), rv_view(a1), x0, x2);
+    st = cres__N_151_249(&n3, rv_view(self), rv_view(a0), rv_view(a1), x0, x2);
     if (st) goto X13;
     n2 = ((!n3)) != 0;
     }
@@ -119428,9 +119472,9 @@ int cres__N_151_248(int64_t* nret, rv self, rv a0, rv a1) {
     return st;
 }
 
-int cres__M_151_248(rv* ret, rv self, rv* args) {
+int cres__M_151_250(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_248(&r, self, args[0], args[1]);
+    int st = cres__N_151_250(&r, self, args[0], args[1]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -119458,7 +119502,7 @@ static RStr* Sd151g336_19;
 static RStr* Sd151g336_20;
 static RStr* Sd151g336_21;
 static RStr* Sd151g336_22;
-int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_251(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
     rv A0[4];
@@ -119490,7 +119534,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     L2: st = rt_trelease(M[0], st);
     if (st) goto X1;
     if (B[1]) {
-    st = cres__N_151_221(rv_view(self), rv_view(a1));
+    st = cres__N_151_223(rv_view(self), rv_view(a1));
     if (st) goto X5;
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X5;
@@ -119563,7 +119607,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A1)[1] = t13;
     (A1)[2] = t14;
     (A1)[3] = t15;
-    st = cres__M_151_92(&t11, rv_view(self), A1);
+    st = cres__M_151_94(&t11, rv_view(self), A1);
     L15:;
     if (st) goto L14;
     L14:;
@@ -119587,7 +119631,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = cres__M_176_11(&t5, rv_null(), A1);
     L17:;
     if (st) goto L16;
-    t9 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t5;
+    t9 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t5;
     st = rt_drop(t9);
     if (st) goto L16;
     L16:;
@@ -119620,7 +119664,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     t7 = rt_lit(&Sd151g336_3, "new ", 4);
     t9 = rn_box(x0, RT_I64);
     (A1)[0] = t9;
-    st = cres__M_151_110(&t8, rv_view(self), A1);
+    st = cres__M_151_112(&t8, rv_view(self), A1);
     L23:;
     if (st) goto L22;
     t8 = rt_temp(t8);
@@ -119643,7 +119687,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A1)[1] = t7;
     (A1)[2] = t8;
     (A1)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A1);
+    st = cres__M_151_94(&t5, rv_view(self), A1);
     L25:;
     if (st) goto L24;
     L24:;
@@ -119677,7 +119721,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = rn_index_ref(&P[0], rv_o(rv_o(self)->slots[0])->slots[0], x3);
     if (st) goto X1;
     if ((RN(rv_o((*P[0]))->slots[23], RT_BOOL))) {
-    st = cres__N_151_221(rv_view(self), rv_view(a1));
+    st = cres__N_151_223(rv_view(self), rv_view(a1));
     if (st) goto X28;
     M[10] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
@@ -119711,7 +119755,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A0);
+    st = cres__M_151_94(&t5, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     L33: st = rt_trelease(M[11], st);
@@ -119737,7 +119781,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t7;
     (A0)[2] = t8;
     (A0)[3] = t9;
-    st = cres__M_151_92(&t5, rv_view(self), A0);
+    st = cres__M_151_94(&t5, rv_view(self), A0);
     L38:;
     if (st) goto L37;
     L37: st = rt_trelease(M[12], st);
@@ -119760,7 +119804,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = cres__N_171_88(&n0, rv_view(rv_o(self)->slots[0]), x3);
     if (st) goto X1;
     if (((n0 && (RN(rv_o(self)->slots[3], RT_I64) != x3)))) {
-    st = cres__N_151_221(rv_view(self), rv_view(a1));
+    st = cres__N_151_223(rv_view(self), rv_view(a1));
     if (st) goto X40;
     M[13] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[0]);
@@ -119785,7 +119829,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L44:;
     if (st) goto L43;
     L43: st = rt_trelease(M[14], st);
@@ -119817,7 +119861,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     L47: st = rt_trelease(M[15], st);
@@ -119839,7 +119883,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = rn_len(&n0, rv_o(self)->slots[8], 0);
     if (st) goto X50;
     if (((n0 > ((int64_t)0ULL)))) {
-    st = cres__N_151_130(&n1, rv_view(self));
+    st = cres__N_151_132(&n1, rv_view(self));
     if (st) goto X52;
     x5 = n1;
     M[16] = rt_tmark();
@@ -119905,7 +119949,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L57:;
     if (st) goto L56;
     L56: st = rt_trelease(M[17], st);
@@ -119978,7 +120022,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t8, rv_view(self), A0);
+    st = cres__M_151_94(&t8, rv_view(self), A0);
     L67:;
     if (st) goto L66;
     L66: st = rt_trelease(M[20], st);
@@ -120003,7 +120047,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t10;
     (A0)[2] = t11;
     (A0)[3] = t12;
-    st = cres__M_151_92(&t8, rv_view(self), A0);
+    st = cres__M_151_94(&t8, rv_view(self), A0);
     L72:;
     if (st) goto L71;
     L71: st = rt_trelease(M[21], st);
@@ -120027,7 +120071,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = cres__M_176_11(&t8, rv_null(), A0);
     L74:;
     if (st) goto L73;
-    t12 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t8;
+    t12 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t8;
     st = rt_drop(t12);
     if (st) goto L73;
     L73:;
@@ -120195,7 +120239,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L96:;
     if (st) goto L95;
     L95: st = rt_trelease(M[29], st);
@@ -120211,7 +120255,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     st = cres__N_181_37(&n0, rv_view(rv_o(self)->slots[1]));
     if (st) goto X1;
     x7 = n0;
-    st = cres__N_151_234(&n0, rv_view(self), rv_view(V[5]), rv_view(a1), x1, x2, ((int64_t)2ULL), x7, rv_view(V[2]));
+    st = cres__N_151_236(&n0, rv_view(self), rv_view(V[5]), rv_view(a1), x1, x2, ((int64_t)2ULL), x7, rv_view(V[2]));
     if (st) goto X1;
     x8 = n0;
     x9 = RN(rv_o(self)->slots[11], RT_I32);
@@ -120229,12 +120273,12 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     L97:;
     if (st) goto X1;
     M[31] = rt_tmark();
-    t0 = *(&rv_o(self)->slots[28]); *(&rv_o(self)->slots[28]) = rv_null();
+    t0 = *(&rv_o(self)->slots[30]); *(&rv_o(self)->slots[30]) = rv_null();
     t0 = rt_promote(t0);
     V[10] = t0;
     L99:;
     if (st) goto X1;
-    if ((((rv_isnull(rv_o(self)->slots[27]) == 0) && (rv_isnull(V[10]) == 0)))) {
+    if ((((rv_isnull(rv_o(self)->slots[29]) == 0) && (rv_isnull(V[10]) == 0)))) {
     M[32] = rt_tmark();
     t0 = rv_view(V[9]);
     P[0] = &rv_o(t0)->slots[1];
@@ -120249,7 +120293,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     if (st) goto X101;
     M[33] = rt_tmark();
     t0 = rt_transfer_var(&V[9]);
-    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t1 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t1);
     if (st) goto L104;
     L104:;
@@ -120261,7 +120305,7 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     M[34] = rt_tmark();
     t0 = rv_null();
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[27]); *(&rv_o(self)->slots[27]) = t0;
+    t1 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
     st = rt_drop(t1);
     if (st) goto L107;
     L107:;
@@ -120286,9 +120330,9 @@ int cres__N_151_249(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     return st;
 }
 
-int cres__M_151_249(rv* ret, rv self, rv* args) {
+int cres__M_151_251(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_249(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    int st = cres__N_151_251(&r, self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -120301,7 +120345,7 @@ static RStr* Sd151g338_4;
 static RStr* Sd151g338_5;
 static RStr* Sd151g338_6;
 static RStr* Sd151g338_7;
-int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
+int cres__N_151_252(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18;
     rv A0[4];
@@ -120344,7 +120388,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     t4 = rv_view(V[0]);
     t6 = rv_view(V[1]);
     (A0)[0] = t6;
-    st = cres__M_151_224(&t5, rv_view(self), A0);
+    st = cres__M_151_226(&t5, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     (A1)[0] = t5;
@@ -120407,7 +120451,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L20:;
     if (st) goto L19;
     L19:;
@@ -120519,7 +120563,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L34:;
     if (st) goto L33;
     L33:;
@@ -120604,7 +120648,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[3] = t11;
     (A1)[4] = t12;
     (A1)[5] = t13;
-    st = cres__M_151_251(&t7, rv_view(self), A1);
+    st = cres__M_151_253(&t7, rv_view(self), A1);
     L42:;
     if (st) goto L41;
     st = rt_drop(t7);
@@ -120655,7 +120699,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[3] = t11;
     (A1)[4] = t12;
     (A1)[5] = t13;
-    st = cres__M_151_251(&t7, rv_view(self), A1);
+    st = cres__M_151_253(&t7, rv_view(self), A1);
     L48:;
     if (st) goto L47;
     st = rt_drop(t7);
@@ -120703,7 +120747,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L56:;
     if (st) goto L55;
     L55:;
@@ -120732,7 +120776,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A1)[3] = t11;
     (A1)[4] = t12;
     (A1)[5] = t13;
-    st = cres__M_151_251(&t7, rv_view(self), A1);
+    st = cres__M_151_253(&t7, rv_view(self), A1);
     L58:;
     if (st) goto L57;
     x9 = RN(t7, RT_I64);
@@ -120804,7 +120848,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     t1 = rt_lit(&Sd151g338_6, "A lambda is incompatible with ", 30);
     t3 = rn_box(x5, RT_I64);
     (A0)[0] = t3;
-    st = cres__M_151_110(&t2, rv_view(self), A0);
+    st = cres__M_151_112(&t2, rv_view(self), A0);
     L69:;
     if (st) goto L68;
     t2 = rt_temp(t2);
@@ -120823,7 +120867,7 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     (A0)[1] = t2;
     (A0)[2] = t3;
     (A0)[3] = t4;
-    st = cres__M_151_92(&t0, rv_view(self), A0);
+    st = cres__M_151_94(&t0, rv_view(self), A0);
     L71:;
     if (st) goto L70;
     L70:;
@@ -120842,9 +120886,9 @@ int cres__N_151_250(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     return st;
 }
 
-int cres__M_151_250(rv* ret, rv self, rv* args) {
+int cres__M_151_252(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_250(&r, self, RN(args[0], RT_BOOL), args[1], args[2], RN(args[3], RT_I64), RN(args[4], RT_BOOL), RN(args[5], RT_I32), RN(args[6], RT_I32));
+    int st = cres__N_151_252(&r, self, RN(args[0], RT_BOOL), args[1], args[2], RN(args[3], RT_I64), RN(args[4], RT_BOOL), RN(args[5], RT_I32), RN(args[6], RT_I32));
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -120871,7 +120915,7 @@ static RStr* Sd151g340_18;
 static RStr* Sd151g340_19;
 static RStr* Sd151g340_20;
 static RStr* Sd151g340_21;
-int cres__M_151_251(rv* ret, rv self, rv* args) {
+int cres__M_151_253(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[5];
@@ -120893,7 +120937,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     x1 = RN(args[4], RT_I32);
     x2 = RN(args[5], RT_I32);
     M[0] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[18]);
+    t1 = rv_view(rv_o(self)->slots[20]);
     st = cres__M_167_7(&t0, rv_view(t1), NULL);
     L3:;
     if (st) goto L2;
@@ -120907,7 +120951,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     L4:;
     if (st) goto X1;
     M[2] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     B[0] = 0; B[1] = 0;
     L8:;
     if (t0.tag == RT_OBJ) {
@@ -120946,7 +120990,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     M[4] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L13;
     L13:;
@@ -121001,7 +121045,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto L16;
     L16:;
     if (st) goto X1;
-    st = cres__N_151_124(rv_view(self));
+    st = cres__N_151_126(rv_view(self));
     if (st) goto X1;
     x7 = 1;
     M[8] = rt_tmark();
@@ -121021,7 +121065,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     t4 = rv_view(V[7]);
     t5 = rv_view(rv_o(t4)->slots[0]);
     (A0)[0] = t5;
-    st = cres__M_151_126(&t3, rv_view(self), A0);
+    st = cres__M_151_128(&t3, rv_view(self), A0);
     L24:;
     if (st) goto L23;
     t6 = rv_uint(0ULL, RT_I64);
@@ -121046,7 +121090,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A1)[1] = t9;
     (A1)[2] = t10;
     (A1)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A1);
+    st = cres__M_151_94(&t7, rv_view(self), A1);
     L28:;
     if (st) goto L27;
     L27: st = rt_trelease(M[10], st);
@@ -121071,7 +121115,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A0)[2] = t7;
     (A0)[3] = t9;
     (A0)[4] = t10;
-    st = cres__M_151_128(&t2, rv_view(self), A0);
+    st = cres__M_151_130(&t2, rv_view(self), A0);
     L30:;
     if (st) goto L29;
     st = rt_drop(t2);
@@ -121083,7 +121127,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     t3 = rv_view(V[7]);
     t4 = rv_view(rv_o(t3)->slots[0]);
     (A0)[0] = t4;
-    st = cres__M_151_126(&t2, rv_view(self), A0);
+    st = cres__M_151_128(&t2, rv_view(self), A0);
     L34:;
     if (st) goto L33;
     x8 = RN(t2, RT_I64);
@@ -121092,7 +121136,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (((x8 >= ((int64_t)0ULL)))) {
     M[13] = rt_tmark();
     t2 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n0, rv_view(self));
+    st = cres__N_151_132(&n0, rv_view(self));
     if (st) goto L37;
     t3 = rn_box(n0, RT_I64);
     st = rt_index(&t4, t2, t3);
@@ -121164,7 +121208,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X40;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[1]), x10);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[1]), x10);
     if (st) goto X40;
     x11 = n0;
     n0 = (x3) != 0;
@@ -121172,14 +121216,14 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     n0 = ((RN(V[6], RT_ENUM) == ((int64_t)1))) != 0;
     }
     if ((n0)) {
-    st = cres__N_151_150(&n1, rv_view(self), x11, x4);
+    st = cres__N_151_152(&n1, rv_view(self), x11, x4);
     if (st) goto X44;
     if (((!n1))) {
     M[15] = rt_tmark();
     t7 = rt_lit(&Sd151g340_3, "The lambda returns ", 19);
     t9 = rn_box(x11, RT_I64);
     (A0)[0] = t9;
-    st = cres__M_151_110(&t8, rv_view(self), A0);
+    st = cres__M_151_112(&t8, rv_view(self), A0);
     L48:;
     if (st) goto L47;
     t8 = rt_temp(t8);
@@ -121192,7 +121236,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     t5 = rt_temp(t5);
     t12 = rn_box(x4, RT_I64);
     (A1)[0] = t12;
-    st = cres__M_151_110(&t11, rv_view(self), A1);
+    st = cres__M_151_112(&t11, rv_view(self), A1);
     L49:;
     if (st) goto L47;
     t11 = rt_temp(t11);
@@ -121213,7 +121257,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A0)[1] = t8;
     (A0)[2] = t9;
     (A0)[3] = t10;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L51:;
     if (st) goto L50;
     L50:;
@@ -121238,7 +121282,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A1)[2] = t7;
     (A1)[3] = t8;
     (A1)[4] = t10;
-    st = cres__M_151_145(&t4, rv_view(self), A1);
+    st = cres__M_151_147(&t4, rv_view(self), A1);
     L55:;
     if (st) goto L54;
     L54: st = rt_trelease(M[17], st);
@@ -121285,7 +121329,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     t13 = rt_lit(&Sd151g340_8, "The lambda returns ", 19);
     t15 = rn_box(x11, RT_I64);
     (A1)[0] = t15;
-    st = cres__M_151_110(&t14, rv_view(self), A1);
+    st = cres__M_151_112(&t14, rv_view(self), A1);
     L64:;
     if (st) goto L63;
     t14 = rt_temp(t14);
@@ -121310,7 +121354,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_92(&t11, rv_view(self), A1);
+    st = cres__M_151_94(&t11, rv_view(self), A1);
     L66:;
     if (st) goto L65;
     L65:;
@@ -121367,7 +121411,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A2)[2] = t14;
     (A2)[3] = t15;
     (A2)[4] = t17;
-    st = cres__M_151_145(&t11, rv_view(self), A2);
+    st = cres__M_151_147(&t11, rv_view(self), A2);
     L74:;
     if (st) goto L73;
     L73: st = rt_trelease(M[22], st);
@@ -121391,7 +121435,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X39;
     X39:;
     } else {
-    st = cres__N_151_154(&n0, rv_view(self), rv_view(V[1]));
+    st = cres__N_151_156(&n0, rv_view(self), rv_view(V[1]));
     if (st) goto X76;
     x12 = n0;
     n0 = (x3) != 0;
@@ -121403,7 +121447,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     M[23] = rt_tmark();
     t5 = rv_view(V[1]);
     (A0)[0] = t5;
-    st = cres__M_151_116(&t4, rv_null(), A0);
+    st = cres__M_151_118(&t4, rv_null(), A0);
     L82:;
     if (st) goto L81;
     st = rt_unpack(t4, 2, A1);
@@ -121425,7 +121469,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A0)[1] = t6;
     (A0)[2] = t7;
     (A0)[3] = t8;
-    st = cres__M_151_92(&t4, rv_view(self), A0);
+    st = cres__M_151_94(&t4, rv_view(self), A0);
     L84:;
     if (st) goto L83;
     L83:;
@@ -121464,7 +121508,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     M[26] = rt_tmark();
     t5 = rn_box(x14, RT_I64);
     t6 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n2, rv_view(self));
+    st = cres__N_151_132(&n2, rv_view(self));
     if (st) goto L94;
     t7 = rn_box(n2, RT_I64);
     st = rt_index(&t8, t6, t7);
@@ -121482,7 +121526,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (!B[3]) goto L93;
     M[27] = rt_tmark();
     t11 = rv_view(rv_o(self)->slots[8]);
-    st = cres__N_151_130(&n3, rv_view(self));
+    st = cres__N_151_132(&n3, rv_view(self));
     if (st) goto L97;
     t12 = rn_box(n3, RT_I64);
     st = rt_index(&t13, t11, t12);
@@ -121516,7 +121560,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X100;
     X100:;
     } else {
-    st = cres__N_151_203(&n3, rv_view(self), x13, x15);
+    st = cres__N_151_205(&n3, rv_view(self), x13, x15);
     if (st) goto X103;
     x16 = n3;
     if (((x16 >= ((int64_t)0ULL)))) {
@@ -121562,7 +121606,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     X75:;
     }
     if (st) goto X1;
-    st = cres__N_151_125(rv_view(self));
+    st = cres__N_151_127(rv_view(self));
     if (st) goto X1;
     M[29] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[8]);
@@ -121573,7 +121617,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     L104:;
     if (st) goto X1;
     if (((x5 != ((int64_t)0ULL)))) {
-    st = cres__N_151_245(rv_view(self), x5, x6, rv_view(V[12]), x1, x2);
+    st = cres__N_151_247(rv_view(self), x5, x6, rv_view(V[12]), x1, x2);
     if (st) goto X106;
     X106:;
     if (st) goto X105;
@@ -121584,7 +121628,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     M[30] = rt_tmark();
     t0 = rt_vec_from(0, NULL);
     t0 = rt_promote(t0);
-    t1 = *(&rv_o(self)->slots[29]); *(&rv_o(self)->slots[29]) = t0;
+    t1 = *(&rv_o(self)->slots[31]); *(&rv_o(self)->slots[31]) = t0;
     st = rt_drop(t1);
     if (st) goto L107;
     L107:;
@@ -121602,12 +121646,12 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
         x17 = rn_at_k(rv_o(t1), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X112; }
     B[0]++;
-    st = cres__N_151_127(&n0, rv_view(self), x17);
+    st = cres__N_151_129(&n0, rv_view(self), x17);
     if (st) goto X113;
     x18 = n0;
     if (((x18 >= ((int64_t)0ULL)))) {
     M[32] = rt_tmark();
-    t3 = rv_view(rv_o(self)->slots[29]);
+    t3 = rv_view(rv_o(self)->slots[31]);
     t4 = rv_view(rv_o(self)->slots[6]);
     t5 = rn_box(x18, RT_I64);
     st = rt_index(&t6, t4, t5);
@@ -121657,7 +121701,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[34] = rt_tmark();
-    t7 = rv_view(rv_o(self)->slots[29]);
+    t7 = rv_view(rv_o(self)->slots[31]);
     t8 = rt_lit(&Sd151g340_15, "this", 4);
     t8 = rt_promote(t8);
     (A1)[0] = t8;
@@ -121673,14 +121717,14 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     M[35] = rt_tmark();
     t0 = rt_transfer_var(&V[4]);
-    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
+    t1 = *(&rv_o(self)->slots[22]); *(&rv_o(self)->slots[22]) = t0;
     st = rt_drop(t1);
     if (st) goto L122;
     L122:;
     if (st) goto X1;
     M[36] = rt_tmark();
     t0 = rt_transfer_var(&V[3]);
-    t1 = *(&rv_o(self)->slots[18]); *(&rv_o(self)->slots[18]) = t0;
+    t1 = *(&rv_o(self)->slots[20]); *(&rv_o(self)->slots[20]) = t0;
     st = rt_drop(t1);
     if (st) goto L123;
     L123:;
@@ -121698,7 +121742,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X129;
     x21 = n1;
     if (((((!x21) && x0) && (x20 != ((int64_t)(0ULL - 1ULL)))))) {
-    st = cres__N_151_127(&n1, rv_view(self), x20);
+    st = cres__N_151_129(&n1, rv_view(self), x20);
     if (st) goto X131;
     x22 = n1;
     M[38] = rt_tmark();
@@ -121707,7 +121751,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[0], rv_o(self)->slots[6], x22);
     if (st) goto L132;
     n2 = RN(rv_o((*P[0]))->slots[1], RT_I64);
-    st = cres__N_151_132(&n3, rv_view(self), n2);
+    st = cres__N_151_134(&n3, rv_view(self), n2);
     if (st) goto L132;
     n1 = (n3) != 0;
     }
@@ -121742,7 +121786,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X129;
     x23 = ((int64_t)(0ULL - 1ULL));
     M[40] = rt_tmark();
-    st = rn_len(&n1, rv_o(self)->slots[20], 0);
+    st = rn_len(&n1, rv_o(self)->slots[22], 0);
     if (st) goto X136;
     st = rn_arith_rel(&n2, OP_SUB, n1, ((int64_t)1ULL), RT_I64);
     if (st) goto X136;
@@ -121750,7 +121794,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     L137:;
     if (!((x24 >= ((int64_t)0ULL)))) goto L138;
     M[41] = rt_tmark();
-    t1 = rv_view(rv_o(self)->slots[20]);
+    t1 = rv_view(rv_o(self)->slots[22]);
     t2 = rn_box(x24, RT_I64);
     st = rt_index(&t3, t1, t2);
     if (st) goto L141;
@@ -121797,7 +121841,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     V[14] = t0;
     L147:;
     if (st) goto X146;
-    st = rn_index_ref(&P[0], rv_o(self)->slots[20], x23);
+    st = rn_index_ref(&P[0], rv_o(self)->slots[22], x23);
     if (st) goto X146;
     if ((RN(rv_o((*P[0]))->slots[0], RT_BOOL))) {
     M[43] = rt_tmark();
@@ -121815,7 +121859,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     }
     if (st) goto X146;
     M[44] = rt_tmark();
-    t0 = rv_view(rv_o(self)->slots[20]);
+    t0 = rv_view(rv_o(self)->slots[22]);
     t1 = rn_box(x23, RT_I64);
     st = rt_index(&t2, t0, t1);
     if (st) goto L151;
@@ -121830,7 +121874,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X146;
     M[45] = rt_tmark();
     t3 = rt_lit(&Sd151g340_18, "The lambda uses ", 16);
-    t4 = rv_view(rv_o(self)->slots[20]);
+    t4 = rv_view(rv_o(self)->slots[22]);
     t5 = rn_box(x23, RT_I64);
     st = rt_index(&t6, t4, t5);
     if (st) goto L152;
@@ -121861,7 +121905,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_151_93(&t0, rv_view(self), A0);
+    st = cres__M_151_95(&t0, rv_view(self), A0);
     L154:;
     if (st) goto L153;
     L153:;
@@ -121906,7 +121950,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
         x25 = rn_at_k(rv_o(t1), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X161; }
     B[0]++;
-    st = cres__N_151_127(&n0, rv_view(self), x25);
+    st = cres__N_151_129(&n0, rv_view(self), x25);
     if (st) goto X162;
     x26 = n0;
     if (((x26 < ((int64_t)0ULL)))) {
@@ -121927,7 +121971,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[1], rv_o(self)->slots[6], x26);
     if (st) goto L165;
     n2 = RN(rv_o((*P[1]))->slots[1], RT_I64);
-    st = cres__N_151_132(&n3, rv_view(self), n2);
+    st = cres__N_151_134(&n3, rv_view(self), n2);
     if (st) goto L165;
     n1 = (n3) != 0;
     }
@@ -121947,7 +121991,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     }
     t2 = rv_bool(rv_truthy(t3));
     if (rv_truthy(t2)) {
-    t10 = rn_box((!RN(rv_o(rv_o(self)->slots[18])->slots[0], RT_BOOL)), RT_BOOL);
+    t10 = rn_box((!RN(rv_o(rv_o(self)->slots[20])->slots[0], RT_BOOL)), RT_BOOL);
     t2 = rv_bool(rv_truthy(t10));
     }
     B[1] = rv_truthy(t2);
@@ -121955,7 +121999,7 @@ int cres__M_151_251(rv* ret, rv self, rv* args) {
     if (st) goto X162;
     if (B[1]) {
     M[49] = rt_tmark();
-    t12 = rv_view(rv_o(self)->slots[18]);
+    t12 = rv_view(rv_o(self)->slots[20]);
     t13 = rn_box(x25, RT_I64);
     t14 = rt_lit(&Sd151g340_21, "R-10.8", 6);
     (A0)[0] = t13;
@@ -122018,7 +122062,7 @@ static RStr* Sd151g341_4;
 static RStr* Sd151g341_5;
 static RStr* Sd151g341_6;
 static RStr* Sd151g341_7;
-int cres__M_151_252(rv* ret, rv self, rv* args) {
+int cres__M_151_254(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28;
     rv A0[7];
@@ -122231,7 +122275,7 @@ int cres__M_151_252(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_253(rv* ret, rv self, rv* args) {
+int cres__M_151_255(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[5];
@@ -122264,7 +122308,7 @@ int cres__M_151_253(rv* ret, rv self, rv* args) {
     (A0)[2] = t5;
     (A0)[3] = t6;
     (A0)[4] = t7;
-    st = cres__M_151_252(&t2, rv_null(), A0);
+    st = cres__M_151_254(&t2, rv_null(), A0);
     L4:;
     if (st) goto L3;
     (A1)[0] = t2;
@@ -122339,7 +122383,7 @@ static RStr* Sd151g343_43;
 static RStr* Sd151g343_44;
 static RStr* Sd151g343_45;
 static RStr* Sd151g343_46;
-int cres__M_151_254(rv* ret, rv self, rv* args) {
+int cres__M_151_256(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34;
     rv A0[2];
@@ -122472,7 +122516,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L23:;
     if (st) goto L22;
     (A2)[0] = t8;
@@ -122516,7 +122560,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t13;
     (A1)[2] = t14;
     (A1)[3] = t15;
-    st = cres__M_151_253(&t11, rv_null(), A1);
+    st = cres__M_151_255(&t11, rv_null(), A1);
     L28:;
     if (st) goto L27;
     (A2)[0] = t10;
@@ -122588,7 +122632,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t21;
     (A1)[2] = t22;
     (A1)[3] = t23;
-    st = cres__M_151_253(&t19, rv_null(), A1);
+    st = cres__M_151_255(&t19, rv_null(), A1);
     L34:;
     if (st) goto L33;
     (A2)[0] = t18;
@@ -122650,7 +122694,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t17;
     (A1)[2] = t18;
     (A1)[3] = t19;
-    st = cres__M_151_253(&t15, rv_null(), A1);
+    st = cres__M_151_255(&t15, rv_null(), A1);
     L40:;
     if (st) goto L39;
     (A2)[0] = t14;
@@ -122733,7 +122777,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t31;
     (A1)[2] = t32;
     (A1)[3] = t33;
-    st = cres__M_151_253(&t29, rv_null(), A1);
+    st = cres__M_151_255(&t29, rv_null(), A1);
     L45:;
     if (st) goto L44;
     (A2)[0] = t28;
@@ -122788,7 +122832,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t19;
     (A1)[2] = t20;
     (A1)[3] = t21;
-    st = cres__M_151_253(&t17, rv_null(), A1);
+    st = cres__M_151_255(&t17, rv_null(), A1);
     L50:;
     if (st) goto L49;
     (A2)[0] = t16;
@@ -122848,7 +122892,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A2)[1] = t14;
     (A2)[2] = t15;
     (A2)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A2);
+    st = cres__M_151_255(&t12, rv_null(), A2);
     L59:;
     if (st) goto L58;
     (A3)[0] = t11;
@@ -122896,7 +122940,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A1);
+    st = cres__M_151_255(&t12, rv_null(), A1);
     L66:;
     if (st) goto L65;
     (A2)[0] = t11;
@@ -122944,7 +122988,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A1);
+    st = cres__M_151_255(&t12, rv_null(), A1);
     L72:;
     if (st) goto L71;
     (A2)[0] = t11;
@@ -123008,7 +123052,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t22;
     (A1)[2] = t23;
     (A1)[3] = t24;
-    st = cres__M_151_253(&t20, rv_null(), A1);
+    st = cres__M_151_255(&t20, rv_null(), A1);
     L78:;
     if (st) goto L77;
     (A2)[0] = t19;
@@ -123056,7 +123100,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A1);
+    st = cres__M_151_255(&t12, rv_null(), A1);
     L84:;
     if (st) goto L83;
     (A2)[0] = t11;
@@ -123112,7 +123156,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t22;
     (A1)[2] = t23;
     (A1)[3] = t24;
-    st = cres__M_151_253(&t20, rv_null(), A1);
+    st = cres__M_151_255(&t20, rv_null(), A1);
     L89:;
     if (st) goto L88;
     (A2)[0] = t19;
@@ -123159,7 +123203,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A1);
+    st = cres__M_151_255(&t12, rv_null(), A1);
     L95:;
     if (st) goto L94;
     (A2)[0] = t11;
@@ -123209,7 +123253,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t14;
     (A1)[2] = t15;
     (A1)[3] = t16;
-    st = cres__M_151_253(&t12, rv_null(), A1);
+    st = cres__M_151_255(&t12, rv_null(), A1);
     L102:;
     if (st) goto L101;
     (A2)[0] = t11;
@@ -123320,7 +123364,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A2)[1] = t18;
     (A2)[2] = t19;
     (A2)[3] = t20;
-    st = cres__M_151_253(&t16, rv_null(), A2);
+    st = cres__M_151_255(&t16, rv_null(), A2);
     L112:;
     if (st) goto L111;
     (A3)[0] = t15;
@@ -123398,7 +123442,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L123:;
     if (st) goto L122;
     (A2)[0] = t8;
@@ -123459,7 +123503,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L130:;
     if (st) goto L129;
     (A2)[0] = t8;
@@ -123498,7 +123542,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L135:;
     if (st) goto L134;
     (A2)[0] = t8;
@@ -123543,7 +123587,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L141:;
     if (st) goto L140;
     (A2)[0] = t8;
@@ -123590,7 +123634,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t15;
     (A1)[2] = t16;
     (A1)[3] = t17;
-    st = cres__M_151_253(&t13, rv_null(), A1);
+    st = cres__M_151_255(&t13, rv_null(), A1);
     L146:;
     if (st) goto L145;
     (A2)[0] = t12;
@@ -123639,7 +123683,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[2] = t15;
     (A1)[3] = t16;
     (A1)[4] = t17;
-    st = cres__M_151_252(&t12, rv_null(), A1);
+    st = cres__M_151_254(&t12, rv_null(), A1);
     L151:;
     if (st) goto L150;
     V[22] = t12;
@@ -123724,7 +123768,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L161:;
     if (st) goto L160;
     (A2)[0] = t8;
@@ -123772,7 +123816,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L167:;
     if (st) goto L166;
     (A2)[0] = t8;
@@ -123841,7 +123885,7 @@ int cres__M_151_254(rv* ret, rv self, rv* args) {
     (A1)[1] = t11;
     (A1)[2] = t12;
     (A1)[3] = t13;
-    st = cres__M_151_253(&t9, rv_null(), A1);
+    st = cres__M_151_255(&t9, rv_null(), A1);
     L176:;
     if (st) goto L175;
     (A2)[0] = t8;
@@ -123903,7 +123947,7 @@ static RStr* Sd151g344_6;
 static RStr* Sd151g344_7;
 static RStr* Sd151g344_8;
 static RStr* Sd151g344_9;
-int cres__N_151_255(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
+int cres__N_151_257(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[3];
@@ -124067,7 +124111,7 @@ int cres__N_151_255(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     t9 = rt_temp(t9);
     t13 = rn_box(x3, RT_I64);
     (A1)[0] = t13;
-    st = cres__M_151_110(&t12, rv_view(self), A1);
+    st = cres__M_151_112(&t12, rv_view(self), A1);
     L28:;
     if (st) goto L27;
     t12 = rt_temp(t12);
@@ -124094,7 +124138,7 @@ int cres__N_151_255(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     (A1)[1] = t8;
     (A1)[2] = t9;
     (A1)[3] = t10;
-    st = cres__M_151_92(&t6, rv_view(self), A1);
+    st = cres__M_151_94(&t6, rv_view(self), A1);
     L30:;
     if (st) goto L29;
     L29:;
@@ -124122,9 +124166,12 @@ int cres__N_151_255(rv self, int64_t a0, rv a1, int64_t a2, int64_t a3) {
     return st;
 }
 
-int cres__M_151_255(rv* ret, rv self, rv* args) {
+#endif
+
+#if !defined(CRES_PART) || CRES_PART == 44
+int cres__M_151_257(rv* ret, rv self, rv* args) {
     *ret = rv_void();
-    return cres__N_151_255(self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
+    return cres__N_151_257(self, RN(args[0], RT_I64), args[1], RN(args[2], RT_I32), RN(args[3], RT_I32));
 }
 
 static RStr* Sd151g346_0;
@@ -124135,7 +124182,7 @@ static RStr* Sd151g346_4;
 static RStr* Sd151g346_5;
 static RStr* Sd151g346_6;
 static RStr* Sd151g346_7;
-int cres__M_151_256(rv* ret, rv self, rv* args) {
+int cres__M_151_258(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
     rv A0[5];
@@ -124226,7 +124273,7 @@ int cres__M_151_256(rv* ret, rv self, rv* args) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_252(&t7, rv_null(), A0);
+    st = cres__M_151_254(&t7, rv_null(), A0);
     L12:;
     if (st) goto L11;
     (A1)[0] = t7;
@@ -124285,7 +124332,7 @@ int cres__M_151_256(rv* ret, rv self, rv* args) {
     (A0)[2] = t10;
     (A0)[3] = t11;
     (A0)[4] = t12;
-    st = cres__M_151_252(&t7, rv_null(), A0);
+    st = cres__M_151_254(&t7, rv_null(), A0);
     L18:;
     if (st) goto L17;
     (A1)[0] = t7;
@@ -124353,7 +124400,7 @@ int cres__M_151_256(rv* ret, rv self, rv* args) {
     (A0)[2] = t12;
     (A0)[3] = t13;
     (A0)[4] = t14;
-    st = cres__M_151_252(&t9, rv_null(), A0);
+    st = cres__M_151_254(&t9, rv_null(), A0);
     L25:;
     if (st) goto L24;
     (A1)[0] = t9;
@@ -124430,7 +124477,7 @@ int cres__M_151_256(rv* ret, rv self, rv* args) {
     (A0)[2] = t12;
     (A0)[3] = t13;
     (A0)[4] = t14;
-    st = cres__M_151_252(&t9, rv_null(), A0);
+    st = cres__M_151_254(&t9, rv_null(), A0);
     L34:;
     if (st) goto L33;
     (A1)[0] = t9;
@@ -124506,7 +124553,7 @@ static RStr* Sd151g347_19;
 static RStr* Sd151g347_20;
 static RStr* Sd151g347_21;
 static RStr* Sd151g347_22;
-int cres__M_151_257(rv* ret, rv self, rv* args) {
+int cres__M_151_259(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[5];
@@ -124569,7 +124616,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[1] = t9;
     (A0)[2] = t10;
     (A0)[3] = t11;
-    st = cres__M_151_92(&t7, rv_view(self), A0);
+    st = cres__M_151_94(&t7, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     L9: st = rt_trelease(M[2], st);
@@ -124604,7 +124651,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     t15 = rn_box(x2, RT_I64);
     (A0)[0] = t14;
     (A0)[1] = t15;
-    st = cres__M_151_186(&t10, rv_view(self), A0);
+    st = cres__M_151_188(&t10, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     x4 = RN(t10, RT_I64);
@@ -124622,7 +124669,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[0] = t11;
     (A0)[1] = t12;
     (A0)[2] = t16;
-    st = cres__M_151_152(&t10, rv_view(self), A0);
+    st = cres__M_151_154(&t10, rv_view(self), A0);
     L20:;
     if (st) goto L19;
     st = rt_drop(t10);
@@ -124718,7 +124765,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L32:;
     if (st) goto L31;
     L31: st = rt_trelease(M[10], st);
@@ -124749,7 +124796,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     if (st) goto L37;
     t10 = rt_temp(t10);
     (A0)[0] = t10;
-    st = cres__M_151_157(&t3, rv_view(self), A0);
+    st = cres__M_151_159(&t3, rv_view(self), A0);
     L37:;
     if (st) goto L36;
     st = rt_unpack(t3, 2, A1);
@@ -124791,7 +124838,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     t11 = rn_box(x2, RT_I64);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = cres__M_151_186(&t3, rv_view(self), A0);
+    st = cres__M_151_188(&t3, rv_view(self), A0);
     L42:;
     if (st) goto L41;
     x5 = RN(t3, RT_I64);
@@ -124814,7 +124861,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[0] = t4;
     (A0)[1] = t5;
     (A0)[2] = t12;
-    st = cres__M_151_152(&t3, rv_view(self), A0);
+    st = cres__M_151_154(&t3, rv_view(self), A0);
     L44:;
     if (st) goto L43;
     st = rt_drop(t3);
@@ -124828,7 +124875,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     }
     if (st) goto X28;
     if (((x3 > ((int64_t)0ULL)))) {
-    st = cres__N_167_11(rv_view(rv_o(self)->slots[18]), rv_view(V[3]));
+    st = cres__N_167_11(rv_view(rv_o(self)->slots[20]), rv_view(V[3]));
     if (st) goto X46;
     X46:;
     if (st) goto X45;
@@ -124882,7 +124929,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L54:;
     if (st) goto L53;
     L53: st = rt_trelease(M[18], st);
@@ -124910,7 +124957,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     if (st) goto L58;
     t10 = rt_temp(t10);
     (A0)[0] = t10;
-    st = cres__M_151_258(&t3, rv_view(self), A0);
+    st = cres__M_151_260(&t3, rv_view(self), A0);
     L58:;
     if (st) goto L57;
     x6 = RN(t3, RT_I64);
@@ -124956,7 +125003,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A1)[1] = t12;
     (A1)[2] = t13;
     (A1)[3] = t14;
-    st = cres__M_151_92(&t10, rv_view(self), A1);
+    st = cres__M_151_94(&t10, rv_view(self), A1);
     L64:;
     if (st) goto L63;
     L63:;
@@ -125010,7 +125057,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L72:;
     if (st) goto L71;
     L71: st = rt_trelease(M[24], st);
@@ -125038,7 +125085,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     if (st) goto L76;
     t10 = rt_temp(t10);
     (A0)[0] = t10;
-    st = cres__M_151_97(&t3, rv_view(self), A0);
+    st = cres__M_151_99(&t3, rv_view(self), A0);
     L76:;
     if (st) goto L75;
     x7 = RN(t3, RT_I64);
@@ -125066,11 +125113,11 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     V[6] = t9;
     L79: st = rt_trelease(M[26], st);
     if (st) goto X78;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(V[6]), x7);
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(V[6]), x7);
     if (st) goto X78;
     x8 = n0;
     M[27] = rt_tmark();
-    st = cres__N_151_152(&n0, rv_view(self), x8, x7, rv_view(V[6]));
+    st = cres__N_151_154(&n0, rv_view(self), x8, x7, rv_view(V[6]));
     if (st) goto L80;
     t3 = rn_box(n0, RT_BOOL);
     st = rt_drop(t3);
@@ -125097,7 +125144,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[2] = t6;
     (A0)[3] = t7;
     (A0)[4] = t8;
-    st = cres__M_151_145(&t3, rv_view(self), A0);
+    st = cres__M_151_147(&t3, rv_view(self), A0);
     L83:;
     if (st) goto L82;
     L82:;
@@ -125127,7 +125174,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     if (st) goto L87;
     t10 = rt_temp(t10);
     (A0)[0] = t10;
-    st = cres__M_151_258(&t3, rv_view(self), A0);
+    st = cres__M_151_260(&t3, rv_view(self), A0);
     L87:;
     if (st) goto L86;
     x9 = RN(t3, RT_I64);
@@ -125182,7 +125229,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_151_92(&t3, rv_view(self), A0);
+    st = cres__M_151_94(&t3, rv_view(self), A0);
     L95:;
     if (st) goto L94;
     L94: st = rt_trelease(M[33], st);
@@ -125217,7 +125264,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
     t11 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = cres__M_151_186(&t6, rv_view(self), A0);
+    st = cres__M_151_188(&t6, rv_view(self), A0);
     L103:;
     if (st) goto L102;
     st = rt_drop(t6);
@@ -125289,7 +125336,7 @@ int cres__M_151_257(rv* ret, rv self, rv* args) {
 }
 
 static RStr* Sd151g348_0;
-int cres__N_151_258(int64_t* nret, rv self, rv a0) {
+int cres__N_151_260(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[4];
@@ -125299,13 +125346,13 @@ int cres__N_151_258(int64_t* nret, rv self, rv a0) {
     int64_t n0, n1, n2;
     for (int i = 0; i < 1; i++) V[i] = rv_moved();
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_186(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
+    st = cres__N_151_188(&n0, rv_view(self), rv_view(a0), ((int64_t)(0ULL - 1ULL)));
     if (st) goto X1;
     x0 = n0;
     M[0] = rt_tmark();
     t1 = rv_view(a0);
     (A0)[0] = t1;
-    st = cres__M_151_137(&t0, rv_view(self), A0);
+    st = cres__M_151_139(&t0, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     V[0] = t0;
@@ -125323,7 +125370,7 @@ int cres__N_151_258(int64_t* nret, rv self, rv a0) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_151_143(&t0, rv_view(self), A0);
+    st = cres__M_151_145(&t0, rv_view(self), A0);
     L7:;
     if (st) goto L6;
     st = rt_drop(t0);
@@ -125333,7 +125380,7 @@ int cres__N_151_258(int64_t* nret, rv self, rv a0) {
     n0 = 1;
     n1 = RN(rv_o(a0)->slots[2], RT_I32);
     n2 = RN(rv_o(a0)->slots[3], RT_I32);
-    st = cres__N_151_141(rv_view(self), rv_view(V[0]), n0, n1, n2);
+    st = cres__N_151_143(rv_view(self), rv_view(V[0]), n0, n1, n2);
     if (st) goto X5;
     X5:;
     if (st) goto X4;
@@ -125352,9 +125399,9 @@ int cres__N_151_258(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_258(rv* ret, rv self, rv* args) {
+int cres__M_151_260(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_258(&r, self, args[0]);
+    int st = cres__N_151_260(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_I64) : rv_void();
     return st;
 }
@@ -125372,7 +125419,7 @@ static RStr* Sd151g350_9;
 static RStr* Sd151g350_10;
 static RStr* Sd151g350_11;
 static RStr* Sd151g350_12;
-int cres__M_151_259(rv* ret, rv self, rv* args) {
+int cres__M_151_261(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16;
     rv A0[1];
@@ -125451,7 +125498,7 @@ int cres__M_151_259(rv* ret, rv self, rv* args) {
     if (st) goto L14;
     t8 = rt_temp(t8);
     (A0)[0] = t8;
-    st = cres__M_151_259(&t4, rv_null(), A0);
+    st = cres__M_151_261(&t4, rv_null(), A0);
     L14:;
     if (st) goto L13;
     *ret = t4;
@@ -125514,7 +125561,7 @@ int cres__M_151_259(rv* ret, rv self, rv* args) {
     if (st) goto L24;
     t10 = rt_temp(t10);
     (A0)[0] = t10;
-    st = cres__M_151_259(&t6, rv_null(), A0);
+    st = cres__M_151_261(&t6, rv_null(), A0);
     L24:;
     if (st) goto L23;
     t6 = rt_temp(t6);
@@ -125562,7 +125609,7 @@ int cres__M_151_259(rv* ret, rv self, rv* args) {
     if (st) goto L29;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_259(&t5, rv_null(), A0);
+    st = cres__M_151_261(&t5, rv_null(), A0);
     L29:;
     if (st) goto L28;
     t5 = rt_temp(t5);
@@ -125599,7 +125646,7 @@ int cres__M_151_259(rv* ret, rv self, rv* args) {
     if (st) goto L34;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_259(&t5, rv_null(), A0);
+    st = cres__M_151_261(&t5, rv_null(), A0);
     L34:;
     if (st) goto L33;
     t5 = rt_temp(t5);
@@ -125639,7 +125686,7 @@ static RStr* Sd151g351_0;
 static RStr* Sd151g351_1;
 static RStr* Sd151g351_2;
 static RStr* Sd151g351_3;
-int cres__N_151_260(int64_t* nret, rv self, rv a0) {
+int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[1];
@@ -125674,7 +125721,7 @@ int cres__N_151_260(int64_t* nret, rv self, rv a0) {
     if (st) goto L6;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_260(&t9, rv_null(), A0);
+    st = cres__M_151_262(&t9, rv_null(), A0);
     L6:;
     if (st) goto L5;
     t4 = rv_bool(rv_truthy(t9));
@@ -125719,7 +125766,7 @@ int cres__N_151_260(int64_t* nret, rv self, rv a0) {
     if (st) goto L11;
     t13 = rt_temp(t13);
     (A0)[0] = t13;
-    st = cres__M_151_260(&t9, rv_null(), A0);
+    st = cres__M_151_262(&t9, rv_null(), A0);
     L11:;
     if (st) goto L10;
     RV = t9;
@@ -125743,16 +125790,16 @@ int cres__N_151_260(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_260(rv* ret, rv self, rv* args) {
+int cres__M_151_262(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_260(&r, self, args[0]);
+    int st = cres__N_151_262(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
 static RStr* Sd151g353_0;
 static RStr* Sd151g353_1;
-int cres__N_151_261(int64_t* nret, rv self, rv a0) {
+int cres__N_151_263(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     int64_t M[1];
@@ -125789,9 +125836,9 @@ int cres__N_151_261(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_261(rv* ret, rv self, rv* args) {
+int cres__M_151_263(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_261(&r, self, args[0]);
+    int st = cres__N_151_263(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
@@ -125802,7 +125849,7 @@ static RStr* Sd151g355_2;
 static RStr* Sd151g355_3;
 static RStr* Sd151g355_4;
 static RStr* Sd151g355_5;
-int cres__N_151_262(int64_t* nret, rv self, rv a0) {
+int cres__N_151_264(int64_t* nret, rv self, rv a0) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
     rv A0[1];
@@ -125858,7 +125905,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     } else { st = rt_internal("for über diesen Wert"); goto X9; }
     B[2]++;
     V[0] = t6;
-    st = cres__N_151_262(&n0, rv_null(), rv_view(V[0]));
+    st = cres__N_151_264(&n0, rv_null(), rv_view(V[0]));
     if (st) goto X13;
     if ((n0)) {
     *nret = 1;
@@ -125909,7 +125956,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     if (st) goto L20;
     t9 = rt_temp(t9);
     (A0)[0] = t9;
-    st = cres__M_151_262(&t5, rv_null(), A0);
+    st = cres__M_151_264(&t5, rv_null(), A0);
     L20:;
     if (st) goto L19;
     t4 = rv_bool(rv_truthy(t5));
@@ -125926,7 +125973,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     if (st) goto L21;
     t16 = rt_temp(t16);
     (A1)[0] = t16;
-    st = cres__M_151_262(&t12, rv_null(), A1);
+    st = cres__M_151_264(&t12, rv_null(), A1);
     L21:;
     if (st) goto L19;
     t10 = rv_bool(rv_truthy(t12));
@@ -126004,7 +126051,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     } else { st = rt_internal("for über diesen Wert"); goto X36; }
     B[6]++;
     V[3] = t16;
-    st = cres__N_151_262(&n0, rv_null(), rv_view(V[3]));
+    st = cres__N_151_264(&n0, rv_null(), rv_view(V[3]));
     if (st) goto X40;
     if ((n0)) {
     *nret = 1;
@@ -126062,7 +126109,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     } else { st = rt_internal("for über diesen Wert"); goto X48; }
     B[8]++;
     V[4] = t20;
-    st = cres__N_151_262(&n0, rv_null(), rv_view(V[4]));
+    st = cres__N_151_264(&n0, rv_null(), rv_view(V[4]));
     if (st) goto X52;
     if ((n0)) {
     *nret = 1;
@@ -126104,7 +126151,7 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     } else { st = rt_internal("for über diesen Wert"); goto X58; }
     B[8]++;
     V[5] = t17;
-    st = cres__N_151_262(&n0, rv_null(), rv_view(V[5]));
+    st = cres__N_151_264(&n0, rv_null(), rv_view(V[5]));
     if (st) goto X62;
     if ((n0)) {
     *nret = 1;
@@ -126166,14 +126213,14 @@ int cres__N_151_262(int64_t* nret, rv self, rv a0) {
     return st;
 }
 
-int cres__M_151_262(rv* ret, rv self, rv* args) {
+int cres__M_151_264(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_151_262(&r, self, args[0]);
+    int st = cres__N_151_264(&r, self, args[0]);
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-int cres__M_151_263(rv* ret, rv self, rv* args) {
+int cres__M_151_265(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6;
     rv A0[2];
@@ -126209,7 +126256,7 @@ int cres__M_151_263(rv* ret, rv self, rv* args) {
     t5 = rv_view(V[1]);
     (A0)[0] = t4;
     (A0)[1] = t5;
-    st = cres__M_151_265(&t0, rv_null(), A0);
+    st = cres__M_151_267(&t0, rv_null(), A0);
     L10:;
     if (st) goto L9;
     B[0] = rv_truthy(t0);
@@ -126262,7 +126309,7 @@ int cres__M_151_263(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_151_264(rv* ret, rv self, rv* args) {
+int cres__M_151_266(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[1];
@@ -126319,7 +126366,7 @@ static RStr* Sd151g359_14;
 static RStr* Sd151g359_15;
 static RStr* Sd151g359_16;
 static RStr* Sd151g359_17;
-int cres__M_151_265(rv* ret, rv self, rv* args) {
+int cres__M_151_267(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34;
     rv A0[2];
@@ -126412,7 +126459,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t30 = rv_view(rv_o(t29)->slots[1]);
     (A0)[0] = t25;
     (A0)[1] = t30;
-    st = cres__M_151_264(&t24, rv_null(), A0);
+    st = cres__M_151_266(&t24, rv_null(), A0);
     L10:;
     if (st) goto L9;
     L9: st = rt_trelease(M[3], st);
@@ -126438,7 +126485,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t31 = rv_view(rv_o(t30)->slots[1]);
     (A0)[0] = t29;
     (A0)[1] = t31;
-    st = cres__M_151_264(&t28, rv_null(), A0);
+    st = cres__M_151_266(&t28, rv_null(), A0);
     L16:;
     if (st) goto L15;
     L15:;
@@ -126477,7 +126524,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t6 = rv_uint(0ULL, RT_I64);
     (A0)[0] = t5;
     (A0)[1] = t6;
-    st = cres__M_151_263(&t4, rv_null(), A0);
+    st = cres__M_151_265(&t4, rv_null(), A0);
     L22:;
     if (st) goto X21;
     t4 = rt_temp(t4);
@@ -126497,7 +126544,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t10 = rv_view(V[3]);
     (A1)[0] = t9;
     (A1)[1] = t10;
-    st = cres__M_151_264(&t8, rv_null(), A1);
+    st = cres__M_151_266(&t8, rv_null(), A1);
     L28:;
     if (st) goto L27;
     L27:;
@@ -126557,7 +126604,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t11 = rv_view(V[4]);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = cres__M_151_265(&t6, rv_null(), A0);
+    st = cres__M_151_267(&t6, rv_null(), A0);
     L34:;
     if (st) goto L33;
     st = rt_drop(t6);
@@ -126580,7 +126627,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t11 = rv_view(V[5]);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = cres__M_151_265(&t6, rv_null(), A0);
+    st = cres__M_151_267(&t6, rv_null(), A0);
     L37:;
     if (st) goto L36;
     st = rt_drop(t6);
@@ -126617,7 +126664,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t13 = rv_view(V[6]);
     (A1)[0] = t12;
     (A1)[1] = t13;
-    st = cres__M_151_264(&t11, rv_null(), A1);
+    st = cres__M_151_266(&t11, rv_null(), A1);
     L49:;
     if (st) goto L48;
     L48:;
@@ -126669,7 +126716,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t16 = rv_view(V[7]);
     (A2)[0] = t15;
     (A2)[1] = t16;
-    st = cres__M_151_264(&t14, rv_null(), A2);
+    st = cres__M_151_266(&t14, rv_null(), A2);
     L62:;
     if (st) goto L61;
     L61:;
@@ -126712,7 +126759,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t16 = rv_view(V[8]);
     (A2)[0] = t15;
     (A2)[1] = t16;
-    st = cres__M_151_264(&t14, rv_null(), A2);
+    st = cres__M_151_266(&t14, rv_null(), A2);
     L74:;
     if (st) goto L73;
     L73:;
@@ -126780,7 +126827,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t11 = rt_lit(&Sd151g359_11, "*", 1);
     (A0)[0] = t10;
     (A0)[1] = t11;
-    st = cres__M_151_264(&t9, rv_null(), A0);
+    st = cres__M_151_266(&t9, rv_null(), A0);
     L79:;
     if (st) goto L78;
     L78:;
@@ -126880,7 +126927,7 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
     t34 = rt_lit(&Sd151g359_17, "*", 1);
     (A0)[0] = t33;
     (A0)[1] = t34;
-    st = cres__M_151_264(&t32, rv_null(), A0);
+    st = cres__M_151_266(&t32, rv_null(), A0);
     L88:;
     if (st) goto L87;
     L87:;
@@ -126916,9 +126963,9 @@ int cres__M_151_265(rv* ret, rv self, rv* args) {
 
 int cres__I_151(RObj* o) {
     int st = ST_OK;
-    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43;
+    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44, t45;
     rv A0[1];
-    int64_t M[27];
+    int64_t M[28];
     rv self = rv_obj(o, F_BORROW);
     t0 = rv_uint(0ULL, RT_I64);
     rv_o(self)->slots[2] = t0;
@@ -126999,175 +127046,184 @@ int cres__I_151(RObj* o) {
     rv_o(self)->slots[17] = t16;
     rt_leave();
     if (0) { L15: rt_leave(); return st; }
+    t17 = rv_uint(0ULL, RT_I64);
+    rv_o(self)->slots[18] = t17;
+    if (0) { L16: return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[8] = rt_tmark();
-    { RObj* o_ = rt_obj_new(&cres__CL_167, NULL, 0); st = cres__K_167_i(o_, NULL); if (st) rt_obj_fail(o_); else t17 = rv_obj(o_, F_OWN); }
-    if (st) goto L16;
-    rv_o(self)->slots[18] = t17;
-    rt_leave();
-    if (0) { L16: rt_leave(); return st; }
-    t18 = rv_uint(0ULL, RT_I64);
+    t18 = rn_box(((int64_t)(0ULL - 1ULL)), RT_I64);
     rv_o(self)->slots[19] = t18;
-    if (0) { L17: return st; }
+    rt_leave();
+    if (0) { L17: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[9] = rt_tmark();
-    t19 = rt_vec_from(0, NULL);
-    t19 = rt_promote(t19);
+    { RObj* o_ = rt_obj_new(&cres__CL_167, NULL, 0); st = cres__K_167_i(o_, NULL); if (st) rt_obj_fail(o_); else t19 = rv_obj(o_, F_OWN); }
+    if (st) goto L18;
     rv_o(self)->slots[20] = t19;
     rt_leave();
     if (0) { L18: rt_leave(); return st; }
     t20 = rv_uint(0ULL, RT_I64);
     rv_o(self)->slots[21] = t20;
     if (0) { L19: return st; }
-    t21 = rv_uint(0ULL, RT_I64);
-    rv_o(self)->slots[22] = t21;
-    if (0) { L20: return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[10] = rt_tmark();
-    t22 = rt_vec_from(0, NULL);
-    t22 = rt_promote(t22);
-    rv_o(self)->slots[23] = t22;
+    t21 = rt_vec_from(0, NULL);
+    t21 = rt_promote(t21);
+    rv_o(self)->slots[22] = t21;
     rt_leave();
-    if (0) { L21: rt_leave(); return st; }
+    if (0) { L20: rt_leave(); return st; }
+    t22 = rv_uint(0ULL, RT_I64);
+    rv_o(self)->slots[23] = t22;
+    if (0) { L21: return st; }
     t23 = rv_uint(0ULL, RT_I64);
     rv_o(self)->slots[24] = t23;
     if (0) { L22: return st; }
-    rv_o(self)->slots[25] = rv_null();
-    t24 = rv_bool(0);
-    rv_o(self)->slots[26] = t24;
-    if (0) { L23: return st; }
-    rv_o(self)->slots[27] = rv_null();
-    rv_o(self)->slots[28] = rv_null();
     if ((st = rt_enter_rel()) != 0) return st;
     M[11] = rt_tmark();
-    t25 = rt_vec_from(0, NULL);
-    t25 = rt_promote(t25);
-    rv_o(self)->slots[29] = t25;
+    t24 = rt_vec_from(0, NULL);
+    t24 = rt_promote(t24);
+    rv_o(self)->slots[25] = t24;
     rt_leave();
-    if (0) { L24: rt_leave(); return st; }
+    if (0) { L23: rt_leave(); return st; }
+    t25 = rv_uint(0ULL, RT_I64);
+    rv_o(self)->slots[26] = t25;
+    if (0) { L24: return st; }
+    rv_o(self)->slots[27] = rv_null();
+    t26 = rv_bool(0);
+    rv_o(self)->slots[28] = t26;
+    if (0) { L25: return st; }
+    rv_o(self)->slots[29] = rv_null();
+    rv_o(self)->slots[30] = rv_null();
     if ((st = rt_enter_rel()) != 0) return st;
     M[12] = rt_tmark();
-    static const RTy* TA26[2];
-    TA26[0] = rt_ty(0, 0, 0, NULL);
-    TA26[1] = rt_ty(1, 149, 0, NULL);
-    { RObj* o_ = rt_obj_new(&cres__CL_2, (const RTy**)rt_targs_copy(TA26, 2), 2); st = cres__K_2_2_S_i64_0(o_, NULL); if (st) rt_obj_fail(o_); else t26 = rv_obj(o_, F_OWN); }
-    if (st) goto L25;
-    rv_o(self)->slots[30] = t26;
-    rt_leave();
-    if (0) { L25: rt_leave(); return st; }
-    t27 = rv_uint(0ULL, RT_I64);
+    t27 = rt_vec_from(0, NULL);
+    t27 = rt_promote(t27);
     rv_o(self)->slots[31] = t27;
-    if (0) { L27: return st; }
+    rt_leave();
+    if (0) { L26: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[13] = rt_tmark();
-    t28 = rt_vec_from_k(0, NULL, RT_I64);
-    t28 = rt_promote(t28);
+    static const RTy* TA28[2];
+    TA28[0] = rt_ty(0, 0, 0, NULL);
+    TA28[1] = rt_ty(1, 149, 0, NULL);
+    { RObj* o_ = rt_obj_new(&cres__CL_2, (const RTy**)rt_targs_copy(TA28, 2), 2); st = cres__K_2_2_S_i64_0(o_, NULL); if (st) rt_obj_fail(o_); else t28 = rv_obj(o_, F_OWN); }
+    if (st) goto L27;
     rv_o(self)->slots[32] = t28;
     rt_leave();
-    if (0) { L28: rt_leave(); return st; }
+    if (0) { L27: rt_leave(); return st; }
+    t29 = rv_uint(0ULL, RT_I64);
+    rv_o(self)->slots[33] = t29;
+    if (0) { L29: return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[14] = rt_tmark();
-    t29 = rt_vec_from_k(0, NULL, RT_I64);
-    t29 = rt_promote(t29);
-    rv_o(self)->slots[33] = t29;
-    rt_leave();
-    if (0) { L29: rt_leave(); return st; }
-    if ((st = rt_enter_rel()) != 0) return st;
-    M[15] = rt_tmark();
     t30 = rt_vec_from_k(0, NULL, RT_I64);
     t30 = rt_promote(t30);
     rv_o(self)->slots[34] = t30;
     rt_leave();
     if (0) { L30: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[16] = rt_tmark();
+    M[15] = rt_tmark();
     t31 = rt_vec_from_k(0, NULL, RT_I64);
     t31 = rt_promote(t31);
     rv_o(self)->slots[35] = t31;
     rt_leave();
     if (0) { L31: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[17] = rt_tmark();
+    M[16] = rt_tmark();
     t32 = rt_vec_from_k(0, NULL, RT_I64);
     t32 = rt_promote(t32);
     rv_o(self)->slots[36] = t32;
     rt_leave();
     if (0) { L32: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[18] = rt_tmark();
+    M[17] = rt_tmark();
     t33 = rt_vec_from_k(0, NULL, RT_I64);
     t33 = rt_promote(t33);
     rv_o(self)->slots[37] = t33;
     rt_leave();
     if (0) { L33: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[19] = rt_tmark();
+    M[18] = rt_tmark();
     t34 = rt_vec_from_k(0, NULL, RT_I64);
     t34 = rt_promote(t34);
     rv_o(self)->slots[38] = t34;
     rt_leave();
     if (0) { L34: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[20] = rt_tmark();
-    t35 = rt_vec_from_k(0, NULL, RT_BOOL);
+    M[19] = rt_tmark();
+    t35 = rt_vec_from_k(0, NULL, RT_I64);
     t35 = rt_promote(t35);
     rv_o(self)->slots[39] = t35;
     rt_leave();
     if (0) { L35: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[21] = rt_tmark();
+    M[20] = rt_tmark();
     t36 = rt_vec_from_k(0, NULL, RT_I64);
     t36 = rt_promote(t36);
     rv_o(self)->slots[40] = t36;
     rt_leave();
     if (0) { L36: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[22] = rt_tmark();
-    t37 = rt_vec_from(0, NULL);
+    M[21] = rt_tmark();
+    t37 = rt_vec_from_k(0, NULL, RT_BOOL);
     t37 = rt_promote(t37);
     rv_o(self)->slots[41] = t37;
     rt_leave();
     if (0) { L37: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[23] = rt_tmark();
+    M[22] = rt_tmark();
     t38 = rt_vec_from_k(0, NULL, RT_I64);
     t38 = rt_promote(t38);
     rv_o(self)->slots[42] = t38;
     rt_leave();
     if (0) { L38: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[24] = rt_tmark();
+    M[23] = rt_tmark();
     t39 = rt_vec_from(0, NULL);
     t39 = rt_promote(t39);
     rv_o(self)->slots[43] = t39;
     rt_leave();
     if (0) { L39: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
-    M[25] = rt_tmark();
-    { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, ((int64_t)0ULL)); if (st) rt_obj_fail(o_); else t40 = rv_obj(o_, F_OWN); }
-    if (st) goto L40;
+    M[24] = rt_tmark();
+    t40 = rt_vec_from_k(0, NULL, RT_I64);
+    t40 = rt_promote(t40);
     rv_o(self)->slots[44] = t40;
     rt_leave();
     if (0) { L40: rt_leave(); return st; }
-    t41 = rv_uint(0ULL, RT_I64);
+    if ((st = rt_enter_rel()) != 0) return st;
+    M[25] = rt_tmark();
+    t41 = rt_vec_from(0, NULL);
+    t41 = rt_promote(t41);
     rv_o(self)->slots[45] = t41;
-    if (0) { L41: return st; }
-    t42 = rv_bool(0);
-    rv_o(self)->slots[46] = t42;
-    if (0) { L42: return st; }
+    rt_leave();
+    if (0) { L41: rt_leave(); return st; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[26] = rt_tmark();
-    { RObj* o_ = rt_obj_new(&cres__CL_181, NULL, 0); st = cres__K_181_13(o_, NULL); if (st) rt_obj_fail(o_); else t43 = rv_obj(o_, F_OWN); }
-    if (st) goto L43;
-    t43 = rt_to_shared(t43);
-    t43 = rt_own_str(t43);
-    rv_o(self)->slots[47] = t43;
+    { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, ((int64_t)0ULL)); if (st) rt_obj_fail(o_); else t42 = rv_obj(o_, F_OWN); }
+    if (st) goto L42;
+    rv_o(self)->slots[46] = t42;
     rt_leave();
-    if (0) { L43: rt_leave(); return st; }
+    if (0) { L42: rt_leave(); return st; }
+    t43 = rv_uint(0ULL, RT_I64);
+    rv_o(self)->slots[47] = t43;
+    if (0) { L43: return st; }
+    t44 = rv_bool(0);
+    rv_o(self)->slots[48] = t44;
+    if (0) { L44: return st; }
+    if ((st = rt_enter_rel()) != 0) return st;
+    M[27] = rt_tmark();
+    { RObj* o_ = rt_obj_new(&cres__CL_181, NULL, 0); st = cres__K_181_13(o_, NULL); if (st) rt_obj_fail(o_); else t45 = rv_obj(o_, F_OWN); }
+    if (st) goto L45;
+    t45 = rt_to_shared(t45);
+    t45 = rt_own_str(t45);
+    rv_o(self)->slots[49] = t45;
+    rt_leave();
+    if (0) { L45: rt_leave(); return st; }
     XF: return st;
 }
 
-int cres__K_151_50(RObj* o, rv* args) {
+int cres__K_151_52(RObj* o, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv V[2];
@@ -127210,7 +127266,7 @@ int cres__K_151_50(RObj* o, rv* args) {
     if (st == ST_RET) st = ST_OK;
     if (st) {
         int st0 = st;
-        { int d3 = rt_drop_fields(o, 48); if (d3) return d3; }
+        { int d3 = rt_drop_fields(o, 50); if (d3) return d3; }
         o->dying = 1;
         return st0;
     }
@@ -127226,7 +127282,7 @@ int cres__K_151_i(RObj* o, rv* args) {
     XF: rt_leave();
     if (st) {
         int st0 = st;
-        { int d3 = rt_drop_fields(o, 48); if (d3) return d3; }
+        { int d3 = rt_drop_fields(o, 50); if (d3) return d3; }
         o->dying = 1;
         return st0;
     }
@@ -162092,9 +162148,9 @@ int cres__K_188_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rt_lit(&Sd188g1_0, "Syntax error", 12);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_188(o);
@@ -175869,9 +175925,9 @@ int cres__K_191_3(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[2]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_191(o);
@@ -183481,12 +183537,12 @@ int cres__M_199_39(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[2]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L7;
     V[4] = t0;
     L7:;
     if (st) goto X1;
-    st = cres__N_151_60(rv_view(V[4]), rv_view(V[1]));
+    st = cres__N_151_62(rv_view(V[4]), rv_view(V[1]));
     if (st) goto X1;
     M[4] = rt_tmark();
     t0 = rt_lit(&Sd199g31_0, "", 0);
@@ -186496,13 +186552,13 @@ int cres__M_199_46(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[7]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L36;
     V[9] = t0;
     L36:;
     if (st) goto X1;
-    rv_o(V[9])->slots[46] = rn_box(1, RT_BOOL);
-    st = cres__N_151_60(rv_view(V[9]), rv_view(V[1]));
+    rv_o(V[9])->slots[48] = rn_box(1, RT_BOOL);
+    st = cres__N_151_62(rv_view(V[9]), rv_view(V[1]));
     if (st) goto X1;
     M[14] = rt_tmark();
     t0 = rv_view(V[9]);
@@ -186892,9 +186948,9 @@ int cres__K_201_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_201(o);
@@ -195572,7 +195628,7 @@ int cres__N_206_59(int64_t* nret, rv self, rv a0) {
     int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0;
     int64_t n0, n1, n2;
     if ((st = rt_enter_rel()) != 0) return st;
-    st = cres__N_151_62(&n0, rv_null());
+    st = cres__N_151_64(&n0, rv_null());
     if (st) goto X1;
     x0 = n0;
     st = cres__N_184_8(&n0, rv_view(a0));
@@ -199329,7 +199385,7 @@ int cres__N_206_74(rv self, rv a0) {
     t4 = rv_uint(1ULL, RT_I64);
     t3 = t4;
     } else {
-    st = cres__N_151_62(&n0, rv_null());
+    st = cres__N_151_64(&n0, rv_null());
     if (st) goto L55;
     t5 = rn_box(n0, RT_I64);
     t3 = t5;
@@ -221558,37 +221614,37 @@ int cres__N_206_182(rv self, int64_t a0, rv a1, int64_t a2, rv a3) {
     L78: st = rt_trelease(M[29], st);
     if (st) goto X70;
     M[30] = rt_tmark();
+    t4 = rv_view(V[7]);
+    t5 = rt_lit(&Sd206g191_24, "(o, ", 4);
+    st = rt_arith(&t3, OP_ADD, t4, t5);
+    if (st) goto L81;
+    t3 = rt_temp(t3);
+    t6 = rv_view(V[10]);
+    st = rt_arith(&t2, OP_ADD, t3, t6);
+    if (st) goto L81;
+    t2 = rt_temp(t2);
+    t7 = rt_lit(&Sd206g191_25, ")", 1);
+    st = rt_arith(&t1, OP_ADD, t2, t7);
+    if (st) goto L81;
+    t1 = rt_temp(t1);
+    (A0)[0] = t1;
+    st = cres__M_206_124(&t0, rv_view(self), A0);
+    L81:;
+    if (st) goto L80;
+    L80: st = rt_trelease(M[30], st);
+    if (st) goto X70;
+    M[31] = rt_tmark();
     t1 = rv_view(rv_o(self)->slots[2]);
     t2 = rv_view(rv_o(t1)->slots[34]);
     st = rt_bm_pop(&t0, t2, NULL);
-    if (st) goto L80;
+    if (st) goto L82;
     st = rt_drop(t0);
-    if (st) goto L80;
-    L80:;
+    if (st) goto L82;
+    L82:;
     if (st) goto X70;
     st = cres__N_206_115(rv_view(self), rv_view(V[8]), rv_view(V[9]), x9);
     if (st) goto X70;
     st = cres__N_206_123(rv_view(self));
-    if (st) goto X70;
-    M[31] = rt_tmark();
-    t4 = rv_view(V[7]);
-    t5 = rt_lit(&Sd206g191_24, "(o, ", 4);
-    st = rt_arith(&t3, OP_ADD, t4, t5);
-    if (st) goto L82;
-    t3 = rt_temp(t3);
-    t6 = rv_view(V[10]);
-    st = rt_arith(&t2, OP_ADD, t3, t6);
-    if (st) goto L82;
-    t2 = rt_temp(t2);
-    t7 = rt_lit(&Sd206g191_25, ")", 1);
-    st = rt_arith(&t1, OP_ADD, t2, t7);
-    if (st) goto L82;
-    t1 = rt_temp(t1);
-    (A0)[0] = t1;
-    st = cres__M_206_124(&t0, rv_view(self), A0);
-    L82:;
-    if (st) goto L81;
-    L81: st = rt_trelease(M[31], st);
     if (st) goto X70;
     X70:;
     st = rt_scope_drop(st, &V[10], 1);
@@ -279400,7 +279456,7 @@ int cres__K_206_53(RObj* o, rv* args) {
     { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, ((int64_t)0ULL)); if (st) rt_obj_fail(o_); else t9 = rv_obj(o_, F_OWN); }
     if (st) goto L2;
     t10 = rv_view(V[0]);
-    P[3] = &rv_o(t10)->slots[44];
+    P[3] = &rv_o(t10)->slots[46];
     t8 = *P[3]; *P[3] = t9;
     t8 = rt_promote(t8);
     (A0)[0] = t2;
@@ -281498,9 +281554,9 @@ int cres__K_212_3(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[2]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_212(o);
@@ -290068,7 +290124,7 @@ int cres__M_219_55(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     n0 = RN(rv_o(V[1])->slots[6], RT_I64);
     n1 = RN(rv_o(V[1])->slots[7], RT_I64);
-    st = cres__N_178_10(rv_view(rv_o(rv_o(V[0])->slots[2])->slots[44]), n0, n1);
+    st = cres__N_178_10(rv_view(rv_o(rv_o(V[0])->slots[2])->slots[46]), n0, n1);
     if (st) goto X1;
     M[9] = rt_tmark();
     t0 = rv_view(V[0]);
@@ -290177,7 +290233,7 @@ int cres__M_219_55(rv* ret, rv self, rv* args) {
     if (st) goto L30;
     (A0)[0] = t2;
     (A0)[1] = t3;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t1 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t1 = rv_obj(o_, F_OWN); }
     if (st) goto L30;
     t4 = rv_view(V[0]);
     P[0] = &rv_o(t4)->slots[2];
@@ -290197,7 +290253,7 @@ int cres__M_219_55(rv* ret, rv self, rv* args) {
     (A0)[0] = t3;
     (A0)[1] = t5;
     (A0)[2] = t7;
-    st = cres__M_151_86(&t0, rv_view(t1), A0);
+    st = cres__M_151_88(&t0, rv_view(t1), A0);
     L32:;
     if (st) goto L31;
     L31:;
@@ -292772,19 +292828,19 @@ int cres__N_219_73(rv self, rv a0) {
     t2 = rt_transfer_var(&V[8]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L125;
     V[19] = t0;
     L125:;
     if (st) goto X124;
     M[43] = rt_tmark();
     t0 = rv_view(V[19]);
-    P[0] = &rv_o(t0)->slots[44];
+    P[0] = &rv_o(t0)->slots[46];
     { RObj* o_ = rt_obj_new(&cres__CL_178, NULL, 0); st = cres__KN_178_9(o_, ((int64_t)0ULL)); if (st) rt_obj_fail(o_); else t2 = rv_obj(o_, F_OWN); }
     if (st) goto L126;
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[2]);
-    P[1] = &rv_o(t4)->slots[44];
+    P[1] = &rv_o(t4)->slots[46];
     t1 = *P[1]; *P[1] = t2;
     t1 = rt_promote(t1);
     t5 = *P[0]; *P[0] = t1;
@@ -292815,7 +292871,7 @@ int cres__N_219_73(rv self, rv a0) {
     (A0)[0] = t4;
     (A0)[1] = t5;
     (A0)[2] = t6;
-    st = cres__M_151_73(&t0, rv_view(t1), A0);
+    st = cres__M_151_75(&t0, rv_view(t1), A0);
     L129:;
     if (st) goto L128;
     L128:;
@@ -293147,7 +293203,7 @@ int cres__N_219_73(rv self, rv a0) {
     if (st) goto L167;
     L167: st = rt_trelease(M[57], st);
     if (st) goto X124;
-    st = cres__N_151_61(rv_view(V[19]), rv_view(V[7]), rv_view(V[10]));
+    st = cres__N_151_63(rv_view(V[19]), rv_view(V[7]), rv_view(V[10]));
     if (st) goto X124;
     M[64] = rt_tmark();
     t1 = rv_view(V[1]);
@@ -293229,12 +293285,12 @@ int cres__N_219_73(rv self, rv a0) {
     t2 = rt_transfer_var(&V[8]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L195;
     V[26] = t0;
     L195:;
     if (st) goto X1;
-    st = cres__N_151_60(rv_view(V[26]), rv_view(V[7]));
+    st = cres__N_151_62(rv_view(V[26]), rv_view(V[7]));
     if (st) goto X1;
     M[68] = rt_tmark();
     t1 = rv_view(V[1]);
@@ -296289,11 +296345,11 @@ int cres__N_219_85(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
         x6 = rn_at_k(rv_o(t0), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X34; }
     B[0]++;
-    st = rn_len(&n1, rv_o(rv_o(rv_o(a0)->slots[2])->slots[44])->slots[7], 0);
+    st = rn_len(&n1, rv_o(rv_o(rv_o(a0)->slots[2])->slots[46])->slots[7], 0);
     if (st) goto X35;
     n2 = ((x6 < n1)) != 0;
     if (n2) {
-    st = rn_index_k(&n3, rv_o(rv_o(rv_o(a0)->slots[2])->slots[44])->slots[7], x6, RT_I64);
+    st = rn_index_k(&n3, rv_o(rv_o(rv_o(a0)->slots[2])->slots[46])->slots[7], x6, RT_I64);
     if (st) goto X35;
     n2 = ((n3 >= ((int64_t)0ULL))) != 0;
     }
@@ -296337,11 +296393,11 @@ int cres__N_219_85(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
         x7 = rn_at_k(rv_o(t0), B[0], RT_I64);
     } else { st = rt_internal("for über diesen Wert"); goto X42; }
     B[0]++;
-    st = rn_len(&n1, rv_o(rv_o(rv_o(a0)->slots[2])->slots[44])->slots[0], 0);
+    st = rn_len(&n1, rv_o(rv_o(rv_o(a0)->slots[2])->slots[46])->slots[0], 0);
     if (st) goto X43;
     n2 = ((x7 < n1)) != 0;
     if (n2) {
-    st = rn_index_k(&n3, rv_o(rv_o(rv_o(a0)->slots[2])->slots[44])->slots[0], x7, RT_I64);
+    st = rn_index_k(&n3, rv_o(rv_o(rv_o(a0)->slots[2])->slots[46])->slots[0], x7, RT_I64);
     if (st) goto X43;
     n2 = ((n3 >= ((int64_t)0ULL))) != 0;
     }
@@ -296536,19 +296592,19 @@ int cres__M_219_86(rv* ret, rv self, rv* args) {
     if (st) goto X18;
     X18:;
     } else {
-    st = rn_len(&n3, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[44])->slots[7], 0);
+    st = rn_len(&n3, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[46])->slots[7], 0);
     if (st) goto X21;
     n4 = ((x0 < n3)) != 0;
     if (n4) {
-    st = rn_len(&n5, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[44])->slots[0], 0);
+    st = rn_len(&n5, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[46])->slots[0], 0);
     if (st) goto X21;
     n4 = ((x0 < n5)) != 0;
     }
     if ((n4)) {
-    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[44])->slots[7], x0, RT_I64);
+    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[46])->slots[7], x0, RT_I64);
     if (st) goto X23;
     x1 = n6;
-    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[44])->slots[0], x0, RT_I64);
+    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[2])->slots[2])->slots[46])->slots[0], x0, RT_I64);
     if (st) goto X23;
     x2 = n6;
     if (((x1 >= ((int64_t)0ULL)))) {
@@ -299183,12 +299239,12 @@ int cres__M_219_101(rv* ret, rv self, rv* args) {
     B[0]++;
     n2 = ((x11 >= ((int64_t)0ULL))) != 0;
     if (n2) {
-    st = rn_len(&n3, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], 0);
+    st = rn_len(&n3, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], 0);
     if (st) goto X63;
     n2 = ((x11 < n3)) != 0;
     }
     if ((n2)) {
-    st = rn_index_k(&n4, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], x11, RT_I64);
+    st = rn_index_k(&n4, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], x11, RT_I64);
     if (st) goto X65;
     x12 = n4;
     if (((x12 >= ((int64_t)0ULL)))) {
@@ -299531,14 +299587,14 @@ int cres__M_219_101(rv* ret, rv self, rv* args) {
     if (n3) {
     st = rn_index_k(&n4, V[20], x17, RT_I64);
     if (st) goto X100;
-    st = rn_len(&n5, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[7], 0);
+    st = rn_len(&n5, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[7], 0);
     if (st) goto X100;
     n3 = ((n4 < n5)) != 0;
     }
     if ((n3)) {
     st = rn_index_k(&n6, V[20], x17, RT_I64);
     if (st) goto X109;
-    st = rn_index_k(&n7, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[7], n6, RT_I64);
+    st = rn_index_k(&n7, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[7], n6, RT_I64);
     if (st) goto X109;
     x18 = n7;
     if (((x18 >= ((int64_t)0ULL)))) {
@@ -301459,12 +301515,12 @@ int cres__M_219_107(rv* ret, rv self, rv* args) {
     B[1]++;
     n3 = ((x10 >= ((int64_t)0ULL))) != 0;
     if (n3) {
-    st = rn_len(&n4, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], 0);
+    st = rn_len(&n4, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], 0);
     if (st) goto X91;
     n3 = ((x10 < n4)) != 0;
     }
     if ((n3)) {
-    st = rn_index_k(&n5, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], x10, RT_I64);
+    st = rn_index_k(&n5, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], x10, RT_I64);
     if (st) goto X93;
     x11 = n5;
     n5 = ((x11 >= ((int64_t)0ULL))) != 0;
@@ -306839,12 +306895,12 @@ int cres__M_219_126(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[23]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L118;
     V[25] = t0;
     L118:;
     if (st) goto X29;
-    st = cres__N_151_60(rv_view(V[25]), rv_view(V[22]));
+    st = cres__N_151_62(rv_view(V[25]), rv_view(V[22]));
     if (st) goto X29;
     M[46] = rt_tmark();
     t1 = rv_view(V[25]);
@@ -314388,9 +314444,9 @@ int cres__K_220_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_220(o);
@@ -314451,9 +314507,9 @@ int cres__K_221_1(RObj* o, rv* args) {
     M[0] = rt_tmark();
     t0 = rv_view(V[0]);
     (A0)[0] = t0;
-    L1:;
-    if (st) goto X0;
     st = cres__K_5_4(o, A0);
+    if (st) goto L1;
+    L1:;
     if (st) goto X0;
     base_done = 1;
     st = cres__I_221(o);
@@ -318714,7 +318770,7 @@ int cres__M_224_40(rv* ret, rv self, rv* args) {
     t8 = rv_view(V[3]);
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[2]);
-    t11 = rv_view(rv_o(t10)->slots[44]);
+    t11 = rv_view(rv_o(t10)->slots[46]);
     t12 = rv_view(rv_o(t11)->slots[7]);
     t13 = rn_box(x0, RT_I64);
     t14 = rn_box(x1, RT_I32);
@@ -320148,12 +320204,12 @@ int cres__M_224_45(rv* ret, rv self, rv* args) {
     if (st) goto X9;
     n1 = ((RN(rv_o(V[9])->slots[5], RT_I64) >= ((int64_t)0ULL))) != 0;
     if (n1) {
-    st = rn_len(&n2, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[7], 0);
+    st = rn_len(&n2, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[7], 0);
     if (st) goto X9;
     n1 = ((RN(rv_o(V[9])->slots[5], RT_I64) < n2)) != 0;
     }
     if ((n1)) {
-    st = rn_index_k(&n4, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[7], RN(rv_o(V[9])->slots[5], RT_I64), RT_I64);
+    st = rn_index_k(&n4, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[7], RN(rv_o(V[9])->slots[5], RT_I64), RT_I64);
     if (st) goto X9;
     n3 = n4;
     } else {
@@ -320296,7 +320352,7 @@ int cres__M_224_45(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[3], 0);
+    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[3], 0);
     if (st) goto L23;
     t13 = rn_box((RN(rv_o(V[0])->slots[5], RT_I64) < n0), RT_BOOL);
     t1 = rv_bool(rv_truthy(t13));
@@ -320315,7 +320371,7 @@ int cres__M_224_45(rv* ret, rv self, rv* args) {
     M[10] = rt_tmark();
     t15 = rv_view(V[1]);
     t16 = rv_view(rv_o(t15)->slots[2]);
-    t17 = rv_view(rv_o(t16)->slots[44]);
+    t17 = rv_view(rv_o(t16)->slots[46]);
     t18 = rv_view(rv_o(t17)->slots[3]);
     t19 = rv_view(V[0]);
     t20 = rv_view(rv_o(t19)->slots[5]);
@@ -320545,14 +320601,14 @@ int cres__M_224_45(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[2], 0);
+    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[2], 0);
     if (st) goto L53;
     t9 = rn_box((RN(rv_o(V[0])->slots[5], RT_I64) < n0), RT_BOOL);
     t1 = rv_bool(rv_truthy(t9));
     }
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
-    st = rn_index_k(&n1, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[2], RN(rv_o(V[0])->slots[5], RT_I64), RT_BOOL);
+    st = rn_index_k(&n1, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[2], RN(rv_o(V[0])->slots[5], RT_I64), RT_BOOL);
     if (st) goto L53;
     t10 = rn_box(n1, RT_BOOL);
     t0 = rv_bool(rv_truthy(t10));
@@ -320791,7 +320847,7 @@ int cres__M_224_46(rv* ret, rv self, rv* args) {
     t12 = rv_view(rv_o(t11)->slots[1]);
     t13 = rv_view(V[0]);
     t14 = rv_view(rv_o(t13)->slots[2]);
-    t15 = rv_view(rv_o(t14)->slots[44]);
+    t15 = rv_view(rv_o(t14)->slots[46]);
     t16 = rv_view(rv_o(t15)->slots[7]);
     t17 = rn_box(x0, RT_I64);
     t18 = rn_box(x1, RT_I32);
@@ -323718,7 +323774,7 @@ int cres__N_224_58(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_
     x4 = n1;
     n1 = ((x4 < ((int64_t)0ULL))) != 0;
     if (!n1) {
-    st = rn_len(&n2, rv_o(rv_o(rv_o(a0)->slots[2])->slots[44])->slots[3], 0);
+    st = rn_len(&n2, rv_o(rv_o(rv_o(a0)->slots[2])->slots[46])->slots[3], 0);
     if (st) goto X11;
     n1 = ((x4 >= n2)) != 0;
     }
@@ -323733,7 +323789,7 @@ int cres__N_224_58(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_
     M[4] = rt_tmark();
     t0 = rv_view(a0);
     t1 = rv_view(rv_o(t0)->slots[2]);
-    t2 = rv_view(rv_o(t1)->slots[44]);
+    t2 = rv_view(rv_o(t1)->slots[46]);
     t3 = rv_view(rv_o(t2)->slots[3]);
     t4 = rn_box(x4, RT_I64);
     st = rt_index(&t5, t3, t4);
@@ -325437,13 +325493,13 @@ int cres__M_224_64(rv* ret, rv self, rv* args) {
     B[3]++;
     n0 = ((x7 >= ((int64_t)0ULL))) != 0;
     if (n0) {
-    st = rn_len(&n1, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], 0);
+    st = rn_len(&n1, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], 0);
     if (st) goto X104;
     n0 = ((x7 < n1)) != 0;
     }
     n2 = (n0) != 0;
     if (n2) {
-    st = rn_index_k(&n3, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], x7, RT_I64);
+    st = rn_index_k(&n3, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], x7, RT_I64);
     if (st) goto X104;
     n2 = ((n3 >= ((int64_t)0ULL))) != 0;
     }
@@ -325454,7 +325510,7 @@ int cres__M_224_64(rv* ret, rv self, rv* args) {
     n4 = ((n5 == ((int64_t)0ULL))) != 0;
     }
     if ((n4)) {
-    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[44])->slots[0], x7, RT_I64);
+    st = rn_index_k(&n6, rv_o(rv_o(rv_o(V[0])->slots[2])->slots[46])->slots[0], x7, RT_I64);
     if (st) goto X106;
     n7 = n6;
     st = cres__N_181_49(&n8, rv_view(rv_o(rv_o(V[0])->slots[2])->slots[1]), n7);
@@ -325668,7 +325724,7 @@ int cres__M_224_64(rv* ret, rv self, rv* args) {
     } else { st = rt_internal("for über diesen Wert"); goto X138; }
     B[6]++;
     V[31] = t22;
-    st = cres__N_151_78(&n6, rv_view(rv_o(V[0])->slots[2]), x8, rv_view(V[31]));
+    st = cres__N_151_80(&n6, rv_view(rv_o(V[0])->slots[2]), x8, rv_view(V[31]));
     if (st) goto X143;
     if ((n6)) {
     M[53] = rt_tmark();
@@ -330708,7 +330764,7 @@ int cres__M_224_83(rv* ret, rv self, rv* args) {
     }
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
-    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[44])->slots[3], 0);
+    st = rn_len(&n0, rv_o(rv_o(rv_o(V[1])->slots[2])->slots[46])->slots[3], 0);
     if (st) goto L14;
     t11 = rn_box((RN(rv_o(V[0])->slots[5], RT_I64) < n0), RT_BOOL);
     t1 = rv_bool(rv_truthy(t11));
@@ -330725,7 +330781,7 @@ int cres__M_224_83(rv* ret, rv self, rv* args) {
     M[5] = rt_tmark();
     t13 = rv_view(V[1]);
     t14 = rv_view(rv_o(t13)->slots[2]);
-    t15 = rv_view(rv_o(t14)->slots[44]);
+    t15 = rv_view(rv_o(t14)->slots[46]);
     t16 = rv_view(rv_o(t15)->slots[3]);
     t17 = rv_view(V[0]);
     t18 = rv_view(rv_o(t17)->slots[5]);
@@ -336840,12 +336896,12 @@ int cres__N_225_9(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     t2 = rt_transfer_var(&V[2]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L15;
     V[4] = t0;
     L15:;
     if (st) goto X1;
-    st = cres__N_151_60(rv_view(V[4]), rv_view(V[1]));
+    st = cres__N_151_62(rv_view(V[4]), rv_view(V[1]));
     if (st) goto X1;
     if (((rv_isnull(V[0]) == 0))) {
     st = cres__N_21_6(&n0, rv_view(V[0]));
@@ -337296,13 +337352,13 @@ int cres__M_225_12(rv* ret, rv self, rv* args) {
     t2 = rt_transfer_var(&V[9]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L11;
     V[11] = t0;
     L11:;
     if (st) goto X1;
-    rv_o(V[11])->slots[46] = rn_box(1, RT_BOOL);
-    st = cres__N_151_60(rv_view(V[11]), rv_view(V[0]));
+    rv_o(V[11])->slots[48] = rn_box(1, RT_BOOL);
+    st = cres__N_151_62(rv_view(V[11]), rv_view(V[0]));
     if (st) goto X1;
     M[7] = rt_tmark();
     t1 = rv_view(V[8]);
@@ -340749,12 +340805,12 @@ int cres__N_225_21(int64_t* nret, rv self, rv a0, rv a1) {
     t2 = rt_transfer_var(&V[15]);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_50(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
+    { RObj* o_ = rt_obj_new(&cres__CL_151, NULL, 0); st = cres__K_151_52(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
     if (st) goto L94;
     V[17] = t0;
     L94:;
     if (st) goto X1;
-    st = cres__N_151_60(rv_view(V[17]), rv_view(V[14]));
+    st = cres__N_151_62(rv_view(V[17]), rv_view(V[14]));
     if (st) goto X1;
     M[34] = rt_tmark();
     t1 = rv_view(V[17]);
@@ -348653,7 +348709,7 @@ const RClass cres__CL_149 = { 149, "ProbeMemo", "compiler.sema.ProbeMemo", NULL,
 static const int32_t SU_150[] = { -1 };
 const RClass cres__CL_150 = { 150, "ArgShape", "compiler.sema.ArgShape", NULL, 6, 0, 0, SU_150, NULL, cres__I_150, NULL, NULL, NULL, NULL, NULL, 0, NULL, cres__K_150_i, NULL };
 static const int32_t SU_151[] = { -1 };
-const RClass cres__CL_151 = { 151, "Checker", "compiler.sema.Checker", NULL, 48, 0, 0, SU_151, NULL, cres__I_151, NULL, NULL, NULL, NULL, NULL, 0, NULL, cres__K_151_i, NULL };
+const RClass cres__CL_151 = { 151, "Checker", "compiler.sema.Checker", NULL, 50, 0, 0, SU_151, NULL, cres__I_151, NULL, NULL, NULL, NULL, NULL, 0, NULL, cres__K_151_i, NULL };
 static const int32_t SU_152[] = { -1 };
 const RClass cres__CL_152 = { 152, "RankList", "compiler.sema.RankList", NULL, 1, 0, 0, SU_152, NULL, cres__I_152, NULL, NULL, NULL, NULL, NULL, 0, NULL, cres__K_152_i, NULL };
 static const int64_t EV_153[] = { (int64_t)0LL, (int64_t)1LL, (int64_t)2LL, 0 };

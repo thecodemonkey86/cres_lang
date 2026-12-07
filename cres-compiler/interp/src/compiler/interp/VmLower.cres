@@ -3533,18 +3533,21 @@ private:
                         s.kinds[i] = Vk::V;
                     }
                 }
-                // Zwischenwerte vor dem Basisanteil in der Reihenfolge ihres Entstehens freigeben
-                discard cAct.pop();
-                discard cReg.pop();
-                discard cArg.pop();
-                i64 region = cRegion.pop();
-                f.rEnd[region] = here();
-                discard emit(Vo::RELF, m, 0, 0, 0);
             }
         }
         s.mark = m;
         i64 h14 = addSite(s);
         i64 h15 = f.baseDone;
         discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+        if (m >= 0) {
+            // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt; danach in
+            // der Reihenfolge ihres Entstehens freigeben
+            discard cAct.pop();
+            discard cReg.pop();
+            discard cArg.pop();
+            i64 region = cRegion.pop();
+            f.rEnd[region] = here();
+            discard emit(Vo::RELF, m, 0, 0, 0);
+        }
     }
 }

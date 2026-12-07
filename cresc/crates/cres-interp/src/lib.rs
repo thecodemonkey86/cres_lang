@@ -2543,6 +2543,8 @@ impl Interp {
                 let base_args = decl.and_then(|cd| cd.base_args.as_ref().map(|a| (cd, a)));
                 let mut buffer = ArgumentBuffer::new(base_args.map_or(0, |(_, args)| args.len()));
                 let bargs = buffer.as_mut_slice();
+                // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt
+                let mut base_temps: Vec<Value> = Vec::new();
                 let bctor = match base_args {
                     Some((cd, a)) => {
                         let m = self.p.rt.base_ctors.get(&(file, cd.span)).cloned().flatten();
@@ -2554,15 +2556,23 @@ impl Interp {
                             bargs.fill_with(|| Value::Void);
                         }
                         let temps = self.temps.pop().unwrap_or_default();
-                        for t in temps {
-                            self.drop_value(t)?;
+                        if result.is_err() {
+                            for t in temps {
+                                self.drop_value(t)?;
+                            }
+                        } else {
+                            base_temps = temps;
                         }
                         result?;
                         k
                     }
                     None => self.default_ctor(b),
                 };
-                self.construct(o, b, bctor, bargs)?;
+                let built = self.construct(o, b, bctor, bargs);
+                for t in base_temps {
+                    self.drop_value(t)?;
+                }
+                built?;
                 base_done = true;
             }
             // 2. Feldinitialisierer, 3. Rumpf

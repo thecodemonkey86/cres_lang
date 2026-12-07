@@ -3086,10 +3086,12 @@ private:
                 string lab = newLabel();
                 f.targets.push(lab);
                 string arr = args(cd.kids[bi].kids[0], ps, []);
+                // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
+                // der Basiskonstruktor zurückkehrt
+                call(kname + "(o, " + arr + ")");
                 discard f.targets.pop();
                 closeMark(mk, lab, uses0);
                 chk();
-                call(kname + "(o, " + arr + ")");
             } else {
                 call(defaultCtor(b) + "(o, NULL)");
             }

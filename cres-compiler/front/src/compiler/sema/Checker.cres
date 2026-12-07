@@ -210,6 +210,11 @@ private:
     i64 quiet = 0;
     // Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24), als Position zeile * 1000000 + spalte
     i64[] refCalls = [];
+    // Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
+    // Borrow zurückgab (-1: keiner). In einer Kette a.f().g() stehen alle Aufrufe an derselben
+    // Position; refCalls gilt für den äußersten.
+    i64 callDepth = 0;
+    i64 refRetDepth = -1;
     // ---- Flussanalyse
     Flow flow = new Flow();
     i64 nextId = 0;
@@ -4342,7 +4347,20 @@ private:
 
     i64 call(Node callee, Node args, i32 line, i32 col) mut {
         hasLastCall = false;
+        callDepth++;
         i64 t = callInner(callee, args, line, col);
+        callDepth--;
+        if (refRetDepth != callDepth + 1) {
+            // dieser Aufruf gibt keinen Borrow zurück: der Eintrag eines inneren Aufrufs an
+            // derselben Position (Empfänger der Kette) gilt nicht für ihn
+            i64 key = posKey(line, col);
+            i64 at = Program::indexOfInt(refCalls, key);
+            while (at >= 0) {
+                discard refCalls.remove(at);
+                at = Program::indexOfInt(refCalls, key);
+            }
+        }
+        refRetDepth = -1;
         i32 facts = retFacts;
         hasLastCall = true;
         lastFacts = facts;
@@ -5130,6 +5148,7 @@ private:
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if (chosen.ret.kind == RetKind::Ref) {
             refCalls.push(posKey(line, col));
+            refRetDepth = callDepth;
             if (recvPlace != null) {
                 i64 sd = stmtDepth;
                 pushLoan(recvPlace.dup(), chosen.ret.mutable || chosen.mutThis, UntilKind::Stmt, sd, "R-5.24");

@@ -117,6 +117,11 @@ pub struct Checker<'p> {
     quiet: usize,
     /// Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24)
     ref_calls: HashSet<Span>,
+    /// Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
+    /// Borrow zurückgab. In einer Kette `a.f().g()` haben alle Aufrufe dieselbe Stelle; `ref_calls`
+    /// gilt für den äußersten.
+    call_depth: usize,
+    ref_ret_depth: Option<usize>,
     /// zuletzt gewählte Methode und Ziel des zuletzt geprüften Aufrufs (für `Program::rt`)
     last_chosen: Option<MethodInfo>,
     last_target: Option<Target>,
@@ -177,6 +182,8 @@ impl<'p> Checker<'p> {
             as_argument: false,
             quiet: 0,
             ref_calls: HashSet::new(),
+            call_depth: 0,
+            ref_ret_depth: None,
             last_chosen: None,
             last_target: None,
             last_captures: Vec::new(),
@@ -2653,7 +2660,15 @@ impl<'p> Checker<'p> {
 
     fn call(&mut self, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> Ty {
         self.last_call = None;
+        self.call_depth += 1;
         let (t, facts) = self.call_inner(callee, args, span);
+        self.call_depth -= 1;
+        if self.ref_ret_depth != Some(self.call_depth + 1) {
+            // Dieser Aufruf gibt keinen Borrow zurück: der Eintrag eines inneren Aufrufs an
+            // derselben Stelle (Empfänger der Kette) gilt nicht für ihn.
+            self.ref_calls.remove(&span);
+        }
+        self.ref_ret_depth = None;
         self.last_call = Some(facts);
         t
     }
@@ -3191,6 +3206,7 @@ impl<'p> Checker<'p> {
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if matches!(chosen.ret, Ret::Ref(..)) {
             self.ref_calls.insert(span);
+            self.ref_ret_depth = Some(self.call_depth);
         }
         if let (Ret::Ref(_, m), Some(pl)) = (&chosen.ret, recv_place) {
             let sd = self.stmt_depth;

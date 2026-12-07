@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der äußerste Aufruf der Kette gibt einen Borrow zurück).
+package conformance.ch05;
+
+class Cell {
+public:
+    string text = "abc";
+    ref Cell same() { return this; }
+    nodiscard own Cell renamed() { return new Cell(); }
+}
+
+class Row {
+public:
+    Cell[] cells = [];
+    ref Cell value(i64 index) { return cells[index]; }
+}
+
+class Main {
+public:
+    static void run(Row q) {
+        Cell ok = q.value(0).renamed();
+        Cell bad = q.value(0).renamed().same(); // FEHLER
+    }
+}

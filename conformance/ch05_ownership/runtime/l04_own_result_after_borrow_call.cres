@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, R-5.3
+// Erwartet: Ausgabe "3 2 abc\n3 2\n4\nc1"; Exit-Code 0
+// Eine Methode mit eigenem Ergebnis, direkt auf dem Ergebnis einer ref-Methode aufgerufen: das
+// Ergebnis der Kette ist kein Borrow und darf gebunden, übergeben und zurückgegeben werden.
+class Cell {
+public:
+    string text;
+    constructor(string text) { this.text = text; }
+    ref Cell same() { return this; }
+    nodiscard own byte[]? bytes() {
+        if (text == "") {
+            return null;
+        }
+        return text.bytes();
+    }
+    nodiscard own i64[] numbers() {
+        i64[] r = [1, 2];
+        return r;
+    }
+    nodiscard own Cell renamed(string t) { return new Cell(t); }
+    nodiscard string name() { return text; }
+}
+
+class Row {
+public:
+    Cell[] cells = [];
+    constructor() { cells.push(new Cell("abc")); }
+    ref Cell value(i64 index) { return cells[index]; }
+    own i64[] firstNumbers() { return value(0).numbers(); }
+}
+
+class Use {
+public:
+    static i64 count(own i64[] xs) { return xs.length; }
+}
+
+i32 main(string[] args) {
+    Row q = new Row();
+    byte[]? b = q.value(0).bytes();
+    i64[] n = q.value(0).numbers();
+    string s = q.value(0).name();
+    i64 len = b == null ? -1 : b.length;
+    print(len.toString() + " " + n.length.toString() + " " + s);
+    // auch über mehrere Borrow-Rückgaben hinweg
+    byte[]? b2 = q.value(0).same().bytes();
+    i64 len2 = b2 == null ? -1 : b2.length;
+    print(len2.toString() + " " + Use::count(q.value(0).same().numbers()).toString());
+    i64[] fromMethod = q.firstNumbers();
+    print((fromMethod.length + Use::count(q.value(0).numbers())).toString());
+    Cell c = q.value(0).renamed("c1");
+    print(c.text);
+    return 0;
+}

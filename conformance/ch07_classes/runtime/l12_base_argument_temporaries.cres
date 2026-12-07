@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.6, R-9.13
+// Erwartet: Ausgabe "n=0 pad0\nerror: boom0 (code 5)\nn=1 pad1\nerror: boom1 (code 6)\nn=2 pad2\nerror: boom2 (code 7)\ngefangen: name fehlt\nfrei 7\nteil 7\nende"; Exit-Code 0
+// Die Argumente von base(…) sind frisch berechnete Werte (verkettete Texte, Ergebnis eines
+// statischen Aufrufs, ein eigenes Objekt). Sie leben, bis der Basiskonstruktor zurückkehrt.
+class Part {
+public:
+    i32 n;
+    constructor(i32 n) { this.n = n; }
+    destructor() { print("frei " + n.toString()); }
+}
+
+class Base {
+public:
+    string name;
+    constructor(string name) {
+        if (name == "") {
+            throw new Exception("name fehlt");
+        }
+        this.name = name;
+    }
+    constructor(Part p, string label) { this.name = label + " " + p.n.toString(); }
+}
+
+class Derived : Base {
+public:
+    constructor(i32 n) : base("n=" + n.toString()) {}
+    constructor(string a, string b) : base(a + b) {}
+    constructor(i32 n, bool part) : base(new Part(n), "te" + "il") {}
+}
+
+class MyEx : Exception {
+public:
+    i32 code;
+    constructor(string text, i32 code) : base(MyEx::compose(text, code)) { this.code = code; }
+    static string compose(string text, i32 code) {
+        string m = "error: " + text;
+        if (code != 0) {
+            m = m + " (code " + code.toString() + ")";
+        }
+        return m;
+    }
+}
+
+i32 main(string[] args) {
+    for (i32 i = 0; i < 3; i++) {
+        Derived d = new Derived(i);
+        string filler = "pad" + i.toString();
+        print(d.name + " " + filler);
+        try {
+            throw new MyEx("boom" + i.toString(), 5 + i);
+        } catch (MyEx e) {
+            print(e.message);
+        }
+    }
+    try {
+        Derived d = new Derived("", "");
+        print(d.name);
+    } catch (Exception e) {
+        print("gefangen: " + e.message);
+    }
+    Derived p = new Derived(7, true);
+    print(p.name);
+    print("ende");
+    return 0;
+}
