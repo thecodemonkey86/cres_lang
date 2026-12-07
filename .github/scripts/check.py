@@ -2469,7 +2469,7 @@ def check_cache(crescc):
         write(app / "native/b.c", '#include "both.h"\nlong long cb(long long x) { return x + 2 * BOTH; }\n')
 
         def cbuild(expected):
-            exe = work / f"capp{EXE_SUFFIX}"
+            exe = work / f"capp_out{EXE_SUFFIX}"
             result = subprocess.run([str(crescc), "build", str(app), "-o", str(exe)], cwd=work, input="",
                                     encoding="utf-8", capture_output=True, timeout=600,
                                     env=dict(os.environ, **base_env))
@@ -2509,7 +2509,7 @@ def check_cache(crescc):
         code, text = cbuild(None)
         if code != 0:
             raise RuntimeError(f"cache: shared: true did not separate the C libraries: {text[-1500:]}")
-        code, out, err = run([str(work / f"capp{EXE_SUFFIX}")], cwd=work)
+        code, out, err = run([str(work / f"capp_out{EXE_SUFFIX}")], cwd=work)
         if code != 0 or out.strip() != "42":
             raise RuntimeError(f"cache: capp with a shared C library printed {out!r} (exit {code}, {err!r})")
         print("cache: two C libraries with the same symbol: hint about shared: true, and it separates them")

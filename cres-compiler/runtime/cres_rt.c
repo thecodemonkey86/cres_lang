@@ -5516,16 +5516,24 @@ static void dc_cb_release(void* ctx) {
 static int dc_cb_float(uint8_t k) { return k == RT_F32 || k == RT_F64; }
 
 #if defined(_WIN64)
-#define DC_CB_SP int64_t s0, int64_t s1, int64_t s2, int64_t s3, int64_t s4, int64_t s5, int64_t s6, int64_t s7, int64_t s8, int64_t s9, \
-    int64_t s10, int64_t s11, int64_t s12, int64_t s13, int64_t s14, int64_t s15, int64_t s16, int64_t s17, int64_t s18, int64_t s19
+/* Die Stapelplätze liest die Funktion über die Adresse ihrer Rücksprungadresse und nicht als
+ * eigene Parameter: Die Plätze eigener Parameter darf der Compiler als Ablage benutzen, und was
+ * der Aufrufer nicht übergeben hat, gehört dort zu dessen Rahmen (gesicherte Register, seine
+ * Rücksprungadresse). Nach der Rücksprungadresse kommen die vier Plätze der Register, danach
+ * die Stapelplätze. */
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define DC_CB_RA() ((const int64_t*)_AddressOfReturnAddress())
+#else
+#define DC_CB_RA() ((const int64_t*)__builtin_frame_address(0) + 1)
+#endif
 #define DC_CB_FN(name, R, RF, T1, F1, T2, F2, T3, F3) \
-static R name(void* ctx, T1 a1, T2 a2, T3 a3, DC_CB_SP) { \
+static R name(void* ctx, T1 a1, T2 a2, T3 a3) { \
     DcBits v[23], res; \
+    const int64_t* sp = DC_CB_RA() + 5; \
     v[0].u = 0; v[1].u = 0; v[2].u = 0; \
     v[0].F1 = a1; v[1].F2 = a2; v[2].F3 = a3; \
-    v[3].i = s0; v[4].i = s1; v[5].i = s2; v[6].i = s3; v[7].i = s4; v[8].i = s5; v[9].i = s6; v[10].i = s7; \
-    v[11].i = s8; v[12].i = s9; v[13].i = s10; v[14].i = s11; v[15].i = s12; v[16].i = s13; v[17].i = s14; \
-    v[18].i = s15; v[19].i = s16; v[20].i = s17; v[21].i = s18; v[22].i = s19; \
+    for (int k = 0; k < 20; k++) v[3 + k].i = sp[k]; \
     dc_cb_run((DcCb*)ctx, v, &res); \
     return res.RF; \
 }
