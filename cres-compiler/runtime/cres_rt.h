@@ -1479,11 +1479,45 @@ void rt_set_mtargs(const RTy** t);
 const RTy** rt_take_mtargs(void);
 
 /* C-Anbindung (Kapitel 15) */
+/* M35: eine C-Bibliothek, die das Programm selbst lädt, mit wählbaren Dateinamen (R-15.21);
+ * optional wird sie erst beim ersten Aufruf oder bei der ersten Frage geladen (R-15.22).
+ * Der erzeugte Code legt je Bibliothek einen Eintrag an und meldet die optionalen an. */
+typedef struct RtNativeLib {
+    const char* name;
+    const char* const* files;   /* Dateinamen, der Reihe nach versucht */
+    int nfiles;
+    const char* const* dirs;    /* nativePaths */
+    int ndirs;
+    const char* const* syms;    /* deklarierte Symbole */
+    void** const* slots;        /* je Symbol der Zeiger, in den seine Adresse kommt */
+    int nsyms;
+    volatile int state;         /* 0 noch nicht versucht, 1 geladen, 2 nicht verfügbar */
+    void* handle;
+    char* problem;
+    char* file;
+    struct RtNativeLib* next;
+} RtNativeLib;
+void rt_native_register(RtNativeLib* l);
+int rt_native_lazy(RtNativeLib* l, const char* fn);
+int rt_native_load_lib(RtNativeLib* l);
 extern int (*rt_native_load)(void);              /* Debugmodus: lädt die Bibliotheken vor main */
 void* rt_native_open(const char* lib, const char* file, const char* const* dirs, int ndirs);
 void* rt_native_sym(void* h, const char* lib, const char* name);
 void rt_native_flush(void);
 void rt_native_done(void);
+int rt_native_end(void);
+/* Rückrufe (R-15.24 bis R-15.28): Kontext eines Funktionswerts, den C aufruft */
+#define RT_CB_LIVE 0x43624c76u
+typedef struct RtCb {
+    rv f;
+    uint32_t live;
+} RtCb;
+int rt_native_cb_enter(RtCb* cb);
+void rt_native_cb_leave(int st);
+RtCb* rt_native_cb_own(rv f);
+void rt_native_cb_release(void* ctx);
+int rt_native_cb_str(rv* out, const char* s, int nullable);
+rv rt_native_cb_bytes(const uint8_t* p, size_t n);
 int rt_native_str(const char** out, rv v, const char* param, const char* fn);
 int rt_native_ret_str(rv* out, const char* s, int nullable, const char* fn);
 uint8_t* rt_native_bytes(rv v, size_t* len);

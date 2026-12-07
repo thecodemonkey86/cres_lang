@@ -1,0 +1,12 @@
+extern("crestest") class C {
+public:
+    static i64 tl_cb_twice(Func<i64, i64> f);
+}
+
+i32 main(string[] args) {
+    i64[] values = [1, 2];
+    print("vorher");
+    print(C::tl_cb_twice((i64 x) => values[x + 5]).toString());
+    print("nicht erreicht");
+    return 0;
+}

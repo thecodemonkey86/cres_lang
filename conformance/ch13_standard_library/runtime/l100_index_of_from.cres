@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12, R-13.16
+// Erwartet: Ausgabe "1|1|4|null|6|3|2|null|null"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// indexOf mit Startstelle sucht ab dieser Stelle und liefert die Stelle im Ganzen; die
+// Startstelle zählt bei string Zeichen und darf die Länge sein, aber nicht darüber liegen
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "äbcäbc";
+    i64[] v = [3, 1, 3, 2];
+    string[] out = [];
+    out.push(T::show(s.indexOf("b")));
+    out.push(T::show(s.indexOf("b", 1)));
+    out.push(T::show(s.indexOf("b", 2)));
+    out.push(T::show(s.indexOf("b", 5)));
+    out.push(T::show(s.indexOf("", 6)));
+    out.push(T::show(s.indexOf("ä", 1)));
+    out.push(T::show(v.indexOf(3, 1)));
+    out.push(T::show(v.indexOf(3, 3)));
+    out.push(T::show(v.indexOf(2, 4)));
+    print(string::join("|", out));
+    print(T::show(s.indexOf("b", 7)));
+    return 0;
+}

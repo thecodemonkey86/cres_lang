@@ -74,3 +74,4 @@ The programs `bench/phases/pNN_*.cres` measure single phases with `ElapsedTimer`
 | `p06_generic_objects` | pairs with a class as type argument: stack of objects, counting through the bound (no C counterpart) |
 | `p07_prims` | xorshift with `i64`, `ui64` and `ui32`; hash over `byte[]` and `i64[]`; arithmetic with `f32` and `f64`; one function per phase |
 | `p08_lambdas` | calls through `Func` against direct calls, a lambda in a loop against the body in place, `Vectors::count` and `any`, a generic function with a lambda (no C counterpart) |
+| `p09_callbacks` | callbacks from C to Cres (M35): a C loop calls a borrowed and an adopted function value, with `i64`, with captured state and with `f64`; for comparison the call from Cres to C. A project folder whose C source the compiler builds along |

@@ -151,7 +151,7 @@ For each integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, 
 | Methodology | Result |
 |---|---|
 | `substring(i64 start, i64 end)` | Signs from `start` to before `end` |
-| `indexOf(string part)` | `i64?` Position of first occurrence or `null` |
+| `indexOf(string part)`, `indexOf(string part, i64 start)` | `i64?` Position of first occurrence or `null`; with `start` the search begins at that position, the result still counts from the beginning. `start` outside `0..length` is an `IndexError` |
 | `startsWith`, `endsWith`, `contains` | `bool` |
 | `split(string sep)` | `string[]` |
 | `trim()`, `toUpper()`, `toLower()` | `string` |
@@ -207,7 +207,7 @@ Vectors (`T[]`) are built in. Their methods and the collections `Map` and `Set` 
 | `pop() mut`, `remove(i64 i) mut` | `own T` removes the last or `i` th element |
 | `clear() mut` | Release all elements |
 | `ref T? first()`, `ref T? last()` | Borrow to the first or last element, `null` with empty vector |
-| `contains(T x)`, `indexOf(T x)` | request `T : Equatable<T>`; `indexOf` delivers `i64?` |
+| `contains(T x)`, `indexOf(T x)`, `indexOf(T x, i64 start)` | request `T : Equatable<T>`; `indexOf` delivers `i64?`, with `start` the search begins at that position (`start` outside `0..length`: `IndexError`) |
 | `sort() mut` | Ascending, stable; required `T : Comparable<T>` |
 | `sortBy(Func<T, T, i32> cmp) mut` | Stable after `cmp` |
 
@@ -1345,9 +1345,23 @@ public:
     static string lastError();
     static i64 libSymbol(i64 library, string name);
     static own Dyn callC(i64 address, string ret, Dyn[] args);
+    static own Dyn callCb<S>(i64 address, string ret, Dyn[] args, mut S state, Func<mut S, i64, Dyn[], Dyn> handler);
 }
 ```
 
-`callDepth(n)` allows `n` nested calls for the program instead of the limit of R-12.10 (never fewer than that limit); the stack of the operating system limits it further. `invoke` calls a built-in method of the standard library by its full name, for example `"cres.net.Sockets.resolve"`, for a receiver given by its class and the number in its first field; a result object comes back taken apart into class name and fields, without its destructor having run. `describe` takes an exception apart in the same way. `libOpen` loads a C library, first from the folders `dirs`, then through the search of the system (R-15.4), and returns 0 if that fails (`lastError` has the message); `libSymbol` returns the address of a symbol or 0. `callC` calls the C function at an address with integers, `bool`, `byte`, `f32`, `f64`, strings, vectors of `byte` and pointers, and returns a vector of the result and the bytes of every vector argument after the call; nobody checks the signature. A `Dyn` is a value without a static type: `kind` (constants `Dyn::NULL` to `Dyn::BYTE`), `i`, `f`, `s` and `items`.
+`callDepth(n)` allows `n` nested calls for the program instead of the limit of R-12.10 (never fewer than that limit); the stack of the operating system limits it further. `invoke` calls a built-in method of the standard library by its full name, for example `"cres.net.Sockets.resolve"`, for a receiver given by its class and the number in its first field; a result object comes back taken apart into class name and fields, without its destructor having run. `describe` takes an exception apart in the same way. `libOpen` loads a C library, first from the folders `dirs`, then through the search of the system (R-15.4), and returns 0 if that fails (`lastError` has the message); `libSymbol` returns the address of a symbol or 0. `callC` calls the C function at an address with integers, `bool`, `byte`, `f32`, `f64`, strings, vectors of `byte` and pointers, and returns a vector of the result and the bytes of every vector argument after the call; nobody checks the signature. `callC` passes at most 24 arguments (R-15.29). `callCb` calls like `callC` and allows the C function callbacks (R-15.24 to R-15.28): an argument with `kind == Dyn::CALLBACK` becomes function pointer and context in C, with `f != 0` also `release`; `i` is a number that the caller assigns, `s` the signature `"RESULT;PARAMETER,…"` made of the names of the primitive types, `str`, `strn` (`string?`), `bytes` and `void`. When C calls the callback, `handler` runs with `state`, the number and the arguments and returns the result; for `release` it receives `-(number + 1)` and no arguments. `handler` must not throw an exception. A `Dyn` is a value without a static type: `kind` (constants `Dyn::NULL` to `Dyn::CALLBACK`), `i`, `f`, `s` and `items`.
+
+**R-13.97 (NativeLibrary).** `NativeLibrary` in `cres.native` asks about an optional C library of the program (R-15.22):
+
+```
+export class NativeLibrary {
+public:
+    static bool isAvailable(string name);
+    static string? problem(string name);
+    static string? file(string name);
+}
+```
+
+`name` is the name from `extern("…")` of a library that is listed in `nativeLibraries` with `optional: true`. Each of the three methods loads the library if the program has not tried that yet. `isAvailable` tells whether it is loaded and every declared symbol was found. `problem` otherwise returns the message (the library is missing, or which symbol is missing) and `null` if it is available. `file` returns the loaded file and `null` if it is not available. A name that names no optional library of the program is a program error (`NativeError`). Like everything in `cres.native` the class requires `native: true` (R-15.18).
 
 **R-13.96 (Create a directory exclusively).** `cres.io.Dir` receives `static bool createNew(string path)`: It creates exactly the directory `path` and returns `true`. If something already exists at `path` (a directory, a file or a reference), it changes nothing and returns `false`. Unlike `Dir::create` it does not create missing directories above it; if one is missing or creating fails for another reason, `createNew` throws an `IOException` with the path. Checking and creating are one step: if several threads or processes call `createNew` with the same path at the same time, exactly one gets `true`. This allows claiming a working directory that no other run uses.

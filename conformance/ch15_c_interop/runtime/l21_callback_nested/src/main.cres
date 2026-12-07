@@ -1,0 +1,22 @@
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+extern("crestest") class C {
+public:
+    static i64 tl_cb_sum(Func<i64, i64> f, i64 n);
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+i32 main(string[] args) {
+    print(C::tl_cb_sum((i64 x) => cast<i64>(C::tl_add_i32(cast<i32>(x), 1)), 4).toString());
+    print(C::tl_cb_sum((i64 x) => C::tl_cb_sum((i64 y) => x * y, 3), 4).toString());
+    shared Tally t = new Tally();
+    discard C::tl_cb_sum((i64 x) => {
+        t.calls += 1;
+        return x;
+    }, 3);
+    print(t.calls.toString());
+    return 0;
+}

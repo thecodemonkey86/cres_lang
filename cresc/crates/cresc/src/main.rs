@@ -338,6 +338,17 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
         for np in &p.native_paths {
             let _ = writeln!(out, "  nativePath {}", display_path(np, &dir));
         }
+        for n in &p.native_libs {
+            // R-15.19: gebaut aus Quellen, optional oder fertig
+            let kind = if n.built() {
+                if n.shared { "gebaut shared" } else { "gebaut" }
+            } else if n.optional {
+                "optional"
+            } else {
+                "fertig"
+            };
+            let _ = writeln!(out, "  nativeLibrary {} {kind}", n.name);
+        }
     }
     for f in &ws.files {
         let pkg = f.package();
@@ -370,7 +381,8 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
     }
     let base = input_dir(input);
     for d in &ws.diags {
-        let _ = writeln!(out, "error {}:{}:{} [{}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.rule, d.message);
+        let kind = if d.warning { "warning" } else { "error" };
+        let _ = writeln!(out, "{kind} {}:{}:{} [{}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.rule, d.message);
     }
     out
 }

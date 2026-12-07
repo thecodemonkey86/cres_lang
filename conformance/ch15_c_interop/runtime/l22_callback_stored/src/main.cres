@@ -1,0 +1,36 @@
+class Note {
+public:
+    string text;
+    i64 add;
+    constructor(string text, i64 add) {
+        this.text = text;
+        this.add = add;
+    }
+    destructor() { print("frei " + text); }
+}
+
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_stored(i64 x);
+    static void tl_cb_release_stored();
+}
+
+class Setup {
+public:
+    static void store(string name, i64 add) {
+        Note n = new Note(name, add);
+        C::tl_cb_store(own (i64 x) => x + n.add);
+    }
+}
+
+i32 main(string[] args) {
+    Setup::store("a", 10);
+    print(C::tl_cb_call_stored(5).toString());
+    print("gespeichert");
+    Setup::store("b", 20);
+    print(C::tl_cb_call_stored(5).toString());
+    C::tl_cb_release_stored();
+    print("ende");
+    return 0;
+}

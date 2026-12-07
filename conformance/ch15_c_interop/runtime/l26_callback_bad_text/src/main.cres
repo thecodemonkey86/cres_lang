@@ -1,0 +1,13 @@
+extern("crestest") class C {
+public:
+    static void tl_cb_null_text(Func<string, void> f);
+}
+
+i32 main(string[] args) {
+    print("vorher");
+    C::tl_cb_null_text((string s) => {
+        print("Rückruf");
+    });
+    print("nicht erreicht");
+    return 0;
+}

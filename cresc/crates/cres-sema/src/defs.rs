@@ -1199,6 +1199,24 @@ impl Program {
                 self.check_export(def);
             }
         }
+        // R-15.19: ein Eintrag in nativeLibraries, den keine extern-Deklaration des Projekts nennt
+        for pi in 0..self.ws.projects.len() {
+            let Some(yaml) = self.ws.projects[pi].yaml.clone() else { continue };
+            if self.ws.projects[pi].is_std {
+                continue;
+            }
+            for k in 0..self.ws.projects[pi].native_libs.len() {
+                let lib = self.ws.projects[pi].native_libs[k].name.clone();
+                let line = self.ws.projects[pi].native_libs[k].line;
+                let named = self.defs.iter().any(|d| d.project == pi && d.ext.as_ref().is_some_and(|e| e.lib == lib));
+                if !named {
+                    let mut d = Diag::error(&yaml, Span { line, col: 0 }, "R-15.19",
+                        format!("No extern declaration of the project names the C library \"{lib}\""));
+                    d.warning = true;
+                    self.diags.push(d);
+                }
+            }
+        }
     }
 
     /// Kapitel 15: extern-Klassen und Handle-Typen.
@@ -1298,6 +1316,13 @@ impl Program {
                 Ty::Prim(_) => p.mode != Mode::Mut,
                 Ty::Vector(el) => matches!(el.as_ref(), Ty::Prim(P::Byte)) && p.mode != Mode::Own,
                 Ty::Named(d, _) => self.defs[*d].is_handle(),
+                Ty::Func(ps, r) if p.mode != Mode::Mut => {
+                    // R-15.24: Rückruf
+                    if let Some(why) = self.callback_problem(ps, r) {
+                        return Some(("R-15.24", format!("parameter {}: {why}", p.name)));
+                    }
+                    true
+                }
                 _ => false,
             };
             if !ok {
@@ -1328,6 +1353,53 @@ impl Program {
         if !ok {
             let rule = if self.is_byte_array(&m.ret.ty()) { "R-15.9" } else { "R-15.6" };
             return Some((rule, format!("return type {} cannot be returned from C", self.show(&m.ret.ty()))));
+        }
+        // R-15.29: höchstens 24 Parameter in C
+        let count: usize = m.params.iter().map(|p| match &p.ty {
+            Ty::Vector(_) => 2,
+            Ty::Func(..) => if p.mode == Mode::Own { 3 } else { 2 },
+            _ => 1,
+        }).sum();
+        if count > 24 {
+            return Some(("R-15.29", format!("the C function has {count} parameters; at most 24 are allowed")));
+        }
+        None
+    }
+
+    /// Grund, falls der Funktionstyp kein Rückruf nach R-15.24 sein kann.
+    fn callback_problem(&self, ps: &[crate::ty::FParam], r: &Ty) -> Option<String> {
+        use cres_syntax::ast::Primitive as P;
+        let mut count = 1;
+        for a in ps {
+            if a.mode != Mode::Read {
+                return Some("a callback cannot have mut or own parameters".into());
+            }
+            let ok = match &a.ty {
+                Ty::Prim(P::Char) => false,
+                Ty::Prim(_) => true,
+                Ty::Nullable(x) => matches!(x.as_ref(), Ty::Prim(P::String)),
+                Ty::Vector(el) => {
+                    count += 1;
+                    matches!(el.as_ref(), Ty::Prim(P::Byte))
+                }
+                _ => false,
+            };
+            if !ok {
+                return Some(format!("a value of type {} cannot be passed from C to a callback", self.show(&a.ty)));
+            }
+            count += 1;
+        }
+        let ok = match r {
+            Ty::Void => true,
+            Ty::Prim(P::Char | P::String) => false,
+            Ty::Prim(_) => true,
+            _ => false,
+        };
+        if !ok {
+            return Some(format!("a callback cannot return a value of type {} to C", self.show(r)));
+        }
+        if count > 24 {
+            return Some(format!("the callback has {count} parameters in C; at most 24 are allowed"));
         }
         None
     }

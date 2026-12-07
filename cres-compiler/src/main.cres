@@ -50,6 +50,7 @@ using cres.text.StringBuilder;
 using compiler.project.Workspace;
 using compiler.project.Project;
 using compiler.project.ProjectKind;
+using compiler.project.NativeLib;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
 using compiler.project.Diags;
@@ -436,6 +437,16 @@ public:
             for (string np : p.nativePaths) {
                 print("  nativePath " + Diags::displayPath(np, new Path(p.dir)));
             }
+            for (i64 k = 0; k < p.nativeLibs.length; k++) {
+                // R-15.19: gebaut aus Quellen, optional oder fertig
+                string how = "fertig";
+                if (p.nativeLibs[k].built()) {
+                    how = p.nativeLibs[k].isShared ? "gebaut shared" : "gebaut";
+                } else if (p.nativeLibs[k].optional) {
+                    how = "optional";
+                }
+                print("  nativeLibrary " + p.nativeLibs[k].name + " " + how);
+            }
             i++;
         }
         for (SourceFile f : ws.files) {
@@ -757,6 +768,18 @@ public:
                 rels.push(rel.toString());
             }
         }
+        // R-11.29: die C-Dateien einer Bibliothek mit nativeLibraries gehören zum Paket
+        for (string rel : Registry::nativeFiles(dir)) {
+            bool known = false;
+            for (string k : rels) {
+                if (k.replace("\\", "/") == rel) {
+                    known = true;
+                }
+            }
+            if (!known) {
+                rels.push(rel);
+            }
+        }
         Dir::create(target);
         discard File::copyFile(yamlPath, Path::join(target, "cres.yaml"));
         for (string rel : rels) {
@@ -894,7 +917,7 @@ public:
     // Prüft, erzeugt C und übersetzt zu exe; Exit-Code 0 bei Erfolg
     static i32 buildTo(mut Toolchain tc, string input, string exe, bool release) {
         if (tc.debugInfo) {
-            return buildWhole(tc, input, exe, release);
+            return buildWhole(mut tc, input, exe, release);
         }
         // M30: C-Code in Teilen, parallel übersetzt, mit Cache für Teile, Laufzeit und
         // unveränderte Programme
@@ -903,8 +926,10 @@ public:
         try {
             Workspace ws = Workspace::load(input, tc.stdDir, release);
             (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
+            // M35: Bibliotheken mit sources bauen (R-15.20)
+            (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
             // ganze Programme nur ohne C-Anbindung und ohne Meldungen beim Laden
-            bool whole = cache.on() && natNames.length == 0 && ws.diags.length == 0;
+            bool whole = cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0;
             string progKey = "";
             if (whole) {
                 progKey = tc.programKey(ws, release, cache);
@@ -933,6 +958,10 @@ public:
                 libs = [];
                 libDirs = [];
             }
+            for (i64 i = 0; i < builtItems.length; i++) {
+                libs.push(builtItems[i]);
+                libDirs.push(builtMarks[i]);
+            }
             tc.buildParts(parts[0], programStem(input), exe, work, release, libs, libDirs, mut cache);
             if (whole) {
                 cache.put("p", progKey, tc.exeName(""), exe);
@@ -945,13 +974,17 @@ public:
     }
 
     // crescc build -g: eine C-Datei mit #line, ohne Cache
-    static i32 buildWhole(Toolchain tc, string input, string exe, bool release) {
+    static i32 buildWhole(mut Toolchain tc, string input, string exe, bool release) {
         string work = tc.freshDir("crescc-build");
         try {
             string cFile = Path::join(work, programStem(input) + ".c");
             string[] libs = [];
             string[] libDirs = [];
-            i32 code = Main::genCWith(tc.stdDir, input, cFile, release, tc, mut libs, mut libDirs);
+            BuildCache cache = BuildCache::open();
+            Workspace ws = Workspace::load(input, tc.stdDir, release);
+            (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
+            CText[] parts = [];
+            i32 code = Main::genFrom(ws, 0, input, cFile, release, tc, mut libs, mut libDirs, mut parts);
             if (code != 0) {
                 return code;
             }
@@ -960,6 +993,10 @@ public:
             if (!release) {
                 libs = [];
                 libDirs = [];
+            }
+            for (i64 i = 0; i < builtItems.length; i++) {
+                libs.push(builtItems[i]);
+                libDirs.push(builtMarks[i]);
             }
             tc.link(cFile, "", exe, work, release, libs, libDirs);
         } finally {
@@ -999,6 +1036,34 @@ public:
             Console::error(e.message);
             return 1;
         }
+    }
+
+    // M35: Vor dem Start des Interpreters baut crescc die C-Bibliotheken mit sources, die das
+    // Programm nennt (R-15.20); cresi lädt sie aus ihrem Ordner. Falsch nach einer Meldung.
+    static bool prepareInterp(string input, bool release) {
+        if (!Dir::exists(input)) {
+            return true;
+        }
+        try {
+            Toolchain tc = Toolchain::locate();
+            Workspace ws = Workspace::load(input, tc.stdDir, release);
+            bool any = false;
+            for (Project p : ws.projects) {
+                for (NativeLib n : p.nativeLibs) {
+                    if (n.built()) {
+                        any = true;
+                    }
+                }
+            }
+            if (any) {
+                BuildCache cache = BuildCache::open();
+                (string[] items, string[] marks) = tc.prepareNative(ws, true, mut cache, "");
+            }
+        } catch (ToolchainError e) {
+            Console::error(e.message);
+            return false;
+        }
+        return true;
     }
 
     // cresi fehlt: erwarteter Pfad und der Befehl, der es baut; Exit-Code 2
@@ -1255,6 +1320,9 @@ i32 main(string[] args) {
             return Main::build(input, output, release, debugInfo);
         }
         if (interp || bytecode) {
+            if (!Main::prepareInterp(input, release)) {
+                return 1;
+            }
             return Main::forward(args);
         }
         return Main::runProgram(input, programArgs, release, debugInfo);

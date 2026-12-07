@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.27
+# Erwartet: Ausgabe "6"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Ein Rückruf von einem Thread, den C gestartet hat und der in keinem Aufruf einer
+# extern-Methode steht, ist ein Programmfehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

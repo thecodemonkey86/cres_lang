@@ -1,0 +1,12 @@
+# Phasen M35: Rückrufe von C nach Cres (R-15.24 bis R-15.26). Die C-Schleifen in native/loop.c
+# baut der Compiler mit (R-15.20).
+name: p09
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: p09loop
+    sources: [native/loop.c]

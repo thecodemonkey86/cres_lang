@@ -25,6 +25,7 @@ using cres.sync.Receiver;
 using cres.sync.AtomicI64;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
+using compiler.project.NativeLib;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.RtInfo;
@@ -232,6 +233,10 @@ private:
     // extern-Deklarationen der Daten für den Kopf (M30); data hält die Definitionen
     StringBuilder heads = new StringBuilder();
     bool hasNatives = false;
+    // je Definition: wie eine extern-Deklaration ihre Bibliothek erreicht (EXT_…, M35); 0 sonst
+    i64[] extModes = [];
+    // das Programm lädt Bibliotheken selbst (N_LOAD)
+    bool loadsNatives = false;
     // je Definition: wird C-Code erzeugt? (Klassen aus nicht benutzten Dateien der
     // Standardbibliothek entfallen, siehe markLive)
     bool[] live = [];
@@ -572,7 +577,7 @@ private:
     // den Klassen, vor den main-Rümpfen
     void genNativeParts(Workspace ws) mut {
         setTag("t");
-        if (hasNatives && !release) {
+        if (loadsNatives) {
             genNativeLoad(ws);
         }
         if (cSymbols.length > 0) {
@@ -750,8 +755,13 @@ private:
             layouts.push(computeLayout(d));
             bool[] nat = [];
             DefKind dk = c.p.defs[d].kind;
+            extModes.push(0);
             if (c.p.defs[d].isExtern) {
                 hasNatives = true;
+                extModes[d] = extModeOf(ws, d);
+                if (extModes[d] != CGen::EXT_DIRECT) {
+                    loadsNatives = true;
+                }
             }
             if (c.p.defs[d].isHandle()) {
                 natives.push(nat);
@@ -762,7 +772,7 @@ private:
                 || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
                 || full == "cres.sync.Select" || full == "cres.sync.Mutex" || full == "cres.sync.RwLock" || full == "cres.sync.AtomicI64" || full == "cres.sync.AtomicBool"
                 || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
-                || full == "cres.net.Sockets" || full == "cres.tls.TlsSockets" || full == "cres.native.Native" || full == "cres.native.Parcel";
+                || full == "cres.net.Sockets" || full == "cres.tls.TlsSockets" || full == "cres.native.Native" || full == "cres.native.Parcel" || full == "cres.native.NativeLibrary";
             if (dk != DefKind::Enum) {
                 i64 fileIdx = c.p.defs[d].file;
                 i64 declIdx = c.p.defs[d].decl;
@@ -2735,6 +2745,15 @@ private:
     string cParams(MethodInfo m) {
         string[] ps = [];
         for (PInfo p : m.params) {
+            if (c.types.kind(p.ty) == TK::Func) {
+                // R-15.25, R-15.26: Funktionszeiger, Kontext und bei own die Freigabe
+                ps.push(cbRet(p.ty) + " (*)(" + cbParams(p.ty, false) + ")");
+                ps.push("void*");
+                if (p.mode == Mode::Own) {
+                    ps.push("void (*)(void*)");
+                }
+                continue;
+            }
             ps.push(cType(p.ty, p.mode));
             if (c.types.kind(p.ty) == TK::Vector) {
                 ps.push("size_t");
@@ -2746,6 +2765,122 @@ private:
         return string::join(", ", ps);
     }
 
+    // Ergebnistyp in C eines Rückrufs vom Typ t (R-15.24)
+    string cbRet(i64 t) {
+        i64 r = c.types.arg(t, c.types.nargs(t) - 1);
+        if (c.types.kind(r) == TK::Void) {
+            return "void";
+        }
+        return cType(r, Mode::Read);
+    }
+
+    // Parameterliste in C eines Rückrufs vom Typ t: der Kontext zuerst; named: mit Namen
+    string cbParams(i64 t, bool named) {
+        string[] ps = [];
+        ps.push(named ? "void* ctx" : "void*");
+        for (i64 i = 0; i + 1 < c.types.nargs(t); i++) {
+            i64 a = c.types.arg(t, i);
+            string n = named ? " p" + i.toString() : "";
+            ps.push(cType(a, Mode::Read) + n);
+            if (c.types.kind(a) == TK::Vector) {
+                ps.push(named ? "size_t n" + i.toString() : "size_t");
+            }
+        }
+        return string::join(", ", ps);
+    }
+
+    // Trampolin eines Rückrufs (R-15.24 bis R-15.28): C ruft es mit dem Kontext RtCb auf; es
+    // wandelt die Argumente nach Cres um, ruft den Funktionswert und wandelt das Ergebnis
+    // zurück. Mit nativer Signatur (M17) geht der Aufruf direkt an den Einstieg des Lambdas.
+    void genCallback(string name, i64 t) mut {
+        string ret = cbRet(t);
+        string header = ret + " " + name + "(" + cbParams(t, true) + ")";
+        i64 np = c.types.nargs(t) - 1;
+        i64 rty = c.types.arg(t, np);
+        string rtag = "";
+        if (c.types.kind(rty) == TK::Prim) {
+            rtag = ctag(c.types.rawPrim(rty));
+        }
+        string zero = ret == "void" ? "" : " 0";
+        StringBuilder b = new StringBuilder();
+        b.append(header + " {\n    RtCb* cb = (RtCb*)ctx;\n");
+        b.append("    if (rt_native_cb_enter(cb)) return" + zero + ";\n");
+        b.append("    int st = ST_OK;\n");
+        string k = rtag == "" ? "i" : tagKind(rtag);
+        if (rtag != "") {
+            b.append("    " + natCType(k) + " nr_ = 0;\n");
+        }
+        string sig = funcSig(t);
+        if (sig != "") {
+            string[] ptags = sigParams(sig);
+            string[] cts = [];
+            string list = "fc_";
+            if (rtag != "") {
+                cts.push(natCType(k) + "*");
+                list = "&nr_, fc_";
+            }
+            cts.push("RFun*");
+            for (i64 i = 0; i < np; i++) {
+                string ct = natCType(tagKind(ptags[i]));
+                cts.push(ct);
+                list = list + ", (" + ct + ")p" + i.toString();
+            }
+            b.append("    RFun* fc_ = (RFun*)cb->f.v.p;\n");
+            b.append("    if (fc_->nsig == " + nsigSym(sig) + ") {\n");
+            b.append("        st = ((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");\n");
+            b.append("    } else {\n");
+        } else {
+            b.append("    {\n");
+        }
+        string n = np == 0 ? "1" : np.toString();
+        b.append("        rv a_[" + n + "];\n        rv r_ = rv_void();\n");
+        string drops = "";
+        for (i64 i = 0; i < np; i++) {
+            i64 a = c.types.arg(t, i);
+            string slot = "a_[" + i.toString() + "]";
+            string pv = "p" + i.toString();
+            if (c.types.kind(a) == TK::Vector) {
+                b.append("        " + slot + " = rt_native_cb_bytes(" + pv + ", n" + i.toString() + ");\n");
+                drops = drops + " st = rt_combine(st, rt_drop(" + slot + "));";
+            } else if (c.types.kind(a) == TK::Nullable) {
+                b.append("        " + slot + " = rv_null();\n        if (st == ST_OK) st = rt_native_cb_str(&" + slot + ", " + pv + ", 1);\n");
+                drops = drops + " st = rt_combine(st, rt_drop(" + slot + "));";
+            } else {
+                string q = c.types.rawPrim(a);
+                if (q == "string") {
+                    b.append("        " + slot + " = rv_null();\n        if (st == ST_OK) st = rt_native_cb_str(&" + slot + ", " + pv + ", 0);\n");
+                    drops = drops + " st = rt_combine(st, rt_drop(" + slot + "));";
+                } else if (q == "f64") {
+                    b.append("        " + slot + " = rv_f64(" + pv + ");\n");
+                } else if (q == "f32") {
+                    b.append("        " + slot + " = rv_f32(" + pv + ");\n");
+                } else {
+                    b.append("        " + slot + " = rn_box((int64_t)" + pv + ", " + ctag(q) + ");\n");
+                }
+            }
+        }
+        b.append("        if (st == ST_OK) st = rt_call_value(&r_, cb->f, a_);\n");
+        if (drops != "") {
+            b.append("       " + drops + "\n");
+        }
+        if (rtag == "") {
+            b.append("        if (st == ST_OK) st = rt_drop(r_);\n");
+        } else if (rtag == "RT_F64" || rtag == "RT_BOOL") {
+            b.append("        if (st == ST_OK) nr_ = " + rnRead("r_", rtag) + ";\n");
+        } else {
+            b.append("        if (st == ST_OK) { r_ = rt_conv_num(r_, " + rtag + "); nr_ = " + rnRead("r_", rtag) + "; }\n");
+        }
+        b.append("    }\n    rt_native_cb_leave(st);\n");
+        if (rtag == "") {
+            b.append("}\n\n");
+        } else if (rtag == "RT_BOOL") {
+            b.append("    return st == ST_OK && nr_ != 0;\n}\n\n");
+        } else {
+            b.append("    return st == ST_OK ? (" + ret + ")nr_ : 0;\n}\n\n");
+        }
+        addFunc(b.toString(), header);
+    }
+
     string cRet(MethodInfo m) {
         if (m.ret.kind == RetKind::Void) {
             return "void";
@@ -2755,9 +2890,9 @@ private:
 
     // Ausdruck für die aufzurufende Funktion: im Releasemodus das Symbol selbst (einmal
     // deklariert), im Debugmodus der beim Start geladene Zeiger; immer mit dem Typ der Deklaration
-    string cCallee(string sym, string ptrVar, string ret, string params) mut {
+    string cCallee(i64 d, string sym, string ptrVar, string ret, string params) mut {
         string fnTy = "(" + ret + " (*)(" + params + "))";
-        if (release) {
+        if (extModes[d] == CGen::EXT_DIRECT) {
             if (!hasStr(cSymbols, sym)) {
                 cSymbols.push(sym);
                 string decl = "extern " + ret + " " + sym + "(" + params + ");\n";
@@ -2776,11 +2911,18 @@ private:
         string name = "cres__M_" + d.toString() + "_" + m.member.toString();
         string header = "int " + name + "(rv* ret, rv self, rv* args)";
         string ret = cRet(m);
-        string fn = cCallee(m.name, "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
+        string fn = cCallee(d, m.name, "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
         string sym = cstr(m.name);
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n    int st = ST_OK;\n    (void)self;\n    *ret = rv_void();\n");
+        if (extModes[d] == CGen::EXT_LAZY) {
+            // R-15.22: der erste Aufruf lädt die optionale Bibliothek
+            string lv = CGen::libVar(c.p.defs[d].extLib);
+            data.append("static RtNativeLib " + lv + ";\n");
+            b.append("    if (" + lv + ".state != 1 && (st = rt_native_lazy(&" + lv + ", " + sym + ")) != ST_OK) goto XD;\n");
+        }
         string[] cargs = [];
+        string[] lent = [];
         // erst die Umwandlungen, die scheitern können (string), dann die Puffer
         for (i64 i = 0; i < m.params.length; i++) {
             string a = "args[" + i.toString() + "]";
@@ -2796,7 +2938,22 @@ private:
             string v = "a" + i.toString();
             i64 t = m.params[i].ty;
             string ct = cType(t, m.params[i].mode);
-            if (c.types.kind(t) == TK::Prim) {
+            if (c.types.kind(t) == TK::Func) {
+                // R-15.25, R-15.26: Trampolin und Kontext; bei own hält C den Funktionswert
+                string tramp = "cres__CB_" + d.toString() + "_" + m.member.toString() + "_" + i.toString();
+                genCallback(tramp, t);
+                string cb = "cb" + i.toString();
+                cargs.push(tramp);
+                if (m.params[i].mode == Mode::Own) {
+                    b.append("    RtCb* " + cb + " = rt_native_cb_own(" + a + ");\n    " + a + " = rv_moved();\n");
+                    cargs.push(cb);
+                    cargs.push("rt_native_cb_release");
+                } else {
+                    b.append("    RtCb " + cb + ";\n    " + cb + ".f = " + a + ";\n    " + cb + ".live = RT_CB_LIVE;\n");
+                    cargs.push("&" + cb);
+                    lent.push(cb);
+                }
+            } else if (c.types.kind(t) == TK::Prim) {
                 string p = c.types.rawPrim(t);
                 if (p == "string") {
                     cargs.push(v);
@@ -2827,7 +2984,11 @@ private:
         } else {
             b.append("    " + ret + " r = " + callExpr + ";\n");
         }
-        b.append("    rt_native_done();\n");
+        b.append("    st = rt_native_end();\n");
+        // R-15.25: ein geliehener Rückruf endet mit dem Aufruf
+        for (string cb : lent) {
+            b.append("    " + cb + ".live = 0;\n");
+        }
         // Puffer zurückschreiben (mut byte[]) und freigeben; own H geht an C
         for (i64 i = 0; i < m.params.length; i++) {
             string a = "args[" + i.toString() + "]";
@@ -2881,7 +3042,7 @@ private:
     void genHandle(i64 d) mut {
         string ds = d.toString();
         string freeName = c.p.defs[d].handleFree ?? "";
-        string fn = cCallee(freeName, "NH_" + ds, "void", "void*");
+        string fn = cCallee(d, freeName, "NH_" + ds, "void", "void*");
         string z = "int cres__Z_" + ds + "(RObj* o)";
         addFunc(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (p) " + fn + "(p);\n    return ST_OK;\n}\n\n", z);
         string i = "int cres__I_" + ds + "(RObj* o)";
@@ -2890,8 +3051,49 @@ private:
         addFunc(k + " {\n    (void)o; (void)args;\n    return ST_OK;\n}\n\n", k);
     }
 
-    // Debugmodus: N_LOAD lädt vor main alle Bibliotheken und löst jedes Symbol auf (R-15.12,
-    // V-15.5), in der Reihenfolge der Deklarationen wie im Interpreter
+    // Wie der erzeugte Code die C-Bibliothek der extern-Deklaration d erreicht (M35): direkt
+    // (beim Bauen gebunden: Releasemodus und mitgebaute Quellen), über Zeiger, die N_LOAD vor
+    // main füllt (Debugmodus, Bibliotheken mit files), oder über Zeiger, die der erste Aufruf
+    // füllt (optionale Bibliotheken, R-15.22)
+    static const i64 EXT_DIRECT = 1;
+    static const i64 EXT_START = 2;
+    static const i64 EXT_LAZY = 3;
+
+    i64 extModeOf(Workspace ws, i64 d) {
+        i64 proj = c.p.defs[d].project;
+        i64 ni = NativeLib::find(ws.projects[proj], c.p.defs[d].extLib);
+        if (ni >= 0) {
+            ref NativeLib n = ws.projects[proj].nativeLibs[ni];
+            if (n.optional) {
+                return CGen::EXT_LAZY;
+            }
+            if (n.files.length > 0) {
+                return CGen::EXT_START;
+            }
+            if (n.built() && !n.isShared) {
+                return CGen::EXT_DIRECT;
+            }
+        }
+        return release ? CGen::EXT_DIRECT : CGen::EXT_START;
+    }
+
+    // Name des Eintrags RtNativeLib einer Bibliothek im erzeugten Code
+    static string libVar(string lib) {
+        StringBuilder b = new StringBuilder();
+        b.append("NLZ_");
+        for (char ch : lib) {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+                b.append(ch.toString());
+            } else {
+                b.append("_" + cast<i64>(ch).toString() + "_");
+            }
+        }
+        return b.toString();
+    }
+
+    // N_LOAD lädt vor main die Bibliotheken, die das Programm selbst lädt, und löst jedes
+    // Symbol auf (R-15.12, V-15.5), in der Reihenfolge der Deklarationen wie im Interpreter;
+    // optionale Bibliotheken meldet es nur an (R-15.22)
     void genNativeLoad(Workspace ws) mut {
         i64 prog = -1;
         for (i64 p = 0; p < ws.projects.length && prog < 0; p++) {
@@ -2899,15 +3101,24 @@ private:
                 prog = p;
             }
         }
+        StringBuilder pre = new StringBuilder();
         StringBuilder b = new StringBuilder();
-        b.append("#if defined(_WIN32)\n#define CRES_LIB(n) n \".dll\"\n#elif defined(__APPLE__)\n#define CRES_LIB(n) \"lib\" n \".dylib\"\n#else\n#define CRES_LIB(n) \"lib\" n \".so\"\n#endif\n");
+        pre.append("#if defined(_WIN32)\n#define CRES_LIB(n) n \".dll\"\n#elif defined(__APPLE__)\n#define CRES_LIB(n) \"lib\" n \".dylib\"\n#else\n#define CRES_LIB(n) \"lib\" n \".so\"\n#endif\n");
         b.append("static int N_LOAD(void) {\n");
         string[] libs = [];
+        // je Bibliothek mit Eintrag RtNativeLib: Symbole und Zeiger
+        string[] tabLibs = [];
+        string[][] tabSyms = [];
+        string[][] tabSlots = [];
+        string[] tabCounts = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (!c.p.defs[d].isExtern) {
+            if (!c.p.defs[d].isExtern || extModes[d] == CGen::EXT_DIRECT) {
                 continue;
             }
             string lib = c.p.defs[d].extLib;
+            i64 proj = c.p.defs[d].project;
+            i64 ni = NativeLib::find(ws.projects[proj], lib);
+            bool table = extModes[d] == CGen::EXT_LAZY || (ni >= 0 && ws.projects[proj].nativeLibs[ni].files.length > 0);
             i64 li = -1;
             for (i64 k = 0; k < libs.length; k++) {
                 if (libs[k] == lib) {
@@ -2917,9 +3128,11 @@ private:
             if (li < 0) {
                 li = libs.length;
                 libs.push(lib);
-                data.append("static void* NL_" + li.toString() + ";\n");
                 string[] dirs = [];
-                for (string x : ws.projects[c.p.defs[d].project].nativePaths) {
+                if (ni >= 0 && ws.projects[proj].nativeLibs[ni].built()) {
+                    dirs.push(NativeLib::builtDir(ws.projects[proj].dir, lib));
+                }
+                for (string x : ws.projects[proj].nativePaths) {
                     dirs.push(x);
                 }
                 if (prog >= 0) {
@@ -2935,20 +3148,83 @@ private:
                 }
                 quoted.push("NULL");
                 string ls = li.toString();
-                b.append("    static const char* const ND_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
-                b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(lib) + ", CRES_LIB(" + cstr(lib) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
+                if (table) {
+                    string[] files = [];
+                    if (ni >= 0) {
+                        for (string f : ws.projects[proj].nativeLibs[ni].files) {
+                            files.push(cstr(f));
+                        }
+                    }
+                    if (files.length == 0) {
+                        files.push("CRES_LIB(" + cstr(lib) + ")");
+                    }
+                    pre.append("static const char* const NLF_" + ls + "[] = { " + string::join(", ", files) + " };\n");
+                    pre.append("static const char* const NLD_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
+                    string lv = CGen::libVar(lib);
+                    if (extModes[d] == CGen::EXT_LAZY) {
+                        b.append("    rt_native_register(&" + lv + ");\n");
+                    } else {
+                        b.append("    if (rt_native_load_lib(&" + lv + ") != ST_OK) return ST_FATAL;\n");
+                    }
+                    tabLibs.push(lib);
+                    string[] none = [];
+                    tabSyms.push(none);
+                    string[] none2 = [];
+                    tabSlots.push(none2);
+                    tabCounts.push(files.length.toString() + ", NLD_" + ls + ", " + dirs.length.toString());
+                } else {
+                    data.append("static void* NL_" + ls + ";\n");
+                    b.append("    static const char* const ND_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
+                    b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(lib) + ", CRES_LIB(" + cstr(lib) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
+                }
+            }
+            i64 ti = -1;
+            for (i64 k = 0; k < tabLibs.length; k++) {
+                if (tabLibs[k] == lib) {
+                    ti = k;
+                }
             }
             string lv = "NL_" + li.toString();
             string? free = c.p.defs[d].handleFree;
             if (free != null) {
-                b.append("    if (!(NH_" + d.toString() + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(free) + "))) return ST_FATAL;\n");
+                if (ti >= 0) {
+                    tabSyms[ti].push(cstr(free));
+                    tabSlots[ti].push("&NH_" + d.toString());
+                } else {
+                    b.append("    if (!(NH_" + d.toString() + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(free) + "))) return ST_FATAL;\n");
+                }
             } else {
                 for (MethodInfo m : c.p.defs[d].methods) {
-                    b.append("    if (!(NF_" + d.toString() + "_" + m.member.toString() + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(m.name) + "))) return ST_FATAL;\n");
+                    string slot = "NF_" + d.toString() + "_" + m.member.toString();
+                    if (ti >= 0) {
+                        tabSyms[ti].push(cstr(m.name));
+                        tabSlots[ti].push("&" + slot);
+                    } else {
+                        b.append("    if (!(" + slot + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(m.name) + "))) return ST_FATAL;\n");
+                    }
                 }
             }
         }
         b.append("    return ST_OK;\n}\n\n");
+        // die Einträge RtNativeLib: Symbole und Zeiger stehen erst jetzt fest
+        for (i64 k = 0; k < tabLibs.length; k++) {
+            string lv = CGen::libVar(tabLibs[k]);
+            i64 li = -1;
+            for (i64 j = 0; j < libs.length; j++) {
+                if (libs[j] == tabLibs[k]) {
+                    li = j;
+                }
+            }
+            string ls = li.toString();
+            i64 count = tabSyms[k].length;
+            tabSyms[k].push("NULL");
+            tabSlots[k].push("NULL");
+            pre.append("static const char* const NLS_" + ls + "[] = { " + string::join(", ", tabSyms[k]) + " };\n");
+            pre.append("static void** const NLP_" + ls + "[] = { " + string::join(", ", tabSlots[k]) + " };\n");
+            pre.append("static RtNativeLib " + lv + " = { " + cstr(tabLibs[k]) + ", NLF_" + ls + ", " + tabCounts[k] + ", NLS_" + ls + ", NLP_" + ls + ", " + count.toString() + ", 0, NULL, NULL, NULL, NULL };\n");
+        }
+        string text = pre.toString();
+        funcs.append(text);
         funcs.append(b.toString());
     }
 
@@ -3697,7 +3973,7 @@ private:
             rel = "1";
         }
         string load = "";
-        if (hasNatives && !release) {
+        if (loadsNatives) {
             load = "rt_native_load = N_LOAD; ";
         }
         t.append("int main(int argc, char** argv) { " + load + "return rt_main(argc, argv, cres__MAIN, " + rel + "); }\n");

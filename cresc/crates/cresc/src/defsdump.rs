@@ -139,7 +139,8 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
         }
     }
     for d in &p.diags {
-        let _ = writeln!(out, "error {}:{}:{} [{}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.rule, d.message);
+        let kind = if d.warning { "warning" } else { "error" };
+        let _ = writeln!(out, "{kind} {}:{}:{} [{}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.rule, d.message);
     }
     out
 }

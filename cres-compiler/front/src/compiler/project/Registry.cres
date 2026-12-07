@@ -87,7 +87,117 @@ private:
         }
     }
 
+    // alle Dateien unter dir (rel: ihr Pfad relativ zur Bibliothek); deep: auch in Unterordnern
+    static void collectAll(string dir, string rel, bool deep, mut string[] out) {
+        DirEntry[] entries = [];
+        try {
+            entries = Dir::entries(dir);
+        } catch (Exception e) {
+            return;
+        }
+        for (DirEntry e : entries) {
+            string r = rel.length == 0 ? e.name : rel + "/" + e.name;
+            if (isDir(e)) {
+                if (deep) {
+                    collectAll(e.path, r, true, mut out);
+                }
+            } else {
+                out.push(r);
+            }
+        }
+    }
+
+    // Pfad aus cres.yaml relativ zur Bibliothek mit /; null, wenn er hinausführt
+    static string? inside(string text) {
+        string[] parts = [];
+        for (string p : text.replace("\\", "/").split("/")) {
+            if (p == "" || p == ".") {
+                continue;
+            }
+            if (p == ".." || p.contains(":")) {
+                return null;
+            }
+            parts.push(p);
+        }
+        if (text.startsWith("/") || text.startsWith("\\") || parts.length == 0) {
+            return null;
+        }
+        return string::join("/", parts);
+    }
+
 public:
+    // Die C-Dateien einer Bibliothek mit nativeLibraries (R-11.29, R-15.20): jede Quelle, jede
+    // Datei im Ordner einer Quelle und jede Datei unter den include-Ordnern; relative Pfade
+    // mit /, sortiert, ohne Wiederholung. Leer ohne den Eintrag.
+    static string[] nativeFiles(string dir) {
+        string[] found = [];
+        string yaml = Path::join(dir, "cres.yaml");
+        if (!File::exists(yaml)) {
+            return found;
+        }
+        YNode doc = new YNode(YKind::Map, "", 1);
+        try {
+            File f = File::open(yaml);
+            doc = Yaml::parse(f.readAllText());
+        } catch (Exception e) {
+            return found;
+        }
+        i64 li = doc.indexOf("nativeLibraries");
+        if (li < 0 || doc.items[li].kind != YKind::List) {
+            return found;
+        }
+        string[] dirs = [];
+        for (YNode e : doc.items[li].items) {
+            if (e.kind != YKind::Map) {
+                continue;
+            }
+            i64 si = e.indexOf("sources");
+            if (si >= 0 && e.items[si].kind == YKind::List) {
+                for (YNode x : e.items[si].items) {
+                    string? rel = x.kind == YKind::Str ? inside(x.text) : null;
+                    if (rel == null) {
+                        continue;
+                    }
+                    found.push(rel);
+                    i64 cut = -1;
+                    for (i64 i = 0; i < rel.length; i++) {
+                        if (rel.substring(i, i + 1) == "/") {
+                            cut = i;
+                        }
+                    }
+                    string d = cut < 0 ? "" : rel.substring(0, cut);
+                    bool known = false;
+                    for (string k : dirs) {
+                        if (k == d) {
+                            known = true;
+                        }
+                    }
+                    if (!known) {
+                        dirs.push(d);
+                        collectAll(d == "" ? dir : Path::join(dir, d), d, false, mut found);
+                    }
+                }
+            }
+            i64 ii = e.indexOf("include");
+            if (ii >= 0 && e.items[ii].kind == YKind::List) {
+                for (YNode x : e.items[ii].items) {
+                    string? rel = x.kind == YKind::Str ? inside(x.text) : null;
+                    if (rel != null) {
+                        collectAll(Path::join(dir, rel), rel, true, mut found);
+                    }
+                }
+            }
+        }
+        found.sort();
+        string[] out = [];
+        for (string f : found) {
+            if (out.length == 0 || out[out.length - 1] != f) {
+                out.push(f);
+            }
+        }
+        return out;
+    }
+
     // Vollständige Version, wie sie version in einer cres.yaml verlangt; null, wenn ungültig
     static string? parse(string text) {
         return parseParts(text, 3);
@@ -182,6 +292,18 @@ public:
     static string manifest(string dir) {
         string[] files = [];
         collect(dir, "", mut files);
+        // R-11.29: mit nativeLibraries gehören die C-Dateien dazu
+        for (string f : nativeFiles(dir)) {
+            bool known = false;
+            for (string k : files) {
+                if (k == f) {
+                    known = true;
+                }
+            }
+            if (!known) {
+                files.push(f);
+            }
+        }
         files.sort();
         byte cr = cast<byte>(cast<ui8>(13));
         byte lf = cast<byte>(cast<ui8>(10));

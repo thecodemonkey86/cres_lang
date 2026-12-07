@@ -3737,7 +3737,10 @@ impl<'p> Checker<'p> {
             (Ty::Prim(P::Char), "toUpper" | "toLower") => m(name, vec![], t.clone()),
             (Ty::Prim(P::String), "byteAt") => m(name, vec![(i64t, r)], Ty::Prim(P::Byte)),
             (Ty::Prim(P::String), "substring") => m(name, vec![(i64t.clone(), r), (i64t, r)], s),
-            (Ty::Prim(P::String), "indexOf") => m(name, vec![(s, r)], i64t.nullable()),
+            (Ty::Prim(P::String), "indexOf") => vec![
+                self.builtin(name, vec![(s.clone(), r)], i64t.clone().nullable(), false),
+                self.builtin(name, vec![(s, r), (i64t.clone(), r)], i64t.nullable(), false),
+            ],
             (Ty::Prim(P::String), "startsWith" | "endsWith" | "contains") => m(name, vec![(s, r)], b),
             (Ty::Prim(P::String), "split") => m(name, vec![(s.clone(), r)], Ty::Vector(Box::new(s))),
             (Ty::Prim(P::String), "trim" | "toUpper" | "toLower") => m(name, vec![], s),
@@ -3761,7 +3764,10 @@ impl<'p> Checker<'p> {
                         vec![f]
                     }
                     "contains" => m(name, vec![(e, r)], b),
-                    "indexOf" => m(name, vec![(e, r)], i64t.nullable()),
+                    "indexOf" => vec![
+                        self.builtin(name, vec![(e.clone(), r)], i64t.clone().nullable(), false),
+                        self.builtin(name, vec![(e, r), (i64t.clone(), r)], i64t.nullable(), false),
+                    ],
                     "sortBy" => {
                         let f = Ty::Func(vec![FParam { ty: e.clone(), mode: r }, FParam { ty: e, mode: r }], Box::new(Ty::Prim(P::I32)));
                         m(name, vec![(f, r)], Ty::Void)

@@ -2,11 +2,11 @@
 
 [English](Cres%20C%20Interop.md)
 
-Stand: 27.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 15 des „Cres Spezifikationsgerüsts“. Es regelt, wie ein Cres-Programm Funktionen einer C-Bibliothek aufruft: die Deklaration mit `extern`, welche Typen über die Grenze gehen und wie, Handles für Objekte, die C verwaltet, das Laden der Bibliothek und die Sicherheitsgrenze, die festlegt, welche Projekte C-Code mitbringen dürfen und welche Garantien dann noch gelten.
+Stand: 7.12.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 15 des „Cres Spezifikationsgerüsts“. Es regelt, wie ein Cres-Programm Funktionen einer C-Bibliothek aufruft: die Deklaration mit `extern`, welche Typen über die Grenze gehen und wie, Handles für Objekte, die C verwaltet, das Laden der Bibliothek und die Sicherheitsgrenze, die festlegt, welche Projekte C-Code mitbringen dürfen und welche Garantien dann noch gelten.
 
-Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 12, Meilenstein M10 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen; die Regeln, die auf ihnen beruhen, nennen sie. Jede normative Regel trägt eine Nummer `R-15.n`. Die Konformitätstests liegen in `conformance/ch15_c_interop/`.
+Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnitt 12, Meilenstein M10 im Implementierungsplan). Die Vorschläge in Abschnitt 0 sind beim Ausformulieren entstanden und wurden am 27.11.2026 angenommen; die Regeln, die auf ihnen beruhen, nennen sie. Die Vorschläge V-15.10 bis V-15.20 (C-Quellen, die der Compiler mitbaut, optionale Bibliotheken und Rückrufe von C nach Cres; Meilenstein M35) wurden am 7.12.2026 angenommen. Jede normative Regel trägt eine Nummer `R-15.n`. Die Konformitätstests liegen in `conformance/ch15_c_interop/`.
 
-## 0. Ergänzungen beim Ausformulieren (angenommen am 27.11.2026)
+## 0. Ergänzungen beim Ausformulieren (angenommen am 27.11.2026, V-15.10 bis V-15.20 am 7.12.2026)
 
 | Nr. | Vorschlag |
 |---|---|
@@ -19,6 +19,17 @@ Die Grundzüge sind entschieden (siehe „Cres Designentscheidungen“, Abschnit
 | V-15.7 | Neuer Eintrag `nativePaths` in `cres.yaml`: Ordner relativ zum Projektverzeichnis, in denen C-Bibliotheken beim Bauen und beim Laden zuerst gesucht werden. |
 | V-15.8 | Eine Bibliothek „bringt C-Code mit“, wenn sie `native: true` ist oder von einer Bibliothek abhängt, die C-Code mitbringt. Jede Kante zu einer solchen Bibliothek braucht `allowNative: true`. So entscheidet das Programm über seine direkten Abhängigkeiten über alles C darunter, und jede Bibliothek dazwischen hat ihre C-Abhängigkeiten selbst freigegeben. |
 | V-15.9 | Neue Art von Programmfehler `NativeError` (R-9.2) für Fehler an der Grenze: ein Argument, das sich nicht nach C umwandeln lässt, ein Ergebnis, das sich nicht nach Cres umwandeln lässt, eine fehlende Bibliothek oder ein fehlendes Symbol beim Start. |
+| V-15.10 | Neuer Eintrag `nativeLibraries` in `cres.yaml` eines Projekts mit `native: true`: eine Liste von Einträgen mit `name` (der Name aus `extern("…")`). Ein Eintrag mit `sources` (C-Dateien relativ zum Projektverzeichnis) nennt eine Bibliothek, die der Compiler baut; dazu `include` (Ordner), `defines` und `libs` (Systembibliotheken zum Binden), die letzten beiden auch je Plattform (`definesWindows`, `libsLinux`, `libsMacos` und so weiter). |
+| V-15.11 | Der Compiler übersetzt die Quellen mit dem C-Compiler der Plattform als C17 mit Optimierung, in beiden Modi gleich. Ein gebautes Programm enthält sie direkt (keine eigene Datei neben dem Programm); mit `shared: true` am Eintrag entsteht stattdessen eine gemeinsam genutzte Bibliothek. Exportiert werden genau die Symbole, die `extern`-Klassen und Handle-Typen nennen; der C-Code braucht dafür keine Markierung. Fehlt der C-Compiler oder scheitert er, ist das ein Fehler beim Bauen bzw. vor `main`, der die Bibliothek und die Meldung des C-Compilers nennt. |
+| V-15.12 | Die Prüfsumme (R-11.29) einer Bibliothek mit `nativeLibraries` umfasst auch jede Datei aus `sources` und jede Datei unter den Ordnern aus `include` und den Ordnern, in denen eine Quelle liegt. Eine Quelle oder ein `include`-Ordner außerhalb des Projektverzeichnisses ist ein Fehler. |
+| V-15.13 | Ein Eintrag ohne `sources` beschreibt eine fertige Bibliothek: `files` (auch je Plattform) nennt Dateinamen, die statt des Namens aus R-15.4 der Reihe nach versucht werden (`libmariadb.so.3`, `libmysqlclient.so.21`); `optional: true` nimmt die Bibliothek von R-15.12 aus. |
+| V-15.14 | Eine optionale Bibliothek wird beim ersten Aufruf einer ihrer Methoden oder bei der ersten Frage nach ihr geladen, einmal je Programm; dabei werden alle ihre deklarierten Symbole aufgelöst. `NativeLibrary::isAvailable(name)` in `cres.native` sagt, ob das gelang, `NativeLibrary::problem(name)` liefert sonst die Meldung, `NativeLibrary::file(name)` die geladene Datei. Der Name nennt eine optionale Bibliothek des Programms; ein anderer Name ist ein Programmfehler (`NativeError`). Ein Aufruf in eine Bibliothek, die nicht verfügbar ist, ist ein Programmfehler (`NativeError`). Im Releasemodus wird eine optionale Bibliothek nicht beim Bauen gebunden. |
+| V-15.15 | `Func<P₁, …, Pₙ, R>` ist als Parameter einer `extern`-Methode erlaubt. `Pᵢ` sind Ganzzahl- und Gleitkommatypen, `bool`, `byte`, `string`, `string?` (kopiert wie in R-15.8) und `byte[]` (Zeiger und Länge, kopiert); `R` ist ein Ganzzahl- oder Gleitkommatyp, `bool`, `byte` oder `void`. Handles, Klassen und Funktionstypen sind in einem Rückruf Fehler. |
+| V-15.16 | Ein geliehener Parameter `Func<…> f` wird in C zu zwei Parametern: dem Funktionszeiger `R (*)(void* ctx, P₁, …, Pₙ)` und dem Kontext `void* ctx`, den C als erstes Argument zurückgibt. C darf die Funktion nur aufrufen, bis der Aufruf der `extern`-Methode endet. |
+| V-15.17 | Ein Parameter `own Func<…> f` verschiebt den Funktionswert nach C und wird zu drei Parametern: Funktionszeiger, Kontext und `void (*release)(void* ctx)`. C darf die Funktion aufrufen, bis es `release` genau einmal aufgerufen hat; damit gibt Cres den Funktionswert frei. |
+| V-15.18 | C darf einen Rückruf und `release` nur auf einem Thread aufrufen, der gerade in einem Aufruf einer `extern`-Methode steht. Ein Rückruf von einem anderen Thread ist ein Programmfehler (`NativeError`). Im Rückruf gelten die Leihen des umgebenden Aufrufs weiter; der Rückruf darf selbst `extern`-Methoden aufrufen. |
+| V-15.19 | Verlässt eine Exception einen Rückruf, ist das ein Programmfehler (`NativeError`, die Meldung nennt die Exception): Die Rahmen von C lassen sich nicht abwickeln. Der Rückruf liefert C den Wert 0, und das Programm endet, sobald der Aufruf der `extern`-Methode zurückkehrt. R-15.16 erlaubt C den Aufruf von Cres-Code nur noch über Rückrufe nach V-15.16 bis V-15.18. |
+| V-15.20 | Eine `extern`-Methode hat höchstens 24 Parameter in C (ein `byte[]` zählt zwei, ein `Func` zwei oder drei); mehr ist ein Fehler an der Deklaration, in allen Implementierungen. |
 
 ## 1. Deklaration
 
@@ -36,7 +47,7 @@ Die Zeichenkette in Klammern ist der Name der Bibliothek (R-15.4). Die Klasse st
 
 **R-15.3 (Symbolnamen).** Der Name einer Methode ist der Name des C-Symbols (V-15.2). Zwei Methoden gleichen Namens in einer `extern`-Klasse sind ein Fehler. Deklarieren zwei `extern`-Klassen eines Programms dasselbe Symbol derselben Bibliothek, müssen beide Deklarationen dieselbe Signatur haben; sonst ist das ein Fehler an der zweiten.
 
-**R-15.4 (Name der Bibliothek).** Der Name besteht aus Buchstaben, Ziffern, `_`, `-` und `.`, ist nicht leer und enthält keine Pfadtrenner. Er wird je Plattform zu einem Dateinamen: unter Linux `lib<name>.so`, unter macOS `lib<name>.dylib`, unter Windows `<name>.dll` (zum Binden `<name>.lib`). Gesucht wird zuerst in den Ordnern aus `nativePaths` (V-15.7) in ihrer Reihenfolge, dann an den Orten, die das System für Bibliotheken vorsieht.
+**R-15.4 (Name der Bibliothek).** Der Name besteht aus Buchstaben, Ziffern, `_`, `-` und `.`, ist nicht leer und enthält keine Pfadtrenner. Er wird je Plattform zu einem Dateinamen: unter Linux `lib<name>.so`, unter macOS `lib<name>.dylib`, unter Windows `<name>.dll` (zum Binden `<name>.lib`). Gesucht wird zuerst in den Ordnern aus `nativePaths` (V-15.7) in ihrer Reihenfolge, dann an den Orten, die das System für Bibliotheken vorsieht. Ein Eintrag in `nativeLibraries` (R-15.19) ändert das für eine Bibliothek: Der Compiler baut sie selbst (R-15.20), oder sie trägt andere Dateinamen (R-15.21).
 
 **R-15.5 (Handle-Typ).** Ein Handle-Typ steht für ein Objekt, das C verwaltet (V-15.1):
 
@@ -75,9 +86,13 @@ public:
 | `mut H` | `void*` (R-15.10) | – |
 | `own H` | `void*`, Besitz geht an C (R-15.10) | `void*`, Besitz geht an Cres |
 | `own H?` | – | `void*`; `NULL` wird `null` |
+| `Func<P₁, …, Pₙ, R>` | Funktionszeiger und Kontext (R-15.24, R-15.25) | – |
+| `own Func<P₁, …, Pₙ, R>` | Funktionszeiger, Kontext und `release` (R-15.26) | – |
 | `void` | – | `void` |
 
-Andere Typen sind ein Fehler an der Deklaration, darunter `char`, Klassen, Enums, Tupel, Funktionstypen, Arrays anderer Elementtypen, nullbare Grundwerte, `shared` und `weak`.
+Andere Typen sind ein Fehler an der Deklaration, darunter `char`, Klassen, Enums, Tupel, Funktionstypen als Rückgabe, Arrays anderer Elementtypen, nullbare Grundwerte, `shared` und `weak`.
+
+**R-15.29 (Anzahl der Parameter).** Eine `extern`-Methode hat höchstens 24 Parameter in C (V-15.20): Ein `byte[]` zählt zwei, ein `Func` zwei, ein `own Func` drei, jeder andere Parameter einen. Mehr ist ein Fehler an der Deklaration. Dieselbe Grenze gilt für einen Rückruf (R-15.24), dessen Kontext mitzählt.
 
 **R-15.7 (string als Parameter).** Cres übergibt eine Kopie des Strings in UTF-8 mit abschließendem Nullbyte. Die Kopie gilt nur für die Dauer des Aufrufs und wird danach freigegeben. Enthält der String das Zeichen U+0000, ist das ein Programmfehler (`NativeError`, V-15.9), bevor C aufgerufen wird.
 
@@ -98,7 +113,7 @@ Andere Typen sind ein Fehler an der Deklaration, darunter `char`, Klassen, Enums
 
 Eine C-Funktion wirft keine Exceptions; Fehler meldet sie über ihren Rückgabewert, den Cres-Code prüft und gegebenenfalls in eine Exception übersetzt.
 
-**R-15.12 (Laden).** Alle Bibliotheken, die `extern`-Klassen und Handle-Typen eines Programms nennen, werden vor `main` geladen, und jedes deklarierte Symbol wird aufgelöst (V-15.5), auch wenn das Programm es nie aufruft. Fehlt eine Bibliothek oder ein Symbol, meldet der Releasemodus das beim Bauen; der Debugmodus beendet das Programm vor `main` mit `NativeError` und Exit-Code 2.
+**R-15.12 (Laden).** Alle Bibliotheken, die `extern`-Klassen und Handle-Typen eines Programms nennen, werden vor `main` geladen, und jedes deklarierte Symbol wird aufgelöst (V-15.5), auch wenn das Programm es nie aufruft. Fehlt eine Bibliothek oder ein Symbol, meldet der Releasemodus das beim Bauen; der Debugmodus beendet das Programm vor `main` mit `NativeError` und Exit-Code 2. Ausgenommen sind optionale Bibliotheken (R-15.22); eine Bibliothek mit `files` (R-15.21) wird in beiden Modi beim Start geladen und nicht beim Bauen gebunden.
 
 ## 4. Sicherheitsgrenze
 
@@ -122,7 +137,8 @@ Fehlt die Freigabe, ist das ein Fehler an dieser Anforderung, der die Bibliothek
 - sie liest und schreibt nur den Speicher, den sie erhalten hat, und nur in den Grenzen aus R-15.9;
 - sie behält keinen Zeiger auf übergebene Strings oder Arrays über den Aufruf hinaus;
 - sie gibt keinen Speicher frei, der Cres gehört, und ein geliehenes Handle nicht;
-- sie ruft keinen Cres-Code auf und startet keine Threads, die nach dem Aufruf Cres-Werte berühren.
+- sie ruft Cres-Code nur über Rückrufe nach R-15.24 bis R-15.28 auf und startet keine Threads, die nach dem Aufruf Cres-Werte berühren;
+- sie ruft einen geliehenen Rückruf nur bis zum Ende des Aufrufs, einen übernommenen nur bis zu seinem `release`, und `release` genau einmal (R-15.25, R-15.26).
 
 Verletzt C-Code eine dieser Bedingungen, legt die Spezifikation das Verhalten des Programms nicht fest. Die Prüfung dieser Bedingungen ist nicht Aufgabe des Compilers; deshalb muss jede Stelle, an der sie gelten müssen, nach R-15.13 und R-15.14 ausdrücklich zugelassen sein.
 
@@ -132,7 +148,98 @@ Verletzt C-Code eine dieser Bedingungen, legt die Spezifikation das Verhalten de
 
 **R-15.17 (Beide Modi).** C-Aufrufe verhalten sich im Debug- und im Releasemodus gleich (R-12.5 mit der Ergänzung aus V-15.5). Wie eine Implementierung die Bibliothek anbindet, ist ihr überlassen; die erste Implementierung lädt sie im Interpreter von `cresc` zur Laufzeit und ruft über `libffi` auf, `crescc` erzeugt Prototypen und direkte Aufrufe und bindet die Bibliothek beim Bauen. Wie das gebaute Programm die Bibliothek zur Laufzeit findet (Suchpfad, Kopie neben das Programm), bleibt der Implementierung überlassen, solange R-15.4 gilt.
 
-## 6. Beispiel
+## 6. Bibliotheken in cres.yaml
+
+**R-15.19 (nativeLibraries).** Ein Projekt mit `native: true` kann in seiner `cres.yaml` unter `nativeLibraries` C-Bibliotheken beschreiben (V-15.10, V-15.13). Jeder Eintrag der Liste hat einen `name`, den Namen aus `extern("…")` (R-15.4), und gilt für die `extern`-Klassen und Handle-Typen des eigenen Projekts. Ein Eintrag mit `sources` nennt eine Bibliothek, die der Compiler baut (R-15.20), ein Eintrag ohne `sources` eine fertige Bibliothek (R-15.21, R-15.22). Eine Bibliothek ohne Eintrag ist eine fertige Bibliothek nach R-15.4 und R-15.12.
+
+| Schlüssel | Bedeutung | erlaubt |
+|---|---|---|
+| `name` | Name der Bibliothek wie in `extern("…")` | immer, Pflicht |
+| `sources` | C-Dateien, relativ zum Projektverzeichnis | – |
+| `include` | Ordner, in denen der C-Compiler Kopfdateien sucht, relativ zum Projektverzeichnis | nur mit `sources` |
+| `defines` | Makros der Form `NAME` oder `NAME=WERT` | nur mit `sources` |
+| `libs` | Bibliotheken des Systems, gegen die gebunden wird | nur mit `sources` |
+| `shared` | `true`: Die Bibliothek wird eine eigene gemeinsam genutzte Bibliothek (R-15.20) | nur mit `sources` |
+| `files` | Dateinamen, die statt des Namens aus R-15.4 versucht werden | nur ohne `sources` |
+| `optional` | `true`: Die Bibliothek darf fehlen (R-15.22) | nur ohne `sources` |
+
+`defines`, `libs` und `files` gibt es zusätzlich je Plattform, mit der Endung `Windows`, `Linux` oder `Macos` (`definesWindows`, `libsLinux`, `filesMacos`); die Einträge der eigenen Plattform kommen zu den allgemeinen hinzu.
+
+Fehler sind: `nativeLibraries` ohne `native: true`; ein Eintrag ohne `name`; ein unbekannter Schlüssel (R-11.13); zwei Einträge mit demselben Namen; eine Quelle oder ein `include`-Ordner außerhalb des Projektverzeichnisses; eine Quelle, die es nicht gibt; `sources` zusammen mit `optional` oder `files`; `include`, `defines`, `libs` oder `shared` ohne `sources`. Ein Eintrag, dessen Namen keine `extern`-Deklaration des Projekts nennt, ist eine Warnung.
+
+```yaml
+native: true
+nativeLibraries:
+  - name: demo
+    sources: [native/demo.c, native/util.c]
+    include: [native/include]
+    defines: [DEMO_FAST=1]
+    libsLinux: [m]
+  - name: mariadb
+    optional: true
+    filesWindows: [libmariadb.dll]
+    filesLinux: [libmariadb.so.3, libmysqlclient.so.21]
+```
+
+**R-15.20 (Mitgebaute Bibliothek).** Eine Bibliothek mit `sources` übersetzt der Compiler selbst, mit dem C-Compiler der Plattform, als C17 und mit Optimierung, im Debug- wie im Releasemodus gleich (V-15.11). Der C-Compiler sucht Kopfdateien im Ordner der jeweiligen Quelle, in den Ordnern aus `include` und an den Orten des Systems. Ein gebautes Programm enthält die Bibliothek direkt; neben dem Programm entsteht dafür keine Datei. Mit `shared: true` entsteht stattdessen eine gemeinsam genutzte Bibliothek, die das Programm wie eine fertige lädt. Sichtbar für das Programm sind genau die Funktionen, die die `extern`-Klassen und Handle-Typen des Projekts für diese Bibliothek nennen; der C-Code braucht dafür keine Markierung. R-15.12 gilt unverändert: Ein deklariertes Symbol, das die Quellen nicht definieren, ist ein Fehler beim Bauen bzw. vor `main`. Fehlt der C-Compiler oder meldet er einen Fehler, ist das ein Fehler beim Bauen, im Interpreter ein Fehler vor `main`; die Meldung nennt die Bibliothek und gibt die Meldung des C-Compilers wieder. `diagnose`, `fmt` und der Sprachserver rufen den C-Compiler nie auf.
+
+Zwei Bibliotheken eines Programms, die beide direkt in das Programm gebunden werden, dürfen dasselbe C-Symbol nicht definieren; der Binder meldet das als Fehler. `shared: true` an einer der beiden trennt sie.
+
+Zur Bibliothek gehören ihre Quellen, jede weitere Datei in einem Ordner, in dem eine Quelle liegt, und jede Datei in und unter den Ordnern aus `include`. Diese Dateien gehen in die Prüfsumme des Projekts ein (R-11.29, V-15.12) und werden mit ihm veröffentlicht (R-11.21). Ändert sich eine von ihnen, wird die Bibliothek neu gebaut.
+
+**R-15.21 (Dateinamen).** `files` an einer fertigen Bibliothek nennt Dateinamen ohne Pfad, die anstelle des Namens aus R-15.4 der Reihe nach versucht werden, an denselben Orten wie dort (V-15.13); die erste Datei, die sich laden lässt, gilt. Ein Dateiname mit Pfadtrenner ist ein Fehler. Eine Bibliothek mit `files` wird auch im Releasemodus erst beim Start des Programms geladen (R-15.12); fehlt sie oder eines ihrer Symbole, endet das Programm in beiden Modi vor `main` mit `NativeError` und Exit-Code 2.
+
+**R-15.22 (Optionale Bibliothek).** Eine Bibliothek mit `optional: true` ist von R-15.12 ausgenommen (V-15.13, V-15.14): Das Programm startet auch, wenn sie fehlt. Sie wird geladen, wenn das Programm zum ersten Mal eine ihrer Methoden aufruft oder mit `NativeLibrary` (R-13.97) nach ihr fragt, höchstens einmal je Programm; dabei werden alle Symbole aufgelöst, die das Programm für sie deklariert. Sie ist verfügbar, wenn die Datei geladen ist und kein Symbol fehlt. Der Aufruf einer Methode einer Bibliothek, die nicht verfügbar ist, ist ein Programmfehler (`NativeError`); die Meldung nennt die Bibliothek und den Grund. Ein Handle einer optionalen Bibliothek kann nur entstehen, wenn sie verfügbar ist. Im Releasemodus wird eine optionale Bibliothek nicht beim Bauen gebunden; beide Modi verhalten sich gleich.
+
+```
+using cres.native.NativeLibrary;
+
+if (NativeLibrary::isAvailable("mariadb")) {
+    connect();
+} else {
+    Console::error(NativeLibrary::problem("mariadb") ?? "");
+}
+```
+
+## 7. Rückrufe
+
+**R-15.24 (Funktionstyp als Parameter).** Ein Parameter einer `extern`-Methode darf den Typ `Func<P₁, …, Pₙ, R>` haben (V-15.15); C kann den übergebenen Funktionswert dann aufrufen. Die Typen eines Rückrufs bilden sich so ab:
+
+| Cres | Parameter `Pᵢ` des Rückrufs (von C nach Cres) | Ergebnis `R` (von Cres nach C) |
+|---|---|---|
+| Ganzzahl- und Gleitkommatypen, `bool`, `byte` | wie in R-15.6 | wie in R-15.6 |
+| `string` | `const char*`; Cres kopiert bis zum ersten Nullbyte | – |
+| `string?` | wie `string`; `NULL` wird `null` | – |
+| `byte[]` | `const uint8_t*`, `size_t`; Cres kopiert die Elemente | – |
+| `void` | – | `void` |
+
+Andere Typen sind ein Fehler an der Deklaration, darunter Handles, Klassen, Funktionstypen, `string` als Ergebnis und Parameter mit `mut` oder `own`. Die Werte, die der Rückruf erhält, sind Kopien: Sie gelten über den Rückruf hinaus, und C behält seinen Speicher. `NULL` für einen Parameter vom Typ `string` und ein String, der kein gültiges UTF-8 ist, sind Programmfehler (`NativeError`); der Rückruf läuft dann nicht. Ein Funktionstyp ist kein Rückgabetyp einer `extern`-Methode.
+
+**R-15.25 (Geliehener Rückruf).** Ein Parameter `Func<P₁, …, Pₙ, R> f` wird in C zu zwei Parametern (V-15.16): dem Funktionszeiger `R (*)(void* ctx, P₁, …, Pₙ)` und dem Kontext `void* ctx`. C übergibt den Kontext bei jedem Aufruf unverändert als erstes Argument. Der Funktionswert ist für die Dauer des Aufrufs geliehen: C darf die Funktion nur aufrufen, bis der Aufruf der `extern`-Methode zurückkehrt, und Zeiger und Kontext danach nicht mehr verwenden. Als Argument steht ein Lambda, ein Funktionswert oder eine Methode als Wert, wie bei jedem Parameter eines Funktionstyps (R-10.16).
+
+```
+extern("demo") class Demo {
+public:
+    static i64 demo_each(byte[] data, Func<byte, bool> visit);
+}
+```
+
+```c
+int64_t demo_each(const uint8_t* data, size_t n, bool (*visit)(void* ctx, uint8_t), void* ctx) {
+    int64_t seen = 0;
+    for (size_t i = 0; i < n && visit(ctx, data[i]); i++)
+        seen++;
+    return seen;
+}
+```
+
+**R-15.26 (Übernommener Rückruf).** Ein Parameter `own Func<P₁, …, Pₙ, R> f` verschiebt den Funktionswert nach C (V-15.17) und wird zu drei Parametern: Funktionszeiger, Kontext und `void (*release)(void* ctx)`. C darf die Funktion aufrufen, auch in späteren Aufrufen von `extern`-Methoden, bis es `release` mit dem Kontext aufgerufen hat; `release` wird genau einmal aufgerufen. Mit `release` gibt Cres den Funktionswert frei; die Destruktoren der erfassten Werte laufen in diesem Moment (R-12.11). Ein Aufruf des Rückrufs nach `release` und ein zweites `release` sind Verstöße gegen R-15.16; eine Implementierung, die sie bemerkt, beendet das Programm mit `NativeError`.
+
+**R-15.27 (Threads und Schachtelung).** C darf einen Rückruf und `release` nur auf einem Thread aufrufen, der gerade in einem Aufruf einer `extern`-Methode steht (V-15.18). Ein Rückruf auf einem anderen Thread, etwa einem, den C selbst gestartet hat, ist ein Programmfehler (`NativeError`): Das Programm endet sofort mit Exit-Code 2, ohne dass der Rückruf läuft und ohne dass Destruktoren laufen. Im Rückruf gelten die Leihen des umgebenden Aufrufs weiter; was dieser Aufruf `mut` verliehen hat, kann das Lambda nach den Regeln der Kapitel 5 und 10 nicht erfassen. Ein Rückruf darf selbst `extern`-Methoden aufrufen, auch solche mit Rückrufen. Die Ausgaben von Cres werden vor der Rückkehr eines Rückrufs nach C geleert, wie vor einem C-Aufruf (R-15.11).
+
+**R-15.28 (Fehler im Rückruf).** Die Rahmen von C lassen sich nicht abwickeln (V-15.19). Verlässt eine Exception einen Rückruf, ist das deshalb ein Programmfehler (`NativeError`), dessen Meldung die Klasse und die Meldung der Exception nennt; kein `catch` um den Aufruf der `extern`-Methode fängt sie. Ein Programmfehler im Rückruf bleibt der Programmfehler, der er ist. In beiden Fällen kehrt der Rückruf mit dem Wert 0 seines Ergebnistyps (`false`, `0.0`) nach C zurück, weitere Rückrufe und `release` desselben Programms kehren sofort zurück, ohne dass Cres-Code läuft, und sobald der Aufruf der `extern`-Methode zurückkehrt, endet das Programm mit dem Programmfehler (R-9.2, Exit-Code 2); die Destruktoren laufen wie bei jedem Programmfehler. C muss deshalb damit rechnen, dass ein Rückruf 0 liefert.
+
+## 8. Beispiel
 
 `cres.yaml` einer Bibliothek, die zlib anbindet:
 
@@ -176,7 +283,7 @@ dependencies:
     allowNative: true
 ```
 
-## 7. Änderungen an anderen Kapiteln
+## 9. Änderungen an anderen Kapiteln
 
 Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27.11.2026). `Cres.g4` und die Parser von `cresc` und `crescc` folgten mit der Umsetzung in M10 (27.11.2026).
 
@@ -191,9 +298,20 @@ Mit diesem Kapitel haben sich die folgenden Stellen geändert (eingetragen am 27
 | R-12.5 | fehlende Bibliothek: beim Bauen bzw. beim Start (V-15.5) |
 | R-12.6 | Verweis auf die Grenze aus R-15.16 |
 
-## 8. Konformitätstests
+Mit den Regeln R-15.19 bis R-15.29 (M35, eingetragen am 7.12.2026):
 
-Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen eine kleine C-Bibliothek `native/crestest.c` mit, die der Testlauf vor den Tests mit dem C-Compiler der Plattform übersetzt; die Projekte der Tests nennen ihren Ordner in `nativePaths`.
+| Stelle | Änderung |
+|---|---|
+| R-11.13 | Eintrag `nativeLibraries` (R-15.19) |
+| R-11.21, R-11.29 | Die C-Dateien nach R-15.20 gehören zum veröffentlichten Quelltext und zur Prüfsumme |
+| R-13.95, R-13.97 | `Native::callCb` für Rückrufe im Interpreter; `NativeLibrary` |
+| R-10.16 | Lambdas als Argumente von `extern`-Methoden |
+| R-15.4, R-15.6, R-15.12, R-15.16 | Verweise auf mitgebaute und optionale Bibliotheken und auf Rückrufe |
+| Werkzeuge | `fmt` schreibt `extern("…")` ohne Leerzeichen; der Zwischenspeicher umfasst die C-Quellen |
+
+## 10. Konformitätstests
+
+Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen eine kleine C-Bibliothek `native/crestest.c` mit, die der Testlauf vor den Tests mit dem C-Compiler der Plattform übersetzt; die Projekte der Tests nennen ihren Ordner in `nativePaths`. Tests zu R-15.20 bringen ihre C-Quellen im eigenen Ordner mit.
 
 | Regeln | Akzeptiert bzw. Laufzeit | Abgelehnt |
 |---|---|---|
@@ -201,7 +319,7 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.3 | – | `n04_overloaded_symbol`, `n05_conflicting_signatures` |
 | R-15.4 | – | `n06_library_name_with_path` |
 | R-15.5, R-15.10 | `l02_handle_release`, `l03_handle_to_c` | `n07_shared_handle`, `n08_handle_copy` |
-| R-15.6 | `l04_floats_and_bool` | `n09_class_parameter`, `n10_char_parameter` |
+| R-15.6 | `l04_floats_and_bool` | `n09_class_parameter`, `n10_char_parameter`, `n17_function_result` |
 | R-15.7, R-15.8 | `l05_strings`, `l06_null_string` (Laufzeit: `NativeError`) | – |
 | R-15.9 | `l07_byte_arrays` | `n11_byte_array_return` |
 | R-15.11 | `l08_output_order` | – |
@@ -209,5 +327,14 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency` | `n13_not_allowed`, `n14_not_allowed_indirect` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
+| R-15.19 | – | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry` |
+| R-15.20 | `l14_built_from_sources` | – |
+| R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
+| R-15.22, R-13.97 | `l15_optional_library`, `l16_optional_missing_call`, `l17_optional_missing_symbol` (Laufzeit: `NativeError`) | – |
+| R-15.24, R-15.25 | `l19_callback_numbers`, `l20_callback_text`, `l26_callback_bad_text` (Laufzeit: `NativeError`) | `n16_handle_in_callback`, `n19_callback_string_result`, `n20_callback_mut_parameter` |
+| R-15.26 | `l22_callback_stored` | – |
+| R-15.27 | `l21_callback_nested`, `l25_callback_foreign_thread` (Laufzeit: `NativeError`) | – |
+| R-15.28 | `l23_callback_exception`, `l24_callback_program_error` (Laufzeit: Exit-Code 2) | – |
+| R-15.29 | `l27_many_parameters` | `n18_too_many_parameters` |
 
 R-15.16 und R-15.17 sind nicht durch einzelne Programme prüfbar; sie werden durch den Vergleich beider Modi in allen Laufzeittests dieses Kapitels abgedeckt.

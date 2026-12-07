@@ -1,0 +1,9 @@
+extern("tl_alias") class Alias {
+public:
+    static i64 tl_mul_i64(i64 a, i64 b);
+}
+
+i32 main(string[] args) {
+    print(Alias::tl_mul_i64(3, 4).toString());
+    return 0;
+}

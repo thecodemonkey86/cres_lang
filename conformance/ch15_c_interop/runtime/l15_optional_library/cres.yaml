@@ -1,0 +1,19 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.22, R-13.97
+# Erwartet: Ausgabe "start\nfalse\ntrue\nnull\ntrue\n5\ntrue\ntrue"; Exit-Code 0
+# Eine optionale Bibliothek, die fehlt, hält das Programm nicht auf; eine, die da ist, wird
+# beim ersten Aufruf oder bei der ersten Frage geladen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: tl_absent
+    optional: true
+  - name: crestest
+    optional: true

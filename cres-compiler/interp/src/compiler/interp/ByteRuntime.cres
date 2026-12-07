@@ -132,6 +132,13 @@ public:
     Map<i64, i64> dispatchCache = new Map<i64, i64>();
     // Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     i64 fatals = 0;
+    // C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
+    bool outside = false;
+    // ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
+    bool cbFailed = false;
+    string cbName = "";
+    string cbMsg = "";
+    string[] cbTrace = [];
     // Ein geliehenes Argument wird gebunden, nicht gelesen: keine Prüfung der eigenen Sperre
     bool binding = false;
     // Argumente des nächsten args, die der Aufruf gesperrt hat

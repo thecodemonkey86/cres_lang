@@ -60,6 +60,7 @@ If two names (two `using` lines with the same name) fit on the same level 5, thi
 | `symbols` | No | Specific conditional compilation symbols, per mode: `debug: [ … ]` `release: [ … ]` |
 | `native` | No | `true` if the project may declare `extern` classes and handle types (R-15.13); default `false` |
 | `nativePaths` | No | List of folders relative to the project directory that are searched first for C libraries (R-15.4) |
+| `nativeLibraries` | No | List of C libraries of the project: sources that the compiler builds along, other file names or optional libraries (R-15.19); only with `native: true` |
 
 Unknown entries are an error, and the file uses only the YAML forms that are necessary for these entries (mappings, lists, simple values and comments).
 
@@ -103,7 +104,7 @@ Until the service for the central registry exists, a registry is a directory in 
 
 **R-11.28 (Selection).** A requirement (library, minimum version `m`) points to the smallest version `≥ m` that is not withdrawn and has the same major version as `m`. Starting from the requirements of the program and its local dependencies, the requirements of every version reached this way are followed in the order of the entries (breadth-first); a version that a higher one overrides still contributes its requirements. For each library, the highest version reached is selected (R-11.19). A requirement that names a different major version than the first requirement of the same library is the error. A library cannot be included both locally and from the registry, and cycles are an error in the registry too (R-11.16). The types of the selected libraries are visible only through direct entries (R-11.12).
 
-**R-11.29 (Checksum).** The checksum of a library is computed over its directory. `cres.yaml` and every file with the extension `.cres` below it give one line: the SHA-256 checksum of the content as 64 lowercase hex digits, two spaces, the path relative to the directory with `/`, and an LF. Every CR LF in the content counts as LF, so the checksum does not depend on line-ending conversion at checkout. The lines are sorted by path (UTF-8 byte order) and concatenated. The checksum is `sha256:` followed by the SHA-256 checksum of this text. Other files do not count because the compiler does not read them.
+**R-11.29 (Checksum).** The checksum of a library is computed over its directory. `cres.yaml` and every file with the extension `.cres` below it give one line: the SHA-256 checksum of the content as 64 lowercase hex digits, two spaces, the path relative to the directory with `/`, and an LF. Every CR LF in the content counts as LF, so the checksum does not depend on line-ending conversion at checkout. The lines are sorted by path (UTF-8 byte order) and concatenated. The checksum is `sha256:` followed by the SHA-256 checksum of this text. Other files do not count because the compiler does not read them. If the `cres.yaml` of the library has the entry `nativeLibraries`, every C file according to R-15.20 gives a line as well: every source from `sources`, every other file in a folder that contains a source, and every file in and below the folders from `include`. These files are published with the library (R-11.21). Without the entry nothing changes in the checksum.
 
 **R-11.30 (cres.lock).** The lock file lies next to the `cres.yaml` of the program:
 

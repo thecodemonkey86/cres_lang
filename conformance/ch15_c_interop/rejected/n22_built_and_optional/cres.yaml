@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.19, R-15.22
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Bibliothek mit sources kann nicht optional sein).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [native/one.c]
+    optional: true   # FEHLER

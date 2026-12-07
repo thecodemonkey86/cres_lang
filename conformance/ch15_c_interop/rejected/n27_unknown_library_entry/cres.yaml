@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-11.13, R-15.19
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (flags ist kein Eintrag einer C-Bibliothek).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [native/one.c]
+    flags: [-O3]   # FEHLER

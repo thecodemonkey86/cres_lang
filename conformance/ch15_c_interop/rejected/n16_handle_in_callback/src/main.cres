@@ -1,0 +1,10 @@
+extern("crestest") handle Counter(tl_counter_free);
+
+extern("crestest") class Lib {
+public:
+    static void tl_each(Func<Counter, void> f); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

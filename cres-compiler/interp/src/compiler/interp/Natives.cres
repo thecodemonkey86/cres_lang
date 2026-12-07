@@ -23,6 +23,7 @@ using cres.env.Env;
 using cres.env.Os;
 using cres.collections.Map;
 using compiler.project.Workspace;
+using compiler.project.NativeLib;
 using compiler.sema.Program;
 using compiler.sema.Types;
 using compiler.sema.TK;
@@ -252,6 +253,9 @@ public:
             }
             o.slots[0] = Val::ofInt(Tag::I64, 0);
             return content;
+        }
+        if (full.startsWith("cres.native.NativeLibrary.")) {
+            return libraryQuery(mut it, full.substring(26, full.length), args);
         }
         if (full == "cres.native.Native.callDepth") {
             i64 depth = intArg(args, 0);
@@ -682,9 +686,10 @@ public:
         return "lib" + lib + ".so";
     }
 
-    // R-15.12: alle Bibliotheken laden und jedes deklarierte Symbol auflösen, auch wenn das
-    // Programm es nie aufruft; liefert die Meldung eines Fehlers
-    static string? load(mut ByteRuntime it) {
+    // Lädt die Bibliothek lib und löst die Symbole aller ihrer Deklarationen auf; liefert die
+    // Meldung eines Fehlers. Mit einem Eintrag in nativeLibraries: der Ordner der gebauten
+    // Bibliothek zuerst (R-15.20), die Dateinamen aus files der Reihe nach (R-15.21).
+    static string? loadLib(mut ByteRuntime it, string lib) {
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
         shared World w = it.w;
@@ -694,17 +699,33 @@ public:
                 prog = p;
             }
         }
-        Map<string, i64> libs = new Map<string, i64>();
+        i64 handle = 0;
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (!c.p.defs[d].isExtern) {
+            if (!c.p.defs[d].isExtern || c.p.defs[d].extLib != lib) {
                 continue;
             }
-            string lib = c.p.defs[d].extLib;
-            i64 handle = libs.get(lib) ?? 0;
             if (handle == 0) {
                 // Ordner des Projekts mit der Deklaration, dann die des Programms (R-15.4)
+                i64 proj = c.p.defs[d].project;
                 string[] dirs = [];
-                for (string x : ws.projects[c.p.defs[d].project].nativePaths) {
+                string[] files = [];
+                i64 ni = NativeLib::find(ws.projects[proj], lib);
+                if (ni >= 0) {
+                    if (ws.projects[proj].nativeLibs[ni].built()) {
+                        string built = NativeLib::builtDir(ws.projects[proj].dir, lib);
+                        if (!File::exists(Path::join(built, libFile(lib)))) {
+                            return "The C library \"" + lib + "\" is built from sources; run the program with crescc run --interp or build it with crescc build first";
+                        }
+                        dirs.push(built);
+                    }
+                    for (string f : ws.projects[proj].nativeLibs[ni].files) {
+                        files.push(f);
+                    }
+                }
+                if (files.length == 0) {
+                    files.push(libFile(lib));
+                }
+                for (string x : ws.projects[proj].nativePaths) {
                     dirs.push(x);
                 }
                 if (prog >= 0) {
@@ -714,11 +735,26 @@ public:
                         }
                     }
                 }
-                handle = Native::libOpen(lib, libFile(lib), dirs);
+                string used = "";
+                for (string f : files) {
+                    if (handle != 0) {
+                        break;
+                    }
+                    used = f;
+                    for (string x : dirs) {
+                        if (used == f && File::exists(Path::join(x, f))) {
+                            used = x + "/" + f;
+                        }
+                    }
+                    handle = Native::libOpen(lib, f, dirs);
+                }
                 if (handle == 0) {
+                    if (files.length > 1) {
+                        return "Cannot load C library \"" + lib + "\" (" + string::join(", ", files) + ")";
+                    }
                     return Native::lastError();
                 }
-                libs.put(lib, handle);
+                w.cFiles.put(lib, used);
             }
             string? free = c.p.defs[d].handleFree;
             if (free != null) {
@@ -741,6 +777,88 @@ public:
         return null;
     }
 
+    // R-15.12: alle Bibliotheken laden und jedes deklarierte Symbol auflösen, auch wenn das
+    // Programm es nie aufruft; liefert die Meldung eines Fehlers. Optionale Bibliotheken
+    // werden nur vermerkt (R-15.22).
+    static string? load(mut ByteRuntime it) {
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        shared World w = it.w;
+        string[] seen = [];
+        for (i64 d = 0; d < c.p.defs.length; d++) {
+            if (!c.p.defs[d].isExtern) {
+                continue;
+            }
+            string lib = c.p.defs[d].extLib;
+            if (Program::hasString(seen, lib)) {
+                continue;
+            }
+            seen.push(lib);
+            i64 proj = c.p.defs[d].project;
+            i64 ni = NativeLib::find(ws.projects[proj], lib);
+            if (ni >= 0 && ws.projects[proj].nativeLibs[ni].optional) {
+                w.cOptional.put(lib, 0);
+                continue;
+            }
+            string? problem = loadLib(mut it, lib);
+            if (problem != null) {
+                return problem;
+            }
+        }
+        return null;
+    }
+
+    // Optionale Bibliothek (R-15.22): beim ersten Aufruf oder bei der ersten Frage laden;
+    // wahr, wenn sie verfügbar ist
+    static bool optional(mut ByteRuntime it, string lib) {
+        shared World w = it.w;
+        i64 state = w.cOptional.get(lib) ?? -1;
+        if (state == 0) {
+            string? problem = loadLib(mut it, lib);
+            if (problem != null) {
+                // nichts von einer halb geladenen Bibliothek behalten
+                shared Checker c = it.c;
+                for (i64 d = 0; d < c.p.defs.length; d++) {
+                    if (c.p.defs[d].isExtern && c.p.defs[d].extLib == lib) {
+                        discard w.cFrees.remove(d);
+                        for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
+                            discard w.cFuncs.remove(d.toString() + ":" + c.p.defs[d].methods[mi].name);
+                        }
+                    }
+                }
+                discard w.cFiles.remove(lib);
+                w.cProblems.put(lib, problem);
+                state = 2;
+            } else {
+                state = 1;
+            }
+            w.cOptional.put(lib, state);
+        }
+        return state == 1;
+    }
+
+    // NativeLibrary::isAvailable, problem und file (R-13.97)
+    static shared Val libraryQuery(mut ByteRuntime it, string what, shared Val[] args) {
+        string lib = args[0].s;
+        if (!it.w.cOptional.contains(lib)) {
+            throw it.fatal("NativeError", "\"" + lib + "\" is not an optional C library of this program");
+        }
+        bool ok = optional(mut it, lib);
+        if (what == "isAvailable") {
+            return Val::ofBool(ok);
+        }
+        if (what == "problem") {
+            if (ok) {
+                return it.vNull;
+            }
+            return Val::ofStr(it.w.cProblems.get(lib) ?? "");
+        }
+        if (!ok) {
+            return it.vNull;
+        }
+        return Val::ofStr(it.w.cFiles.get(lib) ?? "");
+    }
+
     static Dyn ptrDyn(i64 bits) {
         Dyn d = new Dyn();
         d.kind = Dyn::INT;
@@ -755,12 +873,23 @@ public:
         shared World w = it.w;
         i64 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
         if (addr == 0) {
+            // R-15.22: der erste Aufruf lädt eine optionale Bibliothek
+            string lib = c.p.defs[m.owner].extLib;
+            if (w.cOptional.contains(lib)) {
+                if (!optional(mut it, lib)) {
+                    throw it.fatal("NativeError", m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
+                }
+                addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
+            }
+        }
+        if (addr == 0) {
             throw it.internal("Symbol " + m.name + " nicht geladen");
         }
         // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
         Dyn[] list = [];
         shared Obj?[] buffers = [];
         shared Obj[] moved = [];
+        i64[] lent = [];
         string nul = cast<char>(0).toString();
         for (i64 i = 0; i < m.params.length && i < args.length; i++) {
             shared Val v = args[i];
@@ -788,6 +917,22 @@ public:
                 list.push(ptrDyn(ptr));
             } else if (v.k == Tag::BOOL || v.k == Tag::BYTE || Tag::isNum(v.k)) {
                 list.push(Bridge::toDyn(v));
+            } else if (v.k == Tag::FUNC) {
+                // R-15.25, R-15.26: Rückruf anmelden; bei own hält C den Funktionswert bis release
+                Dyn d = new Dyn();
+                d.kind = Dyn::CALLBACK;
+                d.i = w.cbNext;
+                d.s = callbackSignature(mut it, m.params[i].ty);
+                w.cbNext = w.cbNext + 1;
+                w.cbIds.push(d.i);
+                w.cbVals.push(v);
+                w.cbSigs.push(d.s);
+                if (m.params[i].mode == Mode::Own) {
+                    d.f = 1.0;
+                } else {
+                    lent.push(d.i);
+                }
+                list.push(d);
             } else {
                 throw it.internal("Argument " + m.params[i].name + " von " + m.name + " lässt sich nicht nach C umwandeln");
             }
@@ -804,12 +949,23 @@ public:
         // 3. und 4. Ausgaben leeren (V-15.6) und aufrufen. Mit mehreren Threads ist die Sperre
         // während des Aufrufs abgegeben; der Thread gilt solange als außerhalb von Cres (R-16.6).
         Sync::leave(mut it);
+        bool outside = it.outside;
+        it.outside = true;
         Dyn? r = null;
         try {
-            r = Native::callC(addr, ret, list);
+            r = invokeC(mut it, addr, ret, list);
         } finally {
+            it.outside = outside;
             Sync::comeBack(mut it);
+            // R-15.25: ein geliehener Rückruf endet mit dem Aufruf
+            for (i64 id : lent) {
+                i64 k = findCallback(w, id);
+                if (k >= 0) {
+                    forgetCallback(w, k);
+                }
+            }
         }
+        checkCallbacks(mut it);
         if (r == null || r.items.length == 0) {
             throw it.internal("Ergebnis von " + m.name + " fehlt");
         }
@@ -868,7 +1024,186 @@ public:
             return;
         }
         Dyn[] list = [ptrDyn(o.slots[0].x)];
-        Dyn r = Native::callC(addr, "void", list);
+        // die Freigabefunktion darf gespeicherte Rückrufe freigeben (R-15.26)
+        bool outside = it.outside;
+        it.outside = false;
+        try {
+            Dyn r = invokeC(mut it, addr, "void", list);
+        } finally {
+            it.outside = outside;
+        }
+        checkCallbacks(mut it);
+    }
+
+    // ------------------------------------------------------------ Rückrufe (R-15.24 bis R-15.28)
+
+    // Signatur eines Rückrufs für Native::callCb: "ERGEBNIS;PARAMETER,…"
+    static string callbackSignature(mut ByteRuntime it, i64 fty) {
+        shared Checker c = it.c;
+        i64 t = c.live.core(fty);
+        string[] ps = [];
+        i64 n = c.live.nargs(t) - 1;
+        for (i64 i = 0; i < n; i++) {
+            ps.push(callbackKind(mut it, c.live.arg(t, i)));
+        }
+        return callbackKind(mut it, c.live.arg(t, n)) + ";" + string::join(",", ps);
+    }
+
+    static string callbackKind(mut ByteRuntime it, i64 t) {
+        shared Checker c = it.c;
+        if (c.live.kind(t) == TK::Void) {
+            return "void";
+        }
+        if (c.live.kind(t) == TK::Nullable) {
+            return "strn";
+        }
+        if (c.live.kind(t) == TK::Vector) {
+            return "bytes";
+        }
+        string p = c.live.rawPrim(t);
+        return p == "string" ? "str" : p;
+    }
+
+    static i64 findCallback(shared World w, i64 id) {
+        for (i64 k = 0; k < w.cbIds.length; k++) {
+            if (w.cbIds[k] == id) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    static void forgetCallback(shared World w, i64 k) {
+        discard w.cbIds.remove(k);
+        discard w.cbVals.remove(k);
+        discard w.cbSigs.remove(k);
+    }
+
+    // C-Aufruf, in dem C Rückrufe rufen darf: Der Handler bekommt die Laufzeit zurück.
+    static Dyn invokeC(mut ByteRuntime it, i64 addr, string ret, Dyn[] list) {
+        return Native::callCb(addr, ret, list, mut it, (mut ByteRuntime rt, i64 id, Dyn[] a) => Natives::onCallback(mut rt, id, a));
+    }
+
+    // Nach einem C-Aufruf: Ein gescheiterter Rückruf beendet das Programm (R-15.28).
+    static void checkCallbacks(mut ByteRuntime it) {
+        if (!it.cbFailed) {
+            return;
+        }
+        it.cbFailed = false;
+        Unwind u = new Unwind(true, it.cbName, it.cbMsg);
+        u.trace = copy(it.cbTrace);
+        throw u;
+    }
+
+    // C ruft einen Rückruf (id >= 0) oder gibt einen frei (-(id + 1)). Nichts verlässt diese
+    // Methode als Exception: Die Rahmen von C lassen sich nicht abwickeln.
+    static Dyn onCallback(mut ByteRuntime it, i64 id, Dyn[] a) {
+        Dyn none = new Dyn();
+        none.kind = Dyn::VOID;
+        if (it.cbFailed) {
+            return none;
+        }
+        bool outside = it.outside;
+        if (outside) {
+            it.outside = false;
+            Sync::comeBack(mut it);
+        }
+        try {
+            Dyn r = runCallback(mut it, id, a);
+            none.kind = r.kind;
+            none.i = r.i;
+            none.f = r.f;
+        } catch (Unwind u) {
+            if (!it.cbFailed) {
+                it.cbFailed = true;
+                if (u.fatal) {
+                    it.cbName = u.name;
+                    it.cbMsg = u.message;
+                    it.cbTrace = copy(u.trace);
+                } else {
+                    string name = "";
+                    string text = "";
+                    if (u.exc >= 0 && u.exc < it.excVals.length) {
+                        shared Val? ex = it.excVals[u.exc];
+                        if (ex != null) {
+                            shared Obj? o = ex.o;
+                            if (o != null && o.cls >= 0) {
+                                name = it.c.p.defs[o.cls].name;
+                            }
+                            text = it.describe(ex);
+                        }
+                    }
+                    Unwind f = it.fatal("NativeError", "An exception left a callback from C: " + name + ": " + text);
+                    it.cbName = f.name;
+                    it.cbMsg = f.message;
+                    it.cbTrace = copy(f.trace);
+                }
+            }
+        } finally {
+            if (outside) {
+                Sync::leave(mut it);
+                it.outside = true;
+            }
+        }
+        return none;
+    }
+
+    static Dyn runCallback(mut ByteRuntime it, i64 id, Dyn[] a) {
+        shared World w = it.w;
+        Dyn none = new Dyn();
+        none.kind = Dyn::VOID;
+        if (id < 0) {
+            // release: Cres gibt den Funktionswert frei (R-15.26)
+            i64 k = findCallback(w, -id - 1);
+            if (k >= 0) {
+                shared Val f = w.cbVals[k];
+                forgetCallback(w, k);
+                it.dropValue(f);
+            }
+            return none;
+        }
+        i64 k = findCallback(w, id);
+        if (k < 0) {
+            throw it.fatal("NativeError", "C called a callback after its release or after the end of the call it was passed to");
+        }
+        shared Val f = w.cbVals[k];
+        string sig = w.cbSigs[k];
+        i64 semi = sig.indexOf(";") ?? 0;
+        string[] kinds = [];
+        if (semi + 1 < sig.length) {
+            kinds = sig.substring(semi + 1, sig.length).split(",");
+        }
+        shared Val[] vals = [];
+        shared Val[] owned = [];
+        for (i64 i = 0; i < kinds.length && i < a.length; i++) {
+            if (kinds[i] == "str" || kinds[i] == "strn") {
+                if (a[i].kind == Dyn::NULL) {
+                    if (kinds[i] == "str") {
+                        throw it.fatal("NativeError", "C passed NULL instead of a string to a callback");
+                    }
+                    vals.push(it.vNull);
+                } else if (a[i].kind != Dyn::STR) {
+                    throw it.fatal("NativeError", "C passed a string that is not valid UTF-8 to a callback");
+                } else {
+                    vals.push(Val::ofStr(a[i].s));
+                }
+            } else if (kinds[i] == "bytes") {
+                shared Val x = Bridge::toVal(mut it, a[i]);
+                owned.push(x);
+                vals.push(Val::view(x));
+            } else {
+                vals.push(Bridge::toVal(mut it, a[i]));
+            }
+        }
+        shared Closure? cl = f.fn;
+        if (cl == null) {
+            throw it.internal("Rückruf ohne Funktionswert");
+        }
+        shared Val r = it.callClosure(cl, vals);
+        for (shared Val x : owned) {
+            it.dropValue(x);
+        }
+        return Bridge::toDyn(r);
     }
 
     // Eingebauter Zustand eines Objekts beim Freigeben

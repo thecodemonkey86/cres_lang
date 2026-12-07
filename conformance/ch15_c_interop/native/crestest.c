@@ -141,3 +141,127 @@ API void tl_print(const char* text) {
     printf("%s\n", text);
     fflush(stdout);
 }
+
+/* ------------------------------------------------------------ Rückrufe (R-15.24 bis R-15.28) */
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
+
+typedef int64_t (*tl_fn_i64)(void* ctx, int64_t x);
+
+/* ruft f mit 0 bis n-1 und summiert die Ergebnisse */
+API int64_t tl_cb_sum(tl_fn_i64 f, void* ctx, int64_t n) {
+    int64_t s = 0;
+    for (int64_t i = 0; i < n; i++) s += f(ctx, i);
+    return s;
+}
+
+/* jeder Zahlentyp einmal */
+API double tl_cb_numbers(double (*f)(void*, int8_t, int16_t, int32_t, int64_t, uint8_t, uint16_t, uint32_t, uint64_t, float, double), void* ctx) {
+    return f(ctx, -8, -16000, -70000, -5000000000LL, 200, 60000, 4000000000u, UINT64_MAX, 1.5f, 2.25);
+}
+
+API bool tl_cb_bool(bool (*f)(void*, bool, uint8_t), void* ctx, bool v) { return f(ctx, v, 255); }
+API float tl_cb_f32(float (*f)(void*, float, float), void* ctx) { return f(ctx, 1.5f, 0.25f); }
+API uint8_t tl_cb_byte(uint8_t (*f)(void*, uint8_t), void* ctx, uint8_t b) { return f(ctx, b); }
+API int8_t tl_cb_i8(int8_t (*f)(void*, int8_t), void* ctx) { return f(ctx, -100); }
+API uint32_t tl_cb_u32(uint32_t (*f)(void*, uint32_t), void* ctx) { return f(ctx, 4000000000u); }
+API uint64_t tl_cb_u64(uint64_t (*f)(void*), void* ctx) { return f(ctx); }
+API void tl_cb_void(void (*f)(void*), void* ctx, int32_t times) {
+    for (int32_t i = 0; i < times; i++) f(ctx);
+}
+
+/* Ganzzahlen und Gleitkommazahlen gemischt, mehr als in die Register passen */
+API double tl_cb_many(double (*f)(void*, int64_t, double, int32_t, float, int64_t, double, int64_t, int64_t, int64_t,
+                                  double, double, double, double, double, double, float, int64_t, uint8_t, double),
+                      void* ctx) {
+    return f(ctx, 1, 0.5, 2, 0.25f, 3, 0.125, 4, 5, 6, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.5f, 7, 8, 9.0);
+}
+
+/* Texte und Bytes: string, string? (einmal NULL) und byte[] */
+API void tl_cb_text(void (*f)(void*, const char*, const char*, const uint8_t*, size_t), void* ctx) {
+    static const uint8_t bytes[3] = { 1, 2, 255 };
+    char buffer[16];
+    strcpy(buffer, "h\xc3\xa4llo");
+    f(ctx, buffer, NULL, bytes, 3);
+    /* der Rückruf hat Kopien bekommen */
+    strcpy(buffer, "xxxxx");
+    f(ctx, "", "da", NULL, 0);
+}
+
+API void tl_cb_bad_text(void (*f)(void*, const char*), void* ctx) { f(ctx, "\xff"); }
+API void tl_cb_null_text(void (*f)(void*, const char*), void* ctx) { f(ctx, NULL); }
+
+/* ruft f und meldet davor und danach selbst (Reihenfolge der Ausgaben, V-15.6) */
+API void tl_cb_announce(void (*f)(void*), void* ctx) {
+    tl_print("C vorher");
+    f(ctx);
+    tl_print("C nachher");
+}
+
+/* nach einem gescheiterten Rückruf liefert jeder weitere 0 */
+API int64_t tl_cb_twice(tl_fn_i64 f, void* ctx) {
+    int64_t a = f(ctx, 1);
+    int64_t b = f(ctx, 2);
+    return a * 100 + b;
+}
+
+/* gespeicherter Rückruf (own Func, R-15.26) */
+static tl_fn_i64 stored_fn = NULL;
+static void* stored_ctx = NULL;
+static void (*stored_release)(void*) = NULL;
+
+API void tl_cb_release_stored(void) {
+    if (stored_release != NULL) stored_release(stored_ctx);
+    stored_fn = NULL;
+    stored_ctx = NULL;
+    stored_release = NULL;
+}
+
+API void tl_cb_store(tl_fn_i64 f, void* ctx, void (*release)(void*)) {
+    tl_cb_release_stored();
+    stored_fn = f;
+    stored_ctx = ctx;
+    stored_release = release;
+}
+
+API int64_t tl_cb_call_stored(int64_t x) { return stored_fn != NULL ? stored_fn(stored_ctx, x) : -1; }
+
+/* ruft den gespeicherten Rückruf von einem Thread, den C gestartet hat (R-15.27) */
+#ifdef _WIN32
+static DWORD WINAPI stored_thread(LPVOID p) {
+    (void)p;
+    stored_fn(stored_ctx, 1);
+    return 0;
+}
+#else
+static void* stored_thread(void* p) {
+    (void)p;
+    stored_fn(stored_ctx, 1);
+    return NULL;
+}
+#endif
+
+API void tl_cb_call_on_thread(void) {
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, stored_thread, NULL, 0, NULL);
+    if (h != NULL) {
+        WaitForSingleObject(h, INFINITE);
+        CloseHandle(h);
+    }
+#else
+    pthread_t t;
+    if (pthread_create(&t, NULL, stored_thread, NULL) == 0) pthread_join(t, NULL);
+#endif
+}
+
+/* 24 Parameter (R-15.29) */
+API int64_t tl_sum24(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5, int64_t a6, double d1, double d2,
+                     double d3, double d4, double d5, double d6, double d7, double d8, double d9, int32_t b1,
+                     int32_t b2, float f1, uint8_t c1, int64_t a7, int64_t a8, int64_t a9, int64_t a10, int64_t a11) {
+    double d = d1 + d2 + d3 + d4 + d5 + d6 + d7 + d8 + d9 + f1;
+    return a1 + a2 + a3 + a4 + a5 + a6 + (int64_t)d + b1 + b2 + c1 + a7 + a8 + a9 + a10 + a11 * 1000;
+}

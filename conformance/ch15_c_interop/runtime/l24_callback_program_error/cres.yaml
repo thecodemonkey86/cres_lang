@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.28
+# Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+# Ein Programmfehler im Rückruf beendet das Programm mit diesem Fehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

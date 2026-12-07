@@ -5942,8 +5942,12 @@ private:
                     return (true, one(nm, ps, r2, s));
                 }
                 if (nm == "indexOf") {
+                    // mit und ohne Startstelle (R-13.12)
                     i64[] ps = [s];
-                    return (true, one(nm, ps, r1, types.nullable(i64t)));
+                    i64[] ps2 = [s, i64t];
+                    MethodInfo[] out = one(nm, ps, r1, types.nullable(i64t));
+                    out.push(builtin(nm, ps2, r2, types.nullable(i64t), false));
+                    return (true, out);
                 }
                 if (nm == "startsWith" || nm == "endsWith" || nm == "contains") {
                     i64[] ps = [s];
@@ -6008,7 +6012,10 @@ private:
             }
             if (nm == "indexOf") {
                 i64[] ps = [e];
-                return (true, one(nm, ps, r1, types.nullable(i64t)));
+                i64[] ps2 = [e, i64t];
+                MethodInfo[] out = one(nm, ps, r1, types.nullable(i64t));
+                out.push(builtin(nm, ps2, r2, types.nullable(i64t), false));
+                return (true, out);
             }
             if (nm == "sortBy") {
                 i64[] fps = [e, e];

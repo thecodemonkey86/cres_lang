@@ -1,0 +1,11 @@
+extern("tl_absent") class Absent {
+public:
+    static i32 tl_nothing(i32 a);
+}
+
+i32 main(string[] args) {
+    print("vorher");
+    print(Absent::tl_nothing(1).toString());
+    print("nachher");
+    return 0;
+}

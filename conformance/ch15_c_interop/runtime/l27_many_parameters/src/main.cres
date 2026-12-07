@@ -1,0 +1,12 @@
+extern("crestest") class C {
+public:
+    static i64 tl_sum24(i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6, f64 d1, f64 d2, f64 d3, f64 d4, f64 d5,
+        f64 d6, f64 d7, f64 d8, f64 d9, i32 b1, i32 b2, f32 f1, byte c1, i64 a7, i64 a8, i64 a9, i64 a10, i64 a11);
+}
+
+i32 main(string[] args) {
+    f32 half = 0.5;
+    print(C::tl_sum24(1, 2, 3, 4, 5, 6, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10, 20, half,
+        cast<byte>(cast<ui8>(7)), 1, 2, 3, 4, 5).toString());
+    return 0;
+}

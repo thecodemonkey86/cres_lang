@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.22
+# Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Ein Aufruf in eine optionale Bibliothek, die nicht verfügbar ist, ist ein Programmfehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tl_absent
+    optional: true

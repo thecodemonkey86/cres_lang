@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.27
+# Erwartet: Ausgabe "10\n18\n3"; Exit-Code 0
+# Ein Rückruf darf selbst extern-Methoden aufrufen, auch solche mit einem weiteren Rückruf;
+# erfasster shared-Zustand wird im Rückruf verändert.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

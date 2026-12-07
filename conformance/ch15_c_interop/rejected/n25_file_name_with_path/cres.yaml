@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.21
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Dateiname in files enthält einen Pfad).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative   # FEHLER
+    files: [lib/tnative.dll]

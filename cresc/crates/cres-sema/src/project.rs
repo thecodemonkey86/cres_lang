@@ -47,6 +47,61 @@ pub enum ProjectKind {
     Library,
 }
 
+/// Ein Eintrag aus `nativeLibraries` (R-15.19): eine C-Bibliothek, die der Compiler aus
+/// Quellen baut, oder eine fertige mit wählbaren Dateinamen, die auch fehlen darf. Die
+/// Einträge je Plattform sind schon eingerechnet.
+#[derive(Debug, Clone)]
+pub struct NativeLib {
+    pub name: String,
+    pub line: u32,
+    pub sources: Vec<PathBuf>,
+    pub include: Vec<PathBuf>,
+    pub defines: Vec<String>,
+    pub libs: Vec<String>,
+    pub files: Vec<String>,
+    pub shared: bool,
+    pub optional: bool,
+}
+
+impl NativeLib {
+    pub fn built(&self) -> bool {
+        !self.sources.is_empty()
+    }
+
+    /// Dateien, von denen die gebaute Bibliothek abhängt (R-15.20): die Quellen, jede Datei im
+    /// Ordner einer Quelle und jede Datei unter den include-Ordnern; sortiert, ohne Wiederholung.
+    pub fn covered_files(&self) -> Vec<PathBuf> {
+        fn below(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_file() {
+                    out.push(p);
+                } else if deep && p.is_dir() {
+                    below(&p, true, out);
+                }
+            }
+        }
+        let mut all = Vec::new();
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for s in &self.sources {
+            all.push(s.clone());
+            if let Some(d) = s.parent() {
+                if !dirs.iter().any(|x| x == d) {
+                    dirs.push(d.to_path_buf());
+                    below(d, false, &mut all);
+                }
+            }
+        }
+        for d in &self.include {
+            below(d, true, &mut all);
+        }
+        all.sort();
+        all.dedup();
+        all
+    }
+}
+
 #[derive(Debug)]
 pub struct Project {
     pub name: String,
@@ -66,6 +121,8 @@ pub struct Project {
     pub native: bool,
     /// `nativePaths` (R-15.4): Ordner, in denen C-Bibliotheken zuerst gesucht werden
     pub native_paths: Vec<PathBuf>,
+    /// `nativeLibraries` (R-15.19 bis R-15.22)
+    pub native_libs: Vec<NativeLib>,
     /// je Eintrag in `deps`: Zeile der Abhängigkeit und ob `allowNative: true` gesetzt ist (R-15.14)
     pub dep_lines: Vec<(u32, bool)>,
     /// bringt C-Code mit (R-15.14, V-15.8): native oder eine Abhängigkeit mit C-Code
@@ -131,7 +188,7 @@ struct Link {
 /// Platzhalter in `Project::deps`, bis die Bibliothek aus dem Verzeichnis geladen ist
 const PENDING: usize = usize::MAX;
 
-const KEYS: &[&str] = &["name", "version", "type", "main", "sources", "dependencies", "registry", "symbols", "native", "nativePaths"];
+const KEYS: &[&str] = &["name", "version", "type", "main", "sources", "dependencies", "registry", "symbols", "native", "nativePaths", "nativeLibraries"];
 const REQUIRED: &[&str] = &["name", "version", "type", "sources"];
 
 fn host_os() -> &'static str {
@@ -253,6 +310,7 @@ impl Workspace {
                 registry_version: None,
                 native: false,
                 native_paths: Vec::new(),
+                native_libs: Vec::new(),
                 dep_lines: Vec::new(),
                 brings_c: false,
             });
@@ -282,6 +340,7 @@ impl Workspace {
             registry_version: None,
             native: false,
             native_paths: Vec::new(),
+            native_libs: Vec::new(),
             dep_lines: Vec::new(),
             brings_c: false,
         });
@@ -400,6 +459,7 @@ impl Workspace {
             registry_version: None,
             native: false,
             native_paths: Vec::new(),
+            native_libs: Vec::new(),
             dep_lines: Vec::new(),
             brings_c: false,
         });
@@ -424,6 +484,11 @@ impl Workspace {
                     None => self.diag(&yaml_path, p.line, "R-11.13", "An entry of nativePaths must be a path"),
                 }
             }
+        }
+        if let Some(list) = doc.get("nativeLibraries") {
+            let native = self.projects[idx].native;
+            let libs = self.read_native_libs(list, &yaml_path, &dir, native);
+            self.projects[idx].native_libs = libs;
         }
         if idx == 1 && !self.in_registry {
             self.registry_entry =
@@ -913,6 +978,139 @@ impl Workspace {
             });
             p.dep_lines = kept;
         }
+    }
+}
+
+impl Workspace {
+    /// Texte der Liste zum Schlüssel `key` und zum Schlüssel dieser Plattform (`keyWindows`,
+    /// `keyLinux`, `keyMacos`) in einem Eintrag von nativeLibraries.
+    fn native_list(&mut self, entry: &Node, key: &str, yaml_path: &Path) -> Vec<String> {
+        let os = if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Macos" } else { "Linux" };
+        let mut out = Vec::new();
+        for k in [key.to_string(), format!("{key}{os}")] {
+            let Some(n) = entry.get(&k) else { continue };
+            if !is_list(n) {
+                self.diag(yaml_path, n.line, "R-11.13", format!("{k} must be a list"));
+                continue;
+            }
+            for x in n.as_list() {
+                match x.as_str() {
+                    Some(t) if !t.is_empty() => out.push(t.to_string()),
+                    _ => self.diag(yaml_path, x.line, "R-11.13", format!("An entry of {k} must be a text")),
+                }
+            }
+        }
+        out
+    }
+
+    fn native_flag(&mut self, entry: &Node, key: &str, yaml_path: &Path) -> bool {
+        let Some(n) = entry.get(key) else { return false };
+        match n.as_str() {
+            Some("true") => true,
+            Some("false") => false,
+            _ => {
+                self.diag(yaml_path, n.line, "R-11.13", format!("{key} must be true or false"));
+                false
+            }
+        }
+    }
+
+    /// nativeLibraries (R-15.19 bis R-15.22)
+    fn read_native_libs(&mut self, list: &Node, yaml_path: &Path, dir: &Path, native: bool) -> Vec<NativeLib> {
+        let mut out: Vec<NativeLib> = Vec::new();
+        if !native {
+            self.diag(yaml_path, list.line, "R-15.19", "nativeLibraries requires native: true");
+        }
+        if !is_list(list) {
+            self.diag(yaml_path, list.line, "R-11.13", "nativeLibraries must be a list of entries with a name");
+            return out;
+        }
+        const PLAIN: &[&str] = &["name", "sources", "include", "shared", "optional"];
+        const PER_OS: &[&str] = &["defines", "libs", "files"];
+        let root = normalize(dir);
+        let inside = |p: &Path| {
+            if cfg!(windows) {
+                let a = p.to_string_lossy().to_lowercase();
+                let b = root.to_string_lossy().to_lowercase();
+                a.starts_with(&b) && a[b.len()..].starts_with(['\\', '/'])
+            } else {
+                p.starts_with(&root) && p != root
+            }
+        };
+        for e in list.as_list() {
+            let name = match e.get("name").and_then(Node::as_str) {
+                Some(n) if !n.is_empty() => n.to_string(),
+                _ => {
+                    self.diag(yaml_path, e.line, "R-11.13", "An entry of nativeLibraries requires a name");
+                    continue;
+                }
+            };
+            for (k, v) in e.entries() {
+                let ok = PLAIN.contains(&k.as_str())
+                    || PER_OS.iter().any(|b| k == b || *k == format!("{b}Windows") || *k == format!("{b}Linux") || *k == format!("{b}Macos"));
+                if !ok {
+                    self.diag(yaml_path, v.line, "R-11.13", format!("Unknown entry '{k}' in nativeLibraries"));
+                }
+            }
+            if out.iter().any(|o| o.name == name) {
+                self.diag(yaml_path, e.line, "R-15.19", format!("The C library \"{name}\" is listed more than once"));
+                continue;
+            }
+            let line_of = |key: &str| e.get(key).map_or(e.line, |n| n.line);
+            let mut n = NativeLib {
+                name: name.clone(),
+                line: e.line,
+                sources: Vec::new(),
+                include: Vec::new(),
+                defines: Vec::new(),
+                libs: Vec::new(),
+                files: Vec::new(),
+                shared: false,
+                optional: false,
+            };
+            for s in self.native_list(e, "sources", yaml_path) {
+                let p = normalize(&dir.join(&s));
+                if !inside(&p) {
+                    self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} is outside the project directory"));
+                } else if !p.is_file() {
+                    self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} does not exist"));
+                } else {
+                    n.sources.push(p);
+                }
+            }
+            for s in self.native_list(e, "include", yaml_path) {
+                let p = normalize(&dir.join(&s));
+                if !inside(&p) && p != root {
+                    self.diag(yaml_path, line_of("include"), "R-15.19", format!("The include directory {s} is outside the project directory"));
+                } else {
+                    n.include.push(p);
+                }
+            }
+            n.defines = self.native_list(e, "defines", yaml_path);
+            n.libs = self.native_list(e, "libs", yaml_path);
+            n.files = self.native_list(e, "files", yaml_path);
+            n.shared = self.native_flag(e, "shared", yaml_path);
+            n.optional = self.native_flag(e, "optional", yaml_path);
+            let has_sources = e.get("sources").is_some();
+            if has_sources && n.optional {
+                self.diag(yaml_path, line_of("optional"), "R-15.19", format!("The C library \"{name}\" is built from sources and cannot be optional"));
+                n.optional = false;
+            }
+            if has_sources && !n.files.is_empty() {
+                self.diag(yaml_path, e.line, "R-15.19", format!("The C library \"{name}\" is built from sources and cannot name files"));
+                n.files.clear();
+            }
+            if !has_sources && (n.shared || e.get("include").is_some() || !n.defines.is_empty() || !n.libs.is_empty()) {
+                self.diag(yaml_path, e.line, "R-15.19", "include, defines, libs and shared require sources");
+            }
+            for f in &n.files {
+                if f.contains('/') || f.contains('\\') {
+                    self.diag(yaml_path, e.line, "R-15.21", format!("The file name {f} must not contain a path"));
+                }
+            }
+            out.push(n);
+        }
+        out
     }
 }
 

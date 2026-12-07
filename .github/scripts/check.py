@@ -382,10 +382,51 @@ def check_registry(compiler):
             published = registry / "acme.geo/1.0.0/src/acme/geo/Point.cres"
             published.write_bytes(published.read_bytes().replace(b"x * 2", b"x * 3"))
             expect_any([*crescc, "build", "-o", work / f"app{EXE_SUFFIX}", app], 1, "the library has changed")
+
+            # M35 (R-11.29, R-15.20): the C files of a library with nativeLibraries are published
+            # with it and are part of its checksum
+            nat = work / "nat"
+            write(nat / "cres.yaml", "name: acme.nat\nversion: 1.0.0\ntype: library\nsources:\n  - src\nnative: true\n"
+                  "nativeLibraries:\n  - name: natc\n    sources: [native/tri.c]\n    include:\n      - native/inc\n")
+            write(nat / "native/tri.c", '#include "natc.h"\n#include "local.h"\n#include "deep/more.h"\n'
+                  "long long nat_triple(long long x) { return x * FACTOR + MORE + LOCAL; }\n")
+            write(nat / "native/local.h", "#define LOCAL 0\n")
+            write(nat / "native/inc/natc.h", "#define FACTOR 3\n")
+            write(nat / "native/inc/deep/more.h", "#define MORE 1\n")
+            write(nat / "native/notes/unused.txt", "not part of the library\n")
+            write(nat / "src/acme/nat/Tri.cres", 'package acme.nat;\n\nextern("natc") class NatC {\npublic:\n'
+                  "    static i64 nat_triple(i64 x);\n}\n\nexport class Tri {\npublic:\n"
+                  "    static i64 of(i64 x) {\n        return NatC::nat_triple(x);\n    }\n}\n")
+            expect_any([*crescc, "publish", "--registry", registry, nat], 0, "Published acme.nat 1.0.0")
+            published = registry / "acme.nat/1.0.0"
+            for rel in ("native/tri.c", "native/local.h", "native/inc/natc.h", "native/inc/deep/more.h"):
+                if not (published / rel).is_file():
+                    raise RuntimeError(f"publish did not copy the C file {rel}")
+            if (published / "native/notes/unused.txt").exists():
+                raise RuntimeError("publish copied a file that is not part of the C library")
+            napp = work / "napp"
+            write(napp / "cres.yaml", "name: napp\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
+                  "sources:\n  - src\nregistry: ../registry\ndependencies:\n  - name: acme.nat\n"
+                  "    version: \"1.0\"\n    allowNative: true\n")
+            write(napp / "src/main.cres", "using acme.nat.Tri;\n\ni32 main(string[] args) {\n"
+                  "    print(Tri::of(4).toString());\n    return 0;\n}\n")
+            expect_any([*crescc, "lock", napp], 0, "cres.lock: 1 libraries")
+            locked = (napp / "cres.lock").read_bytes()
+            if rust:
+                code, out, err = run([rust, "lock", "--stdout", napp])
+                if code != 0 or out.encode("utf-8") != locked.replace(b"\r\n", b"\n"):
+                    raise RuntimeError(f"cresc lock differs from crescc lock with C files: {(code, out, err)!r}")
+            expect_any([*crescc, "run", napp], 0, "13")
+            expect_any([*crescc, "run", "--interp", napp], 0, "13")
+            header = published / "native/inc/deep/more.h"
+            header.write_text("#define MORE 2\n", encoding="utf-8")
+            expect_any([*crescc, "run", napp], 1, "the library has changed")
+            if rust:
+                expect_any([rust, "run", napp], 1, "the library has changed")
     finally:
         if env_backup is not None:
             os.environ["CRES_REGISTRY"] = env_backup
-    print("Registry check passed: publish, withdraw, lock and checksums.")
+    print("Registry check passed: publish, withdraw, lock and checksums, also with C files.")
 
 
 TLS_DIR = CONFORMANCE / "tls"
@@ -2412,6 +2453,66 @@ def check_cache(crescc):
         if result.returncode != 0:
             raise RuntimeError(f"cache: conformance tests with small parts failed: {result.stdout[-3000:]}{result.stderr[-2000:]}")
         print("cache: conformance tests of chapters 4 to 10 pass with CRES_PART_SIZE=4096")
+
+        # 7. C sources of nativeLibraries (M35, R-15.20): a second build compiles no C source, a
+        #    change in one of two sources compiles only that one, a header compiles both; two
+        #    libraries with the same symbol give the hint about shared: true
+        shutil.rmtree(cache, ignore_errors=True)
+        app = work / "capp"
+        write(app / "cres.yaml", "name: capp\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"
+              "native: true\nnativeLibraries:\n  - name: cone\n    sources: [native/a.c, native/b.c]\n"
+              "    include: [native/inc]\n")
+        write(app / "src/main.cres", 'extern("cone") class C {\npublic:\n    static i64 ca(i64 x);\n    static i64 cb(i64 x);\n}\n\n'
+              "i32 main(string[] args) {\n    print((C::ca(1) + C::cb(1)).toString());\n    return 0;\n}\n")
+        write(app / "native/inc/both.h", "#define BOTH 100\n")
+        write(app / "native/a.c", '#include "both.h"\nlong long ca(long long x) { return x + BOTH; }\n')
+        write(app / "native/b.c", '#include "both.h"\nlong long cb(long long x) { return x + 2 * BOTH; }\n')
+
+        def cbuild(expected):
+            exe = work / f"capp{EXE_SUFFIX}"
+            result = subprocess.run([str(crescc), "build", str(app), "-o", str(exe)], cwd=work, input="",
+                                    encoding="utf-8", capture_output=True, timeout=600,
+                                    env=dict(os.environ, **base_env))
+            if expected is None:
+                return result.returncode, result.stdout + result.stderr
+            if result.returncode != 0:
+                raise RuntimeError(f"cache: build of capp failed: {result.stdout}{result.stderr}")
+            code, out, err = run([str(exe)], cwd=work)
+            if code != 0 or out.strip() != expected:
+                raise RuntimeError(f"cache: capp printed {out!r} (exit {code}, {err!r}), expected {expected!r}")
+            lines = [line for line in result.stderr.splitlines() if "C source" in line]
+            return sorted(line.split("C source ")[1].split(" of ")[0] for line in lines if line.endswith("compiled"))
+
+        if cbuild("302") != ["a.c", "b.c"]:
+            raise RuntimeError("cache: the first build did not compile both C sources")
+        if cbuild("302") != []:
+            raise RuntimeError("cache: the second build compiled a C source again")
+        write(app / "native/b.c", '#include "both.h"\nlong long cb(long long x) { return x + 3 * BOTH; }\n')
+        again = cbuild("402")
+        if again != ["b.c"]:
+            raise RuntimeError(f"cache: after a change in b.c these C sources were compiled: {again}")
+        write(app / "native/inc/both.h", "#define BOTH 10\n")
+        again = cbuild("42")
+        if again != ["a.c", "b.c"]:
+            raise RuntimeError(f"cache: after a change in the header these C sources were compiled: {again}")
+        print("cache: C sources: nothing compiled again without a change, one of two after its change, both after a header")
+
+        write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8")
+              + "  - name: ctwo\n    sources: [other/a.c]\n")
+        write(app / "other/a.c", "long long ca(long long x) { return x; }\nlong long cc(long long x) { return x; }\n")
+        write(app / "src/main.cres", (app / "src/main.cres").read_text(encoding="utf-8").replace(
+            "i32 main", 'extern("ctwo") class D {\npublic:\n    static i64 cc(i64 x);\n}\n\ni32 main'))
+        code, text = cbuild(None)
+        if code == 0 or "shared: true" not in text or '"cone"' not in text or '"ctwo"' not in text:
+            raise RuntimeError(f"cache: two C libraries with the same symbol: exit {code}, {text[-1500:]}")
+        write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8") + "    shared: true\n")
+        code, text = cbuild(None)
+        if code != 0:
+            raise RuntimeError(f"cache: shared: true did not separate the C libraries: {text[-1500:]}")
+        code, out, err = run([str(work / f"capp{EXE_SUFFIX}")], cwd=work)
+        if code != 0 or out.strip() != "42":
+            raise RuntimeError(f"cache: capp with a shared C library printed {out!r} (exit {code}, {err!r})")
+        print("cache: two C libraries with the same symbol: hint about shared: true, and it separates them")
 
 
 STACK_DEEP = """using cres.sync.Thread;

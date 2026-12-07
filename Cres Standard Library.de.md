@@ -151,7 +151,7 @@ Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32
 | Methode | Ergebnis |
 |---|---|
 | `substring(i64 start, i64 end)` | Zeichen von `start` bis vor `end` |
-| `indexOf(string part)` | `i64?`, Position des ersten Vorkommens oder `null` |
+| `indexOf(string part)`, `indexOf(string part, i64 start)` | `i64?`, Position des ersten Vorkommens oder `null`; mit `start` wird ab dieser Stelle gesucht, das Ergebnis zählt weiter vom Anfang. `start` außerhalb von `0..length` ist ein `IndexError` |
 | `startsWith`, `endsWith`, `contains` | `bool` |
 | `split(string sep)` | `string[]` |
 | `trim()`, `toUpper()`, `toLower()` | `string` |
@@ -207,7 +207,7 @@ Vektoren (`T[]`) sind eingebaut. Ihre Methoden und die Sammlungen `Map` und `Set
 | `pop() mut`, `remove(i64 i) mut` | `own T`, entfernt das letzte bzw. das `i`-te Element |
 | `clear() mut` | alle Elemente freigeben |
 | `ref T? first()`, `ref T? last()` | Borrow auf das erste bzw. letzte Element, `null` bei leerem Vektor |
-| `contains(T x)`, `indexOf(T x)` | verlangen `T : Equatable<T>`; `indexOf` liefert `i64?` |
+| `contains(T x)`, `indexOf(T x)`, `indexOf(T x, i64 start)` | verlangen `T : Equatable<T>`; `indexOf` liefert `i64?`, mit `start` wird ab dieser Stelle gesucht (`start` außerhalb von `0..length`: `IndexError`) |
 | `sort() mut` | aufsteigend, stabil; verlangt `T : Comparable<T>` |
 | `sortBy(Func<T, T, i32> cmp) mut` | stabil nach `cmp` |
 
@@ -1345,9 +1345,23 @@ public:
     static string lastError();
     static i64 libSymbol(i64 library, string name);
     static own Dyn callC(i64 address, string ret, Dyn[] args);
+    static own Dyn callCb<S>(i64 address, string ret, Dyn[] args, mut S state, Func<mut S, i64, Dyn[], Dyn> handler);
 }
 ```
 
-`callDepth(n)` erlaubt dem Programm `n` verschachtelte Aufrufe statt der Grenze aus R-12.10 (nie weniger als diese Grenze); der Stapel des Betriebssystems begrenzt sie weiter. `invoke` ruft eine eingebaute Methode der Standardbibliothek über ihren vollen Namen auf, etwa `"cres.net.Sockets.resolve"`, für einen Empfänger, den seine Klasse und die Nummer in seinem ersten Feld beschreiben; ein Ergebnisobjekt kommt in Klassenname und Felder zerlegt zurück, ohne dass sein Destruktor gelaufen ist. `describe` zerlegt eine Exception auf dieselbe Weise. `libOpen` lädt eine C-Bibliothek, zuerst aus den Ordnern `dirs`, dann über die Suche des Systems (R-15.4), und liefert 0, wenn das nicht gelingt (`lastError` hat die Meldung); `libSymbol` liefert die Adresse eines Symbols oder 0. `callC` ruft die C-Funktion an einer Adresse mit Ganzzahlen, `bool`, `byte`, `f32`, `f64`, Strings, Vektoren von `byte` und Zeigern auf und liefert einen Vektor aus dem Ergebnis und den Bytes jedes Vektor-Arguments nach dem Aufruf; die Signatur prüft niemand. Ein `Dyn` ist ein Wert ohne statischen Typ: `kind` (Konstanten `Dyn::NULL` bis `Dyn::BYTE`), `i`, `f`, `s` und `items`.
+`callDepth(n)` erlaubt dem Programm `n` verschachtelte Aufrufe statt der Grenze aus R-12.10 (nie weniger als diese Grenze); der Stapel des Betriebssystems begrenzt sie weiter. `invoke` ruft eine eingebaute Methode der Standardbibliothek über ihren vollen Namen auf, etwa `"cres.net.Sockets.resolve"`, für einen Empfänger, den seine Klasse und die Nummer in seinem ersten Feld beschreiben; ein Ergebnisobjekt kommt in Klassenname und Felder zerlegt zurück, ohne dass sein Destruktor gelaufen ist. `describe` zerlegt eine Exception auf dieselbe Weise. `libOpen` lädt eine C-Bibliothek, zuerst aus den Ordnern `dirs`, dann über die Suche des Systems (R-15.4), und liefert 0, wenn das nicht gelingt (`lastError` hat die Meldung); `libSymbol` liefert die Adresse eines Symbols oder 0. `callC` ruft die C-Funktion an einer Adresse mit Ganzzahlen, `bool`, `byte`, `f32`, `f64`, Strings, Vektoren von `byte` und Zeigern auf und liefert einen Vektor aus dem Ergebnis und den Bytes jedes Vektor-Arguments nach dem Aufruf; die Signatur prüft niemand. `callC` übergibt höchstens 24 Argumente (R-15.29). `callCb` ruft wie `callC` auf und erlaubt der C-Funktion Rückrufe (R-15.24 bis R-15.28): Ein Argument mit `kind == Dyn::CALLBACK` wird in C zu Funktionszeiger und Kontext, mit `f != 0` auch zu `release`; `i` ist eine Nummer, die der Aufrufer vergibt, `s` die Signatur `"ERGEBNIS;PARAMETER,…"` aus den Namen der Grundtypen, `str`, `strn` (`string?`), `bytes` und `void`. Ruft C den Rückruf, läuft `handler` mit `state`, der Nummer und den Argumenten und liefert das Ergebnis; für `release` erhält er `-(Nummer + 1)` und keine Argumente. `handler` darf keine Exception werfen. Ein `Dyn` ist ein Wert ohne statischen Typ: `kind` (Konstanten `Dyn::NULL` bis `Dyn::CALLBACK`), `i`, `f`, `s` und `items`.
+
+**R-13.97 (NativeLibrary).** `NativeLibrary` in `cres.native` fragt nach einer optionalen C-Bibliothek des Programms (R-15.22):
+
+```
+export class NativeLibrary {
+public:
+    static bool isAvailable(string name);
+    static string? problem(string name);
+    static string? file(string name);
+}
+```
+
+`name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jede der drei Methoden lädt die Bibliothek, wenn das Programm das noch nicht versucht hat. `isAvailable` liefert, ob sie geladen ist und jedes deklarierte Symbol gefunden wurde. `problem` liefert sonst die Meldung (die Bibliothek fehlt, oder welches Symbol fehlt) und `null`, wenn sie verfügbar ist. `file` liefert die geladene Datei und `null`, wenn sie nicht verfügbar ist. Ein Name, der keine optionale Bibliothek des Programms nennt, ist ein Programmfehler (`NativeError`). Wie alles in `cres.native` verlangt die Klasse `native: true` (R-15.18).
 
 **R-13.96 (Verzeichnis exklusiv anlegen).** `cres.io.Dir` erhält `static bool createNew(string path)`: Es legt genau das Verzeichnis `path` an und liefert `true`. Gibt es unter `path` schon etwas (Verzeichnis, Datei oder Verweis), ändert es nichts und liefert `false`. Anders als `Dir::create` legt es keine fehlenden Verzeichnisse darüber an; fehlt eines oder scheitert das Anlegen aus einem anderen Grund, wirft `createNew` eine `IOException` mit dem Pfad. Prüfen und Anlegen sind ein Schritt: Rufen mehrere Threads oder Prozesse `createNew` zugleich mit demselben Pfad, erhält genau einer `true`. Damit lässt sich ein Arbeitsverzeichnis belegen, das kein anderer Lauf benutzt.

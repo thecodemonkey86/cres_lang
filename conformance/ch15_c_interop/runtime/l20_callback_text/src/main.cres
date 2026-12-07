@@ -1,0 +1,23 @@
+extern("crestest") class C {
+public:
+    static void tl_cb_text(Func<string, string?, byte[], void> f);
+    static void tl_cb_announce(Func<void> f);
+}
+
+i32 main(string[] args) {
+    string[] seen = [];
+    C::tl_cb_text((string a, string? b, byte[] data) => {
+        string line = a + "|" + (b ?? "null") + "|" + data.length.toString();
+        for (byte x : data) {
+            line += " " + cast<ui8>(x).toString();
+        }
+        seen.push(line);
+    });
+    for (string s : seen) {
+        print(s);
+    }
+    C::tl_cb_announce(() => {
+        print("Cres mittendrin");
+    });
+    return 0;
+}

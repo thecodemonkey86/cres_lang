@@ -1,0 +1,53 @@
+// Phasen M35: C ruft einen Funktionswert aus Cres in einer Schleife (geliehen und übernommen),
+// dazu zum Vergleich dieselbe Rechnung als Aufruf von Cres nach C.
+using cres.env.ElapsedTimer;
+
+extern("p09loop") class Loop {
+public:
+    static i64 p09_sum(Func<i64, i64> f, i64 n);
+    static f64 p09_fsum(Func<f64, f64> f, i64 n);
+    static void p09_keep(own Func<i64, i64> f);
+    static i64 p09_kept_sum(i64 n);
+    static void p09_drop();
+    static i64 p09_step(i64 x);
+}
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 x = Loop::p09_sum((i64 v) => (v * 3 + 1) % 1000003, 10000000);
+    print("phase callback_i64 " + t.restart().toString());
+    print("check callback_i64 " + x.toString());
+
+    shared Tally tally = new Tally();
+    x = Loop::p09_sum((i64 v) => {
+        tally.calls += 1;
+        return (v * 3 + 1) % 1000003;
+    }, 10000000);
+    print("phase callback_capture " + t.restart().toString());
+    print("check callback_capture " + (x + tally.calls).toString());
+
+    f64 y = Loop::p09_fsum((f64 v) => v * 0.5 + 1.0, 10000000);
+    print("phase callback_f64 " + t.restart().toString());
+    print("check callback_f64 " + cast<i64>(y * 1000.0).toString());
+
+    Loop::p09_keep(own (i64 v) => (v * 3 + 1) % 1000003);
+    i64 setup = t.restart();
+    x = Loop::p09_kept_sum(10000000);
+    print("phase callback_kept " + t.restart().toString());
+    print("check callback_kept " + x.toString());
+    Loop::p09_drop();
+
+    x = 1;
+    setup = t.restart();
+    for (i64 i = 0; i < 10000000; i++) {
+        x = Loop::p09_step(x + i);
+    }
+    print("phase call_to_c " + t.restart().toString());
+    print("check call_to_c " + x.toString());
+    return 0;
+}

@@ -192,6 +192,16 @@ def fr_programs(compiler, tmp, count):
     return out
 
 
+def builds_c_sources(path):
+    """Hat das Projekt eine C-Bibliothek mit sources in nativeLibraries (R-15.20)?"""
+    yaml = path / "cres.yaml"
+    if not path.is_dir() or not yaml.is_file():
+        return False
+    text = yaml.read_text(encoding="utf-8", errors="replace")
+    at = text.find("\nnativeLibraries:")
+    return at >= 0 and "sources:" in text[at:]
+
+
 def alone(path):
     """Zeitabhängige Tests (Zeitgrenzen, Warten, Dauern) laufen nach den anderen allein, damit
     die Last paralleler Läufe ihr Ergebnis nicht verfälscht."""
@@ -246,14 +256,20 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
     try:
         c_file = own / "prog.c"
         exe = own / "prog.exe"
-        gen = subprocess.run([compiler, "c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"", env=GEN_ENV)
-        if gen.returncode != 0 or not c_file.exists():
-            lines.append(f"MISMATCH {rel} ({mode}): C code generation failed\n{gen.stdout.decode('utf-8', 'replace')}{gen.stderr.decode('utf-8', 'replace')}")
-            return False, lines
-        if mode == "release" and lib_dir is not None:
-            ok, msg = comp.compile(c_file, exe, lib_dir, libs)
+        if builds_c_sources(path):
+            # M35 (R-15.20): Die C-Quellen des Projekts baut nur crescc build mit; dafür muss der
+            # C-Compiler im Suchpfad stehen.
+            built = subprocess.run([compiler, "build"] + flag + ["-o", str(exe), str(path.resolve())], capture_output=True, timeout=3600, input=b"", env=GEN_ENV)
+            ok, msg = built.returncode == 0, (built.stdout + built.stderr).decode("utf-8", "replace")
         else:
-            ok, msg = comp.compile(c_file, exe)
+            gen = subprocess.run([compiler, "c"] + flag + [str(STD), str(path.resolve()), str(c_file)], capture_output=True, timeout=3600, input=b"", env=GEN_ENV)
+            if gen.returncode != 0 or not c_file.exists():
+                lines.append(f"MISMATCH {rel} ({mode}): C code generation failed\n{gen.stdout.decode('utf-8', 'replace')}{gen.stderr.decode('utf-8', 'replace')}")
+                return False, lines
+            if mode == "release" and lib_dir is not None:
+                ok, msg = comp.compile(c_file, exe, lib_dir, libs)
+            else:
+                ok, msg = comp.compile(c_file, exe)
         if mode in build_error:
             # R-15.12: das Programm darf sich in diesem Modus nicht bauen lassen
             if ok:

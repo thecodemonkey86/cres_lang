@@ -198,6 +198,111 @@ struct Ctor {
     params: Vec<PInfo>,
 }
 
+thread_local! {
+    /// Der Interpreter des Threads, solange er in einem Aufruf einer extern-Methode steht (R-15.27)
+    static CURRENT: Cell<*mut Interp> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+/// Art eines Parameters oder Ergebnisses eines Rückrufs (R-15.24)
+#[derive(Clone, Copy, PartialEq)]
+enum CbKind {
+    Void,
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+    Bool,
+    Byte,
+    Str,
+    StrN,
+    Bytes,
+}
+
+fn cb_kind(t: &Ty) -> CbKind {
+    match t {
+        Ty::Prim(P::I8) => CbKind::I8,
+        Ty::Prim(P::I16) => CbKind::I16,
+        Ty::Prim(P::I32) => CbKind::I32,
+        Ty::Prim(P::I64) => CbKind::I64,
+        Ty::Prim(P::Ui8) => CbKind::U8,
+        Ty::Prim(P::Ui16) => CbKind::U16,
+        Ty::Prim(P::Ui32) => CbKind::U32,
+        Ty::Prim(P::Ui64) => CbKind::U64,
+        Ty::Prim(P::F32) => CbKind::F32,
+        Ty::Prim(P::F64) => CbKind::F64,
+        Ty::Prim(P::Bool) => CbKind::Bool,
+        Ty::Prim(P::Byte) => CbKind::Byte,
+        Ty::Prim(P::String) => CbKind::Str,
+        Ty::Nullable(_) => CbKind::StrN,
+        Ty::Vector(_) => CbKind::Bytes,
+        _ => CbKind::Void,
+    }
+}
+
+fn cb_ctype(k: CbKind) -> ffi::CRet {
+    use ffi::CRet;
+    match k {
+        CbKind::Void => CRet::Void,
+        CbKind::I8 => CRet::I8,
+        CbKind::I16 => CRet::I16,
+        CbKind::I32 => CRet::I32,
+        CbKind::I64 => CRet::I64,
+        CbKind::U8 | CbKind::Bool | CbKind::Byte => CRet::U8,
+        CbKind::U16 => CRet::U16,
+        CbKind::U32 => CRet::U32,
+        CbKind::U64 => CRet::U64,
+        CbKind::F32 => CRet::F32,
+        CbKind::F64 => CRet::F64,
+        CbKind::Str | CbKind::StrN | CbKind::Bytes => CRet::Ptr,
+    }
+}
+
+/// Kontext eines Rückrufs: C bekommt seine Adresse als `ctx` (R-15.25, R-15.26).
+struct CbData {
+    func: RefCell<Option<Rc<Closure>>>,
+    params: Vec<CbKind>,
+    ret: CbKind,
+    live: Cell<bool>,
+}
+
+/// Kontexte der Funktionswerte, die C nach R-15.26 hält (Adressen von `CbData`, die nie
+/// freigegeben werden): Für die Prüfung der Invarianten sind sie Wurzeln wie Variablen.
+static CB_HELD: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// Der Interpreter dieses Threads; ein Thread, der in keinem Aufruf einer extern-Methode
+/// steht, beendet das Programm (R-15.27).
+fn current_interp() -> *mut Interp {
+    let p = CURRENT.with(|c| c.get());
+    if p.is_null() {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        eprintln!("NativeError: C called a callback on a thread that is not inside a call of an extern method");
+        std::process::exit(2);
+    }
+    p
+}
+
+/// Einstieg jedes Rückrufs (libffi-Closure).
+unsafe extern "C" fn cb_entry(_cif: &ffi::ffi_cif, result: &mut u64, args: *const *const std::ffi::c_void, data: &CbData) {
+    *result = 0;
+    let it = current_interp();
+    // SAFETY: Der Zeiger stammt aus in_c; der Interpreter ruht dort, bis C zurückkehrt.
+    unsafe { (*it).run_callback(data, args, result) }
+}
+
+/// `release` eines own-Rückrufs (R-15.26).
+unsafe extern "C" fn cb_release(ctx: *mut std::ffi::c_void) {
+    let it = current_interp();
+    // SAFETY: ctx ist der Kontext, den call_c an C gegeben hat; er bleibt bestehen.
+    unsafe { (*it).release_callback(&*(ctx as *const CbData)) }
+}
+
 struct Interp {
     /// gemeinsamer Zustand aller Threads (Kapitel 16): Konsole, Dateien, C-Bibliotheken, Kanäle
     w: &'static world::World,
@@ -221,6 +326,10 @@ struct Interp {
     statics: HashMap<(DefId, String), Value>,
     /// Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     fatals: Cell<usize>,
+    /// C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
+    cb_outside: bool,
+    /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
+    cb_failed: Option<Fatal>,
     /// Ein geliehenes Argument wird gebunden, nicht gelesen: keine Prüfung der eigenen Sperre
     binding: Cell<bool>,
     /// Argumente des nächsten `args`, die der Aufruf gesperrt hat
@@ -380,7 +489,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0),
+            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), cb_outside: false, cb_failed: None,
             binding: Cell::new(false), locked_args: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
@@ -710,12 +819,18 @@ impl Interp {
                     Some(Value::U64(v)) => *v as usize,
                     _ => 0,
                 };
-                if ptr != 0 {
-                    if let Some(n) = self.w.st().natives.clone() {
-                        n.free(d, ptr);
+                let free = self.w.st().natives.clone().and_then(|n| n.free_addr(d));
+                match free {
+                    Some(f) if ptr != 0 => {
+                        // die Freigabefunktion darf gespeicherte Rückrufe freigeben (R-15.26)
+                        self.in_c(false, || ffi::call_free(f, ptr));
+                        match self.cb_failed.take() {
+                            Some(f) => Err(Flow::Fatal(f)),
+                            None => Ok(()),
+                        }
                     }
+                    _ => Ok(()),
                 }
-                Ok(())
             }
             Some(d) => {
                 let lay = self.layout(d);
@@ -727,11 +842,198 @@ impl Interp {
         result
     }
 
+    /// Führt einen C-Aufruf aus, in dem C Rückrufe rufen darf (R-15.27). Mit `outside` und
+    /// mehreren Threads ist die Sperre während des Aufrufs abgegeben; der Thread gilt solange
+    /// als außerhalb von Cres (R-16.6).
+    fn in_c<T>(&mut self, outside: bool, f: impl FnOnce() -> T) -> T {
+        let threads = outside && self.w.is_active();
+        let was = self.cb_outside;
+        self.cb_outside = threads;
+        if threads {
+            self.w.st().external.insert(self.tid);
+            self.w.bump();
+            self.w.release();
+        }
+        let me: *mut Interp = self;
+        let prev = CURRENT.with(|c| c.replace(me));
+        let r = f();
+        CURRENT.with(|c| c.set(prev));
+        if threads {
+            self.w.acquire();
+            self.w.st().external.remove(&self.tid);
+        }
+        self.cb_outside = was;
+        r
+    }
+
+    /// C ruft einen Rückruf. Nichts verlässt diese Methode als Fehler: Die Rahmen von C lassen
+    /// sich nicht abwickeln; ein Fehler beendet das Programm am Ende des C-Aufrufs (R-15.28).
+    unsafe fn run_callback(&mut self, data: &CbData, args: *const *const std::ffi::c_void, result: &mut u64) {
+        if self.cb_failed.is_some() {
+            return;
+        }
+        if !data.live.get() {
+            if let Flow::Fatal(f) = self.fatal("NativeError", "C called a callback after its release or after the end of the call it was passed to") {
+                self.cb_failed = Some(f);
+            }
+            return;
+        }
+        let outside = self.cb_outside;
+        if outside {
+            self.cb_outside = false;
+            self.w.acquire();
+            self.w.st().external.remove(&self.tid);
+        }
+        let mut vals: Vec<Value> = Vec::new();
+        let mut owned: Vec<ORef> = Vec::new();
+        let mut problem: Option<&'static str> = None;
+        let mut j = 1;
+        for k in &data.params {
+            // SAFETY: libffi übergibt je Parameter einen Zeiger auf einen Wert seines Typs.
+            let v = unsafe {
+                let a = *args.add(j);
+                match k {
+                    CbKind::I8 => Value::I8(*(a as *const i8)),
+                    CbKind::I16 => Value::I16(*(a as *const i16)),
+                    CbKind::I32 => Value::I32(*(a as *const i32)),
+                    CbKind::I64 => Value::I64(*(a as *const i64)),
+                    CbKind::U8 => Value::U8(*(a as *const u8)),
+                    CbKind::U16 => Value::U16(*(a as *const u16)),
+                    CbKind::U32 => Value::U32(*(a as *const u32)),
+                    CbKind::U64 => Value::U64(*(a as *const u64)),
+                    CbKind::F32 => Value::F32(*(a as *const f32)),
+                    CbKind::F64 => Value::F64(*(a as *const f64)),
+                    CbKind::Bool => Value::Bool(*(a as *const u8) != 0),
+                    CbKind::Byte => Value::Byte(*(a as *const u8)),
+                    CbKind::Str | CbKind::StrN => {
+                        let p = *(a as *const *const std::ffi::c_char);
+                        if p.is_null() {
+                            if *k == CbKind::Str {
+                                problem = Some("C passed NULL instead of a string to a callback");
+                            }
+                            Value::Null
+                        } else {
+                            match std::ffi::CStr::from_ptr(p).to_str() {
+                                Ok(s) => Value::Str(Rc::from(s)),
+                                Err(_) => {
+                                    problem = Some("C passed a string that is not valid UTF-8 to a callback");
+                                    Value::Null
+                                }
+                            }
+                        }
+                    }
+                    CbKind::Bytes => {
+                        let p = *(a as *const *const u8);
+                        j += 1;
+                        let n = *(*args.add(j) as *const usize);
+                        let bytes: Vec<Value> = if p.is_null() { Vec::new() } else { std::slice::from_raw_parts(p, n).iter().map(|b| Value::Byte(*b)).collect() };
+                        let o = self.new_vec(bytes);
+                        owned.push(o.clone());
+                        Value::Obj(o, Form::Borrow)
+                    }
+                    CbKind::Void => Value::Void,
+                }
+            };
+            vals.push(v);
+            j += 1;
+        }
+        let func = data.func.borrow().clone();
+        let mut r = match (problem, func) {
+            (Some(msg), _) => Err(self.fatal("NativeError", msg)),
+            (None, Some(c)) => self.call_closure(&c, &mut vals),
+            (None, None) => Err(self.internal("Rückruf ohne Funktionswert")),
+        };
+        for o in owned {
+            let d = self.drop_value(Value::Obj(o, Form::Own));
+            if r.is_ok() {
+                if let Err(e) = d {
+                    r = Err(e);
+                }
+            }
+        }
+        match r {
+            Ok(v) => {
+                // SAFETY: libffi erwartet das Ergebnis in voller Registerbreite bzw. als float/double.
+                unsafe {
+                    match data.ret {
+                        CbKind::F32 => *(result as *mut u64 as *mut f32) = v.as_f64().unwrap_or(0.0) as f32,
+                        CbKind::F64 => *(result as *mut u64 as *mut f64) = v.as_f64().unwrap_or(0.0),
+                        CbKind::Bool => *result = v.as_bool() as u64,
+                        CbKind::Byte => *result = match v {
+                            Value::Byte(b) => b as u64,
+                            _ => 0,
+                        },
+                        CbKind::Void => {}
+                        _ => *result = v.as_i128().unwrap_or(0) as i64 as u64,
+                    }
+                }
+            }
+            Err(Flow::Throw(ex, _)) => {
+                let msg = self.describe(&ex);
+                let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+                let _ = self.drop_value(ex);
+                if let Flow::Fatal(f) = self.fatal("NativeError", format!("An exception left a callback from C: {name}: {msg}")) {
+                    self.cb_failed = Some(f);
+                }
+            }
+            Err(Flow::Fatal(f)) => self.cb_failed = Some(f),
+            Err(_) => {}
+        }
+        if outside {
+            self.w.st().external.insert(self.tid);
+            self.w.bump();
+            self.w.release();
+            self.cb_outside = true;
+        }
+    }
+
+    /// C gibt einen own-Rückruf frei (R-15.26): Cres gibt den Funktionswert frei.
+    fn release_callback(&mut self, data: &CbData) {
+        if !data.live.get() {
+            if self.cb_failed.is_none() {
+                if let Flow::Fatal(f) = self.fatal("NativeError", "C released a callback more than once") {
+                    self.cb_failed = Some(f);
+                }
+            }
+            return;
+        }
+        data.live.set(false);
+        CB_HELD.lock().unwrap().retain(|a| *a != data as *const CbData as usize);
+        let outside = self.cb_outside;
+        if outside {
+            self.cb_outside = false;
+            self.w.acquire();
+            self.w.st().external.remove(&self.tid);
+        }
+        if let Some(c) = data.func.borrow_mut().take() {
+            if let Err(Flow::Fatal(f)) = self.drop_value(Value::Func(c)) {
+                if self.cb_failed.is_none() {
+                    self.cb_failed = Some(f);
+                }
+            }
+        }
+        if outside {
+            self.w.st().external.insert(self.tid);
+            self.w.bump();
+            self.w.release();
+            self.cb_outside = true;
+        }
+    }
+
     /// Aufruf einer Methode einer extern-Klasse (R-15.11).
     fn call_c(&mut self, m: &MethodInfo, args: &mut [Value]) -> R<Value> {
         use ffi::{CRet, CResult, CVal};
         let Some(natives) = self.w.st().natives.clone() else { return Err(self.internal("C-Bibliotheken nicht geladen")) };
-        let Some(addr) = natives.func(m.owner, &m.name) else { return Err(self.internal(format!("Symbol {} nicht geladen", m.name))) };
+        let addr = match natives.func(self.p, m.owner, &m.name) {
+            Ok(a) => a,
+            Err(problem) if problem.is_empty() => return Err(self.internal(format!("Symbol {} nicht geladen", m.name))),
+            Err(problem) => {
+                // R-15.22: Aufruf in eine optionale Bibliothek, die nicht verfügbar ist
+                let lib = self.p.defs[m.owner].ext.as_ref().map(|e| e.lib.clone()).unwrap_or_default();
+                return Err(self.fatal("NativeError", format!(
+                    "{} cannot be called: the optional C library \"{lib}\" is not available ({problem})", m.name)));
+            }
+        };
         // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
         let mut cargs: Vec<CVal> = Vec::new();
         let mut strings: Vec<std::ffi::CString> = Vec::new();
@@ -742,10 +1044,38 @@ impl Interp {
             Val(CVal),
             Str(usize),
             Bytes(usize),
+            Callback(usize),
         }
+        // Rückrufe: Closure von libffi, Kontext und ob C ihn behält (own)
+        let mut callbacks: Vec<(ffi::Closure<'static>, *mut CbData, bool)> = Vec::new();
+        let mut taken: Vec<usize> = Vec::new();
         let mut pending = Vec::new();
-        for (p, v) in m.params.iter().zip(args.iter()) {
+        for (i, (p, v)) in m.params.iter().zip(args.iter()).enumerate() {
             let item = match (&p.ty, v) {
+                (Ty::Func(ps, r), Value::Func(c)) => {
+                    // R-15.25, R-15.26: Funktionszeiger und Kontext; bei own hält C den Funktionswert
+                    let params: Vec<CbKind> = ps.iter().map(|a| cb_kind(&a.ty)).collect();
+                    let ret = cb_kind(r);
+                    let mut ctypes = Vec::new();
+                    for k in &params {
+                        ctypes.push(cb_ctype(*k));
+                        if *k == CbKind::Bytes {
+                            ctypes.push(CRet::Ptr);
+                        }
+                    }
+                    let cif = ffi::callback_cif(&ctypes, cb_ctype(ret));
+                    let data = Box::into_raw(Box::new(CbData { func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true) }));
+                    // SAFETY: Der Kontext lebt, bis er nach dem Aufruf freigegeben wird (geliehen),
+                    // oder für immer (own; so fällt ein Aufruf nach release auf).
+                    let closure = ffi::Closure::new(cif, cb_entry, unsafe { &*data });
+                    let own = p.mode == Mode::Own;
+                    if own {
+                        taken.push(i);
+                        CB_HELD.lock().unwrap().push(data as usize);
+                    }
+                    callbacks.push((closure, data, own));
+                    Pending::Callback(callbacks.len() - 1)
+                }
                 (Ty::Prim(P::String), Value::Str(s)) => {
                     let Ok(c) = std::ffi::CString::new(s.as_bytes()) else {
                         return Err(self.fatal("NativeError", format!(
@@ -788,8 +1118,20 @@ impl Interp {
             };
             pending.push(item);
         }
+        for i in taken {
+            // own Func: der Besitz geht an C; der Kontext hält den einzigen Verweis
+            drop(take_argument(&mut args[i]));
+        }
         for item in pending {
             match item {
+                Pending::Callback(i) => {
+                    let (closure, data, own) = &callbacks[i];
+                    cargs.push(CVal::Ptr(*closure.code_ptr() as *mut std::ffi::c_void));
+                    cargs.push(CVal::Ptr(*data as *mut std::ffi::c_void));
+                    if *own {
+                        cargs.push(CVal::Ptr(cb_release as *mut std::ffi::c_void));
+                    }
+                }
                 Pending::Val(v) => cargs.push(v),
                 Pending::Str(i) => cargs.push(CVal::Ptr(strings[i].as_ptr() as *mut std::ffi::c_void)),
                 Pending::Bytes(i) => {
@@ -825,16 +1167,20 @@ impl Interp {
         // hält, ist die Bedingung aus R-15.16.
         // Mit mehreren Threads ist die Sperre während des Aufrufs abgegeben; der Thread gilt
         // solange als außerhalb von Cres (R-16.6).
-        let threads = self.w.is_active();
-        if threads {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
+        let r = self.in_c(true, || unsafe { ffi::call(addr, &cargs, cret) });
+        for (closure, data, own) in callbacks {
+            if own {
+                // C hält Funktionszeiger und Kontext bis release und darüber hinaus
+                std::mem::forget(closure);
+            } else {
+                // R-15.25: ein geliehener Rückruf endet mit dem Aufruf
+                drop(closure);
+                // SAFETY: data stammt aus Box::into_raw oben und wird nur hier freigegeben.
+                drop(unsafe { Box::from_raw(data) });
+            }
         }
-        let r = unsafe { ffi::call(addr, &cargs, cret) };
-        if threads {
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
+        if let Some(f) = self.cb_failed.take() {
+            return Err(Flow::Fatal(f));
         }
         // Ergebnis umwandeln, Leihen beenden
         for (bytes, target) in &buffers {
@@ -1108,6 +1454,13 @@ impl Interp {
         }
         for v in self.statics.values() {
             stack.push((v.clone(), "static field".into()));
+        }
+        for a in CB_HELD.lock().unwrap().iter() {
+            // SAFETY: Die Kontexte übernommener Rückrufe werden nie freigegeben.
+            let data = unsafe { &*(*a as *const CbData) };
+            if let Some(c) = data.func.borrow().as_ref() {
+                stack.push((Value::Func(c.clone()), "callback held by C".into()));
+            }
         }
         let live: Vec<ORef> = self.heap.iter().filter(|o| o.alive.get() && !o.dying.get()).cloned().collect();
         for o in &live {
@@ -2958,10 +3311,24 @@ impl Interp {
                 "startsWith" => Value::Bool(st.starts_with(arg_str(0).as_str())),
                 "endsWith" => Value::Bool(st.ends_with(arg_str(0).as_str())),
                 "contains" => Value::Bool(st.contains(arg_str(0).as_str())),
-                "indexOf" => match st.find(arg_str(0).as_str()) {
-                    Some(b) => Value::I64(st[..b].chars().count() as i64),
-                    None => Value::Null,
-                },
+                "indexOf" => {
+                    // mit Startstelle in Zeichen (R-13.12)
+                    let mut from = 0;
+                    let mut skipped = 0;
+                    if args.len() > 1 {
+                        let a = args[1].as_i128().unwrap_or(0);
+                        let n = st.chars().count() as i128;
+                        if a < 0 || a > n {
+                            return Err(self.fatal("IndexError", format!("Index {a} is outside 0..{n}")));
+                        }
+                        skipped = a as usize;
+                        from = st.char_indices().nth(skipped).map_or(st.len(), |(b, _)| b);
+                    }
+                    match st[from..].find(arg_str(0).as_str()) {
+                        Some(b) => Value::I64((skipped + st[from..from + b].chars().count()) as i64),
+                        None => Value::Null,
+                    }
+                }
                 "replace" => s(st.replace(arg_str(0).as_str(), arg_str(1).as_str())),
                 "substring" => {
                     let (a, b) = (args[0].as_i128().unwrap_or(0), args[1].as_i128().unwrap_or(0));
@@ -3076,7 +3443,15 @@ impl Interp {
             "last" => Ok(o.slots.borrow().last().map(Value::view).unwrap_or(Value::Null)),
             "contains" | "indexOf" => {
                 let elems: Vec<Value> = o.slots.borrow().iter().map(Value::view).collect();
-                for (i, x) in elems.iter().enumerate() {
+                let mut from = 0;
+                if name == "indexOf" && args.len() > 1 {
+                    let a = args[1].as_i128().unwrap_or(0);
+                    if a < 0 || a > elems.len() as i128 {
+                        return Err(self.fatal("IndexError", format!("Index {a} is outside 0..{}", elems.len())));
+                    }
+                    from = a as usize;
+                }
+                for (i, x) in elems.iter().enumerate().skip(from) {
                     if self.equal(x, &args[0])? {
                         return Ok(if name == "contains" { Value::Bool(true) } else { Value::I64(i as i64) });
                     }

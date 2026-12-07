@@ -43,6 +43,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 | around `{` and `}`; `{ }` stays as written | one |
 | around `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, compound assignments, `=>`, `/`, `%`, `\|`, `^` | one |
 | before `(` after a name, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | none |
+| before `(` after `extern` (`extern("z") class`) | none |
 | before `(` after another keyword (`if (`, `while (`, `catch (`) | one |
 | before `[` after a name, `]` or `)` | none |
 | between two words (names, keywords, literals) | one |
@@ -170,15 +171,17 @@ The extension is ready for publishing (M29): `package.json` with repository, ico
 
 **T-8.3 (Compiling in parallel).** The parts that are not in the cache are compiled at the same time, the most expensive first (estimated from the sizes of their functions, whose cost grows with the square of the size). `CRES_JOBS=N` limits the number of C compiler processes; by default it is the number of processors, with `cl` a quarter of them and at least 2, because `cl` itself generates the code of large functions with several threads. If only one part has to be compiled with `cl`, compiling and linking happen in one call. An error of the C compiler names the part and its first function.
 
-**T-8.4 (Cache).** `CRES_BUILD_CACHE` names the directory of the build cache; `off` switches it off. By default it is `%LOCALAPPDATA%\cres\build` on Windows and `$XDG_CACHE_HOME/cres/build` or `~/.cache/cres/build` elsewhere. The cache holds three kinds of entries under the SHA-256 of all their inputs:
+**T-8.4 (Cache).** `CRES_BUILD_CACHE` names the directory of the build cache; `off` switches it off. By default it is `%LOCALAPPDATA%\cres\build` on Windows and `$XDG_CACHE_HOME/cres/build` or `~/.cache/cres/build` elsewhere. The cache holds these kinds of entries under the SHA-256 of all their inputs:
 
 | Entry | Key |
 |---|---|
 | object file of a part | format of the cache, platform, C compiler (path, size, time of change and its version line), flags, the headers of the runtime, the text of the header and the text of the part |
 | object file of the runtime | as for a part, with the sources of the runtime instead of header and part |
 | program | as for the runtime, plus `crescc` itself (path, size, time of change), the mode, `cres.yaml` and `cres.lock` of the projects and the texts of all source files |
+| object file of a C source from `nativeLibraries` (R-15.20) | format of the cache, platform, C compiler, flags and `defines`, the content of the source and of every file that belongs to the library by R-15.20 |
+| shared library from `sources` (for the interpreter and with `shared: true`) | as for its object files, plus `libs` and the names of the symbols it exports |
 
-A program whose loading reports messages and a program with C libraries are not stored as a whole; their parts are. Next to each entry a file `.sum` holds its size and SHA-256; an entry whose content does not match counts as missing and is compiled again. Entries are written under a temporary name and then renamed, so that runs at the same time never see half an entry. Using an entry renews its time (at most once per hour). After a run that stored something, the cache deletes the entries used longest ago until three quarters of the limit remain, if it is larger than the limit `CRES_BUILD_CACHE_SIZE` (bytes, also with `K`, `M`, `G`; 2 GB by default). `CRES_BUILD_CACHE_TRACE=1` reports on standard error which parts, the runtime or the program came from the cache. `crescc build -g` does not use the cache.
+A program whose loading reports messages and a program with C libraries are not stored as a whole; their parts are. If one of several C sources of a library changes, only that one is compiled again; if a header file changes, all sources of the library. Next to each entry a file `.sum` holds its size and SHA-256; an entry whose content does not match counts as missing and is compiled again. Entries are written under a temporary name and then renamed, so that runs at the same time never see half an entry. Using an entry renews its time (at most once per hour). After a run that stored something, the cache deletes the entries used longest ago until three quarters of the limit remain, if it is larger than the limit `CRES_BUILD_CACHE_SIZE` (bytes, also with `K`, `M`, `G`; 2 GB by default). `CRES_BUILD_CACHE_TRACE=1` reports on standard error which parts, the runtime or the program came from the cache. `crescc build -g` does not use the cache.
 
 **T-8.5 (`crescc cache`).** `crescc cache info` shows the location, the size, the limit and the number of entries; `crescc cache clean` deletes the cache.
 

@@ -25,6 +25,12 @@ public:
     // (bei "str": null für NULL, false für ungültiges UTF-8) und den Bytes jedes
     // Vektor-Arguments nach dem Aufruf. Die Signatur prüft niemand (R-15.16).
     static own Dyn callC(i64 address, string ret, Dyn[] args) { fail("eingebaut"); }
+    // Wie callC; C darf während des Aufrufs Rückrufe rufen. Ein Argument mit kind CALLBACK
+    // meldet einen an: i ist seine Nummer, s die Signatur "ERGEBNIS;PARAMETER,…" (Namen der
+    // Grundtypen, "str", "strn", "bytes", "void"), f ungleich 0 bei own (C bekommt dann auch
+    // die Funktion zum Freigeben). handler bekommt state, die Nummer und die Argumente und
+    // liefert das Ergebnis; die Freigabe kommt als Nummer -(n + 1) an.
+    static own Dyn callCb<S>(i64 address, string ret, Dyn[] args, mut S state, Func<mut S, i64, Dyn[], Dyn> handler) { fail("eingebaut"); }
 }
 
 // Ein Wert ohne statischen Typ für Native::invoke
@@ -42,6 +48,7 @@ public:
     static const i64 ENUM = 9;
     static const i64 CHAR = 10;
     static const i64 BYTE = 11;
+    static const i64 CALLBACK = 12;
     i64 kind = 0;
     // Ganzzahl (ui64 als Bitmuster), bool, char, byte; Enum: Nummer der Variante
     i64 i = 0;
@@ -67,4 +74,18 @@ public:
         return p;
     }
     own T open() mut { fail("eingebaut"); }
+}
+
+// Fragen zu optionalen C-Bibliotheken des Programms (R-13.97, R-15.22). name ist der Name
+// aus extern("…") einer Bibliothek, die ein Projekt des Programms in nativeLibraries als
+// optional nennt; ein anderer Name ist ein Programmfehler (NativeError). Die erste Frage
+// lädt die Bibliothek, wenn noch kein Aufruf es getan hat.
+export class NativeLibrary {
+public:
+    // Ist die Bibliothek geladen und jedes deklarierte Symbol gefunden?
+    static bool isAvailable(string name) { fail("eingebaut"); }
+    // Warum sie nicht verfügbar ist; null, wenn sie es ist.
+    static string? problem(string name) { fail("eingebaut"); }
+    // Die geladene Datei; null, wenn die Bibliothek nicht verfügbar ist.
+    static string? file(string name) { fail("eingebaut"); }
 }

@@ -43,6 +43,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 | um `{` und `}`; `{ }` bleibt, wie es ist | eines |
 | um `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, zusammengesetzte Zuweisungen, `=>`, `/`, `%`, `\|`, `^` | eines |
 | vor `(` nach einem Namen, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | keines |
+| vor `(` nach `extern` (`extern("z") class`) | keines |
 | vor `(` nach einem anderen Schlüsselwort (`if (`, `while (`, `catch (`) | eines |
 | vor `[` nach einem Namen, `]` oder `)` | keines |
 | zwischen zwei Wörtern (Namen, Schlüsselwörter, Literale) | eines |
@@ -170,15 +171,17 @@ Die Erweiterung ist zur Veröffentlichung vorbereitet (M29): `package.json` mit 
 
 **T-8.3 (Paralleles Übersetzen).** Die Teile, die nicht im Cache liegen, werden gleichzeitig übersetzt, die aufwendigsten zuerst (geschätzt aus den Größen ihrer Funktionen, deren Aufwand mit dem Quadrat der Größe wächst). `CRES_JOBS=N` begrenzt die Zahl der Prozesse des C-Compilers; voreingestellt ist die Zahl der Prozessoren, mit `cl` ein Viertel davon und mindestens 2, weil `cl` den Code großer Funktionen selbst mit mehreren Threads erzeugt. Ist mit `cl` nur ein Teil zu übersetzen, geschehen Übersetzen und Binden in einem Aufruf. Ein Fehler des C-Compilers nennt den Teil und seine erste Funktion.
 
-**T-8.4 (Cache).** `CRES_BUILD_CACHE` nennt das Verzeichnis des Bau-Caches; `off` schaltet ihn ab. Voreingestellt ist `%LOCALAPPDATA%\cres\build` unter Windows und sonst `$XDG_CACHE_HOME/cres/build` oder `~/.cache/cres/build`. Der Cache enthält drei Arten von Einträgen unter dem SHA-256 aller ihrer Eingaben:
+**T-8.4 (Cache).** `CRES_BUILD_CACHE` nennt das Verzeichnis des Bau-Caches; `off` schaltet ihn ab. Voreingestellt ist `%LOCALAPPDATA%\cres\build` unter Windows und sonst `$XDG_CACHE_HOME/cres/build` oder `~/.cache/cres/build`. Der Cache enthält diese Arten von Einträgen unter dem SHA-256 aller ihrer Eingaben:
 
 | Eintrag | Schlüssel |
 |---|---|
 | Objektdatei eines Teils | Format des Caches, Plattform, C-Compiler (Pfad, Größe, Änderungszeit und seine Versionszeile), Schalter, die Köpfe der Laufzeit, der Text des Kopfes und der Text des Teils |
 | Objektdatei der Laufzeit | wie bei einem Teil, mit den Quellen der Laufzeit statt Kopf und Teil |
 | Programm | wie bei der Laufzeit, dazu `crescc` selbst (Pfad, Größe, Änderungszeit), der Modus, `cres.yaml` und `cres.lock` der Projekte und die Texte aller Quelldateien |
+| Objektdatei einer C-Quelle aus `nativeLibraries` (R-15.20) | Format des Caches, Plattform, C-Compiler, Schalter und `defines`, der Inhalt der Quelle und jeder Datei, die nach R-15.20 zur Bibliothek gehört |
+| gemeinsam genutzte Bibliothek aus `sources` (für den Interpreter und mit `shared: true`) | wie bei ihren Objektdateien, dazu `libs` und die Namen der Symbole, die sie exportiert |
 
-Ein Programm, dessen Laden Meldungen liefert, und ein Programm mit C-Bibliotheken werden nicht als Ganzes abgelegt, ihre Teile schon. Neben jedem Eintrag hält eine Datei `.sum` seine Größe und seinen SHA-256; ein Eintrag, dessen Inhalt nicht passt, gilt als fehlend und wird neu übersetzt. Einträge werden unter einem vorläufigen Namen geschrieben und dann umbenannt, damit gleichzeitige Läufe nie einen halben Eintrag sehen. Die Benutzung eines Eintrags erneuert seine Zeit (höchstens einmal je Stunde). Nach einem Lauf, der etwas abgelegt hat, löscht der Cache die am längsten nicht benutzten Einträge, bis drei Viertel der Grenze bleiben, wenn er größer als die Grenze `CRES_BUILD_CACHE_SIZE` ist (Bytes, auch mit `K`, `M`, `G`; voreingestellt 2 GB). `CRES_BUILD_CACHE_TRACE=1` meldet auf der Standardfehlerausgabe, welche Teile, die Laufzeit oder das Programm aus dem Cache kamen. `crescc build -g` benutzt den Cache nicht.
+Ein Programm, dessen Laden Meldungen liefert, und ein Programm mit C-Bibliotheken werden nicht als Ganzes abgelegt, ihre Teile schon. Ändert sich eine von mehreren C-Quellen einer Bibliothek, wird nur sie neu übersetzt; ändert sich eine Kopfdatei, alle Quellen der Bibliothek. Neben jedem Eintrag hält eine Datei `.sum` seine Größe und seinen SHA-256; ein Eintrag, dessen Inhalt nicht passt, gilt als fehlend und wird neu übersetzt. Einträge werden unter einem vorläufigen Namen geschrieben und dann umbenannt, damit gleichzeitige Läufe nie einen halben Eintrag sehen. Die Benutzung eines Eintrags erneuert seine Zeit (höchstens einmal je Stunde). Nach einem Lauf, der etwas abgelegt hat, löscht der Cache die am längsten nicht benutzten Einträge, bis drei Viertel der Grenze bleiben, wenn er größer als die Grenze `CRES_BUILD_CACHE_SIZE` ist (Bytes, auch mit `K`, `M`, `G`; voreingestellt 2 GB). `CRES_BUILD_CACHE_TRACE=1` meldet auf der Standardfehlerausgabe, welche Teile, die Laufzeit oder das Programm aus dem Cache kamen. `crescc build -g` benutzt den Cache nicht.
 
 **T-8.5 (`crescc cache`).** `crescc cache info` zeigt Ort, Größe, Grenze und Zahl der Einträge; `crescc cache clean` löscht den Cache.
 

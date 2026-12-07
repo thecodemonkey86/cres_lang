@@ -1,0 +1,8 @@
+extern("tnative") class Lib {
+public:
+    static i64 tn_one();
+}
+
+i32 main(string[] args) {
+    return 0;
+}

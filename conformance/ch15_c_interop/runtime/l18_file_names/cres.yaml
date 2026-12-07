@@ -1,0 +1,19 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.21
+# Erwartet: Ausgabe "12"; Exit-Code 0
+# Die Dateinamen aus files werden der Reihe nach versucht; die Bibliothek wird in beiden Modi
+# vor main geladen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: tl_alias
+    filesWindows: [tl_no_such_file.dll, crestest.dll]
+    filesLinux: [libtl_no_such_file.so.9, libcrestest.so]
+    filesMacos: [libtl_no_such_file.9.dylib, libcrestest.dylib]

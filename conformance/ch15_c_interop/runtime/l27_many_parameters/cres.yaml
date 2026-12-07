@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.29
+# Erwartet: Ausgabe "5113"; Exit-Code 0
+# Eine extern-Methode mit 24 Parametern in C, Ganzzahlen und Gleitkommazahlen gemischt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

@@ -1,0 +1,28 @@
+class Guard {
+public:
+    destructor() { print("frei"); }
+}
+
+extern("crestest") class C {
+public:
+    static i64 tl_cb_twice(Func<i64, i64> f);
+}
+
+i32 main(string[] args) {
+    Guard g = new Guard();
+    print("vorher");
+    try {
+        i64 r = C::tl_cb_twice((i64 x) => {
+            print("Rückruf " + x.toString());
+            if (x == 1) {
+                throw new Exception("kaputt");
+            }
+            return x;
+        });
+        print(r.toString());
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    print("nicht erreicht");
+    return 0;
+}

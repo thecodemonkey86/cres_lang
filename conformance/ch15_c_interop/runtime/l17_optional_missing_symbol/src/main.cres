@@ -1,0 +1,15 @@
+using cres.native.NativeLibrary;
+
+extern("crestest") class Partly {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+    static i32 tl_does_not_exist(i32 a);
+}
+
+i32 main(string[] args) {
+    print(NativeLibrary::isAvailable("crestest").toString());
+    print((NativeLibrary::problem("crestest") ?? "").contains("tl_does_not_exist").toString());
+    print("unbekannt");
+    print(NativeLibrary::isAvailable("tl_other").toString());
+    return 0;
+}

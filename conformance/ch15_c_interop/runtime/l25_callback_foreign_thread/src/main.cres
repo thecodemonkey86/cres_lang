@@ -1,0 +1,14 @@
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_stored(i64 x);
+    static void tl_cb_call_on_thread();
+}
+
+i32 main(string[] args) {
+    C::tl_cb_store(own (i64 x) => x + 1);
+    print(C::tl_cb_call_stored(5).toString());
+    C::tl_cb_call_on_thread();
+    print("nicht erreicht");
+    return 0;
+}

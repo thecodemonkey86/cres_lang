@@ -112,6 +112,8 @@ public:
 
 Both modes behave the same: debug mode loads the library at start, release mode links it when building. A dependency that brings C code needs `allowNative: true` in the dependency entry of the project that uses it, and `cres.lock` marks it with `native: true`. C code runs outside the guarantees of Cres. [C interop rules](Cres%20C%20Interop.md), [example with a handle](conformance/ch15_c_interop/runtime/l02_handle_release)
 
+`nativeLibraries` in `cres.yaml` lists C sources that the compiler builds along (no build script, the files are part of the checksum of the library), other file names for a prebuilt library, or marks a library as `optional`, so that the program starts without it and asks with `NativeLibrary::isAvailable`. A parameter of type `Func<…>` passes a Cres function to C as a function pointer with a context; with `own Func<…>` C keeps it until it calls `release`. [Built from sources](conformance/ch15_c_interop/runtime/l14_built_from_sources), [optional library](conformance/ch15_c_interop/runtime/l15_optional_library), [callbacks](conformance/ch15_c_interop/runtime/l19_callback_numbers), [stored callback](conformance/ch15_c_interop/runtime/l22_callback_stored)
+
 ### Run code in threads
 
 `cres.sync` starts threads and connects them with channels. A thread gets its data by `own`: `Thread::spawn` takes an `own` lambda, `spawnWith` hands it working data, and `join()` returns the result. Values with `shared` or `weak` references cannot cross to another thread, so there are no data races. Threads of a `Thread::scope` may borrow variables of the enclosing block read-only; the scope ends when all of them have ended.

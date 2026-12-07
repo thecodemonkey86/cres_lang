@@ -51,6 +51,7 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     // R-13.94, R-13.95: von cres.native kann ein interpretiertes Programm Parcel und
     // Native::callDepth nutzen (T-4.6); die übrigen Methoden gibt es nur in crescc.
     ("cres.native", "Native"),
+    ("cres.native", "NativeLibrary"),
     ("cres.native", "Parcel"),
 ];
 
@@ -372,6 +373,26 @@ impl Interp {
                 let depth = (int(args, 0).clamp(MAX_DEPTH as i128, 1_000_000)) as usize;
                 CALL_DEPTH.store(depth, std::sync::atomic::Ordering::Relaxed);
                 Ok(Value::Void)
+            }
+            "cres.native.NativeLibrary.isAvailable" | "cres.native.NativeLibrary.problem" | "cres.native.NativeLibrary.file" => {
+                // R-13.97: die erste Frage lädt die optionale Bibliothek (R-15.22)
+                let lib = text(args, 0);
+                let natives = self.w.st().natives.clone();
+                let Some(ok) = natives.as_ref().and_then(|n| n.optional(self.p, &lib)) else {
+                    return Err(self.fatal("NativeError", format!("\"{lib}\" is not an optional C library of this program")));
+                };
+                let natives = natives.unwrap();
+                Ok(match name {
+                    "cres.native.NativeLibrary.isAvailable" => Value::Bool(ok),
+                    "cres.native.NativeLibrary.problem" => match natives.problem(&lib) {
+                        Some(m) if !ok => Value::Str(Rc::from(m.as_str())),
+                        _ => Value::Null,
+                    },
+                    _ => match natives.file(&lib) {
+                        Some(f) if ok => Value::Str(Rc::from(f.as_str())),
+                        _ => Value::Null,
+                    },
+                })
             }
             n if n.starts_with("cres.native.Native.") => {
                 Err(self.fatal("NativeError", format!("{} is only available in crescc", &n[12..])))

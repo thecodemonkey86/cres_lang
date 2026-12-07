@@ -11,6 +11,7 @@ using cres.io.FileType;
 using cres.io.Path;
 using cres.env.Env;
 using cres.env.Os;
+using cres.hash.Sha256;
 using cres.collections.Set;
 using cres.collections.Map;
 using cres.collections.Entry;
@@ -28,8 +29,113 @@ export enum ProjectKind {
     Library,
 }
 
+// Eintrag in nativeLibraries (R-15.19 bis R-15.22): eine C-Bibliothek, die der Compiler aus
+// sources baut, oder eine fertige mit wählbaren Dateinamen, die auch fehlen darf
+export class NativeLib {
+public:
+    string name;
+    i32 line;
+    // absolute Pfade; die Einträge je Plattform sind schon eingerechnet
+    string[] sources = [];
+    string[] include = [];
+    string[] defines = [];
+    string[] libs = [];
+    string[] files = [];
+    bool isShared = false;
+    bool optional = false;
+
+    constructor(string name, i32 line) {
+        this.name = name;
+        this.line = line;
+    }
+
+    bool built() {
+        return sources.length > 0;
+    }
+
+    // Stelle des Eintrags für die Bibliothek name in p.nativeLibs oder -1
+    static i64 find(Project p, string name) {
+        for (i64 i = 0; i < p.nativeLibs.length; i++) {
+            if (p.nativeLibs[i].name == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static void filesBelow(string dir, bool deep, mut string[] out) {
+        if (!Dir::exists(dir)) {
+            return;
+        }
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.kind == FileType::File) {
+                out.push(e.path);
+            } else if (deep && e.kind == FileType::Directory) {
+                filesBelow(e.path, true, mut out);
+            }
+        }
+    }
+
+    // Dateien, von denen die gebaute Bibliothek abhängt (R-15.20): die Quellen, jede Datei im
+    // Ordner einer Quelle und jede Datei unter den include-Ordnern; sortiert, ohne Wiederholung
+    string[] coveredFiles() {
+        string[] all = [];
+        string[] dirs = [];
+        for (string s : sources) {
+            all.push(s);
+            string d = Path::parent(s);
+            bool known = false;
+            for (string x : dirs) {
+                if (x == d) {
+                    known = true;
+                }
+            }
+            if (!known) {
+                dirs.push(d);
+                NativeLib::filesBelow(d, false, mut all);
+            }
+        }
+        for (string d : include) {
+            NativeLib::filesBelow(d, true, mut all);
+        }
+        all.sort();
+        string[] out = [];
+        for (string f : all) {
+            if (out.length == 0 || out[out.length - 1] != f) {
+                out.push(f);
+            }
+        }
+        return out;
+    }
+
+    // Ordner, in dem die aus den Quellen gebaute gemeinsam genutzte Bibliothek liegt: unter dem
+    // Ort des Bau-Caches (CRES_BUILD_CACHE, sonst der übliche Ort), je Projektverzeichnis und
+    // Name. crescc baut dorthin, cresi lädt von dort.
+    static string builtDir(string projectDir, string lib) {
+        string? root = Env::get("CRES_BUILD_CACHE");
+        if (root == null || root == "" || root == "off") {
+            root = Env::os() == Os::Windows ? Env::get("LOCALAPPDATA") : Env::get("XDG_CACHE_HOME");
+            if ((root == null || root == "") && Env::os() != Os::Windows) {
+                string? home = Env::get("HOME");
+                if (home != null && home != "") {
+                    root = Path::join(home, ".cache");
+                }
+            }
+            if (root == null || root == "") {
+                root = Path::join(projectDir, ".cres");
+            } else {
+                root = Path::join(root, "cres/build");
+            }
+        }
+        string id = Sha256::hexText(Workspace::pathKey(projectDir)).substring(0, 16);
+        return Path::join(Path::absolute(root), "native/" + id + "/" + lib);
+    }
+}
+
 export class Project {
 public:
+    // nativeLibraries (R-15.19)
+    NativeLib[] nativeLibs = [];
     string name;
     ProjectKind kind;
     string dir;
@@ -348,6 +454,143 @@ private:
         diags.push(new Diag(file, line, 0, rule, message));
     }
 
+    // Pfad aus cres.yaml: relativ zum Projektverzeichnis; ein absoluter Pfad bleibt, wie er ist
+    static string under(string dir, string text) {
+        bool abs = text.startsWith("/") || text.startsWith("\\") || (text.length > 2 && text.substring(1, 2) == ":");
+        return Path::absolute(abs ? text : Path::join(dir, text));
+    }
+
+    // Texte der Liste zum Schlüssel key und zum Schlüssel dieser Plattform (keyWindows, keyLinux,
+    // keyMacos) in einem Eintrag von nativeLibraries
+    string[] listOf(YNode entry, string key, string yamlPath) mut {
+        string[] out = [];
+        string os = hostOs();
+        string mine = key + (os == "windows" ? "Windows" : (os == "macos" ? "Macos" : "Linux"));
+        string[] both = [key, mine];
+        for (string k : both) {
+            i64 i = entry.indexOf(k);
+            if (i < 0) {
+                continue;
+            }
+            if (entry.items[i].kind != YKind::List) {
+                diag(yamlPath, entry.items[i].line, "R-11.13", k + " must be a list");
+                continue;
+            }
+            for (YNode x : entry.items[i].items) {
+                if (x.kind == YKind::Str && x.text.length > 0) {
+                    out.push(x.text);
+                } else {
+                    diag(yamlPath, x.line, "R-11.13", "An entry of " + k + " must be a text");
+                }
+            }
+        }
+        return out;
+    }
+
+    // true oder false zum Schlüssel key; fehlt er, false
+    bool flagOf(YNode entry, string key, string yamlPath) mut {
+        if (!entry.has(key)) {
+            return false;
+        }
+        if (entry.isStrAt(key) && entry.strOf(key) == "true") {
+            return true;
+        }
+        if (!entry.isStrAt(key) || entry.strOf(key) != "false") {
+            diag(yamlPath, entry.lineOf(key), "R-11.13", key + " must be true or false");
+        }
+        return false;
+    }
+
+    // nativeLibraries (R-15.19 bis R-15.22)
+    NativeLib[] readNativeLibs(YNode list, string yamlPath, string dir, bool isNative) mut {
+        NativeLib[] out = [];
+        if (!isNative) {
+            diag(yamlPath, list.line, "R-15.19", "nativeLibraries requires native: true");
+        }
+        if (list.kind != YKind::List) {
+            diag(yamlPath, list.line, "R-11.13", "nativeLibraries must be a list of entries with a name");
+            return out;
+        }
+        string[] plain = ["name", "sources", "include", "shared", "optional"];
+        string[] perOs = ["defines", "libs", "files"];
+        string sep = Env::os() == Os::Windows ? "\\" : "/";
+        string root = Workspace::pathKey(dir) + sep;
+        for (YNode e : list.items) {
+            if (e.kind != YKind::Map || !e.isStrAt("name") || e.strOf("name").length == 0) {
+                diag(yamlPath, e.line, "R-11.13", "An entry of nativeLibraries requires a name");
+                continue;
+            }
+            string name = e.strOf("name");
+            for (i64 i = 0; i < e.keys.length; i++) {
+                string k = e.keys[i];
+                bool ok = contains(plain, k);
+                for (string b : perOs) {
+                    if (k == b || k == b + "Windows" || k == b + "Linux" || k == b + "Macos") {
+                        ok = true;
+                    }
+                }
+                if (!ok) {
+                    diag(yamlPath, e.items[i].line, "R-11.13", "Unknown entry '" + k + "' in nativeLibraries");
+                }
+            }
+            bool twice = false;
+            for (NativeLib o : out) {
+                if (o.name == name) {
+                    twice = true;
+                }
+            }
+            if (twice) {
+                diag(yamlPath, e.line, "R-15.19", "The C library \"" + name + "\" is listed more than once");
+                continue;
+            }
+            NativeLib n = new NativeLib(name, e.line);
+            string[] srcs = listOf(e, "sources", yamlPath);
+            for (string s : srcs) {
+                string p = under(dir, s);
+                if (!Workspace::pathKey(p).startsWith(root)) {
+                    diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " is outside the project directory");
+                } else if (!File::exists(p)) {
+                    diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " does not exist");
+                } else {
+                    n.sources.push(p);
+                }
+            }
+            string[] incs = listOf(e, "include", yamlPath);
+            for (string s : incs) {
+                string p = under(dir, s);
+                if (!(Workspace::pathKey(p) + sep).startsWith(root)) {
+                    diag(yamlPath, e.lineOf("include"), "R-15.19", "The include directory " + s + " is outside the project directory");
+                } else {
+                    n.include.push(p);
+                }
+            }
+            n.defines = listOf(e, "defines", yamlPath);
+            n.libs = listOf(e, "libs", yamlPath);
+            n.files = listOf(e, "files", yamlPath);
+            n.isShared = flagOf(e, "shared", yamlPath);
+            n.optional = flagOf(e, "optional", yamlPath);
+            bool hasSources = e.has("sources");
+            if (hasSources && n.optional) {
+                diag(yamlPath, e.lineOf("optional"), "R-15.19", "The C library \"" + name + "\" is built from sources and cannot be optional");
+                n.optional = false;
+            }
+            if (hasSources && n.files.length > 0) {
+                diag(yamlPath, e.line, "R-15.19", "The C library \"" + name + "\" is built from sources and cannot name files");
+                n.files = [];
+            }
+            if (!hasSources && (n.isShared || e.has("include") || n.defines.length > 0 || n.libs.length > 0)) {
+                diag(yamlPath, e.line, "R-15.19", "include, defines, libs and shared require sources");
+            }
+            for (string f : n.files) {
+                if (f.contains("/") || f.contains("\\")) {
+                    diag(yamlPath, e.line, "R-15.21", "The file name " + f + " must not contain a path");
+                }
+            }
+            out.push(n);
+        }
+        return out;
+    }
+
     static string hostOs() {
         Os os = Env::os();
         if (os == Os::Windows) {
@@ -630,7 +873,7 @@ private:
             diag(yamlPath, e.line, "R-11.13", e.message);
             return -1;
         }
-        string[] known = ["name", "version", "type", "main", "sources", "dependencies", "registry", "symbols", "native", "nativePaths"];
+        string[] known = ["name", "version", "type", "main", "sources", "dependencies", "registry", "symbols", "native", "nativePaths", "nativeLibraries"];
         for (i64 i = 0; i < doc.keys.length; i++) {
             if (!contains(known, doc.keys[i])) {
                 diag(yamlPath, doc.items[i].line, "R-11.13", "Unknown entry '" + doc.keys[i] + "'");
@@ -707,12 +950,19 @@ private:
             } else {
                 for (YNode np : doc.items[npi].items) {
                     if (np.kind == YKind::Str) {
-                        projects[idx].nativePaths.push(Path::absolute(Path::join(dir, np.text)));
+                        projects[idx].nativePaths.push(under(dir, np.text));
                     } else {
                         diag(yamlPath, np.line, "R-11.13", "An entry of nativePaths must be a path");
                     }
                 }
             }
+        }
+        // R-15.19 bis R-15.22: nativeLibraries
+        i64 nli = doc.indexOf("nativeLibraries");
+        if (nli >= 0) {
+            bool isNative = projects[idx].native;
+            NativeLib[] read = readNativeLibs(doc.items[nli], yamlPath, dir, isNative);
+            projects[idx].nativeLibs = read;
         }
         if (idx == 1 && !inRegistry && doc.has("registry")) {
             hasRegistryEntry = true;

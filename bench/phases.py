@@ -78,7 +78,9 @@ def main():
     args = ap.parse_args()
 
     modes = [m for m in args.modes.split(",") if m]
-    names = sorted(f[:-5] for f in os.listdir(PHASES) if f.startswith("p") and f.endswith(".cres"))
+    # ein Programm ist eine Datei pNN_*.cres oder ein Projektordner pNN_* mit cres.yaml (M35)
+    names = sorted([f[:-5] for f in os.listdir(PHASES) if f.startswith("p") and f.endswith(".cres")]
+                   + [f for f in os.listdir(PHASES) if f.startswith("p") and os.path.exists(os.path.join(PHASES, f, "cres.yaml"))])
     if args.only:
         wanted = args.only.split(",")
         names = [n for n in names if any(n.startswith(w) for w in wanted)]
@@ -91,16 +93,19 @@ def main():
     results = {}
     for name in names:
         exes = {}
+        source = os.path.join(PHASES, name)
+        if not os.path.isdir(source):
+            source += ".cres"
         csrc = os.path.join(PHASES, "c", name + ".c")
         if os.path.exists(csrc):
             exes["c"] = os.path.join(out, name + "_c" + EXE)
             build_c(csrc, exes["c"])
         for mode in modes:
             exes[mode] = os.path.join(out, name + "_" + mode + EXE)
-            build_cres(args.crescc, os.path.join(PHASES, name + ".cres"), exes[mode], mode)
+            build_cres(args.crescc, source, exes[mode], mode)
             if args.baseline:
                 exes["base_" + mode] = os.path.join(out, name + "_base_" + mode + EXE)
-                build_cres(args.baseline, os.path.join(PHASES, name + ".cres"), exes["base_" + mode], mode)
+                build_cres(args.baseline, source, exes["base_" + mode], mode)
         mine = [c for c in cols if c in exes]
         samples = {c: {} for c in mine}
         expected = None

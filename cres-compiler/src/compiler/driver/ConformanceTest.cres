@@ -723,6 +723,25 @@ private:
                 }
                 // M32: der Interpreter ist das Programm cresi neben crescc
                 exe = Home::sibling("cresi");
+                // M35: die C-Bibliotheken mit sources baut crescc, cresi lädt sie (R-15.20); sie
+                // stehen im Projekt des Tests oder in einer Abhängigkeit mit allowNative
+                bool builds = false;
+                for (string f : u.files) {
+                    if (f.endsWith("cres.yaml")) {
+                        string yaml = File::open(f).readAllText();
+                        if (yaml.contains("nativeLibraries") || yaml.contains("allowNative")) {
+                            builds = true;
+                        }
+                    }
+                }
+                if (builds) {
+                    try {
+                        Workspace nws = Workspace::load(u.path, tc.stdDir, mode == 1);
+                        (string[] ni, string[] nm) = tc.prepareNative(nws, true, mut cache, work);
+                    } catch (ToolchainError x) {
+                        return new Outcome(1, name + ": " + x.message);
+                    }
+                }
                 runArgs.push("run");
                 if (mode == 1) {
                     runArgs.push("--release");
@@ -822,8 +841,10 @@ private:
                 }
             }
         }
+        // M35: Bibliotheken mit sources bauen (R-15.20)
+        (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
         string progKey = "";
-        if (cache.on() && natNames.length == 0 && ws.diags.length == 0) {
+        if (cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");
             string? hit = cache.find("p", progKey, tc.exeName(""));
             if (hit != null) {
@@ -852,6 +873,10 @@ private:
         if (release) {
             libs = natNames;
             libDirs = natDirs;
+        }
+        for (i64 i = 0; i < builtItems.length; i++) {
+            libs.push(builtItems[i]);
+            libDirs.push(builtMarks[i]);
         }
         // M30: wie crescc build in Teilen, mit der Laufzeit und den Teilen aus dem Cache
         tc.buildParts(text, "test", exe, work, false, libs, libDirs, mut cache);

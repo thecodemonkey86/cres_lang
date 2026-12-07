@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.26
+# Erwartet: Ausgabe "15\ngespeichert\nfrei a\n25\nfrei b\nende"; Exit-Code 0
+# own Func verschiebt den Funktionswert nach C; C ruft ihn in späteren Aufrufen und gibt ihn
+# mit release genau einmal frei, dabei laufen die Destruktoren der erfassten Werte.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.19
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine C-Quelle liegt außerhalb des Projektordners).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [../n22_built_and_optional/native/one.c]   # FEHLER

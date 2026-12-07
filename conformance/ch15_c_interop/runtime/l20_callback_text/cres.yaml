@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.24, R-15.25, V-15.6
+# Erwartet: Ausgabe "hällo|null|3 1 2 255\n|da|0\nC vorher\nCres mittendrin\nC nachher"; Exit-Code 0
+# string, string? und byte[] kommen als Kopien im Rückruf an; NULL ist nur bei string? erlaubt.
+# Die Ausgaben von C und des Rückrufs erscheinen in der Reihenfolge der Aufrufe.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

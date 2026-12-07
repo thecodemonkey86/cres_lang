@@ -109,11 +109,22 @@ public:
         if (name == "endsWith") { return it.ofBool(st.endsWith(argStr(args, 0))); }
         if (name == "contains") { return it.ofBool(st.contains(argStr(args, 0))); }
         if (name == "indexOf") {
-            i64? i = st.indexOf(argStr(args, 0));
+            i64 from = 0;
+            string rest = st;
+            if (args.length > 1) {
+                Wide a = Ops::wideOf(args[1]);
+                i64 n = st.length;
+                if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(n))) > 0) {
+                    throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + n.toString());
+                }
+                from = cast<i64>(a.lo);
+                rest = st.substring(from, n);
+            }
+            i64? i = rest.indexOf(argStr(args, 0));
             if (i == null) {
                 return it.vNull;
             }
-            return Val::ofInt(Tag::I64, i);
+            return Val::ofInt(Tag::I64, i + from);
         }
         if (name == "replace") { return Val::ofStr(st.replace(argStr(args, 0), argStr(args, 1))); }
         if (name == "substring") {
@@ -244,7 +255,15 @@ public:
             for (shared Val x : o.slots) {
                 elems.push(Val::view(x));
             }
-            for (i64 i = 0; i < elems.length; i++) {
+            i64 from = 0;
+            if (name == "indexOf" && args.length > 1) {
+                Wide a = Ops::wideOf(args[1]);
+                if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(elems.length))) > 0) {
+                    throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + elems.length.toString());
+                }
+                from = cast<i64>(a.lo);
+            }
+            for (i64 i = from; i < elems.length; i++) {
                 if (Ops::equal(mut it, elems[i], args[0])) {
                     if (name == "contains") {
                         return it.vTrue;

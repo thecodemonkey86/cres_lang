@@ -75,3 +75,4 @@ Die Programme `bench/phases/pNN_*.cres` messen einzelne Phasen mit `ElapsedTimer
 | `p06_generic_objects` | Paare mit einer Klasse als Typargument: Stapel von Objekten, Zählen über die Schranke (ohne C-Gegenstück) |
 | `p07_prims` | xorshift mit `i64`, `ui64` und `ui32`; Hash über `byte[]` und `i64[]`; Rechnen mit `f32` und `f64`; je Phase eine eigene Funktion |
 | `p08_lambdas` | Aufrufe über `Func` gegen direkte Aufrufe, Lambda in einer Schleife gegen den Rumpf an Ort und Stelle, `Vectors::count` und `any`, eine generische Funktion mit Lambda (ohne C-Gegenstück) |
+| `p09_callbacks` | Rückrufe von C nach Cres (M35): eine C-Schleife ruft einen geliehenen und einen übernommenen Funktionswert, mit `i64`, mit erfasstem Zustand und mit `f64`; zum Vergleich der Aufruf von Cres nach C. Ein Projektordner, dessen C-Quelle der Compiler mitbaut |

@@ -1,0 +1,24 @@
+using cres.native.NativeLibrary;
+
+extern("tl_absent") class Absent {
+public:
+    static i32 tl_nothing(i32 a);
+}
+
+extern("crestest") class Present {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+i32 main(string[] args) {
+    print("start");
+    print(NativeLibrary::isAvailable("tl_absent").toString());
+    print((NativeLibrary::problem("tl_absent") != null).toString());
+    print((NativeLibrary::file("tl_absent") ?? "null"));
+    // der erste Aufruf lädt die Bibliothek
+    print((NativeLibrary::problem("tl_absent") ?? "").contains("tl_absent").toString());
+    print(Present::tl_add_i32(2, 3).toString());
+    print(NativeLibrary::isAvailable("crestest").toString());
+    print((NativeLibrary::file("crestest") ?? "").contains("crestest").toString());
+    return 0;
+}

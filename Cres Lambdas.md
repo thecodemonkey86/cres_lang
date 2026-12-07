@@ -61,7 +61,7 @@ Later assignments to the original variable do not affect the captured value.
 
 **R-10.15 (Function values).** Only `own` lambdas create owned objects of type `Func<…>`. Assignment to an owner or passing the object to an `own` parameter moves it. The object can be shared (`shared Func<i32, i32> f = …;`). `copy(f)` is an error.
 
-**R-10.16 (Parameters of type Func).** A parameter `Func<…> f` takes an ordinary lambda, an `own` lambda, or an existing function value as a read-only borrow. The method may call `f` any number of times or pass it as an argument. It cannot store or return it. An `own Func<…> f` parameter takes ownership and accepts only `own` lambdas and function values.
+**R-10.16 (Parameters of type Func).** A parameter `Func<…> f` takes an ordinary lambda, an `own` lambda, or an existing function value as a read-only borrow. The method may call `f` any number of times or pass it as an argument. It cannot store or return it. An `own Func<…> f` parameter takes ownership and accepts only `own` lambdas and function values. The same holds for parameters of an `extern` method: a `Func` parameter borrows the function value for the duration of the C call, an `own Func` parameter moves it to C until C releases it (R-15.25, R-15.26).
 
 **R-10.17 (Calling a function value).** Use `f(a₁, …, aₙ)` for a variable or parameter, or call a field such as `this.handler(x)`. Arguments follow the method-call rules (Chapters 5 and 8). R-8.13 requires a result to be used or explicitly discarded with `discard`.
 

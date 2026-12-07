@@ -151,11 +151,82 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+fn collect_all(dir: &Path, rel: &str, deep: bool, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().to_string();
+        let r = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+        if p.is_dir() {
+            if deep {
+                collect_all(&p, &r, true, out);
+            }
+        } else {
+            out.push((r, p));
+        }
+    }
+}
+
+/// Pfad aus cres.yaml relativ zur Bibliothek mit `/`; `None`, wenn er hinausführt.
+fn inside(text: &str) -> Option<String> {
+    let norm = text.replace('\\', "/");
+    let mut parts = Vec::new();
+    for p in norm.split('/') {
+        if p.is_empty() || p == "." {
+            continue;
+        }
+        if p == ".." || p.contains(':') {
+            return None;
+        }
+        parts.push(p);
+    }
+    if norm.starts_with('/') || parts.is_empty() {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+/// Die C-Dateien einer Bibliothek mit `nativeLibraries` (R-11.29, R-15.20): jede Quelle, jede
+/// Datei im Ordner einer Quelle und jede Datei unter den include-Ordnern. Leer ohne den Eintrag.
+pub fn native_files(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut found = Vec::new();
+    let Ok(text) = std::fs::read_to_string(dir.join("cres.yaml")) else { return found };
+    let Ok(doc) = crate::yaml::parse(&text) else { return found };
+    let Some(list) = doc.get("nativeLibraries") else { return found };
+    let mut dirs: Vec<String> = Vec::new();
+    for e in list.as_list() {
+        for x in e.get("sources").map(|n| n.as_list()).unwrap_or(&[]) {
+            let Some(rel) = x.as_str().and_then(inside) else { continue };
+            let d = rel.rfind('/').map_or(String::new(), |i| rel[..i].to_string());
+            found.push((rel.clone(), dir.join(&rel)));
+            if !dirs.contains(&d) {
+                let path = if d.is_empty() { dir.to_path_buf() } else { dir.join(&d) };
+                collect_all(&path, &d, false, &mut found);
+                dirs.push(d);
+            }
+        }
+        for x in e.get("include").map(|n| n.as_list()).unwrap_or(&[]) {
+            if let Some(rel) = x.as_str().and_then(inside) {
+                collect_all(&dir.join(&rel), &rel, true, &mut found);
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.dedup_by(|a, b| a.0 == b.0);
+    found
+}
+
 /// Prüfsumme einer Bibliothek im Ordner `dir` (R-11.29): `cres.yaml` und alle `.cres`-Dateien
-/// darunter, je mit SHA-256 ihres Inhalts (CRLF als LF), sortiert nach dem relativen Pfad.
+/// darunter, mit `nativeLibraries` auch die C-Dateien nach R-15.20, je mit SHA-256 ihres
+/// Inhalts (CRLF als LF), sortiert nach dem relativen Pfad.
 pub fn checksum(dir: &Path) -> std::io::Result<String> {
     let mut files = Vec::new();
     collect(dir, "", &mut files);
+    for f in native_files(dir) {
+        if !files.iter().any(|k: &(String, PathBuf)| k.0 == f.0) {
+            files.push(f);
+        }
+    }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut summary = String::new();
     for (rel, path) in files {

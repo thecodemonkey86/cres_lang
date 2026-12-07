@@ -1,0 +1,53 @@
+extern("crestest") class C {
+public:
+    static i64 tl_cb_sum(Func<i64, i64> f, i64 n);
+    static f64 tl_cb_numbers(Func<i8, i16, i32, i64, ui8, ui16, ui32, ui64, f32, f64, f64> f);
+    static bool tl_cb_bool(Func<bool, byte, bool> f, bool v);
+    static f32 tl_cb_f32(Func<f32, f32, f32> f);
+    static byte tl_cb_byte(Func<byte, byte> f, byte b);
+    static i8 tl_cb_i8(Func<i8, i8> f);
+    static ui32 tl_cb_u32(Func<ui32, ui32> f);
+    static ui64 tl_cb_u64(Func<ui64> f);
+    static void tl_cb_void(Func<void> f, i32 times);
+    static f64 tl_cb_many(Func<i64, f64, i32, f32, i64, f64, i64, i64, i64, f64, f64, f64, f64, f64, f64, f32, i64, byte, f64, f64> f);
+}
+
+class Twice {
+public:
+    static i64 of(i64 x) {
+        return 2 * x;
+    }
+}
+
+i32 main(string[] args) {
+    print(C::tl_cb_sum((i64 x) => x, 10).toString());
+    print(C::tl_cb_sum((i64 x) => Twice::of(x), 10).toString());
+    f64 r = C::tl_cb_numbers((i8 a, i16 b, i32 c, i64 d, ui8 e, ui16 f, ui32 g, ui64 h, f32 i, f64 j) => {
+        print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString() + " " + e.toString() + " "
+            + f.toString() + " " + g.toString() + " " + h.toString() + " " + i.toString() + " " + j.toString());
+        return cast<f64>(i) + j;
+    });
+    print(r.toString());
+    print(C::tl_cb_bool((bool v, byte b) => v && cast<ui8>(b) == 255, true).toString());
+    print(C::tl_cb_bool((bool v, byte b) => v, false).toString());
+    print(C::tl_cb_f32((f32 a, f32 b) => a + b).toString());
+    print(C::tl_cb_byte((byte b) => cast<byte>(cast<ui8>(b) + 1), cast<byte>(cast<ui8>(200))).toString());
+    print(C::tl_cb_i8((i8 x) => cast<i8>(-cast<i64>(x))).toString());
+    print(C::tl_cb_u32((ui32 x) => x + 1).toString());
+    print(C::tl_cb_u64(() => {
+        ui64 big = 18446744073709551615;
+        return big;
+    }).toString());
+    i64 count = 0;
+    C::tl_cb_void(() => {
+        count += 1;
+    }, 3);
+    print(count.toString());
+    f64 sum = C::tl_cb_many((i64 a1, f64 d1, i32 a2, f32 f2, i64 a3, f64 d3, i64 a4, i64 a5, i64 a6, f64 e1, f64 e2,
+        f64 e3, f64 e4, f64 e5, f64 e6, f32 g, i64 a7, byte b, f64 last) => {
+        return cast<f64>(a1 + cast<i64>(a2) + a3 + a4 + a5 + a6 + a7 + cast<i64>(cast<ui8>(b))) + d1 + cast<f64>(f2) + d3
+            + e1 + e2 + e3 + e4 + e5 + e6 + cast<f64>(g) + last * 0.0 + last - 9.0;
+    });
+    print(sum.toString());
+    return 0;
+}

@@ -61,7 +61,7 @@ Spätere Änderungen an der Variable sieht das Lambda nicht.
 
 **R-10.15 (Funktionswerte).** Ein Wert vom Typ `Func<…>` ist ein `own`-Objekt; er entsteht nur aus einem `own`-Lambda. Zuweisen und Übergeben an einen `own`-Parameter verschieben ihn. Er kann `shared` werden (`shared Func<i32, i32> f = …;`), aber nicht kopiert werden (`copy(f)` ist ein Fehler).
 
-**R-10.16 (Parameter vom Typ Func).** Ein Parameter `Func<…> f` ohne Markierung nimmt ein normales Lambda, ein `own`-Lambda oder einen vorhandenen Funktionswert als lesenden Borrow. Die Methode darf `f` beliebig oft aufrufen und als Argument weitergeben, aber nicht speichern oder zurückgeben. Ein Parameter `own Func<…> f` nimmt nur `own`-Lambdas und Funktionswerte; die Methode besitzt sie danach.
+**R-10.16 (Parameter vom Typ Func).** Ein Parameter `Func<…> f` ohne Markierung nimmt ein normales Lambda, ein `own`-Lambda oder einen vorhandenen Funktionswert als lesenden Borrow. Die Methode darf `f` beliebig oft aufrufen und als Argument weitergeben, aber nicht speichern oder zurückgeben. Ein Parameter `own Func<…> f` nimmt nur `own`-Lambdas und Funktionswerte; die Methode besitzt sie danach. Dasselbe gilt für Parameter einer `extern`-Methode: Ein `Func`-Parameter leiht den Funktionswert für die Dauer des C-Aufrufs, ein `own Func`-Parameter verschiebt ihn nach C, bis C ihn freigibt (R-15.25, R-15.26).
 
 **R-10.17 (Aufruf).** Ein Funktionswert wird mit `f(a₁, …, aₙ)` aufgerufen, auch als Feld (`this.handler(x)`) oder Parameter. Die Argumente folgen den Regeln für Methodenaufrufe (Kapitel 5 und 8). Ein Aufruf liest den Funktionswert nur und ist über jeden Borrow möglich. Liefert er einen Wert, gilt R-8.13 (unbenutztes Ergebnis ist ein Fehler, `discard` verwirft).
 

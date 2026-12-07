@@ -223,7 +223,7 @@ private:
         if (y == Sym::LParen) {
             if (a.kind == Kind::Ident || x == Sym::RParen || x == Sym::RBracket || x == Sym::This
                 || x == Sym::Base || x == Sym::Constructor || x == Sym::Destructor || x == Sym::Copy
-                || x == Sym::New) {
+                || x == Sym::New || x == Sym::Extern) {
                 return false;
             }
             if (a.kind == Kind::Keyword) {

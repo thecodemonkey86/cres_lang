@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.24, R-15.25
+# Erwartet: Ausgabe "45\n90\n-8 -16000 -70000 -5000000000 200 60000 4000000000 18446744073709551615 1.5 2.25\n3.75\ntrue\nfalse\n1.75\n201\n100\n4000000001\n18446744073709551615\n3\n65.375"; Exit-Code 0
+# Ein geliehener Funktionswert als Rückruf: jeder Zahlentyp, bool und byte als Parameter und
+# als Ergebnis; Lambda mit und ohne erfassten Zustand
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

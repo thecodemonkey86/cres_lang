@@ -191,6 +191,16 @@ public:
     // Freigabefunktionen der Handle-Typen
     Map<string, i64> cFuncs = new Map<string, i64>();
     Map<i64, i64> cFrees = new Map<i64, i64>();
+    // Rückrufe, die C gerade rufen darf (R-15.25, R-15.26): Nummer, Funktionswert, Signatur
+    i64 cbNext = 1;
+    i64[] cbIds = [];
+    shared Val[] cbVals = [];
+    string[] cbSigs = [];
+    // M35: geladene Datei je Bibliothek; optionale Bibliotheken (0 noch nicht versucht,
+    // 1 geladen, 2 nicht verfügbar) und die Meldung dazu (R-15.22)
+    Map<string, string> cFiles = new Map<string, string>();
+    Map<string, i64> cOptional = new Map<string, i64>();
+    Map<string, string> cProblems = new Map<string, string>();
     // monotone Uhr für ElapsedTimer und Instant
     Instant clock = Instant::now();
     bool sharedUsed = false;

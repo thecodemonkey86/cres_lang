@@ -1945,6 +1945,26 @@ private:
                 flush(ex);
             }
         }
+        // R-15.19: ein Eintrag in nativeLibraries, den keine extern-Deklaration des Projekts nennt
+        for (i64 pi = 0; pi < ws.projects.length; pi++) {
+            string? yaml = ws.projects[pi].yaml;
+            if (yaml == null || ws.projects[pi].isStd) {
+                continue;
+            }
+            for (i64 k = 0; k < ws.projects[pi].nativeLibs.length; k++) {
+                string lib = ws.projects[pi].nativeLibs[k].name;
+                bool named = false;
+                for (i64 def = 0; def < defs.length && !named; def++) {
+                    named = defs[def].isExtern && defs[def].project == pi && defs[def].extLib == lib;
+                }
+                if (!named) {
+                    Diag w = new Diag(yaml, ws.projects[pi].nativeLibs[k].line, 0, "R-15.19",
+                        "No extern declaration of the project names the C library \"" + lib + "\"");
+                    w.warning = true;
+                    diags.push(w);
+                }
+            }
+        }
     }
 
     // Kapitel 15: extern-Klassen und Handle-Typen
@@ -2092,6 +2112,13 @@ private:
                 ok = isByteArray(T, p.ty) && p.mode != Mode::Own;
             } else if (T.kind(p.ty) == TK::Named) {
                 ok = defs[T.idOf(p.ty)].isHandle();
+            } else if (T.kind(p.ty) == TK::Func && p.mode != Mode::Mut) {
+                // R-15.24: Rückruf
+                string why = callbackProblem(T, p.ty);
+                if (why.length > 0) {
+                    return ("R-15.24", "parameter " + p.name + ": " + why);
+                }
+                ok = true;
             }
             if (!ok) {
                 string mode = "";
@@ -2122,7 +2149,58 @@ private:
             string rule = isByteArray(T, t) ? "R-15.9" : "R-15.6";
             return (rule, "return type " + show(T, t) + " cannot be returned from C");
         }
+        // R-15.29: höchstens 24 Parameter in C
+        i64 count = 0;
+        for (PInfo p : m.params) {
+            if (T.kind(p.ty) == TK::Vector) {
+                count += 2;
+            } else if (T.kind(p.ty) == TK::Func) {
+                count += p.mode == Mode::Own ? 3 : 2;
+            } else {
+                count += 1;
+            }
+        }
+        if (count > 24) {
+            return ("R-15.29", "the C function has " + count.toString() + " parameters; at most 24 are allowed");
+        }
         return ("", "");
+    }
+
+    // Grund, falls der Funktionstyp t kein Rückruf nach R-15.24 sein kann; "" sonst
+    string callbackProblem(Types T, i64 t) {
+        i64 n = T.nargs(t) - 1;
+        i64 count = 1;
+        for (i64 i = 0; i < n; i++) {
+            i64 a = T.arg(t, i);
+            if (i < T.nmodes(t) && T.mode(t, i) != Mode::Read) {
+                return "a callback cannot have mut or own parameters";
+            }
+            bool ok = false;
+            if (T.kind(a) == TK::Prim) {
+                ok = T.rawPrim(a) != "char";
+            } else if (T.kind(a) == TK::Nullable) {
+                ok = T.kind(T.arg(a, 0)) == TK::Prim && T.rawPrim(T.arg(a, 0)) == "string";
+            } else if (T.kind(a) == TK::Vector) {
+                ok = isByteArray(T, a);
+                count += 1;
+            }
+            if (!ok) {
+                return "a value of type " + show(T, a) + " cannot be passed from C to a callback";
+            }
+            count += 1;
+        }
+        i64 r = T.arg(t, n);
+        bool ok = T.kind(r) == TK::Void;
+        if (T.kind(r) == TK::Prim) {
+            ok = T.rawPrim(r) != "char" && T.rawPrim(r) != "string";
+        }
+        if (!ok) {
+            return "a callback cannot return a value of type " + show(T, r) + " to C";
+        }
+        if (count > 24) {
+            return "the callback has " + count.toString() + " parameters in C; at most 24 are allowed";
+        }
+        return "";
     }
 
     Diag[] mixinFindings(i64 def) {

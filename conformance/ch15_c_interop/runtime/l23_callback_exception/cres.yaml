@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.28
+# Erwartet: Ausgabe "vorher\nRückruf 1\nfrei"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Eine Exception, die einen Rückruf verlässt, ist ein Programmfehler; kein catch fängt sie.
+# Weitere Rückrufe desselben Aufrufs finden nicht mehr statt, Destruktoren laufen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

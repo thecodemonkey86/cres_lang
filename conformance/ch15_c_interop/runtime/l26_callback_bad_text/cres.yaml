@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.24, R-15.28
+# Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# NULL für einen Parameter vom Typ string ist ein Programmfehler; der Rückruf läuft nicht.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

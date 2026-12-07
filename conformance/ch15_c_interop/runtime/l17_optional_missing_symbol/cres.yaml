@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.22, R-13.97
+# Erwartet: Ausgabe "false\ntrue\nunbekannt"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Fehlt ein deklariertes Symbol, ist die optionale Bibliothek nicht verfügbar. Die Frage nach
+# einem Namen, der keine optionale Bibliothek des Programms ist, ist ein Programmfehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

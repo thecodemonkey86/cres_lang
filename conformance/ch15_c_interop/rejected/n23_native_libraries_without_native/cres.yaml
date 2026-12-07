@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.19
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nativeLibraries verlangt native: true).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+nativeLibraries:   # FEHLER
+  - name: tnative
+    sources: [native/one.c]

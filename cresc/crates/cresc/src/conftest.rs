@@ -195,7 +195,7 @@ pub fn build_native_libs(conformance: &Path) -> Result<(), String> {
             c
         } else {
             let mut c = Command::new("cc");
-            c.arg("-shared").arg("-fPIC").arg("-O2").arg("-o").arg(&out).arg(&src);
+            c.arg("-shared").arg("-fPIC").arg("-O2").arg("-pthread").arg("-o").arg(&out).arg(&src);
             c
         };
         let res = cmd.output().map_err(|e| format!("cannot run the C compiler for {}: {e}", src.display()))?;

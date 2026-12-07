@@ -1,0 +1,18 @@
+extern("tbuilt") handle Box(tb_box_free);
+
+extern("tbuilt") class Built {
+public:
+    static i64 tb_scale(i64 x);
+    static own Box? tb_box_new(i64 value);
+    static i64 tb_box_get(Box box);
+}
+
+i32 main(string[] args) {
+    print(Built::tb_scale(7).toString());
+    Box? b = Built::tb_box_new(7);
+    if (b != null) {
+        print(Built::tb_box_get(b).toString());
+    }
+    print("ok");
+    return 0;
+}

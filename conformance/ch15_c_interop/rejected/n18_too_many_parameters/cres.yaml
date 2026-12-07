@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.29
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (25 Parameter in C: ein byte[] zählt zwei, ein Func zwei).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

@@ -1,0 +1,8 @@
+extern("crestest") class Lib {
+public:
+    static Func<i64, i64> tl_get(); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}
