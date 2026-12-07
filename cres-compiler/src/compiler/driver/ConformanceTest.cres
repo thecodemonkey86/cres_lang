@@ -256,8 +256,9 @@ private:
 
     // Baut die Programme eines zeitabhängigen Tests in beiden Modi vorab; ausgeführt werden sie
     // danach einzeln im Elternprozess. Scheitert etwas, baut der Elternprozess selbst und meldet es.
+    // C-Bibliotheken, die build neben das Programm gelegt hat (Windows), ziehen mit um.
     void prebuild(Unit u, i64 index) mut {
-        if (interp || prebuilt.length == 0 || Dir::exists(Path::join(Path::parent(Path::parent(u.path)), "native"))) {
+        if (interp || prebuilt.length == 0) {
             return;
         }
         if (judge(u).kind != 0) {
@@ -270,6 +271,12 @@ private:
                     string dir = Path::join(prebuilt, index.toString() + "-" + (mode == 0 ? "debug" : "release"));
                     Dir::create(dir);
                     File::moveFile(built, Path::join(dir, tc.exeName("test")));
+                    for (string lib : beside) {
+                        string from = Path::join(Path::parent(built), lib);
+                        if (File::exists(from)) {
+                            discard File::copyFile(from, Path::join(dir, lib));
+                        }
+                    }
                 }
             } catch (ToolchainError x) {
             }
@@ -794,6 +801,8 @@ private:
     }
 
     string lastError = "";
+    // Dateinamen der C-Bibliotheken, die der letzte Aufruf von build neben das Programm gelegt hat
+    string[] beside = [];
 
     // Erzeugt C für den Test und übersetzt es; null bei Fehlern der Prüfung (lastError)
     string? build(string path, bool release) mut {
@@ -805,6 +814,14 @@ private:
         // M30: ein unverändertes Testprogramm kommt ganz aus dem Cache (ohne Prüfen, C-Code
         // und Binden). Eigener Schlüssel, weil crescc test auch im Releasemodus mit /O1 baut.
         (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
+        beside = [];
+        if (release && tc.windows) {
+            for (i64 i = 0; i < natNames.length; i++) {
+                if (natDirs[i].length > 0) {
+                    beside.push(tc.libFile(natNames[i]));
+                }
+            }
+        }
         string progKey = "";
         if (cache.on() && natNames.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");
