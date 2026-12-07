@@ -22,6 +22,7 @@ using cres.io.SaveFile;
 using cres.env.Env;
 using cres.env.Os;
 using cres.collections.Map;
+using cres.collections.Entry;
 using compiler.project.Workspace;
 using compiler.project.NativeLib;
 using compiler.sema.Program;
@@ -317,6 +318,28 @@ public:
         if (full == "cres.env.Env.executablePath") {
             return Val::ofStr(Env::executablePath());
         }
+        // M36 (R-13.103)
+        if (full == "cres.env.Env.set" || full == "cres.env.Env.unset") {
+            try {
+                if (full == "cres.env.Env.set") {
+                    Env::set(text(args, 0), text(args, 1));
+                } else {
+                    Env::unset(text(args, 0));
+                }
+            } catch (Exception e) {
+                throw hostError(mut it, e);
+            }
+            return it.vVoid;
+        }
+        if (full == "cres.env.Env.varNames") {
+            shared Val[] names = [];
+            Map<string, string> all = Env::vars();
+            for (Entry<string, string> e : all) {
+                names.push(Val::ofStr(e.key));
+            }
+            return Val::ofObj(it.newVec(names), Tag::OWN);
+        }
+
         if (full == "cres.env.Env.os") {
             shared Val[] none = [];
             return Val::variant(stdDef(mut it, "cres.env.Os"), cast<i64>(Env::os()), none);
@@ -578,6 +601,10 @@ public:
         }
         if (name == "Dir.createNew") {
             return it.ofBool(Dir::createNew(text(args, 0)));
+        }
+        if (name == "Dir.remove") {
+            Dir::remove(text(args, 0));
+            return it.vVoid;
         }
         if (name == "Dir.removeAll") {
             Dir::removeAll(text(args, 0));

@@ -2887,9 +2887,9 @@ private:
         }
         ref Node owner = e.kids[0].kids[0];
         string name = e.kids[0].kids[1].text;
-        if (owner.kind == "prim" && (name == "MIN" || name == "MAX")) {
+        if (owner.kind == "prim" && (name == "MIN" || name == "MAX" || name == "NAN" || name == "INFINITY" || name == "NEGATIVE_INFINITY" || name == "EPSILON")) {
             i64 p = Tag::ofPrim(owner.text);
-            shared Val v = Ops::minMax(p, name == "MAX");
+            shared Val v = name.length > 3 || name == "NAN" ? Ops::floatConst(p, name) : Ops::minMax(p, name == "MAX");
             if (Tag::isFloat(p)) {
                 i64 d = dest(Vk::F, p, dst);
                 emitKF(d, v.f);

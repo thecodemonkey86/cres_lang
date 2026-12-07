@@ -22,4 +22,27 @@ public:
     nodiscard (StringView, StringView)? splitOnce(string separator) { fail("eingebaut"); }
     nodiscard StringView[] split(string separator) { fail("eingebaut"); }
     nodiscard string toString() { fail("eingebaut"); }
+
+    // M36 (R-13.98)
+    nodiscard bool isEmpty() { return length() == 0; }
+    nodiscard bool contains(string part) { return indexOf(part) != null; }
+    // Sucht ab start; das Ergebnis zählt vom Anfang der Sicht. start außerhalb von
+    // 0..length ist ein IndexError.
+    nodiscard i64? indexOf(string part, i64 start) {
+        StringView rest = slice(start, length());
+        i64? at = rest.indexOf(part);
+        if (at == null) {
+            return null;
+        }
+        return at + start;
+    }
+    nodiscard i64? lastIndexOf(string part) { return toString().lastIndexOf(part); }
+    nodiscard StringView trimStart() {
+        i64 n = length();
+        i64 i = 0;
+        while (i < n && charAt(i).isWhitespace()) {
+            i++;
+        }
+        return slice(i, n);
+    }
 }

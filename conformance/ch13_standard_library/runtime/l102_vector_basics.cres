@@ -1,0 +1,105 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99, R-13.100
+// Erwartet: Ausgabe "true|false|2|null|null|1,2,3,4,5|0|a,b,b,c|5,2,3,4,1|5,2,3,4,1|c2,c1|2:1|x,y,x,y,y|7,8,9,7,8|false,true,true|ok"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// isEmpty und lastIndexOf, append verschiebt alle Elemente eines Vektors ans Ende, addAll
+// kopiert Grundwerte, Strings und geteilte Objekte, reserve ändert nichts Sichtbares und swap
+// tauscht zwei Plätze
+
+class Cell {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+}
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+
+    static string ints(Slice<i64> v) {
+        string[] parts = [];
+        for (i64 x : v) {
+            parts.push(x.toString());
+        }
+        return string::join(",", parts);
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    i64[] empty = [];
+    i64[] v = [3, 1, 3, 2];
+    out.push(empty.isEmpty().toString());
+    out.push(v.isEmpty().toString());
+    out.push(T::show(v.lastIndexOf(3)));
+    out.push(T::show(v.lastIndexOf(9)));
+    out.push(T::show(empty.lastIndexOf(3)));
+
+    i64[] a = [1, 2];
+    i64[] b = [3, 4, 5];
+    a.append(b);
+    out.push(T::ints(a));
+    i64[] none = [];
+    a.append(none);
+    out.push((a.length - 5).toString());
+
+    string[] words = ["a", "b"];
+    string[] more = ["b", "c"];
+    words.append(more);
+    out.push(string::join(",", words));
+
+    a.reserve(100);
+    a.swap(0, 4);
+    out.push(T::ints(a));
+    a.swap(2, 2);
+    out.push(T::ints(a));
+
+    Cell[] cells = [];
+    cells.push(new Cell("c1"));
+    Cell[] other = [];
+    other.push(new Cell("c2"));
+    cells.append(other);
+    cells.swap(0, 1);
+    out.push(cells[0].name + "," + cells[1].name);
+
+    shared Cell[] shared1 = [];
+    shared Cell one = new Cell("s");
+    shared1.push(one);
+    shared Cell[] shared2 = [];
+    shared2.addAll(shared1);
+    shared2.addAll(shared1);
+    shared2[0].name = "t";
+    out.push(shared2.length.toString() + ":" + shared1.length.toString());
+
+    string[] texts = ["x", "y"];
+    string[] target = [];
+    target.addAll(texts);
+    target.addAll(texts);
+    target.addAll(texts[1..]);
+    out.push(string::join(",", target));
+
+    i64[] nums = [7, 8, 9];
+    i64[] source = [7, 8, 9];
+    nums.addAll(source[0..2]);
+    out.push(T::ints(nums));
+
+    bool[] flags = [false];
+    bool[] on = [true, true];
+    flags.addAll(on);
+    string[] ft = [];
+    for (bool f : flags) {
+        ft.push(f.toString());
+    }
+    out.push(string::join(",", ft));
+
+    out.push(one.name == "t" ? "ok" : "falsch");
+    print(string::join("|", out));
+    a.swap(0, 5);
+    return 0;
+}

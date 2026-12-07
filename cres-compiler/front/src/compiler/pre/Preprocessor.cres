@@ -128,24 +128,8 @@ public:
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
-    static string trimEnd(string s) {
-        i64 n = s.length;
-        while (n > 0 && s[n - 1].isWhitespace()) {
-            n--;
-        }
-        return s.substring(0, n);
-    }
-
-    static string trimStart(string s) {
-        i64 i = 0;
-        while (i < s.length && s[i].isWhitespace()) {
-            i++;
-        }
-        return s.substring(i, s.length);
-    }
-
     static CondToken[] tokenize(string text, i32 line) {
-        string t = trimEnd(text);
+        string t = text.trimEnd();
         CondToken[] tokens = [];
         i64 i = 0;
         while (i < t.length) {
@@ -231,12 +215,12 @@ public:
             string rest = "";
             if (nameLen > 0) {
                 directive = body.substring(0, nameLen);
-                rest = trimStart(body.substring(nameLen, body.length));
+                rest = body.substring(nameLen, body.length).trimStart();
             }
             // Zeilenkommentar nach einer Direktive (R-11.23)
             i64? comment = rest.indexOf("//");
             if (comment != null) {
-                rest = trimEnd(rest.substring(0, comment));
+                rest = rest.substring(0, comment).trimEnd();
             }
             if (directive == "if") {
                 bool outer = allActive(stack);

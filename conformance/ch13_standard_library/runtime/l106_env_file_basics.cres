@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Erwartet: Ausgabe "true|true|false|true|true|true|eins|zwei äöü|zwei äöü|b|true|true|false|b|arg|arg|23|26|io|false|io|true|io|io|true|b.tar|datei|.versteckt|y|[]|true|true|true|true|false|false|false|false"; Exit-Code 0
+// Env: currentDir, tempDir, set, unset und vars (nach Namen sortiert); File: readText und
+// readBytes; Dir: remove nur für ein leeres Verzeichnis; Path: stem und isAbsolute
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.env.Env;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string[] out = [];
+    string here = Env::currentDir();
+    out.push(Path::isAbsolute(here).toString());
+    out.push(Dir::exists(here).toString());
+    out.push(here.contains("\\").toString());
+    File::writeText("marke.txt", "x");
+    out.push(File::exists(Path::join(here, "marke.txt")).toString());
+    string temp = Env::tempDir();
+    out.push((Path::isAbsolute(temp) && Dir::exists(temp)).toString());
+
+    out.push((Env::get("CRES_M36_A") == null).toString());
+    Env::set("CRES_M36_A", "eins");
+    out.push(Env::get("CRES_M36_A") ?? "null");
+    Env::set("CRES_M36_A", "zwei äöü");
+    out.push(Env::get("CRES_M36_A") ?? "null");
+    Env::set("CRES_M36_B", "b");
+    Map<string, string> all = Env::vars();
+    out.push(all.get("CRES_M36_A") ?? "null");
+    out.push(all.get("CRES_M36_B") ?? "null");
+    bool sorted = true;
+    string last = "";
+    for (Entry<string, string> e : all) {
+        if (last.length > 0 && e.key <= last) {
+            sorted = false;
+        }
+        last = e.key;
+    }
+    out.push(sorted.toString());
+    Env::unset("CRES_M36_A");
+    out.push((Env::get("CRES_M36_A") == null).toString());
+    out.push(Env::vars().contains("CRES_M36_A").toString());
+    Env::unset("CRES_M36_A");
+    out.push(Env::get("CRES_M36_B") ?? "null");
+    try {
+        Env::set("", "x");
+    } catch (ArgumentException e) {
+        out.push("arg");
+    }
+    try {
+        Env::set("A=B", "x");
+    } catch (ArgumentException e) {
+        out.push("arg");
+    }
+
+    File::writeText("text.txt", "Zeile 1\nZeile zwei äöü\n");
+    out.push(File::readText("text.txt").length.toString());
+    out.push(File::readBytes("text.txt").length.toString());
+    try {
+        discard File::readText("fehlt.txt");
+    } catch (IOException e) {
+        out.push("io");
+    }
+
+    Dir::create("leer");
+    Dir::create("voll/unten");
+    Dir::remove("leer");
+    out.push(Dir::exists("leer").toString());
+    try {
+        Dir::remove("voll");
+    } catch (IOException e) {
+        out.push("io");
+    }
+    out.push(Dir::exists("voll/unten").toString());
+    try {
+        Dir::remove("fehlt");
+    } catch (IOException e) {
+        out.push("io");
+    }
+    try {
+        Dir::remove("text.txt");
+    } catch (IOException e) {
+        out.push("io");
+    }
+    out.push(File::exists("text.txt").toString());
+
+    out.push(Path::stem("a/b.tar.gz"));
+    out.push(Path::stem("datei"));
+    out.push(Path::stem("x/.versteckt"));
+    out.push(Path::stem("c:\\x\\y.txt"));
+    out.push("[" + Path::stem("ordner/") + "]");
+    out.push(Path::isAbsolute("/x").toString());
+    out.push(Path::isAbsolute("C:/x").toString());
+    out.push(Path::isAbsolute("c:\\x").toString());
+    out.push(Path::isAbsolute("//server/share").toString());
+    out.push(Path::isAbsolute("x/y").toString());
+    out.push(Path::isAbsolute("./x").toString());
+    out.push(Path::isAbsolute("C:x").toString());
+    out.push(Path::isAbsolute("").toString());
+    print(string::join("|", out));
+    return 0;
+}

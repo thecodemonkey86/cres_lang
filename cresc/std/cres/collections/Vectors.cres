@@ -99,15 +99,48 @@ public:
         return true;
     }
 
-    // Umkehren an Ort und Stelle. Aus Elementen wird nicht herausbewegt (V-3), swap auf
-    // Indizes überlappt; deshalb über pop und push in linearer Zeit (M17): zweimal umgelegt
-    // ergibt die alte Reihenfolge, das dritte Umlegen die umgekehrte.
+    // Umkehren an Ort und Stelle mit der eingebauten Methode swap (M36, R-13.100).
     static void reverse<T>(mut T[] v) {
-        T[] a = [];
-        while (v.length > 0) { a.push(v.pop()); }
-        T[] b = [];
-        while (a.length > 0) { b.push(a.pop()); }
-        while (b.length > 0) { v.push(b.pop()); }
+        i64 i = 0;
+        i64 j = v.length - 1;
+        while (i < j) {
+            v.swap(i, j);
+            i++;
+            j--;
+        }
+    }
+
+    // M36 (R-13.100): Index des kleinsten bzw. größten Elements, bei Gleichstand der
+    // kleinste Index; null für einen leeren Slice.
+    static i64? minIndex<T : Comparable<T>>(Slice<T> s) {
+        if (s.length == 0) { return null; }
+        i64 best = 0;
+        for (i64 i = 1; i < s.length; i++) {
+            if (s[i].compareTo(s[best]) < 0) { best = i; }
+        }
+        return best;
+    }
+
+    static i64? maxIndex<T : Comparable<T>>(Slice<T> s) {
+        if (s.length == 0) { return null; }
+        i64 best = 0;
+        for (i64 i = 1; i < s.length; i++) {
+            if (s[i].compareTo(s[best]) > 0) { best = i; }
+        }
+        return best;
+    }
+
+    // Summe von links nach rechts; ein leerer Slice ergibt 0. Überlauf folgt R-4.14.
+    static i64 sumInt(Slice<i64> s) {
+        i64 total = 0;
+        for (i64 i = 0; i < s.length; i++) { total = total + s[i]; }
+        return total;
+    }
+
+    static f64 sumFloat(Slice<f64> s) {
+        f64 total = 0.0;
+        for (i64 i = 0; i < s.length; i++) { total = total + s[i]; }
+        return total;
     }
 
     // Behält nur die Elemente, für die keep wahr ist; die anderen werden

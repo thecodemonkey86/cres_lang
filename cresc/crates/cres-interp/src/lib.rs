@@ -2338,6 +2338,15 @@ impl Interp {
                     match (&sr.owner, sr.member.name.as_str()) {
                         (ast::StaticOwner::Primitive(p), "MIN") => Ok(min_max_value(*p, false)),
                         (ast::StaticOwner::Primitive(p), "MAX") => Ok(min_max_value(*p, true)),
+                        // M36 (R-13.101)
+                        (ast::StaticOwner::Primitive(P::F32), "NAN") => Ok(Value::F32(f32::NAN)),
+                        (ast::StaticOwner::Primitive(P::F32), "INFINITY") => Ok(Value::F32(f32::INFINITY)),
+                        (ast::StaticOwner::Primitive(P::F32), "NEGATIVE_INFINITY") => Ok(Value::F32(f32::NEG_INFINITY)),
+                        (ast::StaticOwner::Primitive(P::F32), "EPSILON") => Ok(Value::F32(f32::EPSILON)),
+                        (ast::StaticOwner::Primitive(P::F64), "NAN") => Ok(Value::F64(f64::NAN)),
+                        (ast::StaticOwner::Primitive(P::F64), "INFINITY") => Ok(Value::F64(f64::INFINITY)),
+                        (ast::StaticOwner::Primitive(P::F64), "NEGATIVE_INFINITY") => Ok(Value::F64(f64::NEG_INFINITY)),
+                        (ast::StaticOwner::Primitive(P::F64), "EPSILON") => Ok(Value::F64(f64::EPSILON)),
                         _ => Err(self.internal("statischer Wert")),
                     }
                 }
@@ -3308,6 +3317,42 @@ impl Interp {
                 "trim" => s(st.trim().to_string()),
                 "toUpper" => s(st.to_uppercase()),
                 "toLower" => s(st.to_lowercase()),
+                // M36 (R-13.98)
+                "trimStart" => s(st.trim_start().to_string()),
+                "trimEnd" => s(st.trim_end().to_string()),
+                "isEmpty" => Value::Bool(st.is_empty()),
+                "chars" => {
+                    let cs: Vec<Value> = st.chars().map(Value::Char).collect();
+                    Value::Obj(self.new_vec(cs), Form::Own)
+                }
+                "equalsIgnoreCase" | "compareIgnoreCase" => {
+                    // Zeichen für Zeichen nach char.toLower() (R-13.12), ohne Sprachregeln
+                    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
+                    let other = arg_str(0);
+                    let ord = st.chars().map(low).cmp(other.chars().map(low));
+                    if name == "equalsIgnoreCase" {
+                        Value::Bool(ord == std::cmp::Ordering::Equal)
+                    } else {
+                        Value::I32(ord as i32)
+                    }
+                }
+                "lastIndexOf" => {
+                    // letzter Treffer, der an oder vor der Startstelle (in Zeichen) beginnt
+                    let part = arg_str(0);
+                    let mut limit = st.len();
+                    if args.len() > 1 {
+                        let a = args[1].as_i128().unwrap_or(0);
+                        let n = st.chars().count() as i128;
+                        if a < 0 || a > n {
+                            return Err(self.fatal("IndexError", format!("Index {a} is outside 0..{n}")));
+                        }
+                        limit = st.char_indices().nth(a as usize).map_or(st.len(), |(b, _)| b);
+                    }
+                    match st.rmatch_indices(part.as_str()).map(|(b, _)| b).find(|b| *b <= limit) {
+                        Some(b) => Value::I64(st[..b].chars().count() as i64),
+                        None => Value::Null,
+                    }
+                }
                 "startsWith" => Value::Bool(st.starts_with(arg_str(0).as_str())),
                 "endsWith" => Value::Bool(st.ends_with(arg_str(0).as_str())),
                 "contains" => Value::Bool(st.contains(arg_str(0).as_str())),
@@ -3366,6 +3411,13 @@ impl Interp {
                 "isLower" => Value::Bool(c.is_lowercase()),
                 "toUpper" => Value::Char(c.to_uppercase().next().unwrap_or(*c)),
                 "toLower" => Value::Char(c.to_lowercase().next().unwrap_or(*c)),
+                "digitValue" => {
+                    let radix = self.radix_arg(&args[0])?;
+                    match c.to_digit(36) {
+                        Some(d) if c.is_ascii() && d < radix => Value::I32(d as i32),
+                        _ => Value::Null,
+                    }
+                }
                 _ => return Err(self.internal(format!("char.{name}"))),
             });
         }
@@ -3375,6 +3427,59 @@ impl Interp {
             }
         }
         match name {
+            // M36 (R-13.101)
+            "toString" if !args.is_empty() && recv.as_i128().is_some() => {
+                let radix = self.radix_arg(&args[0])?;
+                let v = recv.as_i128().unwrap_or(0);
+                let mut mag = v.unsigned_abs();
+                let mut digits = Vec::new();
+                loop {
+                    digits.push(std::char::from_digit((mag % radix as u128) as u32, radix).unwrap_or('0'));
+                    mag /= radix as u128;
+                    if mag == 0 {
+                        break;
+                    }
+                }
+                if v < 0 {
+                    digits.push('-');
+                }
+                Ok(s(digits.iter().rev().collect()))
+            }
+            "isNaN" | "isInfinite" | "isFinite" => {
+                let x = match recv {
+                    Value::F32(x) => *x as f64,
+                    Value::F64(x) => *x,
+                    _ => 0.0,
+                };
+                Ok(Value::Bool(match name {
+                    "isNaN" => x.is_nan(),
+                    "isInfinite" => x.is_infinite(),
+                    _ => x.is_finite(),
+                }))
+            }
+            "popCount" | "leadingZeros" | "trailingZeros" => {
+                // auf der Zweierkomplement-Darstellung in der Breite des Typs
+                let bits: u32 = match prim_of_value(recv) {
+                    Some(P::I8 | P::Ui8) => 8,
+                    Some(P::I16 | P::Ui16) => 16,
+                    Some(P::I32 | P::Ui32) => 32,
+                    _ => 64,
+                };
+                let mut u = recv.as_i128().unwrap_or(0) as u64;
+                if bits < 64 {
+                    u &= (1u64 << bits) - 1;
+                }
+                let r = match name {
+                    "popCount" => u.count_ones(),
+                    "leadingZeros" => u.leading_zeros() - (64 - bits),
+                    _ => u.trailing_zeros().min(bits),
+                };
+                Ok(Value::I32(r as i32))
+            }
+            "sign" => {
+                let p = prim_of_value(recv).unwrap_or(P::I32);
+                Ok(make_int(recv.as_i128().unwrap_or(0).signum(), p))
+            }
             "toString" => Ok(s(to_text(recv))),
             "tryAdd" | "trySub" | "tryMul" => {
                 let p = prim_of_value(recv).unwrap();
@@ -3458,6 +3563,54 @@ impl Interp {
                 }
                 Ok(if name == "contains" { Value::Bool(false) } else { Value::Null })
             }
+            // M36 (R-13.99, R-13.100)
+            "isEmpty" => Ok(Value::Bool(len == 0)),
+            "lastIndexOf" => {
+                let elems: Vec<Value> = o.slots.borrow().iter().map(Value::view).collect();
+                for (i, x) in elems.iter().enumerate().rev() {
+                    if self.equal(x, &args[0])? {
+                        return Ok(Value::I64(i as i64));
+                    }
+                }
+                Ok(Value::Null)
+            }
+            "reserve" => {
+                let a = args[0].as_i128().unwrap_or(-1);
+                if !(0..=1i128 << 40).contains(&a) {
+                    return self.throw_std("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+                }
+                Ok(Value::Void)
+            }
+            "swap" => {
+                let i = args[0].as_i128().unwrap_or(-1);
+                if i < 0 || i as usize >= len {
+                    return Err(self.fatal("IndexError", format!("Index {i} is outside 0..{len}")));
+                }
+                let j = args[1].as_i128().unwrap_or(-1);
+                if j < 0 || j as usize >= len {
+                    return Err(self.fatal("IndexError", format!("Index {j} is outside 0..{len}")));
+                }
+                o.slots.borrow_mut().swap(i as usize, j as usize);
+                Ok(Value::Void)
+            }
+            "append" => {
+                let src = take_argument(&mut args[0]);
+                if let Value::Obj(so, _) = &src {
+                    let items = std::mem::take(&mut *so.slots.borrow_mut());
+                    o.slots.borrow_mut().extend(items);
+                }
+                self.drop_value(src)?;
+                Ok(Value::Void)
+            }
+            "addAll" => {
+                let items: Vec<Value> = match &args[0] {
+                    Value::Obj(so, _) => so.slots.borrow().iter().map(|x| self.own_copy(Value::view(x))).collect(),
+                    Value::Slice(so, a, b) => so.slots.borrow()[*a..*b].iter().map(|x| self.own_copy(Value::view(x))).collect(),
+                    _ => Vec::new(),
+                };
+                o.slots.borrow_mut().extend(items);
+                Ok(Value::Void)
+            }
             "sort" | "sortBy" => {
                 // stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
                 // von crescc vergleicht in derselben Folge. Erst am Ende werden die Elemente
@@ -3513,7 +3666,14 @@ impl Interp {
         match name {
             "parse" | "tryParse" => {
                 let text = args[0].as_str().unwrap_or("").to_string();
-                let parsed: Option<Value> = if ty::is_integer(p) {
+                let parsed: Option<Value> = if ty::is_integer(p) && args.len() > 1 {
+                    // M36 (R-13.101): ohne Präfix und ohne Trennzeichen
+                    let radix = self.radix_arg(&args[1])?;
+                    let t = text.trim();
+                    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+                    let plain = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_alphanumeric());
+                    plain.then(|| i128::from_str_radix(t, radix).ok()).flatten().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
+                } else if ty::is_integer(p) {
                     text.trim().parse::<i128>().ok().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
                 } else {
                     text.trim().parse::<f64>().ok().map(|x| self.num_to(&Value::F64(x), p))
@@ -3552,6 +3712,15 @@ impl Interp {
             }
             _ => Err(self.internal(format!("{}::{name}", ty::prim_name(p)))),
         }
+    }
+
+    /// M36: Basis 2 bis 36 aus einem Argument, sonst ArgumentException.
+    fn radix_arg(&mut self, v: &Value) -> R<u32> {
+        let a = v.as_i128().unwrap_or(0);
+        if !(2..=36).contains(&a) {
+            self.throw_std("cres.core.ArgumentException", &format!("Basis außerhalb von 2 bis 36: {a}"))?;
+        }
+        Ok(a as u32)
     }
 
     /// Exception einer Klasse der Standardbibliothek mit einem Text werfen.

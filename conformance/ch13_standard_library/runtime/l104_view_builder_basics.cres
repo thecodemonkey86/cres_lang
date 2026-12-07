@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Erwartet: Ausgabe "äbcäbc#false#true#true#false#1#4#null#6#3#null#[äbcäbc  ]#[]#[a ]#true#false#-42|1.5|-9223372036854775808äöü#-42|1.5|-9223372036854775808ä#29#true#neu"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// StringView: isEmpty, contains, indexOf mit Startstelle (zählt vom Anfang der Sicht),
+// lastIndexOf und trimStart; StringBuilder: isEmpty, appendInt, appendFloat und truncate
+using cres.text.StringView;
+using cres.text.StringBuilder;
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    StringView whole = new StringView("xx äbcäbc  ");
+    StringView v = whole.slice(3, 9);
+    out.push(v.toString());
+    out.push(v.isEmpty().toString());
+    out.push(whole.slice(2, 2).isEmpty().toString());
+    out.push(v.contains("cä").toString());
+    out.push(v.contains("x").toString());
+    out.push(T::show(v.indexOf("b", 0)));
+    out.push(T::show(v.indexOf("b", 2)));
+    out.push(T::show(v.indexOf("b", 5)));
+    out.push(T::show(v.indexOf("", 6)));
+    out.push(T::show(v.lastIndexOf("ä")));
+    out.push(T::show(v.lastIndexOf("x")));
+    out.push("[" + whole.slice(2, 11).trimStart().toString() + "]");
+    out.push("[" + new StringView(" \t\n").trimStart().toString() + "]");
+    out.push("[" + new StringView("a ").trimStart().toString() + "]");
+
+    StringBuilder b = new StringBuilder();
+    out.push(b.isEmpty().toString());
+    b.appendInt(-42);
+    b.append("|");
+    b.appendFloat(1.5);
+    b.append("|");
+    b.appendInt(i64::MIN);
+    b.append("äöü");
+    out.push(b.isEmpty().toString());
+    out.push(b.toString());
+    i64 shorter = b.length() - 2;
+    b.truncate(shorter);
+    out.push(b.toString());
+    i64 same = b.length();
+    b.truncate(same);
+    out.push(b.length().toString());
+    b.truncate(0);
+    out.push(b.isEmpty().toString());
+    b.append("neu");
+    out.push(b.toString());
+    print(string::join(";", out).replace(";", "#"));
+    print(T::show(v.indexOf("b", 7)));
+    return 0;
+}

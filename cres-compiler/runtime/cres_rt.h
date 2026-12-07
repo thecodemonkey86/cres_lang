@@ -1314,7 +1314,10 @@ int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args);
     X(insert) X(isDigit) X(isLetter) X(isLower) X(isUpper) X(isWhitespace) X(last) X(max) \
     X(min) X(partitionPoint) X(pop) X(push) X(remove) X(replace) X(sort) X(sortBy) \
     X(split) X(startsWith) X(substring) X(toLower) X(toString) X(toUpper) X(trim) X(tryAdd) \
-    X(tryMul) X(trySub)
+    X(tryMul) X(trySub) \
+    X(addAll) X(append) X(chars) X(compareIgnoreCase) X(digitValue) X(equalsIgnoreCase) X(isEmpty) X(isFinite) \
+    X(isInfinite) X(isNaN) X(lastIndexOf) X(leadingZeros) X(popCount) X(reserve) X(sign) X(swap) \
+    X(trailingZeros) X(trimEnd) X(trimStart)
 enum {
     BM_NONE = 0,
 #define BM_X(x) BM_##x,

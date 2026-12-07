@@ -53,6 +53,33 @@ public:
         return x;
     }
 
+    // M36 (R-13.101): ganzzahlige Potenz durch wiederholtes Quadrieren. Ein negativer
+    // Exponent ist ein Programmfehler; Überlauf folgt R-4.14.
+    static i64 powInt(i64 x, i64 exponent) {
+        if (exponent < 0) { fail("powInt verlangt exponent >= 0"); }
+        i64 result = 1;
+        i64 factor = x;
+        i64 e = exponent;
+        while (e > 0) {
+            if (e % 2 == 1) { result = result * factor; }
+            e = e / 2;
+            if (e > 0) { factor = factor * factor; }
+        }
+        return result;
+    }
+
+    // Größter gemeinsamer Teiler, nie negativ; gcd(0, 0) ist 0.
+    static i64 gcd(i64 a, i64 b) {
+        i64 x = a;
+        i64 y = b;
+        while (y != 0) {
+            i64 t = x % y;
+            x = y;
+            y = t;
+        }
+        return x.abs();
+    }
+
     // Umrechnung Grad nach Radiant; reine Arithmetik.
     static f64 toDegrees(f64 x) {
         return x * 180.0 / Math::PI;

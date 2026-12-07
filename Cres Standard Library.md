@@ -1365,3 +1365,81 @@ public:
 `name` is the name from `extern("…")` of a library that is listed in `nativeLibraries` with `optional: true`. Each of the three methods loads the library if the program has not tried that yet. `isAvailable` tells whether it is loaded and every declared symbol was found. `problem` otherwise returns the message (the library is missing, or which symbol is missing) and `null` if it is available. `file` returns the loaded file and `null` if it is not available. A name that names no optional library of the program is a program error (`NativeError`). Like everything in `cres.native` the class requires `native: true` (R-15.18).
 
 **R-13.96 (Create a directory exclusively).** `cres.io.Dir` receives `static bool createNew(string path)`: It creates exactly the directory `path` and returns `true`. If something already exists at `path` (a directory, a file or a reference), it changes nothing and returns `false`. Unlike `Dir::create` it does not create missing directories above it; if one is missing or creating fails for another reason, `createNew` throws an `IOException` with the path. Checking and creating are one step: if several threads or processes call `createNew` with the same path at the same time, exactly one gets `true`. This allows claiming a working directory that no other run uses.
+
+## 29. Basic functions (extension)
+
+This section adds basic functions to the types of sections 3 to 7, 11, 12 and 23 (milestone M36, V-13.68 to V-13.79). Built in is what cannot be expressed in Cres, or not with the right running time; everything else is Cres source in the classes named (V-13.68). Existing programs stay valid: only methods and overloads are added.
+
+**R-13.98 (string, StringView, StringBuilder).** `string` receives:
+
+| Method | Result | Meaning |
+|---|---|---|
+| `lastIndexOf(string part)` | `i64?` | Position of the last occurrence of `part`, `null` if there is none; the empty text is found at `length` |
+| `lastIndexOf(string part, i64 start)` | `i64?` | The last occurrence that begins at or before `start`; `start` outside `0..length` is an `IndexError` |
+| `trimStart()`, `trimEnd()` | `string` | Like `trim()`, but only at the start or only at the end |
+| `isEmpty()` | `bool` | `length == 0` |
+| `chars()` | `char[]` | The characters as a new vector |
+| `equalsIgnoreCase(string other)` | `bool` | Equal after `char.toLower()` of every character (R-13.12) |
+| `compareIgnoreCase(string other)` | `i32` | −1, 0 or 1 by the characters after `toLower()`; a prefix is smaller |
+
+Positions count characters as everywhere in `string`. `equalsIgnoreCase` and `compareIgnoreCase` use the simple mapping per character, without language rules and without normalization (V-13.70). `StringView` receives `isEmpty()`, `contains(string part)`, `indexOf(string part, i64 start)`, `lastIndexOf(string part)` and `trimStart()`; positions count from the start of the view, and `start` outside `0..length` is an `IndexError`. `StringBuilder` receives `isEmpty()`, `appendInt(i64 n)` and `appendFloat(f64 x)` (the text of `toString()`), and `truncate(i64 length) mut`, which keeps the first `length` characters; `length` outside `0..length()` is an `IndexError` (V-13.71).
+
+**R-13.99 (Vectors).** `T[]` receives:
+
+| Method | Result | Meaning |
+|---|---|---|
+| `isEmpty()` | `bool` | `length == 0` |
+| `lastIndexOf(T x)` | `i64?` | Position of the last element equal to `x`; requires `Equatable` like `indexOf` (R-13.16) |
+| `append(own T[] other) mut` | `void` | Moves all elements of `other` to the end, in their order; works for every element type |
+| `reserve(i64 capacity) mut` | `void` | Makes room for `capacity` elements; no visible effect other than running time and memory. A negative `capacity` throws an `ArgumentException` |
+| `swap(i64 i, i64 j) mut` | `void` | Swaps the elements at `i` and `j`; equal positions are allowed, a position outside the vector is an `IndexError` |
+
+A section of a vector is written with the range syntax `v[a..b]` of chapter 4; there is no method `slice` (V-13.72).
+
+**R-13.100 (Copying elements; Vectors).** `addAll(Slice<T> other) mut` on `T[]` appends copies of the elements of `other`. It requires elements that can be copied: primitive values, `string` and `shared` elements. If the elements could only be moved (an own class, a vector of such), the call is an error; `append` is the form for them (V-13.69). `other` must not be a section of the receiver (R-5.10). `cres.collections.Vectors` receives `minIndex` and `maxIndex` (`i64?`, require `Comparable`, `null` for an empty section, the smallest position on a tie), `sumInt(Slice<i64>)` (overflow by R-4.14) and `sumFloat(Slice<f64>)` (addition from left to right; 0 for an empty section). `Vectors::reverse` and `Random.shuffle` use `swap`; their results are unchanged, and `shuffle` takes time proportional to the length (V-13.73, V-13.74).
+
+**R-13.101 (Numbers, char, Fmt, Math).** `f32` and `f64` receive `isNaN()`, `isInfinite()` and `isFinite()` and the constants `NAN`, `INFINITY`, `NEGATIVE_INFINITY` and `EPSILON` (the distance from 1 to the next larger value). Every integer type `N` receives:
+
+| Member | Result | Meaning |
+|---|---|---|
+| `N::parse(string s, i32 radix)` | `N` | Like `parse(s)` in base `radix`; digits beyond 9 are letters in either case, no prefix; throws `FormatException` |
+| `N::tryParse(string s, i32 radix)` | `N?` | Like `parse`, `null` instead of the exception |
+| `toString(i32 radix)` | `string` | The value in base `radix` with lower-case letters, a `-` in front of negative values, no prefix |
+| `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Set bits, zero bits above the highest and below the lowest set bit, in the width of the type; for 0 the last two yield the width |
+| `sign()` | `N` | −1, 0 or 1 |
+
+`radix` lies between 2 and 36; any other value throws an `ArgumentException` (V-13.76). `char` receives `digitValue(i32 radix)` (`i32?`): the value of the character as a digit in base `radix`, `null` if it is none. `Fmt::padLeft` and `Fmt::padRight` receive an overload with a third parameter `char fill`. `Math` receives `powInt(i64 x, i64 exponent)` (overflow by R-4.14; `powInt(0, 0)` is 1; a negative exponent is a `FailError`) and `gcd(i64 a, i64 b)` (never negative; `gcd(0, 0)` is 0) (V-13.77).
+
+**R-13.102 (Map and Set).** `Map` and `Set` receive `isEmpty()` (V-13.75).
+
+**R-13.103 (Environment and files).** `cres.env.Env` receives:
+
+| Method | Result | Meaning |
+|---|---|---|
+| `currentDir()` | `string` | The working directory, absolute and with `/` |
+| `tempDir()` | `string` | The directory for temporary files, absolute: `TEMP` or `TMP` on Windows, otherwise `TMPDIR`; without the variable `C:/Windows/Temp` or `/tmp` |
+| `set(string name, string value)` | `void` | Sets a variable of the running process |
+| `unset(string name)` | `void` | Removes it; a missing variable is no error |
+| `vars()` | `Map<string, string>` | All variables, sorted by name (V-13.2) |
+
+`set` and `unset` act on the running process and on child processes started afterwards. An empty name and a name with `=` or a NUL character throw an `ArgumentException`. The runtime executes `set`, `unset`, `get` and `vars` under one lock; C libraries that read the environment themselves stay outside it (V-13.78). `File` receives `static string readText(string path)` and `static byte[] readBytes(string path)`, which read a whole file like `open` followed by `readAllText` or `readAllBytes`. `Dir` receives `static void remove(string path)`: it removes exactly one empty directory; a directory with content, a file and a missing path throw an `IOException`. `Path` receives `stem(p)` (the file name without its extension: `b.tar` for `a/b.tar.gz`) and `isAbsolute(p)`, which is textual and the same on every system: `/x`, `//server/share` and `C:/x` (also with backslashes) are absolute, `x`, `./x`, `C:x` and the empty path are not.
+
+**R-13.104 (Iter).** `Iter` stays with `shared` elements and immediate evaluation (R-13.42). `map` and `flatMap` receive a second type parameter for the result:
+
+```cres
+static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f)
+static shared U[] flatMap<T, U>(Slice<shared T> source, Func<shared T, shared U[]> f)
+```
+
+New are:
+
+| Method | Result | Meaning |
+|---|---|---|
+| `skip(source, n)` | `shared T[]` | Everything after the first `n` elements; `n` below 0 counts as 0 |
+| `takeWhile(source, p)`, `skipWhile(source, p)` | `shared T[]` | The elements up to, or from, the first one for which `p` is `false` |
+| `sumInt(source, f)`, `sumFloat(source, f)` | `i64`, `f64` | The sum of `f` over the elements, from left to right |
+| `minBy(source, key)`, `maxBy(source, key)` | `shared T?` | The element with the smallest or largest key (`Comparable`); the first on a tie, `null` for an empty source |
+| `sortedBy(source, cmp)` | `shared T[]` | A new vector, stably sorted by `cmp`; the source stays |
+| `groupBy(source, key)` | `Map<K, shared T[]>` | The elements by key; keys in the order of their first occurrence, elements in their order |
+
+(V-13.79)

@@ -5,11 +5,13 @@
 // Porte: Rust Iterator, Kotlin Sequence, C++20 ranges.
 package cres.iter;
 
+using cres.collections.Map;
+
 export class Iter {
 public:
     // map: f für jedes Element; Reihenfolge und Länge bleiben.
-    static shared T[] map<T>(Slice<shared T> source, Func<shared T, shared T> f) {
-        shared T[] result = [];
+    static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f) {
+        shared U[] result = [];
         for (i64 i = 0; i < source.length; i++) { result.push(f(source[i])); }
         return result;
     }
@@ -33,10 +35,10 @@ public:
     }
 
     // flatMap: f liefert je Element einen Vektor; die Vektoren werden aneinandergehängt.
-    static shared T[] flatMap<T>(Slice<shared T> source, Func<shared T, shared T[]> f) {
-        shared T[] result = [];
+    static shared U[] flatMap<T, U>(Slice<shared T> source, Func<shared T, shared U[]> f) {
+        shared U[] result = [];
         for (i64 i = 0; i < source.length; i++) {
-            shared T[] part = f(source[i]);
+            shared U[] part = f(source[i]);
             for (i64 j = 0; j < part.length; j++) { result.push(part[j]); }
         }
         return result;
@@ -48,6 +50,99 @@ public:
         for (i64 i = 0; i < source.length; i++) { result.push(source[i]); }
         for (i64 i = 0; i < second.length; i++) { result.push(second[i]); }
         return result;
+    }
+
+    // M36 (R-13.104): skip lässt die ersten n Elemente weg (n über der Länge: leer).
+    static shared T[] skip<T>(Slice<shared T> source, i64 n) {
+        shared T[] result = [];
+        i64 from = n;
+        if (from < 0) { from = 0; }
+        for (i64 i = from; i < source.length; i++) { result.push(source[i]); }
+        return result;
+    }
+
+    // takeWhile: die Elemente vom Anfang, solange p wahr ist; p wird nach dem ersten
+    // falschen Ergebnis nicht mehr aufgerufen.
+    static shared T[] takeWhile<T>(Slice<shared T> source, Func<shared T, bool> p) {
+        shared T[] result = [];
+        for (i64 i = 0; i < source.length; i++) {
+            if (!p(source[i])) { break; }
+            result.push(source[i]);
+        }
+        return result;
+    }
+
+    // skipWhile: lässt die Elemente vom Anfang weg, solange p wahr ist; danach alle.
+    static shared T[] skipWhile<T>(Slice<shared T> source, Func<shared T, bool> p) {
+        shared T[] result = [];
+        i64 i = 0;
+        while (i < source.length && p(source[i])) { i++; }
+        for (i64 j = i; j < source.length; j++) { result.push(source[j]); }
+        return result;
+    }
+
+    // sumInt, sumFloat: Summe von f über die Elemente, von links nach rechts.
+    static i64 sumInt<T>(Slice<shared T> source, Func<shared T, i64> f) {
+        i64 total = 0;
+        for (i64 i = 0; i < source.length; i++) { total = total + f(source[i]); }
+        return total;
+    }
+
+    static f64 sumFloat<T>(Slice<shared T> source, Func<shared T, f64> f) {
+        f64 total = 0.0;
+        for (i64 i = 0; i < source.length; i++) { total = total + f(source[i]); }
+        return total;
+    }
+
+    // minBy, maxBy: das Element mit dem kleinsten bzw. größten Schlüssel, bei Gleichstand
+    // das erste; null für eine leere Quelle. key wird je Element genau einmal aufgerufen.
+    static shared T? minBy<T, K : Comparable<K>>(Slice<shared T> source, Func<shared T, K> key) {
+        if (source.length == 0) { return null; }
+        i64 best = 0;
+        K bestKey = key(source[0]);
+        for (i64 i = 1; i < source.length; i++) {
+            K k = key(source[i]);
+            if (k.compareTo(bestKey) < 0) {
+                best = i;
+                bestKey = k;
+            }
+        }
+        return source[best];
+    }
+
+    static shared T? maxBy<T, K : Comparable<K>>(Slice<shared T> source, Func<shared T, K> key) {
+        if (source.length == 0) { return null; }
+        i64 best = 0;
+        K bestKey = key(source[0]);
+        for (i64 i = 1; i < source.length; i++) {
+            K k = key(source[i]);
+            if (k.compareTo(bestKey) > 0) {
+                best = i;
+                bestKey = k;
+            }
+        }
+        return source[best];
+    }
+
+    // sortedBy: neuer Vektor, stabil nach cmp sortiert (wie sortBy, R-13.16).
+    static shared T[] sortedBy<T>(Slice<shared T> source, Func<shared T, shared T, i32> cmp) {
+        shared T[] result = [];
+        for (i64 i = 0; i < source.length; i++) { result.push(source[i]); }
+        result.sortBy(cmp);
+        return result;
+    }
+
+    // groupBy: je Schlüssel die Elemente in ihrer Reihenfolge; die Schlüssel erscheinen in
+    // der Reihenfolge ihres ersten Auftretens. key wird je Element genau einmal aufgerufen.
+    static Map<K, shared T[]> groupBy<T, K : Hashable & Equatable<K>>(Slice<shared T> source, Func<shared T, K> key) {
+        Map<K, shared T[]> groups = new Map<K, shared T[]>();
+        for (i64 i = 0; i < source.length; i++) {
+            groups.getOrPut(key(source[i]), () => {
+                shared T[] fresh = [];
+                return fresh;
+            }).push(source[i]);
+        }
+        return groups;
     }
 
     // chunked: aufeinanderfolgende Stücke zu size Elementen, das letzte darf kürzer sein (R-13.61).

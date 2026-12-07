@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.100
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (addAll kopiert die Elemente; verschiebbare Elemente nimmt nur append).
+package conformance.ch13;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Make {
+public:
+    static void run() {
+        Box[] a = [];
+        Box[] b = [];
+        b.push(new Box(1));
+        a.addAll(b); // FEHLER
+    }
+}

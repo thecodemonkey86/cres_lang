@@ -1,0 +1,110 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Erwartet: Ausgabe "4,4,4,4,4|n3,n1,n4,n1,n5,n9,n2,n6|33314444|9,2,6|3,1,4,1,5,9,2,6|0|3,1,4,1,5,9,2,6|3,1|3,1,4,1,5,9,2,6|0|4,1,5,9,2,6|0|20|0|15.5|b|a|null|zwei|b,d,a,c|a,b,c,d|7|9,6,5,4,3,2,1,1|4=eins+zwei+drei+vier+fünf|groß=a,b,c klein=d|0"; Exit-Code 0
+// Iter: map und flatMap mit Wechsel des Elementtyps, skip, takeWhile, skipWhile, sumInt,
+// sumFloat, minBy, maxBy (bei Gleichstand das erste Element), sortedBy (stabil, die Quelle
+// bleibt) und groupBy (Schlüssel in der Reihenfolge ihres ersten Auftretens)
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.iter.Iter;
+
+class Item {
+public:
+    string name;
+    i64 size;
+    constructor(string name, i64 size) {
+        this.name = name;
+        this.size = size;
+    }
+}
+
+class T {
+public:
+    static string ints(Slice<i64> v) {
+        string[] parts = [];
+        for (i64 x : v) {
+            parts.push(x.toString());
+        }
+        return string::join(",", parts);
+    }
+
+    static string names(Slice<shared Item> v) {
+        string[] parts = [];
+        for (shared Item x : v) {
+            parts.push(x.name);
+        }
+        return string::join(",", parts);
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    string[] words = ["eins", "zwei", "drei", "vier", "fünf"];
+    i64[] nums = [3, 1, 4, 1, 5, 9, 2, 6];
+    i64[] none = [];
+
+    // Typwechsel: string nach i64 und zurück
+    shared i64[] lengths = Iter::map(words, (string w) => w.length);
+    out.push(T::ints(lengths));
+    shared string[] texts = Iter::map(nums, (i64 n) => "n" + n.toString());
+    out.push(string::join(",", texts));
+    shared string[] letters = Iter::flatMap(nums[0..3], (i64 n) => {
+        shared string[] r = [];
+        for (i64 i = 0; i < n; i++) {
+            r.push(n.toString());
+        }
+        return r;
+    });
+    out.push(string::join("", letters));
+
+    out.push(T::ints(Iter::skip(nums, 5)));
+    out.push(T::ints(Iter::skip(nums, 0)));
+    out.push(Iter::skip(nums, 99).length.toString());
+    out.push(T::ints(Iter::skip(nums, -3)));
+    i64 calls = 0;
+    out.push(T::ints(Iter::takeWhile(nums, (i64 n) => n != 4)));
+    out.push(T::ints(Iter::takeWhile(nums, (i64 n) => n < 100)));
+    out.push(Iter::takeWhile(none, (i64 n) => true).length.toString());
+    out.push(T::ints(Iter::skipWhile(nums, (i64 n) => n != 4)));
+    out.push(Iter::skipWhile(nums, (i64 n) => n < 100).length.toString());
+
+    out.push(Iter::sumInt(words, (string w) => w.length).toString());
+    out.push(Iter::sumInt(none, (i64 n) => n).toString());
+    out.push(Iter::sumFloat(nums, (i64 n) => cast<f64>(n) / 2.0).toString());
+
+    shared Item[] items = [];
+    items.push(new Item("a", 2));
+    items.push(new Item("b", 1));
+    items.push(new Item("c", 2));
+    items.push(new Item("d", 1));
+    shared Item[] empty = [];
+    shared Item? smallest = Iter::minBy(items, (shared Item i) => i.size);
+    shared Item? largest = Iter::maxBy(items, (shared Item i) => i.size);
+    out.push(smallest == null ? "null" : smallest.name);
+    out.push(largest == null ? "null" : largest.name);
+    out.push(Iter::minBy(empty, (shared Item i) => i.size) == null ? "null" : "falsch");
+    out.push(Iter::maxBy(words, (string w) => w) ?? "null");
+
+    shared Item[] sorted = Iter::sortedBy(items, (shared Item x, shared Item y) => x.size < y.size ? -1 : (x.size > y.size ? 1 : 0));
+    out.push(T::names(sorted));
+    out.push(T::names(items));
+    sorted[0].size = 7;
+    out.push(items[1].size.toString());
+    out.push(T::ints(Iter::sortedBy(nums, (i64 x, i64 y) => y < x ? -1 : (y > x ? 1 : 0))));
+
+    Map<i64, shared string[]> byLength = Iter::groupBy(words, (string w) => w.length);
+    string[] groups = [];
+    for (Entry<i64, shared string[]> e : byLength) {
+        groups.push(e.key.toString() + "=" + string::join("+", e.value));
+    }
+    out.push(string::join(" ", groups));
+    Map<string, shared Item[]> bySize = Iter::groupBy(items, (shared Item i) => i.size > 1 ? "groß" : "klein");
+    string[] sizes = [];
+    for (Entry<string, shared Item[]> e : bySize) {
+        sizes.push(e.key + "=" + T::names(e.value));
+    }
+    out.push(string::join(" ", sizes));
+    out.push(Iter::groupBy(none, (i64 n) => n).length().toString());
+    print(string::join("|", out));
+    return 0;
+}

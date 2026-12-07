@@ -17,6 +17,8 @@ export class Map<K : Hashable & Equatable<K>, V> {
 public:
     constructor() { }
     nodiscard i64 length() { fail("eingebaut"); }
+    // M36 (R-13.102)
+    nodiscard bool isEmpty() { return length() == 0; }
     nodiscard bool contains(K key) { fail("eingebaut"); }
     ref V? get(K key) { fail("eingebaut"); }
     ref mut V at(K key) mut { fail("eingebaut"); }
@@ -45,6 +47,8 @@ public:
     void remove(T x) mut { fail("eingebaut"); }
     void clear() mut { fail("eingebaut"); }
     nodiscard i64 length() { fail("eingebaut"); }
+    // M36 (R-13.102)
+    nodiscard bool isEmpty() { return length() == 0; }
     nodiscard i64 begin() { fail("eingebaut"); }
     nodiscard bool done(i64 cursor) { fail("eingebaut"); }
     nodiscard i64 next(i64 cursor) { fail("eingebaut"); }

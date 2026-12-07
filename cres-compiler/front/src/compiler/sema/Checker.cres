@@ -4708,6 +4708,10 @@ private:
             if ((nm == "MIN" || nm == "MAX") && Num::isNumeric(ownerNode.text)) {
                 return types.ofPrim(ownerNode.text);
             }
+            // R-13.101: Konstanten der Gleitkommatypen
+            if ((ownerNode.text == "f32" || ownerNode.text == "f64") && (nm == "NAN" || nm == "INFINITY" || nm == "NEGATIVE_INFINITY" || nm == "EPSILON")) {
+                return types.ofPrim(ownerNode.text);
+            }
             err(mem.line, mem.col, "R-13.3", ownerNode.text + "::" + nm + " is not a value");
             return types.error();
         }
@@ -5888,7 +5892,8 @@ private:
         for (i64 i = 0; i < tys.length; i++) {
             m.params.push(new PInfo("p" + i.toString(), tys[i], modes[i]));
         }
-        m.mutThis = nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy";
+        m.mutThis = nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy"
+            || nm == "append" || nm == "addAll" || nm == "reserve" || nm == "swap";
         m.isNodiscard = isNd;
         m.hasBody = true;
         return m;
@@ -5912,7 +5917,7 @@ private:
         MethodInfo[] empty = [];
         if (types.kind(t) == TK::Prim) {
             string q = types.rawPrim(t);
-            if (nm == "toString") {
+            if (nm == "toString" && !Num::isInteger(q)) {
                 return (true, one(nm, none, noModes, s));
             }
             if (Num::isNumeric(q) && nm == "abs") {
@@ -5932,7 +5937,54 @@ private:
             if (q == "char" && (nm == "toUpper" || nm == "toLower")) {
                 return (true, one(nm, none, noModes, t));
             }
+            // M36 (R-13.101): Zahlen in anderen Basen, Bitfunktionen, Prüfungen der Gleitkommatypen
+            var i32t = types.ofPrim("i32");
+            if (q == "char" && nm == "digitValue") {
+                i64[] ps = [i32t];
+                return (true, one(nm, ps, r1, types.nullable(i32t)));
+            }
+            if (Num::isInteger(q) && nm == "toString") {
+                i64[] ps = [i32t];
+                MethodInfo[] out = one(nm, none, noModes, s);
+                out.push(builtin(nm, ps, r1, s, false));
+                return (true, out);
+            }
+            if (Num::isInteger(q) && (nm == "popCount" || nm == "leadingZeros" || nm == "trailingZeros")) {
+                return (true, one(nm, none, noModes, i32t));
+            }
+            if (Num::isInteger(q) && nm == "sign") {
+                return (true, one(nm, none, noModes, t));
+            }
+            if ((q == "f32" || q == "f64") && (nm == "isNaN" || nm == "isInfinite" || nm == "isFinite")) {
+                return (true, one(nm, none, noModes, b));
+            }
             if (q == "string") {
+                // M36 (R-13.98)
+                if (nm == "lastIndexOf") {
+                    i64[] ps = [s];
+                    i64[] ps2 = [s, i64t];
+                    MethodInfo[] out = one(nm, ps, r1, types.nullable(i64t));
+                    out.push(builtin(nm, ps2, r2, types.nullable(i64t), false));
+                    return (true, out);
+                }
+                if (nm == "trimStart" || nm == "trimEnd") {
+                    return (true, one(nm, none, noModes, s));
+                }
+                if (nm == "isEmpty") {
+                    return (true, one(nm, none, noModes, b));
+                }
+                if (nm == "chars") {
+                    var charTy = types.ofPrim("char");
+                    return (true, one(nm, none, noModes, types.wrap(TK::Vector, charTy)));
+                }
+                if (nm == "equalsIgnoreCase") {
+                    i64[] ps = [s];
+                    return (true, one(nm, ps, r1, b));
+                }
+                if (nm == "compareIgnoreCase") {
+                    i64[] ps = [s];
+                    return (true, one(nm, ps, r1, i32t));
+                }
                 if (nm == "byteAt") {
                     i64[] ps = [i64t];
                     return (true, one(nm, ps, r1, types.ofPrim("byte")));
@@ -6017,6 +6069,31 @@ private:
                 out.push(builtin(nm, ps2, r2, types.nullable(i64t), false));
                 return (true, out);
             }
+            // M36 (R-13.99, R-13.100)
+            if (nm == "isEmpty") {
+                return (true, one(nm, none, noModes, b));
+            }
+            if (nm == "lastIndexOf") {
+                i64[] ps = [e];
+                return (true, one(nm, ps, r1, types.nullable(i64t)));
+            }
+            if (nm == "append") {
+                i64[] ps = [t];
+                Mode[] ms = [Mode::Own];
+                return (true, one(nm, ps, ms, voidT));
+            }
+            if (nm == "addAll") {
+                i64[] ps = [types.wrap(TK::Slice, e)];
+                return (true, one(nm, ps, r1, voidT));
+            }
+            if (nm == "reserve") {
+                i64[] ps = [i64t];
+                return (true, one(nm, ps, r1, voidT));
+            }
+            if (nm == "swap") {
+                i64[] ps = [i64t, i64t];
+                return (true, one(nm, ps, r2, voidT));
+            }
             if (nm == "sortBy") {
                 i64[] fps = [e, e];
                 var i32Ty = types.ofPrim("i32");
@@ -6037,8 +6114,14 @@ private:
         string mixinName = "";
         if (nm == "sort") {
             mixinName = "Comparable";
-        } else if (nm == "contains" || nm == "indexOf") {
+        } else if (nm == "contains" || nm == "indexOf" || nm == "lastIndexOf") {
             mixinName = "Equatable";
+        } else if (nm == "addAll") {
+            // R-13.100: addAll kopiert; Elemente, die verschoben werden müssten, gehen nur mit append
+            if (movable(e)) {
+                err(line, col, "R-13.100", "addAll copies its elements, but " + show(e) + " can only be moved; use append");
+            }
+            return;
         } else {
             return;
         }
@@ -6060,13 +6143,21 @@ private:
         Mode[] r2 = [Mode::Read, Mode::Read];
         i64[] ps = [s];
         MethodInfo[] out = [];
+        // mit Basis nur für Ganzzahlen (R-13.101)
+        i64[] psRadix = [s, types.ofPrim("i32")];
         if (Num::isNumeric(q) && nm == "parse") {
             out.push(builtin(nm, ps, r1, types.ofPrim(q), true));
+            if (Num::isInteger(q)) {
+                out.push(builtin(nm, psRadix, r2, types.ofPrim(q), true));
+            }
             return (true, out);
         }
         if (Num::isNumeric(q) && nm == "tryParse") {
             var primTy = types.ofPrim(q);
             out.push(builtin(nm, ps, r1, types.nullable(primTy), true));
+            if (Num::isInteger(q)) {
+                out.push(builtin(nm, psRadix, r2, types.nullable(primTy), true));
+            }
             return (true, out);
         }
         if (q == "string" && nm == "join") {

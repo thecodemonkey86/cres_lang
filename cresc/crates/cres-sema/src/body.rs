@@ -2943,6 +2943,10 @@ impl<'p> Checker<'p> {
                 if matches!(sr.member.name.as_str(), "MIN" | "MAX") && is_numeric(*p) {
                     return Ty::Prim(*p);
                 }
+                // R-13.101: Konstanten der Gleitkommatypen
+                if matches!(sr.member.name.as_str(), "NAN" | "INFINITY" | "NEGATIVE_INFINITY" | "EPSILON") && matches!(p, P::F32 | P::F64) {
+                    return Ty::Prim(*p);
+                }
                 self.err(sr.member.span, "R-13.3", format!("{}::{} is not a value", prim_name(*p), sr.member.name));
                 Ty::Error
             }
@@ -3701,7 +3705,8 @@ impl<'p> Checker<'p> {
     // ------------------------------------------------------------ Eingebautes
 
     fn builtin(&self, name: &str, params: Vec<(Ty, Mode)>, ret: Ty, nodiscard: bool) -> MethodInfo {
-        let mut_this = matches!(name, "push" | "insert" | "pop" | "remove" | "clear" | "sort" | "sortBy");
+        let mut_this = matches!(name, "push" | "insert" | "pop" | "remove" | "clear" | "sort" | "sortBy"
+            | "append" | "addAll" | "reserve" | "swap");
         MethodInfo {
             name: name.into(),
             owner: usize::MAX,
@@ -3727,7 +3732,27 @@ impl<'p> Checker<'p> {
         let i64t = Ty::Prim(P::I64);
         let r = Mode::Read;
         let m = |n: &str, ps: Vec<(Ty, Mode)>, ret: Ty| vec![self.builtin(n, ps, ret, false)];
+        let i32t = Ty::Prim(P::I32);
         Some(match (t, name) {
+            // M36 (R-13.101): Zahlen in anderen Basen, Bitfunktionen, Prüfungen der Gleitkommatypen
+            (Ty::Prim(p), "toString") if is_integer(*p) => vec![
+                self.builtin(name, vec![], s.clone(), false),
+                self.builtin(name, vec![(i32t, r)], s, false),
+            ],
+            (Ty::Prim(p), "popCount" | "leadingZeros" | "trailingZeros") if is_integer(*p) => m(name, vec![], i32t),
+            (Ty::Prim(p), "sign") if is_integer(*p) => m(name, vec![], t.clone()),
+            (Ty::Prim(P::F32 | P::F64), "isNaN" | "isInfinite" | "isFinite") => m(name, vec![], b),
+            (Ty::Prim(P::Char), "digitValue") => m(name, vec![(i32t.clone(), r)], i32t.nullable()),
+            // M36 (R-13.98)
+            (Ty::Prim(P::String), "lastIndexOf") => vec![
+                self.builtin(name, vec![(s.clone(), r)], i64t.clone().nullable(), false),
+                self.builtin(name, vec![(s, r), (i64t.clone(), r)], i64t.nullable(), false),
+            ],
+            (Ty::Prim(P::String), "trimStart" | "trimEnd") => m(name, vec![], s),
+            (Ty::Prim(P::String), "isEmpty") => m(name, vec![], b),
+            (Ty::Prim(P::String), "chars") => m(name, vec![], Ty::Vector(Box::new(Ty::Prim(P::Char)))),
+            (Ty::Prim(P::String), "equalsIgnoreCase") => m(name, vec![(s, r)], b),
+            (Ty::Prim(P::String), "compareIgnoreCase") => m(name, vec![(s, r)], i32t),
             (Ty::Prim(_), "toString") => m(name, vec![], s),
             (Ty::Prim(p), "abs") if is_numeric(*p) => m(name, vec![], t.clone()),
             (Ty::Prim(p), "tryAdd" | "trySub" | "tryMul") if is_integer(*p) =>
@@ -3768,6 +3793,13 @@ impl<'p> Checker<'p> {
                         self.builtin(name, vec![(e.clone(), r)], i64t.clone().nullable(), false),
                         self.builtin(name, vec![(e, r), (i64t.clone(), r)], i64t.nullable(), false),
                     ],
+                    // M36 (R-13.99, R-13.100)
+                    "isEmpty" => m(name, vec![], b),
+                    "lastIndexOf" => m(name, vec![(e, r)], i64t.nullable()),
+                    "append" => m(name, vec![(t.clone(), Mode::Own)], Ty::Void),
+                    "addAll" => m(name, vec![(Ty::Slice(Box::new(e)), r)], Ty::Void),
+                    "reserve" => m(name, vec![(i64t, r)], Ty::Void),
+                    "swap" => m(name, vec![(i64t.clone(), r), (i64t, r)], Ty::Void),
                     "sortBy" => {
                         let f = Ty::Func(vec![FParam { ty: e.clone(), mode: r }, FParam { ty: e, mode: r }], Box::new(Ty::Prim(P::I32)));
                         m(name, vec![(f, r)], Ty::Void)
@@ -3784,7 +3816,15 @@ impl<'p> Checker<'p> {
         let Ty::Vector(e) = t else { return };
         let (mixin, rule) = match name {
             "sort" => ("cres.core.Comparable", "R-13.16"),
-            "contains" | "indexOf" => ("cres.core.Equatable", "R-13.16"),
+            "contains" | "indexOf" | "lastIndexOf" => ("cres.core.Equatable", "R-13.16"),
+            "addAll" => {
+                // R-13.100: addAll kopiert; Elemente, die verschoben werden müssten, gehen nur mit append
+                if self.movable(e) {
+                    let msg = format!("addAll copies its elements, but {} can only be moved; use append", self.show(e));
+                    self.err(span, "R-13.100", msg);
+                }
+                return;
+            }
             _ => return,
         };
         if let Some(md) = self.p.std_def(mixin) {
@@ -3800,6 +3840,15 @@ impl<'p> Checker<'p> {
         let s = Ty::Prim(P::String);
         let r = Mode::Read;
         Some(match (p, name) {
+            // mit Basis nur für Ganzzahlen (R-13.101)
+            (p, "parse") if is_integer(p) => vec![
+                self.builtin(name, vec![(s.clone(), r)], Ty::Prim(p), true),
+                self.builtin(name, vec![(s, r), (Ty::Prim(P::I32), r)], Ty::Prim(p), true),
+            ],
+            (p, "tryParse") if is_integer(p) => vec![
+                self.builtin(name, vec![(s.clone(), r)], Ty::Prim(p).nullable(), true),
+                self.builtin(name, vec![(s, r), (Ty::Prim(P::I32), r)], Ty::Prim(p).nullable(), true),
+            ],
             (p, "parse") if is_numeric(p) => vec![self.builtin(name, vec![(s, r)], Ty::Prim(p), true)],
             (p, "tryParse") if is_numeric(p) => vec![self.builtin(name, vec![(s, r)], Ty::Prim(p).nullable(), true)],
             (P::String, "join") => vec![self.builtin(name, vec![(s.clone(), r), (Ty::Slice(Box::new(s.clone())), r)], s, false)],

@@ -53,6 +53,14 @@ public:
             if (name == "isLower") { return it.ofBool(c.isLower()); }
             if (name == "toUpper") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toUpper())); }
             if (name == "toLower") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toLower())); }
+            if (name == "digitValue") {
+                i64 radix = radixArg(mut it, args[0]);
+                i64 d = digitOf(cast<i64>(c));
+                if (d >= 0 && d < radix) {
+                    return Val::ofInt(Tag::I32, d);
+                }
+                return it.vNull;
+            }
             throw it.internal("char." + name);
         }
         if (recv.k == Tag::OBJ) {
@@ -61,8 +69,68 @@ public:
                 return vecMethod(mut it, o, name, args);
             }
         }
+        if (name == "toString" && args.length > 0 && Tag::isInt(recv.k)) {
+            // M36 (R-13.101): Ziffern zur Basis 2 bis 36
+            i64 radix = radixArg(mut it, args[0]);
+            Wide w = Ops::wideOf(recv);
+            ui64 mag = w.lo;
+            ui64 r = cast<ui64>(radix);
+            string digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+            string text = "";
+            while (true) {
+                i64 d = cast<i64>(mag % r);
+                text = digits.substring(d, d + 1) + text;
+                mag = mag / r;
+                if (mag == 0) {
+                    break;
+                }
+            }
+            if (w.neg) {
+                text = "-" + text;
+            }
+            return Val::ofStr(text);
+        }
         if (name == "toString") {
             return Val::ofStr(Ops::toText(recv));
+        }
+        if (name == "isNaN") { return it.ofBool(recv.f.isNaN()); }
+        if (name == "isInfinite") { return it.ofBool(recv.f.isInfinite()); }
+        if (name == "isFinite") { return it.ofBool(recv.f.isFinite()); }
+        if (name == "popCount" || name == "leadingZeros" || name == "trailingZeros") {
+            // auf der Zweierkomplement-Darstellung in der Breite des Typs
+            i64 width = bitsOf(recv.k);
+            Wide w = Ops::wideOf(recv);
+            ui64 u = w.lo;
+            if (w.neg) {
+                u = (Wide::MAXU - w.lo) + 1;
+            }
+            i64 count = 0;
+            if (name == "popCount") {
+                for (i64 i = 0; i < width; i++) {
+                    if (((u >> i) & 1) == 1) {
+                        count++;
+                    }
+                }
+            } else if (name == "leadingZeros") {
+                for (i64 i = width - 1; i >= 0 && ((u >> i) & 1) == 0; i--) {
+                    count++;
+                }
+            } else {
+                for (i64 i = 0; i < width && ((u >> i) & 1) == 0; i++) {
+                    count++;
+                }
+            }
+            return Val::ofInt(Tag::I32, count);
+        }
+        if (name == "sign") {
+            Wide w = Ops::wideOf(recv);
+            if (w.neg) {
+                return Ops::make(new Wide(true, 0, 1), recv.k);
+            }
+            if (w.isZero()) {
+                return Ops::make(new Wide(false, 0, 0), recv.k);
+            }
+            return Ops::make(new Wide(false, 0, 1), recv.k);
         }
         if (name == "tryAdd" || name == "trySub" || name == "tryMul") {
             Wide a = Ops::wideOf(recv);
@@ -99,9 +167,75 @@ public:
         throw it.internal("Methode " + name);
     }
 
+    // M36: Basis 2 bis 36 aus einem Argument, sonst ArgumentException
+    static i64 radixArg(mut ByteRuntime it, shared Val v) {
+        Wide w = Ops::wideOf(v);
+        if (w.neg || w.hi != 0 || w.lo < 2 || w.lo > 36) {
+            throw it.stdException("cres.core.ArgumentException", "Basis außerhalb von 2 bis 36: " + w.text());
+        }
+        return cast<i64>(w.lo);
+    }
+
+    // Ziffernwert eines Zeichens (0-9, a-z, A-Z), sonst -1
+    static i64 digitOf(i64 c) {
+        if (c >= 48 && c <= 57) {
+            return c - 48;
+        }
+        if (c >= 97 && c <= 122) {
+            return c - 87;
+        }
+        if (c >= 65 && c <= 90) {
+            return c - 55;
+        }
+        return -1;
+    }
+
+    static i64 bitsOf(i64 k) {
+        if (k == Tag::I8 || k == Tag::U8) {
+            return 8;
+        }
+        if (k == Tag::I16 || k == Tag::U16) {
+            return 16;
+        }
+        if (k == Tag::I32 || k == Tag::U32) {
+            return 32;
+        }
+        return 64;
+    }
+
     static shared Val stringMethod(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
         string st = recv.s;
         if (name == "toString") { return recv; }
+        // M36 (R-13.98)
+        if (name == "trimStart") { return Val::ofStr(st.trimStart()); }
+        if (name == "trimEnd") { return Val::ofStr(st.trimEnd()); }
+        if (name == "isEmpty") { return it.ofBool(st.isEmpty()); }
+        if (name == "chars") {
+            shared Val[] cs = [];
+            for (char c : st) {
+                cs.push(Val::ofInt(Tag::CHAR, cast<i64>(c)));
+            }
+            return Val::ofObj(it.newVec(cs), Tag::OWN);
+        }
+        if (name == "equalsIgnoreCase") { return it.ofBool(st.equalsIgnoreCase(argStr(args, 0))); }
+        if (name == "compareIgnoreCase") { return Val::ofInt(Tag::I32, st.compareIgnoreCase(argStr(args, 0))); }
+        if (name == "lastIndexOf") {
+            i64? at = null;
+            if (args.length > 1) {
+                Wide a = Ops::wideOf(args[1]);
+                i64 n = st.length;
+                if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(n))) > 0) {
+                    throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + n.toString());
+                }
+                at = st.lastIndexOf(argStr(args, 0), cast<i64>(a.lo));
+            } else {
+                at = st.lastIndexOf(argStr(args, 0));
+            }
+            if (at == null) {
+                return it.vNull;
+            }
+            return Val::ofInt(Tag::I64, at);
+        }
         if (name == "trim") { return Val::ofStr(st.trim()); }
         if (name == "toUpper") { return Val::ofStr(st.toUpper()); }
         if (name == "toLower") { return Val::ofStr(st.toLower()); }
@@ -280,6 +414,72 @@ public:
             sort(mut it, o, args);
             return it.vVoid;
         }
+        // M36 (R-13.99, R-13.100)
+        if (name == "isEmpty") {
+            return it.ofBool(len == 0);
+        }
+        if (name == "lastIndexOf") {
+            shared Val[] elems = [];
+            for (shared Val x : o.slots) {
+                elems.push(Val::view(x));
+            }
+            for (i64 i = elems.length - 1; i >= 0; i--) {
+                if (Ops::equal(mut it, elems[i], args[0])) {
+                    return Val::ofInt(Tag::I64, i);
+                }
+            }
+            return it.vNull;
+        }
+        if (name == "reserve") {
+            Wide w = Ops::wideOf(args[0]);
+            if (w.neg || w.hi != 0 || w.lo > 1099511627776) {
+                throw it.stdException("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+            }
+            return it.vVoid;
+        }
+        if (name == "swap") {
+            i64 i = indexArg(args[0]);
+            if (i < 0 || i >= len) {
+                string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
+                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + len.toString());
+            }
+            i64 j = indexArg(args[1]);
+            if (j < 0 || j >= len) {
+                string shown = Tag::isInt(args[1].k) ? Ops::wideOf(args[1]).text() : "-1";
+                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + len.toString());
+            }
+            shared Val a = o.slots[i];
+            o.slots[i] = o.slots[j];
+            o.slots[j] = a;
+            return it.vVoid;
+        }
+        if (name == "append") {
+            shared Obj? src = args[0].o;
+            if (src != null) {
+                for (shared Val x : src.slots) {
+                    o.slots.push(x);
+                }
+                src.slots.clear();
+                it.dropValue(args[0]);
+            }
+            return it.vVoid;
+        }
+        if (name == "addAll") {
+            shared Obj? src = args[0].o;
+            if (src != null && (args[0].k == Tag::OBJ || args[0].k == Tag::SLICE)) {
+                i64 from = 0;
+                i64 to = src.slots.length;
+                if (args[0].k == Tag::SLICE) {
+                    from = args[0].y;
+                    to = args[0].z;
+                }
+                for (i64 i = from; i < to; i++) {
+                    shared Val copy1 = it.ownCopy(src.slots[i]);
+                    o.slots.push(copy1);
+                }
+            }
+            return it.vVoid;
+        }
         throw it.internal("Vektor." + name);
     }
 
@@ -385,7 +585,9 @@ public:
             string text = argStr(args, 0);
             shared Val? parsed = null;
             string t = text.trim();
-            if (Tag::isInt(p)) {
+            if (Tag::isInt(p) && args.length > 1) {
+                parsed = parseRadix(t, p, radixArg(mut it, args[1]));
+            } else if (Tag::isInt(p)) {
                 parsed = parseInt(t, p);
             } else {
                 f64? x = f64::tryParse(t);
@@ -470,6 +672,44 @@ public:
             return null;
         }
         Wide w = new Wide(neg, 0, mag);
+        if (!w.fits(p)) {
+            return null;
+        }
+        return Ops::make(w, p);
+    }
+
+    // Ganzzahl zur Basis 2 bis 36 mit optionalem Vorzeichen, ohne Präfix (R-13.101)
+    static shared Val? parseRadix(string t, i64 p, i64 radix) {
+        bool neg = false;
+        ui64 mag = 0;
+        i64 digits = 0;
+        i64 pos = 0;
+        for (char ch : t) {
+            if (pos == 0 && (ch == '-' || ch == '+')) {
+                neg = ch == '-';
+                pos++;
+                continue;
+            }
+            pos++;
+            i64 d = digitOf(cast<i64>(ch));
+            if (d < 0 || d >= radix) {
+                return null;
+            }
+            ui64? scaled = mag.tryMul(cast<ui64>(radix));
+            if (scaled == null) {
+                return null;
+            }
+            ui64? next = scaled.tryAdd(cast<ui64>(d));
+            if (next == null) {
+                return null;
+            }
+            mag = next;
+            digits++;
+        }
+        if (digits == 0) {
+            return null;
+        }
+        Wide w = new Wide(neg && mag != 0, 0, mag);
         if (!w.fits(p)) {
             return null;
         }

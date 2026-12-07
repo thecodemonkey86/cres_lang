@@ -1098,7 +1098,9 @@ public:
         return ["abs", "byteAt", "bytes", "clear", "contains", "endsWith", "first", "indexOf", "insert",
             "isDigit", "isLetter", "isLower", "isUpper", "isWhitespace", "last", "max", "min", "partitionPoint", "pop", "push",
             "remove", "replace", "sort", "sortBy", "split", "startsWith", "substring", "toLower", "toString", "toUpper", "trim",
-            "tryAdd", "tryMul", "trySub"];
+            "tryAdd", "tryMul", "trySub",
+            "addAll", "append", "chars", "compareIgnoreCase", "digitValue", "equalsIgnoreCase", "isEmpty", "isFinite", "isInfinite",
+            "isNaN", "lastIndexOf", "leadingZeros", "popCount", "reserve", "sign", "swap", "trailingZeros", "trimEnd", "trimStart"];
     }
 
     // Schnelle Korrekturen zu einer Meldung (T-2.15)

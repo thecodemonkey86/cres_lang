@@ -1287,7 +1287,9 @@ private:
             "insert", "isDigit", "isLetter", "isLower", "isUpper", "isWhitespace", "last", "max",
             "min", "partitionPoint", "pop", "push", "remove", "replace", "sort", "sortBy",
             "split", "startsWith", "substring", "toLower", "toString", "toUpper", "trim", "tryAdd",
-            "tryMul", "trySub"];
+            "tryMul", "trySub",
+            "addAll", "append", "chars", "compareIgnoreCase", "digitValue", "equalsIgnoreCase", "isEmpty", "isFinite", "isInfinite",
+            "isNaN", "lastIndexOf", "leadingZeros", "popCount", "reserve", "sign", "swap", "trailingZeros", "trimEnd", "trimStart"];
         for (string k : known) {
             if (k == name) {
                 return "BM_" + name;
@@ -1370,13 +1372,13 @@ private:
                 if (i < cs.length && cs[i] == '{') {
                     i++;
                     while (i < cs.length && cs[i] != '}') {
-                        v = v * 16 + hexDigit(cs[i]);
+                        v = v * 16 + cast<i64>(cs[i].digitValue(16) ?? 0);
                         i++;
                     }
                     i++;
                 } else {
                     for (i32 k = 0; k < 4 && i < cs.length; k++) {
-                        v = v * 16 + hexDigit(cs[i]);
+                        v = v * 16 + cast<i64>(cs[i].digitValue(16) ?? 0);
                         i++;
                     }
                 }
@@ -1388,19 +1390,6 @@ private:
             }
         }
         return out.toString();
-    }
-
-    static i64 hexDigit(char ch) {
-        if (ch >= '0' && ch <= '9') {
-            return cast<i64>(ch) - 48;
-        }
-        if (ch >= 'a' && ch <= 'f') {
-            return cast<i64>(ch) - 87;
-        }
-        if (ch >= 'A' && ch <= 'F') {
-            return cast<i64>(ch) - 55;
-        }
-        return 0;
     }
 
     // Literale heißen nach Einheit, Gruppe und Nummer in der Gruppe (M30) und stehen vor
@@ -7689,6 +7678,12 @@ private:
                 mx = "1";
             }
             emit(r + " = rt_minmax(" + ctag(owner.text) + ", " + mx + ");");
+            return r;
+        }
+        // M36 (R-13.101): Konstanten der Gleitkommatypen, dieselben Nummern wie in rt_minmax
+        if (owner.kind == "prim" && (mem == "NAN" || mem == "INFINITY" || mem == "NEGATIVE_INFINITY" || mem == "EPSILON")) {
+            string code = mem == "NAN" ? "2" : (mem == "INFINITY" ? "3" : (mem == "NEGATIVE_INFINITY" ? "4" : "5"));
+            emit(r + " = rt_minmax(" + ctag(owner.text) + ", " + code + ");");
             return r;
         }
         emit("st = rt_internal(\"statischer Wert\"); goto " + target() + ";");

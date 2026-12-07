@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (lastIndexOf verlangt Equatable wie indexOf).
+package conformance.ch13;
+
+class Plain {
+public:
+    i64 n;
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Make {
+public:
+    static void run() {
+        shared Plain[] v = [];
+        shared Plain p = new Plain(1);
+        discard v.lastIndexOf(p); // FEHLER
+    }
+}

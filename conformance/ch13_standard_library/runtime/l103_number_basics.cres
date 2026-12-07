@@ -1,0 +1,102 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Erwartet: Ausgabe "ff|-ff|1010|zz|-1000000000000000000000000000000000000000000000000000000000000000|1111111111111111111111111111111111111111111111111111111111111111|0|-80|255|-255|35|-128|null|null|null|null|18446744073709551615|8|1|4|0|32|64|0|7|16|-1|0|1|1|0|true|false|false|true|false|true|true|true|true|false|true|10|11|null|35|null|7|arg|arg|format"
+// Ganzzahlen in den Basen 2 bis 36 schreiben und lesen, Bitfunktionen in der Breite des Typs,
+// sign, die Prüfungen und Konstanten der Gleitkommatypen und der Ziffernwert eines Zeichens
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+
+    static string show32(i32? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    i64 n = 255;
+    out.push(n.toString(16));
+    out.push((0 - n).toString(16));
+    out.push(cast<i8>(10).toString(2));
+    out.push(cast<i32>(1295).toString(36));
+    out.push(i64::MIN.toString(2));
+    out.push(ui64::MAX.toString(2));
+    out.push(cast<ui8>(0).toString(7));
+    out.push(i8::MIN.toString(16));
+
+    out.push(i64::parse("ff", 16).toString());
+    out.push(i32::parse(" -FF ", 16).toString());
+    out.push(i64::parse("z", 36).toString());
+    out.push(i8::parse("-10000000", 2).toString());
+    out.push(T::show(i64::tryParse("12", 2)));
+    out.push(T::show(i64::tryParse("", 10)));
+    out.push(T::show(i64::tryParse("0x1f", 16)));
+    i8? tooBig = i8::tryParse("80", 16);
+    out.push(tooBig == null ? "null" : "falsch");
+    out.push(ui64::parse("ffffffffffffffff", 16).toString());
+
+    out.push(cast<ui8>(255).popCount().toString());
+    out.push(i64::MIN.popCount().toString());
+    out.push(cast<i8>(8).leadingZeros().toString());
+    out.push(cast<i8>(-1).leadingZeros().toString());
+    out.push(cast<i32>(0).leadingZeros().toString());
+    out.push(cast<i64>(0).trailingZeros().toString());
+    out.push(cast<ui16>(1).trailingZeros().toString());
+    out.push(cast<ui8>(128).trailingZeros().toString());
+    out.push(cast<i16>(-1).popCount().toString());
+
+    out.push(cast<i32>(-7).sign().toString());
+    out.push(cast<i64>(0).sign().toString());
+    out.push(i64::MAX.sign().toString());
+    out.push(cast<ui8>(200).sign().toString());
+    out.push(cast<ui64>(0).sign().toString());
+
+    f64 nan = f64::NAN;
+    f64 inf = f64::INFINITY;
+    out.push(nan.isNaN().toString());
+    out.push(inf.isNaN().toString());
+    out.push(nan.isInfinite().toString());
+    out.push(f64::NEGATIVE_INFINITY.isInfinite().toString());
+    out.push(nan.isFinite().toString());
+    out.push(f64::MAX.isFinite().toString());
+    out.push((f64::NEGATIVE_INFINITY < f64::MIN).toString());
+    out.push((1.0 + f64::EPSILON > 1.0).toString());
+    out.push((1.0 + f64::EPSILON / 2.0 == 1.0).toString());
+    f32 small = f32::EPSILON;
+    out.push(f32::NAN.isFinite().toString());
+    out.push((f32::INFINITY.isInfinite() && small > cast<f32>(0.0) && cast<f32>(1.0) + small > cast<f32>(1.0)).toString());
+
+    out.push(T::show32('a'.digitValue(16)));
+    out.push(T::show32('B'.digitValue(16)));
+    out.push(T::show32('g'.digitValue(16)));
+    out.push(T::show32('z'.digitValue(36)));
+    out.push(T::show32('ä'.digitValue(36)));
+    out.push(T::show32('7'.digitValue(8)));
+
+    try {
+        out.push(n.toString(1));
+    } catch (ArgumentException e) {
+        out.push("arg");
+    }
+    try {
+        out.push(i64::parse("1", 37).toString());
+    } catch (ArgumentException e) {
+        out.push("arg");
+    }
+    try {
+        out.push(i64::parse("g", 16).toString());
+    } catch (FormatException e) {
+        out.push("format");
+    }
+    print(string::join("|", out));
+    return 0;
+}

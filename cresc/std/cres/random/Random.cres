@@ -83,18 +83,12 @@ public:
         return (nextUi64() >> 63) == 1;
     }
 
-    // Fisher-Yates, von hinten nach vorn. Herausnehmen und Einsetzen statt
-    // Tausch: Aus Elementen wird nicht herausbewegt (V-3), und `swap` auf
-    // zwei Indizes gilt immer als überlappend (Kapitel 5, Abschnitt 7).
+    // Fisher-Yates, von hinten nach vorn, mit dem eingebauten Tausch zweier Stellen
+    // (M36, R-13.99); die Folge der Zufallszahlen ist dieselbe wie vor M36.
     void shuffle<T>(mut T[] v) mut {
         for (i64 i = v.length - 1; i > 0; i--) {
             i64 j = nextInt(i + 1);
-            if (i != j) {
-                own T a = v.remove(i);
-                own T b = v.remove(j);
-                v.insert(j, a);
-                v.insert(i, b);
-            }
+            v.swap(i, j);
         }
     }
 }

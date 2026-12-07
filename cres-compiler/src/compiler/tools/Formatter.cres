@@ -159,14 +159,6 @@ private:
         return n;
     }
 
-    static string trimEnd(string s) {
-        i64 n = s.length;
-        while (n > 0 && s[n - 1].isWhitespace()) {
-            n--;
-        }
-        return s.substring(0, n);
-    }
-
     // Text eines Kommentars oder einer Direktive in der Ausgabe: Zeilenenden als \n, ohne
     // Leerraum am Ende jeder Zeile
     static string cleanText(Token t) {
@@ -179,7 +171,7 @@ private:
         }
         string[] parts = [];
         for (string p : text.split("\n")) {
-            parts.push(trimEnd(p));
+            parts.push(p.trimEnd());
         }
         return string::join("\n", parts);
     }
@@ -498,7 +490,7 @@ public:
                 // unverändert bis auf Leerraum am Ende
                 string[] parts = [];
                 for (i32 ln = f.line; ln <= prevEnd; ln++) {
-                    parts.push(trimEnd(srcLines[ln - 1]));
+                    parts.push(srcLines[ln - 1].trimEnd());
                 }
                 out.push(string::join("\n", parts));
                 continue;

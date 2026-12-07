@@ -5,7 +5,19 @@ export class Fmt {
 public:
     static string padLeft(string s, i64 width) { fail("eingebaut"); }
     static string padRight(string s, i64 width) { fail("eingebaut"); }
+    // M36 (R-13.101): mit Füllzeichen statt Leerzeichen
+    static string padLeft(string s, i64 width, char fill) { return filler(width - s.length, fill) + s; }
+    static string padRight(string s, i64 width, char fill) { return s + filler(width - s.length, fill); }
     static string hex(i64 n) { fail("eingebaut"); }
     static string hex(ui64 n) { fail("eingebaut"); }
     static string fixed(f64 x, i32 digits) { fail("eingebaut"); }
+private:
+    static string filler(i64 count, char fill) {
+        string one = fill.toString();
+        string out = "";
+        for (i64 i = 0; i < count; i++) {
+            out = out + one;
+        }
+        return out;
+    }
 }

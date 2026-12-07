@@ -694,6 +694,40 @@ impl Interp {
             }
             // ---------------------------------------------------------------- cres.env
             "cres.env.Env.get" => Ok(std::env::var(text(args, 0)).map(str_value).unwrap_or(Value::Null)),
+            // M36 (R-13.103)
+            "cres.env.Env.set" | "cres.env.Env.unset" => {
+                let key = text(args, 0);
+                let value = if name.ends_with("unset") { None } else { Some(text(args, 1)) };
+                if key.is_empty() || key.contains(['=', '\0']) {
+                    return self.throw_std("cres.core.ArgumentException", "ungültiger Name einer Umgebungsvariablen");
+                }
+                if value.as_ref().is_some_and(|v| v.contains('\0')) {
+                    return self.throw_std("cres.core.ArgumentException", "ungültiger Wert einer Umgebungsvariablen");
+                }
+                // Der Interpreter führt Cres-Threads mit einer Sperre aus (world.rs); kein anderer
+                // Thread liest die Umgebung, während sie sich ändert.
+                match value {
+                    Some(v) => std::env::set_var(&key, v),
+                    None => std::env::remove_var(&key),
+                }
+                Ok(Value::Void)
+            }
+            "cres.env.Env.varNames" => {
+                let mut names: Vec<String> = std::env::vars_os()
+                    .filter_map(|(k, _)| k.into_string().ok())
+                    .filter(|k| !k.is_empty() && !k.starts_with('='))
+                    .collect();
+                names.sort();
+                let items: Vec<Value> = names.iter().map(|n| str_value(n.as_str())).collect();
+                Ok(Value::Obj(self.new_vec(items), Form::Own))
+            }
+            "cres.io.Dir.remove" => {
+                let path = text(args, 0);
+                match std::fs::remove_dir(&path) {
+                    Ok(()) => Ok(Value::Void),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
+            }
             // R-13.44
             "cres.env.Env.executablePath" => {
                 let exe = std::env::current_exe().map(|p| cres_sema::project::normalize(&p)).unwrap_or_default();

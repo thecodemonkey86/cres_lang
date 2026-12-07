@@ -1365,3 +1365,81 @@ public:
 `name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jede der drei Methoden lädt die Bibliothek, wenn das Programm das noch nicht versucht hat. `isAvailable` liefert, ob sie geladen ist und jedes deklarierte Symbol gefunden wurde. `problem` liefert sonst die Meldung (die Bibliothek fehlt, oder welches Symbol fehlt) und `null`, wenn sie verfügbar ist. `file` liefert die geladene Datei und `null`, wenn sie nicht verfügbar ist. Ein Name, der keine optionale Bibliothek des Programms nennt, ist ein Programmfehler (`NativeError`). Wie alles in `cres.native` verlangt die Klasse `native: true` (R-15.18).
 
 **R-13.96 (Verzeichnis exklusiv anlegen).** `cres.io.Dir` erhält `static bool createNew(string path)`: Es legt genau das Verzeichnis `path` an und liefert `true`. Gibt es unter `path` schon etwas (Verzeichnis, Datei oder Verweis), ändert es nichts und liefert `false`. Anders als `Dir::create` legt es keine fehlenden Verzeichnisse darüber an; fehlt eines oder scheitert das Anlegen aus einem anderen Grund, wirft `createNew` eine `IOException` mit dem Pfad. Prüfen und Anlegen sind ein Schritt: Rufen mehrere Threads oder Prozesse `createNew` zugleich mit demselben Pfad, erhält genau einer `true`. Damit lässt sich ein Arbeitsverzeichnis belegen, das kein anderer Lauf benutzt.
+
+## 29. Grundfunktionen (Ausbau)
+
+Dieser Abschnitt ergänzt die Typen der Abschnitte 3 bis 7, 11, 12 und 23 um Grundfunktionen (Meilenstein M36, V-13.68 bis V-13.79). Eingebaut ist, was sich in Cres nicht oder nicht mit der richtigen Laufzeit ausdrücken lässt; alles andere ist Cres-Quelltext in den genannten Klassen (V-13.68). Bestehende Programme bleiben gültig: Es kommen nur Methoden und Überladungen hinzu.
+
+**R-13.98 (string, StringView, StringBuilder).** `string` erhält:
+
+| Methode | Ergebnis | Bedeutung |
+|---|---|---|
+| `lastIndexOf(string part)` | `i64?` | Stelle des letzten Vorkommens von `part`, `null`, wenn es keines gibt; der leere Text wird bei `length` gefunden |
+| `lastIndexOf(string part, i64 start)` | `i64?` | Das letzte Vorkommen, das bei oder vor `start` beginnt; `start` außerhalb von `0..length` ist ein `IndexError` |
+| `trimStart()`, `trimEnd()` | `string` | Wie `trim()`, aber nur am Anfang bzw. nur am Ende |
+| `isEmpty()` | `bool` | `length == 0` |
+| `chars()` | `char[]` | Die Zeichen als neuer Vektor |
+| `equalsIgnoreCase(string other)` | `bool` | Gleich nach `char.toLower()` jedes Zeichens (R-13.12) |
+| `compareIgnoreCase(string other)` | `i32` | −1, 0 oder 1 nach den Zeichen nach `toLower()`; ein Anfangsstück ist kleiner |
+
+Stellen zählen Zeichen wie überall in `string`. `equalsIgnoreCase` und `compareIgnoreCase` verwenden die einfache Abbildung je Zeichen, ohne Sprachregeln und ohne Normalisierung (V-13.70). `StringView` erhält `isEmpty()`, `contains(string part)`, `indexOf(string part, i64 start)`, `lastIndexOf(string part)` und `trimStart()`; Stellen zählen vom Anfang der Sicht, und `start` außerhalb von `0..length` ist ein `IndexError`. `StringBuilder` erhält `isEmpty()`, `appendInt(i64 n)` und `appendFloat(f64 x)` (der Text von `toString()`) sowie `truncate(i64 length) mut`, das die ersten `length` Zeichen behält; `length` außerhalb von `0..length()` ist ein `IndexError` (V-13.71).
+
+**R-13.99 (Vektoren).** `T[]` erhält:
+
+| Methode | Ergebnis | Bedeutung |
+|---|---|---|
+| `isEmpty()` | `bool` | `length == 0` |
+| `lastIndexOf(T x)` | `i64?` | Stelle des letzten Elements, das gleich `x` ist; verlangt `Equatable` wie `indexOf` (R-13.16) |
+| `append(own T[] other) mut` | `void` | Verschiebt alle Elemente von `other` in ihrer Reihenfolge ans Ende; geht für jeden Elementtyp |
+| `reserve(i64 capacity) mut` | `void` | Schafft Platz für `capacity` Elemente; keine sichtbare Wirkung außer Laufzeit und Speicher. Ein negatives `capacity` wirft eine `ArgumentException` |
+| `swap(i64 i, i64 j) mut` | `void` | Tauscht die Elemente an `i` und `j`; gleiche Stellen sind erlaubt, eine Stelle außerhalb des Vektors ist ein `IndexError` |
+
+Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 geschrieben; eine Methode `slice` gibt es nicht (V-13.72).
+
+**R-13.100 (Elemente kopieren; Vectors).** `addAll(Slice<T> other) mut` an `T[]` hängt Kopien der Elemente von `other` an. Es verlangt Elemente, die sich kopieren lassen: Grundwerte, `string` und `shared`-Elemente. Ließen sich die Elemente nur verschieben (eine eigene Klasse, ein Vektor davon), ist der Aufruf ein Fehler; für sie gibt es `append` (V-13.69). `other` darf kein Abschnitt des Empfängers sein (R-5.10). `cres.collections.Vectors` erhält `minIndex` und `maxIndex` (`i64?`, verlangen `Comparable`, `null` für einen leeren Abschnitt, bei Gleichstand die kleinste Stelle), `sumInt(Slice<i64>)` (Überlauf nach R-4.14) und `sumFloat(Slice<f64>)` (Addition von links nach rechts; 0 für einen leeren Abschnitt). `Vectors::reverse` und `Random.shuffle` verwenden `swap`; ihre Ergebnisse bleiben gleich, und `shuffle` braucht Zeit proportional zur Länge (V-13.73, V-13.74).
+
+**R-13.101 (Zahlen, char, Fmt, Math).** `f32` und `f64` erhalten `isNaN()`, `isInfinite()` und `isFinite()` sowie die Konstanten `NAN`, `INFINITY`, `NEGATIVE_INFINITY` und `EPSILON` (der Abstand von 1 zum nächstgrößeren Wert). Jeder Ganzzahltyp `N` erhält:
+
+| Element | Ergebnis | Bedeutung |
+|---|---|---|
+| `N::parse(string s, i32 radix)` | `N` | Wie `parse(s)` zur Basis `radix`; Ziffern über 9 sind Buchstaben in beliebiger Schreibung, kein Präfix; wirft `FormatException` |
+| `N::tryParse(string s, i32 radix)` | `N?` | Wie `parse`, `null` statt der Exception |
+| `toString(i32 radix)` | `string` | Der Wert zur Basis `radix` mit Kleinbuchstaben, ein `-` vor negativen Werten, kein Präfix |
+| `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Gesetzte Bits, Nullbits über dem höchsten und unter dem niedrigsten gesetzten Bit, in der Breite des Typs; für 0 liefern die beiden letzten die Breite |
+| `sign()` | `N` | −1, 0 oder 1 |
+
+`radix` liegt zwischen 2 und 36; jeder andere Wert wirft eine `ArgumentException` (V-13.76). `char` erhält `digitValue(i32 radix)` (`i32?`): der Wert des Zeichens als Ziffer zur Basis `radix`, `null`, wenn es keine ist. `Fmt::padLeft` und `Fmt::padRight` erhalten eine Überladung mit einem dritten Parameter `char fill`. `Math` erhält `powInt(i64 x, i64 exponent)` (Überlauf nach R-4.14; `powInt(0, 0)` ist 1; ein negativer Exponent ist ein `FailError`) und `gcd(i64 a, i64 b)` (nie negativ; `gcd(0, 0)` ist 0) (V-13.77).
+
+**R-13.102 (Map und Set).** `Map` und `Set` erhalten `isEmpty()` (V-13.75).
+
+**R-13.103 (Umgebung und Dateien).** `cres.env.Env` erhält:
+
+| Methode | Ergebnis | Bedeutung |
+|---|---|---|
+| `currentDir()` | `string` | Das Arbeitsverzeichnis, absolut und mit `/` |
+| `tempDir()` | `string` | Das Verzeichnis für temporäre Dateien, absolut: `TEMP` oder `TMP` unter Windows, sonst `TMPDIR`; ohne die Variable `C:/Windows/Temp` bzw. `/tmp` |
+| `set(string name, string value)` | `void` | Setzt eine Variable des laufenden Prozesses |
+| `unset(string name)` | `void` | Entfernt sie; eine fehlende Variable ist kein Fehler |
+| `vars()` | `Map<string, string>` | Alle Variablen, nach Namen sortiert (V-13.2) |
+
+`set` und `unset` wirken auf den laufenden Prozess und auf danach gestartete Kindprozesse. Ein leerer Name und ein Name mit `=` oder einem NUL-Zeichen werfen eine `ArgumentException`. Die Laufzeit führt `set`, `unset`, `get` und `vars` unter einer Sperre aus; C-Bibliotheken, die die Umgebung selbst lesen, bleiben außerhalb (V-13.78). `File` erhält `static string readText(string path)` und `static byte[] readBytes(string path)`, die eine ganze Datei lesen wie `open` mit anschließendem `readAllText` bzw. `readAllBytes`. `Dir` erhält `static void remove(string path)`: Es entfernt genau ein leeres Verzeichnis; ein Verzeichnis mit Inhalt, eine Datei und ein fehlender Pfad werfen eine `IOException`. `Path` erhält `stem(p)` (der Dateiname ohne seine Endung: `b.tar` für `a/b.tar.gz`) und `isAbsolute(p)`, das rein textuell und auf jedem System gleich arbeitet: `/x`, `//server/share` und `C:/x` (auch mit Rückstrichen) sind absolut, `x`, `./x`, `C:x` und der leere Pfad nicht.
+
+**R-13.104 (Iter).** `Iter` bleibt bei `shared`-Elementen und sofortiger Auswertung (R-13.42). `map` und `flatMap` erhalten einen zweiten Typparameter für das Ergebnis:
+
+```cres
+static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f)
+static shared U[] flatMap<T, U>(Slice<shared T> source, Func<shared T, shared U[]> f)
+```
+
+Neu sind:
+
+| Methode | Ergebnis | Bedeutung |
+|---|---|---|
+| `skip(source, n)` | `shared T[]` | Alles nach den ersten `n` Elementen; `n` unter 0 zählt als 0 |
+| `takeWhile(source, p)`, `skipWhile(source, p)` | `shared T[]` | Die Elemente bis zum bzw. ab dem ersten, für das `p` `false` liefert |
+| `sumInt(source, f)`, `sumFloat(source, f)` | `i64`, `f64` | Die Summe von `f` über die Elemente, von links nach rechts |
+| `minBy(source, key)`, `maxBy(source, key)` | `shared T?` | Das Element mit dem kleinsten bzw. größten Schlüssel (`Comparable`); bei Gleichstand das erste, `null` für eine leere Quelle |
+| `sortedBy(source, cmp)` | `shared T[]` | Ein neuer Vektor, stabil nach `cmp` sortiert; die Quelle bleibt |
+| `groupBy(source, key)` | `Map<K, shared T[]>` | Die Elemente nach Schlüssel; Schlüssel in der Reihenfolge ihres ersten Auftretens, Elemente in ihrer Reihenfolge |
+
+(V-13.79)

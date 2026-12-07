@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100, R-13.101, R-13.102
+// Erwartet: Ausgabe "true|false|true|true|false|1|2|null|0|1|2|18|0|2.75|0|9,-2,9,-2,4|3210|0|007|ab...|€€äö|lang|!|1024|-27|1|1|4611686018427387904|-9223372036854775808|1|6|6|6|5|0|1"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Map und Set: isEmpty; Vectors: minIndex, maxIndex, sumInt, sumFloat und reverse mit swap;
+// Fmt: Auffüllen mit einem Zeichen; Math: powInt und gcd
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Vectors;
+using cres.fmt.Fmt;
+using cres.math.Math;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    Map<string, i64> m = new Map<string, i64>();
+    out.push(m.isEmpty().toString());
+    m.put("a", 1);
+    out.push(m.isEmpty().toString());
+    discard m.remove("a");
+    out.push(m.isEmpty().toString());
+    Set<i64> s = new Set<i64>();
+    out.push(s.isEmpty().toString());
+    s.add(3);
+    out.push(s.isEmpty().toString());
+
+    i64[] v = [4, -2, 9, -2, 9];
+    i64[] none = [];
+    out.push(T::show(Vectors::minIndex(v)));
+    out.push(T::show(Vectors::maxIndex(v)));
+    out.push(T::show(Vectors::minIndex(none)));
+    out.push(T::show(Vectors::maxIndex(v[0..1])));
+    string[] words = ["b", "a", "c", "a"];
+    out.push(T::show(Vectors::minIndex(words)));
+    out.push(T::show(Vectors::maxIndex(words)));
+    out.push(Vectors::sumInt(v).toString());
+    out.push(Vectors::sumInt(none).toString());
+    f64[] fs = [0.5, 0.25, 2.0];
+    out.push(Vectors::sumFloat(fs).toString());
+    out.push(Vectors::sumFloat(fs[1..1]).toString());
+
+    Vectors::reverse(mut v);
+    string[] parts = [];
+    for (i64 x : v) {
+        parts.push(x.toString());
+    }
+    out.push(string::join(",", parts));
+    Box[] boxes = [];
+    for (i64 i = 0; i < 4; i++) {
+        boxes.push(new Box(i));
+    }
+    Vectors::reverse(mut boxes);
+    out.push(boxes[0].n.toString() + boxes[1].n.toString() + boxes[2].n.toString() + boxes[3].n.toString());
+    Vectors::reverse(mut none);
+    out.push(none.length.toString());
+
+    out.push(Fmt::padLeft("7", 3, '0'));
+    out.push(Fmt::padRight("ab", 5, '.'));
+    out.push(Fmt::padLeft("äö", 4, '€'));
+    out.push(Fmt::padLeft("lang", 2, '*'));
+    out.push(Fmt::padRight("", 0, '*') + "!");
+
+    out.push(Math::powInt(2, 10).toString());
+    out.push(Math::powInt(-3, 3).toString());
+    out.push(Math::powInt(7, 0).toString());
+    out.push(Math::powInt(0, 0).toString());
+    out.push(Math::powInt(2, 62).toString());
+    out.push(Math::powInt(-2, 63).toString());
+    out.push(Math::powInt(1, 1000000).toString());
+    out.push(Math::gcd(12, 18).toString());
+    out.push(Math::gcd(-12, 18).toString());
+    out.push(Math::gcd(12, -18).toString());
+    out.push(Math::gcd(0, 5).toString());
+    out.push(Math::gcd(0, 0).toString());
+    out.push(Math::gcd(17, 5).toString());
+    print(string::join("|", out));
+    print(Math::powInt(2, -1).toString());
+    return 0;
+}

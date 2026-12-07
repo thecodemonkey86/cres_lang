@@ -2388,3 +2388,44 @@ Not in M36: lazy iterators and adapters over `Iterable<T, C>`, `Iter` for elemen
 M36 is done when goals (1) to (7) are reached; chapter 13 contains the proposals V-13.68 to V-13.79 as rules in both languages; all parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; `compare.py --cresc` and `compare_c.py` (also `--interp`) stay without a new difference; fixpoint and `--check-seed` hold and the CI run on Ubuntu and Windows is green.
 
 Deferred: lazy iterators, formatting with placeholders, comparisons by language rules, sorted collections and environment variables per child process.
+
+**M36 implemented (8.12.2026).** The standard library has the basic functions of all six groups, in all three implementations with the same output. What was done:
+
+- **`string`, `StringView`, `StringBuilder` (R-13.98).** Built in: `lastIndexOf` (with and without a start position), `trimStart`, `trimEnd`, `isEmpty`, `chars`, `equalsIgnoreCase`, `compareIgnoreCase`. In Cres: `StringView.isEmpty`, `contains`, `indexOf(part, start)`, `lastIndexOf`, `trimStart`; `StringBuilder.isEmpty`, `appendInt`, `appendFloat`, `truncate`.
+- **Vectors (R-13.99, R-13.100).** Built in: `isEmpty`, `lastIndexOf`, `append` (moves), `addAll` (copies; with elements that can only be moved an error by R-13.100), `reserve`, `swap`. `Vectors` gets `minIndex`, `maxIndex`, `sumInt`, `sumFloat`; `Vectors::reverse` and `Random.shuffle` use `swap`.
+- **Numbers, `char`, `Fmt`, `Math` (R-13.101).** `parse`/`tryParse` with a base, `toString(radix)`, `popCount`, `leadingZeros`, `trailingZeros`, `sign`; `isNaN`, `isInfinite`, `isFinite` and the constants `NAN`, `INFINITY`, `NEGATIVE_INFINITY`, `EPSILON`; `char.digitValue`; `Fmt::padLeft`/`padRight` with a fill character; `Math::powInt` and `gcd`.
+- **`Map` and `Set` (R-13.102).** `isEmpty`.
+- **Environment and files (R-13.103).** `Env::currentDir`, `tempDir`, `set`, `unset`, `vars`; `File::readText`, `readBytes`; `Dir::remove`; `Path::stem`, `isAbsolute`. Native are only `Env.set`, `Env.unset`, the list of names and `Dir.remove`; `get`, `set` and `unset` run under a lock in the native runtime.
+- **`Iter` (R-13.104).** `map` and `flatMap` with a second type parameter (all existing calls stayed valid unchanged), plus `skip`, `takeWhile`, `skipWhile`, `sumInt`, `sumFloat`, `minBy`, `maxBy`, `sortedBy`, `groupBy`.
+- **Specification.** Chapter 13 has the new section 29 with R-13.98 to R-13.104; the decisions V-13.68 to V-13.79 are in “Cres Design Decisions”, German and English.
+- **Language server.** The list of built-in methods in `LspFeatures` knows the new names.
+- **Helpers in the compiler.** `trimEnd` and `trimStart` in `Preprocessor.cres`, `trimEnd` in `Formatter.cres` and `hexDigit` in `CGen.cres` and `Ops.cres` are replaced by the methods of the library (5 of 8 definitions). What stays: `Program::indexOfInt` (returns −1 instead of `null` and has about 40 callers), `LanguageServer::lastNewline` (searches in a range of a `char[]`) and `Formatter::spaces` (an indentation, not the padding of a text).
+- **Tests.** Chapter 13 has seven new runtime tests (`l101` to `l107`) and two rejected ones (`n24_addall_movable`, `n25_lastindexof_without_equatable`).
+
+Deviations from the plan:
+
+- There is no method `slice` (V-13.72): the range syntax `v[a..b]` already yields a borrowed `Slice<T>`. With it the reference in R-4.30 and the rejected test about changing a vector while a section is alive are dropped.
+- `Map.keys()`, `Map.values()`, `Set.addAll` and `Set.toVector()` are deferred (V-13.75), as foreseen in the risk “Copying methods and ownership”: a generic class cannot yet express “a copy of `K` if `K` can be copied” (`shared K` does not satisfy `Equatable<shared K>`, R-7.26).
+- `isEmpty` and `lastIndexOf` exist on `T[]`, not on `Slice<T>` and `T[N]`.
+- `appendInt` and `appendFloat` go through `toString()`, that is with an intermediate string.
+- `reserve` with a negative value throws an `ArgumentException`; the plan said nothing about it.
+- `Env::set` uses `_putenv_s` on Windows, not `SetEnvironmentVariableW`, because `Env::get` still reads through `getenv`; names and values outside the ANSI code page are therefore not checked on Windows.
+- The tests for `Env::set` do not run in a child process; they use names of their own (`CRES_M36_…`), and every test is a process of its own anyway.
+- Case is tested with `ß`, umlauts and Greek letters, not with `İ`.
+- Section 29 gathers the rules instead of spreading them over sections 3 to 7, 11, 12 and 23.
+
+| Measurement | Baseline | Goal | Result |
+|---|---|---|---|
+| (1) Every method from V-13.70 to V-13.79 | missing | at least one conformance test in all three implementations | reached for everything implemented (`l101` to `l107`); `keys`, `values`, `Set.addAll`, `toVector` and `slice` are not implemented |
+| (2) `Random.shuffle` over 200 000 `i64`, release | 9945 ms (100 000: 1850 ms) | linear, the same order | reached: 15.8 ms (100 000: 7.7 ms; 1.6 million: 137 ms), the same order as before |
+| (3) Helpers in the compiler | 8 definitions | removed as far as the new method does the same | 5 removed, 3 stay with a reason |
+| (4) `lastIndexOf` against a loop with `substring`, release | – | at least 5 times faster | reached: 0.27 ms against 8.4 s per call over 140 006 characters with non-ASCII characters (the loop is quadratic because `substring` counts characters) |
+| (5) `diagnose` and `c --release` over the compiler | as after M35 | at most 2 % slower | reached: `diagnose` 353 against 351 ms, `c --release` 522 against 522 ms (median of 5, old compiler over the old sources) |
+| (6) Seed `crescc.c` | 9 394 481 bytes | at most 3 % larger | reached: 9 465 838 bytes, 0.76 % larger |
+| (7) `crescc test` over all chapters, empty cache | 207.6 s (598 tests) | at most 5 % slower | reached: 213.3 s (607 tests), 2.7 % slower; one run each |
+
+Measured on Windows (Ryzen 7900X, MSVC, release).
+
+Checked: fixpoint and `--check-seed` with `bootstrap.cmd` on Windows and `bootstrap.sh` on Linux (WSL, gcc 13); `crescc test` and `crescc test --interp` 607/607 each on Windows and Linux; `cresc test .` 607/607 and `cargo test` on Windows; all parts of `check.py` (`cli`, `native`, `registry`, `registry-net`, `fmt`, `lsp`, `dap`, `jobs`, `stack`, `cache`, `debug`) on Windows; `compare.py --cresc --fr 100` and `compare_c.py --interp --fr 50` without a difference.
+
+Open: `Map.keys`/`values` and `Set.addAll`/`toVector` need a rule for type parameters that can be copied. In `cresi` a ternary expression as an argument of `new` fails with “InternalError: new ohne Konstruktor” (already before M36; found while writing a test and worked around there, not fixed). Completion in the language server has not been checked by hand in VS Code. The CI run is still pending.

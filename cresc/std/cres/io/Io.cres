@@ -21,6 +21,15 @@ public:
     static i64 size(string path) { fail("eingebaut"); }
     // R-13.52: letzte Änderung als SystemTime
     static own SystemTime modified(string path) { return SystemTime::ofEpochNanos(modifiedNanos(path)); }
+    // M36 (R-13.103): eine Datei in einem Aufruf ganz lesen
+    static string readText(string path) {
+        own File f = open(path);
+        return f.readAllText();
+    }
+    static byte[] readBytes(string path) {
+        own File f = open(path);
+        return f.readAllBytes();
+    }
     destructor() { }
 private:
     static i64 modifiedNanos(string path) { fail("eingebaut"); }
@@ -58,6 +67,8 @@ public:
     // R-13.96: legt genau path an; false, wenn es dort schon etwas gibt
     static bool createNew(string path) { fail("eingebaut"); }
     static void removeAll(string path) { fail("eingebaut"); }
+    // M36 (R-13.103): entfernt genau ein leeres Verzeichnis, sonst IOException
+    static void remove(string path) { fail("eingebaut"); }
 }
 
 export class Path {
@@ -81,6 +92,28 @@ public:
     static string parent(string p) { fail("eingebaut"); }
     // V-13.8: absoluter Pfad mit / als Trenner, . und .. textuell aufgelöst
     static string absolute(string p) { fail("eingebaut"); }
+
+    // M36 (R-13.103): der Dateiname ohne seine Endung ("a/b.tar.gz" ergibt "b.tar")
+    static string stem(string p) {
+        string name = fileName(p);
+        string ext = extension(p);
+        if (ext.isEmpty()) {
+            return name;
+        }
+        return name.substring(0, name.length - ext.length - 1);
+    }
+
+    // Beginnt der Pfad an einer Wurzel? "/x", "\\x", "//server/share" und "C:/x" ja; "x",
+    // "./x" und "C:x" nein. Rein textuell, auf jeder Plattform gleich.
+    static bool isAbsolute(string p) {
+        if (p.startsWith("/") || p.startsWith("\\")) {
+            return true;
+        }
+        if (p.length < 3 || !p[0].isLetter() || p[1] != ':') {
+            return false;
+        }
+        return p[2] == '/' || p[2] == '\\';
+    }
 }
 
 export class Console {

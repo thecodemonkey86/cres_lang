@@ -159,6 +159,7 @@ static RT_TLS int64_t mem_free_count[MEM_CLASSES + 1];
 static RT_TLS char* mem_chunk_cur = NULL;
 static RT_TLS size_t mem_chunk_left = 0;
 static RtMutex mem_mu = RT_MUTEX_INIT;
+static RtMutex env_mu = RT_MUTEX_INIT;   /* M36: Env::get, set, unset, varNames */
 static MemFree* mem_depot[MEM_CLASSES + 1];
 
 /* Einen Stapel aus dem Vorrat in die leere Liste der Klasse k; 0, wenn der Vorrat leer ist */
@@ -2455,6 +2456,11 @@ static int int_range(uint8_t p, W* lo, W* hi) {
 
 rv rt_minmax(uint8_t tag, int max) {
     /* Gleitkomma: der kleinste und der größte endliche Wert (R-13.11) */
+    /* M36 (R-13.101): 2 NAN, 3 INFINITY, 4 NEGATIVE_INFINITY, 5 EPSILON */
+    if (max >= 2 && (tag == RT_F32 || tag == RT_F64)) {
+        double x = max == 2 ? (double)NAN : max == 3 ? HUGE_VAL : max == 4 ? -HUGE_VAL : tag == RT_F32 ? (double)FLT_EPSILON : DBL_EPSILON;
+        return tag == RT_F32 ? rv_f32((float)x) : rv_f64(x);
+    }
     if (tag == RT_F32) return rv_f32(max ? FLT_MAX : -FLT_MAX);
     if (tag == RT_F64) return rv_f64(max ? DBL_MAX : -DBL_MAX);
     W lo, hi;
@@ -2652,6 +2658,36 @@ static rv map_case(RStr* s, int upper) {
 
 static int vec_method(rv* out, RObj* o, int id, int n, rv* args);
 
+/* M36: Basis 2 bis 36 aus einem Argument, sonst ArgumentException */
+static int radix_arg(rv a, int64_t* radix) {
+    W w = w_of(a);
+    if (w_neg_p(w) || w.hi || w.lo < 2 || w.lo > 36) {
+        char t[64], m[128];
+        w_text(w, t);
+        snprintf(m, sizeof m, "Basis außerhalb von 2 bis 36: %s", t);
+        return rt_throw_std("cres.core.ArgumentException", m);
+    }
+    *radix = (int64_t)w.lo;
+    return ST_OK;
+}
+
+/* Ziffernwert eines Zeichens (0-9, a-z, A-Z), sonst -1 */
+static int digit_of(uint32_t c) {
+    if (c >= '0' && c <= '9') return (int)(c - '0');
+    if (c >= 'a' && c <= 'z') return (int)(c - 'a') + 10;
+    if (c >= 'A' && c <= 'Z') return (int)(c - 'A') + 10;
+    return -1;
+}
+
+static int int_bits(uint8_t t) {
+    switch (t) {
+    case RT_I8: case RT_U8: return 8;
+    case RT_I16: case RT_U16: return 16;
+    case RT_I32: case RT_U32: return 32;
+    default: return 64;
+    }
+}
+
 /* Namen der eingebauten Methoden nach Nummer (BM_…, cres_rt.h) */
 static const char* const bm_names[BM_COUNT] = {
     "?",
@@ -2701,7 +2737,79 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         }
         if ((id == BM_toUpper)) { *out = map_case(st, 1); return ST_OK; }
         if ((id == BM_toLower)) { *out = map_case(st, 0); return ST_OK; }
+        /* M36 (R-13.98): Kürzen an einer Seite, Leertest, Zeichen als Vektor */
+        if ((id == BM_trimStart)) {
+            int64_t a = 0;
+            while (a < st->len) {
+                uint32_t c;
+                int k = utf8_dec(st->data, st->len, a, &c);
+                if (!u_is_whitespace(c)) break;
+                a += k;
+            }
+            *out = rt_str_from(st->data + a, st->len - a);
+            return ST_OK;
+        }
+        if ((id == BM_trimEnd)) {
+            int64_t b = st->len;
+            while (b > 0) {
+                int64_t p = b - 1;
+                while (p > 0 && ((unsigned char)st->data[p] & 0xc0) == 0x80) p--;
+                uint32_t c;
+                utf8_dec(st->data, st->len, p, &c);
+                if (!u_is_whitespace(c)) break;
+                b = p;
+            }
+            *out = rt_str_from(st->data, b);
+            return ST_OK;
+        }
+        if ((id == BM_isEmpty)) { *out = rv_bool(st->len == 0); return ST_OK; }
+        if ((id == BM_chars)) {
+            RObj* v = rt_vec_new(st->len > 4 ? st->len : 4);
+            int64_t i = 0;
+            while (i < st->len) {
+                uint32_t c;
+                i += utf8_dec(st->data, st->len, i, &c);
+                rt_vec_push(v, rv_char(c));
+            }
+            *out = rv_obj(v, F_OWN);
+            return ST_OK;
+        }
+        if ((id == BM_equalsIgnoreCase) || (id == BM_compareIgnoreCase)) {
+            /* Zeichen für Zeichen nach char.toLower() (R-13.12), ohne Sprachregeln */
+            RStr* other = rt_s(args[0]);
+            int64_t i = 0, j = 0;
+            int ord = 0;
+            while (!ord) {
+                if (i >= st->len || j >= other->len) {
+                    ord = i < st->len ? 1 : j < other->len ? -1 : 0;
+                    break;
+                }
+                uint32_t a, b;
+                i += utf8_dec(st->data, st->len, i, &a);
+                j += utf8_dec(other->data, other->len, j, &b);
+                a = u_to_lower(a);
+                b = u_to_lower(b);
+                ord = a < b ? -1 : a > b ? 1 : 0;
+            }
+            *out = (id == BM_equalsIgnoreCase) ? rv_bool(ord == 0) : rv_i32(ord);
+            return ST_OK;
+        }
         RStr* a0 = n > 0 ? rt_s(args[0]) : NULL;
+        if ((id == BM_lastIndexOf)) {
+            /* letzter Treffer, der an oder vor der Startstelle (in Zeichen) beginnt */
+            int64_t limit = st->len;
+            if (n > 1) {
+                int64_t a = argi(args, 1), nc = rt_str_chars(st);
+                if (w_neg_p(w_of(args[1])) || a > nc) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)a, (long long)nc);
+                limit = char_pos(st, a);
+            }
+            int64_t p = st->len - a0->len;
+            if (p > limit) p = limit;
+            for (; p >= 0; p--)
+                if (memcmp(st->data + p, a0->data, (size_t)a0->len) == 0) break;
+            *out = p < 0 ? rv_null() : rv_i64(chars_before(st, p));
+            return ST_OK;
+        }
         if ((id == BM_startsWith)) { *out = rv_bool(a0->len <= st->len && memcmp(st->data, a0->data, (size_t)a0->len) == 0); return ST_OK; }
         if ((id == BM_endsWith)) { *out = rv_bool(a0->len <= st->len && memcmp(st->data + st->len - a0->len, a0->data, (size_t)a0->len) == 0); return ST_OK; }
         if ((id == BM_contains)) { *out = rv_bool(str_find64(st, a0, 0) >= 0); return ST_OK; }
@@ -2800,6 +2908,14 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         if ((id == BM_isLower)) { *out = rv_bool(u_is_lower(c)); return ST_OK; }
         if ((id == BM_toUpper)) { *out = rv_char(u_to_upper(c)); return ST_OK; }
         if ((id == BM_toLower)) { *out = rv_char(u_to_lower(c)); return ST_OK; }
+        if ((id == BM_digitValue)) {
+            int64_t radix;
+            int st = radix_arg(args[0], &radix);
+            if (st) return st;
+            int d = digit_of(c);
+            *out = d >= 0 && d < radix ? rv_i32(d) : rv_null();
+            return ST_OK;
+        }
         return rt_fatal("InternalError", "char.%s", name);
     }
     if ((id == BM_partitionPoint) && (recv.tag == RT_OBJ || recv.tag == RT_SLICE)) {
@@ -2823,7 +2939,52 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     }
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) return vec_method(out, (RObj*)recv.v.p, id, n, args);
     if (recv.tag == RT_SLICE) return rt_fatal("InternalError", "Methode %s auf einem Bereich", name);
+    if ((id == BM_toString) && n > 0 && rt_is_int_tag(recv.tag)) {
+        /* M36 (R-13.101): Ziffern zur Basis 2 bis 36, kleine Buchstaben, kein Präfix */
+        int64_t radix;
+        int st = radix_arg(args[0], &radix);
+        if (st) return st;
+        W w = w_of(recv);
+        int neg = w_neg_p(w);
+        uint64_t mag = neg ? (uint64_t)0 - w.lo : w.lo;
+        char t[72];
+        int k = 71;
+        t[k] = 0;
+        do {
+            t[--k] = "0123456789abcdefghijklmnopqrstuvwxyz"[mag % (uint64_t)radix];
+            mag /= (uint64_t)radix;
+        } while (mag);
+        if (neg) t[--k] = '-';
+        *out = rt_str_c(t + k);
+        return ST_OK;
+    }
     if ((id == BM_toString)) { *out = rt_text(recv); return ST_OK; }
+    if ((id == BM_isNaN) || (id == BM_isInfinite) || (id == BM_isFinite)) {
+        double x = recv.tag == RT_F32 ? (double)recv.v.f32 : recv.v.f;
+        *out = rv_bool((id == BM_isNaN) ? x != x : (id == BM_isInfinite) ? (x == HUGE_VAL || x == -HUGE_VAL) : (x == x && x != HUGE_VAL && x != -HUGE_VAL));
+        return ST_OK;
+    }
+    if ((id == BM_popCount) || (id == BM_leadingZeros) || (id == BM_trailingZeros)) {
+        /* auf der Zweierkomplement-Darstellung in der Breite des Typs */
+        int bits = int_bits(recv.tag);
+        uint64_t u = w_of(recv).lo;
+        if (bits < 64) u &= ((uint64_t)1 << bits) - 1;
+        int r = 0;
+        if ((id == BM_popCount)) {
+            for (; u; u &= u - 1) r++;
+        } else if ((id == BM_leadingZeros)) {
+            for (int i = bits - 1; i >= 0 && !((u >> i) & 1); i--) r++;
+        } else {
+            for (int i = 0; i < bits && !((u >> i) & 1); i++) r++;
+        }
+        *out = rv_i32(r);
+        return ST_OK;
+    }
+    if ((id == BM_sign)) {
+        W w = w_of(recv);
+        *out = make_int_w(w_from_i(w_neg_p(w) ? -1 : (w.lo || w.hi) ? 1 : 0), recv.tag);
+        return ST_OK;
+    }
     if ((id == BM_abs)) {
         if (recv.tag == RT_F32) { *out = rv_f32(fabsf(recv.v.f32)); return ST_OK; }
         if (recv.tag == RT_F64) { *out = rv_f64(fabs(recv.v.f)); return ST_OK; }
@@ -3006,6 +3167,63 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         *out = c ? rv_bool(0) : rv_null();
         return ST_OK;
     }
+    /* M36 (R-13.99, R-13.100) */
+    if ((id == BM_isEmpty)) { *out = rv_bool(len == 0); return ST_OK; }
+    if ((id == BM_lastIndexOf)) {
+        for (int64_t i = o->len - 1; i >= 0; i--) {
+            if (i >= o->len) continue;
+            int eq;
+            int st = rt_equal(&eq, rt_vec_view(o, i), args[0]);
+            if (st) return st;
+            if (eq) { *out = rv_i64(i); return ST_OK; }
+        }
+        *out = rv_null();
+        return ST_OK;
+    }
+    if ((id == BM_reserve)) {
+        W w = w_of(args[0]);
+        if (w_neg_p(w) || w.hi || w.lo > (uint64_t)1 << 40) return rt_throw_std("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+        vec_reserve(o, (int64_t)w.lo);
+        return ST_OK;
+    }
+    if ((id == BM_swap)) {
+        W wi = w_of(args[0]), wj = w_of(args[1]);
+        int64_t i = (int64_t)wi.lo, j = (int64_t)wj.lo;
+        if (w_neg_p(wi) || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
+        if (w_neg_p(wj) || j >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)j, (long long)len);
+        if (o->ek) {
+            int64_t a = rt_ek_geti(o->slots, o->ek, i);
+            rt_ek_seti(o->slots, o->ek, i, rt_ek_geti(o->slots, o->ek, j));
+            rt_ek_seti(o->slots, o->ek, j, a);
+        } else {
+            rv a = o->slots[i];
+            o->slots[i] = o->slots[j];
+            o->slots[j] = a;
+        }
+        return ST_OK;
+    }
+    if ((id == BM_append)) {
+        /* verschiebt alle Elemente des übergebenen Vektors ans Ende; er wird danach freigegeben */
+        RObj* src = (RObj*)args[0].v.p;
+        int64_t m = src->len;
+        vec_reserve(o, len + m);
+        for (int64_t i = 0; i < m; i++) rt_vec_push(o, src->ek ? rt_ek_load(src, i) : src->slots[i]);
+        src->len = 0;
+        return rt_drop(args[0]);
+    }
+    if ((id == BM_addAll)) {
+        /* kopiert die Elemente eines Vektors oder Bereichs (Grundwerte, string, shared) */
+        rv v = args[0];
+        if (v.tag != RT_OBJ && v.tag != RT_SLICE) return ST_OK;
+        RObj* src = (RObj*)v.v.p;
+        int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : src->len;
+        vec_reserve(o, len + (to - from));
+        for (int64_t i = from; i < to; i++) {
+            rv cell = rt_vec_view(src, i);
+            rt_vec_push(o, rt_transfer_var_slow(&cell));
+        }
+        return ST_OK;
+    }
     if ((id == BM_sort) || (id == BM_sortBy)) {
         /* stabiles Mergesort von unten über eine Reihenfolge der Indizes, mit denselben
          * Vergleichen in derselben Folge wie im Interpreter (M17); erst am Ende werden die
@@ -3133,7 +3351,27 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
             b = q;
         }
         int ok;
-        if (rt_is_int_tag(p)) {
+        if (rt_is_int_tag(p) && n > 1) {
+            /* M36 (R-13.101): Ziffern zur Basis 2 bis 36, ohne Präfix */
+            int64_t radix;
+            int st = radix_arg(args[1], &radix);
+            if (st) return st;
+            const char* t = s->data + a;
+            int64_t m = b - a, i = 0;
+            int neg = 0;
+            if (i < m && (t[i] == '+' || t[i] == '-')) { neg = t[i] == '-'; i++; }
+            W w = w_from_i(0);
+            ok = i < m;
+            for (; ok && i < m; i++) {
+                int d = digit_of((unsigned char)t[i]);
+                if (d < 0 || d >= radix) { ok = 0; break; }
+                w = w_add(w_mul(w, w_from_i(radix)), w_from_i(d));
+                if (w.hi > 0) ok = 0;
+            }
+            if (ok && neg) w = w_negate(w);
+            ok = ok && w_fits(w, p);
+            if (ok) *out = make_int_w(w, p);
+        } else if (rt_is_int_tag(p)) {
             W w;
             ok = parse_int(s->data + a, b - a, &w) && w_fits(w, p);
             if (ok) *out = make_int_w(w, p);
@@ -6479,8 +6717,90 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return rt_std_new(out, "cres.process.ProcessResult", 3, a);
     }
     if (IS("cres.env.Env.get")) {
+        /* M36 (R-13.103): unter der Sperre, damit set und unset aus anderen Threads nicht stören */
+        mu_lock(&env_mu);
         const char* v = getenv(rt_s(args[0])->data);
         *out = v ? sv(v) : rv_null();
+        mu_unlock(&env_mu);
+        return ST_OK;
+    }
+    if (IS("cres.env.Env.set") || IS("cres.env.Env.unset")) {
+        RStr* key = rt_s(args[0]);
+        int unset = name[13] == 'u';
+        if (key->len == 0 || memchr(key->data, '=', (size_t)key->len) || (int64_t)strlen(key->data) != key->len)
+            return rt_throw_std("cres.core.ArgumentException", "ungültiger Name einer Umgebungsvariablen");
+        const char* value = unset ? "" : rt_s(args[1])->data;
+        if (!unset && (int64_t)strlen(value) != rt_s(args[1])->len)
+            return rt_throw_std("cres.core.ArgumentException", "ungültiger Wert einer Umgebungsvariablen");
+        mu_lock(&env_mu);
+#ifdef _WIN32
+        /* ein leerer Wert entfernt die Variable aus der Umgebung der C-Laufzeit; damit "" als
+         * Wert bleibt, steht er auch in der Umgebung des Prozesses */
+        int r = _putenv_s(key->data, value);
+        if (!r && !unset && !*value) r = SetEnvironmentVariableA(key->data, "") ? 0 : -1;
+#else
+        int r = unset ? unsetenv(key->data) : setenv(key->data, value, 1);
+#endif
+        mu_unlock(&env_mu);
+        if (r) return rt_throw_std("cres.core.ArgumentException", "Umgebungsvariable lässt sich nicht setzen");
+        return ST_OK;
+    }
+    if (IS("cres.env.Env.varNames")) {
+        /* Namen aller Variablen, sortiert (V-13.2) */
+        mu_lock(&env_mu);
+#ifdef _WIN32
+        char** env = _environ;
+#else
+        extern char** environ;
+        char** env = environ;
+#endif
+        int64_t nn = 0;
+        for (char** e = env; e && *e; e++) nn++;
+        const char** names = (const char**)xmalloc(sizeof(char*) * (size_t)(nn ? nn : 1));
+        int64_t k = 0;
+        for (char** e = env; e && *e; e++) {
+            const char* eq = strchr(*e + 1, '=');
+            if (**e == '=' || !eq) continue;
+            char* nm = (char*)xmalloc((size_t)(eq - *e) + 1);
+            memcpy(nm, *e, (size_t)(eq - *e));
+            nm[eq - *e] = 0;
+            names[k++] = nm;
+        }
+        mu_unlock(&env_mu);
+        if (k) qsort((void*)names, (size_t)k, sizeof(char*), cmp_str);
+        RObj* v = rt_vec_new(k);
+        for (int64_t i = 0; i < k; i++) {
+            rt_vec_push(v, sv(names[i]));
+            xfree((void*)names[i]);
+        }
+        xfree((void*)names);
+        *out = rv_obj(v, F_OWN);
+        return ST_OK;
+    }
+    if (IS("cres.io.Dir.remove")) {
+        /* R-13.103: genau ein leeres Verzeichnis */
+        RStr* p = rt_s(args[0]);
+#ifdef _WIN32
+        wchar_t* wp = u8w(p->data);
+        int r = RemoveDirectoryW(wp) ? 0 : -1;
+        DWORD code = r ? GetLastError() : 0;
+        xfree(wp);
+        if (r) {
+            Buf m = { 0 };
+            buf_fmt(&m, "%s: cannot remove the directory (error %lu)", p->data, (unsigned long)code);
+            int st = io_error(m.p, p->data);
+            xfree(m.p);
+            return st;
+        }
+#else
+        if (rmdir(p->data) != 0) {
+            Buf m = { 0 };
+            buf_fmt(&m, "%s: %s", p->data, sys_err());
+            int st = io_error(m.p, p->data);
+            xfree(m.p);
+            return st;
+        }
+#endif
         return ST_OK;
     }
     if (IS("cres.env.Env.os")) {

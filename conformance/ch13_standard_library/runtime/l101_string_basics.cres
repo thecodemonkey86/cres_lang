@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Erwartet: Ausgabe "4|4|1|null|6|0|null|[x  ]|[  x]|[]|true|false|3:ä,€,z|0|true|false|-1|1|0|-1|true"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// lastIndexOf sucht von hinten (mit Startstelle: der letzte Treffer, der an oder vor ihr beginnt),
+// trimStart und trimEnd kürzen an einer Seite, chars liefert die Zeichen, und die Vergleiche
+// ohne Groß- und Kleinschreibung gehen Zeichen für Zeichen nach char.toLower()
+
+class T {
+public:
+    static string show(i64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "äbcäbc";
+    string[] out = [];
+    out.push(T::show(s.lastIndexOf("b")));
+    out.push(T::show(s.lastIndexOf("b", 4)));
+    out.push(T::show(s.lastIndexOf("b", 3)));
+    out.push(T::show(s.lastIndexOf("b", 0)));
+    out.push(T::show(s.lastIndexOf("")));
+    out.push(T::show(s.lastIndexOf("ä", 2)));
+    out.push(T::show("".lastIndexOf("x")));
+    out.push("[" + " \t x  ".trimStart() + "]");
+    out.push("[" + "  x \n ".trimEnd() + "]");
+    out.push("[" + "   ".trimStart() + "   ".trimEnd() + "]");
+    out.push("".isEmpty().toString());
+    out.push(" ".isEmpty().toString());
+    char[] cs = "ä€z".chars();
+    string joined = "";
+    for (char c : cs) {
+        if (joined.length > 0) {
+            joined = joined + ",";
+        }
+        joined = joined + c.toString();
+    }
+    out.push(cs.length.toString() + ":" + joined);
+    out.push("".chars().length.toString());
+    out.push("Straße ÄÖ".equalsIgnoreCase("STRAßE äö").toString());
+    out.push("abc".equalsIgnoreCase("abcd").toString());
+    out.push("abc".compareIgnoreCase("ABD").toString());
+    out.push("b".compareIgnoreCase("A").toString());
+    out.push("ΑΒΓ".compareIgnoreCase("αβγ").toString());
+    out.push("ab".compareIgnoreCase("ABC").toString());
+    out.push("".equalsIgnoreCase("").toString());
+    print(string::join("|", out));
+    print(T::show(s.lastIndexOf("b", 7)));
+    return 0;
+}
