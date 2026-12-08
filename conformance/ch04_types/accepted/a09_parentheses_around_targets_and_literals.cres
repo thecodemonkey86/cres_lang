@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.35, R-4.46
+package conformance.ch04;
+
+class T {
+public:
+    void m() {
+        i8 a = 0;
+        i8 b = 0;
+        (a, b) = ((1, 2));
+        i32 x = 0;
+        (x)++;
+        ((x)) += 2;
+        print(a.toString() + b.toString() + x.toString());
+    }
+}

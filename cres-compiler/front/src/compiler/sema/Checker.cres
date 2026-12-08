@@ -2660,6 +2660,17 @@ private:
         }
     }
 
+    // Anzahl der Elemente eines Tupel-Literals, auch in Klammern; sonst -1
+    static i64 tupleLength(Node e) {
+        if (e.kind == "paren") {
+            return tupleLength(e.kids[0]);
+        }
+        if (e.kind == "tuple") {
+            return e.kids.length;
+        }
+        return -1;
+    }
+
     // Ausdruck ohne umgebende Klammern und as
     static string unwrappedKind(Node e) {
         if (e.kind == "paren" || e.kind == "as") {
@@ -2860,7 +2871,7 @@ private:
             }
             // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
             i64 want = -1;
-            if (value.kind == "tuple" && value.kids.length == target.kids.length) {
+            if (tupleLength(value) == target.kids.length) {
                 i64[] wts = [];
                 bool known = true;
                 for (Node x : target.kids) {
@@ -2919,9 +2930,7 @@ private:
         }
         if (op != "=") {
             // Verbundzuweisung liest das Ziel.
-            if (target.kind == "name" && findLocal(target.text) >= 0) {
-                discard name(target);
-            }
+            readTarget(target);
         }
         i64 tt = lvalue(target);
         if (op == "=") {
@@ -3132,7 +3141,7 @@ private:
             flow = baseFlow.dup();
             pushScope();
             for (Node pat : c.kids[0].kids) {
-                string key = pattern(pat, st, enumDef);
+                string key = pattern(pat, st, enumDef, c.line, c.col);
                 if (Program::hasString(seen, key)) {
                     err(c.line, c.col, "R-8.24", "Case label " + key + " appears more than once");
                 }
@@ -3185,7 +3194,7 @@ private:
     }
 
     // Prüft eine Case-Marke und liefert ihren Schlüssel für die Prüfung auf Doppelte
-    string pattern(Node pat, i64 st, i64 enumDef) mut {
+    string pattern(Node pat, i64 st, i64 enumDef, i32 line, i32 col) mut {
         if (pat.kind == "plit") {
             bool negative = pat.text == "-";
             ref Node lit = pat.kids[0];
@@ -3193,6 +3202,8 @@ private:
             if (lit.kind == "int") {
                 lt = types.ofPrim("i32");
                 if (types.isInteger(st)) {
+                    // Der Wert muss in den Typ des switch passen (R-4.7).
+                    discard literal(lit, st, line, col, negative);
                     lt = st;
                 }
             } else if (lit.kind == "char") {
@@ -3715,8 +3726,26 @@ private:
         }
         // b wird nur ausgewertet, wenn a null ist (R-6.18).
         Flow baseFlow = flow.dup();
-        i64 rt = expr(right, expected >= 0 ? expected : inner);
+        // Bei Zahlen ist T der Kontext von b, und b muss sich nach T umwandeln lassen (R-6.18).
+        bool numeric = !types.isError(inner) && Num::isNumeric(types.prim(inner));
+        i64 rtExpected = expected >= 0 ? expected : inner;
+        if (numeric) {
+            rtExpected = inner;
+        }
+        i64 rt = expr(right, rtExpected);
         flow = baseFlow.join(flow, "R-6.18", "R-5.15");
+        if (numeric && !types.isError(rt)) {
+            if (assignable(rt, inner)) {
+                return inner;
+            }
+            i64 nullableInner = types.nullable(inner);
+            if (assignable(rt, nullableInner)) {
+                return nullableInner;
+            }
+            string nmsg = "The fallback of ?? has type " + show(rt) + ", which is incompatible with " + show(inner);
+            err(right.line, right.col, "R-6.18", nmsg);
+            return types.error();
+        }
         i64 j = join(inner, rt);
         if (j >= 0) {
             return j;
@@ -4061,11 +4090,20 @@ private:
         return target;
     }
 
-    i64 incDec(Node x, i32 line, i32 col) mut {
-        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
+    // Liest eine lokale Variable als Ziel von ++, -- oder einer Verbundzuweisung, auch in Klammern (R-4.46)
+    void readTarget(Node x) mut {
+        if (x.kind == "paren") {
+            readTarget(x.kids[0]);
+            return;
+        }
         if (x.kind == "name" && findLocal(x.text) >= 0) {
             discard name(x);
         }
+    }
+
+    i64 incDec(Node x, i32 line, i32 col) mut {
+        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
+        readTarget(x);
         i64 t = lvalue(x);
         if (!types.isError(t) && !types.isInteger(t)) {
             string msg = "++ and -- require integers, got " + show(t);

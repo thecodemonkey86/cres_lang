@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-4.7, R-6.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Ersatzwert hat den Kontext i8, und 300 passt nicht in i8).
+package conformance.ch06;
+
+class T {
+public:
+    void m() {
+        i8? a = null;
+        i64 c = a ?? 300; // FEHLER
+        print(c.toString());
+    }
+}

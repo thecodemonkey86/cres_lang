@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.46
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (+= liest die Variable auch in Klammern vor der ersten Zuweisung).
+package conformance.ch04;
+
+class T {
+public:
+    void m() {
+        i32 x;
+        (x) += 1; // FEHLER
+        print(x.toString());
+    }
+}

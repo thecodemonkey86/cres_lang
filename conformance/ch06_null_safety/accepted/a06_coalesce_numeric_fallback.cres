@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 6 – muss übersetzt werden.
+// Regel: R-6.18, R-4.6
+package conformance.ch06;
+
+class T {
+public:
+    void m() {
+        i8? a = null;
+        i8 small = 3;
+        i64 c = a ?? 5;
+        i8? d = a ?? null;
+        i64? e = null;
+        i64 g = e ?? small;
+        i32 h = (a ?? small) + 1;
+        print(c.toString() + g.toString() + h.toString() + (d ?? 0).toString());
+    }
+}

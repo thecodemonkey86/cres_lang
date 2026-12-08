@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-4.7, R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (300 passt nicht in den Typ i8 des switch).
+package conformance.ch08;
+
+class T {
+public:
+    void m(i8 n) {
+        switch (n) {
+            case 127: print("max");
+            case 300: print("nie"); // FEHLER
+            default: print("sonst");
+        }
+    }
+}

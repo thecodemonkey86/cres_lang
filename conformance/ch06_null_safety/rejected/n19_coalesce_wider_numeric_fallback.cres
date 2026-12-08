@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i64 lässt sich nicht automatisch in i8 umwandeln, auch wenn das Ziel i64 ist).
+package conformance.ch06;
+
+class T {
+public:
+    void m() {
+        i8? a = null;
+        i64 b = 300;
+        i64 c = a ?? b; // FEHLER
+        print(c.toString());
+    }
+}

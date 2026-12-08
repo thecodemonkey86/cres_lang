@@ -1543,7 +1543,11 @@ impl<'p> Checker<'p> {
             }
             // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
             let mut want: Option<Ty> = None;
-            if let E::Tuple(vals) = &value.kind {
+            let mut inner_value = value;
+            while let E::Paren(x) = &inner_value.kind {
+                inner_value = x;
+            }
+            if let E::Tuple(vals) = &inner_value.kind {
                 if vals.len() == items.len() {
                     let mut wts = Vec::new();
                     for x in items {
@@ -1591,8 +1595,12 @@ impl<'p> Checker<'p> {
             return;
         }
         if op != ast::AssignOp::Assign {
-            // Verbundzuweisung liest das Ziel.
-            if let Some(n) = match &target.kind {
+            // Verbundzuweisung liest das Ziel, auch in Klammern.
+            let mut read = target;
+            while let E::Paren(x) = &read.kind {
+                read = x;
+            }
+            if let Some(n) = match &read.kind {
                 E::Name(n) => Some(n),
                 _ => None,
             } {
@@ -1770,7 +1778,7 @@ impl<'p> Checker<'p> {
             self.flow = base.clone();
             self.push_scope();
             for pat in &c.patterns {
-                let key = self.pattern(pat, &st, enum_def);
+                let key = self.pattern(pat, &st, enum_def, c.span);
                 if let Some(k) = key {
                     if seen.contains(&k) {
                         self.err(c.span, "R-8.24", format!("Case label {k} appears more than once"));
@@ -1813,11 +1821,15 @@ impl<'p> Checker<'p> {
     }
 
     /// Prüft eine Case-Marke und liefert ihren Schlüssel für die Prüfung auf Doppelte.
-    fn pattern(&mut self, pat: &ast::Pattern, st: &Ty, enum_def: Option<DefId>) -> Option<String> {
+    fn pattern(&mut self, pat: &ast::Pattern, st: &Ty, enum_def: Option<DefId>, span: Span) -> Option<String> {
         match pat {
             ast::Pattern::Literal { negative, lit, .. } => {
                 let lt = match lit {
-                    ast::Literal::Int(_) if st.is_integer() => st.clone(),
+                    // Der Wert muss in den Typ des switch passen (R-4.7).
+                    ast::Literal::Int(_) if st.is_integer() => {
+                        let _ = self.literal(lit, Some(st), span, *negative);
+                        st.clone()
+                    }
                     ast::Literal::Int(_) => Ty::Prim(P::I32),
                     ast::Literal::Char(_) => Ty::Prim(P::Char),
                     ast::Literal::Str(_) => Ty::Prim(P::String),
@@ -2095,8 +2107,22 @@ impl<'p> Checker<'p> {
                 };
                 // b wird nur ausgewertet, wenn a null ist (R-6.18).
                 let base = self.flow.clone();
-                let rt = self.expr(right, Some(expected.unwrap_or(&inner)));
+                // Bei Zahlen ist T der Kontext von b, und b muss sich nach T umwandeln lassen (R-6.18).
+                let numeric = inner.prim().is_some_and(is_numeric);
+                let rt = self.expr(right, Some(if numeric { &inner } else { expected.unwrap_or(&inner) }));
                 self.flow = base.join(&self.flow, "R-6.18", "R-5.15");
+                if numeric && !rt.is_error() {
+                    if self.assignable(&rt, &inner) {
+                        return inner;
+                    }
+                    let nullable = inner.clone().nullable();
+                    if self.assignable(&rt, &nullable) {
+                        return nullable;
+                    }
+                    let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
+                    self.err(right.span, "R-6.18", msg);
+                    return Ty::Error;
+                }
                 if let Some(j) = self.join(&inner, &rt, right.span) {
                     return j;
                 }
@@ -2397,8 +2423,12 @@ impl<'p> Checker<'p> {
     }
 
     fn inc_dec(&mut self, x: &ast::Expr, span: Span) -> Ty {
-        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
-        if let E::Name(n) = &x.kind {
+        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46), auch in Klammern.
+        let mut read = x;
+        while let E::Paren(y) = &read.kind {
+            read = y;
+        }
+        if let E::Name(n) = &read.kind {
             if self.find_local(&n.name).is_some() {
                 self.name(n);
             }
