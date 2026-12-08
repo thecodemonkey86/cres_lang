@@ -146,10 +146,9 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 
 ## Standardbibliothek Phase B (M13)
 
-`cres.time`, `cres.regex`, `cres.encoding` und die Sichten in `cres.iter` (Standardbibliothek, Abschnitte 20 bis 23) sind Cres-Quelltext in `cresc/std/cres/` und werden geprüft und übersetzt wie jeder andere Code. Eingebaut sind nur die Uhren und der Versatz der lokalen Zeitzone (`cres.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `cres_rt.c`; der Versatz wird aus den Feldern von `localtime` gerechnet, ohne `tm_gmtoff`) und die Änderungszeit einer Datei (`File.modifiedNanos`, unter Windows aus `GetFileAttributesExW`).
+`cres.time`, `cres.encoding` und die Sichten in `cres.iter` (Standardbibliothek, Abschnitte 20, 22 und 23) sind Cres-Quelltext in `cresc/std/cres/` und werden geprüft und übersetzt wie jeder andere Code. Eingebaut sind nur die Uhren und der Versatz der lokalen Zeitzone (`cres.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `cres_rt.c`; der Versatz wird aus den Feldern von `localtime` gerechnet, ohne `tm_gmtoff`) und die Änderungszeit einer Datei (`File.modifiedNanos`, unter Windows aus `GetFileAttributesExW`).
 
-`cres.regex` übersetzt ein Muster in ein Programm aus höchstens 100.000 Anweisungen (`Program.emit`); eine Pike-VM (`Program.run`) führt es über die Skalarwerte des Textes aus und hält ihre Fäden in Vorrangsreihenfolge, das ergibt Leftmost-first-Ergebnisse ohne Zurücksetzen.
-`crescc c` übersetzt nur die Dateien der Standardbibliothek, deren Namen im Programm oder in schon übersetzten Dateien vorkommen (`CGen.markLive`); `cres.core` ist immer dabei. Die Laufzeit von `cres.regex` wächst linear mit dem Text: `(a*)*b` auf 80.000 `a` braucht im Releasemodus 89 ms, auf 40.000 halb so lange.
+`crescc c` übersetzt nur die Dateien der Standardbibliothek, deren Namen im Programm oder in schon übersetzten Dateien vorkommen (`CGen.markLive`); `cres.core` ist immer dabei.
 
 ## Zeitgrenzen, Auswahl und Prozesse (M14)
 

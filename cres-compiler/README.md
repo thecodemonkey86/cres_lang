@@ -146,10 +146,9 @@ C functions called from several threads must be thread-safe themselves (R-15.16)
 
 ## Standard library phase B (M13)
 
-`cres.time`, `cres.regex`, `cres.encoding` and the views in `cres.iter` (Standard Library, sections 20 to 23) are Cres source in `cresc/std/cres/`, checked and translated like any other code. Built in are only the clocks and the offset of the local time zone (`cres.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `cres_rt.c`; the offset is computed from the fields of `localtime`, without `tm_gmtoff`) and the modification time of a file (`File.modifiedNanos`, under Windows from `GetFileAttributesExW`).
+`cres.time`, `cres.encoding` and the views in `cres.iter` (Standard Library, sections 20, 22 and 23) are Cres source in `cresc/std/cres/`, checked and translated like any other code. Built in are only the clocks and the offset of the local time zone (`cres.time.Clock`: `mono_nanos`, `sys_nanos`, `local_offset` in `cres_rt.c`; the offset is computed from the fields of `localtime`, without `tm_gmtoff`) and the modification time of a file (`File.modifiedNanos`, under Windows from `GetFileAttributesExW`).
 
-`cres.regex` compiles a pattern into a program of at most 100,000 instructions (`Program.emit`); a Pike VM (`Program.run`) runs it over the scalar values of the text and keeps its threads in priority order, which gives leftmost-first results without backtracking.
-`crescc c` translates only the files of the standard library whose names occur in the program or in files already translated (`CGen.markLive`); `cres.core` is always included. The running time of `cres.regex` grows linearly with the text: `(a*)*b` on 80,000 `a` takes 89 ms in release mode, half as long on 40,000.
+`crescc c` translates only the files of the standard library whose names occur in the program or in files already translated (`CGen.markLive`); `cres.core` is always included.
 
 ## Timeouts, selection and processes (M14)
 

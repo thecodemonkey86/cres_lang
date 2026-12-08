@@ -2,7 +2,7 @@
 
 [Deutsch](Cres%20Standard%20Library.de.md)
 
-As of 29.11.2026, Draft 0.14. This document fills chapter 13 of the Cres Specification Outline with a **first cut**: exactly what a compiler for Cres needs, written in Cres and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `cres.random`, the vector algorithms, `cres.math`, the text and file aids, `Deque`, `getOrPut`, `cres.json`, synchronous processes (`cres.process`) and SHA-256 (`cres.hash`); section 19 specifies threads (`cres.sync`). Sections 20 to 23 specify `cres.time`, `cres.regex`, `cres.encoding` and views in `cres.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `cres.net` (adopted on 28.11.2026, implemented in M15). Section 26 specifies TLS (`cres.tls`), implemented in M18; section 27 (`cres.http`) moved to the external library `creslib.http` on 8.12.2026.
+As of 29.11.2026, Draft 0.14. This document fills chapter 13 of the Cres Specification Outline with a **first cut**: exactly what a compiler for Cres needs, written in Cres and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `cres.random`, the vector algorithms, `cres.math`, the text and file aids, `Deque`, `getOrPut`, `cres.json`, synchronous processes (`cres.process`) and SHA-256 (`cres.hash`); section 19 specifies threads (`cres.sync`). Sections 20, 22 and 23 specify `cres.time`, `cres.encoding` and views in `cres.iter` (adopted on 28.11.2026, implemented in M13); section 21 (`cres.regex`) moved to the external library `creslib.regex` on 8.12.2026. Section 24 specifies concurrent processes (M14), section 25 networking with `cres.net` (adopted on 28.11.2026, implemented in M15). Section 26 specifies TLS (`cres.tls`), implemented in M18; section 27 (`cres.http`) moved to the external library `creslib.http` on 8.12.2026.
 
 Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `cres` remain on version 0.x until completion of the self-translation and may change.
 
@@ -330,7 +330,7 @@ The first cut remains unchanged until the compiler translates itself, and the li
 | A | `cres.text` (upgrading) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Section 13, **defined**) | Kotlin, Python, Java, C# |
 | A | `cres.io` (upgrading) | File operations and buffered reading with `TextReader` (Section 14, **specified**); modification time `File::modified` (section 20, **specified**, implemented in M13) | Java `BufferedReader`, Go `os` |
 | B | `cres.iter` | `map` `filter`, `take`, `flatMap`, `chain` over `Slice<shared T>` (Section 13, **defined**); views (section 23, **specified**, implemented in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
-| B | `cres.regex` | linear time, no catastrophic backtracking (section 21, **specified**, implemented in M13) | RE2 (Go) |
+| B | `cres.regex` | linear time, no catastrophic backtracking (section 21, implemented in M13; since 8.12.2026 the external library `creslib.regex`) | RE2 (Go) |
 | B | `cres.json` | Typical tree, `parse` and `stringify`, parse error with row and column (section 16, **set**). | Go `encoding/json`, Rust `serde_json` |
 | B | `cres.time` | `Duration`, monotonic `Instant`, `SystemTime`, `DateTime` in UTC and local time (section 20, **specified**, implemented in M13) | Rust `std::time`, Java `java.time` |
 | B | `cres.encoding` | Base64, Hex, UTF-16 (section 22, **specified**, implemented in M13) | Go, Rust |
@@ -875,74 +875,9 @@ public:
 
 **R-13.52 (Modification time).** `cres.io.File` receives `static own SystemTime modified(string path)`: the last modification time of the file or directory `path`, as precise as the file system stores it. A missing `path` is an `IOException` (R-13.31). This closes the gap noted in section 14.
 
-## 21. cres.regex: regular expressions (extension)
+## 21. cres.regex: moved out (formerly regular expressions)
 
-`cres.regex` matches regular expressions in time linear in the length of the text: the pattern is compiled into a program, and a Pike VM runs all alternatives side by side instead of backtracking. The package is Cres source (V-13.10); nothing is built in.
-
-**R-13.53 (Interface).** `cres.regex` contains:
-
-```
-export class RegexException : FormatException {
-public:
-    i64 position;
-    constructor(string message, i64 position);
-}
-
-export class Regex {
-public:
-    static own Regex compile(string pattern);
-    static string escape(string text);
-    nodiscard string pattern();
-    nodiscard i64 groupCount();
-    nodiscard bool matches(string text);
-    nodiscard own Match? find(string text, i64 from);
-    nodiscard own Match[] findAll(string text);
-    nodiscard string replace(string text, string replacement);
-    nodiscard string replaceFirst(string text, string replacement);
-    nodiscard string[] split(string text);
-}
-
-export class Match {
-public:
-    nodiscard i64 start();
-    nodiscard i64 end();
-    nodiscard string text();
-    nodiscard i64 groupCount();
-    nodiscard string? group(i64 index);
-    nodiscard i64? groupStart(i64 index);
-    nodiscard i64? groupEnd(i64 index);
-    nodiscard string? named(string name);
-}
-```
-
-`compile` throws a `RegexException` whose `position` is the index in the pattern where the error was found. `escape(text)` returns a pattern that matches exactly `text`. A `Regex` does not change after `compile` and is transferable (R-16.7).
-
-**R-13.54 (Syntax).** A pattern consists of:
-
-| Form | Meaning |
-|---|---|
-| a character | itself; the metacharacters `\ . + * ? ( ) [ ] { } | ^ $` must be escaped with `\` |
-| `.` | any scalar value except LF |
-| `[abc]`, `[a-z]`, `[^…]` | a class: listed characters and ranges, `^` at the start negates; inside, `\` escapes and `\d`, `\w`, `\s`, `\D`, `\W`, `\S` are allowed; a `]` right after `[` or `[^` and a `-` at the start or end are literal |
-| `\d`, `\w`, `\s`, `\D`, `\W`, `\S` | digit, word character, white space and their complements (V-13.49) |
-| `\t`, `\n`, `\r`, `\f`, `\v`, `\xhh`, `\x{h…}` | tab, LF, CR, form feed, vertical tab, a scalar value in hex (at most `10FFFF`, no surrogate) |
-| `^`, `$` | start and end of the text |
-| `\b`, `\B` | word boundary and its complement (ASCII) |
-| `x*`, `x+`, `x?` | zero or more, one or more, zero or one |
-| `x{n}`, `x{n,}`, `x{n,m}` | exactly `n`, at least `n`, `n` to `m` repetitions (`n ≤ m ≤ 1000`, V-13.50) |
-| a quantifier followed by `?` | the lazy form of it |
-| `xy`, `x|y` | sequence, alternative (lowest precedence) |
-| `(x)` | numbered group, counted by its opening parenthesis from 1 |
-| `(?<name>x)`, `(?P<name>x)` | named group; it is numbered as well; names follow the rules for identifiers, at most once per pattern |
-| `(?:x)` | group without number |
-
-Every other use of `\` before a letter or digit, an unclosed parenthesis or class, a quantifier without operand, a reversed range or a repeated group name is an error of the pattern.
-
-**R-13.55 (Matching).** `matches(text)` is `true` if the whole text matches. `find(text, from)` returns the first match that starts at index `from` or later, chosen by V-13.47, or `null`; `from` outside `0` to `text.length` is an `IndexError`. `findAll(text)` returns the matches from left to right that do not overlap: the next search begins at the end of the previous match, and after an empty match one character later; an empty match directly at the end of the previous match is skipped. In a `Match`, group 0 is the whole match; a group that took no part is `null`; a group inside a repetition holds its last iteration. `group`, `groupStart` and `groupEnd` with an index outside `0` to `groupCount()` are an `IndexError`, `named` with an unknown name is a program error (`fail`).
-
-**R-13.56 (Replacing and splitting).** `replace` replaces every match of `findAll`, `replaceFirst` only the first. In `replacement`, `$n` (one or more digits) and `${n}` insert group `n`, `${name}` the named group, `$$` a `$`; a group that took no part inserts nothing. A `$` in any other form or a group that does not exist is an `ArgumentException`. `split(text)` returns the pieces before, between and after the matches of `findAll`; an empty match at the start or the end of the text adds no empty piece. The empty text gives `[""]`.
-
-**R-13.57 (Running time).** `matches`, `find` and every step of `findAll`, `replace` and `split` take time proportional to the length of the program times the length of the examined text, never more. `compile` takes time proportional to the length of the pattern times the repetition counts in it (bounded by V-13.50).
+Until 8.12.2026 this section specified `cres.regex`, regular expressions in linear time (milestone M13, rules R-13.53 to R-13.57). It is now the external library `creslib.regex` (V-13.85); its README carries the rules as RE-1 to RE-5. The rule numbers R-13.53 to R-13.57 are not reused.
 
 ## 22. cres.encoding: Base64, hex and UTF-16 (extension)
 
