@@ -139,7 +139,7 @@ The test programs are in `conformance/ch06_null_safety/`; they are tested with `
 | R-6.10 assertive | `a01_narrowing.cres` | – |
 | R-6.11 Allocation | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Getting | `a03_fields.cres` | `n13_move_out_of_field.cres` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres` |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres` |
 | R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres` | – |
 
 ## 9. Clarification from the first implementation

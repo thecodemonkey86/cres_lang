@@ -83,7 +83,7 @@ fn expression(literal: &Literal, primitive: Option<Primitive>, negative: bool) -
     }
 }
 
-fn pattern(literal: &Literal, negative: bool) -> PreparedLiteral {
+pub(super) fn pattern(literal: &Literal, negative: bool) -> PreparedLiteral {
     match literal {
         Literal::Int(text) => PreparedLiteral::PatternInt(integer(text, negative)),
         Literal::Float(_) => PreparedLiteral::Value(Value::Null),

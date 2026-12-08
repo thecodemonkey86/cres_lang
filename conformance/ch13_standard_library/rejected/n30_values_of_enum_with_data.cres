@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.100, R-5.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum mit Daten ist nicht kopierbar).
+package conformance.ch13;
+
+using cres.collections.Map;
+using cres.collections.Set;
+
+enum Shape { Dot, Circle(i32 r) }
+
+class Node {
+    import Hashable;
+    import Equatable<Node>;
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+    i64 hash() { return v; }
+    bool equals(Node o) { return v == o.v; }
+}
+
+class T {
+public:
+    void m(Map<Node, i32> byNode, Map<string, Node> byName, mut Set<Node> nodes, Node[] more, Map<i32, Shape> shapes) {
+        i32[] ok1 = byNode.values();
+        string[] ok2 = byName.keys();
+        i32[] ok3 = shapes.keys();
+        Shape[] ss = shapes.values(); // FEHLER
+    }
+}

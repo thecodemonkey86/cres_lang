@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-8.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dieselbe Variable kommt im Tupelziel zweimal vor).
+package conformance.ch08;
+
+class T {
+public:
+    void m() {
+        i32 x = 0;
+        (x, x) = (1, 2); // FEHLER
+        print(x.toString());
+    }
+}

@@ -38,6 +38,8 @@ struct Local {
     frame: usize,
     /// warum der Wert nullbar ist (für Meldungen, etwa R-6.21 nach `as`)
     origin: Vec<&'static str>,
+    /// bei Const mit Literal als Initialisierer (R-8.24): Vorzeichen und Literal
+    clit: Option<(bool, ast::Literal)>,
 }
 
 impl LocalKind {
@@ -164,6 +166,27 @@ fn literal_info(e: &ast::Expr) -> Option<(bool, i128)> {
         E::Literal(ast::Literal::Float(_)) => Some((true, 0)),
         E::Paren(x) => literal_info(x),
         _ => None,
+    }
+}
+
+/// Zahlliterale an den Enden von `?:`, `??` und Klammern (R-7.17); `false`, wenn ein Ende
+/// kein Zahlliteral ist
+fn literal_leaves(e: &ast::Expr, out: &mut Vec<ArgShape>) -> bool {
+    match &e.kind {
+        E::Paren(x) => literal_leaves(x, out),
+        E::Conditional { then, otherwise, .. } => literal_leaves(then, out) && literal_leaves(otherwise, out),
+        E::Coalesce { left, right } => literal_leaves(left, out) && literal_leaves(right, out),
+        _ => match literal_info(e) {
+            Some((false, v)) => {
+                out.push(ArgShape::Int(v));
+                true
+            }
+            Some((true, _)) => {
+                out.push(ArgShape::Float);
+                true
+            }
+            None => false,
+        },
     }
 }
 
@@ -400,7 +423,7 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new() });
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None });
         id
     }
 
@@ -1352,6 +1375,12 @@ impl<'p> Checker<'p> {
             self.keep_loans(mark);
         }
         let id = self.declare(&d.name, ty.clone(), kind);
+        if d.is_const {
+            let clit = d.init.as_ref().and_then(const_lit);
+            if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
+                l.clit = clit;
+            }
+        }
         match (&d.init, vt) {
             (Some(init), Some(vt)) => self.init_local(id, init, &vt, &ty),
             _ => {
@@ -1508,8 +1537,45 @@ impl<'p> Checker<'p> {
 
     fn assign(&mut self, target: &ast::Expr, op: ast::AssignOp, value: &ast::Expr) {
         if let E::Tuple(items) = &target.kind {
-            let vt = self.expr(value, None);
-            let types: Vec<Ty> = items.iter().map(|t| self.lvalue(t)).collect();
+            // R-8.19: Ein Tupelziel steht nur links von =.
+            if op != ast::AssignOp::Assign {
+                self.err(target.span, "R-8.19", format!("A tuple target only allows =, not {}", assign_op_text(op)));
+            }
+            // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
+            let mut want: Option<Ty> = None;
+            if let E::Tuple(vals) = &value.kind {
+                if vals.len() == items.len() {
+                    let mut wts = Vec::new();
+                    for x in items {
+                        let wt = match &x.kind {
+                            E::Name(n) if self.find_local(&n.name).is_some() => self.find_local(&n.name).unwrap().ty.clone(),
+                            E::Name(_) | E::Member { .. } | E::Index { .. } => self.probe(|c| c.expr(x, None)),
+                            _ => Ty::Error,
+                        };
+                        wts.push(wt);
+                    }
+                    if wts.iter().all(|t| !t.is_error()) {
+                        want = Some(Ty::Tuple(wts));
+                    }
+                }
+            }
+            let vt = self.expr(value, want.as_ref());
+            let mut types: Vec<Ty> = Vec::new();
+            let mut seen_targets: Vec<String> = Vec::new();
+            for x in items {
+                types.push(self.lvalue(x));
+                // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
+                // bleiben erlaubt und werden von links nach rechts zugewiesen.
+                if !has_index_step(x) {
+                    if let Some(pl) = self.place_of(x) {
+                        let pn = self.place_name(&pl);
+                        if seen_targets.contains(&pn) {
+                            self.err(x.span, "R-8.19", format!("{pn} appears more than once in the tuple target"));
+                        }
+                        seen_targets.push(pn);
+                    }
+                }
+            }
             let expected = Ty::Tuple(types);
             self.require(&vt, &expected, value.span, None);
             self.consume(value, &vt, &expected, "R-4.36", &[]);
@@ -1697,6 +1763,9 @@ impl<'p> Checker<'p> {
         let mut has_default = false;
         let mut any_completes = false;
         for c in cases {
+            if c.is_default && has_default {
+                self.err(c.span, "R-8.24", "switch has more than one default case");
+            }
             has_default |= c.is_default;
             self.flow = base.clone();
             self.push_scope();
@@ -1760,12 +1829,7 @@ impl<'p> Checker<'p> {
                     let msg = format!("The case label is incompatible with {}", self.show(st));
                     self.err(Span::default(), "R-8.24", msg);
                 }
-                let text = match lit {
-                    ast::Literal::Int(v) => int_value(v).map(|v| v.to_string()).unwrap_or_default(),
-                    ast::Literal::Str(s) | ast::Literal::Char(s) | ast::Literal::Float(s) => s.clone(),
-                    other => format!("{other:?}"),
-                };
-                Some(if *negative { format!("-{text}") } else { text })
+                Some(case_key(*negative, lit))
             }
             ast::Pattern::Name { name, bindings } => {
                 let (variant, owner_ok) = match name {
@@ -1804,8 +1868,65 @@ impl<'p> Checker<'p> {
                     }
                     return Some(variant);
                 }
-                // Konstante
-                Some(variant)
+                if st.is_error() {
+                    return Some(variant);
+                }
+                // Konstante (lokal oder static const einer Klasse) mit Literal als Initialisierer
+                let span = match name {
+                    ast::PatternName::Simple(id) => id.span,
+                    ast::PatternName::Static(sr) => sr.span,
+                };
+                if bindings.is_some() {
+                    self.err(span, "R-8.24", "Only enum variants bind payload fields");
+                    return Some(variant);
+                }
+                let found: Option<(Option<(bool, ast::Literal)>, Ty)> = match name {
+                    ast::PatternName::Simple(id) => {
+                        if let Some(l) = self.find_local(&id.name) {
+                            if matches!(l.kind, LocalKind::Const) { Some((l.clit.clone(), l.ty.clone())) } else { None }
+                        } else if let Some(this) = self.self_ty() {
+                            match self.p.field_of(&this, &id.name) {
+                                Some((f, _)) if f.is_static && f.is_const => Some((f.clit.clone(), f.ty.clone())),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
+                    ast::PatternName::Static(sr) => match &sr.owner {
+                        ast::StaticOwner::Named(tn) => {
+                            let t = self.resolve_owner(&ast::Type { ownership: None, base: ast::BaseType::Named(tn.clone()), suffixes: vec![], span: sr.span });
+                            if t.is_error() {
+                                return Some(variant);
+                            }
+                            match self.p.field_of(&t, &sr.member.name) {
+                                Some((f, owner)) if f.is_static && f.is_const => {
+                                    self.check_access(f.access, owner, sr.span);
+                                    Some((f.clit.clone(), f.ty.clone()))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    },
+                };
+                let Some((clit, cty)) = found else {
+                    self.err(span, "R-8.24", format!("The case label {variant} is not a constant"));
+                    return Some(variant);
+                };
+                let Some((neg, lit)) = clit else {
+                    self.err(span, "R-8.24", format!("The case label {variant} requires a constant with a literal value"));
+                    return Some(variant);
+                };
+                if !cty.is_error() && !self.assignable(&cty, st) {
+                    let msg = format!("The case label is incompatible with {}", self.show(st));
+                    self.err(span, "R-8.24", msg);
+                    return Some(variant);
+                }
+                if self.quiet == 0 {
+                    self.p.rt.case_consts.insert((self.ctx.file, span), (neg, lit.clone()));
+                }
+                Some(case_key(neg, &lit))
             }
         }
     }
@@ -1976,7 +2097,21 @@ impl<'p> Checker<'p> {
                 let base = self.flow.clone();
                 let rt = self.expr(right, Some(expected.unwrap_or(&inner)));
                 self.flow = base.join(&self.flow, "R-6.18", "R-5.15");
-                self.join(&inner, &rt, right.span).unwrap_or(Ty::Error)
+                if let Some(j) = self.join(&inner, &rt, right.span) {
+                    return j;
+                }
+                if inner.is_error() || rt.is_error() {
+                    return Ty::Error;
+                }
+                // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
+                if let Some(ex) = expected {
+                    if self.assignable(&inner, ex) && self.assignable(&rt, ex) {
+                        return ex.clone();
+                    }
+                }
+                let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
+                self.err(right.span, "R-6.18", msg);
+                Ty::Error
             }
             E::Conditional { cond, then, otherwise } => {
                 let (w, f) = self.cond(cond);
@@ -2262,6 +2397,12 @@ impl<'p> Checker<'p> {
     }
 
     fn inc_dec(&mut self, x: &ast::Expr, span: Span) -> Ty {
+        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
+        if let E::Name(n) = &x.kind {
+            if self.find_local(&n.name).is_some() {
+                self.name(n);
+            }
+        }
         let t = self.lvalue(x);
         if !t.is_error() && !t.is_integer() {
             let msg = format!("++ and -- require integers, got {}", self.show(&t));
@@ -2857,6 +2998,23 @@ impl<'p> Checker<'p> {
             }
             return (Ty::Error, plain);
         }
+        // R-13.100: Map.keys, Map.values, Set.toVector und Set.addAll kopieren ihre Elemente und
+        // verlangen deshalb einen kopierbaren Typ (R-5.30)
+        if let Ty::Named(d, targs) = &core {
+            let full = self.p.defs[*d].full_name();
+            let e = match (full.as_str(), name.name.as_str(), targs.len()) {
+                ("cres.collections.Map", "keys", 2) => Some(&targs[0]),
+                ("cres.collections.Map", "values", 2) => Some(&targs[1]),
+                ("cres.collections.Set", "toVector" | "addAll", 1) => Some(&targs[0]),
+                _ => None,
+            };
+            if let Some(e) = e {
+                if self.movable(e) {
+                    let msg = format!("{} copies its elements, but {} can only be moved", name.name, self.show(e));
+                    self.err(name.span, "R-13.100", msg);
+                }
+            }
+        }
         self.pending_recv = recv;
         self.invoke(cands, args, span, Receiver::Object, &name.name)
     }
@@ -2998,6 +3156,22 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Rang eines Arguments, dessen Enden alle Zahlliterale sind (`b ? 0 : 1`): Passt sein Typ
+    /// ohne Zusammenhang nicht, zählt der schlechteste Rang seiner Enden (R-7.17).
+    fn rank_arg(&self, a: &ArgShape, leaves: &[ArgShape], p: &Ty) -> Option<u8> {
+        if let Some(r) = self.rank(a, p) {
+            return Some(r);
+        }
+        if leaves.is_empty() {
+            return None;
+        }
+        let mut worst = 0;
+        for l in leaves {
+            worst = worst.max(self.rank(l, p)?);
+        }
+        Some(worst)
+    }
+
     /// Rang eines Arguments für einen Parametertyp (R-7.17); `None`: passt nicht.
     fn rank(&self, a: &ArgShape, p: &Ty) -> Option<u8> {
         let (pt, nullable) = match p.unformed() {
@@ -3068,6 +3242,18 @@ impl<'p> Checker<'p> {
             _ => self.pending_recv.take(),
         };
         let mut shapes: Vec<ArgShape> = args.iter().map(|a| self.arg_shape(a)).collect();
+        let leaves: Vec<Vec<ArgShape>> = args
+            .iter()
+            .zip(&shapes)
+            .map(|(a, s)| {
+                let mut out = Vec::new();
+                if matches!(s, ArgShape::Ty(_)) && literal_leaves(&a.expr, &mut out) {
+                    out
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
         // R-7.28: Steht ein Typ-Parameter der Methode nur im Rückgabetyp eines Funktionsparameters,
         // wird er aus dem Rückgabetyp des übergebenen Lambdas abgeleitet (R-10.3, R-10.4).
         for i in 0..shapes.len() {
@@ -3098,7 +3284,7 @@ impl<'p> Checker<'p> {
             }
             let m = self.instantiate(m, &shapes);
             let Some(m) = m else { continue };
-            let ranks: Option<Vec<u8>> = shapes.iter().zip(&m.params).map(|(a, p)| self.rank(a, &p.ty)).collect();
+            let ranks: Option<Vec<u8>> = shapes.iter().zip(&m.params).enumerate().map(|(i, (a, p))| self.rank_arg(a, &leaves[i], &p.ty)).collect();
             if let Some(r) = ranks {
                 viable.push((m, r));
             }
@@ -3124,7 +3310,7 @@ impl<'p> Checker<'p> {
                             break;
                         }
                         let pty = m.params[i].ty.clone();
-                        if self.rank(&shapes[i], &pty).is_some() {
+                        if self.rank_arg(&shapes[i], &leaves[i], &pty).is_some() {
                             continue;
                         }
                         if !matches!(shapes[i], ArgShape::Ty(_)) {
@@ -3807,6 +3993,9 @@ impl<'p> Checker<'p> {
                 let predicate = Ty::Func(vec![FParam { ty: (**e).clone(), mode: r }], Box::new(b));
                 m(name, vec![(predicate, r)], i64t)
             }
+            // M37 (R-13.106): wie an T[]
+            (Ty::Slice(_) | Ty::Array(..), "isEmpty") => m(name, vec![], b),
+            (Ty::Slice(e) | Ty::Array(e, _), "lastIndexOf") => m(name, vec![((**e).clone(), r)], i64t.nullable()),
             (Ty::Vector(e), _) => {
                 let e = (**e).clone();
                 match name {
@@ -3845,7 +4034,11 @@ impl<'p> Checker<'p> {
 
     /// Constraints eingebauter Methoden: `sort` verlangt Comparable, `contains`/`indexOf` Equatable.
     fn builtin_constraints(&mut self, t: &Ty, name: &str, span: Span) {
-        let Ty::Vector(e) = t else { return };
+        let e = match t {
+            Ty::Vector(e) => e,
+            Ty::Slice(e) | Ty::Array(e, _) if name == "lastIndexOf" => e,
+            _ => return,
+        };
         let (mixin, rule) = match name {
             "sort" => ("cres.core.Comparable", "R-13.16"),
             "contains" | "indexOf" | "lastIndexOf" => ("cres.core.Equatable", "R-13.16"),
@@ -3987,6 +4180,41 @@ fn expr_text(e: &ast::Expr) -> String {
 }
 
 /// Enthält die Kette einen sicheren Zugriff `?.` (R-6.17)?
+/// Schlüssel einer Marke nach ihrem Wert (R-8.24): 0 und -0, 7 und 0x7 sind dieselbe Marke.
+fn case_key(negative: bool, lit: &ast::Literal) -> String {
+    let text = match lit {
+        ast::Literal::Int(v) => match int_value(v) {
+            Some(0) => return "0".to_string(),
+            Some(v) => v.to_string(),
+            None => String::new(),
+        },
+        ast::Literal::Str(s) | ast::Literal::Char(s) | ast::Literal::Float(s) => s.clone(),
+        other => format!("{other:?}"),
+    };
+    if negative { format!("-{text}") } else { text }
+}
+
+fn assign_op_text(op: ast::AssignOp) -> &'static str {
+    match op {
+        ast::AssignOp::Assign => "=",
+        ast::AssignOp::Add => "+=",
+        ast::AssignOp::Sub => "-=",
+        ast::AssignOp::Mul => "*=",
+        ast::AssignOp::Div => "/=",
+        ast::AssignOp::Rem => "%=",
+    }
+}
+
+/// Geht der Ort über ein Element mit Index (a[i], a[i].f)?
+fn has_index_step(e: &ast::Expr) -> bool {
+    match &e.kind {
+        E::Index { .. } => true,
+        E::Paren(x) => has_index_step(x),
+        E::Member { object, .. } => has_index_step(object),
+        _ => false,
+    }
+}
+
 fn has_safe_access(e: &ast::Expr) -> bool {
     match &e.kind {
         E::Member { safe: true, .. } => true,

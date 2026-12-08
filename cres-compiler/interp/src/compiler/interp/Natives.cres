@@ -403,7 +403,8 @@ public:
 
     static shared Val stringBuilder(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
         shared Host h = hostOf(o);
-        if (name == "append" || name == "appendChar") {
+        // appendInt, appendFloat: M37 (R-13.108)
+        if (name == "append" || name == "appendChar" || name == "appendInt" || name == "appendFloat") {
             h.sb.append(text(args, 0));
             return it.vVoid;
         }
@@ -1644,6 +1645,38 @@ public:
         return it.vNull;
     }
 
+    // Set.add: nimmt x auf, wenn es fehlt; sonst wird x freigegeben
+    static void addOne(mut ByteRuntime it, shared Obj o, shared Val x) {
+        i64 hv = hashValue(mut it, x);
+        shared Host h = Natives::hostOf(o);
+        bool fresh = false;
+        {
+            i64? fp = h.first.get(hv);
+            fresh = fp == null;
+        }
+        i64 f = fresh ? -1 : findH(mut it, o, h, hv, x, false);
+        if (f >= 0) {
+            it.dropValue(x);
+        } else {
+            i64 pos = o.slots.length;
+            if (x.k >= Tag::OBJ) {
+                addToIndex(mut it, o, x, pos);
+            } else if (fresh) {
+                h.first.put(hv, pos);
+            } else {
+                addH(h, hv, pos);
+            }
+            if (it.plainValue(x)) {
+                o.slots.push(x);
+            } else {
+                shared Val[] one = [x];
+                shared Obj holder = it.newVec(one);
+                holder.rc = 1;
+                o.slots.push(Val::ofObj(holder, Tag::SHARED));
+            }
+        }
+    }
+
     static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
         bool map = full.startsWith("cres.collections.Map.");
         string method = m.name;
@@ -1775,33 +1808,35 @@ public:
             return entryValue(mut it, o, f);
         }
         if (method == "add") {
-            shared Val x = args[args.length - 1];
-            i64 hv = hashValue(mut it, x);
-            shared Host h = Natives::hostOf(o);
-            bool fresh = false;
-            {
-                i64? fp = h.first.get(hv);
-                fresh = fp == null;
-            }
-            i64 f = fresh ? -1 : findH(mut it, o, h, hv, x, false);
-            if (f >= 0) {
-                it.dropValue(x);
-            } else {
-                i64 pos = o.slots.length;
-                if (x.k >= Tag::OBJ) {
-                    addToIndex(mut it, o, x, pos);
-                } else if (fresh) {
-                    h.first.put(hv, pos);
+            addOne(mut it, o, args[args.length - 1]);
+            return it.vVoid;
+        }
+        // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
+        if (method == "keys" || method == "values" || method == "toVector") {
+            shared Val[] items = [];
+            for (i64 i = 0; i < len; i++) {
+                if (method == "values") {
+                    shared Val ev = entryValue(mut it, o, i);
+                    items.push(it.ownCopy(ev));
                 } else {
-                    addH(h, hv, pos);
+                    shared Val ek = keyAt(mut it, o, i, map);
+                    items.push(it.ownCopy(ek));
                 }
-                if (it.plainValue(x)) {
-                    o.slots.push(x);
-                } else {
-                    shared Val[] one = [x];
-                    shared Obj holder = it.newVec(one);
-                    holder.rc = 1;
-                    o.slots.push(Val::ofObj(holder, Tag::SHARED));
+            }
+            return Val::ofObj(it.newVec(items), Tag::OWN);
+        }
+        if (method == "addAll") {
+            shared Obj? src = args[0].o;
+            if (src != null && (args[0].k == Tag::OBJ || args[0].k == Tag::SLICE)) {
+                i64 from = 0;
+                i64 to = src.slots.length;
+                if (args[0].k == Tag::SLICE) {
+                    from = args[0].y;
+                    to = args[0].z;
+                }
+                for (i64 i = from; i < to; i++) {
+                    shared Val copy1 = it.ownCopy(src.slots[i]);
+                    addOne(mut it, o, copy1);
                 }
             }
             return it.vVoid;

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-13.106
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (lastIndexOf verlangt Equatable auch an einem Abschnitt).
+package conformance.ch13;
+
+class Q {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    void m(Slice<Q> qs, Q one) {
+        bool empty = qs.isEmpty();
+        i64? p = qs.lastIndexOf(one); // FEHLER
+    }
+}

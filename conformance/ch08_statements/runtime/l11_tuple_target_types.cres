@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.35
+// Erwartet: Ausgabe "1|2|18446744073709551615|1.5|8|20|10"; Exit-Code 0
+// Ein Tupel-Literal rechts von einem Tupelziel übernimmt die Typen der Ziele; Elemente mit
+// Index dürfen mehrfach vorkommen und werden von links nach rechts zugewiesen.
+i32 main(string[] args) {
+    i8 a = 0;
+    i8 b = 0;
+    (a, b) = (1, 2);
+    ui64 big = 0;
+    f32 small = 0.0;
+    (big, small) = (18446744073709551615, 1.5);
+    i64[] v = [10, 20, 30];
+    i64 i = 0;
+    i64 j = 2;
+    (v[i], v[j]) = (v[j], v[i]);
+    (v[i], v[i]) = (7, 8);
+    print(a.toString() + "|" + b.toString() + "|" + big.toString() + "|" + small.toString() + "|" + v[0].toString() + "|" + v[1].toString() + "|" + v[2].toString());
+    return 0;
+}

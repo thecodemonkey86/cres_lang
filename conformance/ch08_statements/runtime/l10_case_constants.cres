@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Erwartet: Ausgabe "K::seven\nlocal\nname\nminus64\nfeld"; Exit-Code 0
+// Benannte Konstanten als case-Marken: lokale const und static const einer Klasse, mit und
+// ohne Klassennamen, für Ganzzahlen und string; der Typ der Konstanten wird an den Typ des
+// switch angepasst.
+class K {
+public:
+    static const i32 seven = 7;
+    static const string name = "x";
+    static string here(i32 v) {
+        switch (v) {
+            case seven: return "feld";
+            default: return "default";
+        }
+    }
+}
+i32 main(string[] args) {
+    i32 v = 7;
+    const i32 local = 0x7;
+    const i32 minus = -3;
+    switch (v) {
+        case K::seven:
+            print("K::seven");
+        default:
+            print("default");
+    }
+    switch (v) {
+        case minus:
+            print("minus");
+        case local:
+            print("local");
+        default:
+            print("default");
+    }
+    string s = "x";
+    switch (s) {
+        case K::name:
+            print("name");
+        default:
+            print("default");
+    }
+    i64 w = -3;
+    switch (w) {
+        case minus: print("minus64");
+        default: print("default");
+    }
+    print(K::here(7));
+    return 0;
+}

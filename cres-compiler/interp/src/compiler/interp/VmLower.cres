@@ -49,7 +49,7 @@ public:
         l.collectCells(node.kids[4]);
         l.openScope();
         for (i64 i = 0; i < m.params.length; i++) {
-            l.param(m.params[i].name, m.params[i].ty);
+            l.paramMode(m.params[i].name, m.params[i].ty, m.params[i].mode == Mode::Mut);
         }
         l.setRet(m.ret.kind == RetKind::Void ? -1 : m.ret.ty);
         l.body(node.kids[4]);
@@ -68,7 +68,7 @@ public:
                 if (t < 0) {
                     t = l.ctorParamTy(cls, node, p.kids[1].text);
                 }
-                l.param(p.kids[1].text, t);
+                l.paramMode(p.kids[1].text, t, p.text.contains("mut"));
             }
         }
         l.setRet(-1);
@@ -557,6 +557,8 @@ private:
             discard emit(Vo::UNLOCKTO, r, 0, 0, 0);
         } else if (act == Va::UNBIND) {
             discard emit(Vo::BIND, -1, -1, 0, 0);
+        } else if (act == Va::BACKPUT) {
+            discard emit(Vo::BACKPUT, arg / 256, r, (arg / 64) % 4, arg % 64 - 1);
         }
     }
 
@@ -647,6 +649,36 @@ private:
         } else {
             declareVar(name, r, k, tag, t);
         }
+    }
+
+    // R-8.19: Parameter mit mut und Grundtyp; sein Endwert geht auf jedem Weg aus dem Rumpf in
+    // den Puffer, aus dem ihn der Aufrufer an den Ort des Arguments schreibt
+    void paramMode(string name, i64 t, bool mutable) mut {
+        i64 index = f.paramKind.length;
+        param(name, t);
+        if (mutable && t >= 0 && c.live.kind(t) == TK::Prim) {
+            i64 vi = lookupVar(name);
+            i64 pr = vRegs[vi];
+            i64 pa = Va::backArg(index, vKinds[vi], vTags[vi]);
+            pushCleanup(Va::BACKPUT, pr, pa);
+        }
+    }
+
+    // Übergibt ein Argument an einen mut-Parameter mit Grundtyp: liest den Ort und merkt ihn
+    // für das Zurückschreiben nach dem Aufruf vor; -1, wenn a kein Ort ist
+    i64 mutPrimArg(Node a, i64 i) mut {
+        if (!place(a, true)) {
+            return -1;
+        }
+        wbArg.push(i);
+        wbK.push(pKind);
+        wbR.push(pReg);
+        wbO.push(pObj);
+        wbI.push(pIdx);
+        wbVk.push(pVk);
+        wbTag.push(pTag);
+        wbTy.push(pTy);
+        return placeRead();
     }
 
     void setRet(i64 t) mut {
@@ -1417,6 +1449,17 @@ private:
     bool directObj = false;
 
     // Ort: 1 Register, 2 Zelle, 3 Umgebung, 4 Feld (Empfänger obj, -1 this), 5 Element
+    // R-8.19: Orte der mut-Argumente mit Grundtyp noch nicht abgeschlossener Aufrufe (Nummer des
+    // Arguments und der Ort wie pKind …); wbFrom: Beginn der Einträge des nächsten finishCall
+    i64[] wbArg = [];
+    i64[] wbK = [];
+    i64[] wbR = [];
+    i64[] wbO = [];
+    i64[] wbI = [];
+    i64[] wbVk = [];
+    i64[] wbTag = [];
+    i64[] wbTy = [];
+    i64 wbFrom = 0;
     i64 pKind = 0;
     i64 pReg = -1;
     i64 pObj = -1;
@@ -2103,9 +2146,27 @@ private:
     }
 
     // Sprung zum Fall, wenn das Muster passt; -1, wenn es nie passen kann
+    // Marke, die eine Konstante nennt, als Marke mit deren Literal (R-8.24); null für alles andere
+    Node? constPat(Node pat) {
+        if (pat.kind != "pname" || pat.id < 0) {
+            return null;
+        }
+        ref Target? t = c.rt.calls[pat.id];
+        if (t == null || t.kind != TargetKind::CaseConst) {
+            return null;
+        }
+        Node p = new Node("plit", t.index == 1 ? "-" : "", pat.line, pat.col);
+        p.add(new Node(t.prim, t.name, pat.line, pat.col));
+        return p;
+    }
+
     i64 patternJump(Node pat, i64 v, i64 enumDef) mut {
         ref Node lit = pat.kids[0];
         if (pat.kind == "pname") {
+            Node? k = constPat(pat);
+            if (k != null) {
+                return patternJump(k, v, enumDef);
+            }
             i64 t = reg(Vk::I, Tag::BOOL);
             discard emit(Vo::VARIANTIS, t, v, variantIndexOf(pat, enumDef), 0);
             return emit(Vo::JT, t, 0, 0, 0);
@@ -2990,7 +3051,7 @@ private:
             if (pt < 0 && fcore >= 0 && c.live.kind(fcore) == TK::Func && i < c.live.nargs(fcore) - 1) {
                 pt = c.live.arg(fcore, i);
             }
-            l.param(p.kids[1].text, pt);
+            l.paramMode(p.kids[1].text, pt, p.text.contains("mut"));
         }
         i64 rt = -1;
         if (fcore >= 0 && c.live.kind(fcore) == TK::Func && c.live.nargs(fcore) > 0) {
@@ -3120,6 +3181,31 @@ private:
         s.retKind = k;
         s.retTag = tag;
         i64 d = reg(k, tag);
+        // R-8.19: Puffer mit den übergebenen Werten vorbelegen; scheitert der Aufruf, holt das
+        // Abwickeln den Endwert in eine Registervariable zurück
+        i64 from = wbFrom;
+        i64 wbRegions = 0;
+        for (i64 j = from; j < wbArg.length; j++) {
+            i64 ai = wbArg[j];
+            discard emit(Vo::BACKPUT, ai, s.args[ai], s.kinds[ai], s.tags[ai]);
+        }
+        for (i64 j = from; j < wbArg.length; j++) {
+            if (wbK[j] == 1) {
+                i64 gr = wbR[j];
+                i64 ga = Va::backArg(wbArg[j], wbVk[j], wbTag[j]);
+                pushCleanup(Va::BACKGET, gr, ga);
+                wbRegions++;
+            } else {
+                // Zelle, erfasste Variable, Feld oder Element: das Abwickeln schreibt selbst
+                i64 pk = wbK[j];
+                i64 pi = wbI[j];
+                i64 pr = pk == 2 || pk == 3 ? wbR[j] : wbO[j];
+                bool ixV = pk == 5 && pi >= 0 && rk[pi] == Vk::V;
+                i64 pa = Va::backPlaceArg(wbArg[j], pk, ixV, pi);
+                pushCleanup(Va::BACKPLACE, pr, pa);
+                wbRegions++;
+            }
+        }
         i64 h12 = addSite(s);
         if (s.kind == 0 || s.kind == 1 || s.kind == 4) {
             i64 n = s.args.length;
@@ -3133,6 +3219,35 @@ private:
         } else {
             discard emit(s.kind == 7 || s.kind == 8 ? Vo::NEW : Vo::CALL, d, h12, 0, 0);
         }
+        for (i64 j = 0; j < wbRegions; j++) {
+            popCleanupSilent();
+        }
+        for (i64 j = from; j < wbArg.length; j++) {
+            i64 ai = wbArg[j];
+            i64 ak = s.kinds[ai];
+            i64 at = s.tags[ai];
+            i64 back = reg(ak, at);
+            discard emit(Vo::BACKGET, back, ai, ak, at);
+            pKind = wbK[j];
+            pReg = wbR[j];
+            pObj = wbO[j];
+            pIdx = wbI[j];
+            pVk = wbVk[j];
+            pTag = wbTag[j];
+            pTy = wbTy[j];
+            placeWrite(back, true);
+        }
+        while (wbArg.length > from) {
+            discard wbArg.pop();
+            discard wbK.pop();
+            discard wbR.pop();
+            discard wbO.pop();
+            discard wbI.pop();
+            discard wbVk.pop();
+            discard wbTag.pop();
+            discard wbTy.pop();
+        }
+        wbFrom = wbArg.length;
         if (lockMark >= 0) {
             popCleanup();
         }
@@ -3237,6 +3352,7 @@ private:
 
     void argsLocked(Node list, PInfo[] params, shared VmSite s, i64 lockMark) mut {
         i64 n = list.kids.length;
+        i64 wbBase = wbArg.length;
         for (i64 i = 0; i < n; i++) {
             ref Node a = list.kids[i].kids[0];
             bool takes = false;
@@ -3246,7 +3362,12 @@ private:
                 takes = params[i].mode == Mode::Own || ByteRuntime::isSharedTy(c.live, params[i].ty) || ByteRuntime::isWeakTy(c.live, params[i].ty);
             }
             i64 v = -1;
-            if (takes || consumes(a.id)) {
+            if (i < params.length && params[i].mode == Mode::Mut && pt >= 0 && c.live.kind(pt) == TK::Prim && list.kids[i].text.contains("mut")) {
+                v = mutPrimArg(a, i);
+            }
+            if (v >= 0) {
+                // R-8.19: Wert des Orts, nach dem Aufruf zurückgeschrieben
+            } else if (takes || consumes(a.id)) {
                 v = value(a, true, -1);
             } else {
                 bool bound = lockMark >= 0 && i < s.argRoots.length && s.argRoots[i] >= 0;
@@ -3282,6 +3403,7 @@ private:
             s.kinds.push(rk[v]);
             s.tags.push(rtag[v]);
         }
+        wbFrom = wbBase;
     }
 
     i64 builtinMethod(Node e, string name, PInfo[] params, i64 rty) mut {
@@ -3364,11 +3486,18 @@ private:
             }
         }
         ref Node list = e.kids[1];
+        i64 fvBase = wbArg.length;
         for (i64 i = 0; i < list.kids.length; i++) {
             ref Node a = list.kids[i].kids[0];
             bool takes = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Own;
             i64 v = -1;
-            if (takes || consumes(a.id)) {
+            i64 aty = typeOf(a.id);
+            if (fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Mut && aty >= 0 && c.live.kind(aty) == TK::Prim && list.kids[i].text.contains("mut")) {
+                v = mutPrimArg(a, i);
+            }
+            if (v >= 0) {
+                // R-8.19
+            } else if (takes || consumes(a.id)) {
                 v = value(a, true, -1);
             } else {
                 v = value(a, false, -1);
@@ -3385,6 +3514,7 @@ private:
             s.kinds.push(rk[v]);
             s.tags.push(rtag[v]);
         }
+        wbFrom = fvBase;
         return finishCall(s, typeOf(e.id), -1);
     }
 
@@ -3498,6 +3628,7 @@ private:
         if (t.kind == TargetKind::NewParam) {
             shared VmSite s = newSite(e.id, 8);
             s.def = t.def;
+            wbFrom = wbArg.length;
             return finishCall(s, -1, -1);
         }
         return internal("new ohne Konstruktor");

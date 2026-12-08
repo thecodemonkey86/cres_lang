@@ -77,6 +77,8 @@ If two variants of an argument have the same rank, the one with the **special** 
 
 The variant chosen is the one that is worse on no argument and better on at least one than any other. If there is a tie, a non-generic variant wins against a generic one. If there is no such variant, the call is ambiguous and an error; help with `cast` or a variable of the desired type.
 
+An argument made of `? :`, `??` or parentheses whose ends are all number literals (`b ? 0 : 1`) is ranked like a literal for every variant: if its type without context does not fit the parameter, the worst rank of its ends counts; if one of the ends does not fit, the argument does not fit. With `f(ui8)` and `f(string)`, `f(b ? 0 : 1)` therefore chooses `f(ui8)`, and `f(b ? 1 : 300)` is an error. For a variant the argument already fits with its own type, the rank does not change.
+
 Examples:
 - For `f(i32)` and `f(i64)` select `f(1)` `f(i32)` (exact), and `f(x)` with `x : i8` also (both number adjustment, `i32` is more specific).
 - For `f(i64)` and `f(f64)` `f(1)` is ambiguous: both are number adjustment, and neither `i64` nor `f64` can be automatically converted into the other.
@@ -123,6 +125,6 @@ The test programs are in `conformance/ch07_classes/`; they are tested with `cres
 | R-7.5 – R-7.7 Constructors | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres` |
 | R-7.10 R-7.11 Copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
 | R-7.13 R-7.14 Override | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
-| R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres` |
+| R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; runtime `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres` |
 | R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres` |
 | R-7.23 – R-7.28 Generics | `a06_generics.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |

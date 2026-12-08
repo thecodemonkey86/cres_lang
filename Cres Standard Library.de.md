@@ -1396,7 +1396,7 @@ Stellen zählen Zeichen wie überall in `string`. `equalsIgnoreCase` und `compar
 
 Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 geschrieben; eine Methode `slice` gibt es nicht (V-13.72).
 
-**R-13.100 (Elemente kopieren; Vectors).** `addAll(Slice<T> other) mut` an `T[]` hängt Kopien der Elemente von `other` an. Es verlangt Elemente, die sich kopieren lassen: Grundwerte, `string` und `shared`-Elemente. Ließen sich die Elemente nur verschieben (eine eigene Klasse, ein Vektor davon), ist der Aufruf ein Fehler; für sie gibt es `append` (V-13.69). `other` darf kein Abschnitt des Empfängers sein (R-5.10). `cres.collections.Vectors` erhält `minIndex` und `maxIndex` (`i64?`, verlangen `Comparable`, `null` für einen leeren Abschnitt, bei Gleichstand die kleinste Stelle), `sumInt(Slice<i64>)` (Überlauf nach R-4.14) und `sumFloat(Slice<f64>)` (Addition von links nach rechts; 0 für einen leeren Abschnitt). `Vectors::reverse` und `Random.shuffle` verwenden `swap`; ihre Ergebnisse bleiben gleich, und `shuffle` braucht Zeit proportional zur Länge (V-13.73, V-13.74).
+**R-13.100 (Elemente kopieren; Vectors).** `addAll(Slice<T> other) mut` an `T[]` hängt Kopien der Elemente von `other` an. Es verlangt einen kopierbaren Elementtyp (R-5.26), etwa Grundwerte, `string` und `shared`-Elemente. Ließen sich die Elemente nur verschieben (eine eigene Klasse, ein Vektor davon), ist der Aufruf ein Fehler; für sie gibt es `append` (V-13.69). Dieselbe Bedingung gilt für `Map.keys`, `Map.values`, `Set.toVector` und `Set.addAll` (R-13.105); welche Methoden sie stellen, ist eine feste Liste der Bibliothek. `other` darf kein Abschnitt des Empfängers sein (R-5.10). `cres.collections.Vectors` erhält `minIndex` und `maxIndex` (`i64?`, verlangen `Comparable`, `null` für einen leeren Abschnitt, bei Gleichstand die kleinste Stelle), `sumInt(Slice<i64>)` (Überlauf nach R-4.14) und `sumFloat(Slice<f64>)` (Addition von links nach rechts; 0 für einen leeren Abschnitt). `Vectors::reverse` und `Random.shuffle` verwenden `swap`; ihre Ergebnisse bleiben gleich, und `shuffle` braucht Zeit proportional zur Länge (V-13.73, V-13.74).
 
 **R-13.101 (Zahlen, char, Fmt, Math).** `f32` und `f64` erhalten `isNaN()`, `isInfinite()` und `isFinite()` sowie die Konstanten `NAN`, `INFINITY`, `NEGATIVE_INFINITY` und `EPSILON` (der Abstand von 1 zum nächstgrößeren Wert). Jeder Ganzzahltyp `N` erhält:
 
@@ -1443,3 +1443,20 @@ Neu sind:
 | `groupBy(source, key)` | `Map<K, shared T[]>` | Die Elemente nach Schlüssel; Schlüssel in der Reihenfolge ihres ersten Auftretens, Elemente in ihrer Reihenfolge |
 
 (V-13.79)
+
+**R-13.105 (Schlüssel, Werte und Elemente als Vektor).** `Map<K, V>` und `Set<T>` erhalten:
+
+| Methode | Ergebnis | Bedeutung |
+|---|---|---|
+| `Map.keys()` | `K[]` | Kopien der Schlüssel als neuer Vektor, in der Reihenfolge des Einfügens (R-13.17) |
+| `Map.values()` | `V[]` | Kopien der Werte in derselben Reihenfolge |
+| `Set.toVector()` | `T[]` | Kopien der Elemente in der Reihenfolge des Einfügens |
+| `Set.addAll(Slice<T> other) mut` | `void` | Nimmt Kopien der Elemente von `other` auf, die noch fehlen, in ihrer Reihenfolge |
+
+Die Ergebnisse sind unabhängig von der Sammlung: Ändert man den Vektor, bleibt die Sammlung, wie sie ist. Die Methoden sind eingebaut und verlangen einen kopierbaren Typ (R-5.26, R-13.100): `keys()` für `K`, `values()` für `V`, `toVector()` und `addAll` für `T`. Für andere Typen, auch für einen offenen Typ-Parameter in einem generischen Rumpf, ist der Aufruf ein Fehler; dort bleibt der Durchlauf mit `for` (V-13.80).
+
+**R-13.106 (Abschnitte und feste Arrays).** `Slice<T>` und `T[N]` erhalten `isEmpty()` und `lastIndexOf(T x)` mit der Bedeutung aus R-13.99; `lastIndexOf` verlangt `Equatable` (R-13.16), und die Stelle zählt vom Anfang des Abschnitts (V-13.81).
+
+**R-13.107 (Umgebung und Zeichensatz).** Namen und Werte von Umgebungsvariablen sind auf jedem System beliebiger Text ohne NUL-Zeichen; `Env::set`, `get`, `unset` und `vars` erhalten ihn unverändert, und ein danach gestarteter Kindprozess liest ihn. Unter Windows arbeitet `Env` dafür mit den Breitzeichenfunktionen des Systems. C-Bibliotheken, die `getenv` rufen, sehen dort weiterhin die Sicht in der ANSI-Codeseite; Zeichen außerhalb davon kommen bei ihnen nicht an (V-13.82).
+
+**R-13.108 (Zahlen anhängen).** `StringBuilder.appendInt` und `appendFloat` sind eingebaut und hängen genau den Text von `toString()` an, ohne einen Zwischenstring anzulegen (V-13.83).

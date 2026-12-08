@@ -189,6 +189,10 @@ public:
     static const i64 FORLTK = 177;
     // Ende einer for-Schleife über eine Folge: R[a]++, prüfen wie TICK, Sprung nach b
     static const i64 FORSTEP = 178;
+    // R-8.19, mut-Parameter mit Grundtyp: BACKPUT legt R[b] (Art c, Typ x) in den Puffer a;
+    // BACKGET holt den Puffer b nach R[a] (Art c, Typ x)
+    static const i64 BACKPUT = 179;
+    static const i64 BACKGET = 180;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
@@ -336,6 +340,24 @@ public:
     static const i64 DROPCELL = 5;
     // Bindungsmarke zurücksetzen
     static const i64 UNBIND = 6;
+    // R-8.19: Endwert eines mut-Parameters mit Grundtyp in den Puffer legen bzw. nach einem
+    // gescheiterten Aufruf in die Variable des Aufrufers holen; arg: backArg(Puffer, Art, Typ)
+    static const i64 BACKPUT = 7;
+    static const i64 BACKGET = 8;
+    // R-8.19: beim Abwickeln den Puffer an einen Ort schreiben, der kein Register ist (Zelle,
+    // erfasste Variable, Feld, Element); arg nach backPlaceArg
+    static const i64 BACKPLACE = 9;
+
+    static i64 backArg(i64 index, i64 kind, i64 tag) {
+        return (index * 4 + kind) * 64 + tag + 1;
+    }
+
+    // index: Argument; pkind: Art des Orts (2 Zelle, 3 erfasste Variable, 4 Feld, 5 Element);
+    // ixV: der Index steht als Wert im Register; idx: Feldnummer bzw. Register des Index
+    static i64 backPlaceArg(i64 index, i64 pkind, bool ixV, i64 idx) {
+        i64 low = idx < 0 ? 0 : idx;
+        return ((index * 8 + pkind) * 2 + (ixV ? 1 : 0)) * 1048576 + low;
+    }
 }
 
 export class VmLambda {

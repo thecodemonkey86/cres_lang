@@ -40,6 +40,25 @@ public:
         if (name == "partitionPoint") {
             return partitionPoint(mut it, recv, args);
         }
+        if (recv.k == Tag::SLICE) {
+            // M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich
+            shared Obj? so = recv.o;
+            if (so != null && name == "isEmpty") {
+                return it.ofBool(recv.z <= recv.y);
+            }
+            if (so != null && name == "lastIndexOf") {
+                shared Val[] elems = [];
+                for (i64 i = recv.y; i < recv.z && i < so.slots.length; i++) {
+                    elems.push(Val::view(so.slots[i]));
+                }
+                for (i64 i = elems.length - 1; i >= 0; i--) {
+                    if (Ops::equal(mut it, elems[i], args[0])) {
+                        return Val::ofInt(Tag::I64, i);
+                    }
+                }
+                return it.vNull;
+            }
+        }
         if (recv.k == Tag::STR) {
             return stringMethod(mut it, recv, name, args);
         }

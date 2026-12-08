@@ -490,6 +490,9 @@ public:
             c.isStatic = f.isStatic;
             c.isConst = f.isConst;
             c.hasInit = f.hasInit;
+            c.ckind = f.ckind;
+            c.cneg = f.cneg;
+            c.ctext = f.ctext;
             c.owner = T.idOf(ty);
             return c;
         }
@@ -528,6 +531,21 @@ public:
     }
 
     // ------------------------------------------------------------ Hilfen
+
+    // Literal eines const-Initialisierers (R-8.24): Art ("int", "char", "str"), Vorzeichen, Text;
+    // Art "" für jeden anderen Ausdruck
+    static (string, bool, string) constLit(Node e) {
+        if (e.kind == "paren" && e.kids.length == 1) {
+            return constLit(e.kids[0]);
+        }
+        if (e.kind == "int" || e.kind == "char" || e.kind == "str") {
+            return (e.kind, false, e.text);
+        }
+        if (e.kind == "unary" && e.text == "-" && e.kids.length == 1 && e.kids[0].kind == "int") {
+            return ("int", true, e.kids[0].text);
+        }
+        return ("", false, "");
+    }
 
     static bool flag(Node n, string f) {
         for (string s : n.text.split(" ")) {
@@ -1200,6 +1218,12 @@ private:
                     fi.isStatic = isStatic;
                     fi.isConst = flag(m, "const");
                     fi.hasInit = m.kids.length > 2;
+                    if (fi.isConst && fi.hasInit) {
+                        (string ck, bool cn, string ct) = constLit(m.kids[2]);
+                        fi.ckind = ck;
+                        fi.cneg = cn;
+                        fi.ctext = ct;
+                    }
                     fi.owner = def;
                     defs[def].fields.push(fi);
                 } else if (m.kind == "method") {

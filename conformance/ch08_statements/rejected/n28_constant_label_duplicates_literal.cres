@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Konstante hat denselben Wert wie das Literal).
+package conformance.ch08;
+
+class T {
+public:
+    static const i32 seven = 7;
+    void m(i32 v) {
+        switch (v) {
+            case 7:
+                print("a");
+            case seven: // FEHLER
+                print("b");
+            default:
+                print("sonst");
+        }
+    }
+}

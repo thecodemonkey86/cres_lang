@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.106, R-13.99
+// Erwartet: Ausgabe "false3|false0|false-1|true-1|false2-1|false2|2|0false|2"; Exit-Code 0
+// isEmpty und lastIndexOf an Slice<T> und T[N] wie an T[]; die Stelle zählt vom Anfang des
+// Abschnitts.
+class P {
+    import Equatable<P>;
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+    bool equals(P o) { return v == o.v; }
+}
+class C {
+public:
+    static string show(Slice<i64> s) {
+        i64? p = s.lastIndexOf(2);
+        return s.isEmpty().toString() + (p ?? -1).toString();
+    }
+}
+i32 main(string[] args) {
+    string[] out = [];
+    i64[] v = [1, 2, 3, 2, 5];
+    out.push(C::show(v));
+    out.push(C::show(v[1..3]));
+    out.push(C::show(v[4..5]));
+    out.push(C::show(v[2..2]));
+    i64[4] a = [2, 7, 2, 9];
+    out.push(a.isEmpty().toString() + (a.lastIndexOf(2) ?? -1).toString() + (a.lastIndexOf(4) ?? -1).toString());
+    out.push(C::show(a));
+    Slice<i64> sl = v[1..5];
+    out.push((sl.lastIndexOf(2) ?? -1).toString());
+    string[] words = ["a", "b", "a"];
+    Slice<string> ws = words[0..2];
+    out.push((ws.lastIndexOf("a") ?? -1).toString() + ws.isEmpty().toString());
+    P[] ps = [new P(1), new P(2), new P(1)];
+    P one = new P(1);
+    Slice<P> pv = ps[0..3];
+    out.push((pv.lastIndexOf(one) ?? -1).toString());
+    print(string::join("|", out));
+    return 0;
+}

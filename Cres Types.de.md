@@ -208,7 +208,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 ## 12. Typ-Parameter
 
-**R-4.42 (Constraints).** Ein Typ-Parameter `T` steht für einen beliebigen Typ außer `void`, auch für primitive Typen. Mit Constraints `T : M₁ & … & Mₙ` muss das Typargument Untertyp jedes `Mᵢ` sein. Im Rumpf sind auf `T` nur die Operationen erlaubt, die die Constraints zusagen; `==` verlangt `T : Equatable<T>`. Primitive Typen, `string` und Enums ohne Daten erfüllen `Equatable` von selbst. Die eingebaute Einschränkung `Transferable` erfüllt jeder übertragbare Typ (R-16.7, R-16.8).
+**R-4.42 (Constraints).** Ein Typ-Parameter `T` steht für einen beliebigen Typ außer `void`, auch für primitive Typen. Mit Constraints `T : M₁ & … & Mₙ` muss das Typargument Untertyp jedes `Mᵢ` sein. Im Rumpf sind auf `T` nur die Operationen erlaubt, die die Constraints zusagen; `==` verlangt `T : Equatable<T>`. Primitive Typen, `string` und Enums ohne Daten erfüllen `Equatable` von selbst. Die eingebaute Einschränkung `Transferable` erfüllt jeder übertragbare Typ (R-16.7, R-16.8). Ein Wert vom Typ `T` lässt sich im generischen Rumpf nicht kopieren: Ein Typ-Parameter ist kein kopierbarer Typ (R-5.26).
 
 **R-4.43 (Invarianz).** Generische Typen sind invariant: `List<Circle>` ist kein Untertyp von `List<Shape>`, auch wenn `Circle <: Shape`.
 
@@ -220,7 +220,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 ## 14. Initialisierung und Typinferenz
 
-**R-4.46 (Sichere Initialisierung).** Eine lokale Variable muss auf jedem Weg zugewiesen sein, bevor sie gelesen wird. Es gibt keine Standardwerte; `i32 x; print(x);` ist ein Fehler.
+**R-4.46 (Sichere Initialisierung).** Eine lokale Variable muss auf jedem Weg zugewiesen sein, bevor sie gelesen wird. Es gibt keine Standardwerte; `i32 x; print(x);` ist ein Fehler. `x++` und `x--` lesen die Variable, bevor sie schreiben; vor der ersten Zuweisung sind sie ein Fehler wie `x += 1`.
 
 **R-4.47 (Felder).** Ein nullbares Feld ohne Initialisierer ist `null`. Jedes andere Feld ohne Initialisierer muss im Konstruktor gesetzt werden, bevor `this` anders verwendet wird (V-10 aus Kapitel 5).
 
@@ -244,5 +244,5 @@ Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-g
 | R-4.35 Tupel | `a06_arrays_tuples.cres` | `n16_tuple_comparison.cres` |
 | R-4.40 null | `a07_nullable.cres` | `n17_var_null.cres` |
 | R-4.43 Invarianz | – | `n18_generic_covariance.cres` |
-| R-4.46 Initialisierung | `a07_nullable.cres` | `n19_read_before_assignment.cres` |
+| R-4.46 Initialisierung | `a07_nullable.cres` | `n19_read_before_assignment.cres`, `n29_increment_before_assignment.cres` |
 | R-4.45 void | – | `n20_void_before_end.cres` |

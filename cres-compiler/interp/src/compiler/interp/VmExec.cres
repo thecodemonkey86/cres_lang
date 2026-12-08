@@ -53,6 +53,13 @@ public:
         return it.rv[r];
     }
 
+    static void backPut(mut ByteRuntime it, i64 index, shared Val v) {
+        while (it.back.length <= index) {
+            it.back.push(it.vNull);
+        }
+        it.back[index] = v;
+    }
+
     static shared Val boxInt(ByteRuntime it, i64 tag, i64 x) {
         if (tag == Tag::BOOL) {
             return x != 0 ? it.vTrue : it.vFalse;
@@ -845,6 +852,18 @@ public:
                     throw it.internal("Konstruktor ohne Objekt");
                 }
                 it.initFields(o, a);
+                break;
+            }
+            case 179: {
+                // BACKPUT index, reg, kind, tag
+                shared Val v = boxed(mut it, fb + b, c, x);
+                backPut(mut it, a, v);
+                break;
+            }
+            case 180: {
+                // BACKGET reg, index, kind, tag
+                shared Val v = it.back[b];
+                store(mut it, fb + a, c, x, v);
                 break;
             }
             case 154: {
@@ -2954,7 +2973,11 @@ public:
                 i64 e = fn.rEnd[k];
                 if (s <= pc && (e < 0 || pc < e) && s >= from) {
                     try {
-                        cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
+                        if (fn.rAct[k] == Va::BACKPLACE) {
+                            backPlace(mut it, fi, fb, fn.rReg[k], fn.rArg[k]);
+                        } else {
+                            cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
+                        }
                     } catch (Unwind d) {
                         pending = it.merge(pending, d);
                     }
@@ -2969,6 +2992,48 @@ public:
             pop(mut it);
         }
         return pending;
+    }
+
+    // R-8.19: Endwert eines mut-Arguments beim Abwickeln an seinen Ort schreiben (Zelle, erfasste
+    // Variable, Feld, Element); arg nach Va::backPlaceArg
+    static void backPlace(mut ByteRuntime it, i64 fr, i64 fb, i64 r, i64 arg) {
+        i64 idx = arg % 1048576;
+        i64 hi = arg / 1048576;
+        bool ixV = hi % 2 != 0;
+        i64 pk = (hi / 2) % 8;
+        i64 ai = hi / 16;
+        if (ai >= it.back.length) {
+            return;
+        }
+        shared Val v = it.back[ai];
+        if (pk == 2 || pk == 3) {
+            shared Cell cl = pk == 2 ? it.rc[fb + r] : envCell(it, fr, r);
+            cl.v = v;
+            return;
+        }
+        shared Val ov = it.rv[fb + r];
+        shared Obj? o = ov.o;
+        if (o == null) {
+            return;
+        }
+        if (pk == 4) {
+            if (idx < o.slots.length) {
+                o.slots[idx] = v;
+            }
+            return;
+        }
+        i64 i = -1;
+        if (ixV) {
+            shared Val iv = it.rv[fb + idx];
+            if (Tag::isInt(iv.k)) {
+                i = iv.x;
+            }
+        } else {
+            i = it.ri[fb + idx];
+        }
+        if (i >= 0 && i < o.slots.length) {
+            o.slots[i] = v;
+        }
     }
 
     static void cleanup(mut ByteRuntime it, i64 act, i64 r, i64 arg) {
@@ -3006,6 +3071,14 @@ public:
             }
         } else if (act == Va::UNBIND) {
             it.binding = false;
+        } else if (act == Va::BACKPUT) {
+            shared Val v = boxed(mut it, r, (arg / 64) % 4, arg % 64 - 1);
+            backPut(mut it, arg / 256, v);
+        } else if (act == Va::BACKGET) {
+            if (arg / 256 < it.back.length) {
+                shared Val v = it.back[arg / 256];
+                store(mut it, r, (arg / 64) % 4, arg % 64 - 1, v);
+            }
         }
     }
 }

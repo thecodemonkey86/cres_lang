@@ -1396,7 +1396,7 @@ Positions count characters as everywhere in `string`. `equalsIgnoreCase` and `co
 
 A section of a vector is written with the range syntax `v[a..b]` of chapter 4; there is no method `slice` (V-13.72).
 
-**R-13.100 (Copying elements; Vectors).** `addAll(Slice<T> other) mut` on `T[]` appends copies of the elements of `other`. It requires elements that can be copied: primitive values, `string` and `shared` elements. If the elements could only be moved (an own class, a vector of such), the call is an error; `append` is the form for them (V-13.69). `other` must not be a section of the receiver (R-5.10). `cres.collections.Vectors` receives `minIndex` and `maxIndex` (`i64?`, require `Comparable`, `null` for an empty section, the smallest position on a tie), `sumInt(Slice<i64>)` (overflow by R-4.14) and `sumFloat(Slice<f64>)` (addition from left to right; 0 for an empty section). `Vectors::reverse` and `Random.shuffle` use `swap`; their results are unchanged, and `shuffle` takes time proportional to the length (V-13.73, V-13.74).
+**R-13.100 (Copying elements; Vectors).** `addAll(Slice<T> other) mut` on `T[]` appends copies of the elements of `other`. It requires a copyable element type (R-5.26), such as primitive values, `string` and `shared` elements. If the elements could only be moved (an own class, a vector of such), the call is an error; `append` is the form for them (V-13.69). The same condition holds for `Map.keys`, `Map.values`, `Set.toVector` and `Set.addAll` (R-13.105); which methods impose it is a fixed list of the library. `other` must not be a section of the receiver (R-5.10). `cres.collections.Vectors` receives `minIndex` and `maxIndex` (`i64?`, require `Comparable`, `null` for an empty section, the smallest position on a tie), `sumInt(Slice<i64>)` (overflow by R-4.14) and `sumFloat(Slice<f64>)` (addition from left to right; 0 for an empty section). `Vectors::reverse` and `Random.shuffle` use `swap`; their results are unchanged, and `shuffle` takes time proportional to the length (V-13.73, V-13.74).
 
 **R-13.101 (Numbers, char, Fmt, Math).** `f32` and `f64` receive `isNaN()`, `isInfinite()` and `isFinite()` and the constants `NAN`, `INFINITY`, `NEGATIVE_INFINITY` and `EPSILON` (the distance from 1 to the next larger value). Every integer type `N` receives:
 
@@ -1443,3 +1443,20 @@ New are:
 | `groupBy(source, key)` | `Map<K, shared T[]>` | The elements by key; keys in the order of their first occurrence, elements in their order |
 
 (V-13.79)
+
+**R-13.105 (Keys, values and elements as a vector).** `Map<K, V>` and `Set<T>` receive:
+
+| Method | Result | Meaning |
+|---|---|---|
+| `Map.keys()` | `K[]` | Copies of the keys as a new vector, in insertion order (R-13.17) |
+| `Map.values()` | `V[]` | Copies of the values in the same order |
+| `Set.toVector()` | `T[]` | Copies of the elements in insertion order |
+| `Set.addAll(Slice<T> other) mut` | `void` | Adds copies of the elements of `other` that are still missing, in their order |
+
+The results are independent of the collection: changing the vector leaves the collection as it is. The methods are built in and require a copyable type (R-5.26, R-13.100): `keys()` for `K`, `values()` for `V`, `toVector()` and `addAll` for `T`. For other types, also for an open type parameter in a generic body, the call is an error; iterating with `for` remains the way there (V-13.80).
+
+**R-13.106 (Sections and fixed arrays).** `Slice<T>` and `T[N]` receive `isEmpty()` and `lastIndexOf(T x)` with the meaning of R-13.99; `lastIndexOf` requires `Equatable` (R-13.16), and the position counts from the start of the section (V-13.81).
+
+**R-13.107 (Environment and character set).** Names and values of environment variables are arbitrary text without NUL characters on every system; `Env::set`, `get`, `unset` and `vars` keep it unchanged, and a child process started afterwards reads it. On Windows `Env` uses the wide-character functions of the system for this. C libraries that call `getenv` still see the view in the ANSI code page there; characters outside it do not reach them (V-13.82).
+
+**R-13.108 (Appending numbers).** `StringBuilder.appendInt` and `appendFloat` are built in and append exactly the text of `toString()`, without creating an intermediate string (V-13.83).

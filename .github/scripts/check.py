@@ -927,6 +927,7 @@ def check_lsp(crescc):
     print(f"crescc lsp: diagnostics as diagnose, definition, hover, symbols, formatting, bad input; "
           f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
     check_lsp_tools(crescc)
+    check_lsp_builtins(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
 
@@ -1253,6 +1254,93 @@ def check_lsp_tools(crescc):
           f"references {times['references']*1000:.0f} ms, rename {times['rename']:.2f} s; "
           f"21 changes incremental as full, median re-check {body_times[len(body_times)//2]*1000:.0f} ms "
           f"(incl. 150 ms collecting changes); 40 changes in Program.cres as full, {member_count} by replacing a body")
+
+
+BUILTIN_SAMPLE = """using cres.collections.Map;
+using cres.collections.Set;
+using cres.text.StringBuilder;
+
+class Probe {
+public:
+    static void run(Slice<i64> sl, i64[4] arr) {
+        string s = "x";
+        i64[] v = [1];
+        Map<string, i64> m = new Map<string, i64>();
+        Set<string> st = new Set<string>();
+        StringBuilder sb = new StringBuilder();
+        i64 n = 1;
+        f64 f = 1.0;
+        char c = 'a';
+        discard s.lastIndexOf("x");
+        discard v.lastIndexOf(1);
+        discard sl.lastIndexOf(1);
+        discard arr.lastIndexOf(1);
+        string[] ks = m.keys();
+        st.addAll(["a"]);
+        sb.appendInt(1);
+        discard n.popCount();
+        discard f.isNaN();
+        var dv = c.digitValue(10);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}
+"""
+
+# Empfänger, Methode in BUILTIN_SAMPLE, und was die Vervollständigung nach dem Punkt anbieten muss
+BUILTIN_MEMBERS = [
+    ("s", "lastIndexOf", ["lastIndexOf", "trimStart", "trimEnd", "isEmpty", "chars", "equalsIgnoreCase", "compareIgnoreCase"]),
+    ("v", "lastIndexOf", ["isEmpty", "lastIndexOf", "append", "addAll", "reserve", "swap"]),
+    ("sl", "lastIndexOf", ["isEmpty", "lastIndexOf"]),
+    ("arr", "lastIndexOf", ["isEmpty", "lastIndexOf"]),
+    ("m", "keys", ["keys", "values", "isEmpty"]),
+    ("st", "addAll", ["toVector", "addAll", "isEmpty"]),
+    ("sb", "appendInt", ["appendInt", "appendFloat", "isEmpty"]),
+    ("n", "popCount", ["popCount", "leadingZeros", "trailingZeros", "sign", "toString"]),
+    ("f", "isNaN", ["isNaN", "isInfinite", "isFinite"]),
+    ("c", "digitValue", ["digitValue"]),
+]
+
+
+def check_lsp_builtins(crescc):
+    """Completion and signature help for the methods of M36 and M37: built-in methods of
+    string, vectors, slices, arrays and numbers, and the new methods of Map, Set and
+    StringBuilder."""
+    with tempfile.TemporaryDirectory(prefix="cres-lsp37-") as tmp:
+        path = Path(tmp) / "probe.cres"
+        path.write_text(BUILTIN_SAMPLE, encoding="utf-8")
+        lines = BUILTIN_SAMPLE.splitlines()
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        client.notify("initialized", {})
+        uri, diags = lsp_open(client, path, BUILTIN_SAMPLE)
+        if diags:
+            raise RuntimeError(f"the sample for built-in methods has diagnostics: {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+        count = 0
+        for receiver, method, expected in BUILTIN_MEMBERS:
+            needle = f" {receiver}.{method}("
+            number = next(n for n, line in enumerate(lines) if needle in line)
+            dot = lines[number].index(needle) + len(receiver) + 2
+            items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": dot + 1}))["result"]["items"]
+            labels = {i["label"] for i in items}
+            missing = [e for e in expected if e not in labels]
+            if missing:
+                raise RuntimeError(f"completion after '{receiver}.' lacks {missing!r}: {sorted(labels)!r}")
+            inside = {"line": number, "character": dot + len(method) + 1}
+            help = client.request("textDocument/signatureHelp", dict(doc, position=inside))["result"]
+            if not help or not help.get("signatures") or f"{method}(" not in help["signatures"][0]["label"]:
+                raise RuntimeError(f"signature help in {receiver}.{method}(: {help!r}")
+            count += len(expected)
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    print(f"crescc lsp built-ins: completion offers {count} methods of M36 and M37 on {len(BUILTIN_MEMBERS)} receivers, "
+          f"signature help in {len(BUILTIN_MEMBERS)} calls")
 
 
 COMFORT_SAMPLE = """class Base {

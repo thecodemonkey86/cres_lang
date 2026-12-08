@@ -13,8 +13,8 @@ public:
 
     // M36 (R-13.98)
     nodiscard bool isEmpty() { return length() == 0; }
-    void appendInt(i64 n) mut { append(n.toString()); }
-    void appendFloat(f64 x) mut { append(x.toString()); }
+    void appendInt(i64 n) mut { fail("eingebaut"); }
+    void appendFloat(f64 x) mut { fail("eingebaut"); }
     // Kürzt auf die ersten length Zeichen; length außerhalb von 0..length() ist ein IndexError.
     void truncate(i64 length) mut {
         string head = toString().substring(0, length);

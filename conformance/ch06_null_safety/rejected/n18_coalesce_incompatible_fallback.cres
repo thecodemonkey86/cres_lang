@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (17 lässt sich weder in string noch in string? umwandeln).
+package conformance.ch06;
+
+class T {
+public:
+    void m() {
+        string? s = null;
+        string x = s ?? 17; // FEHLER
+        print(x);
+    }
+}

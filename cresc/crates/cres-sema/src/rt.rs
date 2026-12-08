@@ -116,6 +116,8 @@ pub struct RuntimeInfo {
     pub base_ctors: HashMap<(usize, Span), Option<MethodInfo>>,
     /// Typen lokaler Deklarationen (Datei, Position des Namens)
     pub decls: HashMap<(usize, Span), Ty>,
+    /// case-Marken, die eine Konstante nennen (R-8.24): (Datei, Position des Namens) -> Vorzeichen und Literal
+    pub case_consts: HashMap<(usize, Span), (bool, cres_syntax::ast::Literal)>,
 }
 
 impl RuntimeInfo {

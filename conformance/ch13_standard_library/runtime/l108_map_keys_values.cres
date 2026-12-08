@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105, R-13.100, R-5.26
+// Erwartet: Ausgabe "b,c,a|239|2|71/2|truer22|nullwhy|z,y,x,w/4|332|0true"; Exit-Code 0
+// Map.keys, Map.values, Set.toVector und Set.addAll: neue Vektoren in der Reihenfolge des
+// Einfügens mit Kopien der Elemente; für string, Ganzzahlen, shared, Enums ohne Daten, Tupel
+// und nullbare Typen.
+using cres.collections.Map;
+using cres.collections.Set;
+enum Color { Red, Green, Blue }
+class Node {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+i32 main(string[] args) {
+    string[] out = [];
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 2);
+    m.put("a", 1);
+    m.put("c", 3);
+    discard m.remove("a");
+    m.put("a", 9);
+    string[] ks = m.keys();
+    i64[] vs = m.values();
+    out.push(string::join(",", ks));
+    i64 sum = 0;
+    for (i64 v : vs) { sum = sum * 10 + v; }
+    out.push(sum.toString());
+    vs[0] = 100;
+    out.push(m.at("b").toString());
+    Map<i32, shared Node> ns = new Map<i32, shared Node>();
+    ns.put(7, new Node(70));
+    ns.put(8, new Node(80));
+    shared Node[] nodes = ns.values();
+    nodes[0].v = 71;
+    i64 nk = ns.keys().length;
+    i32 n7 = ns.at(7).v;
+    out.push(n7.toString() + "/" + nk.toString());
+    Map<Color, (i32, string)> tm = new Map<Color, (i32, string)>();
+    tm.put(Color::Green, (1, "g"));
+    tm.put(Color::Red, (2, "r"));
+    Color[] cs = tm.keys();
+    (i32, string)[] ts = tm.values();
+    (i32 t0, string t1) = ts[1];
+    out.push((cs[0] == Color::Green).toString() + t1 + t0.toString() + ts.length.toString());
+    Map<string, string?> nm = new Map<string, string?>();
+    nm.put("x", null);
+    nm.put("y", "why");
+    string?[] nv = nm.values();
+    out.push((nv[0] ?? "null") + (nv[1] ?? "null"));
+    Set<string> s = new Set<string>();
+    s.add("z");
+    s.add("y");
+    string[] more = ["y", "x", "z", "w"];
+    s.addAll(more);
+    s.addAll(more[0..1]);
+    string[] sv = s.toVector();
+    out.push(string::join(",", sv) + "/" + s.length().toString());
+    Set<i64> is = new Set<i64>();
+    i64[] nums = [3, 1, 3, 2];
+    is.addAll(nums);
+    i64[] iv = is.toVector();
+    out.push(iv.length.toString() + iv[0].toString() + iv[2].toString());
+    Map<string, i64> empty = new Map<string, i64>();
+    out.push(empty.keys().length.toString() + empty.values().isEmpty().toString());
+    print(string::join("|", out));
+    return 0;
+}

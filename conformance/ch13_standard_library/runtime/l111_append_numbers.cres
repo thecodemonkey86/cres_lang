@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.108, R-13.98
+// Erwartet: Ausgabe "0 -9223372036854775808 9223372036854775807 -42 1.5 -0.25 1000000000000000000000 3 0.3333333333333333|100|true\n0.3333333333333333 3"; Exit-Code 0
+// StringBuilder.appendInt und appendFloat schreiben denselben Text wie toString.
+using cres.text.StringBuilder;
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    b.appendInt(0);
+    b.append(" ");
+    b.appendInt(-9223372036854775807 - 1);
+    b.append(" ");
+    b.appendInt(9223372036854775807);
+    b.append(" ");
+    i32 small = -42;
+    b.appendInt(small);
+    b.append(" ");
+    b.appendFloat(1.5);
+    b.append(" ");
+    b.appendFloat(-0.25);
+    b.append(" ");
+    b.appendFloat(1.0e21);
+    b.append(" ");
+    b.appendFloat(3.0);
+    f64 third = 1.0 / 3.0;
+    b.append(" ");
+    b.appendFloat(third);
+    string s = b.toString();
+    print(s + "|" + b.length().toString() + "|" + (s.length == b.length()).toString());
+    print(third.toString() + " " + (3.0).toString());
+    return 0;
+}

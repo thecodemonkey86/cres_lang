@@ -24,7 +24,7 @@ All determinations have been decided (see Cres Design Decisions, Sections 11 and
 
 **R-8.3 (Short circuit).** `a && b` evaluates `b` only if `a` is true; `a || b` only if `a` is false. `c ? a : b` evaluates exactly one of the two branches. `a ?? b` evaluates `b` only if `a` `null` is true; `x?.…` skippes the rest of the chain if `x` `null` is false (Chapter 6).
 
-**R-8.4 (Allocation).** In `ziel = e;` the partial expressions of the target are evaluated first (in `a[i()].f = g();`, then `a`, then `i()`), then `e`, then assigned. In `(a, b) = e;`, `e` is evaluated fully before assigned; `(a, b) = (b, a);` therefore reverses the values, in `own` values with two moves.
+**R-8.4 (Allocation).** In `ziel = e;` the partial expressions of the target are evaluated first (in `a[i()].f = g();`, then `a`, then `i()`), then `e`, then assigned. In `(a, b) = e;`, `e` is evaluated fully before assigned; `(a, b) = (b, a);` therefore reverses the values, in `own` values with two moves. A tuple target stands only to the left of `=`; a compound operator as in `(a, b) += e;` is an error. A tuple literal on the right-hand side takes the element types of the targets (R-4.35), so `(a, b) = (1, 2);` is valid for two `i8`. The same variable or the same field path may occur only once in a tuple target (`(x, x) = e;` is an error); elements with an index as in `(a[i], a[j]) = (a[j], a[i]);` stay allowed and are assigned from left to right.
 
 ## 3. Expressions
 
@@ -66,7 +66,12 @@ If there is no such type, the expression is an error; a common base class is not
 
 **R-8.18 (const.).** A `const` variable is set at the declaration and is never reassigned. `const` applies low: no `mut` methods can be called over it and no fields can be set.
 
-**R-8.19 (Allocations).** Assignments are statements and are otherwise only in the head of a `for` loop. Target is a variable, field, element or tuple of targets. Value is converted according to Chapter 4; for ownership, Chapter 5 applies. An assignment to a string index, a `const` variable, a parameter without `own` (such parameters are only readable, even primitive) or a `ref` variable is an error.
+**R-8.19 (Allocations).** Assignments are statements and are otherwise only in the head of a `for` loop. Target is a variable, field, element or tuple of targets. Value is converted according to Chapter 4; for ownership, Chapter 5 applies. An assignment to a string index, a `const` variable, an ordinary parameter or a `ref` variable is an error. For parameters the kind decides:
+- An ordinary parameter (without `mut` and `own`) is read-only, also a primitive one.
+- A `mut` parameter of a primitive type or `string` is writable, and every assignment takes effect at the caller's place (Chapter 5, "Primitive Borrows"): after `void set(mut i32 n) { n = 7; }` and `set(mut x);`, `x` is 7. The caller sees the value assigned last on every way out of the call, also after a `return` in the middle of the body and after an exception. A `mut` parameter of an object type changes the object through its fields and `mut` methods; the object itself cannot be replaced (R-5.12).
+- An `own` parameter is writable and belongs to the method.
+
+The argument for a `mut` parameter is a writable place: a variable, a field or an element. Primitive places follow the same rules for overlapping borrows as object places (R-5.10).
 
 **R-8.20 (Interconnection allocation).** `x op= e;` with `op` from `+ - * / %` means `x = x op e;`, the partial expressions of `x` being interpreted only once; the result of `x op e` must be capable of being automatically converted to the type of `x`: At `i8 x` is allowed `x += 1;` (the literal adjusts), `x += n;` with `n : i32` is an error.
 
@@ -84,7 +89,9 @@ If there is no such type, the expression is an error; a common base class is not
 `c` It is borrowed for the whole loop, `x` is a reading borrow on the element (primitive values and strings: a copy). `for (mut T x : mut c)` The collection and element are borrowed modifiably. During the loop, `c` therefore cannot grow or shrink (Chapter 5, sentence 5.2).
 
 **R-8.24 (Switch switch).** `switch (e)` is allowed for integers, `char`, `string` and enums.
-- Each `case` names one or more brands: literals, constants or enum variants, even with bindings (`case Shape::Circle(r):`).
+- Each `case` names one or more labels: literals, constants or enum variants, even with bindings (`case Shape::Circle(r):`). A name as a label is a variant of the enum switched over, otherwise a constant: a local `const` variable or a `static const` field of a class (`case limit:`, `case Config::limit:`) whose initializer is a literal and whose value fits the type of the `switch`. Every other name is an error.
+- Duplicate labels are an error. The value is compared: `0` and `-0`, `7` and `0x7`, and a constant and a literal of the same value are the same label.
+- A `switch` has at most one `default` branch; a second one is an error.
 - There is no fallthrough: after the last command of a `case` ends the `switch`.
 - Without `default` a `switch` must name over an enum all variants; over other types `default` is mandatory.
 - Tied data are read borrows on the data of the variant; primitive values are copied.
@@ -109,8 +116,9 @@ The test programs are in `conformance/ch08_statements/`; they are checked with `
 | R-8.9 Conditional expression | `a01_evaluation.cres` | `n02_no_common_type.cres` |
 | R-8.7 Areas | `a01_evaluation.cres` | `n03_range_on_string.cres` |
 | R-8.13 – R-8.15 results, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
-| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.cres`; runtime `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.4, R-8.19 Tuple targets | runtime `l11_tuple_target_types.cres` | `n23_tuple_target_compound_operator.cres`, `n24_tuple_target_twice.cres` |
 | R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
-| R-8.24 R-8.25 switch, break | `a02_control_flow.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres` |
+| R-8.24 R-8.25 switch, break | `a02_control_flow.cres`; runtime `l10_case_constants.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 Return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 Unreachable code | `a05_warning.cres` | – |

@@ -62,7 +62,23 @@ pub struct FieldInfo {
     pub is_const: bool,
     pub access: Access,
     pub has_init: bool,
+    /// Konstante mit Literal als Initialisierer (R-8.24): Vorzeichen und Literal
+    pub clit: Option<(bool, cres_syntax::ast::Literal)>,
     pub span: Span,
+}
+
+/// Literal eines const-Initialisierers (R-8.24): Ganzzahl (auch mit Minus), Zeichen oder String.
+pub fn const_lit(e: &cres_syntax::ast::Expr) -> Option<(bool, cres_syntax::ast::Literal)> {
+    use cres_syntax::ast::{ExprKind as E, Literal as L, UnaryOp as U};
+    match &e.kind {
+        E::Paren(x) => const_lit(x),
+        E::Literal(l @ (L::Int(_) | L::Char(_) | L::Str(_))) => Some((false, l.clone())),
+        E::Unary { op: U::Neg, expr } => match &expr.kind {
+            E::Literal(l @ L::Int(_)) => Some((true, l.clone())),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Ort einer Methode, eines Konstruktors usw. im AST: (Datei, Deklaration, Member).
@@ -740,6 +756,7 @@ impl Program {
                                     is_const: f.is_const,
                                     access,
                                     has_init: f.init.is_some(),
+                                    clit: if f.is_const { f.init.as_ref().and_then(const_lit) } else { None },
                                     span: f.name.span,
                                 });
                             }

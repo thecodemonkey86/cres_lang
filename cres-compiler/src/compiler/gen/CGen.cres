@@ -97,6 +97,11 @@ public:
     // Grundwert-Variablen dürfen C-Variablen werden; noNat: Namen, die einen rv-Ort brauchen
     bool natVars = false;
     string[] noNat = [];
+    // R-8.19: mut-Parameter mit Grundtyp. mutBack: Zeilen, die am Ende des Rumpfs den Endwert
+    // ins Argumentfeld legen; pendBack: Zeilen, die nach dem gerade vorbereiteten Aufruf den
+    // Endwert an den Ort des Arguments schreiben ("@A" steht für das Argumentfeld)
+    string[] mutBack = [];
+    string[] pendBack = [];
     // zuletzt ausgegebene Zeile (für rt_temp nach einem Erzeuger ohne Besitz; M7)
     string lastLine = "";
     // die Zeile davor (für own_str nach promote und to_shared; M24)
@@ -1571,6 +1576,16 @@ private:
         GScope sc = f.scopes.pop();
         discard f.targets.pop();
         emit("X" + sc.label.toString() + ":;");
+        if (f.scopes.length == 0) {
+            // R-8.19: auf jedem Weg aus dem Rumpf, vor der Freigabe der Parameter
+            string[] lines = [];
+            for (string line : f.mutBack) {
+                lines.push(line);
+            }
+            for (string line : lines) {
+                emit(line);
+            }
+        }
         for (i64 i = 0; i < sc.locks.length; i++) {
             string lk = "K[" + sc.locks[i].toString() + "]";
             string m = "0";
@@ -1586,6 +1601,71 @@ private:
             discard f.names.pop();
             discard f.cvars.pop();
             discard f.ntags.pop();
+        }
+    }
+
+    // R-8.19: Der Endwert eines mut-Parameters mit Grundtyp geht beim Verlassen des Rumpfs ins
+    // Argumentfeld zurück; der Aufrufer schreibt ihn an den Ort des Arguments (mutPrimArg).
+    void noteMutBack(string cv, i64 i, i64 ty) mut {
+        if (ty < 0 || c.types.kind(ty) != TK::Prim) {
+            return;
+        }
+        string a = "args[" + i.toString() + "]";
+        if (cv.startsWith("x")) {
+            f.mutBack.push(a + " = " + CGen::rnBox(cv, ctag(c.types.rawPrim(ty))) + ";");
+        } else if (c.types.rawPrim(ty) == "string") {
+            f.mutBack.push(a + " = rt_promote(" + cv + "); " + cv + " = rv_moved();");
+        } else {
+            f.mutBack.push(a + " = " + cv + ";");
+        }
+    }
+
+    // Übergibt ein Argument an einen mut-Parameter mit Grundtyp und merkt in back vor, wie der
+    // Endwert nach dem Aufruf an den Ort zurückgeht (R-8.19)
+    string mutPrimArg(Node a, i64 pty, i64 i, mut string[] back) mut {
+        string at = "(@A)[" + i.toString() + "]";
+        string nv = natVarOf(a);
+        string v = tmp();
+        if (nv != "") {
+            string tag = natVarTag(CGen::unwrapName(a));
+            emit(v + " = " + CGen::rnBox(nv, tag) + ";");
+            back.push(nv + " = " + CGen::rnRead(at, tag) + ";");
+            return v;
+        }
+        if (a.kind != "name") {
+            checkPlace(a, true);
+        }
+        i64 cells = f.cellP.length;
+        string s = slot(a);
+        emit(v + " = rv_view(*" + s + ");");
+        string endCell = "";
+        if (f.cellP.length > cells) {
+            // M33: Element eines kompakten Vektors; die Kopie geht erst nach dem Aufruf zurück
+            string cp = f.cellP.pop();
+            string cc = f.cellC.pop();
+            string cb = f.cellB.pop();
+            string ci = f.cellI.pop();
+            endCell = " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");";
+        }
+        if (endCell != "") {
+            back.push("*" + s + " = " + at + ";" + endCell);
+        } else if (c.types.rawPrim(pty) == "string") {
+            back.push("if (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }");
+        } else {
+            back.push("*" + s + " = " + at + ";");
+        }
+        return v;
+    }
+
+    // Schreibt nach einem Aufruf die Endwerte der mut-Argumente mit Grundtyp zurück (R-8.19)
+    void flushBack(string arr) mut {
+        string[] lines = [];
+        for (string line : f.pendBack) {
+            lines.push(line.replace("@A", arr));
+        }
+        f.pendBack.clear();
+        for (string line : lines) {
+            emit(line);
         }
     }
 
@@ -2141,6 +2221,9 @@ private:
             if (name == "appendChar" && nparams == 1) {
                 return "rt_sb_appendChar";
             }
+            if ((name == "appendInt" || name == "appendFloat") && nparams == 1) {
+                return "rt_sb_appendNum";
+            }
         }
         return "";
     }
@@ -2163,6 +2246,10 @@ private:
         for (i64 i = 0; i < m.params.length; i++) {
             string v = declareTyped(m.params[i].name, m.params[i].ty);
             emit(assignRv(v, "args[" + i.toString() + "]", ctag(primOf(m.params[i].ty))));
+            if (m.params[i].mode == Mode::Mut) {
+                i64 mpt = substOf(m.params[i].ty);
+                noteMutBack(v, i, mpt);
+            }
         }
         block(body);
         popScope();
@@ -3324,6 +3411,10 @@ private:
             if (ksig == "") {
                 i64 v = declare(params.kids[i].kids[1].text);
                 emit("V[" + v.toString() + "] = args[" + i.toString() + "];");
+                if (ctorParamMut(d, member, i)) {
+                    i64 cpt = ctorParamTyV(d, member, i, descs);
+                    noteMutBack("V[" + v.toString() + "]", i, cpt);
+                }
                 continue;
             }
             i64 pty = ctorParamTyV(d, member, i, descs);
@@ -3353,7 +3444,9 @@ private:
                 string arr = args(cd.kids[bi].kids[0], ps, []);
                 // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
                 // der Basiskonstruktor zurückkehrt
-                call(kname + "(o, " + arr + ")");
+                emit("st = " + kname + "(o, " + arr + ");");
+                flushBack(arr);
+                chk();
                 discard f.targets.pop();
                 closeMark(mk, lab, uses0);
                 chk();
@@ -3417,6 +3510,15 @@ private:
             }
         }
         return sig;
+    }
+
+    bool ctorParamMut(i64 d, i64 member, i64 i) {
+        for (i64 ci = 0; ci < c.p.defs[d].ctors.length; ci++) {
+            if (c.p.defs[d].ctors[ci].member == member && i < c.p.defs[d].ctors[ci].params.length) {
+                return c.p.defs[d].ctors[ci].params[i].mode == Mode::Mut;
+            }
+        }
+        return false;
     }
 
     i64 ctorParamTyV(i64 d, i64 member, i64 i, string[] descs) mut {
@@ -4872,6 +4974,10 @@ private:
     // int64_t passt; sonst ""
     string caseValue(Node pat) {
         if (pat.kind == "pname") {
+            Node? k = constPat(pat);
+            if (k != null) {
+                return caseValue(k);
+            }
             return "";
         }
         ref Node lit = pat.kids[0];
@@ -4975,8 +5081,26 @@ private:
         return -1;
     }
 
+    // Marke, die eine Konstante nennt, als Marke mit deren Literal (R-8.24); null für alles andere
+    Node? constPat(Node pat) {
+        if (pat.kind != "pname" || pat.id < 0) {
+            return null;
+        }
+        ref Target? t = c.rt.calls[pat.id - c.rtBase];
+        if (t == null || t.kind != TargetKind::CaseConst) {
+            return null;
+        }
+        Node p = new Node("plit", t.index == 1 ? "-" : "", pat.line, pat.col);
+        p.add(new Node(t.prim, t.name, pat.line, pat.col));
+        return p;
+    }
+
     string matchPattern(Node pat, string v, i64 enumDef) mut {
         if (pat.kind == "pname") {
+            Node? k = constPat(pat);
+            if (k != null) {
+                return matchPattern(k, v, enumDef);
+            }
             return "rt_variant_is(" + v + ", " + enumDef.toString() + ", " + variantIndexOf(pat, enumDef).toString() + ")";
         }
         bool neg = pat.text == "-";
@@ -7837,11 +7961,16 @@ private:
     string args(Node argsNode, PInfo[] params, i64[] locked) mut {
         i64 n = argsNode.kids.length;
         string[] vs = [];
+        string[] back = [];
         for (i64 i = 0; i < n; i++) {
             ref Node a = argsNode.kids[i].kids[0];
             bool takes = false;
             if (i < params.length) {
                 takes = params[i].mode == Mode::Own || isSharedTy(params[i].ty) || isWeakTy(params[i].ty);
+            }
+            if (i < params.length && params[i].mode == Mode::Mut && params[i].ty >= 0 && c.types.kind(params[i].ty) == TK::Prim && argsNode.kids[i].text.contains("mut")) {
+                vs.push(mutPrimArg(a, params[i].ty, i, mut back));
+                continue;
             }
             string v = "";
             if (takes || consumes(a)) {
@@ -7866,6 +7995,7 @@ private:
         for (i64 i = 0; i < n; i++) {
             emit("(" + arr + ")[" + i.toString() + "] = " + vs[i] + ";");
         }
+        f.pendBack = back;
         return arr;
     }
 
@@ -7922,6 +8052,7 @@ private:
             }
             string targs = typeArgsExpr(e);
             emit("{ RObj* o_ = rt_obj_new(&cres__CL_" + d.toString() + ", " + targs + "); st = " + kname + "(o_, " + arr + "); if (st) rt_obj_fail(o_); else " + r + " = rv_obj(o_, F_OWN); }");
+            flushBack(arr);
             chk();
             markOwned(r);
             return r;
@@ -8274,6 +8405,7 @@ private:
             emit("rt_set_mtargs(rt_targs_copy(" + ma + ", " + parts.length.toString() + "));");
         }
         emit("st = " + fn + "(&" + r + ", " + rview + ", " + arr + ");");
+        flushBack(arr);
         discard f.targets.pop();
         emit(relLab + ":;");
         for (i64 i = held.length - 1; i >= 0; i--) {
@@ -8306,9 +8438,15 @@ private:
         }
         i64 n = argsNode.kids.length;
         string[] vs = [];
+        string[] back = [];
         for (i64 i = 0; i < n; i++) {
             ref Node a = argsNode.kids[i].kids[0];
             bool takes = i < modes.length && modes[i] == Mode::Own;
+            i64 argTy = typeOf(a);
+            if (i < modes.length && modes[i] == Mode::Mut && argTy >= 0 && c.types.kind(argTy) == TK::Prim && argsNode.kids[i].text.contains("mut")) {
+                vs.push(mutPrimArg(a, argTy, i, mut back));
+                continue;
+            }
             string v = "";
             if (takes || consumes(a)) {
                 v = store(a);
@@ -8326,7 +8464,10 @@ private:
         for (i64 i = 0; i < n; i++) {
             emit("(" + arr + ")[" + i.toString() + "] = " + vs[i] + ";");
         }
-        call("rt_call_value(&" + r + ", " + fv + ", " + arr + ")");
+        emit("st = rt_call_value(&" + r + ", " + fv + ", " + arr + ");");
+        f.pendBack = back;
+        flushBack(arr);
+        chk();
     }
 
     void builtin(string r, string name, Node argsNode) mut {
@@ -8462,6 +8603,17 @@ private:
         for (i64 i = 0; i < params.kids.length; i++) {
             i64 v = declare(params.kids[i].kids[1].text);
             emit("V[" + v.toString() + "] = args[" + i.toString() + "];");
+            if (params.kids[i].text.contains("mut")) {
+                i64 lpt = declOf(params.kids[i].kids[1]);
+                i64 lft = typeOf(e);
+                if (lpt < 0 && lft >= 0) {
+                    i64 lfc = c.types.core(lft);
+                    if (c.types.kind(lfc) == TK::Func && i < c.types.nargs(lfc) - 1) {
+                        lpt = c.types.arg(lfc, i);
+                    }
+                }
+                noteMutBack("V[" + v.toString() + "]", i, lpt);
+            }
         }
         if (body.kind == "block") {
             block(body);
@@ -8523,6 +8675,12 @@ private:
         ref Node params = e.kids[0];
         if (params.kids.length != c.types.nargs(t) - 1) {
             return "";
+        }
+        for (i64 i = 0; i < params.kids.length; i++) {
+            // R-8.19: der Endwert eines mut-Parameters geht über das Argumentfeld zurück
+            if (params.kids[i].text.contains("mut")) {
+                return "";
+            }
         }
         return s;
     }

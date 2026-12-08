@@ -208,7 +208,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 12. Type 12 parameters
 
-**R-4.42 (Constraints).** A type parameter `T` is not applicable to any type `void`, even primitive types. With constraints `T : M₁ & … & Mₙ`, the type argument must be sub-type of each `Mᵢ`. In the body on `T` only operations are allowed which the constraints promise; `==` required `T : Equatable<T>`. Primitive types, `string` and enums without data fulfill `Equatable` by themselves. The built-in constraint `Transferable` is fulfilled by every transferable type (R-16.7, R-16.8).
+**R-4.42 (Constraints).** A type parameter `T` is not applicable to any type `void`, even primitive types. With constraints `T : M₁ & … & Mₙ`, the type argument must be sub-type of each `Mᵢ`. In the body on `T` only operations are allowed which the constraints promise; `==` required `T : Equatable<T>`. Primitive types, `string` and enums without data fulfill `Equatable` by themselves. The built-in constraint `Transferable` is fulfilled by every transferable type (R-16.7, R-16.8). A value of type `T` cannot be copied in the generic body: a type parameter is not a copyable type (R-5.26).
 
 **R-4.43 (Invariance).** Generic types are invariant: `List<Circle>` is not a subtype of `List<Shape>`, even if `Circle <: Shape`.
 
@@ -220,7 +220,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 14. Initialization and Type Inference
 
-**R-4.46 (Secure initialization).** A local variable must be assigned on each path before it is read; there are no default values; `i32 x; print(x);` is an error.
+**R-4.46 (Secure initialization).** A local variable must be assigned on each path before it is read; there are no default values; `i32 x; print(x);` is an error. `x++` and `x--` read the variable before they write it; before the first assignment they are an error like `x += 1`.
 
 **R-4.47 (Fields).** A nullable field without initializer is `null`.Any other field without initializer must be set in the constructor before `this` is used differently (V-10 from Chapter 5).
 
@@ -244,5 +244,5 @@ The test programs are in `conformance/ch04_types/`. The syntax checks `cres-gram
 | R-4.35 Tuple | `a06_arrays_tuples.cres` | `n16_tuple_comparison.cres` |
 | R-4.40 Zero | `a07_nullable.cres` | `n17_var_null.cres` |
 | R-4.43 Invariance | – | `n18_generic_covariance.cres` |
-| R-4.46 Initialization | `a07_nullable.cres` | `n19_read_before_assignment.cres` |
+| R-4.46 Initialization | `a07_nullable.cres` | `n19_read_before_assignment.cres`, `n29_increment_before_assignment.cres` |
 | R-4.45 void | – | `n20_void_before_end.cres` |

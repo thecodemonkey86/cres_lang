@@ -1415,6 +1415,7 @@ int rt_sb_length(rv* out, rv self, rv* args);
 int rt_sb_toString(rv* out, rv self, rv* args);
 int rt_sb_append(rv* out, rv self, rv* args);
 int rt_sb_appendChar(rv* out, rv self, rv* args);
+int rt_sb_appendNum(rv* out, rv self, rv* args);
 int rt_builtin_static(rv* out, uint8_t ptag, const char* name, int n, rv* args);
 int rt_prim_mixin(rv* out, const char* name, rv v, rv* args, int* handled);
 int rt_hash(int64_t* out, rv v);

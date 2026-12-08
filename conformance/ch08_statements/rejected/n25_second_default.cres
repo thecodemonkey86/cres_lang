@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein switch hat höchstens einen default-Zweig).
+package conformance.ch08;
+
+class T {
+public:
+    void m(i32 v) {
+        switch (v) {
+            case 1:
+                print("eins");
+            default:
+                print("erster");
+            default: // FEHLER
+                print("zweiter");
+        }
+    }
+}

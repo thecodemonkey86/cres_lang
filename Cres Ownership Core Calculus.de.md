@@ -446,9 +446,11 @@ Aus Lemma 5.4, I-2 und I-4 folgt, dass `ziel(p)` für jeden geprüften Ort defin
 
 **Threads.** An einen anderen Thread geht nur ein `own`-Wert, dessen Besitzbaum keine `shared`- oder `weak`-Felder enthält, weil der Referenzzähler nicht atomar ist. Strings sind davon ausgenommen und brauchen einen atomaren Zähler. Kapitel 16 fasst das als übertragbare Typen (R-16.7); Threads eines Bereichs dürfen übertragbare Werte zusätzlich lesend leihen (R-16.12). Den Zustand einer Sperre (R-16.38 bis R-16.45) besitzt die Sperre; ein Thread leiht ihn nur für die Dauer eines Lambda-Aufrufs, während er die Sperre hält. Das ist ein gewöhnlicher Borrow-Parameter eines Lambdas, das Kalkül braucht dafür keine neue Regel.
 
-**Primitive Borrows.** Parameter wie `mut i32 n` und von Lambdas veränderbar erfasste primitive Variablen funktionieren wie Borrows auf Objektorte; das Kalkül lässt sie zur Vereinfachung weg. Für die Sicherheit ändert sich nichts.
+**Primitive Borrows.** Parameter wie `mut i32 n` und von Lambdas veränderbar erfasste primitive Variablen funktionieren wie Borrows auf Objektorte; das Kalkül lässt sie zur Vereinfachung weg. Für die Sicherheit ändert sich nichts. Jede Zuweisung an einen solchen Parameter wirkt am Ort des Aufrufers, auch wenn der Aufruf mit einer Exception endet (R-8.19); für den Ort gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
 
 **Strings** verhalten sich im Kalkül wie `int`: unveränderlich, kopierbar, ohne Borrows.
+
+**R-5.26 (Kopierbare Typen).** Ein Typ ist *kopierbar*, wenn Zuweisen, Übergeben und Lesen aus einem Feld oder Element eine unabhängige Kopie liefern und der ursprüngliche Wert verfügbar bleibt. Kopierbar sind die primitiven Typen, `string`, Enums ohne Daten, `shared T` und `weak T` (die Kopie erhöht den Zähler, V-9) sowie `T?` und Tupel, deren Bestandteile kopierbar sind. Nicht kopierbar sind besessene Klassen- und Mixin-Typen, Enums mit Daten, `T[]`, `T[N]`, `Func<…>` und jeder Typ-Parameter; ihre Werte werden verschoben (R-5.3) oder ausdrücklich mit `copy` kopiert. Die Regel benennt die Menge, deren Werte schon bisher nicht verschoben werden, und ändert kein Programm. Bibliotheksmethoden, die Elemente kopieren (`addAll`, `Map.keys`, `Map.values`, `Set.toVector`), verlangen einen kopierbaren Elementtyp (R-13.100).
 
 ## 8. Grenzen und mögliche Erweiterungen
 
@@ -476,6 +478,7 @@ Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepte
 | Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
 | V-13 `own` an `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
 | R-5.25 Zerlegen | `a07_destructure.cres`, Laufzeit `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
+| R-5.26 Kopierbare Typen | Kapitel 13, Laufzeit `l108_map_keys_values.cres` | Kapitel 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
 | `ref`-Deklaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 
 ## 10. Ausführbares Modell

@@ -1720,11 +1720,13 @@ private:
         }
     }
 
-    void completeIn(mut Analysis a, string path, i64 line0, i64 units, mut Json items) {
+    // Liefert den Typ des Empfängers, wenn er keine Deklaration hat (string, Zahlen, T[], T[N],
+    // Slice<T>): seine Elemente trägt completeIn nach; sonst -1
+    i64 completeNamed(mut Analysis a, string path, i64 line0, i64 units, mut Json items) {
         i64 fi = a.fileIndex(Workspace::pathKey(path));
         string[] lines = linesOf(path);
         if (fi < 0 || line0 < 0 || line0 >= lines.length) {
-            return;
+            return -1;
         }
         string text = lines[line0];
         i64 c = charIndex(text, units);
@@ -1756,14 +1758,14 @@ private:
                     items.append(item(next, dot >= 0 ? 9 : 7, dot >= 0 ? typed + next : full));
                 }
             }
-            return;
+            return -1;
         }
         // ausdruck.name
         i64 dot = s - 1;
         if (dot >= 0 && text[dot] == '.') {
             i64 rs = receiverStart(text, dot);
             if (rs < 0) {
-                return;
+                return -1;
             }
             i64[] found = [];
             findMembers(a.ws.files[fi].unit, line, rs, s, prefix, mut found);
@@ -1772,12 +1774,15 @@ private:
                     i64 t = a.checker.rt.types[id];
                     if (t >= 0) {
                         i64 ct = T.core(t);
+                        if (T.kind(ct) != TK::Named && T.kind(ct) != TK::Param) {
+                            return ct;
+                        }
                         memberItems(p, mut T, ct, false, inside, mut items, mut seen);
-                        return;
+                        return -1;
                     }
                 }
             }
-            return;
+            return -1;
         }
         // Typ::name
         if (s >= 2 && text[s - 1] == ':' && text[s - 2] == ':') {
@@ -1788,7 +1793,7 @@ private:
             string tname = text.substring(b, s - 2);
             i64 def = typeNamed(p, fi, tname);
             if (def < 0) {
-                return;
+                return -1;
             }
             i64[] none = [];
             i64 plain = T.named(def, none);
@@ -1796,7 +1801,7 @@ private:
             for (VariantInfo v : p.defs[def].variants) {
                 items.append(item(v.name, 20, p.defs[def].name + "::" + v.name));
             }
-            return;
+            return -1;
         }
         // Namen an der Stelle: lokale Variablen, Member von this, Typen, Schlüsselwörter
         string[] names = [];
@@ -1857,6 +1862,57 @@ private:
         for (string k : KEYWORDS) {
             items.append(item(k, 14, ""));
         }
+        return -1;
+    }
+
+    void completeIn(mut Analysis a, string path, i64 line0, i64 units, mut Json items) {
+        i64 bt = completeNamed(mut a, path, line0, units, mut items);
+        if (bt >= 0) {
+            builtinItems(mut a, bt, mut items);
+        }
+    }
+
+    // Eingebaute Felder und Methoden eines Typs ohne Deklaration (M37)
+    static void builtinItems(mut Analysis a, i64 ct, mut Json items) {
+        TK k = a.checker.types.kind(ct);
+        bool str = k == TK::Prim && a.checker.types.rawPrim(ct) == "string";
+        if (str || k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            items.append(item("length", 5, "i64 length"));
+        }
+        if (str) {
+            items.append(item("byteLength", 5, "i64 byteLength"));
+        }
+        for (string b : LspFeatures::builtinMethods()) {
+            MethodInfo[] ms = a.checker.builtinsOf(ct, b);
+            for (MethodInfo m : ms) {
+                string detail = a.checker.p.methodText(a.checker.types, m);
+                items.append(item(b, 2, detail));
+            }
+        }
+    }
+
+    // Die Varianten einer eingebauten Methode für die Signaturhilfe: der Empfänger vor dem Punkt
+    // hat keine Deklaration (M37)
+    static MethodInfo[] builtinsAt(mut Analysis a, i64 fi, i32 line, i64 rs, i64 s, string name) {
+        MethodInfo[] none = [];
+        if (rs < 0) {
+            return none;
+        }
+        i64[] found = [];
+        findMembers(a.ws.files[fi].unit, line, rs, s, name, mut found);
+        for (i64 id : found) {
+            if (id >= 0 && id < a.checker.rt.types.length) {
+                i64 rt = a.checker.rt.types[id];
+                if (rt >= 0) {
+                    i64 ct = a.checker.types.core(rt);
+                    if (a.checker.types.kind(ct) != TK::Named && a.checker.types.kind(ct) != TK::Param) {
+                        return a.checker.builtinsOf(ct, name);
+                    }
+                    return none;
+                }
+            }
+        }
+        return none;
     }
 
     Json completion(Json params) mut {
@@ -1976,6 +2032,10 @@ private:
         }
         string name = t.substring(s, e);
         i32 line = cast<i32>(cl + 1);
+        MethodInfo[] builtins = [];
+        if (s > 0 && t[s - 1] == '.') {
+            builtins = builtinsAt(mut a, fi, line, receiverStart(t, s - 1), s, name);
+        }
         ref Program p = a.checker.p;
         ref mut Types T = mut a.checker.types;
         i64 inside = enclosingDef(p, a.ws, fi, line);
@@ -2038,6 +2098,11 @@ private:
                 }
                 i64 self = T.named(inside, tps);
                 ms = p.methodsOf(mut T, self, name);
+            }
+            if (ms.length == 0) {
+                for (MethodInfo m : builtins) {
+                    ms.push(m.copied());
+                }
             }
             for (MethodInfo m : ms) {
                 labels.push(p.methodText(T, m));

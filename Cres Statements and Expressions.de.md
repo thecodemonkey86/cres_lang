@@ -24,7 +24,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 **R-8.3 (Kurzschluss).** `a && b` wertet `b` nur aus, wenn `a` wahr ist; `a || b` nur, wenn `a` falsch ist. `c ? a : b` wertet genau einen der beiden Zweige aus. `a ?? b` wertet `b` nur aus, wenn `a` `null` ist; bei `x?.…` wird der Rest der Kette übersprungen, wenn `x` `null` ist (Kapitel 6).
 
-**R-8.4 (Zuweisung).** Bei `ziel = e;` werden zuerst die Teilausdrücke des Ziels ausgewertet (in `a[i()].f = g();` also `a`, dann `i()`), dann `e`, dann wird zugewiesen. Bei `(a, b) = e;` wird `e` vollständig ausgewertet, bevor zugewiesen wird; `(a, b) = (b, a);` vertauscht deshalb die Werte, bei `own`-Werten mit zwei Moves.
+**R-8.4 (Zuweisung).** Bei `ziel = e;` werden zuerst die Teilausdrücke des Ziels ausgewertet (in `a[i()].f = g();` also `a`, dann `i()`), dann `e`, dann wird zugewiesen. Bei `(a, b) = e;` wird `e` vollständig ausgewertet, bevor zugewiesen wird; `(a, b) = (b, a);` vertauscht deshalb die Werte, bei `own`-Werten mit zwei Moves. Ein Tupelziel steht nur links von `=`; ein zusammengesetzter Operator wie in `(a, b) += e;` ist ein Fehler. Ein Tupel-Literal auf der rechten Seite übernimmt die Elementtypen der Ziele (R-4.35), sodass `(a, b) = (1, 2);` für zwei `i8` gilt. Dieselbe Variable oder derselbe Feldpfad darf in einem Tupelziel nur einmal vorkommen (`(x, x) = e;` ist ein Fehler); Elemente mit Index wie in `(a[i], a[j]) = (a[j], a[i]);` bleiben erlaubt und werden von links nach rechts zugewiesen.
 
 ## 3. Ausdrücke
 
@@ -66,7 +66,12 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 
 **R-8.18 (const).** Eine `const`-Variable wird bei der Deklaration gesetzt und danach nie wieder zugewiesen. `const` gilt tief: Über sie dürfen keine `mut`-Methoden aufgerufen und keine Felder gesetzt werden.
 
-**R-8.19 (Zuweisungen).** Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. Ziel ist eine Variable, ein Feld, ein Element oder ein Tupel aus Zielen. Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. Eine Zuweisung an einen String-Index, eine `const`-Variable, einen Parameter ohne `own` (solche Parameter sind nur lesbar, auch primitive) oder eine `ref`-Variable ist ein Fehler.
+**R-8.19 (Zuweisungen).** Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. Ziel ist eine Variable, ein Feld, ein Element oder ein Tupel aus Zielen. Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. Eine Zuweisung an einen String-Index, eine `const`-Variable, einen gewöhnlichen Parameter oder eine `ref`-Variable ist ein Fehler. Für Parameter gilt je nach Art:
+- Ein gewöhnlicher Parameter (ohne `mut` und `own`) ist nur lesbar, auch ein primitiver.
+- Ein `mut`-Parameter mit primitivem Typ oder `string` ist schreibbar, und jede Zuweisung wirkt am Ort des Aufrufers (Kapitel 5, „Primitive Borrows“): Nach `void set(mut i32 n) { n = 7; }` und `set(mut x);` ist `x` gleich 7. Der Aufrufer sieht den zuletzt zugewiesenen Wert auf jedem Weg aus dem Aufruf, auch nach einem `return` mitten im Rumpf und nach einer Exception. Ein `mut`-Parameter mit Objekttyp ändert das Objekt über seine Felder und `mut`-Methoden; das Objekt selbst lässt sich nicht ersetzen (R-5.12).
+- Ein `own`-Parameter ist schreibbar und gehört der Methode.
+
+Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld oder ein Element. Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
 
 **R-8.20 (Verbundzuweisung).** `x op= e;` mit `op` aus `+ - * / %` bedeutet `x = x op e;`, wobei die Teilausdrücke von `x` nur einmal ausgewertet werden. Das Ergebnis von `x op e` muss automatisch in den Typ von `x` umgewandelt werden können: Bei `i8 x` ist `x += 1;` erlaubt (das Literal passt sich an), `x += n;` mit `n : i32` ist ein Fehler.
 
@@ -84,7 +89,9 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 `c` wird für die ganze Schleife lesend geliehen, `x` ist ein lesender Borrow auf das Element (primitive Werte und Strings: eine Kopie). Mit `for (mut T x : mut c)` sind Sammlung und Element veränderbar geliehen. Während der Schleife kann `c` deshalb nicht wachsen oder schrumpfen (Kapitel 5, Satz 5.2).
 
 **R-8.24 (switch).** `switch (e)` ist erlaubt für Ganzzahlen, `char`, `string` und Enums.
-- Jeder `case` nennt eine oder mehrere Marken: Literale, Konstanten oder Enum-Varianten, auch mit Bindungen (`case Shape::Circle(r):`). Doppelte Marken sind ein Fehler.
+- Jeder `case` nennt eine oder mehrere Marken: Literale, Konstanten oder Enum-Varianten, auch mit Bindungen (`case Shape::Circle(r):`). Ein Name als Marke ist eine Variante des Enums, über das geschaltet wird, sonst eine Konstante: eine lokale `const`-Variable oder ein `static const`-Feld einer Klasse (`case limit:`, `case Config::limit:`), deren Initialisierer ein Literal ist und deren Wert zum Typ des `switch` passt. Jeder andere Name ist ein Fehler.
+- Doppelte Marken sind ein Fehler. Verglichen wird der Wert: `0` und `-0`, `7` und `0x7` sowie eine Konstante und ein Literal gleichen Werts sind dieselbe Marke.
+- Ein `switch` hat höchstens einen `default`-Zweig; ein zweiter ist ein Fehler.
 - Es gibt keinen Fallthrough: Nach dem letzten Befehl eines `case` endet das `switch`.
 - Ohne `default` muss ein `switch` über ein Enum alle Varianten nennen; über andere Typen ist `default` Pflicht.
 - Gebundene Daten sind lesende Borrows auf die Daten der Variante; primitive Werte werden kopiert.
@@ -109,8 +116,9 @@ Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie 
 | R-8.9 Bedingungsausdruck | `a01_evaluation.cres` | `n02_no_common_type.cres` |
 | R-8.7 Bereiche | `a01_evaluation.cres` | `n03_range_on_string.cres` |
 | R-8.13 – R-8.15 Ergebnisse, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
-| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres`; Laufzeit `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.4, R-8.19 Tupelziele | Laufzeit `l11_tuple_target_types.cres` | `n23_tuple_target_compound_operator.cres`, `n24_tuple_target_twice.cres` |
 | R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
-| R-8.24, R-8.25 switch, break | `a02_control_flow.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres` |
+| R-8.24, R-8.25 switch, break | `a02_control_flow.cres`; Laufzeit `l10_case_constants.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 unerreichbarer Code | `a05_warning.cres` | – |

@@ -27,6 +27,9 @@ export enum TargetKind {
     StaticField,
     // w.lock()
     Lock,
+    // case-Marke, die eine Konstante nennt (R-8.24): prim ist die Art des Literals ("int",
+    // "char", "str"), name sein Text, index 1 bei negativem Vorzeichen
+    CaseConst,
 }
 
 export class Target {

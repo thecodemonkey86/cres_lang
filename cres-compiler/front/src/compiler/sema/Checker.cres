@@ -38,6 +38,10 @@ public:
     Mode mode = Mode::Read;
     // bei Ref und Bound: veränderbar
     bool mutFlag = false;
+    // bei Const mit Literal als Initialisierer (R-8.24): Art, Vorzeichen, Text
+    string ckind = "";
+    bool cneg = false;
+    string ctext = "";
     i64 id;
     // Anzahl der Rahmen bei der Deklaration; innere Rahmen erfassen die Variable
     i64 frame;
@@ -159,6 +163,13 @@ public:
 }
 
 // Form eines Arguments ohne Zusammenhang (für die Auflösung von Überladungen)
+// Die Enden eines Arguments aus ?:, ?? und Klammern, wenn alle Zahlliterale sind (R-7.17)
+class LeafList {
+public:
+    ArgShape[] items = [];
+    constructor() { }
+}
+
 class ArgShape {
 public:
     // 0: Typ, 1: Ganzzahlliteral, 2: Gleitkommaliteral, 3: null, 4: Lambda
@@ -169,6 +180,8 @@ public:
     PInfo[] lparams = [];
     // Lambda: sein Rückgabetyp, wo eine Variante ihn braucht (R-7.28)
     i64 lret = -1;
+    // Zahlliterale an den Enden von ?:, ?? und Klammern (R-7.17); null bei jedem anderen Argument
+    LeafList? leaves = null;
     constructor(i32 kind, i64 ty) {
         this.kind = kind;
         this.ty = ty;
@@ -730,6 +743,13 @@ public:
     bool hasBuiltin(i64 t, string nm) mut {
         (bool known, MethodInfo[] cands) = builtinMethods(t, nm);
         return known && cands.length > 0;
+    }
+
+    // Die Varianten der eingebauten Methode nm am Typ t; leer, wenn es sie nicht gibt
+    // (Sprachserver: Vervollständigung und Signaturhilfe, M37)
+    MethodInfo[] builtinsOf(i64 t, string nm) mut {
+        (bool known, MethodInfo[] cands) = builtinMethods(t, nm);
+        return cands;
     }
 
 private:
@@ -2626,6 +2646,13 @@ private:
             keepLoans(mark);
         }
         i64 id = declare(d.kids[1], ty, kind, Mode::Read, false);
+        if (kind == LK::Const && hasInit) {
+            (string ck, bool cn, string ct) = Program::constLit(d.kids[2]);
+            i64 last = locals.length - 1;
+            locals[last].ckind = ck;
+            locals[last].cneg = cn;
+            locals[last].ctext = ct;
+        }
         if (hasInit && vt >= 0) {
             initLocal(id, d.kids[2], vt, ty);
         } else if (!flow.dead) {
@@ -2827,10 +2854,49 @@ private:
 
     void assign(Node target, string op, Node value) mut {
         if (target.kind == "tuple") {
-            i64 vt = expr(value, -1);
+            // R-8.19: Ein Tupelziel steht nur links von =.
+            if (op != "=") {
+                err(target.line, target.col, "R-8.19", "A tuple target only allows =, not " + op);
+            }
+            // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
+            i64 want = -1;
+            if (value.kind == "tuple" && value.kids.length == target.kids.length) {
+                i64[] wts = [];
+                bool known = true;
+                for (Node x : target.kids) {
+                    i64 wt = types.error();
+                    i64 li = x.kind == "name" ? findLocal(x.text) : -1;
+                    if (li >= 0) {
+                        wt = locals[li].ty;
+                    } else if (x.kind == "name" || x.kind == "member" || x.kind == "index") {
+                        wt = probeExpr(x);
+                    }
+                    if (types.isError(wt)) {
+                        known = false;
+                    }
+                    wts.push(wt);
+                }
+                if (known) {
+                    want = types.list(TK::Tuple, wts);
+                }
+            }
+            i64 vt = expr(value, want);
             i64[] tys = [];
+            string[] seenTargets = [];
             for (Node x : target.kids) {
                 tys.push(lvalue(x));
+                // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
+                // bleiben erlaubt und werden von links nach rechts zugewiesen.
+                if (!Checker::hasIndexStep(x)) {
+                    Place? pl = placeOf(x);
+                    if (pl != null) {
+                        string pn = placeName(pl);
+                        if (Program::hasString(seenTargets, pn)) {
+                            err(x.line, x.col, "R-8.19", pn + " appears more than once in the tuple target");
+                        }
+                        seenTargets.push(pn);
+                    }
+                }
             }
             i64 expected = types.list(TK::Tuple, tys);
             discard requireAt(vt, expected, value.line, value.col);
@@ -2908,6 +2974,17 @@ private:
             string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
             err(target.line, target.col, "R-8.20", msg);
         }
+    }
+
+    // Geht der Ort über ein Element mit Index (a[i], a[i].f)?
+    static bool hasIndexStep(Node e) {
+        if (e.kind == "index") {
+            return true;
+        }
+        if (e.kind == "paren" || e.kind == "member") {
+            return hasIndexStep(e.kids[0]);
+        }
+        return false;
     }
 
     // Typ eines Zuweisungsziels; prüft R-8.18, R-8.19, R-4.19, das Schreibrecht und die Loans
@@ -3047,6 +3124,9 @@ private:
         for (i64 ci = 1; ci < s.kids.length; ci++) {
             ref Node c = s.kids[ci];
             if (c.text == "default") {
+                if (hasDefault) {
+                    err(c.line, c.col, "R-8.24", "switch has more than one default case");
+                }
                 hasDefault = true;
             }
             flow = baseFlow.dup();
@@ -3128,27 +3208,18 @@ private:
                 string msg = "The case label is incompatible with " + show(st);
                 err(0, 0, "R-8.24", msg);
             }
-            string text = lit.text;
-            if (lit.kind == "int") {
-                (bool ok, ui64 mag) = Num::value(lit.text);
-                text = "";
-                if (ok) {
-                    text = mag.toString();
-                }
-            } else if (lit.kind == "bool") {
-                text = "Bool(" + lit.text + ")";
-            } else if (lit.kind == "null") {
-                text = "Null";
-            }
-            if (negative) {
-                return "-" + text;
-            }
-            return text;
+            return caseKey(lit.kind, negative, lit.text);
         }
         // pname
         ref Node head = pat.kids[0];
         string variant = "";
         bool ownerOk = true;
+        if (enumDef < 0 && !types.isError(st)) {
+            if (head.kind == "id") {
+                return constLabel(pat, head, head.text, st);
+            }
+            return constLabel(pat, head, head.kids[1].text, st);
+        }
         if (head.kind == "id") {
             variant = head.text;
         } else {
@@ -3187,6 +3258,104 @@ private:
             }
         }
         return variant;
+    }
+
+    // Schlüssel einer Marke nach ihrem Wert (R-8.24): 0 und -0, 7 und 0x7 sind dieselbe Marke
+    static string caseKey(string kind, bool negative, string text) {
+        string key = text;
+        if (kind == "int") {
+            (bool ok, ui64 mag) = Num::value(text);
+            key = "";
+            if (ok) {
+                key = mag.toString();
+                if (mag == 0) {
+                    return key;
+                }
+            }
+        } else if (kind == "bool") {
+            key = "Bool(" + text + ")";
+        } else if (kind == "null") {
+            key = "Null";
+        }
+        if (negative) {
+            return "-" + key;
+        }
+        return key;
+    }
+
+    // Name als Marke in einem switch über Ganzzahl, char oder string (R-8.24): eine Konstante
+    // (lokal oder static const einer Klasse) mit Literal als Initialisierer. Hält den Wert für
+    // die Ausführung fest und liefert den Schlüssel wie für das Literal selbst.
+    string constLabel(Node pat, Node head, string name, i64 st) mut {
+        if (pat.kids.length > 1) {
+            err(pat.line, pat.col, "R-8.24", "Only enum variants bind payload fields");
+            return name;
+        }
+        string ck = "";
+        bool cn = false;
+        string ct = "";
+        i64 cty = -1;
+        bool found = false;
+        if (head.kind == "id") {
+            i64 li = findLocal(name);
+            if (li >= 0) {
+                found = locals[li].kind == LK::Const;
+                ck = locals[li].ckind;
+                cn = locals[li].cneg;
+                ct = locals[li].ctext;
+                cty = locals[li].ty;
+            } else {
+                i64 self = selfTy();
+                if (self >= 0) {
+                    FieldInfo? f = p.fieldOf(mut types, self, name);
+                    if (f != null && f.isStatic && f.isConst) {
+                        found = true;
+                        ck = f.ckind;
+                        cn = f.cneg;
+                        ct = f.ctext;
+                        cty = f.ty;
+                    }
+                }
+            }
+        } else if (head.kids[0].kind == "typename") {
+            i64 owner = resolveTN(head.kids[0], head.line, head.col);
+            if (types.isError(owner)) {
+                return name;
+            }
+            if (types.kind(owner) == TK::Named) {
+                FieldInfo? f = p.fieldOf(mut types, owner, name);
+                if (f != null && f.isStatic && f.isConst) {
+                    checkAccess(f.access, f.owner, head.line, head.col);
+                    found = true;
+                    ck = f.ckind;
+                    cn = f.cneg;
+                    ct = f.ctext;
+                    cty = f.ty;
+                }
+            }
+        }
+        if (!found) {
+            err(head.line, head.col, "R-8.24", "The case label " + name + " is not a constant");
+            return name;
+        }
+        if (ck == "") {
+            err(head.line, head.col, "R-8.24", "The case label " + name + " requires a constant with a literal value");
+            return name;
+        }
+        if (cty >= 0 && !types.isError(cty) && !assignable(cty, st)) {
+            string msg = "The case label is incompatible with " + show(st);
+            err(head.line, head.col, "R-8.24", msg);
+            return name;
+        }
+        if (quiet == 0 && pat.id >= 0) {
+            Target t = Target::named(TargetKind::CaseConst, ct);
+            t.prim = ck;
+            if (cn) {
+                t.index = 1;
+            }
+            setCall(pat.id, t);
+        }
+        return caseKey(ck, cn, ct);
     }
 
     // ------------------------------------------------------------ Ausdrücke
@@ -3549,7 +3718,19 @@ private:
         i64 rt = expr(right, expected >= 0 ? expected : inner);
         flow = baseFlow.join(flow, "R-6.18", "R-5.15");
         i64 j = join(inner, rt);
-        return j >= 0 ? j : types.error();
+        if (j >= 0) {
+            return j;
+        }
+        if (types.isError(inner) || types.isError(rt)) {
+            return types.error();
+        }
+        // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
+        if (expected >= 0 && assignable(inner, expected) && assignable(rt, expected)) {
+            return expected;
+        }
+        string msg = "The fallback of ?? has type " + show(rt) + ", which is incompatible with " + show(inner);
+        err(right.line, right.col, "R-6.18", msg);
+        return types.error();
     }
 
     i64 indexExpr(Node e) mut {
@@ -3881,6 +4062,10 @@ private:
     }
 
     i64 incDec(Node x, i32 line, i32 col) mut {
+        // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
+        if (x.kind == "name" && findLocal(x.text) >= 0) {
+            discard name(x);
+        }
         i64 t = lvalue(x);
         if (!types.isError(t) && !types.isInteger(t)) {
             string msg = "++ and -- require integers, got " + show(t);
@@ -4590,9 +4775,31 @@ private:
             retFacts = 0;
             return types.error();
         }
+        if (types.kind(core) == TK::Named && (nm == "keys" || nm == "values" || nm == "toVector" || nm == "addAll")) {
+            copiesElements(core, nm, id.line, id.col);
+        }
         pendingRecv = recv;
         var errTy = types.error();
         return invoke(cands, args, line, col, 1, errTy, nm);
+    }
+
+    // R-13.100: Map.keys, Map.values, Set.toVector und Set.addAll kopieren ihre Elemente und
+    // verlangen deshalb einen kopierbaren Typ (R-5.30)
+    void copiesElements(i64 core, string nm, i32 line, i32 col) mut {
+        string full = p.defs[types.idOf(core)].fullName();
+        i64 e = -1;
+        if (full == "cres.collections.Map" && types.nargs(core) == 2) {
+            if (nm == "keys") {
+                e = types.arg(core, 0);
+            } else if (nm == "values") {
+                e = types.arg(core, 1);
+            }
+        } else if (full == "cres.collections.Set" && types.nargs(core) == 1 && (nm == "toVector" || nm == "addAll")) {
+            e = types.arg(core, 0);
+        }
+        if (e >= 0 && movable(e)) {
+            err(line, col, "R-13.100", nm + " copies its elements, but " + show(e) + " can only be moved");
+        }
     }
 
     i64 staticCall(Node sr, Node args, i32 line, i32 col) mut {
@@ -4855,11 +5062,67 @@ private:
                 }
             }
         }
-        return new ArgShape(0, probeArg(x));
+        ArgShape s = new ArgShape(0, probeArg(x));
+        if (x.kind == "cond" || x.kind == "coalesce" || x.kind == "paren") {
+            LeafList list = new LeafList();
+            if (Checker::literalLeaves(x, mut list.items)) {
+                s.leaves = list;
+            }
+        }
+        return s;
+    }
+
+    // Sammelt die Zahlliterale an den Enden von ?:, ?? und Klammern; false, wenn ein Ende kein
+    // Zahlliteral ist (R-7.17)
+    static bool literalLeaves(Node e, mut ArgShape[] out) {
+        if (e.kind == "paren") {
+            return Checker::literalLeaves(e.kids[0], mut out);
+        }
+        if (e.kind == "cond") {
+            return Checker::literalLeaves(e.kids[1], mut out) && Checker::literalLeaves(e.kids[2], mut out);
+        }
+        if (e.kind == "coalesce") {
+            return Checker::literalLeaves(e.kids[0], mut out) && Checker::literalLeaves(e.kids[1], mut out);
+        }
+        (i32 k, bool neg, ui64 mag) = literalInfo(e);
+        if (k == 1) {
+            ArgShape s = new ArgShape(1, -1);
+            s.neg = neg;
+            s.mag = mag;
+            out.push(s);
+            return true;
+        }
+        if (k == 2) {
+            out.push(new ArgShape(2, -1));
+            return true;
+        }
+        return false;
+    }
+
+    // Rang eines Arguments, dessen Enden alle Zahlliterale sind (b ? 0 : 1): Passt sein Typ
+    // ohne Zusammenhang nicht, zählt der schlechteste Rang seiner Enden (R-7.17)
+    i32 rank(ArgShape a, i64 pty) mut {
+        i32 r = rankOne(a, pty);
+        ref LeafList? list = a.leaves;
+        if (r >= 0 || list == null) {
+            return r;
+        }
+        i32 worst = 0;
+        for (i64 i = 0; i < list.items.length; i++) {
+            ref ArgShape leaf = list.items[i];
+            i32 lr = rankOne(leaf, pty);
+            if (lr < 0) {
+                return -1;
+            }
+            if (lr > worst) {
+                worst = lr;
+            }
+        }
+        return worst;
     }
 
     // Rang eines Arguments für einen Parametertyp (R-7.17); -1: passt nicht
-    i32 rank(ArgShape a, i64 pty) mut {
+    i32 rankOne(ArgShape a, i64 pty) mut {
         i64 pu = types.unformed(pty);
         i64 pt = pu;
         bool nullable = false;
@@ -6128,12 +6391,23 @@ private:
                 return (true, one(nm, ps, r1, voidT));
             }
         }
+        if (types.kind(t) == TK::Slice || types.kind(t) == TK::Array) {
+            // M37 (R-13.106): wie an T[]
+            if (nm == "isEmpty") {
+                return (true, one(nm, none, noModes, b));
+            }
+            if (nm == "lastIndexOf") {
+                i64[] ps = [types.arg(t, 0)];
+                return (true, one(nm, ps, r1, types.nullable(i64t)));
+            }
+        }
         return (false, empty);
     }
 
     // Constraints eingebauter Methoden: sort verlangt Comparable, contains/indexOf Equatable
     void builtinConstraints(i64 t, string nm, i32 line, i32 col) mut {
-        if (types.kind(t) != TK::Vector) {
+        bool viewLast = (types.kind(t) == TK::Slice || types.kind(t) == TK::Array) && nm == "lastIndexOf";
+        if (types.kind(t) != TK::Vector && !viewLast) {
             return;
         }
         i64 e = types.arg(t, 0);

@@ -106,6 +106,8 @@ public:
     shared VmFunc[] fns = [];
     // Zwischenwerte der laufenden Anweisungen (Marken wie rt_tmark in der C-Laufzeit)
     shared Val[] temps = [];
+    // R-8.19: Endwerte der mut-Parameter mit Grundtyp des zuletzt verlassenen Aufrufs
+    shared Val[] back = [];
     shared Lay?[] layouts = [];
     // vorbereitete Literale je Knoten
     shared Val?[] lits = [];

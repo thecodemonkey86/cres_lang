@@ -2938,6 +2938,20 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         return ST_OK;
     }
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) return vec_method(out, (RObj*)recv.v.p, id, n, args);
+    /* M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich; die Position zählt ab seinem Anfang */
+    if (recv.tag == RT_SLICE && (id == BM_isEmpty)) { *out = rv_bool(recv.y <= recv.x); return ST_OK; }
+    if (recv.tag == RT_SLICE && (id == BM_lastIndexOf)) {
+        RObj* v = (RObj*)recv.v.p;
+        for (int64_t i = recv.y - 1; i >= recv.x; i--) {
+            if (i >= v->len) continue;
+            int eq;
+            int st = rt_equal(&eq, rt_vec_view(v, i), args[0]);
+            if (st) return st;
+            if (eq) { *out = rv_i64(i - recv.x); return ST_OK; }
+        }
+        *out = rv_null();
+        return ST_OK;
+    }
     if (recv.tag == RT_SLICE) return rt_fatal("InternalError", "Methode %s auf einem Bereich", name);
     if ((id == BM_toString) && n > 0 && rt_is_int_tag(recv.tag)) {
         /* M36 (R-13.101): Ziffern zur Basis 2 bis 36, kleine Buchstaben, kein Präfix */
@@ -5137,6 +5151,30 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         hidx_add(o, 1, hv, o->len - 1, x.tag);
         return ST_OK;
     }
+    /* M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen, R-13.100) */
+    if (!strcmp(m, "keys") || !strcmp(m, "values") || !strcmp(m, "toVector")) {
+        RObj* v = rt_vec_new(len > 4 ? len : 4);
+        int64_t step = map ? 2 : 1, off = !strcmp(m, "values");
+        for (int64_t i = 0; i < len; i++) {
+            rv cell = rv_view(o->slots[step * i + off]);
+            rt_vec_push(v, rt_transfer_var_slow(&cell));
+        }
+        *out = rv_obj(v, F_OWN);
+        return ST_OK;
+    }
+    if (!strcmp(m, "addAll")) {
+        rv v = args[0];
+        if (v.tag != RT_OBJ && v.tag != RT_SLICE) return ST_OK;
+        RObj* src = (RObj*)v.v.p;
+        int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : src->len;
+        for (int64_t i = from; i < to; i++) {
+            rv cell = rt_vec_view(src, i);
+            rv x = rt_transfer_var_slow(&cell);
+            int st = coll_add(o, &x);
+            if (st) return st;
+        }
+        return ST_OK;
+    }
     if (!strcmp(m, "remove")) return coll_remove(out, o, args, map);
     if (!strcmp(m, "clear")) return coll_clear(o, map);
     return rt_fatal("InternalError", "%s ist nicht eingebaut", name);
@@ -5217,6 +5255,21 @@ int rt_sb_appendChar(rv* out, rv self, rv* args) {
         }
     }
     return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "appendChar", args);
+}
+/* M37 (R-13.108): appendInt und appendFloat schreiben die Ziffern ohne Zwischenstring */
+int rt_sb_appendNum(rv* out, rv self, rv* args) {
+    *out = rv_void();
+    if (self.tag == RT_OBJ) {
+        RObj* o = (RObj*)self.v.p;
+        SB* s = (SB*)o->native;
+        if (s) {
+            int64_t before = s->b.n;
+            text_of(&s->b, args[0]);
+            s->chars += s->b.n - before;
+            return ST_OK;
+        }
+    }
+    return native_string_builder(out, self.tag == RT_OBJ ? (RObj*)self.v.p : NULL, "appendInt", args);
 }
 
 #ifndef _WIN32
@@ -6719,8 +6772,27 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (IS("cres.env.Env.get")) {
         /* M36 (R-13.103): unter der Sperre, damit set und unset aus anderen Threads nicht stören */
         mu_lock(&env_mu);
+#ifdef _WIN32
+        /* M37 (R-13.107): die Breitzeichenfassung, damit Namen und Werte beliebiger Text sind */
+        wchar_t* wk = u8w(rt_s(args[0])->data);
+        SetLastError(0);
+        DWORD need = GetEnvironmentVariableW(wk, NULL, 0);
+        if (need == 0) {
+            *out = GetLastError() == ERROR_ENVVAR_NOT_FOUND ? rv_null() : sv("");
+        } else {
+            wchar_t* wv = (wchar_t*)xmalloc(sizeof(wchar_t) * (size_t)need);
+            DWORD got = GetEnvironmentVariableW(wk, wv, need);
+            if (got >= need) wv[0] = 0;
+            char* u = w2u8(wv);
+            *out = sv(u);
+            xfree(u);
+            xfree(wv);
+        }
+        xfree(wk);
+#else
         const char* v = getenv(rt_s(args[0])->data);
         *out = v ? sv(v) : rv_null();
+#endif
         mu_unlock(&env_mu);
         return ST_OK;
     }
@@ -6736,8 +6808,14 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
 #ifdef _WIN32
         /* ein leerer Wert entfernt die Variable aus der Umgebung der C-Laufzeit; damit "" als
          * Wert bleibt, steht er auch in der Umgebung des Prozesses */
-        int r = _putenv_s(key->data, value);
-        if (!r && !unset && !*value) r = SetEnvironmentVariableA(key->data, "") ? 0 : -1;
+        wchar_t* wk = u8w(key->data);
+        wchar_t* wv = u8w(value);
+        int r = *wk ? _wputenv_s(wk, wv) : -1;
+        if (!r && !unset && !*value) r = SetEnvironmentVariableW(wk, L"") ? 0 : -1;
+        /* ein leerer Wert steht nur in der Umgebung des Prozesses; dort eigens entfernen */
+        if (!r && unset) SetEnvironmentVariableW(wk, NULL);
+        xfree(wk);
+        xfree(wv);
 #else
         int r = unset ? unsetenv(key->data) : setenv(key->data, value, 1);
 #endif
@@ -6749,11 +6827,23 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         /* Namen aller Variablen, sortiert (V-13.2) */
         mu_lock(&env_mu);
 #ifdef _WIN32
-        char** env = _environ;
+        /* M37 (R-13.107): die Umgebung des Prozesses in Breitzeichen */
+        wchar_t* block = GetEnvironmentStringsW();
+        int64_t nn = 0;
+        for (wchar_t* e = block; e && *e; e += wcslen(e) + 1) nn++;
+        const char** names = (const char**)xmalloc(sizeof(char*) * (size_t)(nn ? nn : 1));
+        int64_t k = 0;
+        for (wchar_t* e = block; e && *e; e += wcslen(e) + 1) {
+            wchar_t* eq = wcschr(e + 1, L'=');
+            if (*e == L'=' || !eq) continue;
+            *eq = 0;
+            names[k++] = w2u8(e);
+            *eq = L'=';
+        }
+        if (block) FreeEnvironmentStringsW(block);
 #else
         extern char** environ;
         char** env = environ;
-#endif
         int64_t nn = 0;
         for (char** e = env; e && *e; e++) nn++;
         const char** names = (const char**)xmalloc(sizeof(char*) * (size_t)(nn ? nn : 1));
@@ -6766,6 +6856,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             nm[eq - *e] = 0;
             names[k++] = nm;
         }
+#endif
         mu_unlock(&env_mu);
         if (k) qsort((void*)names, (size_t)k, sizeof(char*), cmp_str);
         RObj* v = rt_vec_new(k);

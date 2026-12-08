@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (0 und -0 sind dieselbe Marke).
+package conformance.ch08;
+
+class T {
+public:
+    void m(i32 v) {
+        switch (v) {
+            case 0:
+                print("a");
+            case -0: // FEHLER
+                print("b");
+            default:
+                print("sonst");
+        }
+    }
+}

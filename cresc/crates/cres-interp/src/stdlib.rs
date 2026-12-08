@@ -299,6 +299,34 @@ impl Interp {
         }
     }
 
+    /// Set.add: nimmt `x` auf, wenn es fehlt; sonst wird `x` freigegeben.
+    fn set_add(&mut self, o: &ORef, x: Value) -> R<()> {
+        let found = match self.find(o, &x, false) {
+            Ok(found) => found,
+            Err(e) => {
+                self.drop_value(x)?;
+                return Err(e);
+            }
+        };
+        if found.is_some() {
+            return self.drop_value(x);
+        }
+        let pos = o.slots.borrow().len();
+        if let Err(e) = self.add_to_index(o, &x, pos) {
+            self.drop_value(x)?;
+            return Err(e);
+        }
+        let entry = if self.plain_value(&x) {
+            x
+        } else {
+            let holder = self.new_vec(vec![x]);
+            holder.rc.set(1);
+            Value::Obj(holder, Form::Shared)
+        };
+        o.slots.borrow_mut().push(entry);
+        Ok(())
+    }
+
     /// Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen).
     fn reindex(&mut self, o: &ORef, map: bool) -> R<()> {
         let n = o.slots.borrow().len();
@@ -839,7 +867,13 @@ impl Interp {
                 }
                 Ok(v)
             }
-            "cres.text.StringBuilder.append" | "cres.text.StringBuilder.appendChar" | "cres.text.StringBuilder.appendLine" | "cres.text.StringBuilder.clear" => {
+            // appendInt, appendFloat: M37 (R-13.108)
+            "cres.text.StringBuilder.append"
+            | "cres.text.StringBuilder.appendChar"
+            | "cres.text.StringBuilder.appendInt"
+            | "cres.text.StringBuilder.appendFloat"
+            | "cres.text.StringBuilder.appendLine"
+            | "cres.text.StringBuilder.clear" => {
                 let Some(o) = o else { return Err(self.internal("StringBuilder ohne Objekt")) };
                 let mut piece = String::new();
                 match name.rsplit('.').next().unwrap_or("") {
@@ -990,26 +1024,31 @@ impl Interp {
                     }
                     "add" => {
                         let x = args.last_mut().map(take_argument).unwrap_or(Value::Null);
-                        let found = match self.find(&o, &x, false) {
-                            Ok(found) => found,
-                            Err(e) => { self.drop_value(x)?; return Err(e); }
-                        };
-                        if found.is_some() {
-                            self.drop_value(x)?;
-                        } else {
-                            let pos = o.slots.borrow().len();
-                            if let Err(e) = self.add_to_index(&o, &x, pos) {
-                                self.drop_value(x)?;
-                                return Err(e);
-                            }
-                            let entry = if self.plain_value(&x) {
-                                x
+                        self.set_add(&o, x)?;
+                        Ok(Value::Void)
+                    }
+                    // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
+                    "keys" | "values" | "toVector" => {
+                        let mut items = Vec::with_capacity(len);
+                        for i in 0..len {
+                            let x = if method == "values" {
+                                let e = o.slots.borrow()[i].view();
+                                e.obj().map(|e| e.slots.borrow()[1].view()).unwrap_or(Value::Null)
                             } else {
-                                let holder = self.new_vec(vec![x]);
-                                holder.rc.set(1);
-                                Value::Obj(holder, Form::Shared)
+                                Self::key_at(&o, i, map)
                             };
-                            o.slots.borrow_mut().push(entry);
+                            items.push(self.own_copy(x));
+                        }
+                        Ok(Value::Obj(self.new_vec(items), Form::Own))
+                    }
+                    "addAll" => {
+                        let items: Vec<Value> = match &args[0] {
+                            Value::Obj(so, _) => so.slots.borrow().iter().map(|x| self.own_copy(Value::view(x))).collect(),
+                            Value::Slice(so, a, b) => so.slots.borrow()[*a..*b].iter().map(|x| self.own_copy(Value::view(x))).collect(),
+                            _ => Vec::new(),
+                        };
+                        for x in items {
+                            self.set_add(&o, x)?;
                         }
                         Ok(Value::Void)
                     }

@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19
+// Erwartet: Ausgabe "41/42/a!|41/42/a!|41|s!|6|fin 41"; Exit-Code 0
+// Endet der Aufruf mit einer Exception, steht der zuletzt zugewiesene Wert trotzdem am Ort
+// des Aufrufers: in Feldern, Elementen, erfassten Variablen und lokalen Variablen, auch
+// sichtbar in finally.
+class Boom : Exception {
+public:
+    constructor() : base("boom") {}
+}
+class Box {
+public:
+    i32 count = 1;
+    i64[] items = [10, 20, 30];
+    string label = "a";
+    Box? inner = null;
+    constructor() {}
+    void fail(mut i32 n) mut { n = n + 1; throw new Boom(); }
+    void own1() mut {
+        try { C::fails(mut count); } catch (Boom e) { }
+        try { C::failsL(mut items[1]); } catch (Boom e) { }
+        try { C::failsS(mut label); } catch (Boom e) { }
+    }
+}
+class C {
+public:
+    static void fails(mut i32 n) { n = 41; throw new Boom(); }
+    static void failsL(mut i64 n) { n = 42; throw new Boom(); }
+    static void failsS(mut string s) { s = s + "!"; throw new Boom(); }
+    static void run(Func<void> g) { g(); }
+}
+i32 main(string[] args) {
+    string[] out = [];
+    Box box = new Box();
+    try { C::fails(mut box.count); } catch (Boom e) { }
+    try { C::failsL(mut box.items[2]); } catch (Boom e) { }
+    try { C::failsS(mut box.label); } catch (Boom e) { }
+    out.push(box.count.toString() + "/" + box.items[2].toString() + "/" + box.label);
+    Box b2 = new Box();
+    b2.own1();
+    out.push(b2.count.toString() + "/" + b2.items[1].toString() + "/" + b2.label);
+    i32 cap = 0;
+    C::run(() => { cap = cap + 1; });
+    try { C::fails(mut cap); } catch (Boom e) { }
+    out.push(cap.toString());
+    string s = "s";
+    try { C::failsS(mut s); } catch (Boom e) { }
+    out.push(s);
+    i32 q = 5;
+    try { box.fail(mut q); } catch (Boom e) { }
+    out.push(q.toString());
+    i32 fin = 0;
+    try {
+        try { C::fails(mut fin); } finally { out.push("fin " + fin.toString()); }
+    } catch (Boom e) { }
+    print(string::join("|", out));
+    return 0;
+}

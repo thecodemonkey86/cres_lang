@@ -1,0 +1,94 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.10
+// Erwartet: Ausgabe "8|6|alt!|truez3|2|2/3|4/25/a!|5/35|caught 41|1:5|1011|12|3|12"; Exit-Code 0
+// Ein mut-Parameter mit primitivem Typ oder string wirkt am Ort des Aufrufers: Variablen,
+// Felder, Elemente, erfasste Variablen, weitergereichte Parameter, Konstruktoren, Lambdas,
+// auch bei return mitten im Rumpf und bei einer Exception.
+class Boom : Exception {
+public:
+    constructor() : base("boom") {}
+}
+class Box {
+public:
+    i32 count = 1;
+    i64[] items = [10, 20, 30];
+    string label = "a";
+    constructor() {}
+    constructor(mut i32 seen) {
+        seen = seen + 100;
+    }
+    void bump(mut i32 n) mut { n++; count += n; }
+    void self() mut { C::inc(mut count); C::add(mut items[1]); C::str(mut label); }
+}
+class C {
+public:
+    static void set(mut i32 n) { n = 7; }
+    static void inc(mut i32 n) { n++; }
+    static void add(mut i64 n) { n += 5; }
+    static void str(mut string s) { s = s + "!"; }
+    static void keep(mut string s) { }
+    static void flag(mut bool b, mut char c, mut f64 f) { b = !b; c = 'z'; f = f * 2.0; }
+    static void twice(mut i32 n) { C::inc(mut n); C::inc(mut n); }
+    static void fails(mut i32 n) { n = 41; throw new Boom(); }
+    static i32 early(mut i32 n) { n = 5; if (n == 5) { return 1; } n = 6; return 2; }
+    static void two(mut i32 a, mut i32 b) { a = 1; b = 2; }
+    static void run(Func<void> g) { g(); }
+    static void apply(Func<mut i32, void> h, mut i32 v) { h(mut v); }
+}
+i32 main(string[] args) {
+    string[] out = [];
+    i32 n = 0;
+    C::set(mut n);
+    C::inc(mut n);
+    out.push(n.toString());
+    i64 w = 1;
+    C::add(mut w);
+    out.push(w.toString());
+    string s = "alt";
+    C::str(mut s);
+    C::keep(mut s);
+    out.push(s);
+    bool b = false;
+    char c = 'a';
+    f64 f = 1.5;
+    C::flag(mut b, mut c, mut f);
+    out.push(b.toString() + c.toString() + f.toString());
+    i32 t = 0;
+    C::twice(mut t);
+    out.push(t.toString());
+    Box box = new Box();
+    i32 q = 1;
+    box.bump(mut q);
+    out.push(q.toString() + "/" + box.count.toString());
+    box.self();
+    out.push(box.count.toString() + "/" + box.items[1].toString() + "/" + box.label);
+    C::inc(mut box.count);
+    C::add(mut box.items[2]);
+    out.push(box.count.toString() + "/" + box.items[2].toString());
+    i32 e = 0;
+    try {
+        C::fails(mut e);
+    } catch (Boom x) {
+        out.push("caught " + e.toString());
+    }
+    i32 r = 0;
+    i32 got = C::early(mut r);
+    out.push(got.toString() + ":" + r.toString());
+    i32 seen = 1;
+    Box other = new Box(mut seen);
+    out.push(seen.toString() + other.count.toString());
+    i32 x = 9;
+    i32 y = 9;
+    C::two(mut x, mut y);
+    out.push(x.toString() + y.toString());
+    i32 cap = 0;
+    C::run(() => { cap = cap + 1; });
+    C::inc(mut cap);
+    C::run(() => { cap = cap + 1; });
+    out.push(cap.toString());
+    i32 z = 4;
+    C::apply((mut i32 k) => { k = k * 3; }, mut z);
+    out.push(z.toString());
+    print(string::join("|", out));
+    return 0;
+}

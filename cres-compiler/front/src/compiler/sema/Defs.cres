@@ -70,6 +70,11 @@ public:
     bool isConst = false;
     Access access;
     bool hasInit = false;
+    // Konstante mit Literal als Initialisierer (R-8.24): Art ("int", "char", "str"; "": keine),
+    // Vorzeichen und Text des Literals
+    string ckind = "";
+    bool cneg = false;
+    string ctext = "";
     i32 line;
     i32 col;
     // Typ, der das Feld deklariert

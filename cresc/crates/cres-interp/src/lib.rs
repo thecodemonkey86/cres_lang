@@ -334,6 +334,8 @@ struct Interp {
     binding: Cell<bool>,
     /// Argumente des nächsten `args`, die der Aufruf gesperrt hat
     locked_args: Vec<usize>,
+    /// R-8.19: Orte der mut-Argumente mit Grundtyp des gerade vorbereiteten Aufrufs
+    pending_back: Vec<(usize, Slot)>,
     check: bool,
     /// Typargumente für das nächste `new_object`
     pending_targs: Vec<Ty>,
@@ -490,7 +492,7 @@ impl Interp {
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
             virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), cb_outside: false, cb_failed: None,
-            binding: Cell::new(false), locked_args: Vec::new(), check: false,
+            binding: Cell::new(false), locked_args: Vec::new(), pending_back: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
     }
@@ -1896,7 +1898,19 @@ impl Interp {
                             Ok(None)
                         }
                     }
-                    _ => Ok(None),
+                    _ => {
+                        // Marke, die eine Konstante nennt (R-8.24): Vergleich mit deren Literal
+                        let span = match name {
+                            ast::PatternName::Simple(id) => id.span,
+                            ast::PatternName::Static(sr) => sr.span,
+                        };
+                        let Some((neg, lit)) = self.p.rt.case_consts.get(&(self.file(), span)) else { return Ok(None) };
+                        let equal = match literals::pattern(lit, *neg) {
+                            PreparedLiteral::PatternInt(n) => v.as_i128() == Some(n),
+                            PreparedLiteral::Value(value) => self.equal(v, &value)?,
+                        };
+                        Ok(equal.then(Vec::new))
+                    }
                 }
             }
         }
@@ -2304,8 +2318,10 @@ impl Interp {
                             _ => Vec::new(),
                         };
                         self.pending_targs = targs;
-                        let o = self.new_object(d, ctor, vals)?;
-                        Ok(Value::Obj(o, Form::Own))
+                        let back = std::mem::take(&mut self.pending_back);
+                        let made = self.new_object(d, ctor, vals);
+                        self.write_back(back, vals);
+                        Ok(Value::Obj(made?, Form::Own))
                     }
                     // new T() (R-7.24): die Klasse ergibt sich aus der Belegung von T
                     Some(Target::NewParam(p)) => match self.tmap().get(&p).cloned() {
@@ -2894,7 +2910,7 @@ impl Interp {
         let file = ctor.as_ref().map(|k| k.ast.0).unwrap_or(self.p.defs[c].file);
         self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label: FrameLabel::Member(c, "constructor"), locks: Vec::new(), mtargs: Vec::new() })?;
         if let Some(k) = &ctor {
-            for (pi, v) in k.params.iter().zip(args) {
+            for (pi, v) in k.params.iter().zip(args.iter_mut()) {
                 self.declare(&pi.name, take_argument(v));
             }
         }
@@ -2930,7 +2946,9 @@ impl Interp {
                     }
                     None => self.default_ctor(b),
                 };
+                let base_back = std::mem::take(&mut self.pending_back);
                 let built = self.construct(o, b, bctor, bargs);
+                self.write_back(base_back, bargs);
                 for t in base_temps {
                     self.drop_value(t)?;
                 }
@@ -2944,6 +2962,13 @@ impl Interp {
             }
             Ok(())
         })();
+        if let Some(k) = &ctor {
+            for (pi, v) in k.params.iter().zip(args.iter_mut()) {
+                if pi.mode == Mode::Mut && matches!(pi.ty, Ty::Prim(_)) {
+                    self.copy_back(&pi.name, v);
+                }
+            }
+        }
         let left = self.leave(r);
         if let Err(e) = left {
             // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
@@ -2970,11 +2995,19 @@ impl Interp {
     /// Argumente nach den Parametern: `own` und shared-Ziele übernehmen, sonst leihen.
     fn args(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value]) -> R<()> {
         let locked = std::mem::take(&mut self.locked_args);
+        let mut back: Vec<(usize, Slot)> = Vec::new();
         for (i, (a, slot)) in args.iter().zip(out.iter_mut()).enumerate() {
             // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`
             let takes = params.get(i).is_some_and(|p| p.mode == Mode::Own || is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
             let info = self.expr_info(&a.expr);
-            let v = if takes || info.consumes() {
+            // R-8.19: mut-Parameter mit Grundtyp; der Endwert geht nach dem Aufruf an den Ort zurück
+            let by_place = a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Mut && matches!(p.ty, Ty::Prim(_)));
+            let v = if by_place {
+                let s = self.slot(&a.expr)?;
+                let v = s.read(Value::view);
+                back.push((i, s));
+                v
+            } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
                 // Ein geliehener Ort mit shared-Wurzel ist für den Aufruf gesperrt; er wird
@@ -2994,7 +3027,31 @@ impl Interp {
             };
             *slot = v;
         }
+        self.pending_back = back;
         Ok(())
+    }
+
+    /// R-8.19: Endwerte der mut-Argumente mit Grundtyp an ihre Orte schreiben (auf jedem Weg
+    /// aus dem Aufruf).
+    fn write_back(&mut self, back: Vec<(usize, Slot)>, vals: &[Value]) {
+        for (i, s) in back {
+            match vals.get(i) {
+                None | Some(Value::Void | Value::Moved | Value::Uninit) => {}
+                Some(v) => {
+                    self.set(&s, v.clone());
+                }
+            }
+        }
+    }
+
+    /// R-8.19: Endwert eines mut-Parameters mit Grundtyp ins Argumentfeld zurücklegen.
+    fn copy_back(&mut self, name: &str, arg: &mut Value) {
+        if let Some(c) = self.lookup(name) {
+            let v = c.borrow().clone();
+            if prim_of_value(&v).is_some() {
+                *arg = v;
+            }
+        }
     }
 
     fn call(&mut self, e: &'static ast::Expr, callee: &'static ast::Expr, args: &'static [ast::Arg]) -> R<Value> {
@@ -3107,11 +3164,14 @@ impl Interp {
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         self.args(args, &m.params, vals)?;
+        let back = std::mem::take(&mut self.pending_back);
         let target = match (&recv, virtual_site) {
             (Some(Value::Obj(o, _)), Some(site)) => o.class.and_then(|d| self.dispatch(site, d, m)),
             _ => None,
         };
-        self.call_method(target.as_deref().unwrap_or(m), recv.map(|r| r.view()), vals)
+        let r = self.call_method(target.as_deref().unwrap_or(m), recv.map(|r| r.view()), vals);
+        self.write_back(back, vals);
+        r
     }
 
     /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22).
@@ -3163,10 +3223,15 @@ impl Interp {
             m.tparams.iter().zip(&m.targs).map(|(p, t)| (*p, t.subst(&outer))).collect()
         };
         self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this, class: Some(m.owner).filter(|o| *o != usize::MAX), file: m.ast.0, label: FrameLabel::Member(m.owner, &md.name.name), locks: Vec::new(), mtargs })?;
-        for (p, v) in m.params.iter().zip(args) {
+        for (p, v) in m.params.iter().zip(args.iter_mut()) {
             self.declare(&p.name, take_argument(v));
         }
         let r = self.block(body);
+        for (p, v) in m.params.iter().zip(args.iter_mut()) {
+            if p.mode == Mode::Mut && matches!(p.ty, Ty::Prim(_)) {
+                self.copy_back(&p.name, v);
+            }
+        }
         let v = self.leave(r)?;
         match &m.ret {
             Ret::Val(t) => self.convert(v, t),
@@ -3215,10 +3280,17 @@ impl Interp {
         let Value::Func(c) = f else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
+        let mut back: Vec<(usize, Slot)> = Vec::new();
         for (i, (a, slot)) in args.iter().zip(vals.iter_mut()).enumerate() {
             let takes = c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
             let info = self.expr_info(&a.expr);
-            let v = if takes || info.consumes() {
+            let by_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty(), Some(Ty::Prim(_)));
+            let v = if by_place {
+                let s = self.slot(&a.expr)?;
+                let v = s.read(Value::view);
+                back.push((i, s));
+                v
+            } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
                 let v = self.eval(&a.expr)?;
@@ -3230,12 +3302,14 @@ impl Interp {
             };
             *slot = v;
         }
-        self.call_closure(&c, vals)
+        let r = self.call_closure(&c, vals);
+        self.write_back(back, vals);
+        r
     }
 
     fn call_closure(&mut self, c: &Rc<Closure>, vals: &mut [Value]) -> R<Value> {
         self.enter(Frame { scope_start: self.scopes.len(), env: c.env.clone(), this: c.this.clone(), class: c.class, file: c.file, label: FrameLabel::Bare("Lambda"), locks: Vec::new(), mtargs: c.mtargs.clone() })?;
-        for ((n, _), v) in c.params.iter().zip(vals) {
+        for ((n, _), v) in c.params.iter().zip(vals.iter_mut()) {
             self.declare(n, take_argument(v));
         }
         let r = match c.body {
@@ -3245,6 +3319,11 @@ impl Interp {
             },
             ast::LambdaBody::Block(b) => self.block(b),
         };
+        for ((n, m), v) in c.params.iter().zip(vals.iter_mut()) {
+            if *m == Mode::Mut {
+                self.copy_back(n, v);
+            }
+        }
         self.leave(r)
     }
 
@@ -3289,6 +3368,21 @@ impl Interp {
     }
 
     fn builtin_method(&mut self, recv: &Value, name: &str, args: &mut [Value]) -> R<Value> {
+        // M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich
+        if let Value::Slice(o, start, end) = recv {
+            if name == "isEmpty" {
+                return Ok(Value::Bool(end <= start));
+            }
+            if name == "lastIndexOf" {
+                let elems: Vec<Value> = o.slots.borrow()[*start..*end].iter().map(Value::view).collect();
+                for (i, x) in elems.iter().enumerate().rev() {
+                    if self.equal(x, &args[0])? {
+                        return Ok(Value::I64(i as i64));
+                    }
+                }
+                return Ok(Value::Null);
+            }
+        }
         if name == "partitionPoint" {
             let (items, start, end) = match recv {
                 Value::Obj(o, _) => (o, 0, o.slots.borrow().len()),

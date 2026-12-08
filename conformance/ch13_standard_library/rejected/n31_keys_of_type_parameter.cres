@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.100, R-5.26, R-7.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Typ-Parameter ist kein kopierbarer Typ).
+package conformance.ch13;
+
+using cres.collections.Map;
+
+class Index<K : Hashable & Equatable<K>> {
+public:
+    Map<K, i32> entries = new Map<K, i32>();
+    constructor() { }
+    i64 count() {
+        i64 n = entries.values().length;
+        return n + entries.keys().length; // FEHLER
+    }
+}

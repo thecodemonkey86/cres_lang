@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107, R-13.103
+// Erwartet: Ausgabe "none|Wert ✓ 値 ß|true|Wert ✓ 値 ß|[]|none|xfalse|arg"; Exit-Code 0
+// Namen und Werte von Umgebungsvariablen außerhalb von ASCII bleiben auf dem Hin- und Rückweg
+// erhalten (unter Windows über die Breitzeichenfunktionen); ein leerer Wert ist ein Wert.
+using cres.env.Env;
+i32 main(string[] args) {
+    string[] out = [];
+    string name = "CRES_M37_ÄÖ_名前";
+    out.push((Env::get(name) ?? "none"));
+    Env::set(name, "Wert ✓ 値 ß");
+    out.push((Env::get(name) ?? "none"));
+    bool seen = false;
+    for (string n : Env::vars().keys()) {
+        if (n == name) { seen = true; }
+    }
+    out.push(seen.toString());
+    out.push((Env::vars().get(name) ?? "none"));
+    Env::set(name, "");
+    out.push("[" + (Env::get(name) ?? "none") + "]");
+    Env::unset(name);
+    out.push((Env::get(name) ?? "none"));
+    Env::set("CRES_M37_PLAIN", "x");
+    out.push((Env::get("CRES_M37_PLAIN") ?? "none") + (Env::get("PATH") == null).toString());
+    try {
+        Env::set("A=B", "x");
+    } catch (ArgumentException e) {
+        out.push("arg");
+    }
+    print(string::join("|", out));
+    return 0;
+}
