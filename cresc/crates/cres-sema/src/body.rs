@@ -3113,12 +3113,43 @@ impl<'p> Checker<'p> {
                         self.err(span, "R-4.44", format!("The type arguments for {name} cannot be inferred"));
                         return (Ty::Error, self.facts_of(&m));
                     }
-                    let m = self.instantiate(&m, &shapes).unwrap_or(m);
-                    let id = self.begin_call();
-                    self.check_args(&m, args, id);
-                    self.end_call(id);
-                    return (m.ret.ty(), self.facts_of(&m));
+                    let inst = self.instantiate(&m, &shapes);
+                    let mut late = inst.is_some();
+                    let m = inst.unwrap_or(m);
+                    // Ein Argument, dessen Typ erst mit dem erwarteten Typ passt (etwa b ? 0 : 1 für
+                    // einen vorzeichenlosen Parameter): die Variante gilt als gewählt und geht den
+                    // gewöhnlichen Weg, damit der Aufruf sein Ziel erhält.
+                    for (i, a) in args.iter().enumerate() {
+                        if !late {
+                            break;
+                        }
+                        let pty = m.params[i].ty.clone();
+                        if self.rank(&shapes[i], &pty).is_some() {
+                            continue;
+                        }
+                        if !matches!(shapes[i], ArgShape::Ty(_)) {
+                            late = false;
+                            break;
+                        }
+                        let at = self.probe(|c| {
+                            c.as_argument = true;
+                            let t = c.expr(&a.expr, Some(&pty));
+                            c.as_argument = false;
+                            t
+                        });
+                        late = !matches!(at, Ty::Error) && self.assignable(&at, &pty);
+                    }
+                    if !late {
+                        let id = self.begin_call();
+                        self.check_args(&m, args, id);
+                        self.end_call(id);
+                        return (m.ret.ty(), self.facts_of(&m));
+                    }
+                    viable.push((m, Vec::new()));
                 }
+                if !viable.is_empty() {
+                    viable.pop().unwrap().0
+                } else {
                 if same_arity.is_empty() && cands.len() == 1 {
                     let msg = format!("{name} expects {} arguments, got {}", cands[0].params.len(), args.len());
                     self.err(span, "R-7.17", msg);
@@ -3130,6 +3161,7 @@ impl<'p> Checker<'p> {
                     self.probe(|c| c.expr(&a.expr, None));
                 }
                 return (Ty::Error, CallFacts { nodiscard: false, func_value: false, never_returns: false });
+                }
             }
             1 => viable.pop().unwrap().0,
             _ => match self.best(&viable) {

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.5
+// Erwartet: Ausgabe "1|0|3|9|1|7|2"; Exit-Code 0
+// Ein Argument, dessen Typ sich erst aus dem Parametertyp ergibt: ein ternärer Ausdruck aus
+// Literalen (auch geklammert und mit ??) für einen vorzeichenlosen Parameter, an einem
+// Konstruktor, einer statischen Methode und einer Methode, auch als Argument eines Aufrufs.
+class Wide {
+public:
+    ui64 lo;
+    constructor(bool neg, ui64 hi, ui64 lo) {
+        this.lo = lo;
+    }
+    bool isZero() { return lo == 0; }
+    ui64 plus(ui64 x) { return lo + x; }
+    static ui64 twice(ui8 x) { return cast<ui64>(x) * 2 + 1; }
+    static string show(Wide w, i64 k) { return (w.lo + cast<ui64>(k)).toString(); }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    bool yes = args.length == 0;
+    Wide w = new Wide(false, 0, 5);
+    Wide a = new Wide(false, 0, w.isZero() ? 0 : 1);
+    out.push(a.lo.toString());
+    Wide b = new Wide(false, 0, (yes ? 0 : 1));
+    out.push(b.lo.toString());
+    out.push(Wide::twice(yes ? 1 : 2).toString());
+    out.push(w.plus(yes ? 4 : 0).toString());
+    out.push(Wide::show(new Wide(false, yes ? 0 : 1, yes ? 1 : 0), 0));
+    ui64? none = null;
+    out.push(w.plus(none ?? 2).toString());
+    out.push(Wide::show(new Wide(false, 0, a.isZero() ? 0 : (yes ? 1 : 3)), 1));
+    print(string::join("|", out));
+    return 0;
+}

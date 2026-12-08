@@ -5036,14 +5036,40 @@ private:
                     retFacts = factsOf(cands[single]);
                     return types.error();
                 }
-                i64 id = beginCall();
-                checkArgs(m, args, id);
-                endCall(id);
-                i64 retTy = m.ret.ty;
-                retFacts = factsOf(m);
-                return retTy;
+                // Ein Argument, dessen Typ erst mit dem erwarteten Typ passt (etwa b ? 0 : 1 für
+                // einen vorzeichenlosen Parameter): die Variante gilt als gewählt und geht den
+                // gewöhnlichen Weg, damit der Aufruf sein Ziel erhält.
+                bool late = ok;
+                for (i64 i = 0; i < n && late; i++) {
+                    i64 pty = m.params[i].ty;
+                    if (rank(shapes[i], pty) >= 0) {
+                        continue;
+                    }
+                    if (shapes[i].kind != 0) {
+                        late = false;
+                        break;
+                    }
+                    ProbeState st = beginProbe();
+                    asArgument = true;
+                    i64 at = expr(args.kids[i].kids[0], pty);
+                    asArgument = false;
+                    endProbe(mut st);
+                    late = !types.isError(at) && assignable(at, pty);
+                }
+                if (!late) {
+                    i64 id = beginCall();
+                    checkArgs(m, args, id);
+                    endCall(id);
+                    i64 retTy = m.ret.ty;
+                    retFacts = factsOf(m);
+                    return retTy;
+                }
+                viable.push(m.copied());
+                ranks.push(new RankList());
             }
-            if (sameArity == 0 && cands.length == 1) {
+        }
+        if (viable.length == 0) {
+            if (cands.length == 1 && cands[0].params.length != n) {
                 string msg = nm + " expects " + cands[0].params.length.toString() + " arguments, got " + n.toString();
                 err(line, col, "R-7.17", msg);
             } else {
