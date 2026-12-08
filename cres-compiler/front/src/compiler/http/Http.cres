@@ -1,8 +1,8 @@
-// Standardbibliothek: cres.http (Kapitel 13, Abschnitt 27, R-13.86 bis R-13.93)
-// HTTP/1.1 über cres.net und cres.tls: Adressen, Kopfzeilen, ein Client mit Weiterleitungen und
-// ein kleiner Server. Ganz in Cres geschrieben (V-13.67); jede Verbindung trägt eine Anfrage
-// (Connection: close).
-package cres.http;
+// HTTP/1.1 für den Compiler: das Verzeichnis im Netz (NetRegistry) und `crescc registry serve`.
+// Eigene Kopie der Bibliothek creslib.http (bis 8.12.2026 cres.http der Standardbibliothek),
+// weil der Compiler nur von der Standardbibliothek abhängen darf. Änderungen an Protokoll und
+// Fehlern mit creslib.http abgleichen (cres_libraries/cres_http, src/creslib/http/Http.cres).
+package compiler.http;
 
 using cres.core.Exception;
 using cres.core.ArgumentException;
@@ -11,7 +11,6 @@ using cres.net.NetException;
 using cres.net.TcpStream;
 using cres.net.TcpListener;
 using cres.net.SocketAddress;
-using cres.net.NetText;
 using cres.tls.Tls;
 using cres.tls.TlsConfig;
 using cres.tls.TlsListener;
@@ -92,7 +91,7 @@ public:
         }
         i64 port = scheme == "https" ? 443 : 80;
         if (portText.length > 0) {
-            port = NetText::decimal(portText, 5);
+            port = HttpNum::decimal(portText, 5);
             if (port < 0 || port > 65535) {
                 throw new ArgumentException("URL with invalid port: " + text);
             }
@@ -450,7 +449,7 @@ public:
 
     // null, wenn in timeout keine Verbindung kam
     own HttpConnection? acceptWithin(Duration timeout) {
-        TcpStream? s = acceptFor(NetText::nanos(timeout));
+        TcpStream? s = acceptFor(HttpNum::nanos(timeout));
         if (s == null) { return null; }
         return new HttpConnection(s, schemeText, Duration::ofNanos(limit.nanos()));
     }
@@ -491,6 +490,38 @@ private:
             return s.acceptWithin(Duration::ofNanos(nanos));
         }
         fail("HttpServer without listener");
+    }
+}
+
+// Zahlen und Zeitgrenzen (wie cres.net, dort nicht exportiert)
+class HttpNum {
+public:
+    // Wert einer Hex-Ziffer oder -1
+    static i64 hexDigit(char c) {
+        i64 v = cast<i64>(c);
+        if (v >= 48 && v <= 57) { return v - 48; }
+        if (v >= 97 && v <= 102) { return v - 87; }
+        if (v >= 65 && v <= 70) { return v - 55; }
+        return -1;
+    }
+
+    // Dezimalzahl aus 1 bis max Ziffern ohne führende Null, sonst -1
+    static i64 decimal(string s, i64 max) {
+        if (s.length == 0 || s.length > max) { return -1; }
+        if (s.length > 1 && s[0] == '0') { return -1; }
+        i64 v = 0;
+        for (char c : s) {
+            i64 d = cast<i64>(c) - 48;
+            if (d < 0 || d > 9) { return -1; }
+            v = v * 10 + d;
+        }
+        return v;
+    }
+
+    // null oder negativ heißt nur prüfen
+    static i64 nanos(Duration timeout) {
+        i64 n = timeout.nanos();
+        return n < 0 ? 0 : n;
     }
 }
 
@@ -595,7 +626,7 @@ public:
         if (all.length == 0) { return -1; }
         i64 n = -1;
         for (string v : all) {
-            i64 m = NetText::decimal(v, 18);
+            i64 m = HttpNum::decimal(v, 18);
             if (m < 0 && v == "0") { m = 0; }
             if (m < 0 || (n >= 0 && m != n)) { return -2; }
             n = m;
@@ -688,7 +719,7 @@ public:
             }
             i64 size = 0;
             for (char c : hex) {
-                i64 d = NetText::hexDigit(c);
+                i64 d = HttpNum::hexDigit(c);
                 if (d < 0) {
                     throw new HttpException("malformed chunk size", target);
                 }
@@ -782,7 +813,7 @@ public:
             if (!status.startsWith("HTTP/1.") || status.length < 12 || status[8] != ' ') {
                 throw new HttpException("malformed status line", target);
             }
-            i64 code = NetText::decimal(status.substring(9, 12), 3);
+            i64 code = HttpNum::decimal(status.substring(9, 12), 3);
             if (code < 100 || (status.length > 12 && status[12] != ' ')) {
                 throw new HttpException("malformed status line", target);
             }

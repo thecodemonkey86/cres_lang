@@ -1,6 +1,7 @@
 # Gemeinsame Bibliothek von crescc und cresi (M32): Lexer, bedingte Kompilierung, Parser,
 # Projekte und Prüfung. Die Pakete heißen compiler.lexer, compiler.pre, compiler.syntax,
-# compiler.project und compiler.sema (R-11.18).
+# compiler.project und compiler.sema (R-11.18); compiler.http ist die eigene Kopie von
+# creslib.http für das Verzeichnis im Netz (bis 8.12.2026 cres.http der Standardbibliothek).
 name: compiler
 version: 0.1.0
 type: library

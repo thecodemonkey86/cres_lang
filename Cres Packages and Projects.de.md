@@ -134,7 +134,7 @@ Meilenstein M18 macht ein Verzeichnis über HTTP erreichbar (Umsetzungsplan, M18
 | `/v1/NAME/VERSION/manifest` | der Text aus R-11.29, dessen SHA-256-Prüfsumme die Prüfsumme der Version ist |
 | `/v1/NAME/VERSION/files/PFAD` | eine Datei, die im Manifest steht |
 
-Jeder andere Pfad wird mit 404 beantwortet, eine Anfrage mit einer anderen Methode als `GET` oder `HEAD` mit 405. Ein Compiler liest nur das Protokoll, das Manifest und die Dateien; Weiterleitungen folgt er wie in R-13.90.
+Jeder andere Pfad wird mit 404 beantwortet, eine Anfrage mit einer anderen Methode als `GET` oder `HEAD` mit 405. Ein Compiler liest nur das Protokoll, das Manifest und die Dateien; Weiterleitungen (301, 302, 303, 307, 308 mit `Location`) folgt er höchstens fünfmal und nie von `https` zu `http` (früher durch Verweis auf R-13.90, jetzt Regel H-5 von `creslib.http`, V-13.84).
 
 **R-11.34 (Protokoll der Ereignisse).** Das Protokoll ist UTF-8-Text mit einer Zeile je Ereignis, jede mit LF am Ende, aus sechs Feldern mit je einem Leerzeichen dazwischen: eine laufende Nummer ab 1, `publish` oder `withdraw`, die Bibliothek, die Version, die Prüfsumme (R-11.29) und die SHA-256-Prüfsumme der vorigen Zeile samt LF als 64 kleine Hex-Ziffern (64-mal `0` für die erste Zeile). Eine Version wird höchstens einmal veröffentlicht; ein `withdraw` nennt eine veröffentlichte Version mit ihrer Prüfsumme. Das Protokoll wächst nur: jedes neue beginnt mit dem vorigen. `publish` und `withdraw` auf einem Ordner hängen ihre Zeile an dessen Datei `log` an (R-11.31); `registry serve` ergänzt vorher fehlende Zeilen für Versionen, die im Ordner, aber nicht im Protokoll stehen, geordnet nach Bibliothek und Version.
 

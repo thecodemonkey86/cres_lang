@@ -2,7 +2,7 @@
 
 [Deutsch](Cres%20Standard%20Library.de.md)
 
-As of 29.11.2026, Draft 0.14. This document fills chapter 13 of the Cres Specification Outline with a **first cut**: exactly what a compiler for Cres needs, written in Cres and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `cres.random`, the vector algorithms, `cres.math`, the text and file aids, `Deque`, `getOrPut`, `cres.json`, synchronous processes (`cres.process`) and SHA-256 (`cres.hash`); section 19 specifies threads (`cres.sync`). Sections 20 to 23 specify `cres.time`, `cres.regex`, `cres.encoding` and views in `cres.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `cres.net` (adopted on 28.11.2026, implemented in M15). Sections 26 and 27 specify TLS (`cres.tls`) and HTTP/1.1 (`cres.http`), implemented in M18.
+As of 29.11.2026, Draft 0.14. This document fills chapter 13 of the Cres Specification Outline with a **first cut**: exactly what a compiler for Cres needs, written in Cres and self-translating (sections 2 to 7). Section 9 describes the further expansion. Sections 10 to 18 specify `cres.random`, the vector algorithms, `cres.math`, the text and file aids, `Deque`, `getOrPut`, `cres.json`, synchronous processes (`cres.process`) and SHA-256 (`cres.hash`); section 19 specifies threads (`cres.sync`). Sections 20 to 23 specify `cres.time`, `cres.regex`, `cres.encoding` and views in `cres.iter` (adopted on 28.11.2026, implemented in M13). Section 24 specifies concurrent processes (M14), section 25 networking with `cres.net` (adopted on 28.11.2026, implemented in M15). Section 26 specifies TLS (`cres.tls`), implemented in M18; section 27 (`cres.http`) moved to the external library `creslib.http` on 8.12.2026.
 
 Normative in this draft are the principles (section 1), the parts on which other chapters are based (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), and the expansion packages in sections 10 to 18. The other interfaces are a work status: The libraries under `cres` remain on version 0.x until completion of the self-translation and may change.
 
@@ -1187,135 +1187,13 @@ public:
 
 **R-13.83 (Listening).** `TlsListener::bind(host, port, config)` binds like `TcpListener::bind` (R-13.73) and requires a server configuration (otherwise `ArgumentException`); a key that does not belong to the certificate, or a certificate the system cannot read, throws a `TlsException`. `accept()` and `acceptWithin(timeout)` take the next connection and run the handshake there; a connection whose handshake fails or does not finish within 10 seconds is closed and skipped, and the call waits for the next one. `acceptWithin` returns `null` when `timeout` expires. A client that rejects the certificate only after the handshake (as SChannel does) appears to the server as a connection that ends without data.
 
-**R-13.84 (The connection).** Reading and writing encrypt and decrypt transparently; everything in R-13.74 to R-13.76 and R-13.79 applies. `shutdownWrite()` ends the writing direction of the TCP connection without a TLS alert, so that the other side can still answer. When both ends are released, and the writing end last, the runtime first sends `close_notify`. The end of the connection without `close_notify` counts as its end, as in R-13.76; the protocol above must recognise truncated data itself (HTTP does so through `Content-Length`, R-13.90).
+**R-13.84 (The connection).** Reading and writing encrypt and decrypt transparently; everything in R-13.74 to R-13.76 and R-13.79 applies. `shutdownWrite()` ends the writing direction of the TCP connection without a TLS alert, so that the other side can still answer. When both ends are released, and the writing end last, the runtime first sends `close_notify`. The end of the connection without `close_notify` counts as its end, as in R-13.76; the protocol above must recognise truncated data itself (HTTP does so through `Content-Length`).
 
 **R-13.85 (Errors).** A failed handshake, a failed verification and a damaged record throw a `TlsException`; it is a `NetException`, so code that handles network errors also handles these. Its `path` is `host:port` as in R-13.78; the wording of `message` is not specified (V-13.12) but names the reason, for example an untrusted certificate or a wrong host name.
 
-## 27. cres.http: HTTP/1.1 (extension)
+## 27. cres.http: moved out (formerly HTTP/1.1)
 
-This section specifies an HTTP/1.1 client and a small server (milestone M18). The package is Cres source on top of `cres.net` and `cres.tls` (V-13.67); nothing is built in. Every connection carries one request (`Connection: close`); there is no keep-alive, no compression, no cookies and no proxy.
-
-**R-13.86 (Url).**
-
-```
-export class Url {
-public:
-    static own Url parse(string text);
-    string scheme();       // "http" or "https"
-    string host();         // without the brackets of an IPv6 address
-    i32 port();
-    string path();         // at least "/"
-    string query();        // without "?", "" if there is none
-    string target();       // path and "?query" as in the request line
-    string authority();    // host and, if it is not the standard one, the port
-    string toString();
-    own Url resolve(string reference);
-}
-```
-
-`parse` accepts `scheme://authority[path][?query][#fragment]` with the schemes `http` and `https` (case-insensitive). The authority is a host name, an IPv4 address or `[IPv6]`, optionally followed by `:port` (0 to 65535); the standard ports are 80 and 443. Scheme and host are converted to lowercase, the fragment is dropped, an empty path becomes `/`. User information (`@`), a missing host, an invalid port, spaces and control characters throw an `ArgumentException`. `toString()` gives `scheme://authority` followed by `target()`. `resolve(reference)` resolves a reference relative to the URL as in RFC 3986 (absolute URLs, `//host`, absolute and relative paths with `.` and `..`, `?query` and `#fragment`).
-
-**R-13.87 (Headers).**
-
-```
-export class Headers {
-public:
-    constructor();
-    void add(string name, string value) mut;
-    void set(string name, string value) mut;    // replaces all lines with this name
-    void remove(string name) mut;
-    string? get(string name);                    // value of the first line
-    string[] getAll(string name);
-    bool has(string name);
-    i64 length();
-    string name(i64 i);
-    string value(i64 i);
-}
-```
-
-Header lines keep their order; names are compared without regard to case and keep their spelling. Values are stored without leading and trailing whitespace. A name that is not an HTTP token and a value with CR, LF or NUL throw an `ArgumentException`, so that no header can be injected.
-
-**R-13.88 (Request).**
-
-```
-export class Request {
-public:
-    string method;
-    Url url;
-    Headers headers;
-    byte[] body;
-    constructor(string method, own Url url);
-    void setText(string text) mut;   // UTF-8, Content-Type text/plain if missing
-    string bodyText();
-}
-```
-
-**R-13.89 (Response).**
-
-```
-export class Response {
-public:
-    i32 status;
-    string reason;
-    Headers headers;
-    byte[] body;
-    constructor(i32 status);         // 100 to 999, otherwise ArgumentException
-    static own Response text(i32 status, string text);
-    static own Response bytes(i32 status, own byte[] body, string contentType);
-    string bodyText();
-}
-```
-
-The constructor sets the standard reason phrase of the status (empty for an unknown one). `bodyText()` decodes the body as UTF-8 and throws a `FormatException` if it is not.
-
-**R-13.90 (Client).**
-
-```
-export class HttpClient {
-public:
-    static const i32 MAX_REDIRECTS = 5;
-    constructor();
-    void trust(string pem) mut;
-    void setTimeout(own Duration timeout) mut;
-    own Response get(string url);
-    own Response send(Request request);
-}
-```
-
-`send` connects to `url.host()` and `url.port()`, with `Tls` for `https` (verification as in R-13.82, further certificate authorities through `trust`), and sends the request line, `Host`, `User-Agent: cres-http/1` unless the request has one, the headers of the request, `Content-Length` when there is a body or the method is `POST`, `PUT` or `PATCH`, and `Connection: close`. The request's own `Host`, `Content-Length`, `Connection` and `Transfer-Encoding` lines are not sent. The response is read with `Content-Length`, `Transfer-Encoding: chunked` or up to the end of the connection; interim responses (1xx) are skipped; `HEAD`, 204 and 304 have no body. Every status is returned as a `Response`, also 4xx and 5xx. The timeout (30 seconds unless set) applies to connecting and to every read.
-
-Redirects (301, 302, 303, 307, 308 with `Location`) are followed up to `MAX_REDIRECTS` times. 303, and 301 and 302 after `POST`, continue with `GET` without a body; 307 and 308 keep method and body. A redirect from `https` to `http` and one more redirect than allowed throw an `HttpException`. `Authorization` and `Cookie` are not sent to another origin.
-
-**R-13.91 (Server).**
-
-```
-export class HttpServer {
-public:
-    static const i64 MAX_BODY = 16777216;
-    static own HttpServer bind(string host, i32 port);
-    static own HttpServer bindTls(string host, i32 port, TlsConfig config);
-    own SocketAddress localAddress();
-    void setTimeout(own Duration timeout) mut;
-    own HttpConnection accept();
-    own HttpConnection? acceptWithin(Duration timeout);
-    void handle(Func<Request, Response> handler);
-    bool handleWithin(Duration timeout, Func<Request, Response> handler);
-    void serve(i64 count, Func<Request, Response> handler);
-}
-
-export class HttpConnection {
-public:
-    constructor(own TcpStream stream, string scheme, own Duration timeout);
-    own SocketAddress peerAddress();
-    void handle(Func<Request, Response> handler) mut;
-}
-```
-
-`bind` and `bindTls` listen like `TcpListener` and `TlsListener`. `accept()` takes the next connection as an `HttpConnection`; it is transferable, so a server that serves several clients at once hands it to a thread of its own (R-16.2). `handle(handler)` on a connection reads one request, calls `handler` with it and writes its response with `Content-Length` and `Connection: close`; for `HEAD` without the body. A second call is a program error. A malformed request line or header, an invalid length and a body longer than `MAX_BODY` are answered with 400 without calling `handler`; an exception that leaves `handler` is answered with 500. A client that sends nothing within the timeout (10 seconds unless set) is closed without an answer. The URL of the request is built from the scheme of the server, the `Host` header (otherwise the local address) and the request target. `HttpServer.handle` and `handleWithin` accept one connection and handle it in the calling thread; `serve(count, handler)` does this `count` times, without end for a negative `count`.
-
-**R-13.92 (Errors).** A malformed response, a connection that ends inside the head or body, a timeout while reading, too many redirects and a redirect from `https` to `http` throw an `HttpException`; it is a `NetException` with the URL of the request as `path`. Errors of the connection itself are `NetException` and `TlsException` as in R-13.78 and R-13.85. Invalid arguments throw an `ArgumentException`.
-
-**R-13.93 (Threads).** `HttpClient`, `HttpServer` and `HttpConnection` are transferable. Waiting in the client and the server is waiting on the network as in R-13.79: it does not count as waiting for R-16.19 and is a cancellation point.
+Until 8.12.2026 this section specified `cres.http`, an HTTP/1.1 client and small server (milestone M18, rules R-13.86 to R-13.93). It is now the external library `creslib.http` (V-13.84); its README carries the rules as H-1 to H-8. The rule numbers R-13.86 to R-13.93 are not reused.
 
 ## 28. cres.native: past the checks (extension)
 

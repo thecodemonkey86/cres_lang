@@ -134,7 +134,7 @@ Milestone M18 makes a registry reachable over HTTP (Implementation Plan, M18). R
 | `/v1/NAME/VERSION/manifest` | the text from R-11.29 whose SHA-256 checksum is the checksum of the version |
 | `/v1/NAME/VERSION/files/PATH` | a file listed in the manifest |
 
-Every other path is answered with 404, a request with another method than `GET` or `HEAD` with 405. A compiler reads only the log, the manifest and the files; redirects are followed as in R-13.90.
+Every other path is answered with 404, a request with another method than `GET` or `HEAD` with 405. A compiler reads only the log, the manifest and the files; redirects (301, 302, 303, 307, 308 with `Location`) are followed at most five times and never from `https` to `http` (formerly by reference to R-13.90, now rule H-5 of `creslib.http`, V-13.84).
 
 **R-11.34 (Log).** The log is UTF-8 text with one line per event, each ending in LF, of six fields separated by single spaces: a sequence number starting at 1, `publish` or `withdraw`, the library, the version, the checksum (R-11.29) and the SHA-256 checksum, as 64 lowercase hex digits, of the previous line including its LF (`0` repeated 64 times for the first line). A version is published at most once; a `withdraw` names a published version with its checksum. The log only grows: each new log begins with the previous one. `publish` and `withdraw` on a directory append their line to the file `log` in it (R-11.31); `registry serve` first adds missing lines for versions that are in the directory but not in the log, in order of library and version.
 

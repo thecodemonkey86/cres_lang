@@ -226,21 +226,7 @@ i32 main(string[] args) {
 
 `takeReader()` and `takeWriter()` hand out the two directions of a connection, so that one thread reads while another writes ([example](conformance/ch13_standard_library/runtime/l80_net_both_directions.cres)); `readLineWithin`, `acceptWithin` and `receiveWithin` take a `Duration`. [Network rules](Cres%20Standard%20Library.md)
 
-`cres.tls` encrypts a connection with the system's TLS (SChannel on Windows, OpenSSL 3 on Linux); `Tls::connect` returns an ordinary `TcpStream`, and certificate verification cannot be switched off. `cres.http` is an HTTP/1.1 client and small server on top of it:
-
-```cpp
-using cres.http.HttpClient;
-using cres.http.Response;
-
-i32 main(string[] args) {
-    HttpClient client = new HttpClient();
-    Response r = client.get("https://example.org/");
-    print(r.status.toString() + " " + (r.headers.get("Content-Type") ?? ""));
-    return 0;
-}
-```
-
-[TLS and HTTP rules](Cres%20Standard%20Library.md), [server example](conformance/ch13_standard_library/runtime/l94_http_client_server.cres)
+`cres.tls` encrypts a connection with the system's TLS (SChannel on Windows, OpenSSL 3 on Linux); `Tls::connect` returns an ordinary `TcpStream`, and certificate verification cannot be switched off. An HTTP/1.1 client and small server on top of it are the external library [creslib.http](https://github.com/thecodemonkey86/cres_http) (until 8.12.2026 `cres.http` in the standard library). [TLS rules](Cres%20Standard%20Library.md)
 
 ## Build a native executable
 

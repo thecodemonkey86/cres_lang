@@ -14,11 +14,11 @@ using cres.hash.Sha256;
 using cres.collections.Set;
 using cres.net.NetException;
 using cres.net.IpAddress;
-using cres.http.Url;
-using cres.http.Request;
-using cres.http.Response;
-using cres.http.HttpClient;
-using cres.http.HttpConnection;
+using compiler.http.Url;
+using compiler.http.Request;
+using compiler.http.Response;
+using compiler.http.HttpClient;
+using compiler.http.HttpConnection;
 using cres.sync.Sender;
 using cres.sync.Receiver;
 
