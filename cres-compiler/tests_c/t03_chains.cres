@@ -1,0 +1,41 @@
+// Zusatztest für den C-Codegenerator (M39): verschmolzene Ketten über Vektoren, Bereiche und
+// eigene Klassen, mit eingesetzten und aufgerufenen Lambdas. Erwartet wird dieselbe Ausgabe wie
+// mit `cresc run`.
+class Foo {
+public:
+    string name;
+    i64 size;
+    constructor(string name, i64 size) { this.name = name; this.size = size; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [3, -1, 4, -1, 5, 9, -2, 6];
+    i64 n = xs.seq().filter((i64 x) => x > 0).map((i64 x) => x * 2).sum();
+    print(n.toString());
+    print(xs.seq().count().toString());
+    for (i64 x : xs.seq().filter((i64 x) => x > 0).take(3)) {
+        print("t " + x.toString());
+    }
+    for (var s : Seq::range(0, 10, 3)) {
+        print("r " + s.toString());
+    }
+    i64 k = 2;
+    bool a = xs.seq().any((i64 x) => x > 8 * k);
+    print(a.toString());
+    i64[] ev = xs.seq().skip(2).takeWhile((i64 x) => x != 9).toVector();
+    print(ev.length.toString());
+    i64? mn = xs.seq().min();
+    print((mn ?? 0).toString());
+    i64? fx = xs.seq().skipWhile((i64 x) => x > 0).find((i64 x) => x > 4);
+    print((fx ?? 0).toString());
+    Foo[] foos = [new Foo("a", 3), new Foo("bb", 5)];
+    string j = foos.seq().map((Foo f) => f.name).join(",");
+    print(j);
+    i64 tot = foos.seq().fold(100, (own i64 acc, Foo f) => acc + f.size);
+    print(tot.toString());
+    foos.seq().forEach((Foo f) => print(f.name));
+    print("len " + foos.seq().map((Foo f) => f.name).mapNotNull((string s) => s.length > 1 ? s : null).count().toString());
+    string[] names = foos.seq().map((Foo f) => f.name + "!").toVector();
+    print(names[1]);
+    return 0;
+}

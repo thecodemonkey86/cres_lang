@@ -359,7 +359,10 @@ impl Workspace {
         let mut syms: HashSet<String> = [mode, host_os()].iter().map(|s| s.to_string()).collect();
         syms.extend(symbols.iter().cloned());
         match cres_syntax::parse(&source, &syms) {
-            Ok(unit) => self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected }),
+            Ok(mut unit) => {
+                cres_syntax::desugar::chains(&mut unit);
+                self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected })
+            }
             Err(e) => self.diags.push(Diag::error(path, e.span, "Syntax", e.message)),
         }
     }

@@ -40,6 +40,8 @@ struct Local {
     origin: Vec<&'static str>,
     /// bei Const mit Literal als Initialisierer (R-8.24): Vorzeichen und Literal
     clit: Option<(bool, ast::Literal)>,
+    /// M39: Hilfsvariable einer Kette, deren Typ die erste Zuweisung festlegt (Stelle des Namens)
+    late: Option<Span>,
 }
 
 impl LocalKind {
@@ -432,7 +434,7 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None });
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None });
         id
     }
 
@@ -743,7 +745,7 @@ impl<'p> Checker<'p> {
                     if matches!(l.ty.core(), Ty::Func(..)) {
                         a.push("R-10.16");
                     }
-                    self.err_also(e.span, "R-5.3", a, format!("{} is borrowed and cannot be moved or stored", n.name));
+                    self.err_also(e.span, "R-5.3", a, format!("{} is borrowed and cannot be moved or stored", if n.name.starts_with("__seq") { "The element of the chain" } else { n.name.as_str() }));
                     return;
                 }
                 let frames = self.capturing_frames(l.id);
@@ -1356,6 +1358,14 @@ impl<'p> Checker<'p> {
                 (t, vt)
             }
             ast::VarType::Var => match &d.init {
+                None if d.late => {
+                    // M39: Typ folgt aus der ersten Zuweisung (assign)
+                    let id = self.declare(&d.name, Ty::Error, kind);
+                    if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
+                        l.late = Some(d.name.span);
+                    }
+                    return;
+                }
                 None => {
                     self.err(span, "R-4.48", "var requires an initializer");
                     (Ty::Error, Some(Ty::Error))
@@ -1403,11 +1413,21 @@ impl<'p> Checker<'p> {
     }
 
     /// `ref T x = ort;` (Kapitel 5, Abschnitt 7): Borrow bis zum Blockende (R-5.17, R-5.24).
-    fn ref_decl(&mut self, ty: &ast::Type, mutable: bool, name: &ast::Ident, init: &ast::Expr) {
-        let t = self.resolve(ty);
+    fn ref_decl(&mut self, ty: &ast::VarType, mutable: bool, name: &ast::Ident, init: &ast::Expr) {
         let mark = self.loans.len();
-        let it = self.expr(init, Some(&t));
-        self.require(&it, &t, init.span, Some(init));
+        let (t, it) = match ty {
+            ast::VarType::Type(ty) => {
+                let t = self.resolve(ty);
+                let it = self.expr(init, Some(&t));
+                self.require(&it, &t, init.span, Some(init));
+                (t, it)
+            }
+            // M39: ref var x = ort; (nur im umgeschriebenen Code einer Kette)
+            ast::VarType::Var => {
+                let it = self.expr(init, None);
+                (it.clone(), it)
+            }
+        };
         let mut target = init;
         while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
             target = x;
@@ -1617,6 +1637,23 @@ impl<'p> Checker<'p> {
             } {
                 if self.find_local(&n.name).is_some() {
                     self.name(n);
+                }
+            }
+        } else if let E::Name(n) = &target.kind {
+            // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
+            let late = self.find_local(&n.name).and_then(|l| l.late.map(|sp| (l.id, sp)));
+            if let Some((id, sp)) = late {
+                let mut lt = self.probe(|c| c.expr(value, None));
+                if matches!(lt, Ty::Null | Ty::Void) {
+                    lt = Ty::Error;
+                }
+                if self.quiet == 0 {
+                    let file = self.ctx.file;
+                    self.p.rt.decls.insert((file, sp), lt.clone());
+                }
+                if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
+                    l.ty = lt;
+                    l.late = None;
                 }
             }
         }
@@ -3015,6 +3052,16 @@ impl<'p> Checker<'p> {
             self.err(name.span, "R-4.41", "Use lock() to access a weak reference");
             return (Ty::Error, plain);
         }
+        // R-13.109: seq() ohne Stufe oder Endoperation (Kette als Wert); eine eigene Methode
+        // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
+        if name.name == "seq" && args.is_empty() && !core.is_error() {
+            let has_own = matches!(core, Ty::Named(..)) && !self.p.methods_of(&core, "seq").is_empty();
+            if !has_own {
+                self.err(name.span, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                self.pending_recv = None;
+                return (Ty::Error, plain);
+            }
+        }
         if let Some(cands) = self.builtin_methods(&core, &name.name) {
             return self.invoke(cands, args, span, Receiver::Builtin(core), &name.name);
         }
@@ -3070,6 +3117,14 @@ impl<'p> Checker<'p> {
             return (Ty::Error, plain);
         };
         let d = *d;
+        // R-13.109: Seq::range nur als Anfang einer Kette
+        if sr.member.name == "range" && self.p.defs[d].package == "cres.core" && self.p.defs[d].name == "Seq" {
+            self.err(sr.member.span, "R-13.109", "A chain is not a value: Seq::range must be followed by stages and a terminal operation, or be the source of for");
+            for a in args {
+                self.probe(|c| c.expr(&a.expr, None));
+            }
+            return (Ty::Error, plain);
+        }
         match self.p.defs[d].kind {
             DefKind::Enum => {
                 let v = self.p.defs[d].variants.iter().find(|v| v.name == sr.member.name).cloned();

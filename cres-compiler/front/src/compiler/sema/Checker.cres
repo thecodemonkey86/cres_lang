@@ -50,6 +50,9 @@ public:
     // Stelle der Deklaration (für den Sprachserver, M20); 0: unbekannt
     i32 line = 0;
     i32 col = 0;
+    // M39: Hilfsvariable einer Kette (var x; im umgeschriebenen Code), deren Typ die erste
+    // Zuweisung festlegt; Nummer des Namensknotens, solange der Typ offen ist, sonst -1
+    i64 lateDecl = -1;
 
     constructor(string name, i64 ty, LK kind, i64 id, i64 frame) {
         this.name = name;
@@ -1796,7 +1799,7 @@ private:
                 if (types.kind(types.core(lty)) == TK::Func) {
                     a.push("R-10.16");
                 }
-                errAlso(e.line, e.col, "R-5.3", a, n + " is borrowed and cannot be moved or stored");
+                errAlso(e.line, e.col, "R-5.3", a, (n.startsWith("__seq") ? "The element of the chain" : n) + " is borrowed and cannot be moved or stored");
                 return;
             }
             i64 from = captureFrom(id);
@@ -2636,6 +2639,11 @@ private:
                 discard requireE(it, ty, d.kids[2]);
                 vt = it;
             }
+        } else if (!hasInit && d.text == "late") {
+            // M39: Typ folgt aus der ersten Zuweisung (assign)
+            discard declare(d.kids[1], ty, kind, Mode::Read, false);
+            locals[locals.length - 1].lateDecl = d.kids[1].id;
+            return;
         } else if (!hasInit) {
             err(line, col, "R-4.48", "var requires an initializer");
             vt = types.error();
@@ -2712,11 +2720,17 @@ private:
     // ref T x = ort; (Kapitel 5, Abschnitt 7): Borrow bis zum Blockende (R-5.17, R-5.24)
     void refDecl(Node s) mut {
         bool mutable = s.text == "mut";
-        i64 t = resolve(s.kids[0]);
+        // M39: ref var x = ort; (nur im umgeschriebenen Code einer Kette)
+        bool inferred = s.kids[0].kind == "var";
+        i64 t = inferred ? -1 : resolve(s.kids[0]);
         i64 mark = loans.length;
         ref Node init = s.kids[2];
         i64 it = expr(init, t);
-        discard requireE(it, t, init);
+        if (inferred) {
+            t = it;
+        } else {
+            discard requireE(it, t, init);
+        }
         i64 depth = scopeMarks.length;
         Place? pl = unwrappedPlace(init);
         string tk = unwrappedKind(init);
@@ -2951,6 +2965,21 @@ private:
         if (op != "=") {
             // Verbundzuweisung liest das Ziel.
             readTarget(target);
+        } else if (target.kind == "name" && target.text.startsWith("__seq")) {
+            // M39: nur Hilfsvariablen einer Kette sind spät typisiert
+            i64 lli = findLocal(target.text);
+            if (lli >= 0 && locals[lli].lateDecl >= 0) {
+                i64 lt = probeExpr(value);
+                if (types.kind(lt) == TK::Null || types.kind(lt) == TK::Void) {
+                    lt = types.error();
+                }
+                locals[lli].ty = lt;
+                i64 ldecl = locals[lli].lateDecl;
+                if (quiet == 0) {
+                    setDecl(ldecl, lt);
+                }
+                locals[lli].lateDecl = -1;
+            }
         }
         i64 tt = lvalue(target);
         if (op == "=") {
@@ -4734,6 +4763,23 @@ private:
                 err(line, col, "R-10.17", "Wrong number of arguments");
             }
             i64 t = lambdaBody(inner.text == "own", ps, inner.kids[1], null, inner.line, inner.col);
+            // Auch ein direkt aufgerufenes Lambda braucht seine Erfassungen (M39).
+            if (quiet == 0 && inner.id >= 0) {
+                Captures caps = new Captures();
+                for (string c : lastCaptures) {
+                    caps.names.push(c);
+                }
+                setCaptures(inner.id, caps);
+                // Typ des Lambdas für die Absenkung (Rückgabetyp in cresi)
+                i64[] pts = [];
+                Mode[] modes = [];
+                for (PInfo x : ps) {
+                    pts.push(x.ty);
+                    modes.push(x.mode);
+                }
+                i64 ft = types.func(pts, modes, t);
+                setType(inner.id, ft);
+            }
             retFacts = 2;
             return t;
         }
@@ -4800,6 +4846,17 @@ private:
             err(id.line, id.col, "R-4.41", "Use lock() to access a weak reference");
             retFacts = 0;
             return types.error();
+        }
+        // R-13.109: seq() ohne Stufe oder Endoperation (Kette als Wert); eine eigene Methode
+        // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
+        if (nm == "seq" && args.kids.length == 0 && !types.isError(core)) {
+            bool hasOwn = types.kind(core) == TK::Named && p.methodsOf(mut types, core, nm).length > 0;
+            if (!hasOwn) {
+                err(id.line, id.col, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                pendingRecv = null;
+                retFacts = 0;
+                return types.error();
+            }
         }
         (bool isBuiltin, MethodInfo[] bcands) = builtinMethods(core, nm);
         if (isBuiltin) {
@@ -4883,6 +4940,13 @@ private:
             return types.error();
         }
         i64 owner = resolveTN(ownerNode, sr.line, sr.col);
+        // R-13.109: Seq::range nur als Anfang einer Kette
+        if (nm == "range" && types.kind(owner) == TK::Named && p.defs[types.idOf(owner)].pkg == "cres.core" && p.defs[types.idOf(owner)].name == "Seq") {
+            err(mem.line, mem.col, "R-13.109", "A chain is not a value: Seq::range must be followed by stages and a terminal operation, or be the source of for");
+            probeArgs(args);
+            retFacts = 0;
+            return types.error();
+        }
         if (types.kind(owner) != TK::Named) {
             if (!types.isError(owner)) {
                 err(sr.line, sr.col, "R-7.27", ":: must follow a type");

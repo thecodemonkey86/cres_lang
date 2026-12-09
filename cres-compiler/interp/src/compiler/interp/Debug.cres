@@ -23,6 +23,7 @@ using cres.sync.Thread;
 using cres.sync.Channel;
 using cres.sync.Sender;
 using cres.sync.Receiver;
+using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -931,6 +932,7 @@ public:
             return (false, "[Syntax] " + syntax, none);
         }
         Node n = parsed;
+        Desugar::chains(mut n);
         i64 end = Node::number(mut n, d.evalNext);
         d.evalNext = end;
         string[] names = [];

@@ -9,9 +9,20 @@ pub struct Span {
     pub col: u32,
 }
 
+/// Erzeugte Stellen (Umschreibung von Ketten, M39) tragen in den Spalten ab diesem Bit
+/// eine laufende Nummer.
+pub const SPAN_SYNTH: u32 = 1 << 20;
+
+impl Span {
+    /// Die Stelle im Quelltext (ohne die Nummer einer erzeugten Stelle)
+    pub fn real(self) -> Span {
+        Span { line: self.line, col: self.col % SPAN_SYNTH }
+    }
+}
+
 impl fmt::Display for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.line, self.col)
+        write!(f, "{}:{}", self.line, self.col % SPAN_SYNTH)
     }
 }
 

@@ -32,6 +32,8 @@ pub struct CompilationUnit {
     pub decls: Vec<TopDecl>,
     /// Literalstellen für die Vorbereitung der Ausführung nach der Typprüfung.
     pub literals: Vec<LiteralSite>,
+    /// nächste freie Nummer für `Expr::id` (für die Umschreibung von Ketten, M39)
+    pub next_id: u32,
 }
 
 /// `using a.b.C;` oder `using X = a.b.C;`
@@ -299,6 +301,9 @@ pub struct LocalVarDecl {
     pub ty: VarType,
     pub name: Ident,
     pub init: Option<Expr>,
+    /// M39: Hilfsvariable einer umgeschriebenen Kette (`var x;`), deren Typ die erste
+    /// Zuweisung festlegt
+    pub late: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -356,7 +361,8 @@ pub enum StmtKind {
     Block(Block),
     LocalVar(LocalVarDecl),
     /// `ref T x = e;` oder `ref mut T x = mut e;`
-    Ref { ty: Type, mutable: bool, name: Ident, init: Expr },
+    /// `ty` ist `Var` nur im umgeschriebenen Code einer Kette (M39)
+    Ref { ty: VarType, mutable: bool, name: Ident, init: Expr },
     Tuple(TupleDecl),
     Expr(ExprStmt),
     Discard(Expr),

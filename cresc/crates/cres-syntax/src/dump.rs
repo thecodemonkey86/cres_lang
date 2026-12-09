@@ -439,7 +439,10 @@ impl D {
             StmtKind::LocalVar(d) => self.local(d, sp),
             StmtKind::Ref { ty, mutable, name, init } => {
                 self.open("ref", if *mutable { "mut" } else { "" }, sp);
-                self.ty(ty);
+                match ty {
+                    VarType::Var => self.line("var", "", None),
+                    VarType::Type(t) => self.ty(t),
+                }
                 self.id(name);
                 self.expr(init);
                 self.close();

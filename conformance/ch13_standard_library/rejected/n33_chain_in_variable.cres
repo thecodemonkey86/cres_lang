@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Kette ist kein Wert).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    var s = xs.seq(); // FEHLER
+    return 0;
+}

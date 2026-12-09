@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Seq::range nur als Anfang einer Kette).
+class Use {
+public:
+    static i64 count(i64 n) { return n; }
+}
+
+i32 main(string[] args) {
+    i64 n = Use::count(Seq::range(0, 4)); // FEHLER
+    return 0;
+}

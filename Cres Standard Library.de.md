@@ -90,7 +90,7 @@ Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `st
 
 ### 2.3 Iteration
 
-**R-13.9 (Iterable).** Klassen werden mit einem **Cursor-Protokoll** iterierbar. Der Cursor ist ein gewöhnlicher Wert (z. B. ein `i64`-Index oder ein `shared`-Knoten), kein Borrow; einen Borrow auf ein Element liefert erst `at`.
+**R-13.9 (Iterable).** Klassen werden mit einem **Cursor-Protokoll** iterierbar. Der Cursor ist ein gewöhnlicher Wert (z. B. ein `i64`-Index oder ein `shared`-Knoten), kein Borrow; einen Borrow auf ein Element liefert erst `at`. Eine iterierbare Klasse ist auch Quelle einer Kette (`c.seq()`, R-13.109).
 
 ```
 export mixin Iterable<T, C> {
@@ -128,7 +128,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 }
 ```
 
-`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2).
+`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
 
 ## 3. Eingebaute Methoden der primitiven Typen und von string
 
@@ -565,7 +565,7 @@ public:
 
 Die Transzendenten (`log10`, `hypot`, `atan2`, `sinh`, `cosh`, `tanh`) liegen als eingebaut vor (`fail("eingebaut")`, Dispatch in `stdlib.rs` über `cres.math.Math`); `toDegrees` und `toRadians` sind reiner Cres-Quelltext (Arithmetik über `Math::PI`).
 
-**R-13.42 (Lazy Iteratoren).**
+**R-13.42 (Iter: Hilfen mit sofortiger Auswertung).** Verzögerte Auswertung ohne Zwischenvektoren bieten Ketten (R-13.109).
 
 ```
 export class Iter {
@@ -1275,3 +1275,49 @@ Die Ergebnisse sind unabhängig von der Sammlung: Ändert man den Vektor, bleibt
 **R-13.107 (Umgebung und Zeichensatz).** Namen und Werte von Umgebungsvariablen sind auf jedem System beliebiger Text ohne NUL-Zeichen; `Env::set`, `get`, `unset` und `vars` erhalten ihn unverändert, und ein danach gestarteter Kindprozess liest ihn. Unter Windows arbeitet `Env` dafür mit den Breitzeichenfunktionen des Systems. C-Bibliotheken, die `getenv` rufen, sehen dort weiterhin die Sicht in der ANSI-Codeseite; Zeichen außerhalb davon kommen bei ihnen nicht an (V-13.82).
 
 **R-13.108 (Zahlen anhängen).** `StringBuilder.appendInt` und `appendFloat` sind eingebaut und hängen genau den Text von `toString()` an, ohne einen Zwischenstring anzulegen (V-13.83).
+
+## 30. Ketten: verzögerte Iteration (Ausbau)
+
+Eine Kette führt die Elemente einer Quelle einzeln durch eine Folge von Stufen und endet in einer Endoperation oder einer `for`-Schleife. Sie legt keinen Zwischenvektor und kein Iterator-Objekt an: Der Compiler verschmilzt die ganze Kette zu einer Schleife über die Quelle. Eine Kette ist deshalb kein Wert; sie besteht nur innerhalb des Ausdrucks oder der Schleife, die sie benutzt.
+
+```
+i64 total = orders.seq().filter((Order o) => o.open).map((Order o) => o.amount).sum();
+string names = users.seq().take(3).map((User u) => u.name).join(", ");
+for (i64 i : Seq::range(0, 100, 7).skip(1)) { print(i.toString()); }
+```
+
+**R-13.109 (Ketten).** Eine Kette beginnt mit `seq()` ohne Argumente auf einer Quelle oder mit `Seq::range(i64 from, i64 to)` oder `Seq::range(from, to, step)` (`Seq` aus `cres.core`). Quelle ist alles, was `for` ohne `mut` durchlaufen kann (R-13.10): Vektoren, Abschnitte, feste Arrays, `Map` (Einträge), `Set`, `string` (Zeichen) und Klassen mit `Iterable<T, C>`. Eine Kette ist kein Wert: Sie darf nur Empfänger einer Stufe (R-13.111) oder Endoperation (R-13.112) oder Quelle von `for` sein (R-13.113). Jedes andere `seq()` ohne Argumente und jedes andere `Seq::range` ist ein Fehler, darunter Speichern, Übergeben, Zurückgeben, `var` und `?:`. Eine eigene Methode `seq()` einer Klasse bleibt eine gewöhnliche Methode und beginnt keine Kette.
+
+**R-13.110 (Auswertung).** Eine Kette wird verzögert und genau einmal ausgewertet: Jedes Element durchläuft alle Stufen, bevor das nächste gelesen wird, eine Stufe ruft ihr Lambda nur für Elemente, die sie erreichen, und nach `take(n)` oder einer entschiedenen Endoperation (`any`, `first`, `find` …) wird kein weiteres Element gelesen. Die Argumente der Stufen und der Endoperation (Lambdas, `n`, `acc`, `sep`) werden einmal vor der Schleife ausgewertet, in der Reihenfolge der Kette; die Quelle danach. Die Quelle bleibt bis zum Ende der Kette geliehen wie in R-13.10; sie in einem Lambda oder im Schleifenrumpf zu ändern ist ein Fehler (Kapitel 5, Satz 5.2). Ein normales Lambda mit Ausdrucksrumpf wird in die Schleife eingesetzt, sein Parameter als `ref T p = element;` gebunden; andere Funktionswerte werden je Element einmal aufgerufen. `Seq::range(from, to, step)` liefert `from`, `from + step`, …, solange der Wert kleiner als `to` ist; bei `step <= 0` ist der Bereich leer; `step` ist ohne Angabe 1.
+
+**R-13.111 (Stufen).**
+
+| Stufe | Bedeutung |
+|---|---|
+| `filter(Func<T, bool> p)` | behält die Elemente, für die `p` wahr ist |
+| `map(Func<T, U> f)` | ersetzt jedes Element durch `f(element)`; ab dann ist das Element ein eigener Wert |
+| `mapNotNull(Func<T, U?> f)` | wie `map`, lässt `null`-Ergebnisse weg |
+| `take(i64 n)` | die ersten `n` Elemente; `n <= 0` liefert keines |
+| `skip(i64 n)` | alle außer den ersten `n` Elementen |
+| `takeWhile(Func<T, bool> p)` | Elemente bis vor das erste, für das `p` falsch ist |
+| `skipWhile(Func<T, bool> p)` | Elemente ab dem ersten, für das `p` falsch ist |
+
+Vor dem ersten `map` ist das Element ein lesender Borrow auf das Element der Quelle (bei `Seq::range` ein `i64`).
+
+**R-13.112 (Endoperationen).**
+
+| Operation | Ergebnis |
+|---|---|
+| `count()` | `i64`, Anzahl der Elemente |
+| `any(p)`, `all(p)`, `none(p)` | `bool`; `all` und `none` sind für eine leere Kette wahr |
+| `forEach(Func<T, void> f)` | `void`; ruft `f` je Element |
+| `fold(A acc, Func<own A, T, A> step)` | `A`; `acc` je Element durch `step(acc, element)` ersetzt |
+| `sum()` | Elementtyp (Zahlen); 0 bei leerer Kette; Überlauf nach R-4.14 |
+| `min()`, `max()` | `T?` nach `<` und `>` (Zahlen und `string`); `null` bei leerer Kette; von gleichen Elementen das erste |
+| `first()`, `last()`, `find(p)` | `T?`; `null`, wenn es keines gibt |
+| `toVector()` | `T[]` in der Reihenfolge der Kette |
+| `join(string sep)` | `string` bei `string`-Elementen, getrennt durch `sep` |
+
+Operationen, die ein Element herausgeben (`min`, `max`, `first`, `last`, `find`, `toVector`), kopieren es, wenn es ein Borrow auf die Quelle ist; das verlangt ein kopierbares Element (R-5.26), sonst ist das Verschieben aus dem Borrow ein Fehler (R-5.3). Nach `map` ist das Element ein eigener Wert und wird verschoben.
+
+**R-13.113 (for über eine Kette).** `for (T x : kette) S` führt `S` je Element der Kette aus. Vor dem ersten `map` bindet `x` als `ref T` auf das Element der Quelle, danach besitzt `x` das Element für einen Durchlauf. `break`, `continue` und `return` in `S` wirken wie in jeder Schleife auf diese Schleife. `for (mut T x : …)` über eine Kette ist nicht möglich.

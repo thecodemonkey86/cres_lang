@@ -36,7 +36,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 - **veränderbar**, wenn der Rumpf der Variable etwas zuweist, sie veränderbar leiht (`mut x`) oder eine `mut`-Methode auf ihr aufruft, und dasselbe für ihre Felder;
 - sonst **lesend**.
 
-Ein normales Lambda darf nur als Argument eines Aufrufs stehen oder geklammert direkt aufgerufen werden (`((i32 v) => v + 1)(3)`). Seine Borrows gelten für die Dauer dieses Aufrufs und gehen in die Loan-Prüfung des Aufrufs ein wie Borrow-Argumente (Kapitel 5, R-5.9 und R-5.10). `sort(mut list, (Foo a, Foo b) => a.x < list.length)` ist deshalb ein Fehler, weil `list` zugleich veränderbar und lesend geliehen würde.
+Ein normales Lambda darf nur als Argument eines Aufrufs stehen oder geklammert direkt aufgerufen werden (`((i32 v) => v + 1)(3)`). Seine Borrows gelten für die Dauer dieses Aufrufs und gehen in die Loan-Prüfung des Aufrufs ein wie Borrow-Argumente (Kapitel 5, R-5.9 und R-5.10). `sort(mut list, (Foo a, Foo b) => a.x < list.length)` ist deshalb ein Fehler, weil `list` zugleich veränderbar und lesend geliehen würde. Die Stufen und Endoperationen einer Kette (Kapitel 13, R-13.109) nehmen normale Lambdas als Argumente; der Compiler setzt sie in die verschmolzene Schleife ein.
 
 **R-10.8 (`own`-Lambda).** Ein `own`-Lambda erfasst per Wert, und zwar in dem Moment, in dem der Lambda-Ausdruck ausgewertet wird:
 - primitive Werte werden kopiert,

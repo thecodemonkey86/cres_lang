@@ -1,0 +1,8 @@
+// Standardbibliothek: cres.core, Ketten (Kapitel 13, R-13.109 bis R-13.113, M39)
+// Eine Kette (xs.seq().filter(p).map(f).sum(), Seq::range(0, n)) ist kein Wert: Sie steht nur
+// als Quelle von for oder vor einer Endoperation, und der Compiler verschmilzt sie zu einer
+// Schleife. Seq trägt nur den Namen für Seq::range; eine Klasse dieses Namens ohne Member.
+package cres.core;
+
+export class Seq {
+}

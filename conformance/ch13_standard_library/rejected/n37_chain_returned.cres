@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Kette kann nicht zurückgegeben werden).
+class Src {
+public:
+    i64[] xs = [1, 2];
+    i64 bad(bool b) {
+        var s = b ? xs.seq().count() : 0;
+        return xs.seq(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

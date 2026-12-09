@@ -16,6 +16,7 @@ using cres.collections.Set;
 using cres.collections.Map;
 using cres.collections.Entry;
 using compiler.lexer.Lexer;
+using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -692,13 +693,19 @@ private:
         // von genau dem Text ab, der geprüft wurde
         r.text = source;
         try {
+            Node u = new Node("unit", "", 0, 0);
             if (recover) {
                 Recovery rec = new Recovery();
-                r.unit = Source::parseRecovering(source, syms, mut rec);
+                u = Source::parseRecovering(source, syms, mut rec);
                 r.recovery = rec;
             } else {
-                r.unit = Source::parse(source, syms);
+                u = Source::parse(source, syms);
             }
+            // M39: Ketten vor der Nummerierung umschreiben (nur in Dateien, die seq oder Seq enthalten)
+            if (source.contains("seq") || source.contains("Seq")) {
+                Desugar::chains(mut u);
+            }
+            r.unit = u;
         } catch (SyntaxError e) {
             r.line = e.line;
             r.col = e.col;

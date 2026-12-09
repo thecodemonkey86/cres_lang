@@ -205,7 +205,7 @@ impl Parser {
                 decls.push(self.type_decl()?);
             }
         }
-        Ok(CompilationUnit { package, usings, decls, literals: std::mem::take(&mut self.literals) })
+        Ok(CompilationUnit { package, usings, decls, literals: std::mem::take(&mut self.literals), next_id: self.next_id + 1 })
     }
 
     fn main_decl(&mut self) -> PResult<MainDecl> {
@@ -775,7 +775,7 @@ impl Parser {
         let ty = if self.eat_k(K::Var) { VarType::Var } else { VarType::Type(self.ty(TypeCtx::Plain)?) };
         let name = self.ident()?;
         let init = if self.eat_p(P::Assign) { Some(self.expression()?) } else { None };
-        Ok(LocalVarDecl { is_const, ty, name, init })
+        Ok(LocalVarDecl { is_const, ty, name, init, late: false })
     }
 
     fn ref_decl(&mut self) -> PResult<StmtKind> {
@@ -791,7 +791,7 @@ impl Parser {
             self.expect_k(K::Mut)?;
         }
         let init = self.expression()?;
-        Ok(StmtKind::Ref { ty, mutable, name, init })
+        Ok(StmtKind::Ref { ty: VarType::Type(ty), mutable, name, init })
     }
 
     fn tuple_decl(&mut self) -> PResult<TupleDecl> {

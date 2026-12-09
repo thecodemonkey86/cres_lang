@@ -1,0 +1,58 @@
+// Phasen M39: eine verschmolzene Kette (R-13.109) gegen dieselbe Schleife von Hand und gegen
+// Iter mit sofortiger Auswertung; take(10) nach filter über eine große Quelle; Kette über die
+// Einträge einer Map.
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.env.ElapsedTimer;
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64[] v = [];
+    for (i64 i = 0; i < 10000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 setup = t.restart();
+    i64 offset = 17;
+
+    i64 s = v.seq().filter((i64 x) => (x + offset) % 3 == 0).map((i64 x) => x * 2 + 1).sum();
+    print("phase chain_sum " + t.restart().toString());
+    print("check chain_sum " + s.toString());
+
+    s = 0;
+    for (i64 x : v) {
+        if ((x + offset) % 3 == 0) {
+            s = s + (x * 2 + 1);
+        }
+    }
+    print("phase hand_sum " + t.restart().toString());
+    print("check hand_sum " + s.toString());
+
+    s = 0;
+    for (i64 x : Iter::map(Iter::filter(v, (i64 x) => (x + offset) % 3 == 0), (i64 x) => x * 2 + 1)) {
+        s = s + x;
+    }
+    print("phase iter_sum " + t.restart().toString());
+    print("check iter_sum " + s.toString());
+
+    i64 n = 0;
+    for (i64 round = 0; round < 1000; round++) {
+        i64[] firsts = v.seq().filter((i64 x) => x % 7 == round % 7).take(10).toVector();
+        n = n + firsts.length + firsts[9];
+    }
+    print("phase chain_take " + t.restart().toString());
+    print("check chain_take " + n.toString());
+
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 100000; i++) {
+        m.put(i, i % 13);
+    }
+    i64 setup2 = t.restart();
+    s = 0;
+    for (i64 round = 0; round < 20; round++) {
+        s = s + m.seq().filter((Entry<i64, i64> e) => e.value > 6).map((Entry<i64, i64> e) => e.key).sum();
+    }
+    print("phase chain_map " + t.restart().toString());
+    print("check chain_map " + s.toString());
+    return 0;
+}

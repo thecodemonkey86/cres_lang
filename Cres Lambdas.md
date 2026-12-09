@@ -36,7 +36,7 @@ The decisions for this chapter appear in Sections 11 and 23 of the design decisi
 - A **mutable borrow** is used if the body assigns to the variable, borrows it with `mut x`, or calls a `mut` method on it. The same applies to operations on its fields.
 - Other captures are **read-only borrows**.
 
-An ordinary lambda may appear only as an argument or in a direct call such as `((i32 v) => v + 1)(3)`. Its borrows last for the call and participate in loan checking alongside borrowed arguments (R-5.9 and R-5.10). `sort(mut list, (Foo a, Foo b) => a.x < list.length)` is an error because `list` would be borrowed both mutably and read-only at the same time.
+An ordinary lambda may appear only as an argument or in a direct call such as `((i32 v) => v + 1)(3)`. Its borrows last for the call and participate in loan checking alongside borrowed arguments (R-5.9 and R-5.10). `sort(mut list, (Foo a, Foo b) => a.x < list.length)` is an error because `list` would be borrowed both mutably and read-only at the same time. The stages and terminal operations of a chain (chapter 13, R-13.109) take ordinary lambdas as arguments; the compiler inserts them into the fused loop.
 
 **R-10.8 (`own` lambdas).** An `own` lambda captures by value when the lambda expression is evaluated.
 - Copy primitive values.

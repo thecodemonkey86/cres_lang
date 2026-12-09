@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.111, R-13.112
+// Erwartet: Ausgabe "p1\np2\np3\np4\nn 2\nlimit\nsource\ns 3\nodd 4\ndel 1\nfirst 2\ndel 2\nm1\nm2\nhit true"; Exit-Code 0
+class Log {
+public:
+    string[] lines = [];
+    void add(string s) mut { lines.push(s); }
+}
+
+class Item {
+public:
+    i64 v;
+    shared Log log;
+    constructor(i64 v, shared Log log) { this.v = v; this.log = log; }
+    destructor() { log.add("del " + v.toString()); }
+}
+
+class Calls {
+public:
+    static i64 limit(shared Log log) {
+        log.add("limit");
+        return 2;
+    }
+    static i64[] source(shared Log log) {
+        log.add("source");
+        return [1, 2, 3, 4, 5, 6];
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    i64[] xs = [1, 2, 3, 4, 5, 6, 7, 8];
+    // take(2) nach filter: das Prädikat läuft nur bis zum zweiten Treffer
+    i64 n = xs.seq().filter((i64 x) => { log.add("p" + x.toString()); return x > 2; }).take(2).count();
+    log.add("n " + n.toString());
+    // Argumente vor der Quelle, in der Reihenfolge der Kette
+    i64 s = Calls::source(log).seq().take(Calls::limit(log)).sum();
+    log.add("s " + s.toString());
+    // Funktionswert statt Lambda
+    var odd = own (i64 x) => x % 2 == 1;
+    log.add("odd " + xs.seq().filter(odd).count().toString());
+    // eigene Werte nach map werden je Element freigegeben; first gibt einen heraus
+    {
+        Item? it = xs.seq().take(3).map((i64 x) => new Item(x, log)).filter((Item i) => i.v > 1).first();
+        log.add("first " + (it == null ? 0 : it.v).toString());
+    }
+    // any bricht beim ersten Treffer ab
+    bool hit = xs.seq().map((i64 x) => { log.add("m" + x.toString()); return x * 10; }).any((i64 y) => y == 20);
+    log.add("hit " + hit.toString());
+    for (string l : log.lines) {
+        print(l);
+    }
+    return 0;
+}

@@ -493,6 +493,14 @@ Decide on 23.11.2026; details in “Cres Standard Library”, sections 9 and 10.
 - [E] R-13.100 and R-13.105 (refined on 9.12.2026, M38): `Map.keys`, `Map.values`, `Set.toVector` and `Set.addAll` are declared with `where … : Copyable` and stay built in; `addAll` on `T[]` behaves that way. The special check in both compilers goes away; the message changes from R-13.100 to R-7.26.
 - [E] R-13.104 (confirmed on 9.12.2026, M38): `Iter` stays with `shared` elements. The version with `Slice<T>` and `T : Copyable` made existing calls infer other types (`string[]` instead of `shared string[]`, `Map<K, T[]>` instead of `Map<K, shared T[]>`, rejection by R-4.31 in four tests); by the plan `Iter` then stays as it is.
 
+## 24b. Chains instead of iterator objects (M39)
+
+Decided on 9.12.2026; details in "Cres Standard Library", section 30.
+
+- [E] R-13.109: Lazy iteration comes as **chains** (`xs.seq().filter(p).map(f).sum()`) that are not values. An iterator object in the usual sense cannot be written in Cres: it would have to keep a borrow of its source in a field (excluded by principle 2 of the core calculus) and store its lambdas (ordinary lambdas may only be arguments or be called directly, R-10.7; `own` lambdas capture by value and would force `shared` sources). A chain only exists within one expression or loop, so the source stays borrowed as in for-each and the lambdas capture by borrow.
+- [E] R-13.110: The compiler fuses a chain into one loop before checking (a rewrite in both compilers, `Desugar.cres` in `front` and `desugar.rs` in `cresc`), so checking, `CGen`, `cresi` and `cresc` need no node of their own and give the same messages. Ordinary lambdas with an expression body are inserted.
+- [E] `Iter` stays with eager evaluation (R-13.42); `flatMap`, `concat` and `toSet` on chains, chains as values and `mutSeq()` are not part of M39.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

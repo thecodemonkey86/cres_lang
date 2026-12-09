@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-13.109, R-13.9
+// Erwartet: Ausgabe "245\n6\nhat n1\nfrei n1\nhat n2\nfrei n2\n3\n8\n9\nxx\nyyyy"; Exit-Code 0
+using cres.core.Iterable;
+
+class Name {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+    destructor() { print("frei " + s); }
+}
+
+class Bag {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [3, 8, 1, 9];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+class Find {
+public:
+    static i64 firstBig(i64[] xs) {
+        for (i64 x : xs.seq().filter((i64 v) => v > 2)) {
+            if (x > 5) {
+                return x;
+            }
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3, 4, 5, 6, 7];
+    string out = "";
+    for (i64 x : xs.seq().skip(1)) {
+        if (x == 3) {
+            continue;
+        }
+        if (x == 6) {
+            break;
+        }
+        out = out + x.toString();
+    }
+    print(out);
+    print(Find::firstBig(xs).toString());
+    for (Name n : xs.seq().take(2).map((i64 x) => new Name("n" + x.toString()))) {
+        print("hat " + n.s);
+    }
+    Bag b = new Bag();
+    for (i64 v : b.seq().filter((i64 v) => v > 2)) {
+        print(v.toString());
+    }
+    for (i64 i : Seq::range(10, 0, -1)) {
+        print("nie");
+    }
+    string[] ws = ["x", "yy"];
+    for (string w : ws.seq()) {
+        print(w + w);
+    }
+    return 0;
+}

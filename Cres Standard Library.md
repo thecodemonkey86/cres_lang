@@ -90,7 +90,7 @@ Same objects (`equals`) must have the same hash values. Primitive types, `string
 
 ### 2.3 Iteration
 
-**R-13.9 (Iterable).** Classes become iterable using a **cursor protocol**. The cursor is an ordinary value (e.g., a `i64` index or `shared` node), not a borrow; a borrow on an element only returns `at`.
+**R-13.9 (Iterable).** Classes become iterable using a **cursor protocol**. The cursor is an ordinary value (e.g., a `i64` index or `shared` node), not a borrow; a borrow on an element only returns `at`. An iterable class is also the source of a chain (`c.seq()`, R-13.109).
 
 ```
 export mixin Iterable<T, C> {
@@ -128,7 +128,7 @@ The mixin implements the following methods in cursor order, and the callback bor
 }
 ```
 
-`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2).
+`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2). A chain (R-13.109) can stand as `c` as well (R-13.113).
 
 ## 3. Built-in methods of primitive types and string
 
@@ -565,7 +565,7 @@ public:
 
 The transcendents (`log10`, `hypot`, `atan2`, `sinh`, `cosh`, `tanh`) are present as incorporated (`fail("eingebaut")`, Dispatch in `stdlib.rs` above `cres.math.Math`); `toDegrees` and `toRadians` are pure Cres source text (arithmetic above `Math::PI`).
 
-**R-13.42 (Lazy iterators).**
+**R-13.42 (Iter: helpers with eager evaluation).** Lazy evaluation without intermediate vectors is provided by chains (R-13.109).
 
 ```
 export class Iter {
@@ -1275,3 +1275,49 @@ The results are independent of the collection: changing the vector leaves the co
 **R-13.107 (Environment and character set).** Names and values of environment variables are arbitrary text without NUL characters on every system; `Env::set`, `get`, `unset` and `vars` keep it unchanged, and a child process started afterwards reads it. On Windows `Env` uses the wide-character functions of the system for this. C libraries that call `getenv` still see the view in the ANSI code page there; characters outside it do not reach them (V-13.82).
 
 **R-13.108 (Appending numbers).** `StringBuilder.appendInt` and `appendFloat` are built in and append exactly the text of `toString()`, without creating an intermediate string (V-13.83).
+
+## 30. Chains: lazy iteration (extension)
+
+A chain processes the elements of a source one by one through a series of stages and ends in a terminal operation or a `for` loop. It allocates no intermediate vector and creates no iterator object: the compiler fuses the whole chain into one loop over the source. A chain is therefore not a value; it exists only within the expression or loop that uses it.
+
+```
+i64 total = orders.seq().filter((Order o) => o.open).map((Order o) => o.amount).sum();
+string names = users.seq().take(3).map((User u) => u.name).join(", ");
+for (i64 i : Seq::range(0, 100, 7).skip(1)) { print(i.toString()); }
+```
+
+**R-13.109 (Chains).** A chain starts with `seq()` without arguments on a source or with `Seq::range(i64 from, i64 to)` or `Seq::range(from, to, step)` (`Seq` from `cres.core`). A source is anything that `for` can traverse without `mut` (R-13.10): vectors, sections, fixed arrays, `Map` (entries), `Set`, `string` (characters) and classes with `Iterable<T, C>`. A chain is not a value: it may only be the receiver of a stage (R-13.111) or terminal operation (R-13.112) or the source of `for` (R-13.113). Every other `seq()` without arguments and every other `Seq::range` is an error, among them storing, passing, returning, `var` and `?:`. A class's own method `seq()` stays an ordinary method and starts no chain.
+
+**R-13.110 (Evaluation).** A chain is evaluated lazily and exactly once: each element passes through all stages before the next one is read, a stage calls its lambda only for elements that reach it, and after `take(n)` or a decided terminal operation (`any`, `first`, `find` …) no further element is read. The arguments of the stages and of the terminal operation (lambdas, `n`, `acc`, `sep`) are evaluated once before the loop, in the order of the chain; the source after them. The source stays borrowed until the end of the chain as in R-13.10; changing it in a lambda or in the loop body is an error (chapter 5, theorem 5.2). An ordinary lambda with an expression body is inserted into the loop, its parameter bound as `ref T p = element;`; other function values are called once per element. `Seq::range(from, to, step)` yields `from`, `from + step`, … while the value is less than `to`; with `step <= 0` the range is empty; `step` is 1 by default.
+
+**R-13.111 (Stages).**
+
+| Stage | Meaning |
+|---|---|
+| `filter(Func<T, bool> p)` | keeps the elements for which `p` is true |
+| `map(Func<T, U> f)` | replaces each element by `f(element)`; from then on the element is a value of its own |
+| `mapNotNull(Func<T, U?> f)` | as `map`, drops `null` results |
+| `take(i64 n)` | the first `n` elements; `n <= 0` yields none |
+| `skip(i64 n)` | all but the first `n` elements |
+| `takeWhile(Func<T, bool> p)` | elements up to the first for which `p` is false |
+| `skipWhile(Func<T, bool> p)` | elements from the first for which `p` is false |
+
+Before the first `map` the element is a read borrow on the element of the source (for `Seq::range` an `i64`).
+
+**R-13.112 (Terminal operations).**
+
+| Operation | Result |
+|---|---|
+| `count()` | `i64`, number of elements |
+| `any(p)`, `all(p)`, `none(p)` | `bool`; `all` and `none` are true for an empty chain |
+| `forEach(Func<T, void> f)` | `void`; calls `f` per element |
+| `fold(A acc, Func<own A, T, A> step)` | `A`; `acc` replaced by `step(acc, element)` per element |
+| `sum()` | element type (numbers); 0 for an empty chain; overflow by R-4.14 |
+| `min()`, `max()` | `T?` by `<` and `>` (numbers and `string`); `null` for an empty chain; the first of equal elements |
+| `first()`, `last()`, `find(p)` | `T?`; `null` if there is none |
+| `toVector()` | `T[]` in the order of the chain |
+| `join(string sep)` | `string` for `string` elements, separated by `sep` |
+
+Operations that hand out an element (`min`, `max`, `first`, `last`, `find`, `toVector`) copy it if it is a borrow from the source; that requires a copyable element (R-5.26), otherwise the move out of the borrow is an error (R-5.3). After `map` the element is a value of its own and is moved.
+
+**R-13.113 (for over a chain).** `for (T x : chain) S` runs `S` per element of the chain. Before the first `map`, `x` binds as `ref T` on the element of the source; after it `x` owns the element for one iteration. `break`, `continue` and `return` in `S` act on this loop as in any loop. `for (mut T x : …)` over a chain is not possible.

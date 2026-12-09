@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-13.111, R-13.112
+// Erwartet: Ausgabe "3\n30\n2\ntrue\nfalse\ntrue\n1\n5\n2\n4\n14\nnull\n6\n2,2\nb-cc\n2\n15\n0\n3\n4\nx2\ntrue\n5"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    // eine eigene Methode seq() beginnt keine Kette (R-13.109)
+    i64 seq() { return n * 2; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [5, 1, 4, 2, 3];
+    print(xs.seq().filter((i64 x) => x > 2).count().toString());
+    print(xs.seq().map((i64 x) => x * 2).sum().toString());
+    print(xs.seq().skip(1).take(2).count().toString());
+    print(xs.seq().any((i64 x) => x == 4).toString());
+    print(xs.seq().all((i64 x) => x > 1).toString());
+    print(xs.seq().none((i64 x) => x > 5).toString());
+    print((xs.seq().min() ?? 0).toString());
+    print((xs.seq().max() ?? 0).toString());
+    print(xs.seq().takeWhile((i64 x) => x != 4).count().toString());
+    print((xs.seq().skipWhile((i64 x) => x != 4).first() ?? 0).toString());
+    print(xs.seq().filter((i64 x) => x > 1).fold(0, (own i64 a, i64 x) => a + x).toString());
+    i64? none = xs.seq().find((i64 x) => x > 9);
+    print(none == null ? "null" : "wert");
+    print(xs.seq().mapNotNull((i64 x) => x % 2 == 0 ? x : null).sum().toString());
+    i64[] even = xs.seq().filter((i64 x) => x % 2 == 0).toVector();
+    print(Seq::range(0, 2).map((i64 i) => even[i] - (i == 0 ? 2 : 0)).map((i64 v) => v.toString()).join(","));
+    string[] words = ["a", "b", "cc"];
+    print(words.seq().skip(1).join("-"));
+    print((words.seq().last() ?? "").length.toString());
+    print(Seq::range(1, 6).sum().toString());
+    print(Seq::range(5, 1).count().toString());
+    print(Seq::range(0, 10, 4).count().toString());
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 3);
+    print(m.seq().map((Entry<string, i64> e) => e.value).sum().toString());
+    print("x" + new Box(1).seq().toString());
+    print("hallo".seq().any((char c) => c == 'l').toString());
+    i64[] empty = [];
+    print((empty.seq().sum() + empty.seq().count() + 5).toString());
+    return 0;
+}

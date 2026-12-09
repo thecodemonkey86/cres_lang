@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (first gibt ein nicht kopierbares Element aus der Quelle heraus).
+class Foo {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+i32 main(string[] args) {
+    Foo[] fs = [new Foo(1), new Foo(2)];
+    Foo? f = fs.seq().filter((Foo x) => x.v > 1).first(); // FEHLER
+    return 0;
+}

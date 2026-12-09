@@ -67,6 +67,9 @@ pub fn analyze(input: &Path, std_dir: &Path, release: bool) -> defs::Program {
     let ws = project::Workspace::load_mode(input, std_dir, release);
     let mut program = defs::Program::build(ws);
     check_bodies(&mut program);
+    for d in &mut program.diags {
+        d.span = d.span.real();
+    }
     program.diags.sort_by(|a, b| (&a.file, a.span).cmp(&(&b.file, b.span)));
     program.diags.dedup();
     program

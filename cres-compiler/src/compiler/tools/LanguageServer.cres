@@ -28,6 +28,7 @@ using compiler.lexer.Lexer;
 using compiler.lexer.Token;
 using compiler.lexer.Kind;
 using compiler.lexer.Sym;
+using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -709,6 +710,7 @@ private:
     // Setzt den neuen Member ein, verschiebt Stellen und Meldungen und prüft ihn
     static void applySplice(mut Analysis a, own SplicePlan sp) {
         Node fresh = replace(mut sp.fresh, new Node("unit", "", 0, 0));
+        Desugar::chains(mut fresh);
         i64 next = Node::number(mut fresh, a.ws.nodeCount);
         a.ws.nodeCount = next;
         string key = Workspace::pathKey(a.ws.files[sp.file].path);

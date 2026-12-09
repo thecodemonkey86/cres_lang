@@ -493,6 +493,14 @@ Entschieden am 23.11.2026; Einzelheiten in „Cres Standardbibliothek“, Abschn
 - [E] R-13.100 und R-13.105 (präzisiert am 9.12.2026, M38): `Map.keys`, `Map.values`, `Set.toVector` und `Set.addAll` sind mit `where … : Copyable` deklariert und bleiben eingebaut; `addAll` an `T[]` verhält sich so. Die Sonderprüfung in beiden Compilern entfällt, die Meldung wechselt von R-13.100 zu R-7.26.
 - [E] R-13.104 (bestätigt am 9.12.2026, M38): `Iter` bleibt bei `shared`-Elementen. Die Fassung mit `Slice<T>` und `T : Copyable` ließ bestehende Aufrufe andere Typen ableiten (`string[]` statt `shared string[]`, `Map<K, T[]>` statt `Map<K, shared T[]>`, Ablehnung nach R-4.31 in vier Tests); nach dem Plan bleibt `Iter` dann, wie es ist.
 
+## 24b. Ketten statt Iterator-Objekten (M39)
+
+Entschieden am 9.12.2026; Einzelheiten in „Cres Standardbibliothek“, Abschnitt 30.
+
+- [E] R-13.109: Verzögerte Iteration kommt als **Ketten** (`xs.seq().filter(p).map(f).sum()`), die keine Werte sind. Ein Iterator-Objekt im üblichen Sinn lässt sich in Cres nicht schreiben: Es müsste einen Borrow seiner Quelle in einem Feld halten (ausgeschlossen durch Grundsatz 2 des Kernkalküls) und seine Lambdas speichern (normale Lambdas dürfen nur Argument sein oder direkt aufgerufen werden, R-10.7; `own`-Lambdas erfassen per Wert und erzwängen `shared`-Quellen). Eine Kette besteht nur innerhalb eines Ausdrucks oder einer Schleife; so bleibt die Quelle geliehen wie bei for-each, und die Lambdas erfassen per Borrow.
+- [E] R-13.110: Der Compiler verschmilzt eine Kette vor der Prüfung zu einer Schleife (eine Umschreibung in beiden Compilern, `Desugar.cres` in `front` und `desugar.rs` in `cresc`); Prüfung, `CGen`, `cresi` und `cresc` brauchen keinen eigenen Knoten und geben dieselben Meldungen. Normale Lambdas mit Ausdrucksrumpf werden eingesetzt.
+- [E] `Iter` bleibt bei sofortiger Auswertung (R-13.42); `flatMap`, `concat` und `toSet` auf Ketten, Ketten als Werte und `mutSeq()` gehören nicht zu M39.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.
