@@ -136,6 +136,10 @@ pub struct SourceFile {
     pub unit: CompilationUnit,
     /// Paket laut Verzeichnis (R-11.2); `None` bei Einzeldateien
     pub expected_package: Option<String>,
+    /// M41: Ketten in der Datei, Text und Symbole für ein erneutes Lesen mit Rückmeldungen
+    pub chains: cres_syntax::desugar::ChainInfo,
+    pub text: String,
+    pub syms: HashSet<String>,
 }
 
 impl SourceFile {
@@ -289,6 +293,19 @@ impl Workspace {
     }
 
     fn load_with(input: &Path, std_dir: &Path, release: bool, ignore_lock: bool) -> Workspace {
+        crate::settle_chains(Workspace::load_raw(input, std_dir, release, ignore_lock))
+    }
+
+    /// Liest eine Datei erneut mit den Rückmeldungen der Prüfung zu ihren Ketten (M41).
+    pub fn reread(&mut self, file: usize, fb: &HashSet<String>) {
+        let f = &mut self.files[file];
+        if let Ok(mut unit) = cres_syntax::parse(&f.text, &f.syms) {
+            f.chains = cres_syntax::desugar::chains_with(&mut unit, fb);
+            f.unit = unit;
+        }
+    }
+
+    fn load_raw(input: &Path, std_dir: &Path, release: bool, ignore_lock: bool) -> Workspace {
         let mut ws = Workspace { release, ignore_lock, ..Workspace::default() };
         ws.load_std(std_dir);
         if input.is_dir() {
@@ -360,8 +377,9 @@ impl Workspace {
         syms.extend(symbols.iter().cloned());
         match cres_syntax::parse(&source, &syms) {
             Ok(mut unit) => {
-                cres_syntax::desugar::chains(&mut unit);
-                self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected })
+                let chains = cres_syntax::desugar::chains(&mut unit);
+                let text = if chains.any() { source } else { String::new() };
+                self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected, chains, text, syms })
             }
             Err(e) => self.diags.push(Diag::error(path, e.span, "Syntax", e.message)),
         }

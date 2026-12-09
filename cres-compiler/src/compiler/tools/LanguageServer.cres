@@ -29,6 +29,7 @@ using compiler.lexer.Token;
 using compiler.lexer.Kind;
 using compiler.lexer.Sym;
 using compiler.syntax.Desugar;
+using compiler.syntax.ChainInfo;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -110,6 +111,8 @@ public:
 class SplicePlan {
 public:
     Node fresh;
+    // M41: die Ketten im neuen Member (schon umgeschrieben)
+    ChainInfo chains = new ChainInfo();
     i64 file = -1;
     string text = "";
     // Deklaration in der Datei, Member, Typ
@@ -630,7 +633,14 @@ private:
                 if (def < 0) {
                     return LanguageServer::noSplice("no type");
                 }
-                SplicePlan sp = new SplicePlan(parsed);
+                // M41: eine Kette, die sich nur mit der Prüfung umschreiben lässt (ChainSettle)
+                Node fresh = parsed;
+                ChainInfo ci = Desugar::chains(mut fresh);
+                if (ci.bound || (ci.any() && a.ws.chainsTyped)) {
+                    return LanguageServer::noSplice("chain needs types");
+                }
+                SplicePlan sp = new SplicePlan(fresh);
+                sp.chains = ci;
                 sp.file = fi;
                 sp.text = newText;
                 sp.top = k;
@@ -710,7 +720,8 @@ private:
     // Setzt den neuen Member ein, verschiebt Stellen und Meldungen und prüft ihn
     static void applySplice(mut Analysis a, own SplicePlan sp) {
         Node fresh = replace(mut sp.fresh, new Node("unit", "", 0, 0));
-        Desugar::chains(mut fresh);
+        ChainInfo merged = LanguageServer::spliceAnchors(a.ws.files[sp.file].chains, sp);
+        a.ws.files[sp.file].chains = merged;
         i64 next = Node::number(mut fresh, a.ws.nodeCount);
         a.ws.nodeCount = next;
         string key = Workspace::pathKey(a.ws.files[sp.file].path);
@@ -741,6 +752,28 @@ private:
         Checker c = replace(mut a.checker, new Checker(new Program(), new Types()));
         c.checkMember(a.ws, sp.def, sp.member);
         a.checker = c;
+    }
+
+    // M41: Ankerstellen der Ketten nach einem Austausch: die des alten Members entfallen, die
+    // dahinter rücken um delta Zeilen, die des neuen kommen hinzu
+    static ChainInfo spliceAnchors(ChainInfo c, SplicePlan sp) {
+        ChainInfo n = new ChainInfo();
+        n.seq = c.seq || sp.chains.seq;
+        n.range = c.range || sp.chains.range;
+        n.bound = c.bound || sp.chains.bound;
+        for (i64 i = 0; i < c.anchorLine.length; i++) {
+            i32 l = c.anchorLine[i];
+            i32 col = c.anchorCol[i];
+            bool behind = Program::after(l, col, sp.atLine, sp.atCol);
+            if (!behind && Program::after(l, col, sp.fromLine, sp.fromCol)) {
+                continue;
+            }
+            n.anchor(behind ? l + sp.delta : l, col, c.anchorName[i], c.anchorVar[i]);
+        }
+        for (i64 i = 0; i < sp.chains.anchorLine.length; i++) {
+            n.anchor(sp.chains.anchorLine[i], sp.chains.anchorCol[i], sp.chains.anchorName[i], sp.chains.anchorVar[i]);
+        }
+        return n;
     }
 
     static char[] charsOf(string s) {
@@ -1016,6 +1049,10 @@ private:
         i64 fullCount = 0;
         if (old != null && sameRoot && old.ws.nodeCount <= 2 * old.fullCount + 100000) {
             for (mut SourceFile f : mut old.ws.files) {
+                // M41: ein Baum mit Ketten wird neu gelesen (Ankerstellen, Abgleich nach dem Typ)
+                if (f.chains.any()) {
+                    continue;
+                }
                 Node dummy = new Node("unit", "", 0, 0);
                 Node u = replace(mut f.unit, dummy);
                 cache.put(Workspace::pathKey(f.path), new CachedTree(f.text, u, take(mut f.recovery)));
@@ -1463,8 +1500,9 @@ private:
         Json result = Json::newNull();
         if (a != null) {
             i64 id = nodeAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
-            string text = "";
-            if (id >= 0) {
+            // eine Stelle einer Kette zuerst: dort steht im umgeschriebenen Baum eine Hilfsvariable
+            string text = chainHoverAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            if (text.length == 0 && id >= 0) {
                 ref Program p = a.checker.p;
                 if (id < p.refFile.length && p.refFile[id] >= 0) {
                     text = p.refText[id];
@@ -1488,6 +1526,84 @@ private:
         }
         last = a;
         return result;
+    }
+
+    // M41: Hover auf dem Anfang, einer Stufe oder der Endoperation einer Kette: Elementtyp bzw.
+    // Ergebnis. Die Kette ist umgeschrieben; ChainInfo hält die Stellen und die Hilfsvariablen.
+    string chainHoverAt(Analysis a, string path, i64 line0, i64 units) {
+        i64 fi = a.fileIndex(Workspace::pathKey(path));
+        if (fi < 0) {
+            return "";
+        }
+        string[] lines = linesOf(path);
+        if (line0 < 0 || line0 >= lines.length) {
+            return "";
+        }
+        i64 c = charIndex(lines[line0], units);
+        i32 line = cast<i32>(line0 + 1);
+        ref ChainInfo ci = a.ws.files[fi].chains;
+        for (i64 i = 0; i < ci.anchorLine.length; i++) {
+            i64 col = cast<i64>(ci.anchorCol[i]);
+            string nm = ci.anchorName[i];
+            if (ci.anchorLine[i] != line || c < col || c > col + nm.length) {
+                continue;
+            }
+            i64 t = LanguageServer::chainVarType(a, a.ws.files[fi].unit, ci.anchorVar[i], line, ci.anchorCol[i]);
+            if (t < 0) {
+                return "";
+            }
+            bool isElement = nm == "seq" || nm == "range" || Desugar::isStage(nm, 1);
+            string what = isElement ? ": element " : ": ";
+            return nm + what + a.checker.p.show(a.checker.types, t);
+        }
+        return "";
+    }
+
+    // Typ der Hilfsvariable v einer Kette: ihre letzte Deklaration vor (line, col)
+    static i64 chainVarType(Analysis a, Node unit, string v, i32 line, i32 col) {
+        i64[] ids = [];
+        LanguageServer::declsNamed(unit, v, mut ids);
+        i64 best = -1;
+        i32 bl = 0;
+        i32 bc = 0;
+        for (i64 id : ids) {
+            i64 d = a.checker.rt.decls[id];
+            if (d < 0) {
+                continue;
+            }
+            (i32 l, i32 c) = LanguageServer::posOfId(unit, id);
+            if (Program::after(l, c, line, col) && !(l == line && c == col)) {
+                continue;
+            }
+            if (best < 0 || Program::after(l, c, bl, bc)) {
+                best = d;
+                bl = l;
+                bc = c;
+            }
+        }
+        return best;
+    }
+
+    static void declsNamed(Node n, string v, mut i64[] out) {
+        if (n.kind == "id" && n.text == v && n.id >= 0) {
+            out.push(n.id);
+        }
+        for (Node k : n.kids) {
+            LanguageServer::declsNamed(k, v, mut out);
+        }
+    }
+
+    static (i32, i32) posOfId(Node n, i64 id) {
+        if (n.id == id) {
+            return (n.line, n.col);
+        }
+        for (Node k : n.kids) {
+            (i32 l, i32 c) = LanguageServer::posOfId(k, id);
+            if (l > 0) {
+                return (l, c);
+            }
+        }
+        return (0, 0);
     }
 
     Json definition(Json params) mut {
@@ -1769,6 +1885,11 @@ private:
             if (rs < 0) {
                 return -1;
             }
+            // M41: nach dem Anfang einer Kette oder einer Stufe: Stufen und Endoperationen
+            if (LanguageServer::chainText(text.substring(rs, dot))) {
+                LanguageServer::chainItems(mut items);
+                return -1;
+            }
             i64[] found = [];
             findMembers(a.ws.files[fi].unit, line, rs, s, prefix, mut found);
             for (i64 id : found) {
@@ -1871,6 +1992,70 @@ private:
         i64 bt = completeNamed(mut a, path, line0, units, mut items);
         if (bt >= 0) {
             builtinItems(mut a, bt, mut items);
+        }
+    }
+
+    // M41: Endet der Text mit dem Anfang einer Kette oder einer Stufe dahinter (x.seq(),
+    // Seq::range(…), ….filter(…))?
+    static bool chainText(string r) {
+        string t = r.trim();
+        if (!t.endsWith(")")) {
+            return false;
+        }
+        i64 depth = 0;
+        i64 j = t.length - 1;
+        while (j >= 0) {
+            if (t[j] == ')') {
+                depth++;
+            } else if (t[j] == '(') {
+                depth--;
+                if (depth == 0) {
+                    break;
+                }
+            }
+            j--;
+        }
+        if (j < 0) {
+            return false;
+        }
+        string args = t.substring(j + 1, t.length - 1).trim();
+        i64 e = j;
+        while (e > 0 && t[e - 1] == ' ') {
+            e--;
+        }
+        i64 s = e;
+        while (s > 0 && identChar(t[s - 1])) {
+            s--;
+        }
+        string name = t.substring(s, e);
+        if (s >= 2 && t[s - 1] == ':' && t[s - 2] == ':') {
+            i64 b = s - 2;
+            while (b > 0 && identChar(t[b - 1])) {
+                b--;
+            }
+            return name == "range" && t.substring(b, s - 2) == "Seq";
+        }
+        if (s < 1 || t[s - 1] != '.') {
+            return false;
+        }
+        if (name == "seq") {
+            return args.length == 0;
+        }
+        if (Desugar::isStage(name, 1)) {
+            return LanguageServer::chainText(t.substring(0, s - 1));
+        }
+        return false;
+    }
+
+    // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
+    static void chainItems(mut Json items) {
+        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "any", "all", "none", "forEach", "find", "join", "fold"];
+        for (string x : stages) {
+            items.append(item(x, 2, "stage of a chain"));
+        }
+        for (string x : terms) {
+            items.append(item(x, 2, "terminal operation of a chain"));
         }
     }
 

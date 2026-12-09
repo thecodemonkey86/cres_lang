@@ -11,10 +11,45 @@
 
 use crate::ast::*;
 use crate::lexer::SPAN_SYNTH;
+use std::collections::HashSet;
+
+/// Was die Umschreibung angetroffen hat (M41): Grundlage für den Abgleich nach dem Typ
+/// (`cres-sema`, `settle_chains`).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct ChainInfo {
+    /// eine Kette beginnt mit `x.seq()`
+    pub seq: bool,
+    /// eine Kette beginnt mit `Seq::range` (kurze Form)
+    pub range: bool,
+    /// eine Quelle mit Wirkung wurde vor der Schleife gebunden
+    pub bound: bool,
+}
+
+impl ChainInfo {
+    pub fn any(&self) -> bool {
+        self.seq || self.range || self.bound
+    }
+}
+
+/// Schlüssel einer Rückmeldung: Art (`s` keine Kette: eigene Methode `seq`, `r` keine Kette:
+/// `Seq` ist nicht `cres.core.Seq`, `b` die gebundene Quelle ist ein Ort) und Stelle des
+/// Bezeichners `seq` bzw. `range` im Quelltext
+pub fn key(kind: char, at: Span) -> String {
+    let at = at.real();
+    format!("{kind}{}:{}", at.line, at.col)
+}
 
 /// Schreibt alle Ketten der Datei um.
-pub fn chains(unit: &mut CompilationUnit) {
+pub fn chains(unit: &mut CompilationUnit) -> ChainInfo {
+    chains_with(unit, &HashSet::new())
+}
+
+/// Wie [`chains`], mit den Rückmeldungen der Prüfung (M41, [`key`]): ein Anfang, den sie
+/// nennt, ist keine Kette, eine gebundene Quelle, die sie nennt, wird mit `ref` gebunden.
+pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInfo {
     let mut d = Desugar {
+        fb: fb.clone(),
+        info: ChainInfo::default(),
         next_id: unit.next_id,
         synth: 0,
         counter: 0,
@@ -44,6 +79,7 @@ pub fn chains(unit: &mut CompilationUnit) {
     }
     unit.literals.append(&mut d.sites);
     unit.next_id = d.next_id;
+    d.info
 }
 
 // ------------------------------------------------------------------ Erkennung
@@ -75,11 +111,23 @@ fn plain_args(args: &[Arg]) -> bool {
     args.iter().all(|a| !a.borrow_mut)
 }
 
-fn is_base(e: &Expr) -> bool {
-    if let Some((m, _, args)) = method_of(e) {
-        if m == "seq" {
-            return args.is_empty();
+/// Bezeichner `seq` eines Aufrufs `x.seq()`
+fn seq_ident(e: &Expr) -> Option<&Ident> {
+    if let ExprKind::Call { callee, args } = &e.kind {
+        if let ExprKind::Member { name, safe: false, .. } = &callee.kind {
+            if name.name == "seq" && args.is_empty() {
+                return Some(name);
+            }
         }
+    }
+    None
+}
+
+/// Anfang einer Kette: `x.seq()` oder `Seq::range(from, to[, step])`, außer die Prüfung hat
+/// gemeldet, dass es keiner ist (M41)
+fn is_base(fb: &HashSet<String>, e: &Expr) -> bool {
+    if let Some(id) = seq_ident(e) {
+        return fb.is_empty() || !fb.contains(&key('s', id.span));
     }
     let ExprKind::Call { callee, args } = &e.kind else { return false };
     let ExprKind::Static(sr) = &callee.kind else { return false };
@@ -92,40 +140,43 @@ fn is_base(e: &Expr) -> bool {
     if !tn.args.is_empty() || (parts != ["Seq"] && parts != ["cres", "core", "Seq"]) {
         return false;
     }
+    if parts == ["Seq"] && !fb.is_empty() && fb.contains(&key('r', sr.member.span)) {
+        return false;
+    }
     (args.len() == 2 || args.len() == 3) && plain_args(args)
 }
 
-fn is_source(e: &Expr) -> bool {
-    if is_base(e) {
+fn is_source(fb: &HashSet<String>, e: &Expr) -> bool {
+    if is_base(fb, e) {
         return true;
     }
     match method_of(e) {
-        Some((m, recv, args)) if is_stage(m, args.len()) && plain_args(args) => is_source(recv),
+        Some((m, recv, args)) if is_stage(m, args.len()) && plain_args(args) => is_source(fb, recv),
         _ => false,
     }
 }
 
-fn is_terminal_chain(e: &Expr) -> bool {
+fn is_terminal_chain(fb: &HashSet<String>, e: &Expr) -> bool {
     match method_of(e) {
-        Some((m, recv, args)) if is_terminal(m, args.len()) && plain_args(args) => is_source(recv),
+        Some((m, recv, args)) if is_terminal(m, args.len()) && plain_args(args) => is_source(fb, recv),
         _ => false,
     }
 }
 
-fn is_for_chain(s: &Stmt) -> bool {
-    matches!(&s.kind, StmtKind::ForEach { mutable: false, borrow_mut: false, iter, .. } if is_source(iter))
+fn is_for_chain(fb: &HashSet<String>, s: &Stmt) -> bool {
+    matches!(&s.kind, StmtKind::ForEach { mutable: false, borrow_mut: false, iter, .. } if is_source(fb, iter))
 }
 
-fn term_is(e: &Expr, want_for_each: bool) -> bool {
-    is_terminal_chain(e) && (method_of(e).map(|m| m.0) == Some("forEach")) == want_for_each
+fn term_is(fb: &HashSet<String>, e: &Expr, want_for_each: bool) -> bool {
+    is_terminal_chain(fb, e) && (method_of(e).map(|m| m.0) == Some("forEach")) == want_for_each
 }
 
-fn hoistable(s: &Stmt) -> bool {
+fn hoistable(fb: &HashSet<String>, s: &Stmt) -> bool {
     match &s.kind {
-        StmtKind::LocalVar(d) => d.init.as_ref().is_some_and(|e| term_is(e, false)),
-        StmtKind::Return { borrow_mut: false, value: Some(v) } => term_is(v, false),
-        StmtKind::Expr(ExprStmt::Assign { target, op: AssignOp::Assign, value }) if matches!(target.kind, ExprKind::Name(_)) => term_is(value, false),
-        StmtKind::Expr(ExprStmt::Expr(e)) => term_is(e, true),
+        StmtKind::LocalVar(d) => d.init.as_ref().is_some_and(|e| term_is(fb, e, false)),
+        StmtKind::Return { borrow_mut: false, value: Some(v) } => term_is(fb, v, false),
+        StmtKind::Expr(ExprStmt::Assign { target, op: AssignOp::Assign, value }) if matches!(target.kind, ExprKind::Name(_)) => term_is(fb, value, false),
+        StmtKind::Expr(ExprStmt::Expr(e)) => term_is(fb, e, true),
         _ => false,
     }
 }
@@ -220,6 +271,9 @@ struct Stage {
 #[derive(Default)]
 struct Chain {
     src: Option<Expr>,
+    /// Stelle des Bezeichners `seq` bzw. `range` (kurze Form), Schlüssel der Rückmeldungen
+    seq_at: Option<Span>,
+    range_at: Option<Span>,
     range: Vec<Expr>,
     stages: Vec<Stage>,
     term: String,
@@ -227,6 +281,9 @@ struct Chain {
 }
 
 struct Desugar {
+    /// Rückmeldungen der Prüfung (M41)
+    fb: HashSet<String>,
+    info: ChainInfo,
     next_id: u32,
     synth: u32,
     counter: u32,
@@ -292,13 +349,13 @@ impl Desugar {
     fn walk_block(&mut self, stmts: &mut Vec<Stmt>) {
         let old = std::mem::take(stmts);
         for s in old {
-            if hoistable(&s) {
+            if hoistable(&self.fb, &s) {
                 self.hoist(s, stmts);
                 continue;
             }
             let mut s = s;
             self.walk_stmt(&mut s);
-            if is_for_chain(&s) {
+            if is_for_chain(&self.fb, &s) {
                 let f = self.for_loop(s);
                 stmts.push(f);
             } else {
@@ -310,7 +367,7 @@ impl Desugar {
     /// Unteranweisung (nicht in einer Folge)
     fn sub_stmt(&mut self, s: &mut Stmt) {
         self.walk_stmt(s);
-        if is_for_chain(s) {
+        if is_for_chain(&self.fb, s) {
             let f = std::mem::replace(s, dummy_stmt());
             *s = self.for_loop(f);
         }
@@ -407,7 +464,7 @@ impl Desugar {
     /// Ausdruck mit seinen Teilen; eine Kette mit Endoperation wird ein direkt aufgerufenes Lambda.
     fn walk_expr(&mut self, e: &mut Expr) {
         self.walk_parts(e);
-        if is_terminal_chain(e) {
+        if is_terminal_chain(&self.fb, e) {
             let x = std::mem::replace(e, dummy());
             *e = self.iife(x);
         }
@@ -643,12 +700,20 @@ impl Desugar {
     fn collect_into(&mut self, e: Expr, c: &mut Chain) {
         let ExprKind::Call { callee, args } = e.kind else { unreachable!() };
         match callee.kind {
-            ExprKind::Static(_) => {
+            ExprKind::Static(sr) => {
+                if let StaticOwner::Named(tn) = &sr.owner {
+                    if tn.name.parts.len() == 1 {
+                        c.range_at = Some(sr.member.span);
+                        self.info.range = true;
+                    }
+                }
                 c.range = args.into_iter().map(|a| a.expr).collect();
             }
             ExprKind::Member { object, name, .. } => {
                 if name.name == "seq" && args.is_empty() {
                     c.src = Some(*object);
+                    c.seq_at = Some(name.span);
+                    self.info.seq = true;
                     return;
                 }
                 self.collect_into(*object, c);
@@ -1085,9 +1150,7 @@ impl Desugar {
         if self.stop.is_empty() {
             return self.make_loop_raw(c);
         }
-        // nach take: am Ende des Durchlaufs abbrechen; take(0) liest kein Element, wenn die
-        // Quelle ohne Wirkung ausgewertet werden kann (sonst wird sie ausgewertet und der erste
-        // Durchlauf bricht ab)
+        // nach take: am Ende des Durchlaufs abbrechen
         // (nicht hinter einem Rumpf, der immer springt: die Prüfung wäre unerreichbar, R-8.27)
         let stop = self.stop.clone();
         if !self.body.last().is_some_and(always_jumps) {
@@ -1097,22 +1160,30 @@ impl Desugar {
             let s = self.ifs(n, bl, None);
             self.body.push(s);
         }
-        let guard = c.src.as_ref().is_none_or(pure);
-        if !guard {
-            let n = self.name(&stop);
-            let br = self.stmt(StmtKind::Break);
-            let bl = self.block1(br);
-            let s = self.ifs(n, bl, None);
-            self.body.insert(0, s);
+        // take(0) liest kein Element (R-13.110): Eine Quelle mit Wirkung wird vor der Schleife
+        // genau einmal ausgewertet und gebunden (var für einen Zwischenwert, ref für einen Ort,
+        // den die Prüfung zurückmeldet, M41); die Schleife läuft nur ohne Abbruchmerker.
+        if c.src.as_ref().is_some_and(|s| !pure(s)) {
+            let src = c.src.take().unwrap();
+            let at = c.seq_at.unwrap_or(self.at);
+            self.counter += 1;
+            let n = format!("$seqs{}", self.counter);
+            let name = self.key_ident(&n, at);
+            let d = if self.fb.contains(&key('b', at)) {
+                self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
+            } else {
+                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
+            };
+            self.pre.push(d);
+            c.src = Some(self.name(&n));
+            self.need_scope = true;
+            self.info.bound = true;
         }
         let lp = self.make_loop_raw(c);
-        if guard {
-            let n = self.name(&stop);
-            let c = self.not(n);
-            let bl = self.block1(lp);
-            return self.ifs(c, bl, None);
-        }
-        lp
+        let n = self.name(&stop);
+        let cnd = self.not(n);
+        let bl = self.block1(lp);
+        self.ifs(cnd, bl, None)
     }
 
     fn make_loop_raw(&mut self, c: &mut Chain) -> Stmt {
@@ -1124,7 +1195,11 @@ impl Desugar {
             // for (i64 i = lo; st > 0 && i < hi; i = i > top ? hi : i + st): liegt der nächste
             // Wert jenseits von i64, endet der Bereich ohne Überlauf (R-13.110)
             let lo = self.name(&self.rlo.clone());
-            let init = LocalVarDecl { is_const: false, ty: VarType::Type(self.prim_type(Primitive::I64)), name: self.syn_ident(&elem), init: Some(lo), late: false };
+            let iname = match c.range_at {
+                Some(at) => self.key_ident(&elem, at),
+                None => self.syn_ident(&elem),
+            };
+            let init = LocalVarDecl { is_const: false, ty: VarType::Type(self.prim_type(Primitive::I64)), name: iname, init: Some(lo), late: false };
             let (st, z) = (self.name(&self.rst.clone()), self.lit(Literal::Int("0".into())));
             let pos = self.bin(BinaryOp::Gt, st, z);
             let (en, hn) = (self.name(&elem), self.name(&self.rhi.clone()));
@@ -1140,7 +1215,10 @@ impl Desugar {
             return self.stmt(StmtKind::For { init: Some(ForInit::Var(init)), cond: Some(cond), update: vec![up], body });
         }
         let src = c.src.take().unwrap_or_else(dummy);
-        let name = self.syn_ident(&elem);
+        let name = match c.seq_at {
+            Some(at) => self.key_ident(&elem, at),
+            None => self.syn_ident(&elem),
+        };
         self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name, borrow_mut: false, iter: src, body })
     }
 
@@ -1300,6 +1378,13 @@ impl Desugar {
     fn block1(&mut self, s: Stmt) -> Stmt {
         let b = self.block(vec![s]);
         self.stmt(StmtKind::Block(b))
+    }
+
+    /// Bezeichner an der Stelle at (Schlüssel einer Rückmeldung, [`key`]) mit eigener Nummer in
+    /// den oberen Bits der Spalte
+    fn key_ident(&mut self, n: &str, at: Span) -> Ident {
+        self.synth += 1;
+        Ident { name: n.to_string(), span: Span { line: at.line, col: at.real().col + SPAN_SYNTH * (self.synth % 0xFFFF + 1) } }
     }
 
     fn syn_ident(&mut self, n: &str) -> Ident {

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-11.8
+// Seit: M41
+// Erwartet: Ausgabe "103\n3\n2\nlo\nhi\n0"; Exit-Code 0
+// Seq::range beginnt nur dann eine Kette, wenn Seq zu cres.core.Seq aufgelöst wird. Eine
+// eigene Klasse Seq in derselben Datei verdeckt cres.core.Seq: Seq::range(…).count() ruft ihre
+// Methoden. Ausgeschrieben bleibt cres.core.Seq::range eine Kette.
+class Counted {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 count() { return 100 + n; }
+}
+
+class Seq {
+public:
+    static Counted range(i64 a, i64 b) { return new Counted(b - a); }
+}
+
+class Lim {
+public:
+    static i64 lo() { print("lo"); return 5; }
+    static i64 hi() { print("hi"); return 2; }
+}
+
+i32 main(string[] args) {
+    print(Seq::range(0, 3).count().toString());
+    print(cres.core.Seq::range(0, 3).count().toString());
+    i64 n = 0;
+    for (i64 x : cres.core.Seq::range(0, 4).take(2)) {
+        n++;
+    }
+    print(n.toString());
+    print(cres.core.Seq::range(Lim::lo(), Lim::hi()).take(0).count().toString());
+    return 0;
+}

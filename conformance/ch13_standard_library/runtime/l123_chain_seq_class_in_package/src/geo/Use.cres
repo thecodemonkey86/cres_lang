@@ -1,0 +1,6 @@
+package geo;
+
+export class Use {
+public:
+    static i64 local() { return Seq::range(0, 3).count(); }
+}

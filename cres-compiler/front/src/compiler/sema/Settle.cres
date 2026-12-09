@@ -1,0 +1,105 @@
+// M41 (R-13.109): Abgleich der Ketten nach dem Typ. Gleichwertig zu settle_chains in
+// cresc/crates/cres-sema/src/lib.rs.
+//
+// Beim Lesen hält die Umschreibung (compiler.syntax.Desugar) jeden Anfang x.seq() und
+// Seq::range für eine Kette und bindet eine Quelle mit Wirkung als Zwischenwert (var). Kann das
+// falsch sein (eine Klasse hat eine eigene Methode seq() ohne Parameter, es gibt einen Typ Seq
+// außerhalb von cres.core, eine Quelle wurde gebunden), werden die Rümpfe der betroffenen
+// Dateien still geprüft; die Prüfung meldet an den erzeugten Schleifen zurück, was keine Kette
+// ist und welche gebundene Quelle ein Ort ist (Checker.chainSignal), und die Datei wird mit
+// diesen Rückmeldungen neu gelesen, bis keine neue mehr kommt. Ohne solche Fälle kostet der
+// Abgleich einen Blick auf die Deklarationen.
+package compiler.sema;
+
+using cres.collections.Set;
+using compiler.project.Workspace;
+using compiler.project.SourceFile;
+using compiler.syntax.Node;
+
+export class ChainSettle {
+public:
+    static void run(mut Workspace ws) {
+        bool anyChain = false;
+        for (SourceFile f : ws.files) {
+            anyChain = anyChain || f.chains.any();
+        }
+        // der Sprachserver braucht das Ergebnis auch ohne Ketten (Rumpf-Austausch, M28)
+        if (!anyChain && !ws.recoverSyntax) {
+            return;
+        }
+        (bool ownSeq, bool seqType) = ChainSettle::lookalikes(ws);
+        ws.chainsTyped = ownSeq || seqType;
+        bool[] only = [];
+        Set<string>[] fb = [];
+        bool more = false;
+        for (SourceFile f : ws.files) {
+            bool need = f.chains.bound || (f.chains.seq && ownSeq) || (f.chains.range && seqType);
+            only.push(need);
+            fb.push(new Set<string>());
+            more = more || need;
+        }
+        while (more) {
+            Types tys = new Types();
+            Program p = Program::build(ws, mut tys);
+            Checker c = new Checker(p, tys);
+            string[] sig = c.chainSignals(ws, only);
+            more = false;
+            for (i64 f = 0; f < only.length; f++) {
+                only[f] = false;
+            }
+            for (string s : sig) {
+                i64 bar = s.indexOf("|") ?? 0;
+                i64 f = i64::parse(s.substring(0, bar));
+                string k = s.substring(bar + 1, s.length);
+                if (!fb[f].contains(k)) {
+                    fb[f].add(k);
+                    only[f] = true;
+                    more = true;
+                }
+            }
+            for (i64 f = 0; f < only.length; f++) {
+                if (only[f]) {
+                    ws.reread(f, fb[f]);
+                }
+            }
+        }
+    }
+
+private:
+    // Gibt es eine Klasse oder ein Mixin mit einer Methode seq() ohne Parameter, und einen Typ
+    // Seq außerhalb von cres.core?
+    static (bool, bool) lookalikes(Workspace ws) {
+        bool ownSeq = false;
+        bool seqType = false;
+        for (SourceFile f : ws.files) {
+            bool core = f.packageName() == "cres.core";
+            for (Node d : f.unit.kids) {
+                if (d.kind != "class" && d.kind != "mixin" && d.kind != "enum") {
+                    continue;
+                }
+                if (d.kids.length > 0 && d.kids[0].text == "Seq" && !core) {
+                    seqType = true;
+                }
+                if (d.kind != "enum" && ChainSettle::hasSeqMethod(d)) {
+                    ownSeq = true;
+                }
+            }
+        }
+        return (ownSeq, seqType);
+    }
+
+    static bool hasSeqMethod(Node n) {
+        if (n.kind == "method") {
+            return n.kids.length > 3 && n.kids[1].text == "seq" && n.kids[3].kids.length == 0;
+        }
+        if (n.kind != "class" && n.kind != "mixin" && n.kind != "members") {
+            return false;
+        }
+        for (Node k : n.kids) {
+            if (ChainSettle::hasSeqMethod(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

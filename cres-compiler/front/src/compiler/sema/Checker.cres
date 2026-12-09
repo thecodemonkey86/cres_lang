@@ -7,6 +7,7 @@ package compiler.sema;
 
 using cres.collections.Map;
 using compiler.syntax.Node;
+using compiler.syntax.Desugar;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using cres.env.Env;
@@ -226,6 +227,9 @@ private:
     // Wurzel des Empfängers des gerade geprüften Aufrufs (für Scope.spawn); -2: keine
     i64 syncRecv = -2;
     i64 quiet = 0;
+    // M41: Rückmeldungen an den Abgleich der Ketten (ChainSettle), "datei|schlüssel"
+    bool collectChains = false;
+    string[] chainSigs = [];
     // Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24), als Position zeile * 1000000 + spalte
     i64[] refCalls = [];
     // Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
@@ -370,6 +374,25 @@ public:
     void runFiles(Workspace ws, bool[] only) mut {
         rt.grow(ws.nodeCount);
         runUnits(ws, unitsOf(ws, true, only), false);
+    }
+
+    // M41: prüft die Rümpfe der Dateien mit only[f] nacheinander und liefert die Rückmeldungen
+    // zu den Ketten (ChainSettle); die Meldungen bleiben in diesem Program
+    string[] chainSignals(Workspace ws, bool[] only) mut {
+        rt = new RtInfo(ws.nodeCount);
+        collectChains = true;
+        Units u = unitsOf(ws, true, only);
+        for (i64 i = 0; i < u.count(); i++) {
+            if (u.defs[i] >= 0) {
+                checkDef(ws, u.defs[i]);
+            } else {
+                i64[] none = [];
+                reset(u.files[i], -1, true, none);
+                mainBody(ws.files[u.files[i]].unit.kids[u.kids[i]]);
+            }
+        }
+        string[] none = [];
+        return replace(mut chainSigs, none);
     }
 
     // Zahl der Arbeitsthreads für die Rümpfe (M27): CRES_JOBS, sonst min(Kerne, 8)
@@ -2219,6 +2242,10 @@ private:
         if (k == "for") {
             pushScope();
             ref Node init = s.kids[0];
+            // M41: Bereichsschleife einer Kette: ist Seq hier cres.core.Seq?
+            if (collectChains && init.kind == "local" && init.kids[1].text.startsWith("$seq") && !seqIsCore(init.kids[1].line, init.kids[1].col)) {
+                chainSignal("r", init.kids[1]);
+            }
             if (init.kind == "local") {
                 localVar(init, s.line, s.col);
             } else if (init.kind == "tupledecl") {
@@ -2315,6 +2342,10 @@ private:
         bool borrowMut = Program::flag(s, "borrow");
         ref Node iter = s.kids[2];
         i64 it = expr(iter, -1);
+        // M41: Schleife über die Quelle einer Kette x.seq(): hat x eine eigene Methode seq()?
+        if (collectChains && s.kids[1].text.startsWith("$seq") && hasOwnSeq(it)) {
+            chainSignal("s", s.kids[1]);
+        }
         if (types.isNullable(it) && !types.isError(it)) {
             string[] also = nullReason(iter);
             string msg = show(it) + " is nullable and has not been checked";
@@ -2656,6 +2687,15 @@ private:
                 vt = types.error();
             } else {
                 i64 t = expr(init, -1);
+                // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
+                if (collectChains && d.kids[1].text.startsWith("$seqs")) {
+                    if (hasOwnSeq(t)) {
+                        chainSignal("s", d.kids[1]);
+                    }
+                    if (init.kind == "call" && Program::indexOfInt(refCalls, posKey(init.line, init.col)) >= 0) {
+                        chainSignal("b", d.kids[1]);
+                    }
+                }
                 if (types.kind(t) == TK::Null) {
                     err(init.line, init.col, "R-4.40", "null requires a nullable type from context");
                     vt = types.error();
@@ -2728,6 +2768,9 @@ private:
         i64 mark = loans.length;
         ref Node init = s.kids[2];
         i64 it = expr(init, t);
+        if (collectChains && s.kids[1].text.startsWith("$seqs") && hasOwnSeq(it)) {
+            chainSignal("s", s.kids[1]);
+        }
         if (inferred) {
             t = it;
         } else {
@@ -4848,6 +4891,53 @@ private:
         return new PInfo(pnode.kids[1].text, ty, mode);
     }
 
+    // Hat der Typ eine eigene Methode seq() ohne Parameter (deklariert oder geerbt, bei einem
+    // Typ-Parameter aus einer Schranke)? Dann beginnt x.seq() keine Kette (R-13.109, M41).
+    bool hasOwnSeq(i64 t) mut {
+        i64 t0 = types.stripNull(t);
+        i64 t1 = types.unformed(t0);
+        i64 core = types.core(t1);
+        MethodInfo[] ms = [];
+        if (types.kind(core) == TK::Named) {
+            ms = p.methodsOf(mut types, core, "seq");
+        } else if (types.kind(core) == TK::Param) {
+            for (i64 c : p.constraintsOf(types.idOf(core))) {
+                for (MethodInfo m : p.methodsOf(mut types, c, "seq")) {
+                    ms.push(m.copied());
+                }
+            }
+        }
+        for (MethodInfo m : ms) {
+            if (m.params.length == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Wird Seq hier zu cres.core.Seq aufgelöst (R-13.109, M41)?
+    bool seqIsCore(i32 line, i32 col) mut {
+        Node tn = new Node("typename", "", line, col);
+        Node qn = new Node("qname", "", line, col);
+        qn.add(new Node("id", "Seq", line, col));
+        tn.add(qn);
+        tn.add(new Node("targs", "", line, col));
+        quiet++;
+        i64 t = resolveTN(tn, line, col);
+        quiet--;
+        if (types.kind(t) != TK::Named) {
+            return false;
+        }
+        i64 d = types.idOf(t);
+        return p.defs[d].pkg == "cres.core" && p.defs[d].name == "Seq";
+    }
+
+    // Rückmeldung an den Abgleich der Ketten (M41, ChainSettle); id ist ein erzeugter
+    // Bezeichner, den die Umschreibung an die Stelle des Anfangs der Kette gesetzt hat
+    void chainSignal(string kind, Node id) mut {
+        chainSigs.push(file.toString() + "|" + Desugar::key(kind, id.line, id.col));
+    }
+
     i64 methodCall(i64 ot, Node id, Node args, i32 line, i32 col) mut {
         i64 core = types.core(ot);
         string nm = id.text;
@@ -4867,8 +4957,7 @@ private:
         // R-13.109: seq() ohne Stufe oder Endoperation (Kette als Wert); eine eigene Methode
         // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
         if (nm == "seq" && args.kids.length == 0 && !types.isError(core)) {
-            bool hasOwn = types.kind(core) == TK::Named && p.methodsOf(mut types, core, nm).length > 0;
-            if (!hasOwn) {
+            if (!hasOwnSeq(core)) {
                 err(id.line, id.col, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
                 pendingRecv = null;
                 retFacts = 0;

@@ -218,6 +218,8 @@ pub struct Program {
     /// where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30)
     pub where_p: Vec<ParamId>,
     pub where_c: Vec<Option<Ty>>,
+    /// M41: Rückmeldungen zu Ketten (Datei, Schlüssel), nur während `settle_chains`
+    pub chain_signals: Option<Vec<(usize, String)>>,
 }
 
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
@@ -304,7 +306,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new() };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();

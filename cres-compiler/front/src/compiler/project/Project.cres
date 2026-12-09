@@ -17,6 +17,8 @@ using cres.collections.Map;
 using cres.collections.Entry;
 using compiler.lexer.Lexer;
 using compiler.syntax.Desugar;
+using compiler.syntax.ChainInfo;
+using compiler.sema.ChainSettle;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -179,6 +181,9 @@ public:
     // Text der Datei (nur mit Fehlererholung) und ob der Baum aus dem Zwischenspeicher kam
     string text = "";
     bool reused = false;
+    // M41: Ketten in der Datei und Symbole für ein erneutes Lesen mit Rückmeldungen
+    ChainInfo chains = new ChainInfo();
+    string[] symbols = [];
 
     constructor(string path, i64 project, own Node unit, string? expected) {
         this.path = path;
@@ -283,6 +288,9 @@ public:
     // gelesener Text; reused: Baum aus dem Zwischenspeicher des Sprachservers (M26)
     string text = "";
     bool reused = false;
+    // M41: Ketten in der Datei und die Symbole, mit denen sie gelesen wurde
+    ChainInfo chains = new ChainInfo();
+    string[] symbols = [];
 }
 
 // Ein Syntaxbaum aus der letzten Prüfung des Sprachservers (M26) mit dem Text, aus dem er
@@ -309,6 +317,9 @@ public:
     bool release = false;
     // Anzahl der nummerierten Knoten aller Dateien (Node.id)
     i64 nodeCount = 0;
+    // M41: eine Klasse hat eine eigene Methode seq() oder es gibt einen Typ Seq außerhalb von
+    // cres.core; Ketten lassen sich dann nur mit der Prüfung umschreiben (ChainSettle)
+    bool chainsTyped = false;
     // Dateien mit Fehlererholung lesen (M26, nur der Sprachserver): eine Datei mit Syntaxfehlern
     // gehört dann trotzdem zum Arbeitsbereich, alle ihre Syntaxfehler stehen in diags
     bool recoverSyntax = false;
@@ -359,6 +370,20 @@ public:
         }
         ws.loadAll(input, stdDir);
         return ws;
+    }
+
+    // Liest die Datei f erneut mit den Rückmeldungen der Prüfung zu ihren Ketten (M41); der neue
+    // Baum wird ab nodeCount nummeriert
+    void reread(i64 f, Set<string> fb) mut {
+        ParsedFile r = Workspace::parseWith(files[f].path, files[f].text, files[f].symbols, release, recoverSyntax, fb);
+        Node? unit = take(mut r.unit);
+        if (unit == null) {
+            return;
+        }
+        Node u = unit;
+        nodeCount = Node::number(mut u, nodeCount);
+        files[f].unit = u;
+        files[f].chains = replace(mut r.chains, new ChainInfo());
     }
 
     // Schlüssel eines Pfads für den Vergleich: absolut, unter Windows ohne Unterschied der
@@ -415,6 +440,11 @@ private:
     }
 
     void loadAll(string input, string stdDir) mut {
+        loadFiles(input, stdDir);
+        ChainSettle::run(mut this);
+    }
+
+    void loadFiles(string input, string stdDir) mut {
         loadStd(stdDir);
         string path = Path::absolute(input);
         if (Dir::exists(path)) {
@@ -667,6 +697,12 @@ private:
 
     // Liest und parst eine Datei; läuft auch in einem Arbeitsthread (M19)
     static ParsedFile parseOne(string path, string? edited, string[] symbols, bool release, bool recover) {
+        Set<string> none = new Set<string>();
+        return Workspace::parseWith(path, edited, symbols, release, recover, none);
+    }
+
+    // Wie parseOne, mit den Rückmeldungen der Prüfung zu den Ketten (M41)
+    static ParsedFile parseWith(string path, string? edited, string[] symbols, bool release, bool recover, Set<string> fb) {
         ParsedFile r = new ParsedFile();
         string source = edited ?? "";
         if (edited == null) {
@@ -703,7 +739,12 @@ private:
             }
             // M39: Ketten vor der Nummerierung umschreiben (nur in Dateien, die seq oder Seq enthalten)
             if (source.contains("seq") || source.contains("Seq")) {
-                Desugar::chains(mut u);
+                r.chains = Desugar::chainsWith(mut u, fb);
+                if (r.chains.any()) {
+                    for (string s : symbols) {
+                        r.symbols.push(s);
+                    }
+                }
             }
             r.unit = u;
         } catch (SyntaxError e) {
@@ -733,6 +774,8 @@ private:
         SourceFile sf = new SourceFile(path, project, u, expected);
         sf.text = r.text;
         sf.reused = r.reused;
+        sf.chains = replace(mut r.chains, new ChainInfo());
+        sf.symbols = replace(mut r.symbols, []);
         Recovery? rec = take(mut r.recovery);
         if (rec != null) {
             for (i64 i = 0; i < rec.messages.length; i++) {

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-5.24
+// Seit: M41
+// Erwartet: Ausgabe "make\n0\nmake\nat 0\n1\nmake\nend for\nmake\n0\nlo\nhi\n0\n9\n0 4\nmake\nat 0\nat 1\nfirst 2"; Exit-Code 0
+// Die Quelle einer Kette wird genau einmal ausgewertet, nach den Argumenten der Stufen, auch
+// wenn die Kette kein Element liest (take(0), ein leerer Bereich). Liefert die Quelle einen
+// Borrow (eine Methode mit Ergebnis ref), endet er mit der Kette.
+using cres.core.Iterable;
+
+class Plain {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs = [1, 2, 3];
+    constructor() { }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { print("at " + c.toString()); return this.xs[c]; }
+}
+
+class Src {
+public:
+    static Plain make() { print("make"); return new Plain(); }
+    static i64 lo() { print("lo"); return 1; }
+    static i64 hi() { print("hi"); return 1; }
+}
+
+class Holder {
+public:
+    i64[] v = [4, 5, 6];
+    constructor() { }
+    ref i64[] items() { return this.v; }
+}
+
+i32 main(string[] args) {
+    print(Src::make().seq().take(0).count().toString());
+    print(Src::make().seq().take(1).count().toString());
+    for (i64 x : Src::make().seq().take(0)) {
+        print("never " + x.toString());
+    }
+    print("end for");
+    i64 zero = 0;
+    print(Src::make().seq().filter((i64 x) => x > 0).take(zero).count().toString());
+    print(Seq::range(Src::lo(), Src::hi()).take(5).count().toString());
+    Holder h = new Holder();
+    print(h.items().seq().take(2).sum().toString());
+    h.v.push(7);
+    print(h.items().seq().take(0).count().toString() + " " + h.v.length.toString());
+    print("first " + (Src::make().seq().skip(1).take(1).first() ?? -1).toString());
+    return 0;
+}

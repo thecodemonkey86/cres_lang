@@ -1,0 +1,6 @@
+package plain;
+
+export class Count {
+public:
+    static i64 core() { return Seq::range(0, 3).count(); }
+}

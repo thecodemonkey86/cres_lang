@@ -1058,6 +1058,12 @@ impl<'p> Checker<'p> {
                 !infinite || contains_break(body)
             }
             S::For { init, cond, update, body } => {
+                // M41: Bereichsschleife einer Kette: ist Seq hier cres.core.Seq?
+                if let Some(ast::ForInit::Var(d)) = init {
+                    if self.p.chain_signals.is_some() && d.name.name.starts_with("$seq") && !self.seq_is_core(d.name.span) {
+                        self.chain_signal('r', d.name.span);
+                    }
+                }
                 self.push_scope();
                 match init {
                     Some(ast::ForInit::Var(d)) => self.local_var(d, s.span),
@@ -1089,6 +1095,10 @@ impl<'p> Checker<'p> {
             }
             S::ForEach { ty, name, iter, body, mutable, borrow_mut } => {
                 let it = self.expr(iter, None);
+                // M41: Schleife über die Quelle einer Kette x.seq(): hat x eine eigene Methode seq()?
+                if self.p.chain_signals.is_some() && name.name.starts_with("$seq") && self.has_own_seq(&it) {
+                    self.chain_signal('s', name.span);
+                }
                 if Self::nullable(&it) && !it.is_error() {
                     let also = self.null_reason(iter);
                     let msg = format!("{} is nullable and has not been checked", self.show(&it));
@@ -1378,6 +1388,15 @@ impl<'p> Checker<'p> {
                         (Ty::Error, Some(Ty::Error))
                     } else {
                         let t = self.expr(init, None);
+                        // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
+                        if self.p.chain_signals.is_some() && d.name.name.starts_with("$seqs") {
+                            if self.has_own_seq(&t) {
+                                self.chain_signal('s', d.name.span);
+                            }
+                            if matches!(init.kind, E::Call { .. }) && self.ref_calls.contains(&init.span) {
+                                self.chain_signal('b', d.name.span);
+                            }
+                        }
                         match t {
                             Ty::Null => {
                                 self.err(init.span, "R-4.40", "null requires a nullable type from context");
@@ -1427,6 +1446,9 @@ impl<'p> Checker<'p> {
             // M39: ref var x = ort; (nur im umgeschriebenen Code einer Kette)
             ast::VarType::Var => {
                 let it = self.expr(init, None);
+                if self.p.chain_signals.is_some() && name.name.starts_with("$seqs") && self.has_own_seq(&it) {
+                    self.chain_signal('s', name.span);
+                }
                 (it.clone(), it)
             }
         };
@@ -3065,6 +3087,39 @@ impl<'p> Checker<'p> {
         PInfo { name: p.name.name.clone(), ty, mode }
     }
 
+    /// Hat der Typ eine eigene Methode `seq()` ohne Parameter (deklariert oder geerbt, bei einem
+    /// Typ-Parameter aus einer Schranke)? Dann beginnt `x.seq()` keine Kette (R-13.109, M41).
+    fn has_own_seq(&mut self, t: &Ty) -> bool {
+        let core = Self::strip_null(t).unformed().core().clone();
+        let ms: Vec<MethodInfo> = match &core {
+            Ty::Named(..) => self.p.methods_of(&core, "seq"),
+            Ty::Param(p) => {
+                let cons = self.p.constraints_of(*p);
+                cons.iter().flat_map(|c| self.p.methods_of(c, "seq")).collect()
+            }
+            _ => Vec::new(),
+        };
+        ms.iter().any(|m| m.params.is_empty())
+    }
+
+    /// Wird `Seq` hier zu `cres.core.Seq` aufgelöst (R-13.109, M41)?
+    fn seq_is_core(&mut self, at: Span) -> bool {
+        let tn = ast::TypeName { name: ast::QualifiedName { parts: vec![ast::Ident { name: "Seq".into(), span: at }] }, args: Vec::new() };
+        self.quiet += 1;
+        let t = self.resolve_owner(&ast::Type { ownership: None, base: ast::BaseType::Named(tn), suffixes: vec![], span: at });
+        self.quiet -= 1;
+        matches!(t, Ty::Named(d, _) if self.p.defs[d].package == "cres.core" && self.p.defs[d].name == "Seq")
+    }
+
+    /// Rückmeldung an den Abgleich der Ketten (M41, `settle_chains`); at ist die Stelle eines
+    /// erzeugten Bezeichners, die die Umschreibung auf den Anfang der Kette gesetzt hat
+    fn chain_signal(&mut self, kind: char, at: Span) {
+        let f = self.ctx.file;
+        if let Some(v) = &mut self.p.chain_signals {
+            v.push((f, cres_syntax::desugar::key(kind, at)));
+        }
+    }
+
     fn method_call(&mut self, ot: &Ty, name: &ast::Ident, args: &[ast::Arg], span: Span) -> (Ty, CallFacts) {
         let plain = CallFacts { nodiscard: false, func_value: false, never_returns: false };
         let core = ot.unformed().core().clone();
@@ -3079,8 +3134,7 @@ impl<'p> Checker<'p> {
         // R-13.109: seq() ohne Stufe oder Endoperation (Kette als Wert); eine eigene Methode
         // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
         if name.name == "seq" && args.is_empty() && !core.is_error() {
-            let has_own = matches!(core, Ty::Named(..)) && !self.p.methods_of(&core, "seq").is_empty();
-            if !has_own {
+            if !self.has_own_seq(&core) {
                 self.err(name.span, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
                 self.pending_recv = None;
                 return (Ty::Error, plain);

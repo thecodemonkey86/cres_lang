@@ -2886,3 +2886,30 @@ Targets (Windows with MSVC and Linux with gcc):
 Not in M41: `flatMap`, `concat` and `toSet` (the next step once the element type per stage is known), chains as values, `mutSeq()`, `zip` and `enumerate`, replacing `Iter`.
 
 M41 is done when targets (1) to (5) are reached or adjusted with a justifying measurement; chapter 13 contains the proposals as rules in both languages; all parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; the fixpoint and `--check-seed` hold and the CI run on Ubuntu and Windows is green.
+
+**M41 implemented (10.12.2026).** Chains begin by name resolution and the static type of the receiver in both compilers and in the language server; the rewrite of M39 stays the only lowering. What was done:
+
+- **Preliminary study.** Design (A), in a coarser form: instead of a pre-pass per body, both compilers settle the chains per file before the real check. The parser marks candidates and records which files have any (`ChainInfo`: `seq`, `range`, bound source). If the project has a lookalike (a method `seq` without parameters or a class `Seq` outside `cres.core`) or a source that must be bound, a quiet check runs over the affected files only and reports three kinds of signal, keyed by the position of `seq` or `range`: "not a chain" (the receiver has its own `seq()`), "`Seq` is not `cres.core.Seq`" and "the bound source is a place". These files are parsed again with the answers, and the loop repeats until no new signal arrives (`ChainSettle` in `front/src/compiler/sema/Settle.cres`, `settle_chains` in `cres-sema`). Projects without lookalikes and without bound sources (the compiler itself, nearly all tests) skip the quiet check. Re-reading a file numbers its new tree after the existing nodes, so the parallel units (M27) and the build cache (M30) see ordinary trees.
+- **Checking.** `hasOwnSeq` (declared, inherited, or from the bounds of a type parameter) decides both the beginning of a chain and R-13.109 for a chain used as a value; `seqIsCore` resolves `Seq` quietly at the position of the call.
+- **Rewrite.** A source that is neither a variable nor a field path is bound before the loop as `$seqsN` (`var`, or `ref var` if the check reported a place), and the loop is guarded by the stop flag, so `take(0)` and an empty `range` read nothing while the source is still evaluated once, after the arguments of the stages. `Desugar.cres` and `desugar.rs` take the same steps and names.
+- **Language server.** Hover on `seq`, `range`, a stage or a terminal operation shows the element type (`filter: element i64`) or the result (`count: i64`), read from the helper variables of the rewritten loop; completion after `.seq().` and after a stage offers the stages and terminal operations. Replacing a single body (M28) keeps the chain positions up to date and falls back to a full check if the body binds a source or the project has lookalikes; files with chains are not kept in the tree cache. `check.py lsp` checks all of this (`check_lsp_chains`).
+- **Specification.** R-13.109 and R-13.110 in chapter 13, decision in section 24b; German and English.
+- **Tests.** Chapter 13: `l120_chain_own_seq_method` (own `seq()` followed by `count`, `first`, `map`, on classes with and without `Iterable`, inherited, through a type parameter), `l121_chain_own_seq_class` (own class `Seq` in the same file next to `cres.core.Seq::range`), `l122_chain_source_once` (`take(0)` and an empty `range` with a source that logs its evaluation, places and temporary values), `l123_chain_seq_class_in_package` (own `Seq` in another file of the package, through `using`, and a package without one), rejected `n39_chain_seq_with_parameter_only` (a `seq(i64)` with a parameter does not hide the chain).
+
+Deviations from the plan:
+
+- The quiet check runs per file, not per body: a project with a lookalike checks every file with candidates twice. The compiler and the standard library have none, so targets (3) and (5) are not affected; a project with its own `Seq` pays one more check of its files with chains.
+- Replacing a body in the language server falls back to a full check in the two cases above instead of settling the body alone.
+- `compare_c.py --fr 50` (native against `cresi`) shows three generated FCres programs (seeds 1, 8 and 24) with endless recursion whose output before the `StackOverflowError` differs: `cresi` stops after 12,000 calls, native code at 512 MB of stack. The compiler of M40 gives the same result; with `--interp` (`cresi` against `cresc`) all are equal.
+
+| Measurement | Start | Target | Result |
+|---|---|---|---|
+| (1) The three reproductions of the bug report | wrong | conformance tests in all three implementations, both modes | reached: `l120`, `l121`/`l123`, `l122`; 673 of 673 with `cresc test`, `crescc test` and `crescc test --interp` |
+| (2) Chain against hand-written loop (`p10_chains`) | 11 against 11 ms natively, 1,933 against 1,581 ms in `cresi` | unchanged within 3 % | reached: natively 11 against 11 ms (1.00), `cresi` chain 1,948 ms (+0.8 %) |
+| (3) `diagnose`, `c --release`, seed | 407 ms, 594 ms, 9,854,937 bytes | at most 2 % slower, at most 1.5 % larger | 411 ms (+1.1 %), 590 ms (−0.6 %), 9,979,737 bytes (+1.27 %) |
+| (4) `compare.py --cresc` | no difference | no difference | reached: `diagnose` 1215 of 1215, `defs` 929 of 929; `compare_c.py --interp` 669 of 669 |
+| (5) Language server, change in a body with a chain (`CRES_LSP_TIMINGS`, copy of `cres-compiler`) | 177 ms | at most 5 % slower | 177 ms (median of 27 changes) |
+
+Measured on Windows (Ryzen 7900X, MSVC, release), old and new compiler alternately, median of 15, 9 and 7 runs.
+
+Checked: fixpoint and `--check-seed` with `bootstrap.cmd`; `crescc test`, `crescc test --interp` and `cresc test .`; `cargo test`, `cresc syntaxtest`; `run_tests.py`; all parts of `check.py`; all on Windows.

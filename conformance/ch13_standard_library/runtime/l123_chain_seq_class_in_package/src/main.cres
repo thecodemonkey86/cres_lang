@@ -1,0 +1,12 @@
+using geo.Seq;
+using geo.Use;
+using plain.Count;
+
+i32 main(string[] args) {
+    print("main " + cres.core.Seq::range(0, 3).count().toString());
+    print("local " + Use::local().toString());
+    print("core " + Count::core().toString());
+    print("using " + (Seq::range(1, 4).count() + 100).toString());
+    print("full " + cres.core.Seq::range(1, 4).count().toString());
+    return 0;
+}

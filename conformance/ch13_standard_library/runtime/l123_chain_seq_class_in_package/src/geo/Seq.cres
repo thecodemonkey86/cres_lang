@@ -1,0 +1,13 @@
+package geo;
+
+export class Span {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 count() { return 100 + n; }
+}
+
+export class Seq {
+public:
+    static Span range(i64 a, i64 b) { return new Span(b - a); }
+}

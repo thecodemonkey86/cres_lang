@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.109
+// Seit: M41
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (seq(i64) ist keine eigene Methode seq() ohne Parameter: der Aufruf beginnt eine Kette, und Box ist nicht iterierbar).
+class Box {
+public:
+    constructor() { }
+    i64 seq(i64 k) { return k; }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    i64 n = b.seq(1);
+    print(b.seq().count().toString()); // FEHLER
+    print(n.toString());
+    return 0;
+}

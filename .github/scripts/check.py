@@ -929,6 +929,7 @@ def check_lsp(crescc):
     check_lsp_tools(crescc)
     check_lsp_builtins(crescc)
     check_lsp_where(crescc)
+    check_lsp_chains(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
 
@@ -1423,6 +1424,78 @@ def check_lsp_where(crescc):
         if client.process.wait(timeout=10) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp where: R-7.26 at the call, hover, signature help and completion for {checked} methods with where")
+
+
+CHAIN_SAMPLE = """class Maker {
+public:
+    constructor() { }
+    i64 seq() { return 7; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    i64 n = xs.seq().filter((i64 x) => x > 1).count();
+    string s = xs.seq().map((i64 x) => x.toString()).join(",");
+    i64 m = new Maker().seq();
+    for (i64 r : Seq::range(0, n).take(2)) {
+        print(r.toString());
+    }
+    print(s + n.toString() + m.toString());
+    return 0;
+}
+"""
+
+
+def check_lsp_chains(crescc):
+    """Chains (M41, R-13.109, R-13.110): no diagnostics for a program with chains and a class
+    with its own seq(); hover on the start, a stage and the terminal operation shows the element
+    type or the result; completion after '.seq().' and after a stage offers stages and terminal
+    operations."""
+    import json
+    with tempfile.TemporaryDirectory(prefix="cres-lsp41-") as tmp:
+        path = Path(tmp) / "chains.cres"
+        path.write_text(CHAIN_SAMPLE, encoding="utf-8")
+        lines = CHAIN_SAMPLE.splitlines()
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        client.notify("initialized", {})
+        uri, diags = lsp_open(client, path, CHAIN_SAMPLE)
+        if diags:
+            raise RuntimeError(f"chains: expected no diagnostics, got {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+
+        def at(needle, word):
+            number = next(n for n, line in enumerate(lines) if needle in line)
+            return {"line": number, "character": lines[number].index(needle) + needle.index(word) + 1}
+
+        checks = (("xs.seq().filter", "seq", "seq: element i64"), ("xs.seq().filter", "filter", "filter: element i64"),
+                  (".count()", "count", "count: i64"), (".map((i64 x) => x.toString())", "map", "map: element string"),
+                  (".join(", "join", "join: string"), ("Seq::range(0, n)", "range", "range: element i64"),
+                  (".take(2)", "take", "take: element i64"))
+        for needle, word, want in checks:
+            hover = client.request("textDocument/hover", dict(doc, position=at(needle, word)))["result"]
+            if want not in json.dumps(hover):
+                raise RuntimeError(f"hover on {word} in '{needle}' lacks '{want}': {hover!r}")
+        own = client.request("textDocument/hover", dict(doc, position=at("new Maker().seq()", "seq")))["result"]
+        if "i64 seq()" not in json.dumps(own) and "seq()" not in json.dumps(own):
+            raise RuntimeError(f"hover on Maker.seq is not the method: {own!r}")
+        for version, prefix in enumerate(("xs.seq().", "xs.seq().filter((i64 x) => x > 1)."), start=2):
+            probe = CHAIN_SAMPLE.replace("    return 0;", "    " + prefix + "\n    return 0;")
+            client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                                                     "contentChanges": [{"text": probe}]})
+            plines = probe.splitlines()
+            number = next(n for n, line in enumerate(plines) if line.strip() == prefix)
+            items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": len(plines[number])}))["result"]["items"]
+            labels = {i["label"] for i in items}
+            missing = {"filter", "map", "take", "count", "fold", "toVector"} - labels
+            if missing:
+                raise RuntimeError(f"completion after '{prefix}' lacks {sorted(missing)!r}: {sorted(labels)[:30]!r}")
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    print(f"crescc lsp chains: no diagnostics, hover on {len(checks)} places of chains, completion after a chain")
 
 
 COMFORT_SAMPLE = """class Base {

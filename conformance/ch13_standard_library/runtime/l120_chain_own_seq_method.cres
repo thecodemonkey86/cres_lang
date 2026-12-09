@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-7.13
+// Seit: M41
+// Erwartet: Ausgabe "42\n7\n60\n45\n45\nat 0\nat 1\nat 2\n3\nmixin 46\nseq 3"; Exit-Code 0
+// x.seq() beginnt nur dann eine Kette, wenn der statische Typ von x keine eigene Methode seq()
+// ohne Parameter hat, deklariert oder geerbt (bei einem Typ-Parameter aus seiner Schranke).
+// Sonst ist der Aufruf ein gewöhnlicher Aufruf, auch wenn ihm count, first oder map folgt, und
+// auch an einer Klasse, die Iterable ist.
+using cres.core.Iterable;
+
+class Bag {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 count() { return 40 + n; }
+    i64 first() { return 7; }
+    Bag map(Func<i64, i64> f) { return new Bag(f(n)); }
+}
+
+class Maker {
+public:
+    constructor() { }
+    Bag seq() { return new Bag(2); }
+}
+
+class Logged {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs = [1, 2, 3];
+    constructor() { }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { print("at " + c.toString()); return this.xs[c]; }
+    Bag seq() { return new Bag(5); }
+}
+
+class Derived : Logged {
+public:
+    constructor() { }
+}
+
+class Plain {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs = [1, 2, 3];
+    constructor() { }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { print("at " + c.toString()); return this.xs[c]; }
+}
+
+mixin Seqable {
+    Bag seq();
+}
+
+class Own {
+    import Seqable;
+public:
+    constructor() { }
+    Bag seq() { return new Bag(6); }
+}
+
+class OnlyWithArg {
+public:
+    i64[] xs = [4, 5, 6];
+    constructor() { }
+    i64 seq(i64 k) { return k; }
+}
+
+class Use {
+public:
+    static i64 viaParam<T : Seqable>(T x) { return x.seq().count(); }
+}
+
+i32 main(string[] args) {
+    print(new Maker().seq().count().toString());
+    print(new Maker().seq().first().toString());
+    print(new Maker().seq().map((i64 x) => x * 10).count().toString());
+    Logged l = new Logged();
+    print(l.seq().count().toString());
+    Derived d = new Derived();
+    print(d.seq().count().toString());
+    Plain p = new Plain();
+    print(p.seq().count().toString());
+    print("mixin " + Use::viaParam(new Own()).toString());
+    OnlyWithArg o = new OnlyWithArg();
+    print("seq " + o.xs.seq().count().toString());
+    return 0;
+}

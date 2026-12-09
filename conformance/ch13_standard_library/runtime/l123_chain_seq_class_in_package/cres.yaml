@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.109, R-11.8
+# Seit: M41
+# Erwartet: Ausgabe "main 3\nlocal 103\ncore 3\nusing 203\nfull 3"; Exit-Code 0
+# Eine Klasse Seq in einer anderen Datei desselben Pakets oder über using verdeckt
+# cres.core.Seq (R-11.8): Seq::range ist dann ein gewöhnlicher Aufruf. In einem Paket ohne
+# eigenes Seq beginnt Seq::range eine Kette.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

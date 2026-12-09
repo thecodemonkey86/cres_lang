@@ -17,6 +17,7 @@ pub mod yaml;
 
 use cres_syntax::ast::{ClassMember, TopDecl};
 use cres_syntax::Span;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// Eine Meldung der Implementierung: Fehler oder Warnung mit Regelnummer.
@@ -75,8 +76,79 @@ pub fn analyze(input: &Path, std_dir: &Path, release: bool) -> defs::Program {
     program
 }
 
+/// M41 (R-13.109): Abgleich der Ketten nach dem Typ. Beim Lesen hält die Umschreibung
+/// (`cres_syntax::desugar`) jeden Anfang `x.seq()` und `Seq::range` für eine Kette und bindet
+/// eine Quelle mit Wirkung als Zwischenwert (`var`). Kann das falsch sein (eine Klasse hat eine
+/// eigene Methode `seq()` ohne Parameter, es gibt einen Typ `Seq` außerhalb von `cres.core`,
+/// eine Quelle wurde gebunden), werden die Rümpfe der betroffenen Dateien still geprüft; die
+/// Prüfung meldet an den erzeugten Schleifen zurück, was keine Kette ist und welche gebundene
+/// Quelle ein Ort ist, und die Datei wird mit diesen Rückmeldungen neu gelesen, bis keine neue
+/// mehr kommt. Ohne solche Fälle kostet der Abgleich einen Blick auf die Deklarationen.
+pub fn settle_chains(mut ws: project::Workspace) -> project::Workspace {
+    let mut fb: Vec<HashSet<String>> = vec![HashSet::new(); ws.files.len()];
+    let (own_seq, seq_type) = seq_lookalikes(&ws);
+    let mut files: Vec<usize> = (0..ws.files.len())
+        .filter(|&f| {
+            let c = ws.files[f].chains;
+            c.bound || (c.seq && own_seq) || (c.range && seq_type)
+        })
+        .collect();
+    while !files.is_empty() {
+        let saved = ws.diags.clone();
+        let mut p = defs::Program::build(ws);
+        p.chain_signals = Some(Vec::new());
+        for def in 0..p.defs.len() {
+            let file = p.defs[def].file;
+            if files.contains(&file) {
+                check_def(&mut p, def, file);
+            }
+        }
+        for &file in &files {
+            check_mains(&mut p, file);
+        }
+        let signals = p.chain_signals.take().unwrap_or_default();
+        ws = std::mem::take(&mut p.ws);
+        ws.diags = saved;
+        files.clear();
+        for (f, k) in signals {
+            if fb[f].insert(k) && !files.contains(&f) {
+                files.push(f);
+            }
+        }
+        for &f in &files {
+            ws.reread(f, &fb[f]);
+        }
+    }
+    ws
+}
+
+/// Gibt es eine Klasse oder ein Mixin mit einer Methode `seq()` ohne Parameter, und einen Typ
+/// `Seq` außerhalb von `cres.core`?
+fn seq_lookalikes(ws: &project::Workspace) -> (bool, bool) {
+    if !ws.files.iter().any(|f| f.chains.any()) {
+        return (false, false);
+    }
+    let (mut own_seq, mut seq_type) = (false, false);
+    for f in &ws.files {
+        let core = f.package() == "cres.core";
+        for d in &f.unit.decls {
+            let (name, members) = match d {
+                TopDecl::Class(c) => (&c.name.name, &c.members),
+                TopDecl::Mixin(m) => (&m.name.name, &m.members),
+                TopDecl::Enum(e) => {
+                    seq_type |= e.name.name == "Seq" && !core;
+                    continue;
+                }
+                TopDecl::Main(_) => continue,
+            };
+            seq_type |= name == "Seq" && !core;
+            own_seq |= members.iter().any(|m| matches!(m, ClassMember::Method(md) if md.name.name == "seq" && md.params.is_empty()));
+        }
+    }
+    (own_seq, seq_type)
+}
+
 fn check_bodies(p: &mut defs::Program) {
-    use body::{Checker, Ctx};
     for def in 0..p.defs.len() {
         let file = p.defs[def].file;
         // Die Standardbibliothek wird für die Ausführung mitgeprüft; ihre Meldungen zählen nicht.
@@ -90,11 +162,16 @@ fn check_bodies(p: &mut defs::Program) {
         if p.is_std_file(file) {
             continue;
         }
-        let decls = p.ws.files[file].unit.decls.clone();
-        for d in &decls {
-            if let TopDecl::Main(m) = d {
-                Checker::new(p, Ctx { file, class: None, is_static: true, tparams: Vec::new() }).main(m);
-            }
+        check_mains(p, file);
+    }
+}
+
+fn check_mains(p: &mut defs::Program, file: usize) {
+    use body::{Checker, Ctx};
+    let decls = p.ws.files[file].unit.decls.clone();
+    for d in &decls {
+        if let TopDecl::Main(m) = d {
+            Checker::new(p, Ctx { file, class: None, is_static: true, tparams: Vec::new() }).main(m);
         }
     }
 }
