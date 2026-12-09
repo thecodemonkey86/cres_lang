@@ -501,6 +501,15 @@ Entschieden am 9.12.2026; Einzelheiten in „Cres Standardbibliothek“, Abschni
 - [E] R-13.110: Der Compiler verschmilzt eine Kette vor der Prüfung zu einer Schleife (eine Umschreibung in beiden Compilern, `Desugar.cres` in `front` und `desugar.rs` in `cresc`); Prüfung, `CGen`, `cresi` und `cresc` brauchen keinen eigenen Knoten und geben dieselben Meldungen. Normale Lambdas mit Ausdrucksrumpf werden eingesetzt.
 - [E] `Iter` bleibt bei sofortiger Auswertung (R-13.42); `flatMap`, `concat` und `toSet` auf Ketten, Ketten als Werte und `mutSeq()` gehören nicht zu M39.
 
+## 24c. Grundwert-Orte (M40)
+
+Entschieden am 9.12.2026; Einzelheiten in „Cres Anweisungen und Ausdrücke“ (R-8.19, R-8.23), im Kernkalkül („Primitive Borrows“) und in „Cres Standardbibliothek“ (R-13.10).
+
+- [E] Ein veränderbarer Borrow auf einen primitiven Wert oder einen `string` hat dieselbe Bedeutung wie ein `mut`-Parameter: Jede Zuweisung wirkt am Ort. Das gilt für `for (mut T x : mut c)`, für `ref mut T x = mut ort;` und für Ergebnisse `ref mut T`, die den Ort liefern statt einer Kopie. Die Laufzeiten kennen dafür einen Wert „Ort“ (Objekt und Platz).
+- [E] Eine Schleifenvariable ohne `mut` ist nur lesbar, auch bei einem primitiven Typ. Bestehender Code hatte keine Zuweisung an eine solche Variable; die Änderung lehnt nur Programme ab, deren Zuweisung bisher ohne Wirkung blieb.
+- [E] Ein Aufruf ist kein Zuweisungsziel, auch nicht mit dem Ergebnis `ref mut T` (`counts.at(key) += 1;` ist ein Fehler). Der Ort wird erst gebunden oder als `mut`-Argument übergeben. Gründe: Zuweisungen bleiben auf Namen, Felder und Elemente beschränkt, wie in Kapitel 8 festgelegt; die Lebensdauer des Orts ist an einer Bindung sichtbar; und ein Ausdruck, der aussieht wie ein Wert, ändert nichts.
+- [E] In generischem Code entscheidet der Wert zur Laufzeit: Ein `mut`-Argument mit einem Typparameter als Typ schreibt einen Grundwert oder `string` zurück, ein Objekt nicht. Damit ändert auch `Mutex<i64>.lock((mut i64 n) => …)` den Zustand, was vorher in allen drei Implementierungen verloren ging.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

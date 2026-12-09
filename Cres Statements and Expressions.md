@@ -66,12 +66,17 @@ If there is no such type, the expression is an error; a common base class is not
 
 **R-8.18 (const.).** A `const` variable is set at the declaration and is never reassigned. `const` applies low: no `mut` methods can be called over it and no fields can be set.
 
-**R-8.19 (Allocations).** Assignments are statements and are otherwise only in the head of a `for` loop. Target is a variable, field, element or tuple of targets. Value is converted according to Chapter 4; for ownership, Chapter 5 applies. An assignment to a string index, a `const` variable, an ordinary parameter or a `ref` variable is an error. For parameters the kind decides:
+**R-8.19 (Allocations).** Assignments are statements and are otherwise only in the head of a `for` loop. Target is a variable, field, element or tuple of targets. Value is converted according to Chapter 4; for ownership, Chapter 5 applies. An assignment to a string index, a `const` variable, an ordinary parameter, a `ref` variable without `mut`, a loop variable without `mut` or a call is an error. For parameters the kind decides:
 - An ordinary parameter (without `mut` and `own`) is read-only, also a primitive one.
 - A `mut` parameter of a primitive type or `string` is writable, and every assignment takes effect at the caller's place (Chapter 5, "Primitive Borrows"): after `void set(mut i32 n) { n = 7; }` and `set(mut x);`, `x` is 7. The caller sees the value assigned last on every way out of the call, also after a `return` in the middle of the body and after an exception. A `mut` parameter of an object type changes the object through its fields and `mut` methods; the object itself cannot be replaced (R-5.12).
 - An `own` parameter is writable and belongs to the method.
 
-The argument for a `mut` parameter is a writable place: a variable, a field or an element. Primitive places follow the same rules for overlapping borrows as object places (R-5.10).
+The argument for a `mut` parameter is a writable place: a variable, a field, an element or a call with the result `ref mut T` (Chapter 5, "Primitive Borrows"). Primitive places follow the same rules for overlapping borrows as object places (R-5.10).
+
+Borrow variables of a primitive type or `string` behave like `mut` parameters (since M40):
+- A loop variable without `mut` is read-only, also of a primitive type and also in `for (T x : mut c)`: `x = v;`, `x++` and `f(mut x)` are errors. In `for (mut T x : mut c)` `x` is writable, and every assignment takes effect at the element, on every way out of the iteration (`continue`, `break`, `return`, exception; R-8.23).
+- `ref mut T x = mut place;` is writable: `x = v;`, `x += v;`, `x++` and `f(mut x)` change the place, also when the block ends with an exception. `ref T x = place;` stays read-only. With an object type a `ref mut` variable changes the object through its fields and `mut` methods; the object cannot be replaced (R-5.12).
+- A call is not an assignment target, also not with the result `ref mut T`: `counts.at(key) += 1;` is an error. The place is bound first (`ref mut i64 n = mut counts.at(key); n += 1;`) or passed as a `mut` argument (`inc(mut counts.at(key))`).
 
 **R-8.20 (Interconnection allocation).** `x op= e;` with `op` from `+ - * / %` means `x = x op e;`, the partial expressions of `x` being interpreted only once; the result of `x op e` must be capable of being automatically converted to the type of `x`: At `i8 x` is allowed `x += 1;` (the literal adjusts), `x += n;` with `n : i32` is an error.
 
@@ -86,7 +91,7 @@ The argument for a `mut` parameter is a writable place: a variable, a field or a
 - Strings (signs as `char`) and
 - any class importing the library mixin `Iterable<T>` (form of `Iterable`: Chapter 13).
 
-`c` It is borrowed for the whole loop, `x` is a reading borrow on the element (primitive values and strings: a copy). `for (mut T x : mut c)` The collection and element are borrowed modifiably. During the loop, `c` therefore cannot grow or shrink (Chapter 5, sentence 5.2).
+`c` is borrowed read-only for the whole loop, `x` is a reading borrow on the element (primitive values and strings: a copy) and read-only (R-8.19). With `for (mut T x : mut c)` the collection and the element are borrowed mutably; with a primitive type or `string` as `T`, `x` is the place of the element: every assignment to `x` (also `x++`, `x += v` and `f(mut x)`) takes effect at the element, on every way out of the iteration, also after `continue`, `break`, `return` and an exception, as with a `mut` parameter (R-8.19). Over a `string`, `for (mut char ch : mut s)` is an error: its characters are not places. During the loop, `c` cannot grow or shrink (Chapter 5, sentence 5.2).
 
 **R-8.24 (Switch switch).** `switch (e)` is allowed for integers, `char`, `string` and enums.
 - Each `case` names one or more labels: literals, constants or enum variants, even with bindings (`case Shape::Circle(r):`). A name as a label is a variant of the enum switched over, otherwise a constant: a local `const` variable or a `static const` field of a class (`case limit:`, `case Config::limit:`) whose initializer is a literal and whose value fits the type of the `switch`. Every other name is an error.
@@ -116,9 +121,9 @@ The test programs are in `conformance/ch08_statements/`; they are checked with `
 | R-8.9 Conditional expression | `a01_evaluation.cres` | `n02_no_common_type.cres` |
 | R-8.7 Areas | `a01_evaluation.cres` | `n03_range_on_string.cres` |
 | R-8.13 – R-8.15 results, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
-| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.cres`; runtime `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.17 – R-8.20 Declaration, assignment | `a01_evaluation.cres`; runtime `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres`, `l14_ref_mut_places.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres`, `n30_assign_to_loop_variable.cres`, `n31_increment_loop_variable_without_mut.cres`, `n32_mut_argument_from_loop_variable.cres`, `n33_assign_to_ref_variable.cres`, `n34_call_as_assignment_target.cres` |
 | R-8.4, R-8.19 Tuple targets | runtime `l11_tuple_target_types.cres` | `n23_tuple_target_compound_operator.cres`, `n24_tuple_target_twice.cres` |
-| R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
+| R-8.23 for-each | `a02_control_flow.cres`; runtime `l13_mut_loop_write_through.cres` | `n12_foreach_over_non_iterable.cres`, `n35_change_collection_in_loop.cres`, `n36_mut_loop_over_string.cres` |
 | R-8.24 R-8.25 switch, break | `a02_control_flow.cres`; runtime `l10_case_constants.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 Return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 Unreachable code | `a05_warning.cres` | – |

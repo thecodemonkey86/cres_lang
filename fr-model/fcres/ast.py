@@ -184,6 +184,14 @@ class Print:                  # Erweiterung für Testprogramme
     line: int = 0
 
 
+@dataclass
+class ForMut:                 # Erweiterung (M40): formut x (n₁, …) { … }
+    var: str                  # for (mut int x : mut v) über einen Vektor v mit den Werten n₁, …;
+    vals: list                # jede Zuweisung an x wirkt am Element, danach werden die
+    body: list                # Elemente ausgegeben
+    line: int = 0
+
+
 # --------------------------------------------------------- Deklarationen
 
 @dataclass
@@ -264,6 +272,10 @@ def stmts_str(stmts, ind):
             out.append(f"{pad}}}")
         elif isinstance(s, While):
             out.append(f"{pad}while ({place_str(s.cond)}) {{")
+            out += stmts_str(s.body, ind + 1)
+            out.append(f"{pad}}}")
+        elif isinstance(s, ForMut):
+            out.append(f"{pad}formut {s.var} ({', '.join(str(v) for v in s.vals)}) {{")
             out += stmts_str(s.body, ind + 1)
             out.append(f"{pad}}}")
         elif isinstance(s, Borrow):

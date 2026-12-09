@@ -36,7 +36,7 @@ use cres_syntax::ast::{self, BinaryOp as B, ExprKind as E, Primitive as P, StmtK
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use value::{Cellv, Closure, Form, ORef, Obj, Value};
+use value::{Cellv, Closure, Form, ORef, Obj, Slot, Value};
 
 /// Garantiert sind 10 000 verschachtelte Aufrufe (R-12.10).
 const MAX_DEPTH: usize = 12_000;
@@ -150,17 +150,46 @@ struct CachedField {
     index: Option<usize>,
 }
 
-enum Slot {
-    Cell(Cellv),
-    Field(ORef, usize),
-}
-
 impl Slot {
     fn read(&self, read: impl FnOnce(&Value) -> Value) -> Value {
+        // M40: eine Variable, die einen Ort hält, liest durch ihn hindurch
+        if let Some(p) = self.inner_place() {
+            return p.read(read);
+        }
         match self {
             Self::Cell(cell) => read(&cell.borrow()),
             Self::Field(object, index) => read(&object.slots.borrow()[*index]),
         }
+    }
+
+    /// Der Ort, den die Variable hält (M40)
+    fn inner_place(&self) -> Option<Slot> {
+        match self {
+            Self::Cell(cell) => match &*cell.borrow() {
+                Value::Place(p) => Some(p.clone()),
+                _ => None,
+            },
+            Self::Field(..) => None,
+        }
+    }
+}
+
+/// M40: Ergebnis ref mut V eines Map-Eintrags: der Ort des Werts, wenn er ein Grundwert oder
+/// String ist, sonst eine Sicht auf ihn
+fn entry_place(e: ORef) -> Value {
+    let v = e.slots.borrow()[1].view();
+    if prim_of_value(&v).is_some() {
+        Value::Place(Slot::Field(e, 1))
+    } else {
+        v
+    }
+}
+
+/// M40: Wert hinter einem Ort; andere Werte bleiben
+fn unplace(v: Value) -> Value {
+    match v {
+        Value::Place(p) => p.read(Value::view),
+        other => other,
     }
 }
 
@@ -1577,16 +1606,17 @@ impl Interp {
                     target = x;
                 }
                 // R-5.24: Nach einer Borrow-Rückgabe bleibt der Empfänger bis zum Blockende gesperrt.
+                // M40: ref mut auf einen Grundwert oder String bindet den Ort
                 let v = match &target.kind {
                     E::Call { callee, .. } => {
-                        let v = self.eval(init)?;
+                        let v = if *mutable { self.place_value(target)? } else { self.eval(init)? };
                         if let E::Member { object, .. } = &callee.kind {
                             self.lock_scope(object, *mutable)?;
                         }
                         v
                     }
                     _ => {
-                        let v = self.eval(init)?;
+                        let v = if *mutable && matches!(init.kind, E::Paren(_) | E::Name(_) | E::Member { .. } | E::Index { .. }) { self.place_value(target)? } else { self.eval(init)? };
                         self.lock_scope(target, *mutable)?;
                         v
                     }
@@ -1689,8 +1719,14 @@ impl Interp {
                 r.and(d)
             }
             S::Switch { subject, cases } => self.switch(subject, cases),
-            S::Return { value, .. } => {
+            S::Return { value, borrow_mut } => {
                 let v = match value {
+                    // M40: return mut liefert den Ort eines Grundwerts oder Strings
+                    Some(v) if *borrow_mut => {
+                        let x = self.place_value(v)?;
+                        self.untemp(&x);
+                        x
+                    }
                     Some(v) => {
                         let x = self.eval_store(v)?;
                         // ein zurückgegebener Wert ist kein temporärer Wert der Anweisung
@@ -1727,6 +1763,11 @@ impl Interp {
         };
         let mut i = 0usize;
         loop {
+            // M40: Position des Elements im Vektor (für das Zurückschreiben bei for (mut …))
+            let pos = match &coll {
+                Value::Slice(_, a, _) => a + i,
+                _ => i,
+            };
             let item = match &coll {
                 Value::Obj(o, _) if o.class.is_none() => {
                     let s = o.slots.borrow();
@@ -1750,7 +1791,20 @@ impl Interp {
             i += 1;
             let r = self.with_scope(|it| {
                 it.declare(&name.name, item);
-                it.stmt(body)
+                let r = it.stmt(body);
+                // M40: Der Endwert einer Schleifenvariable mit Grundtyp oder string geht auf
+                // jedem Weg aus dem Durchlauf an das Element (wie beim mut-Parameter, R-8.19)
+                if mutable {
+                    if let (Some(c), Some(o)) = (it.lookup(&name.name), coll.obj()) {
+                        let v = c.borrow().clone();
+                        if prim_of_value(&v).is_some() {
+                            if let Some(slot) = o.slots.borrow_mut().get_mut(pos) {
+                                *slot = v;
+                            }
+                        }
+                    }
+                }
+                r
             });
             match r {
                 Err(Flow::Break) => break,
@@ -1783,7 +1837,9 @@ impl Interp {
             if self.call_method(&done, Some(coll.clone()), &mut [c.clone()])?.as_bool() {
                 break;
             }
+            // M40: for (mut …) bindet den Ort aus atMut, sonst den Wert
             let item = self.call_method(&at, Some(coll.clone()), &mut [c.clone()])?;
+            let item = if mutable { item } else { unplace(item) };
             let r = self.with_scope(|it| {
                 it.declare(&name.name, item);
                 it.stmt(body)
@@ -1942,7 +1998,8 @@ impl Interp {
             E::Paren(x) => self.slot(x),
             E::Name(n) => {
                 if let Some(c) = self.lookup(&n.name) {
-                    return Ok(Slot::Cell(c));
+                    let s = Slot::Cell(c);
+                    return Ok(s.inner_place().unwrap_or(s));
                 }
                 let this = self.frames.last().and_then(|f| f.this.clone());
                 let Some(o) = this.as_ref().and_then(Value::obj).cloned() else { return Err(self.internal(format!("{} ist unbekannt", n.name))) };
@@ -1975,8 +2032,26 @@ impl Interp {
                     _ => Err(self.internal("Index auf diesem Wert")),
                 }
             }
+            // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle
+            E::Call { callee, args } => match self.call(e, callee, args)? {
+                Value::Place(p) => Ok(p),
+                v => Ok(Slot::Cell(Rc::new(RefCell::new(v)))),
+            },
             _ => Err(self.internal("kein Zuweisungsziel")),
         }
+    }
+
+    /// M40: Ort des Ausdrucks e für ref mut, return mut und mut-Argumente: ein Ort, wenn dort
+    /// ein Grundwert oder String steht, sonst wie bisher eine Sicht auf den Wert.
+    fn place_value(&mut self, e: &'static ast::Expr) -> R<Value> {
+        let s = match &e.kind {
+            E::Paren(x) => return self.place_value(x),
+            E::Call { callee, args } => return self.call(e, callee, args),
+            E::Name(_) | E::Member { safe: false, .. } | E::Index { .. } => self.slot(e)?,
+            _ => return self.eval(e),
+        };
+        let v = s.read(Value::view);
+        Ok(if prim_of_value(&v).is_some() { Value::Place(s) } else { v })
     }
 
     fn field_index(&mut self, site: Key, class: DefId, name: &str) -> Option<usize> {
@@ -2022,6 +2097,10 @@ impl Interp {
     }
 
     fn set(&self, s: &Slot, v: Value) -> Value {
+        // M40: eine Variable, die einen Ort hält, schreibt durch ihn hindurch
+        if let Some(p) = s.inner_place() {
+            return self.set(&p, v);
+        }
         match s {
             Slot::Cell(c) => c.replace(v),
             Slot::Field(o, i) => std::mem::replace(&mut o.slots.borrow_mut()[*i], v),
@@ -2167,6 +2246,7 @@ impl Interp {
                     Value::Tuple(_) | Value::Enum(..) if self.plain_value(&cur) => cur,
                     Value::Obj(_, Form::Own) | Value::Tuple(_) | Value::Enum(..) => c.replace(Value::Moved),
                     Value::Func(ref f) if f.own => c.replace(Value::Moved),
+                    Value::Place(p) => p.read(Value::view),
                     other => other,
                 });
             }
@@ -2266,7 +2346,7 @@ impl Interp {
             E::Literal(_) => Ok(FileLiterals::expression(&self.w.st().literals, self.key(e))),
             E::Name(n) => {
                 if let Some(c) = self.lookup(&n.name) {
-                    let v = c.borrow().view();
+                    let v = unplace(c.borrow().view());
                     if matches!(v, Value::Moved | Value::Uninit) {
                         return Err(self.internal(format!("{} ist nicht verfügbar", n.name)));
                     }
@@ -2422,7 +2502,7 @@ impl Interp {
                     _ => Err(self.internal(format!("Feld {} auf diesem Wert", name.name))),
                 }
             }
-            E::Call { callee, args } => self.call(e, callee, args),
+            E::Call { callee, args } => self.call(e, callee, args).map(unplace),
             E::Index { object, index } => {
                 let ov = self.eval(object)?;
                 let ov = self.temp(ov);
@@ -2973,7 +3053,7 @@ impl Interp {
         })();
         if let Some(k) = &ctor {
             for (pi, v) in k.params.iter().zip(args.iter_mut()) {
-                if pi.mode == Mode::Mut && matches!(pi.ty, Ty::Prim(_)) {
+                if pi.mode == Mode::Mut && matches!(pi.ty, Ty::Prim(_) | Ty::Param(_)) {
                     self.copy_back(&pi.name, v);
                 }
             }
@@ -3010,12 +3090,31 @@ impl Interp {
             let takes = params.get(i).is_some_and(|p| p.mode == Mode::Own || is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
             let info = self.expr_info(&a.expr);
             // R-8.19: mut-Parameter mit Grundtyp; der Endwert geht nach dem Aufruf an den Ort zurück
-            let by_place = a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Mut && matches!(p.ty, Ty::Prim(_)));
+            // M40: auch an einen Typparameter, wenn das Argument einen Grundtyp hat
+            let by_place = a.borrow_mut
+                && params.get(i).is_some_and(|p| {
+                    p.mode == Mode::Mut && (matches!(p.ty, Ty::Prim(_)) || (matches!(p.ty, Ty::Param(_)) && matches!(info.ty(), Some(Ty::Prim(_)))))
+                });
             let v = if by_place {
                 let s = self.slot(&a.expr)?;
                 let v = s.read(Value::view);
                 back.push((i, s));
                 v
+            } else if let Some(pv) = self.mut_arg_place(a, locked.contains(&i))? {
+                match pv {
+                    Ok(s) => {
+                        let v = s.read(Value::view);
+                        back.push((i, s));
+                        v
+                    }
+                    Err(v) => {
+                        let v = self.temp(v);
+                        match info.store() {
+                            Some(t) => self.convert(v, t)?,
+                            None => v,
+                        }
+                    }
+                }
             } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
@@ -3038,6 +3137,39 @@ impl Interp {
         }
         self.pending_back = back;
         Ok(())
+    }
+
+    /// M40: ein mut-Argument, das zur Laufzeit ein Ort ist (auch in generischem Code): ein
+    /// Aufruf mit dem Ergebnis ref mut T (Ok mit dem Ort, Err mit dem Wert ohne Ort) oder eine
+    /// Variable, die einen Ort hält; None für alle anderen Argumente.
+    fn mut_arg_place(&mut self, a: &'static ast::Arg, bind: bool) -> R<Option<Result<Slot, Value>>> {
+        if !a.borrow_mut {
+            return Ok(None);
+        }
+        let mut e = &a.expr;
+        while let E::Paren(x) = &e.kind {
+            e = x;
+        }
+        match &e.kind {
+            // eine Variable, die einen Ort hält, oder in generischem Code einen Grundwert
+            E::Name(n) => Ok(self
+                .lookup(&n.name)
+                .and_then(|c| {
+                    let s = Slot::Cell(c);
+                    s.inner_place().or_else(|| prim_of_value(&s.read(Value::view)).map(|_| s))
+                })
+                .map(Ok)),
+            E::Call { callee, args } => {
+                self.binding.set(bind);
+                let r = self.call(e, callee, args);
+                self.binding.set(false);
+                Ok(Some(match r? {
+                    Value::Place(p) => Ok(p),
+                    v => Err(v),
+                }))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// R-8.19: Endwerte der mut-Argumente mit Grundtyp an ihre Orte schreiben (auf jedem Weg
@@ -3237,7 +3369,7 @@ impl Interp {
         }
         let r = self.block(body);
         for (p, v) in m.params.iter().zip(args.iter_mut()) {
-            if p.mode == Mode::Mut && matches!(p.ty, Ty::Prim(_)) {
+            if p.mode == Mode::Mut && matches!(p.ty, Ty::Prim(_) | Ty::Param(_)) {
                 self.copy_back(&p.name, v);
             }
         }
@@ -3299,6 +3431,21 @@ impl Interp {
                 let v = s.read(Value::view);
                 back.push((i, s));
                 v
+            } else if let Some(pv) = self.mut_arg_place(a, false)? {
+                match pv {
+                    Ok(s) => {
+                        let v = s.read(Value::view);
+                        back.push((i, s));
+                        v
+                    }
+                    Err(v) => {
+                        let v = self.temp(v);
+                        match info.store() {
+                            Some(t) => self.convert(v, t)?,
+                            None => v,
+                        }
+                    }
+                }
             } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {

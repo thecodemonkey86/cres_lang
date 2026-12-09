@@ -1718,6 +1718,120 @@ void rt_cell_store(RObj* o, int64_t pos, rv* cell) {
     rt_vec_put(o, pos, *cell);
 }
 
+/* M40: for (mut T x : mut c) mit einem Grundtyp oder string als T: der Endwert von x geht am Ende
+ * des Durchlaufs an das Element i (in einem Bereich relativ zu seinem Anfang). Ein neuer string
+ * geht in das Element über; x hält danach eine Sicht darauf, die das Ende des Bereichs nicht
+ * freigibt. */
+void rt_for_back(rv coll, int64_t i, rv* x) {
+    RObj* o;
+    int64_t p;
+    if (coll.tag == RT_OBJ) {
+        o = (RObj*)coll.v.p;
+        p = i;
+        if (p < 0 || p >= o->len) return;
+    } else if (coll.tag == RT_SLICE) {
+        o = (RObj*)coll.v.p;
+        p = (int64_t)coll.x + i;
+        if (i < 0 || p >= coll.y || p >= o->len) return;
+    } else {
+        return;
+    }
+    if (x->tag == RT_STR) {
+        if (o->ek) return;
+        rv old = o->slots[p];
+        if (old.tag == RT_STR && old.v.p == x->v.p) return;
+        o->slots[p] = rt_promote(*x);
+        *x = rv_view(o->slots[p]);
+        (void)rt_drop(old);
+        return;
+    }
+    if (x->tag > RT_UNINIT && x->tag < RT_STR) rt_vec_put(o, p, *x);
+}
+
+/* ---- M40: Orte */
+static RObj* place_vec(rv pl, int64_t* pos) {
+    *pos = (int64_t)(uint32_t)pl.x | ((int64_t)pl.y << 32);
+    return (RObj*)pl.v.p;
+}
+
+int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
+    RObj* o = NULL;
+    int64_t i = idx.v.i;
+    if (idx.tag < RT_I8 || idx.tag > RT_U64) return rt_internal("Index eines Orts");
+    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
+        o = (RObj*)obj.v.p;
+        if (i < 0 || i >= o->len) return rt_fatal("IndexError", "Index outside the vector");
+    } else if (obj.tag == RT_SLICE) {
+        o = (RObj*)obj.v.p;
+        if (i < 0 || i >= (int64_t)obj.y - obj.x) return rt_fatal("IndexError", "Index outside the slice");
+        i += obj.x;
+    } else {
+        return rt_internal("Ort in diesem Wert");
+    }
+    if (o->ek) {
+        rv r = rv_mk((int64_t)(intptr_t)o, 0, RT_PLACE, 1);
+        r.x = (int32_t)(uint32_t)(uint64_t)i;
+        r.y = (int32_t)((uint64_t)i >> 32);
+        *out = r;
+        return ST_OK;
+    }
+    *out = dyn ? rt_place_dyn(&o->slots[i]) : rt_place_ptr(&o->slots[i]);
+    return ST_OK;
+}
+
+rv rt_place_get(rv pl) {
+    if (pl.tag != RT_PLACE) return pl;
+    if (pl.form == 0) return rv_view(*(rv*)pl.v.p);
+    int64_t pos;
+    RObj* o = place_vec(pl, &pos);
+    return rt_vec_view(o, pos);
+}
+
+int rt_place_set(rv pl, rv v) {
+    if (pl.tag != RT_PLACE) return ST_OK;
+    if (pl.form == 1) {
+        int64_t pos;
+        RObj* o = place_vec(pl, &pos);
+        if (pos < o->len && v.tag > RT_UNINIT && v.tag < RT_STR) rt_vec_put(o, pos, v);
+        return ST_OK;
+    }
+    rv* p = (rv*)pl.v.p;
+    return rt_mut_back_dyn(p, v);
+}
+
+int rt_mut_back_dyn(rv* p, rv v) {
+    if (v.tag == RT_STR) {
+        /* wie bei einem mut-Parameter mit Grundtyp: nur ein besessener Endwert ersetzt den alten */
+        if (v.form == F_BORROW) return ST_OK;
+        rv old = *p;
+        *p = v;
+        return rt_drop(old);
+    }
+    if (v.tag > RT_UNINIT && v.tag < RT_STR) *p = v;
+    return ST_OK;
+}
+
+void rt_mut_out(rv* arg, rv* var) {
+    if (var->tag == RT_STR) {
+        /* ein geliehener String ist unverändert; ein besessener geht an den Aufrufer */
+        if (var->form == F_BORROW) return;
+        *arg = *var;
+        *var = rv_moved();
+        return;
+    }
+    if (var->tag > RT_UNINIT && var->tag < RT_STR) *arg = *var;
+}
+
+rv* rt_place_bind(rv pl, rv* cell) {
+    if (pl.tag == RT_PLACE && pl.form == 0) return (rv*)pl.v.p;
+    *cell = rt_unplace(pl);
+    return cell;
+}
+
+void rt_place_end(rv pl, rv* cell, rv* bound) {
+    if (pl.tag == RT_PLACE && pl.form == 1 && bound == cell) (void)rt_place_set(pl, *cell);
+}
+
 /* for über Grundwerte: der Vektor hat eine andere Art als die erwartete */
 int64_t rn_at_slow(const RObj* o, int64_t i) {
     return rt_ek_geti(o->slots, o->ek, i);
@@ -4831,7 +4945,7 @@ static int coll_get_or_put(rv* out, RObj* o, rv* args) {
         st = map_append(o, key, value, hv);
         if (st) return st;
     }
-    *out = rv_view(o->slots[2 * pos + 1]);
+    *out = rt_place_dyn(&o->slots[2 * pos + 1]);  /* M40: Ort eines Grundwerts oder Strings */
     return ST_OK;
 }
 
@@ -4985,7 +5099,8 @@ int rt_map_at(rv* out, rv self, rv* args) {
     int st = find_key(&pos, o, args[0], 1);
     if (st) return st;
     if (pos < 0) return rt_fatal("IndexError", "The key is missing from the map");
-    *out = rv_view(o->slots[2 * pos + 1]);
+    /* M40: der Ort eines Grundwerts oder Strings */
+    *out = rt_place_dyn(&o->slots[2 * pos + 1]);
     return ST_OK;
 }
 int rt_map_put(rv* out, rv self, rv* args) {
@@ -5127,7 +5242,8 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
         int st = find_key(&pos, o, args[0], 1);
         if (st) return st;
         if (pos >= 0) {
-            *out = rv_view(o->slots[2 * pos + 1]);
+            /* M40: at liefert den Ort eines Grundwerts oder Strings */
+            *out = m[0] == 'a' ? rt_place_dyn(&o->slots[2 * pos + 1]) : rv_view(o->slots[2 * pos + 1]);
             return ST_OK;
         }
         if (!strcmp(m, "get")) { *out = rv_null(); return ST_OK; }
@@ -8492,8 +8608,9 @@ int rt_sync_Mutex_clone(rv* ret, rv self, rv* args) { (void)args; return lock_cl
 int rt_sync_RwLock_clone(rv* ret, rv self, rv* args) { (void)args; return lock_clone(ret, self, "cres.sync.RwLock"); }
 int rt_sync_Mutex_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
 int rt_sync_RwLock_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
-int rt_sync_Mutex_place(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
-int rt_sync_RwLock_place(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
+/* M40: place() liefert bei einem Grundwert oder String den Ort des Zustands */
+int rt_sync_Mutex_place(rv* ret, rv self, rv* args) { (void)args; *ret = rt_place_dyn(&lock_of(self)->state); return ST_OK; }
+int rt_sync_RwLock_place(rv* ret, rv self, rv* args) { (void)args; *ret = rt_place_dyn(&lock_of(self)->state); return ST_OK; }
 int rt_sync_Mutex_view(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
 int rt_sync_RwLock_view(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
 
@@ -8562,6 +8679,11 @@ int rt_sync_lock_call(rv* ret, rv self, rv body, int result, const char* label) 
         rv r = rv_void();
         a[0] = rv_view(l->state);
         st = rt_call_value(&r, body, a);
+        /* M40: der Endwert eines Grundwerts oder Strings geht an den Zustand (R-8.19) */
+        {
+            int bst = rt_mut_back_dyn(&l->state, a[0]);
+            if (!st) st = bst;
+        }
         lock_release(l, 1);
         if (st == ST_OK) {
             if (result) *ret = rt_promote(r);

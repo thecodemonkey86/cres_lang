@@ -239,6 +239,18 @@ class Translator:
         if isinstance(s, A.While):
             return ([f"{pad}while ({self.place(s.cond, env)} != 0) {{"] + self.block(env, s.body, ind + 1)
                     + [f"{pad}}}"])
+        if isinstance(s, A.ForMut):
+            self.tmp += 1
+            v = f"vs{self.tmp}"
+            e = f"ve{self.tmp}"
+            inner = dict(env)
+            inner[s.var] = A.INT
+            vals = ", ".join(str(n) for n in s.vals)
+            return ([f"{pad}{{", f"{pad}    i32[] {v} = [{vals}];",
+                     f"{pad}    for (mut i32 {s.var} : mut {v}) {{"]
+                    + self.block(inner, s.body, ind + 2)
+                    + [f"{pad}    }}", f"{pad}    for (i32 {e} : {v}) {{",
+                       f"{pad}        print({e}.toString());", f"{pad}    }}", f"{pad}}}"])
         if isinstance(s, A.Borrow):
             t = self.place_type(env, s.place)
             if t is None or t.kind == "int" or (t.kind in ("shared", "weak") and len(s.place) > 1):

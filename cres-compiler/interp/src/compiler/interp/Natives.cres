@@ -1637,6 +1637,15 @@ public:
         return -1;
     }
 
+    // M40 (ref mut V): Ort des Werts, wenn er ein Grundwert oder string ist
+    static shared Val entryPlace(mut ByteRuntime it, shared Obj o, i64 i) {
+        shared Obj? e = o.slots[i].o;
+        if (e != null && e.slots.length > 1) {
+            return Val::placeOf(e, 1);
+        }
+        return it.vNull;
+    }
+
     static shared Val entryValue(mut ByteRuntime it, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {
@@ -1728,6 +1737,9 @@ public:
         if (method == "get" || method == "at") {
             i64 f = find(mut it, o, args[0], true);
             if (f >= 0) {
+                if (method == "at") {
+                    return entryPlace(mut it, o, f);
+                }
                 return entryValue(mut it, o, f);
             }
             if (method == "get") {
@@ -1805,7 +1817,7 @@ public:
                 shared Obj e = Natives::rawObject(mut it, entryClass, fields);
                 o.slots.push(Val::ofObj(e, Tag::OWN));
             }
-            return entryValue(mut it, o, f);
+            return entryPlace(mut it, o, f);
         }
         if (method == "add") {
             addOne(mut it, o, args[args.length - 1]);

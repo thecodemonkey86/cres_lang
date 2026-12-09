@@ -23,8 +23,10 @@ export enum LK {
     Param,
     // ref T x bzw. ref mut T x
     Ref,
-    // Schleifen- und case-Variablen
+    // case-Variablen
     Bound,
+    // Schleifenvariablen (M40): nur lesbar, mit mut schreibbar
+    Loop,
     // catch-Variable: besitzt die Exception (R-9.8)
     Catch,
 }
@@ -64,7 +66,7 @@ public:
 
     // Hält die Variable nur einen Borrow (Kapitel 5, Abschnitt 7)?
     bool isBorrow() {
-        return (kind == LK::Param && mode != Mode::Own) || kind == LK::Ref || kind == LK::Bound;
+        return (kind == LK::Param && mode != Mode::Own) || kind == LK::Ref || kind == LK::Bound || kind == LK::Loop;
     }
 }
 
@@ -1725,7 +1727,7 @@ private:
         }
         LK kind = locals[i].kind;
         bool ok = true;
-        if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Bound) && !locals[i].mutFlag)) {
+        if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Bound || kind == LK::Loop) && !locals[i].mutFlag)) {
             ok = false;
         } else if (kind == LK::Const) {
             ok = pl.path.length > 0;
@@ -2344,7 +2346,7 @@ private:
             }
             vt = t;
         }
-        discard declare(s.kids[1], vt, LK::Bound, Mode::Read, mutEl);
+        discard declare(s.kids[1], vt, LK::Loop, Mode::Read, mutEl);
         looped(s);
         popScope();
     }
@@ -3067,11 +3069,15 @@ private:
                     err(e.line, e.col, "R-8.18", n + " is const");
                 } else if (kind == LK::Param && mode == Mode::Read) {
                     err(e.line, e.col, "R-8.19", "Parameter " + n + " is read-only");
-                } else if (((kind == LK::Param && mode == Mode::Mut) || (kind == LK::Bound && mf)) && types.kind(types.unformed(lty)) != TK::Prim) {
+                } else if (kind == LK::Loop && !mf) {
+                    // M40: eine Schleifenvariable ohne mut ist nur lesbar, auch bei einem Grundtyp
+                    err(e.line, e.col, "R-8.19", n + " is a loop variable without mut and is read-only");
+                } else if (((kind == LK::Param && mode == Mode::Mut) || ((kind == LK::Bound || kind == LK::Loop) && mf)) && types.kind(types.unformed(lty)) != TK::Prim) {
                     // Über einen veränderbaren Borrow setzt man Felder, ersetzt aber nie das Objekt.
                     string[] a = ["R-5.12"];
                     errAlso(e.line, e.col, "R-8.19", a, n + " is a borrow, so the object cannot be replaced");
-                } else if (kind == LK::Ref) {
+                } else if (kind == LK::Ref && (!mf || types.kind(types.unformed(lty)) != TK::Prim)) {
+                    // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
                     err(e.line, e.col, "R-8.19", n + " is a ref variable");
                 } else if (capturedByOwnLambda(id)) {
                     err(e.line, e.col, "R-10.11", n + " is captured by the own lambda and is immutable");
@@ -3130,6 +3136,10 @@ private:
             return types.arg(u, 0);
         }
         if (types.kind(u) == TK::Prim && types.rawPrim(u) == "string") {
+            // M40: die Zeichen eines Strings sind keine Orte
+            if (mutable) {
+                err(line, col, "R-8.23", "A string has no mutable elements; for (mut char ch : …) is not possible");
+            }
             return types.ofPrim("char");
         }
         if (types.kind(u) == TK::Nullable) {

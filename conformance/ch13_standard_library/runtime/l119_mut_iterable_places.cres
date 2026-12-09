@@ -1,0 +1,131 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.19, R-5.23
+// Erwartet: Ausgabe "2 4 6|a! b!|11 21|3 5|x1 y1|7|4|50 2|9"; Exit-Code 0
+// for (mut T x : mut c) über eine Klasse mit MutIterable bindet den Ort aus atMut: Mit einem
+// Grundtyp oder string als T wirkt jede Zuweisung an x am Element, auch über ein mut-Argument
+// und in generischem Code. Ein Ergebnis ref mut T einer eigenen Methode ist der Ort, auch in
+// einer generischen Klasse.
+using cres.core.MutIterable;
+
+class Ints {
+    import MutIterable<i64, i64>;
+public:
+    i64[] items = [1, 2, 3];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut items[c]; }
+}
+
+class Bag<T> {
+    import MutIterable<T, i64>;
+public:
+    T[] items = [];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    ref mut T atMut(i64 c) mut { return mut items[c]; }
+    ref mut T first() mut { return mut items[0]; }
+}
+
+class Counter {
+public:
+    i64 hits = 3;
+    ref mut i64 slot() mut { return mut this.hits; }
+}
+
+class Ops {
+public:
+    static void bump(mut i64 n) { n = n + 10; }
+    static void tag(mut string s) { s = s + "1"; }
+    // generisch: das Element geht als mut-Argument an eine Funktion
+    static void each<T>(mut Bag<T> b, Func<mut T, void> f) {
+        for (mut T x : mut b) {
+            f(mut x);
+        }
+    }
+    static string join(Slice<i64> xs) {
+        string s = "";
+        for (i64 x : xs) {
+            if (s != "") {
+                s = s + " ";
+            }
+            s = s + x.toString();
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    Ints a = new Ints();
+    for (mut i64 x : mut a) {
+        x = x * 2;
+    }
+    out.push(Ops::join(a.items));
+    Bag<string> s = new Bag<string>();
+    s.items.push("a");
+    s.items.push("b");
+    for (mut string x : mut s) {
+        x = x + "!";
+    }
+    out.push(s.items[0] + " " + s.items[1]);
+    Bag<i64> b = new Bag<i64>();
+    b.items.push(1);
+    b.items.push(2);
+    for (mut i64 x : mut b) {
+        Ops::bump(mut x);
+        x = x * 1 - 9 + 9;
+        if (x == 12) {
+            x = 21;
+            break;
+        }
+    }
+    out.push(b.items[0].toString() + " " + b.items[1].toString());
+    Bag<i64> g = new Bag<i64>();
+    g.items.push(1);
+    g.items.push(3);
+    Ops::each(mut g, (mut i64 n) => { n = n + 2; });
+    out.push(g.items[0].toString() + " " + g.items[1].toString());
+    Bag<string> t = new Bag<string>();
+    t.items.push("x");
+    t.items.push("y");
+    Ops::each(mut t, (mut string w) => { Ops::tag(mut w); });
+    out.push(t.items[0] + " " + t.items[1]);
+    {
+        ref mut i64 f = mut g.first();
+        f = 7;
+    }
+    out.push(g.items[0].toString());
+    Counter c = new Counter();
+    {
+        ref mut i64 k = mut c.slot();
+        k++;
+    }
+    out.push(c.hits.toString());
+    Bag<i64> h = new Bag<i64>();
+    h.items.push(5);
+    h.items.push(2);
+    {
+        ref mut i64 e = mut h.atMut(0);
+        e *= 10;
+    }
+    out.push(h.items[0].toString() + " " + h.items[1].toString());
+    i64 sum = 0;
+    for (i64 v : g) {
+        sum = sum + v;
+    }
+    i64 viaCall = h.atMut(1) + g.first();
+    out.push((viaCall).toString());
+    string all = "";
+    for (string line : out) {
+        if (all != "") {
+            all = all + "|";
+        }
+        all = all + line;
+    }
+    print(all);
+    return 0;
+}

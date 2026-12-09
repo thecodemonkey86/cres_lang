@@ -1305,6 +1305,16 @@ public:
         return l;
     }
 
+    // M40: Zustand der Sperre id lesen bzw. ersetzen (Ort aus place())
+    static shared Val lockState(mut ByteRuntime it, i64 id) {
+        return lockRec(mut it, id).state;
+    }
+
+    static void setLockState(mut ByteRuntime it, i64 id, shared Val v) {
+        shared LockRec l = lockRec(mut it, id);
+        l.state = v;
+    }
+
     // R-16.43: Ein Thread fordert eine Sperre an, die er schon hält.
     static void checkReentry(mut ByteRuntime it, shared LockRec l) {
         if (l.holder == it.tid || Program::indexOfInt(l.readers, it.tid) >= 0) {
@@ -1425,7 +1435,18 @@ public:
         if (op == "close") {
             return closeShared(mut it, id, false);
         }
-        if (op == "place" || op == "view") {
+        if (op == "place") {
+            // M40: ein Grundwert oder string als Zustand: sein Ort
+            shared Val st = lockRec(mut it, id).state;
+            if (st.k >= Tag::BOOL && st.k <= Tag::STR) {
+                Val p = new Val(Tag::PLACE);
+                p.x = id;
+                shared Val pr = p;
+                return pr;
+            }
+            return Val::view(st);
+        }
+        if (op == "view") {
             return Val::view(lockRec(mut it, id).state);
         }
         if (op == "acquire") {

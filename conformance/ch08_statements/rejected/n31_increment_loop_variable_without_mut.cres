@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch über mut c bleibt x ohne mut nur lesbar).
+package conformance.ch08;
+
+class T {
+public:
+    void m(mut i64[] xs) {
+        for (i64 x : mut xs) {
+            x++; // FEHLER
+        }
+    }
+}

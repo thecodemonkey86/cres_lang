@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.24
+// Erwartet: Ausgabe "6 2|2.5|false|ab+|8|13|7 2|41|5 9|12|xz"; Exit-Code 0
+// ref mut T x mit einem Grundtyp oder string als T bindet den Ort: Zuweisung, zusammengesetzte
+// Zuweisung, ++ und ein mut-Argument ändern das Element, das Feld oder den Wert der Map, auch
+// wenn danach eine Ausnahme den Block verlässt.
+using cres.collections.Map;
+using cres.core.Exception;
+
+class Box {
+public:
+    i64 count = 3;
+    string label = "x";
+}
+
+class Ops {
+public:
+    static void add(mut i64 n, i64 d) { n = n + d; }
+    static void fail(mut i64 n) {
+        n = 41;
+        throw new Exception("stop");
+    }
+}
+
+i32 main(string[] args) {
+    string[] out = [];
+    i64[] xs = [1, 2];
+    {
+        ref mut i64 a = mut xs[0];
+        a = a + 2;
+        a *= 2;
+    }
+    out.push(xs[0].toString() + " " + xs[1].toString());
+    f64[] fs = [1.0, 2.0];
+    {
+        ref mut f64 g = mut fs[1];
+        g += 0.5;
+    }
+    out.push(fs[1].toString());
+    bool[] bs = [true];
+    {
+        ref mut bool b = mut bs[0];
+        b = !b;
+    }
+    out.push(bs[0].toString());
+    string[] ss = ["ab"];
+    {
+        ref mut string s = mut ss[0];
+        s = s + "+";
+    }
+    out.push(ss[0]);
+    Box box = new Box();
+    {
+        ref mut i64 c = mut box.count;
+        c++;
+        Ops::add(mut c, 4);
+    }
+    out.push(box.count.toString());
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("k", 10);
+    {
+        ref mut i64 v = mut m.at("k");
+        v += 3;
+    }
+    out.push((m.get("k") ?? 0).toString());
+    i64 local = 3;
+    {
+        ref mut i64 r = mut local;
+        r = 7;
+    }
+    out.push(local.toString() + " " + xs.length.toString());
+    try {
+        ref mut i64 e = mut xs[1];
+        Ops::fail(mut e);
+    } catch (Exception ex) {
+    }
+    out.push(xs[1].toString());
+    {
+        ref mut i64 p = mut xs[0];
+        p = 5;
+    }
+    xs[1] = 9;
+    out.push(xs[0].toString() + " " + xs[1].toString());
+    {
+        ref mut i64 w = mut m.getOrPut("n", () => 10);
+        w += 2;
+    }
+    out.push((m.get("n") ?? 0).toString());
+    {
+        ref mut string l = mut box.label;
+        l = l + "z";
+    }
+    out.push(box.label);
+    string all = "";
+    for (string line : out) {
+        if (all != "") {
+            all = all + "|";
+        }
+        all = all + line;
+    }
+    print(all);
+    return 0;
+}

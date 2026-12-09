@@ -195,6 +195,21 @@ public:
     // BACKGET holt den Puffer b nach R[a] (Art c, Typ x)
     static const i64 BACKPUT = 179;
     static const i64 BACKGET = 180;
+    // M40, for (mut T x : mut c) über eine Folge: R[a] (Art x / 64, Typ x % 64 - 1) an das
+    // Element R[c] der Folge R[b] schreiben
+    static const i64 FORBACK = 181;
+    // M40, Orte (Tag PLACE): PLACEGET R[a] (Art c / 64, Typ c % 64 - 1) = Wert am Ort R[b],
+    // sonst R[b] selbst
+    static const i64 PLACEGET = 182;
+    // PLACEAT R[a] = Ort des Felds c von R[b] (x = 0; b = -1: this) bzw. des Elements R[c]
+    // (x = 1: Index als Zahl, 2: als Wert)
+    static const i64 PLACEAT = 183;
+    // PLACESET: R[b] (Art c / 64, Typ c % 64 - 1) an den Ort R[a], wenn R[a] ein Ort ist
+    static const i64 PLACESET = 184;
+    // wie FOROBJNEXTMUT, behält den Ort aus atMut
+    static const i64 FOROBJNEXTPL = 185;
+    // R[a] = R[b], wenn R[b] ein Grundwert oder string ist (mut-Argument in generischem Code)
+    static const i64 MOVPRIM = 186;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
@@ -349,6 +364,14 @@ public:
     // R-8.19: beim Abwickeln den Puffer an einen Ort schreiben, der kein Register ist (Zelle,
     // erfasste Variable, Feld, Element); arg nach backPlaceArg
     static const i64 BACKPLACE = 9;
+    // M40: Endwert einer Schleifenvariable an das Element; arg nach forBackArg
+    static const i64 FORBACK = 10;
+    // M40: Wert der Variablen an den Ort im Register arg / 256 (arg nach backArg)
+    static const i64 PLACESET = 11;
+
+    static i64 forBackArg(i64 coll, i64 cursor, i64 kind, i64 tag) {
+        return ((coll * 1048576 + cursor) * 4 + kind) * 64 + tag + 1;
+    }
 
     static i64 backArg(i64 index, i64 kind, i64 tag) {
         return (index * 4 + kind) * 64 + tag + 1;

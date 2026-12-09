@@ -128,7 +128,7 @@ The mixin implements the following methods in cursor order, and the callback bor
 }
 ```
 
-`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2). A chain (R-13.109) can stand as `c` as well (R-13.113).
+`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. With a primitive type or `string` as `T`, `x` is thus the place that `atMut` returns (Chapter 5, "Primitive Borrows"): every assignment to `x` takes effect at the element, also in generic code (R-8.19, R-8.23). `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2). A chain (R-13.109) can stand as `c` as well (R-13.113).
 
 ## 3. Built-in methods of primitive types and string
 

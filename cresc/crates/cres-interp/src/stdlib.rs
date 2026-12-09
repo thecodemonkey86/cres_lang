@@ -976,14 +976,16 @@ impl Interp {
                             }
                         };
                         let e = o.slots.borrow()[i].obj().cloned();
-                        Ok(e.map(|e| e.slots.borrow()[1].view()).unwrap_or(Value::Null))
+                        Ok(e.map(entry_place).unwrap_or(Value::Null))
                     }
                     "get" | "at" => {
                         let found = self.find(&o, &args[0], true)?;
                         match found {
                             Some(i) => {
                                 let e = o.slots.borrow()[i].obj().cloned();
-                                Ok(e.map(|e| e.slots.borrow()[1].view()).unwrap_or(Value::Null))
+                                // M40: at liefert den Ort eines Grundwerts oder Strings
+                                let f = if method == "at" { entry_place } else { |e: ORef| e.slots.borrow()[1].view() };
+                                Ok(e.map(f).unwrap_or(Value::Null))
                             }
                             None if method == "get" => Ok(Value::Null),
                             None => Err(self.fatal("IndexError", "The key is missing from the map")),

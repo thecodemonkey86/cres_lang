@@ -779,7 +779,7 @@ public:
                 { shared Val nv = it.callCode(begin, view, none); it.rv[fb + a] = nv; }
                 break;
             }
-            case 147, 157: {
+            case 147, 157, 185: {
                 // FOROBJNEXT(MUT) item, coll, cursor, Ende * 4 + Art
                 shared Val cv = it.rv[fb + b];
                 shared Obj? o = cv.o;
@@ -793,8 +793,11 @@ public:
                     break;
                 }
                 shared Val[] atArgs = [it.rv[fb + c]];
-                i64 atCode = iterCode(mut it, o.cls, op == 157 ? 4 : 2);
+                i64 atCode = iterCode(mut it, o.cls, op == 147 ? 2 : 4);
                 shared Val item = it.callCode(atCode, cv, atArgs);
+                if (op == 157) {
+                    item = placeGet(mut it, item);
+                }
                 store(mut it, fb + a, x % 4, -1, item);
                 break;
             }
@@ -864,6 +867,48 @@ public:
                 // BACKGET reg, index, kind, tag
                 shared Val v = it.back[b];
                 store(mut it, fb + a, c, x, v);
+                break;
+            }
+            case 181: {
+                // FORBACK item, coll, cursor, Art * 64 + Typ + 1
+                forBack(mut it, fb, a, b, c, x / 64, x % 64 - 1);
+                break;
+            }
+            case 182: {
+                // PLACEGET d, place, Art * 64 + Typ + 1 (in c)
+                shared Val pg = it.rv[fb + b];
+                shared Val v = placeGet(mut it, pg);
+                store(mut it, fb + a, c / 64, c % 64 - 1, v);
+                break;
+            }
+            case 183: {
+                // PLACEAT d, obj, field/index, mode
+                shared Val ov = it.rv[fb + b];
+                if (x == 0) {
+                    shared Obj? o = ov.o;
+                    if (o == null || c >= o.slots.length) {
+                        throw it.internal("kein Objekt für ein Feld");
+                    }
+                    it.rv[fb + a] = Val::placeOf(o, c);
+                } else {
+                    (shared Obj o, i64 at) = element(mut it, ov, x == 2 ? 8 : 0, fb + c);
+                    it.rv[fb + a] = Val::placeOf(o, at);
+                }
+                break;
+            }
+            case 184: {
+                // PLACESET place, value, Art * 64 + Typ + 1 (in c)
+                shared Val v = boxed(mut it, fb + b, c / 64, c % 64 - 1);
+                shared Val ps = it.rv[fb + a];
+                placeSet(mut it, ps, v);
+                break;
+            }
+            case 186: {
+                // MOVPRIM d, s
+                shared Val v = it.rv[fb + b];
+                if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
+                    it.rv[fb + a] = v;
+                }
                 break;
             }
             case 154: {
@@ -2977,6 +3022,15 @@ public:
                     try {
                         if (fn.rAct[k] == Va::BACKPLACE) {
                             backPlace(mut it, fi, fb, fn.rReg[k], fn.rArg[k]);
+                        } else if (fn.rAct[k] == Va::PLACESET) {
+                            i64 fa = fn.rArg[k];
+                            shared Val pv = boxed(mut it, fb + fn.rReg[k], (fa / 64) % 4, fa % 64 - 1);
+                            shared Val pp = it.rv[fb + fa / 256];
+                            placeSet(mut it, pp, pv);
+                        } else if (fn.rAct[k] == Va::FORBACK) {
+                            i64 fa = fn.rArg[k];
+                            i64 regs = fa / 256;
+                            forBack(mut it, fb, fn.rReg[k], regs / 1048576, regs % 1048576, (fa / 64) % 4, fa % 64 - 1);
                         } else {
                             cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
                         }
@@ -2996,6 +3050,62 @@ public:
         return pending;
     }
 
+    // M40: Endwert der Schleifenvariable in R[r] (Art k, Typ tag) an das Element R[cur] der Folge
+    // R[coll] (Vektor oder Bereich) schreiben, wenn es ein Grundwert oder string ist
+    static void forBack(mut ByteRuntime it, i64 fb, i64 r, i64 coll, i64 cur, i64 k, i64 tag) {
+        shared Val v = boxed(mut it, fb + r, k, tag);
+        if (v.k < Tag::BOOL || v.k > Tag::STR) {
+            return;
+        }
+        shared Val cv = it.rv[fb + coll];
+        shared Obj? o = cv.o;
+        if (o == null) {
+            return;
+        }
+        i64 idx = it.ri[fb + cur];
+        if (cv.k == Tag::SLICE) {
+            if (idx < 0 || cv.y + idx >= cv.z) {
+                return;
+            }
+            idx = cv.y + idx;
+        } else if (cv.k != Tag::OBJ) {
+            return;
+        }
+        if (idx >= 0 && idx < o.slots.length) {
+            o.slots[idx] = v;
+        }
+    }
+
+    // M40: Wert am Ort v (Tag PLACE); sonst v selbst
+    static shared Val placeGet(mut ByteRuntime it, shared Val v) {
+        if (v.k != Tag::PLACE) {
+            return v;
+        }
+        shared Obj? o = v.o;
+        if (o == null) {
+            return Sync::lockState(mut it, v.x);
+        }
+        if (v.y < 0 || v.y >= o.slots.length) {
+            throw it.internal("Ort außerhalb des Objekts");
+        }
+        return o.slots[v.y];
+    }
+
+    // M40: Grundwert oder string v an den Ort p schreiben (nichts, wenn p kein Ort ist)
+    static void placeSet(mut ByteRuntime it, shared Val p, shared Val v) {
+        if (p.k != Tag::PLACE || v.k < Tag::BOOL || v.k > Tag::STR) {
+            return;
+        }
+        shared Obj? o = p.o;
+        if (o == null) {
+            Sync::setLockState(mut it, p.x, v);
+            return;
+        }
+        if (p.y >= 0 && p.y < o.slots.length) {
+            o.slots[p.y] = v;
+        }
+    }
+
     // R-8.19: Endwert eines mut-Arguments beim Abwickeln an seinen Ort schreiben (Zelle, erfasste
     // Variable, Feld, Element); arg nach Va::backPlaceArg
     static void backPlace(mut ByteRuntime it, i64 fr, i64 fb, i64 r, i64 arg) {
@@ -3008,6 +3118,19 @@ public:
             return;
         }
         shared Val v = it.back[ai];
+        if (pk == 6) {
+            // M40: Ort aus einem Aufruf
+            shared Val pp = it.rv[fb + r];
+            placeSet(mut it, pp, v);
+            return;
+        }
+        if (pk == 7) {
+            // M40: Variable in generischem Code, nur mit einem Grundwert oder string
+            if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
+                it.rv[fb + r] = v;
+            }
+            return;
+        }
         if (pk == 2 || pk == 3) {
             shared Cell cl = pk == 2 ? it.rc[fb + r] : envCell(it, fr, r);
             cl.v = v;

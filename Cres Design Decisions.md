@@ -501,6 +501,15 @@ Decided on 9.12.2026; details in "Cres Standard Library", section 30.
 - [E] R-13.110: The compiler fuses a chain into one loop before checking (a rewrite in both compilers, `Desugar.cres` in `front` and `desugar.rs` in `cresc`), so checking, `CGen`, `cresi` and `cresc` need no node of their own and give the same messages. Ordinary lambdas with an expression body are inserted.
 - [E] `Iter` stays with eager evaluation (R-13.42); `flatMap`, `concat` and `toSet` on chains, chains as values and `mutSeq()` are not part of M39.
 
+## 24c. Primitive places (M40)
+
+Decided on 9.12.2026; details in "Cres Statements and Expressions" (R-8.19, R-8.23), in the core calculus ("Primitive Borrows") and in "Cres Standard Library" (R-13.10).
+
+- [E] A mutable borrow on a primitive value or a `string` means the same as a `mut` parameter: every assignment takes effect at the place. This holds for `for (mut T x : mut c)`, for `ref mut T x = mut place;` and for results `ref mut T`, which return the place instead of a copy. The runtimes know a value "place" (object and slot) for this.
+- [E] A loop variable without `mut` is read-only, also of a primitive type. Existing code had no assignment to such a variable; the change only rejects programs whose assignment had no effect before.
+- [E] A call is not an assignment target, also not with the result `ref mut T` (`counts.at(key) += 1;` is an error). The place is bound first or passed as a `mut` argument. Reasons: assignments stay limited to names, fields and elements, as decided for Chapter 8; the lifetime of the place is visible at a binding; and an expression that looks like a value changes nothing.
+- [E] In generic code the value decides at run time: a `mut` argument whose type is a type parameter writes back a primitive value or `string`, an object not. With this, `Mutex<i64>.lock((mut i64 n) => …)` also changes the state, which was lost before in all three implementations.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

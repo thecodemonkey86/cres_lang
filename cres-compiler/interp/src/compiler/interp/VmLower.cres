@@ -51,7 +51,12 @@ public:
         for (i64 i = 0; i < m.params.length; i++) {
             l.paramMode(m.params[i].name, m.params[i].ty, m.params[i].mode == Mode::Mut);
         }
-        l.setRet(m.ret.kind == RetKind::Void ? -1 : m.ret.ty);
+        if (m.ret.kind == RetKind::Ref && m.ret.mutable && l.placeTy(m.ret.ty)) {
+            // M40: ein Ergebnis ref mut T mit Grundtyp ist der Ort (Tag PLACE)
+            l.setPlaceRet();
+        } else {
+            l.setRet(m.ret.kind == RetKind::Void ? -1 : m.ret.ty);
+        }
         l.body(node.kids[4]);
         return l.finish();
     }
@@ -169,6 +174,10 @@ private:
     i64[] rk = [];
     i64[] rtag = [];
     i64 retReg = -1;
+    // M40: die Methode gibt einen Ort zurück (ref mut T mit Grundtyp)
+    bool placeRet = false;
+    // M40: der nächste Aufruf mit Ergebnis ref mut T liefert den Ort selbst
+    bool keepPlace = false;
     // Variablen in Gültigkeit
     string[] vNames = [];
     i64[] vRegs = [];
@@ -559,6 +568,11 @@ private:
             discard emit(Vo::BIND, -1, -1, 0, 0);
         } else if (act == Va::BACKPUT) {
             discard emit(Vo::BACKPUT, arg / 256, r, (arg / 64) % 4, arg % 64 - 1);
+        } else if (act == Va::PLACESET) {
+            discard emit(Vo::PLACESET, arg / 256, r, ((arg / 64) % 4) * 64 + arg % 64, 0);
+        } else if (act == Va::FORBACK) {
+            i64 regs = arg / 256;
+            discard emit(Vo::FORBACK, r, regs / 1048576, regs % 1048576, ((arg / 64) % 4) * 64 + arg % 64);
         }
     }
 
@@ -656,12 +670,45 @@ private:
     void paramMode(string name, i64 t, bool mutable) mut {
         i64 index = f.paramKind.length;
         param(name, t);
-        if (mutable && t >= 0 && c.live.kind(t) == TK::Prim) {
+        if (mutable && t >= 0 && (c.live.kind(t) == TK::Prim || isParamTy(t))) {
+            // M40: auch mit einem Typparameter (der Aufrufer schreibt nur Grundwerte zurück)
             i64 vi = lookupVar(name);
             i64 pr = vRegs[vi];
             i64 pa = Va::backArg(index, vKinds[vi], vTags[vi]);
             pushCleanup(Va::BACKPUT, pr, pa);
         }
+    }
+
+    // M40: mut-Argument mit einem Typparameter als Typ in generischem Code: ein Ort aus einem
+    // Aufruf oder eine Variable im Register; nach dem Aufruf geht nur ein Grundwert zurück
+    i64 mutDynArg(Node a, i64 i) mut {
+        if (placeCall(a)) {
+            return mutPrimArg(a, i);
+        }
+        string bn = bareName(a);
+        if (bn == "") {
+            return -1;
+        }
+        i64 vi = lookupVar(bn);
+        if (vi < 0 || vKinds[vi] != Vk::V) {
+            return -1;
+        }
+        pKind = 7;
+        pReg = vRegs[vi];
+        pObj = -1;
+        pIdx = -1;
+        pVk = Vk::V;
+        pTag = -1;
+        pTy = vTys[vi];
+        wbArg.push(i);
+        wbK.push(pKind);
+        wbR.push(pReg);
+        wbO.push(pObj);
+        wbI.push(pIdx);
+        wbVk.push(pVk);
+        wbTag.push(pTag);
+        wbTy.push(pTy);
+        return placeRead();
     }
 
     // Übergibt ein Argument an einen mut-Parameter mit Grundtyp: liest den Ort und merkt ihn
@@ -679,6 +726,109 @@ private:
         wbTag.push(pTag);
         wbTy.push(pTy);
         return placeRead();
+    }
+
+    void setPlaceRet() mut {
+        placeRet = true;
+        f.retKind = Vk::V;
+        f.retTag = -1;
+        retReg = reg(Vk::V, -1);
+        f.retReg = retReg;
+    }
+
+    // M40: Kann ein Wert des Typs t an einem Ort stehen, den ref mut als Ort weitergibt
+    // (Grundtyp, string, Typparameter, auch nullbar)?
+    bool placeTy(i64 t) {
+        if (t < 0) {
+            return true;
+        }
+        if (c.live.kind(t) == TK::Prim || c.live.kind(t) == TK::Param) {
+            return true;
+        }
+        if (c.live.kind(t) == TK::Nullable) {
+            return placeTy(c.live.arg(t, 0));
+        }
+        return false;
+    }
+
+    bool isParamTy(i64 t) {
+        if (t < 0) {
+            return false;
+        }
+        if (c.live.kind(t) == TK::Param) {
+            return true;
+        }
+        if (c.live.kind(t) == TK::Nullable) {
+            return isParamTy(c.live.arg(t, 0));
+        }
+        return false;
+    }
+
+    // Aufruf einer Methode mit dem Ergebnis ref mut T (Grundtyp)
+    bool placeCall(Node e) {
+        if (e.kind == "paren") {
+            return placeCall(e.kids[0]);
+        }
+        if (e.kind != "call") {
+            return false;
+        }
+        ref Target? t = c.rt.calls[e.id];
+        if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
+            return false;
+        }
+        ref MethodInfo? mi = t.m;
+        if (mi == null) {
+            return false;
+        }
+        return mi.ret.kind == RetKind::Ref && mi.ret.mutable && placeTy(typeOf(e.id));
+    }
+
+    // Name einer Variablen (auch in Klammern); "" sonst
+    static string bareName(Node e) {
+        if (e.kind == "paren") {
+            return bareName(e.kids[0]);
+        }
+        return e.kind == "name" ? e.text : "";
+    }
+
+    // M40: Ort eines Ausdrucks als Register V: Ort (Tag PLACE) aus einem Aufruf, einem Feld oder
+    // einem Element; sonst der Wert
+    i64 evalPlace(Node e) mut {
+        if (e.kind == "paren") {
+            return evalPlace(e.kids[0]);
+        }
+        if (placeCall(e)) {
+            keepPlace = true;
+            i64 r = value(e, false, -1);
+            keepPlace = false;
+            return coerce(r, Vk::V, -1);
+        }
+        bool fieldName = e.kind == "name" && lookupVar(e.text) < 0 && envIndex(e.text) < 0;
+        if (e.kind == "member" || e.kind == "index" || fieldName) {
+            if (place(e, true)) {
+                i64 qk = pKind;
+                i64 qo = pObj;
+                i64 qi = pIdx;
+                if (qk == 4) {
+                    i64 d = reg(Vk::V, -1);
+                    discard emit(Vo::PLACEAT, d, qo, qi, 0);
+                    return d;
+                }
+                if (qk == 5) {
+                    i64 d = reg(Vk::V, -1);
+                    i64 mode = rk[qi] == Vk::V ? 2 : 1;
+                    discard emit(Vo::PLACEAT, d, qo, qi, mode);
+                    return d;
+                }
+                if (qk == 6) {
+                    return pReg;
+                }
+                i64 pr = placeRead();
+                return coerce(pr, Vk::V, -1);
+            }
+        }
+        i64 v = value(e, false, -1);
+        return coerce(v, Vk::V, -1);
     }
 
     void setRet(i64 t) mut {
@@ -1099,7 +1249,12 @@ private:
         }
         i64 m = markTemps(s.kids[0]);
         i64 rr = retReg;
-        i64 r = value(s.kids[0], true, rr);
+        i64 r = -1;
+        if (placeRet && s.text == "mut") {
+            r = evalPlace(s.kids[0]);
+        } else {
+            r = value(s.kids[0], true, rr);
+        }
         if (retReg >= 0) {
             toReg(r, rr);
         }
@@ -1337,6 +1492,11 @@ private:
     void borrow(Node s) mut {
         ref Node init = s.kids[2];
         string name = s.kids[1].text;
+        i64 dt = declTy(s.kids[1].id);
+        if (s.text == "mut" && placeTy(dt)) {
+            borrowPlace(s, dt);
+            return;
+        }
         i64 m = markTemps(init);
         i64 v = value(init, false, -1);
         i64 root = borrowRoot(init);
@@ -1378,6 +1538,74 @@ private:
     }
 
     i64 lockReg = -1;
+
+    // M40: ref mut T x mit Grundtyp (oder Typparameter): eine lokale Variable bekommt einen
+    // zweiten Namen; sonst steht der Wert in einem Register, das am Ende des Blocks (auf jedem
+    // Weg) an den Ort zurückgeht
+    void borrowPlace(Node s, i64 t) mut {
+        ref Node init = s.kids[2];
+        string name = s.kids[1].text;
+        string srcName = bareName(init);
+        if (srcName != "") {
+            i64 vi = lookupVar(srcName);
+            if (vi >= 0) {
+                i64 ar = vRegs[vi];
+                i64 ak = vKinds[vi];
+                i64 ag = vTags[vi];
+                vNames.push(name);
+                vRegs.push(ar);
+                vKinds.push(ak);
+                vTags.push(ag);
+                vTys.push(t);
+                vInfo.push(f.vName.length);
+                f.vName.push(name);
+                f.vReg.push(ar);
+                f.vKind.push(ak);
+                f.vTag.push(ag);
+                f.vStart.push(here());
+                f.vEnd.push(-1);
+                return;
+            }
+        }
+        i64 m = markTemps(init);
+        i64 root = borrowRoot(init);
+        i64 lr = -1;
+        if (root >= 0) {
+            lr = reg(Vk::V, -1);
+            discard emit(Vo::LOCKSCOPE, lr, root, 1, init.line);
+        }
+        i64 pv = evalPlace(init);
+        endTemps(m);
+        i64 pr = reg(Vk::V, -1);
+        discard emit(Vo::MOVV, pr, pv, 0, 0);
+        i64 k = kindOf(t);
+        i64 tag = tagOf(t);
+        i64 vr = reg(k, tag);
+        discard emit(Vo::PLACEGET, vr, pr, k * 64 + tag + 1, 0);
+        if (lr >= 0) {
+            pushCleanup(Va::UNLOCK, lr, 1);
+        }
+        next = vr + 1;
+        bool cell = isCellName(name);
+        if (cell) {
+            discard emit(Vo::CELLNEW, vr, vr, k, tag);
+            declareVar(name, vr, Vk::C, tag, t);
+        } else {
+            vNames.push(name);
+            vRegs.push(vr);
+            vKinds.push(k);
+            vTags.push(tag);
+            vTys.push(t);
+            vInfo.push(f.vName.length);
+            f.vName.push(name);
+            f.vReg.push(vr);
+            f.vKind.push(k);
+            f.vTag.push(tag);
+            f.vStart.push(here());
+            f.vEnd.push(-1);
+        }
+        pushCleanup(Va::PLACESET, vr, Va::backArg(pr, cell ? Vk::C : k, tag));
+    }
 
     i64 borrowRoot(Node value) {
         if (value.kind == "paren" || value.kind == "as") {
@@ -1474,6 +1702,18 @@ private:
             return place(t.kids[0], mutable);
         }
         i64 tt = typeOf(t.id);
+        if (t.kind == "call" && placeCall(t)) {
+            // M40: Ort aus einem Aufruf mit Ergebnis ref mut T
+            i64 pv = evalPlace(t);
+            pKind = 6;
+            pReg = pv;
+            pObj = -1;
+            pIdx = -1;
+            pVk = kindOf(tt);
+            pTag = tagOf(tt);
+            pTy = tt;
+            return true;
+        }
         pTy = tt;
         if (t.kind == "name") {
             i64 vi = lookupVar(t.text);
@@ -1580,6 +1820,16 @@ private:
             discard emit(Vo::CELLGET, d, qReg, 0, 0);
             return d;
         }
+        if (qKind == 6) {
+            i64 d = reg(qVk, qTag);
+            discard emit(Vo::PLACEGET, d, qReg, qVk * 64 + qTag + 1, 0);
+            return d;
+        }
+        if (qKind == 7) {
+            i64 d = reg(Vk::V, qTag);
+            discard emit(Vo::VIEW, d, qReg, 0, 0);
+            return d;
+        }
         if (qKind == 3) {
             i64 d = reg(Vk::V, qTag);
             discard emit(Vo::ENVGET, d, qReg, 0, 0);
@@ -1605,6 +1855,17 @@ private:
         i64 qTag = pTag;
         i64 ixV = qIdx >= 0 && qKind == 5 && rk[qIdx] == Vk::V ? 1 : 0;
         i64 dr = drop ? 1 : 0;
+        if (qKind == 6) {
+            i64 vk6 = rk[v];
+            i64 vt6 = rtag[v];
+            discard emit(Vo::PLACESET, qReg, v, vk6 * 64 + vt6 + 1, 0);
+            return;
+        }
+        if (qKind == 7) {
+            i64 x7 = coerce(v, Vk::V, -1);
+            discard emit(Vo::MOVPRIM, qReg, x7, 0, 0);
+            return;
+        }
         if (qKind == 1) {
             if (qVk != Vk::V) {
                 toReg(v, qReg);
@@ -1951,7 +2212,7 @@ private:
                 t = f.code[q + 3];
             } else if (o == Vo::FORSTEP) {
                 t = f.code[q + 2];
-            } else if (o == Vo::FORNEXT || o == Vo::FOROBJNEXT || o == Vo::FOROBJNEXTMUT) {
+            } else if (o == Vo::FORNEXT || o == Vo::FOROBJNEXT || o == Vo::FOROBJNEXTMUT || o == Vo::FOROBJNEXTPL) {
                 t = f.code[q + 4] / 4;
             }
             if (t == target) {
@@ -2274,10 +2535,16 @@ private:
         discard pushExit(1);
         i64 start = here();
         openScope();
+        // M40: for (mut T x : mut c) über MutIterable mit Grundtyp: x ist der Ort aus atMut
+        bool objPlace = !seq && mutable && Program::flag(s, "mut") && placeTy(itemTy);
+        i64 pv = objPlace ? reg(Vk::V, -1) : -1;
         i64 item = reg(ik, itag);
         i64 head = -1;
         if (seq) {
             head = emit(Vo::FORNEXT, item, cv, cursor, ik);
+        } else if (objPlace) {
+            head = emit(Vo::FOROBJNEXTPL, pv, cv, cursor, site * 4 + Vk::V);
+            discard emit(Vo::PLACEGET, item, pv, ik * 64 + itag + 1, 0);
         } else {
             head = emit(mutable ? Vo::FOROBJNEXTMUT : Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
         }
@@ -2302,6 +2569,14 @@ private:
         } else {
             declareVar(name, item, ik, itag, itemTy);
         }
+        // M40: for (mut T x : mut c) über eine Folge mit Grundtyp oder string als T: der Endwert
+        // von x geht auf jedem Weg aus dem Durchlauf an das Element
+        if (mutable && seq && !str && Program::flag(s, "mut") && itemTy >= 0 && (c.live.kind(c.live.core(itemTy)) == TK::Prim || isParamTy(itemTy))) {
+            pushCleanup(Va::FORBACK, item, Va::forBackArg(cv, cursor, cell ? Vk::C : ik, itag));
+        }
+        if (objPlace) {
+            pushCleanup(Va::PLACESET, item, Va::backArg(pv, cell ? Vk::C : ik, itag));
+        }
         statement(s.kids[3]);
         closeScope();
         i64 cont = here();
@@ -2318,7 +2593,7 @@ private:
         if (seq) {
             patch(head, 4, end * 4 + ik);
         } else {
-            patch(head, 4, end * 4 + ik);
+            patch(head, 4, end * 4 + (objPlace ? Vk::V : ik));
             patch(head, 3, cursor);
             f.sites[site].mark = site;
         }
@@ -3115,6 +3390,8 @@ private:
         shared Checker c = this.c;
         ref Target? t = c.rt.calls[e.id];
         i64 rty = typeOf(e.id);
+        bool keep = keepPlace;
+        keepPlace = false;
         if (t == null) {
             return invokeValue(e, -1);
         }
@@ -3123,6 +3400,18 @@ private:
             ref MethodInfo? mi = t.m;
             if (mi == null) {
                 return internal("Methode fehlt");
+            }
+            if (mi.ret.kind == RetKind::Ref && mi.ret.mutable && placeTy(rty)) {
+                // M40: das Ergebnis ist ein Ort; gelesen wird sein Wert
+                i64 pv = methodCall(e, mi, k == TargetKind::Method, -1);
+                if (keep) {
+                    return pv;
+                }
+                i64 rk1 = kindOf(rty);
+                i64 rt1 = tagOf(rty);
+                i64 d = reg(rk1, rt1);
+                discard emit(Vo::PLACEGET, d, pv, rk1 * 64 + rt1 + 1, 0);
+                return d;
             }
             return methodCall(e, mi, k == TargetKind::Method, rty);
         }
@@ -3201,7 +3490,7 @@ private:
                 // Zelle, erfasste Variable, Feld oder Element: das Abwickeln schreibt selbst
                 i64 pk = wbK[j];
                 i64 pi = wbI[j];
-                i64 pr = pk == 2 || pk == 3 ? wbR[j] : wbO[j];
+                i64 pr = pk == 2 || pk == 3 || pk == 6 || pk == 7 ? wbR[j] : wbO[j];
                 bool ixV = pk == 5 && pi >= 0 && rk[pi] == Vk::V;
                 i64 pa = Va::backPlaceArg(wbArg[j], pk, ixV, pi);
                 pushCleanup(Va::BACKPLACE, pr, pa);
@@ -3364,8 +3653,13 @@ private:
                 takes = params[i].mode == Mode::Own || ByteRuntime::isSharedTy(c.live, params[i].ty) || ByteRuntime::isWeakTy(c.live, params[i].ty);
             }
             i64 v = -1;
-            if (i < params.length && params[i].mode == Mode::Mut && pt >= 0 && c.live.kind(pt) == TK::Prim && list.kids[i].text.contains("mut")) {
+            bool mutArg = i < params.length && params[i].mode == Mode::Mut && pt >= 0 && list.kids[i].text.contains("mut");
+            i64 aty = typeOf(a.id);
+            bool primArg = aty >= 0 && c.live.kind(aty) == TK::Prim;
+            if (mutArg && (c.live.kind(pt) == TK::Prim || (isParamTy(pt) && primArg))) {
                 v = mutPrimArg(a, i);
+            } else if (mutArg && isParamTy(pt) && isParamTy(aty)) {
+                v = mutDynArg(a, i);
             }
             if (v >= 0) {
                 // R-8.19: Wert des Orts, nach dem Aufruf zurückgeschrieben
@@ -3494,8 +3788,11 @@ private:
             bool takes = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Own;
             i64 v = -1;
             i64 aty = typeOf(a.id);
-            if (fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Mut && aty >= 0 && c.live.kind(aty) == TK::Prim && list.kids[i].text.contains("mut")) {
+            bool mutArg = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Mut && list.kids[i].text.contains("mut");
+            if (mutArg && aty >= 0 && c.live.kind(aty) == TK::Prim) {
                 v = mutPrimArg(a, i);
+            } else if (mutArg && isParamTy(aty)) {
+                v = mutDynArg(a, i);
             }
             if (v >= 0) {
                 // R-8.19

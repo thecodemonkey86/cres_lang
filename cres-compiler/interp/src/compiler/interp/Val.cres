@@ -89,6 +89,9 @@ public:
     static const i64 FUNC = 21;
     // Bereich eines Vektors (Borrow)
     static const i64 SLICE = 22;
+    // M40: Ort eines Grundwerts (Ergebnis ref mut T): o und Platz y; o == null: Zustand der
+    // Sperre x (Mutex, RwLock)
+    static const i64 PLACE = 23;
 
     // Besitzformen (Val.y bei OBJ)
     static const i64 OWN = 0;
@@ -320,6 +323,19 @@ public:
     }
 
     // Nicht besitzende Sicht auf denselben Wert
+    // M40: Ort des Platzes i von o, wenn dort ein Grundwert oder string steht; sonst eine Sicht
+    static shared Val placeOf(shared Obj o, i64 i) {
+        shared Val v = o.slots[i];
+        if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
+            Val p = new Val(Tag::PLACE);
+            p.o = o;
+            p.y = i;
+            shared Val r = p;
+            return r;
+        }
+        return view(v);
+    }
+
     static shared Val view(shared Val v) {
         if (v.k == Tag::OBJ) {
             if (v.y == Tag::OWN || v.y == Tag::SHARED) {

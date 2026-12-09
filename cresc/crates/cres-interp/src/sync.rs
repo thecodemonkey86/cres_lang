@@ -674,7 +674,7 @@ impl Interp {
         if !last {
             return Ok(Value::Void);
         }
-        let state = if atomic { st.atomics.remove(&id).map(|a| a.0) } else { st.locks.remove(&id).map(|l| l.state) };
+        let state = if atomic { st.atomics.remove(&id).map(|a| a.0) } else { st.locks.remove(&id).map(|l| l.state.replace(Value::Moved)) };
         if let Some(v) = state {
             self.drop_value(v)?;
         }
@@ -837,7 +837,7 @@ impl Interp {
                 let st = self.w.st();
                 let lid = st.next_id;
                 st.next_id += 1;
-                st.locks.insert(lid, LockRec { state, handles: 1, holder: None, readers: Vec::new(), version: 0, writers_waiting: 0 });
+                st.locks.insert(lid, LockRec { state: std::rc::Rc::new(std::cell::RefCell::new(state)), handles: 1, holder: None, readers: Vec::new(), version: 0, writers_waiting: 0 });
                 self.sync_object(if name == "Mutex.make" { "cres.sync.Mutex" } else { "cres.sync.RwLock" }, lid)
             }
             "Mutex.clone" | "RwLock.clone" => {
@@ -845,7 +845,13 @@ impl Interp {
                 self.sync_object(if name == "Mutex.clone" { "cres.sync.Mutex" } else { "cres.sync.RwLock" }, id)
             }
             "Mutex.close" | "RwLock.close" => self.close_shared(id, false),
-            "Mutex.place" | "RwLock.place" | "Mutex.view" | "RwLock.view" => Ok(self.lock_rec(id)?.state.view()),
+            // M40: place() liefert bei einem Grundwert oder String den Ort des Zustands
+            "Mutex.place" | "RwLock.place" => {
+                let cell = self.lock_rec(id)?.state.clone();
+                let v = cell.borrow().view();
+                Ok(if prim_of_value(&v).is_some() { Value::Place(Slot::Cell(cell)) } else { v })
+            }
+            "Mutex.view" | "RwLock.view" => Ok(self.lock_rec(id)?.state.borrow().view()),
             "Mutex.acquire" | "RwLock.acquire" => self.lock_acquire(id, None).map(|_| Value::Void),
             "Mutex.acquireNanos" => {
                 let n = args.first().and_then(Value::as_i128).unwrap_or(0) as i64;

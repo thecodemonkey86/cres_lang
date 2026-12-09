@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zeichen eines Strings sind keine Orte; for (mut char …) über einen string ist ein Fehler).
+package conformance.ch08;
+
+class T {
+public:
+    void m(mut string s) {
+        for (mut char ch : mut s) { // FEHLER
+            ch = 'a';
+        }
+    }
+}

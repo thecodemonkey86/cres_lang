@@ -66,7 +66,8 @@ pub(crate) struct Chan {
 
 /// Zustand einer Sperre (R-16.39 bis R-16.43)
 pub(crate) struct LockRec {
-    pub state: Value,
+    /// der geschützte Zustand; eine Zelle, damit place() einen Ort liefern kann (M40)
+    pub state: crate::value::Cellv,
     /// lebende Handles; das letzte gibt den Zustand frei
     pub handles: usize,
     /// Thread, der die Sperre zum Schreiben hält

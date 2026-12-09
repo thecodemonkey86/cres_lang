@@ -18,7 +18,7 @@ from . import ast as A
 KEYWORDS = {
     "class", "main", "destructor", "return", "int", "own", "shared", "weak",
     "ref", "mut", "ro", "copy", "move", "new", "share", "demote", "replace",
-    "if", "else", "while", "borrow", "upgrade", "print",
+    "if", "else", "while", "borrow", "upgrade", "print", "formut",
 }
 
 TOKEN = re.compile(r"(\s+)|(//[^\n]*)|(\d+)|([A-Za-z_]\w*)|(.)")
@@ -68,6 +68,13 @@ class Parser:
             t = self.peek()
             raise ParseError(f"'{value}' erwartet, gefunden {t[1]!r}", t[2])
         self.i += 1
+
+    def number(self):
+        t = self.peek()
+        if t[0] != "num":
+            raise ParseError(f"Zahl erwartet, gefunden {t[1]!r}", t[2])
+        self.i += 1
+        return t[1]
 
     def ident(self):
         t = self.peek()
@@ -230,6 +237,16 @@ class Parser:
             c = self.place()
             self.take(")")
             return A.While(c, self.block(), line)
+        if self.at("formut"):
+            self.i += 1
+            x = self.ident()
+            self.take("(")
+            vals = [self.number()]
+            while self.at(","):
+                self.i += 1
+                vals.append(self.number())
+            self.take(")")
+            return A.ForMut(x, vals, self.block(), line)
         if self.at("borrow"):
             self.i += 1
             x = self.ident()

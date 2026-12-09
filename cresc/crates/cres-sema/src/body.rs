@@ -22,8 +22,10 @@ enum LocalKind {
     Param(Mode),
     /// `ref T x` bzw. `ref mut T x` (veränderbar)
     Ref(bool),
-    /// Schleifen- und case-Variablen: Borrows (veränderbar bei `mut T x : mut v`)
+    /// case-Variablen: Borrows
     Bound(bool),
+    /// Schleifenvariablen: Borrows, nur lesbar; mit `mut T x : mut v` schreibbar (M40)
+    Loop(bool),
     /// catch-Variable: besitzt die Exception (R-9.8)
     Catch,
 }
@@ -47,7 +49,7 @@ struct Local {
 impl LocalKind {
     /// Hält die Variable nur einen Borrow (Kapitel 5, Abschnitt 7)?
     fn is_borrow(self) -> bool {
-        matches!(self, LocalKind::Param(Mode::Read | Mode::Mut) | LocalKind::Ref(_) | LocalKind::Bound(_))
+        matches!(self, LocalKind::Param(Mode::Read | Mode::Mut) | LocalKind::Ref(_) | LocalKind::Bound(_) | LocalKind::Loop(_))
     }
 }
 
@@ -682,7 +684,7 @@ impl<'p> Checker<'p> {
             return false;
         }
         let ok = match l.kind {
-            LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Bound(false) => false,
+            LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Bound(false) | LocalKind::Loop(false) => false,
             LocalKind::Const => !p.path.is_empty(),
             _ => true,
         };
@@ -1116,7 +1118,7 @@ impl<'p> Checker<'p> {
                         t
                     }
                 };
-                self.declare(name, vt, LocalKind::Bound(*mutable));
+                self.declare(name, vt, LocalKind::Loop(*mutable));
                 self.looped(|c| {
                     let exit = c.flow.clone();
                     c.loop_body(body);
@@ -1723,11 +1725,18 @@ impl<'p> Checker<'p> {
                         LocalKind::Param(Mode::Read) => {
                             self.err(e.span, "R-8.19", format!("Parameter {} is read-only", n.name))
                         }
+                        // M40: eine Schleifenvariable ohne mut ist nur lesbar, auch bei einem Grundtyp
+                        LocalKind::Loop(false) => {
+                            self.err(e.span, "R-8.19", format!("{} is a loop variable without mut and is read-only", n.name))
+                        }
                         // Über einen veränderbaren Borrow setzt man Felder, ersetzt aber nie das Objekt (Kapitel 5, 4.4).
-                        LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) if !matches!(l.ty.unformed(), Ty::Prim(_)) => {
+                        LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) | LocalKind::Loop(true) if !matches!(l.ty.unformed(), Ty::Prim(_)) => {
                             self.err_also(e.span, "R-8.19", vec!["R-5.12"], format!("{} is a borrow, so the object cannot be replaced", n.name))
                         }
-                        LocalKind::Ref(_) => self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name)),
+                        // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
+                        LocalKind::Ref(m) if !m || !matches!(l.ty.unformed(), Ty::Prim(_)) => {
+                            self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name))
+                        }
                         _ => {
                             if self.captured_by_own_lambda(l.id) {
                                 self.err(e.span, "R-10.11", format!("{} is captured by the own lambda and is immutable", n.name));
@@ -1778,7 +1787,13 @@ impl<'p> Checker<'p> {
         match t.unformed() {
             Ty::Error => Ty::Error,
             Ty::Vector(e) | Ty::Array(e, _) | Ty::Slice(e) => (**e).clone(),
-            Ty::Prim(P::String) => Ty::Prim(P::Char),
+            Ty::Prim(P::String) => {
+                // M40: die Zeichen eines Strings sind keine Orte
+                if mutable {
+                    self.err(span, "R-8.23", "A string has no mutable elements; for (mut char ch : …) is not possible");
+                }
+                Ty::Prim(P::Char)
+            }
             Ty::Nullable(x) => self.element_type(&x.clone(), mutable, span),
             other @ Ty::Named(..) => {
                 let name = if mutable { "cres.core.MutIterable" } else { "cres.core.Iterable" };

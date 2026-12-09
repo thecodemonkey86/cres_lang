@@ -322,6 +322,17 @@ class Checker:
                     raise CheckError("R-5.16", f"{x} wird in der Schleife verschoben "
                                      "und nicht neu belegt", line)
             return env
+        if isinstance(s, A.ForMut):                                     # R-8.23 (Erweiterung)
+            if s.var in env:
+                raise CheckError("R-8.23", f"{s.var} ist schon deklariert", line)
+            inner = dict(env)
+            inner[s.var] = (A.INT, True)
+            after = self.stmts(inner, loans, s.body)
+            for x, (_, avail) in env.items():
+                if avail and not after[x][1]:
+                    raise CheckError("R-5.16", f"{x} wird in der Schleife verschoben "
+                                     "und nicht neu belegt", line)
+            return env
         if isinstance(s, A.Borrow):                                     # R-5.17
             c = self.obj(env, s.place, line)
             if c is None:

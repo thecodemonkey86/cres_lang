@@ -1,0 +1,141 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-8.19
+// Erwartet: Ausgabe "2 4 6|1.5 3|true false|ab! cd!|9 8 3|10 2 30|1 20 3|5 6 7|7 1|x y q|0 0 8|4 5|-1 -2 -3"; Exit-Code 0
+// In for (mut T x : mut c) mit einem Grundtyp oder string als T wirkt jede Zuweisung an x am
+// Element: über Vektoren (auch kompakte), feste Arrays und Bereiche, auf jedem Weg aus dem
+// Durchlauf (continue, break, return, Exception) und auch über ein mut-Argument.
+class Boom : Exception {
+public:
+    constructor() : base("boom") {}
+}
+class Ops {
+public:
+    static void bump(mut i64 n) { n = n + 5; }
+    static i64 firstBig(mut i64[] xs) {
+        for (mut i64 x : mut xs) {
+            if (x > 2) {
+                x = 0;
+                return 7;
+            }
+            x = 1;
+        }
+        return -1;
+    }
+    static void boom(mut i64[] xs) {
+        for (mut i64 x : mut xs) {
+            x = x * 2;
+            if (x > 6) {
+                throw new Boom();
+            }
+        }
+    }
+    static i64 apply(Func<i64> g) { return g(); }
+    static string join(Slice<i64> xs) {
+        string s = "";
+        for (i64 x : xs) {
+            if (s != "") {
+                s = s + " ";
+            }
+            s = s + x.toString();
+        }
+        return s;
+    }
+    static void negate(mut Slice<i64> s) {
+        for (mut i64 x : mut s) {
+            x = -x;
+        }
+    }
+}
+i32 main(string[] args) {
+    string[] out = [];
+    i64[] a = [1, 2, 3];
+    for (mut i64 x : mut a) {
+        x = x * 2;
+    }
+    out.push(Ops::join(a));
+    f64[] f = [1.0, 2.0];
+    for (mut f64 x : mut f) {
+        x = x * 1.5;
+    }
+    out.push(f[0].toString() + " " + f[1].toString());
+    bool[] b = [false, true];
+    for (mut bool x : mut b) {
+        x = !x;
+    }
+    out.push(b[0].toString() + " " + b[1].toString());
+    string[] s = ["ab", "cd"];
+    for (mut string x : mut s) {
+        x = x + "!";
+    }
+    out.push(s[0] + " " + s[1]);
+    // continue und break
+    i64[] c = [1, 2, 3];
+    for (mut i64 x : mut c) {
+        if (x == 1) {
+            x = 9;
+            continue;
+        }
+        if (x == 2) {
+            x = 8;
+            break;
+        }
+        x = 100;
+    }
+    out.push(Ops::join(c));
+    // festes Array und Bereich
+    i64[3] arr = [1, 2, 3];
+    for (mut i64 x : mut arr) {
+        if (x != 2) {
+            x = x * 10;
+        }
+    }
+    out.push(arr[0].toString() + " " + arr[1].toString() + " " + arr[2].toString());
+    i64[] d = [1, 2, 3];
+    for (mut i64 x : mut d[1..2]) {
+        x = x * 10;
+    }
+    out.push(Ops::join(d));
+    // mut-Argument aus der Schleifenvariable
+    i64[] e = [0, 1, 2];
+    for (mut i64 x : mut e) {
+        Ops::bump(mut x);
+    }
+    out.push(Ops::join(e));
+    // return und Exception
+    i64[] g = [1, 5, 1];
+    i64 r = Ops::firstBig(mut g);
+    out.push(r.toString() + " " + g[0].toString());
+    string[] h = ["x", "y", "z"];
+    for (mut string x : mut h) {
+        if (x == "z") {
+            x = "q";
+        }
+    }
+    out.push(h[0] + " " + h[1] + " " + h[2]);
+    i64[] k = [1, 2, 4];
+    try {
+        Ops::boom(mut k);
+    } catch (Boom ex) {
+        k[0] = 0;
+        k[1] = 0;
+    }
+    out.push(Ops::join(k));
+    // Variable, die ein Lambda erfasst
+    i64[] m = [1, 2];
+    for (mut i64 x : mut m) {
+        x = Ops::apply(() => x + 3);
+    }
+    out.push(Ops::join(m));
+    i64[] n = [1, 2, 3];
+    Ops::negate(mut n[0..]);
+    out.push(Ops::join(n));
+    string all = "";
+    for (string line : out) {
+        if (all != "") {
+            all = all + "|";
+        }
+        all = all + line;
+    }
+    print(all);
+    return 0;
+}

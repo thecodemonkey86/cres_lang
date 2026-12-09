@@ -1,0 +1,162 @@
+// Zusatztest für den C-Codegenerator (M40): Grundwert-Orte. Schleifenvariablen mit mut über
+// kompakte und allgemeine Vektoren, Bereiche und MutIterable, auf allen Wegen aus dem Durchlauf;
+// ref mut-Variablen und mut-Argumente an Elementen, Feldern, Map-Werten und Sperren, auch in
+// generischem Code. Erwartet wird dieselbe Ausgabe wie mit `cresc run`.
+using cres.collections.Map;
+using cres.core.Exception;
+using cres.core.MutIterable;
+using cres.sync.Mutex;
+
+class Grid<T> {
+    import MutIterable<T, i64>;
+public:
+    T[] cells = [];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= cells.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return cells[c]; }
+    ref mut T atMut(i64 c) mut { return mut cells[c]; }
+    ref mut T last() mut { return mut cells[cells.length - 1]; }
+}
+
+class Stats {
+public:
+    i64 hits = 0;
+    f64 sum = 0.0;
+    ref mut i64 hitsPlace() mut { return mut this.hits; }
+}
+
+class Ops {
+public:
+    static void twice(mut i64 n) { n = n * 2; }
+    static void grow<T>(mut T x, Func<mut T, void> f) { f(mut x); }
+    static void all<T>(mut T[] xs, Func<mut T, void> f) {
+        for (mut T x : mut xs) {
+            f(mut x);
+        }
+    }
+    static i64 firstNegative(mut i64[] xs) {
+        i64 i = 0;
+        for (mut i64 x : mut xs) {
+            x = x + 100;
+            if (x < 100) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
+    static void throwAt(mut i64[] xs, i64 at) {
+        i64 i = 0;
+        for (mut i64 x : mut xs) {
+            x = -x;
+            if (i == at) {
+                throw new Exception("stop");
+            }
+            i++;
+        }
+    }
+    static string ints(i64[] xs) {
+        string s = "";
+        for (i64 x : xs) {
+            s = s + x.toString() + ",";
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2, 3, 4, 5, 6];
+    for (mut i64 x : mut a) {
+        if (x % 2 == 0) {
+            x = 0;
+            continue;
+        }
+        x = x * 10;
+        if (x > 40) {
+            break;
+        }
+    }
+    print(Ops::ints(a));
+    f64[] f = [0.5, 1.5];
+    for (mut f64 x : mut f) {
+        x *= 4.0;
+    }
+    print(f[0].toString() + " " + f[1].toString());
+    bool[] b = [true, false, true];
+    for (mut bool x : mut b) {
+        x = !x;
+    }
+    print(b[0].toString() + " " + b[1].toString() + " " + b[2].toString());
+    i32[] n = [7, 8];
+    for (mut i32 x : mut n) {
+        x--;
+    }
+    print(n[0].toString() + " " + n[1].toString());
+    char[] cs = ['a', 'b'];
+    for (mut char c : mut cs) {
+        c = 'z';
+    }
+    print(cs[0].toString() + cs[1].toString());
+    string[] s = ["p", "q", "r"];
+    for (mut string x : mut s) {
+        x = x + x;
+    }
+    print(s[0] + s[1] + s[2]);
+    i64[] neg = [3, -200, 5];
+    i64 at = Ops::firstNegative(mut neg);
+    print(at.toString() + " " + Ops::ints(neg));
+    i64[] th = [1, 2, 3];
+    try {
+        Ops::throwAt(mut th, 1);
+    } catch (Exception e) {
+        print("caught " + Ops::ints(th));
+    }
+    i64[] gen = [1, 2];
+    Ops::all(mut gen, (mut i64 v) => { v = v + 5; });
+    print(Ops::ints(gen));
+    string[] gs = ["u"];
+    Ops::all(mut gs, (mut string v) => { v = v + "!"; });
+    print(gs[0]);
+    Grid<i64> g = new Grid<i64>();
+    g.cells.push(4);
+    g.cells.push(9);
+    for (mut i64 x : mut g) {
+        Ops::twice(mut x);
+    }
+    {
+        ref mut i64 l = mut g.last();
+        l += 1;
+    }
+    Ops::twice(mut g.last());
+    print(Ops::ints(g.cells));
+    i64 seed = 3;
+    Ops::grow(mut seed, (mut i64 v) => { v = v * 7; });
+    print(seed.toString());
+    Stats st = new Stats();
+    for (i64 i = 0; i < 3; i++) {
+        {
+            ref mut i64 h = mut st.hitsPlace();
+            h++;
+        }
+        ref mut f64 sm = mut st.sum;
+        sm += 0.25;
+    }
+    Ops::twice(mut st.hitsPlace());
+    print(st.hits.toString() + " " + st.sum.toString());
+    Map<string, i64> m = new Map<string, i64>();
+    for (string w : ["a", "b", "a", "c", "a"]) {
+        ref mut i64 cnt = mut m.getOrPut(w, () => 0);
+        cnt++;
+    }
+    Ops::twice(mut m.at("b"));
+    print((m.get("a") ?? 0).toString() + " " + (m.get("b") ?? 0).toString() + " " + (m.get("c") ?? 0).toString());
+    Mutex<i64> mx = Mutex<i64>::open(1);
+    mx.lock((mut i64 v) => { v = v + 41; });
+    i64 got = mx.lock((mut i64 v) => v);
+    print(got.toString());
+    Mutex<string> ms = Mutex<string>::open("m");
+    ms.lock((mut string v) => { v = v + "n"; });
+    print(ms.lock((mut string v) => v));
+    return 0;
+}

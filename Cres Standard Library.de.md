@@ -128,7 +128,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 }
 ```
 
-`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
+`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. Mit einem primitiven Typ oder `string` als `T` ist `x` damit der Ort, den `atMut` liefert (Kapitel 5, „Primitive Borrows“): Jede Zuweisung an `x` wirkt am Element, auch in generischem Code (R-8.19, R-8.23). `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
 
 ## 3. Eingebaute Methoden der primitiven Typen und von string
 

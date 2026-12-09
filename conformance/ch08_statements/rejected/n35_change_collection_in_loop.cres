@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (während for (mut x : mut xs) ist xs geliehen und nicht änderbar).
+package conformance.ch08;
+
+class T {
+public:
+    void m() {
+        i64[] xs = [1, 2];
+        for (mut i64 x : mut xs) {
+            x = x + 1;
+            xs.push(x); // FEHLER
+        }
+    }
+}

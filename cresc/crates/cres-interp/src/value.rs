@@ -52,6 +52,14 @@ pub struct Closure {
     pub mtargs: Vec<(usize, cres_sema::ty::Ty)>,
 }
 
+/// Ort eines Werts: eine Variable oder ein Platz eines Objekts bzw. Vektors (Feld, Element,
+/// Eintrag einer Map).
+#[derive(Clone)]
+pub enum Slot {
+    Cell(Cellv),
+    Field(ORef, usize),
+}
+
 #[derive(Clone)]
 pub enum Value {
     Void,
@@ -80,6 +88,9 @@ pub enum Value {
     Func(Rc<Closure>),
     /// Bereich eines Vektors (Borrow)
     Slice(ORef, usize, usize),
+    /// M40: Ort eines Grundwerts oder Strings (Ergebnis `ref mut T`, `ref mut`-Variable,
+    /// Element einer Schleife über `MutIterable`); lebt nur in Variablen und Zwischenwerten
+    Place(Slot),
 }
 
 impl Value {

@@ -296,7 +296,7 @@ class Gen:
         r = self.r
         kinds = ["decl"] * 6 + ["assign"] * 2 + ["field"] * 2 + ["call"] * 5 + ["print"]
         if depth > 0:
-            kinds += ["if"] * 2 + ["while"] + ["borrow"] * 3 + ["upgrade"] * 2 + ["bcall"] * 3
+            kinds += ["if"] * 2 + ["while"] + ["borrow"] * 3 + ["upgrade"] * 2 + ["bcall"] * 3 + ["formut"]
         k = r.choice(kinds)
         ed = 2
         if k == "decl":
@@ -343,6 +343,14 @@ class Gen:
             body = self.block(env, depth - 1, r.randint(0, 3), nomove=not self.rude())
             body.append(A.AssignVar(c, A.BinOp("-", A.Copy((c,)), A.Num(1))))
             return [A.Decl(A.INT, c, A.Num(r.randint(0, 3))), A.While((c,), body)]
+        if k == "formut":
+            # M40: for (mut int x : mut v) über einen Vektor; x ist der Ort des Elements
+            x = self.fresh()
+            vals = [r.randint(0, 5) for _ in range(r.randint(1, 3))]
+            inner = env + [entry(x, A.INT)]
+            body = self.block(inner, depth - 1, r.randint(0, 2), nomove=not self.rude())
+            body.append(A.AssignVar(x, A.BinOp(r.choice(["+", "-"]), A.Copy((x,)), self.expr(inner, A.INT, 1))))
+            return [A.ForMut(x, vals, body)]
         if k == "borrow":
             kind = r.choice(["ro", "mut"])
             cands = self.obj_places(env, need_write=kind == "mut")

@@ -64,7 +64,9 @@ enum {
     RT_ENUM,    /* Enum-Wert ohne Daten: v.i Variante, x Typ */
     RT_ENUMD,   /* Enum-Wert mit Daten (RAgg) */
     RT_FUNC,    /* Funktionswert (RFun) */
-    RT_SLICE    /* Bereich eines Vektors: v.p Vektor, x Anfang, y Ende */
+    RT_SLICE,   /* Bereich eines Vektors: v.p Vektor, x Anfang, y Ende */
+    RT_PLACE    /* M40: Ort eines Grundwerts oder Strings (Ergebnis ref mut T): form 0: v.p zeigt
+                 * auf den Platz (rv*); form 1: v.p ist ein kompakter Vektor, x und y die Position */
 };
 
 enum { F_OWN, F_SHARED, F_WEAK, F_BORROW, F_WEAKB /* geliehene Sicht auf einen weak-Verweis */ };
@@ -545,6 +547,40 @@ static inline int rt_index_slot(rv** out, rv obj, rv idx) {
  * und Position fest, wie der Zeiger es bei einem Vektor aus rv tut. */
 int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx);
 void rt_cell_store(RObj* o, int64_t pos, rv* cell);
+/* M40: Endwert einer Schleifenvariable an das Element i einer Folge (for (mut …)) */
+void rt_for_back(rv coll, int64_t i, rv* x);
+
+/* M40: Orte. Ein Ergebnis ref mut T einer Methode ist der Ort des Grundwerts oder Strings, den
+ * sie liefert; der Empfänger bleibt so lange veränderbar geliehen, daher ändert sich der Platz
+ * nicht. Ein Ort lebt nur in Zwischenwerten und in der Bindung einer ref-mut-Variable. */
+RV_INLINE rv rt_place_ptr(rv* p) {
+    return rv_mk((int64_t)(intptr_t)p, 0, RT_PLACE, 0);
+}
+/* Ort für einen Platz, wenn dort ein Grundwert oder String steht (sonst eine Sicht darauf) */
+RV_INLINE rv rt_place_dyn(rv* p) {
+    if (p->tag >= RT_BOOL && p->tag <= RT_STR) return rt_place_ptr(p);
+    return rv_view(*p);
+}
+/* Ort des Elements idx eines Vektors oder Bereichs (Grenzen wie rt_index); dyn: nur bei einem
+ * Grundwert oder String, sonst eine Sicht auf das Element */
+int rt_place_index(rv* out, rv obj, rv idx, int dyn);
+/* Wert an einem Ort (Sicht); andere Werte bleiben */
+rv rt_place_get(rv pl);
+RV_INLINE rv rt_unplace(rv v) {
+    return v.tag == RT_PLACE ? rt_place_get(v) : v;
+}
+/* v (besessen oder geliehen) an den Ort schreiben; kein Ort: nichts */
+int rt_place_set(rv pl, rv v);
+/* Bindung einer ref-mut-Variable an das Ergebnis pl: der Platz selbst, bei einem kompakten
+ * Vektor oder ohne Ort die Zelle cell mit dem Wert; rt_place_end schreibt die Zelle zurück */
+rv* rt_place_bind(rv pl, rv* cell);
+void rt_place_end(rv pl, rv* cell, rv* bound);
+/* mut-Argument aus generischem Code (M40): Endwert v nach dem Aufruf an den Platz p schreiben,
+ * wenn er ein Grundwert oder ein neuer String ist */
+int rt_mut_back_dyn(rv* p, rv v);
+/* M40: Endwert eines mut-Parameters mit einem Typparameter als Typ ins Argumentfeld (nur ein
+   Grundwert oder ein neuer String) */
+void rt_mut_out(rv* arg, rv* var);
 static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx) {
     if (obj.tag == RT_OBJ && idx.tag >= RT_I8 && idx.tag <= RT_I64) {
         RObj* o = (RObj*)obj.v.p;

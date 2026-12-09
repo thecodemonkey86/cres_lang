@@ -66,12 +66,17 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 
 **R-8.18 (const).** Eine `const`-Variable wird bei der Deklaration gesetzt und danach nie wieder zugewiesen. `const` gilt tief: Über sie dürfen keine `mut`-Methoden aufgerufen und keine Felder gesetzt werden.
 
-**R-8.19 (Zuweisungen).** Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. Ziel ist eine Variable, ein Feld, ein Element oder ein Tupel aus Zielen. Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. Eine Zuweisung an einen String-Index, eine `const`-Variable, einen gewöhnlichen Parameter oder eine `ref`-Variable ist ein Fehler. Für Parameter gilt je nach Art:
+**R-8.19 (Zuweisungen).** Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. Ziel ist eine Variable, ein Feld, ein Element oder ein Tupel aus Zielen. Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. Eine Zuweisung an einen String-Index, eine `const`-Variable, einen gewöhnlichen Parameter, eine `ref`-Variable ohne `mut`, eine Schleifenvariable ohne `mut` oder einen Aufruf ist ein Fehler. Für Parameter gilt je nach Art:
 - Ein gewöhnlicher Parameter (ohne `mut` und `own`) ist nur lesbar, auch ein primitiver.
 - Ein `mut`-Parameter mit primitivem Typ oder `string` ist schreibbar, und jede Zuweisung wirkt am Ort des Aufrufers (Kapitel 5, „Primitive Borrows“): Nach `void set(mut i32 n) { n = 7; }` und `set(mut x);` ist `x` gleich 7. Der Aufrufer sieht den zuletzt zugewiesenen Wert auf jedem Weg aus dem Aufruf, auch nach einem `return` mitten im Rumpf und nach einer Exception. Ein `mut`-Parameter mit Objekttyp ändert das Objekt über seine Felder und `mut`-Methoden; das Objekt selbst lässt sich nicht ersetzen (R-5.12).
 - Ein `own`-Parameter ist schreibbar und gehört der Methode.
 
-Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld oder ein Element. Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
+Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld, ein Element oder ein Aufruf mit dem Ergebnis `ref mut T` (Kapitel 5, „Primitive Borrows“). Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
+
+Für Borrow-Variablen mit primitivem Typ oder `string` gilt dasselbe wie für `mut`-Parameter (seit M40):
+- Eine Schleifenvariable ohne `mut` ist nur lesbar, auch bei einem primitiven Typ und auch in `for (T x : mut c)`: `x = v;`, `x++` und `f(mut x)` sind Fehler. In `for (mut T x : mut c)` ist `x` schreibbar, und jede Zuweisung wirkt am Element, auf jedem Weg aus dem Durchlauf (`continue`, `break`, `return`, Exception; R-8.23).
+- `ref mut T x = mut ort;` ist schreibbar: `x = v;`, `x += v;`, `x++` und `f(mut x)` ändern den Ort, auch wenn der Block mit einer Exception endet. `ref T x = ort;` bleibt nur lesbar. Mit einem Objekttyp ändert eine `ref mut`-Variable das Objekt über seine Felder und `mut`-Methoden; ersetzen lässt es sich nicht (R-5.12).
+- Ein Aufruf ist kein Zuweisungsziel, auch nicht mit dem Ergebnis `ref mut T`: `counts.at(key) += 1;` ist ein Fehler. Der Ort wird zuerst gebunden (`ref mut i64 n = mut counts.at(key); n += 1;`) oder als `mut`-Argument übergeben (`inc(mut counts.at(key))`).
 
 **R-8.20 (Verbundzuweisung).** `x op= e;` mit `op` aus `+ - * / %` bedeutet `x = x op e;`, wobei die Teilausdrücke von `x` nur einmal ausgewertet werden. Das Ergebnis von `x op e` muss automatisch in den Typ von `x` umgewandelt werden können: Bei `i8 x` ist `x += 1;` erlaubt (das Literal passt sich an), `x += n;` mit `n : i32` ist ein Fehler.
 
@@ -86,7 +91,7 @@ Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, e
 - Strings (Zeichen als `char`) und
 - jede Klasse, die das Bibliotheks-Mixin `Iterable<T>` importiert (Form von `Iterable`: Kapitel 13).
 
-`c` wird für die ganze Schleife lesend geliehen, `x` ist ein lesender Borrow auf das Element (primitive Werte und Strings: eine Kopie). Mit `for (mut T x : mut c)` sind Sammlung und Element veränderbar geliehen. Während der Schleife kann `c` deshalb nicht wachsen oder schrumpfen (Kapitel 5, Satz 5.2).
+`c` wird für die ganze Schleife lesend geliehen, `x` ist ein lesender Borrow auf das Element (primitive Werte und Strings: eine Kopie) und nur lesbar (R-8.19). Mit `for (mut T x : mut c)` sind Sammlung und Element veränderbar geliehen; mit einem primitiven Typ oder `string` als `T` ist `x` der Ort des Elements: Jede Zuweisung an `x` (auch `x++`, `x += v` und `f(mut x)`) wirkt am Element, und das auf jedem Weg aus dem Durchlauf, auch nach `continue`, `break`, `return` und einer Exception, wie bei einem `mut`-Parameter (R-8.19). Über einen `string` ist `for (mut char ch : mut s)` ein Fehler: Seine Zeichen sind keine Orte. Während der Schleife kann `c` nicht wachsen oder schrumpfen (Kapitel 5, Satz 5.2).
 
 **R-8.24 (switch).** `switch (e)` ist erlaubt für Ganzzahlen, `char`, `string` und Enums.
 - Jeder `case` nennt eine oder mehrere Marken: Literale, Konstanten oder Enum-Varianten, auch mit Bindungen (`case Shape::Circle(r):`). Ein Name als Marke ist eine Variante des Enums, über das geschaltet wird, sonst eine Konstante: eine lokale `const`-Variable oder ein `static const`-Feld einer Klasse (`case limit:`, `case Config::limit:`), deren Initialisierer ein Literal ist und deren Wert zum Typ des `switch` passt. Jeder andere Name ist ein Fehler.
@@ -116,9 +121,9 @@ Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie 
 | R-8.9 Bedingungsausdruck | `a01_evaluation.cres` | `n02_no_common_type.cres` |
 | R-8.7 Bereiche | `a01_evaluation.cres` | `n03_range_on_string.cres` |
 | R-8.13 – R-8.15 Ergebnisse, `discard`, `nodiscard` | `a03_discard.cres` | `n04_unused_result.cres`, `n05_discard_nodiscard.cres`, `n06_discard_void.cres`, `n07_nodiscard_void.cres`, `n08_override_without_nodiscard.cres` |
-| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres`; Laufzeit `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres` |
+| R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres`; Laufzeit `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres`, `l14_ref_mut_places.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres`, `n30_assign_to_loop_variable.cres`, `n31_increment_loop_variable_without_mut.cres`, `n32_mut_argument_from_loop_variable.cres`, `n33_assign_to_ref_variable.cres`, `n34_call_as_assignment_target.cres` |
 | R-8.4, R-8.19 Tupelziele | Laufzeit `l11_tuple_target_types.cres` | `n23_tuple_target_compound_operator.cres`, `n24_tuple_target_twice.cres` |
-| R-8.23 for-each | `a02_control_flow.cres` | `n12_foreach_over_non_iterable.cres` |
+| R-8.23 for-each | `a02_control_flow.cres`; Laufzeit `l13_mut_loop_write_through.cres` | `n12_foreach_over_non_iterable.cres`, `n35_change_collection_in_loop.cres`, `n36_mut_loop_over_string.cres` |
 | R-8.24, R-8.25 switch, break | `a02_control_flow.cres`; Laufzeit `l10_case_constants.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 unerreichbarer Code | `a05_warning.cres` | – |

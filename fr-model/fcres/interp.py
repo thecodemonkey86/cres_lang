@@ -374,6 +374,21 @@ class Interp:
             while self.cond(frame, s.cond):
                 self.tick()
                 self.block(frame, s.body)
+        elif isinstance(s, A.ForMut):
+            # die Schleifenvariable ist der Ort des Elements: ihr Endwert geht zurück
+            vals = list(s.vals)
+            for i in range(len(vals)):
+                self.tick()
+                if s.var in frame:
+                    raise Stuck(f"{s.var} doppelt im Rahmen")
+                frame[s.var] = ("int", vals[i])
+                self.block(frame, s.body)
+                v = frame.pop(s.var)
+                if v[0] != "int":
+                    raise Stuck("Schleifenvariable ohne int")
+                vals[i] = v[1]
+            for v in vals:
+                self.out.append(v)
         elif isinstance(s, A.Borrow):
             tok = self.sperre(frame, s.place, s.kind)
             frame[s.var] = ("ref", self.ziel(frame, s.place))

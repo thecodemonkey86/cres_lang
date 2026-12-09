@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Aufruf mit Ergebnis ref mut T ist kein Zuweisungsziel; der Ort wird zuerst gebunden).
+package conformance.ch08;
+
+class Counter {
+public:
+    i64 hits = 0;
+    ref mut i64 slot() mut { return mut this.hits; }
+}
+
+class T {
+public:
+    void m(mut Counter c) {
+        c.slot() += 1; // FEHLER
+    }
+}
