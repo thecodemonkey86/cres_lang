@@ -121,6 +121,8 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M37 | Nacharbeiten zu M36: `keys`, `values`, `toVector` und `addAll` an `Map` und `Set` für kopierbare Elemente; `isEmpty` und `lastIndexOf` an Slices und festen Arrays; `?:` aus Literalen als Argument auch bei überladenen Methoden; `Env` unter Windows mit Unicode; `appendInt` ohne Zwischenstring nach Messung; `check.py lsp` prüft die neuen Methoden; sechs Compilerfehler und drei Definitionslücken aus dem Fehlerbericht vom 8.12.2026 (umgesetzt am 8.12.2026) | jede neue Methode hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; `Env` erhält Text außerhalb von ANSI unter Windows; `compare.py --cresc` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1 % größer; Kapitel 13 und 7 enthalten die neuen Regeln; alle Konformitätstests, Gegenproben, Fixpunkt und `--check-seed` halten; grüner CI-Lauf unter Ubuntu und Windows |
 | M38 | Die Schranke `Copyable` nach R-5.26: kopierbare Typ-Parameter, Kopie aus Feldern, Elementen und Borrows im generischen Rumpf; `where`-Schranken an nicht virtuellen Methoden generischer Klassen; die kopierenden Methoden der Bibliothek mit `where` statt der Sonderprüfung aus R-13.100; `Iter` für kopierbare Elemente, wenn bestehende Aufrufe dieselben Typen ableiten (geplant am 8.12.2026) | jede neue Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; eine eigene Methode mit `where T : Copyable` über 1 Million `i64` höchstens doppelt so lang wie `Map.keys()`; Sonderprüfung R-13.100 entfernt; `compare.py --cresc` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; Kapitel 4, 5, 7 und 13 enthalten die neuen Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf unter Ubuntu und Windows |
 | M39 | Verzögerte Iteration über verschmolzene Ketten: `seq()` an Vektoren, Slices, Arrays, `Map`, `Set`, `string` und `Iterable` sowie `Seq::range`; Stufen `filter`, `map`, `mapNotNull`, `take`, `skip`, `takeWhile`, `skipWhile`, `flatMap`, `concat`; Endoperationen bis `toVector` und `join`; eine Kette ist kein Wert, nur for-each-Quelle oder Empfänger, und wird zu einer Schleife mit eingesetzten Lambdas abgesenkt (geplant und umgesetzt am 9.12.2026) | jede neue Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; `filter`/`map`/`sum` über 10 Millionen `i64` höchstens 1,2-mal die Handschleife und mindestens dreimal schneller als `Iter`; im erzeugten C kein `Func`-Objekt und kein indirekter Aufruf; in `cresi` höchstens 1,5-mal die Handschleife; `compare.py --cresc` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; Kapitel 10 und 13 enthalten die neuen Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf unter Ubuntu und Windows |
+| M40 | Grundwert-Orte: In `for (mut T x : mut c)` wirkt eine Zuweisung an eine Schleifenvariable mit Grundtyp oder `string` am Element, eine Schleifenvariable ohne `mut` ist nur lesbar, `ref mut`-Variablen eines Grundtyps sind schreibbar, und ein Methodenergebnis `ref mut T` eines Grundtyps ist der Ort statt einer Kopie (geplant am 9.12.2026) | jede geänderte Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; die `mut`-Schleife über 10 Millionen `i64` höchstens 1,2-mal die Indexschleife; erzeugter C-Code von Programmen ohne die Neuerung unverändert, Mittel der Bench innerhalb von 2 %; `compare.py --cresc` und `compare_c.py --interp` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; die Kapitel 5, 8 und 13 enthalten die Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf auf Ubuntu und Windows |
+| M41 | Ketten nach dem Typ auflösen: `x.seq()` und `Seq::range` beginnen eine Kette nach dem Typ des Empfängers und dem Ergebnis der Namensauflösung statt nach der Form des Textes; eine eigene Methode `seq()` oder eine eigene Klasse `Seq` bleiben gewöhnlich; die Quelle wird auch bei `take(0)` genau einmal ausgewertet; Ketten im Sprachserver (geplant am 9.12.2026) | die drei Reproduktionen des Fehlerberichts sind Konformitätstests und bestehen in allen drei Implementierungen und beiden Modi; Kette gegen Handschleife unverändert innerhalb von 3 %; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; `compare.py --cresc` ohne Unterschied; Kapitel 13 enthält die Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf auf Ubuntu und Windows |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -2744,3 +2746,113 @@ Gemessen unter Windows (Ryzen 7900X, MSVC, release); `diagnose` und `c --release
 Geprüft: Fixpunkt und `--check-seed` mit `bootstrap.cmd`; `crescc test` und `crescc test --interp` je 653/653; `cresc test .` 653/653, `cargo test` und `cresc syntaxtest .`; `run_tests.py` (keine neue fehlende Regel); alle Teile von `check.py`; `compare.py --cresc --fr 100` und `compare_c.py --interp --fr 50`, alles unter Windows.
 
 Offen: ein CI-Lauf für diesen Stand (Linux); `flatMap`, `concat`, `toSet`; Ketten im Sprachserver.
+
+**Nacharbeit zu M39: Befunde aus dem Fehlerbericht zu 35949fb (9.12.2026).** Behoben in allen drei Implementierungen, mit neuen Konformitätstests (`ch08/l12`, `ch13/l116` bis `l118`, `n38`):
+
+- **for über `Iterable` (R-13.10).** `for (mut …)` liest die Elemente mit `atMut` (`cresi`: neuer Befehl `FOROBJNEXTMUT`); nativ geht eine überschriebene Cursormethode über den Verteiler; unter Überladungen gilt die Methode mit dem Cursortyp (dem Ergebnis von `begin`) als Parameter.
+- **Auswertungsreihenfolge in `cresi` (R-8.2).** Ein Operand oder Argument links von einem Aufruf mit `mut`-Argument wird vor dem Aufruf gelesen (`hasUpdate` in `VmLower`).
+- **Ketten.** Nach `take(n)` wird kein weiteres Element gelesen, auch nach `continue` nicht, und `take(0)` liest keines, wenn die Quelle keine Wirkung hat; das Funktionsargument einer Stufe wird einmal ausgewertet und als Borrow gebunden; `fold` mit Blocklambda gibt dem Startwert den Typ des Akkumulators; `forEach` lehnt ein Lambda mit Ergebnis ab (R-10.14); die Hilfsnamen heißen `$seqN`, was kein Programm schreiben kann; `cres.core.Seq::range` beginnt eine Kette.
+- **Spezifikation.** Ein Bereich endet, bevor sein Schritt `i64` verlässt (R-13.110); `min` und `max` liefern NaN, sobald ein Element NaN ist, und bei nullbarem Elementtyp fallen ein gefundenes `null` und ein fehlendes Element zusammen (R-13.112).
+
+In eigene Meilensteine verschoben: das Durchschreiben bei `for (mut T x : …)` für Grundtypen (M40); eine eigene Methode `seq()` oder eine eigene Klasse `Seq` sowie `take(0)` mit einer Quelle, die eine Wirkung hat (M41).
+
+### M40. Grundwert-Orte: Schreiben über einen Borrow auf einen Grundwert
+
+**M40 geplant (9.12.2026).** Der Fehlerbericht zu 35949fb hat gezeigt, dass `for (mut i64 n : mut c) { n = 9; }` nichts ändert, über einen Vektor so wenig wie über eine Klasse mit `MutIterable`. Was heute fehlt:
+
+- **Keine Laufzeit kennt einen Verweis auf einen Grundwert-Ort.** In der C-Laufzeit, in `cresi` und in `cresc` ist ein `ref mut i64` (das Ergebnis von `atMut`, `Map.at`, eine `ref mut`-Variable) eine Kopie des Werts. Ein `mut`-Parameter eines Grundtyps schreibt beim Aufrufer zurück, der den Ort des Arguments kennt (R-8.19); über einen Verweis läuft nichts.
+- **`mut` an einer Schleifenvariable eines Grundtyps bewirkt nichts.** `for (mut i64 n : mut xs)` und `for (i64 n : xs)` verhalten sich gleich: `n` ist eine lokale Kopie, die man zuweisen darf, und die Zuweisung geht verloren. R-8.23 nennt das Element „veränderbar geliehen“, R-13.10 bindet `ref mut T x`, und R-8.19 verbietet die Zuweisung an eine `ref`-Variable. Für Grundtypen passen die drei Regeln nicht zusammen.
+- **Ein `ref mut` auf einen Grundwert ist zu nichts zu gebrauchen.** `ref mut i32 x = mut m.at(k);` wird angenommen, aber `x` lässt sich weder zuweisen (R-8.19), noch erreicht ein `mut`-Argument `f(mut x)` den Eintrag.
+
+M40 gibt einem veränderbaren Borrow auf einen Grundwert oder einen `string` die Bedeutung, die er beim `mut`-Parameter schon hat: Jede Zuweisung wirkt am Ort. M40 ändert Kapitel 5 (Abschnitt „Primitive Borrows“ des Kernkalküls), Kapitel 8 (R-8.19, R-8.23) und Kapitel 13 (R-13.10), beide Compiler, `CGen`, die C-Laufzeit, `cresi` und den Interpreter von `cresc`. Programme, die einer Schleifenvariable ohne `mut` zuweisen, werden danach abgelehnt; alles andere bleibt gültig und rechnet dasselbe.
+
+Vorschläge (zu übernehmen, wenn sie ausgeschrieben sind):
+
+| Nr. | Vorschlag |
+|---|---|
+| V-8.x (Schleifenvariable) | In `for (mut T x : mut c) S` mit einem Grundtyp oder `string` als `T` ist `x` schreibbar, und jede Zuweisung wirkt am Element, auf jedem Weg aus dem Durchlauf (`continue`, `break`, `return`, Ausnahme), wie bei einem `mut`-Parameter (R-8.19). In `for (T x : c) S` ist die Variable `x` nur lesbar, auch bei einem Grundtyp: eine Zuweisung, `x++` und `mut x` als Argument sind Fehler (R-8.19). `for (mut char ch : mut s)` über einen `string` bleibt ein Fehler. |
+| V-8.x (`ref mut`-Variable) | `ref mut T x = mut ort;` mit einem Grundtyp oder `string` als `T` ist schreibbar: `x = v;`, `x += v;`, `x++` und `f(mut x)` ändern den Ort. `ref T x = ort;` bleibt nur lesbar. Für Objekttypen ändert sich nichts (R-5.12). |
+| V-5.x (Grundwert-Orte) | Eine Methode mit dem Ergebnis `ref mut T` für einen Grundtyp oder `string` liefert den Ort, keine Kopie: `return mut items[i];`, `return mut this.count;`. Der Ort kann gebunden (`ref mut T x = mut c.at(k);`), übergeben (`f(mut c.at(k))`) oder das Element von `for (mut …)` über `MutIterable` sein (`atMut`). Er lebt so lange wie der Borrow auf den Empfänger (R-5.23); der Empfänger kann in dieser Zeit weder wachsen noch schrumpfen (Satz 5.2), der Ort bleibt also gültig. Ein Ergebnis `ref T` bleibt eine Kopie. |
+| V-8.x (Aufruf als Ziel) | Beim Ausschreiben zu entscheiden: ob ein Aufruf mit dem Ergebnis `ref mut T` eines Grundtyps Ziel einer Zuweisung sein darf (`counts.at(key) += 1;`). Ohne das muss der Ort erst gebunden werden. |
+
+| Teil | Inhalt |
+|---|---|
+| Spezifikation | V-8.x und V-5.x in R-8.19, R-8.23, R-13.10 und im Abschnitt „Primitive Borrows“ des Kernkalküls; Entscheidung in „Cres Design Decisions“; deutsch und englisch. |
+| Bestandsaufnahme | Vor jedem Code: alle Zuweisungen an Schleifenvariablen ohne `mut` in `cres-compiler`, `cresc/std`, `conformance`, `bench` und `creslib.*` (eine Prüfung im `front` hinter einem Schalter zählt sie); die Treffer werden zuerst umgeschrieben. |
+| Prüfung | Schleifenvariable ohne `mut` nur lesbar; mit `mut` und Grundtyp schreibbar, das Element für den Durchlauf veränderbar geliehen; `ref mut`-Variablen eines Grundtyps schreibbar; der Ort eines `ref mut`-Ergebnisses (`front` und `cresc`, dieselben Meldungen). |
+| Vektoren, Arrays, Slices | Die Schleife kennt den Ort (Sammlung und Index): Die Schleifenvariable wird am Ende des Durchlaufs auf jedem Weg hinaus zurückgeschrieben, wie es der Aufrufer bei einem `mut`-Argument tut. `CGen`: Zeilen an der Marke des Rumpfbereichs, kompakte Vektoren (M33) über `rt_cell_end`; der M17-Weg (Element in einer C-Variable) bekommt das Zurückschreiben, statt abgeschaltet zu werden. `cresi`: eine Aufräumaktion in `VmLower`. `cresc`: am Ende des Rumpfs, bevor der Bereich schließt. Für diesen Teil braucht es keinen Ort zur Laufzeit. |
+| Orte zur Laufzeit | Ein Wert „Ort“ (Objekt und Platz: Vektorelement auch im kompakten Vektor, Feld, `Map`-Eintrag) in der C-Laufzeit (`cres_rt.c`), in `cresi` (`Val`) und in `cresc` (`Value`); Lesen und Schreiben hindurch; `return mut …` eines Grundtyps liefert ihn; `ref mut`-Variablen und `mut`-Argumente nehmen ihn an; `for (mut …)` über `MutIterable` bindet den Ort aus `atMut`. |
+| Tests | Kapitel 8 und 13: Durchschreiben über Vektoren, feste Arrays, Slices, kompakte Vektoren (`i64[]`, `f64[]`, `bool[]`), `string[]` und `MutIterable`, mit `continue`, `break`, `return` und einer Ausnahme im Rumpf; `ref mut`-Variablen auf Elemente, Felder und `Map.at`; `mut`-Argument aus einem Ort. Abgelehnt: Zuweisung an eine Schleifenvariable ohne `mut`, an eine `ref`-Variable ohne `mut`, Ändern der Sammlung während der Schleife. `tests_c` für `compare_c.py`; der FCres-Generator erzeugt `for (mut …)` über Vektoren von Grundwerten. |
+
+Reihenfolge: Spezifikation; Bestandsaufnahme und Umschreiben der Treffer; Prüfung (Schleifenvariable nur lesbar) in `front` und `cresc`; Zurückschreiben für Vektoren, Arrays und Slices in allen drei Implementierungen; Orte zur Laufzeit in `cresc`, dann `cresi`, dann in der C-Laufzeit; `MutIterable` und `ref mut`-Variablen; Messen und CI. Jeder Teil ist in allen drei Implementierungen fertig, bevor der nächste beginnt.
+
+Ziele (Windows mit MSVC und Linux mit gcc):
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Jede neue oder geänderte Regel | – | hat mindestens einen Konformitätstest (Laufzeit oder abgelehnt), der mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi besteht |
+| (2) `for (mut i64 x : mut xs) { x = x * 2; }` über 10 Millionen `i64`, release | heute ohne Wirkung | höchstens 1,2-mal so lang wie die Indexschleife `xs[i] = xs[i] * 2`, nativ und in `cresi` |
+| (3) Schleifen ohne `mut` und Programme ohne Grundwert-Orte | Stand zu Beginn | erzeugter C-Code unverändert (über alle Tests verglichen); Mittel von `bench.py` innerhalb von 2 % |
+| (4) `compare.py --cresc` und `compare_c.py --interp` | kein Unterschied | kein Unterschied |
+| (5) `diagnose` und `c --release` über den Compiler, Startpunkt | zu Beginn gemessen | höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Bestehende Programme weisen Schleifenvariablen zu | Die Bestandsaufnahme kommt zuerst; die Meldung nennt die Umschreibung (`for (mut …)` oder eine lokale Kopie). |
+| Ein Ort überlebt sein Objekt oder zeigt in einen Vektor, der umgelegt wurde | Einen Ort gibt es nur unter einem veränderbaren Borrow auf den Empfänger (Satz 5.2); Invariantenprüfung in `cresc` und `--check-invariants` in `cresi`; Tests mit kompakten Vektoren, die umziehen würden. |
+| Drei Laufzeiten mit einer neuen Art von Wert laufen auseinander | `cresc` zuerst als Referenz, dann `compare.py` und `compare_c.py` über die neuen Tests nach jedem Teil. |
+| Die neue Wertart bremst jedes Lesen eines Werts | Orte entstehen nur aus `return mut` eines Grundtyps; Ziel (3) wird nach der ersten Laufzeit gemessen und entscheidet, ob Orte eine eigene Marke oder ein Objekt in einer Schachtel bekommen. |
+| Zurückschreiben nach einer Ausnahme im Rumpf | Dieselbe Regel und dieselben Tests wie bei `mut`-Parametern (R-8.19, `l09_mut_parameter_exception`). |
+
+Nicht in M40: Orte auf lokale Variablen als Ergebnis einer Methode, Orte in Feldern oder Sammlungen (ein Borrow lebt nie in einem Feld, Grundsatz 2), `ref mut` auf Tupelelemente, `mutSeq()` und Stufen, die Elemente ändern, atomare oder geteilte Orte.
+
+M40 ist fertig, wenn die Ziele (1) bis (5) erreicht oder mit einer begründenden Messung angepasst sind; die Kapitel 5, 8 und 13 die Vorschläge als Regeln in beiden Sprachen enthalten; alle Teile von `check.py` bestehen; alle Konformitätstests mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi bestehen; Fixpunkt und `--check-seed` halten und der CI-Lauf auf Ubuntu und Windows grün ist.
+
+### M41. Ketten nach dem Typ auflösen
+
+**M41 geplant (9.12.2026).** M39 schreibt eine Kette vor der Prüfung um, allein nach der Form des Textes. Der Fehlerbericht zu 35949fb hat gezeigt, wo das falsch ist:
+
+- **Eine eigene Methode `seq()`.** Nach R-13.109 bleibt sie eine gewöhnliche Methode. `new Maker().seq().count()` wird trotzdem umgeschrieben, weil `count` der Name einer Endoperation ist, und mit „Maker is not iterable“ abgelehnt; ist die Klasse außerdem iterierbar, wird ohne Meldung die falsche Bedeutung übersetzt.
+- **Eine eigene Klasse `Seq`.** `Seq::range(0, 3).count()` mit einer Klasse `Seq` im selben Paket wird in eine Zählschleife umgeschrieben: Das Programm gibt 3 aus, statt die Methode aufzurufen.
+- **`take(0)` mit einer Quelle, die eine Wirkung hat.** Die Umschreibung kann eine Quelle nicht auswerten, ohne sie zu durchlaufen, weil sie nicht weiß, ob die Quelle ein Ort oder ein Zwischenwert ist; `make().seq().take(0)` liest noch das erste Element.
+- **Offen aus M39:** `flatMap`, `concat`, `toSet` und Ketten im Sprachserver (Hover, Vervollständigung) brauchen alle den Elementtyp je Stufe.
+
+M41 entscheidet nach dem Ergebnis der Namensauflösung und nach dem Typ des Empfängers, ob eine Kette beginnt, und behält eine Umsetzung für alle drei Implementierungen. M41 ändert Kapitel 13 (R-13.109, R-13.110), beide Compiler und den Sprachserver. `CGen`, `cresi` und der Interpreter von `cresc` bleiben, wie sie sind. Bestehende Programme bleiben gültig und rechnen dasselbe.
+
+Vorschläge (zu übernehmen, wenn sie ausgeschrieben sind):
+
+| Nr. | Vorschlag |
+|---|---|
+| V-13.x (Anfang einer Kette) | `x.seq()` ohne Argumente beginnt genau dann eine Kette, wenn der statische Typ von `x` keine eigene Methode `seq` ohne Parameter hat (deklariert oder geerbt, R-7.13); `Seq::range` beginnt genau dann eine Kette, wenn `Seq` zu `cres.core.Seq` aufgelöst wird (Kapitel 11). Sonst ist der Aufruf ein gewöhnlicher Aufruf, was auch immer ihm folgt. |
+| V-13.x (Quelle) | Die Quelle wird genau einmal ausgewertet, nach den Argumenten der Stufen (R-13.110), auch wenn die Kette kein Element liest (`take(0)`, ein leerer `range`). |
+
+| Teil | Inhalt |
+|---|---|
+| Vorstudie | Zwischen zwei Entwürfen entscheiden, mit einer Messung an den Quellen des Compilers. (A) Vorlauf je Rumpf: Der Parser markiert nur Kandidaten; bevor ein Rumpf geprüft wird, bestimmt ein stiller Lauf den Typ des Empfängers jedes Kandidaten und löst `Seq` auf; die Umschreibung von M39 läuft dann nur für die bestätigten Ketten, und der Rumpf wird geprüft wie heute. (B) Ein eigener Knoten wie für M39 geplant: Die Prüfung typisiert die Kette als `Seq<T>`, die drei Implementierungen setzen ihn um. Empfohlen: (A), weil die eine Umsetzung und die gleichen Meldungen bleiben; zu klären sind die Nummern erzeugter Knoten in den parallelen Einheiten (M27), der Rumpf-Austausch im Sprachserver (M28) und der Schlüssel des Bau-Caches (M30). |
+| Prüfung | Der Vorlauf in `front` und `cresc`: statischer Typ eines Empfängers ohne Meldungen und ohne Wirkung auf den Flusszustand; Entscheidung je Kandidat; R-13.109 für eine Kette als Wert unverändert. |
+| Umschreibung | `Desugar.cres` und `desugar.rs` übernehmen die Entscheidungen und die Art der Quelle (Ort oder Zwischenwert): Eine Quelle wird vor der Schleife gebunden (`ref var` für einen Ort, `var` für einen Zwischenwert), `take(0)` liest damit bei jeder Quelle nichts. Die Textprüfung `seq`/`Seq` vor dem Parsen bleibt als schneller Weg. |
+| Sprachserver | Hover auf einer Stufe zeigt den Elementtyp; die Vervollständigung nach `.seq().` bietet Stufen und Endoperationen an; `check.py lsp` prüft das. |
+| Tests | Kapitel 13: eine eigene Methode `seq()` gefolgt von `count()`, `first()`, `map(…)`, an einer Klasse mit und ohne `Iterable`; eine eigene Klasse `Seq` in derselben Datei, in einer anderen Datei des Pakets und über `using`; daneben `cres.core.Seq::range`; `take(0)` und ein leerer `range` mit einer Quelle, die ihre Auswertung protokolliert; die Tests von M39 unverändert. |
+
+Reihenfolge: Vorstudie mit der Entscheidung; Vorlauf in `cresc`, dann in `front`; Umschreibung mit gebundener Quelle; Sprachserver; Messen und CI.
+
+Ziele (Windows mit MSVC und Linux mit gcc):
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Die drei Reproduktionen des Fehlerberichts (`seq_member`, `seq_range_shadow`, `take(0)` mit Wirkung) | heute falsch | sind Konformitätstests und bestehen mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi |
+| (2) Kette gegen Handschleife (`p10_chains`) | nativ gleich, 1,2-mal in `cresi` | unverändert innerhalb von 3 % |
+| (3) `diagnose` und `c --release` über den Compiler, Startpunkt | zu Beginn gemessen | höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer |
+| (4) Meldungen beider Compiler über alle Tests (`compare.py --cresc`) | kein Unterschied | kein Unterschied |
+| (5) Sprachserver: Zeit für eine Änderung in einem Rumpf mit Ketten (`CRES_LSP_TIMINGS`) | zu Beginn gemessen | höchstens 5 % langsamer |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Der stille Lauf ändert den Flusszustand oder meldet doppelt | Er bestimmt nur statische Typen; Tests mit Verschieben, Verengung und Sperren im Empfängerausdruck; `compare.py` über alle Tests. |
+| Knotennummern erzeugter Knoten in parallelen Einheiten und im Sprachserver | In der Vorstudie geklärt, vor jedem Code; Ausweg: Nummern aus einem beim Parsen je Rumpf reservierten Bereich. |
+| Einen Rumpf zweimal zu prüfen kostet Zeit | Nur Rümpfe mit Kandidaten bekommen den Vorlauf; Ziel (3) gemessen wie in M39. |
+| Die beiden Umschreiber laufen auseinander | Wie in M39: dieselben Schritte und Namen, `compare.py --cresc` über die Kettentests nach jedem Teil. |
+
+Nicht in M41: `flatMap`, `concat` und `toSet` (der nächste Schritt, sobald der Elementtyp je Stufe bekannt ist), Ketten als Werte, `mutSeq()`, `zip` und `enumerate`, Ersetzen von `Iter`.
+
+M41 ist fertig, wenn die Ziele (1) bis (5) erreicht oder mit einer begründenden Messung angepasst sind; Kapitel 13 die Vorschläge als Regeln in beiden Sprachen enthält; alle Teile von `check.py` bestehen; alle Konformitätstests mit `cresc test`, `crescc test` und `crescc test --interp` in beiden Modi bestehen; Fixpunkt und `--check-seed` halten und der CI-Lauf auf Ubuntu und Windows grün ist.

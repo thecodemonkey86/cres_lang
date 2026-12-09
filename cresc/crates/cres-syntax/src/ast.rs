@@ -318,6 +318,8 @@ pub enum ExprStmt {
     Assign { target: Expr, op: AssignOp, value: Expr },
     /// Aufruf, `x++`, `++x` usw.
     Expr(Expr),
+    /// erzeugt (M39): Ausdruck, der kein Ergebnis haben darf (Funktion von forEach, R-10.14)
+    Void(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq)]

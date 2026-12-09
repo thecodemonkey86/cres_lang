@@ -416,7 +416,7 @@ impl D {
                 self.expr(value);
                 self.close();
             }
-            ExprStmt::Expr(e) => {
+            ExprStmt::Expr(e) | ExprStmt::Void(e) => {
                 self.open("eval", "", None);
                 self.expr(e);
                 self.close();

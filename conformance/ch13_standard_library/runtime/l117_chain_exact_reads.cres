@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.109, R-13.112, R-4.7
+// Erwartet: Ausgabe "at 0\ncount 1\nzero 0\nat 0\nat 1\nfilter 0\nat 0\nat 1\nbody 2\nat 0\nat 1\nonce 3 1\nfold 6\nnames 12\nrange 3"; Exit-Code 0
+// Nach take(n) wird kein weiteres Element gelesen, auch nicht nach continue im Rumpf oder
+// einer Stufe hinter take; take(0) liest keines. Das Funktionsargument einer Stufe wird einmal
+// vor der Schleife ausgewertet. fold mit Blocklambda gibt dem Startwert den Typ des
+// Akkumulators. Hilfsnamen der Umschreibung stoßen nicht mit Namen des Programms zusammen.
+using cres.core.Iterable;
+
+class Bag {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [1, 2, 3, 4];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { print("at " + c.toString()); return items[c]; }
+}
+
+class Preds {
+public:
+    Func<i64, bool>[] list = [own (i64 x) => x > 0, own (i64 x) => x < 0];
+}
+
+i32 main(string[] args) {
+    Bag b = new Bag();
+    print("count " + b.seq().take(1).count().toString());
+    print("zero " + b.seq().take(0).count().toString());
+    print("filter " + b.seq().take(2).filter((i64 x) => x > 5).count().toString());
+    for (i64 x : b.seq().take(2)) {
+        if (x == 1) {
+            continue;
+        }
+        print("body " + x.toString());
+    }
+    for (i64 x : b.seq().take(3)) {
+        if (x == 2) {
+            break;
+        }
+        if (x == 1) {
+            continue;
+        }
+        print("unreachable");
+    }
+    Preds p = new Preds();
+    i64[] xs = [1, 2, 3];
+    i64 i = 0;
+    i64 n = xs.seq().filter(p.list[i++]).count();
+    print("once " + n.toString() + " " + i.toString());
+    i64 sum = xs.seq().fold(0, (own i64 acc, i64 x) => { return acc + x; });
+    print("fold " + sum.toString());
+    i64 __seq1 = 9;
+    print("names " + (__seq1 + xs.seq().count()).toString());
+    print("range " + cres.core.Seq::range(0, 3).count().toString());
+    return 0;
+}

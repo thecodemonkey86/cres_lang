@@ -162,6 +162,8 @@ public:
     static const i64 DROPC = 154;
     static const i64 CASTI = 155;
     static const i64 REPLACE = 156;
+    // wie FOROBJNEXT, liest das Element mit atMut (for (mut …), R-13.10)
+    static const i64 FOROBJNEXTMUT = 157;
     // mit Konstante c als rechtem Operanden
     static const i64 ADD32K = 160;
     static const i64 SUB32K = 161;

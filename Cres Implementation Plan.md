@@ -121,6 +121,8 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M37 | Follow-up to M36: `keys`, `values`, `toVector` and `addAll` on `Map` and `Set` for elements that can be copied; `isEmpty` and `lastIndexOf` on slices and fixed arrays; `?:` of literals as an argument also with overloaded methods; `Env` on Windows with Unicode; `appendInt` without an intermediate string after measuring; `check.py lsp` checks the new methods; six compiler bugs and three gaps in the definition from the bug report of 8.12.2026 (implemented on 8.12.2026) | every new method has a conformance test in all three implementations and both modes; `Env` keeps text outside ANSI on Windows; `compare.py --cresc` without a difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1 % larger; chapters 13 and 7 contain the new rules; all conformance tests, cross-checks, fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 | M38 | The constraint `Copyable` after R-5.26: copyable type parameters, copies from fields, elements and borrows in a generic body; `where` constraints on non-virtual methods of generic classes; the copying methods of the library with `where` instead of the special check from R-13.100; `Iter` for copyable elements if existing calls infer the same types (planned on 8.12.2026) | every new rule has a conformance test in all three implementations and both modes; a user method with `where T : Copyable` over 1 million `i64` at most twice as long as `Map.keys()`; special check R-13.100 removed; `compare.py --cresc` without a difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; chapters 4, 5, 7 and 13 contain the new rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 | M39 | Lazy iteration through fused chains: `seq()` on vectors, slices, arrays, `Map`, `Set`, `string` and `Iterable` plus `Seq::range`; stages `filter`, `map`, `mapNotNull`, `take`, `skip`, `takeWhile`, `skipWhile`, `flatMap`, `concat`; terminal operations up to `toVector` and `join`; a chain is not a value, only a for-each source or a receiver, and is lowered to one loop with inlined lambdas (planned and implemented on 9.12.2026) | every new rule has a conformance test in all three implementations and both modes; `filter`/`map`/`sum` over 10 million `i64` at most 1.2 times the hand-written loop and at least three times faster than `Iter`; no `Func` object and no indirect call in the generated C; at most 1.5 times the hand-written loop in `cresi`; `compare.py --cresc` without difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; chapters 10 and 13 contain the new rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
+| M40 | Primitive places: in `for (mut T x : mut c)` an assignment to a primitive or `string` loop variable takes effect at the element, a loop variable without `mut` is read-only, `ref mut` variables of primitive type are writable, and a method result `ref mut T` of a primitive type is the place instead of a copy (planned on 9.12.2026) | every changed rule has a conformance test in all three implementations and both modes; the `mut` loop over 10 million `i64` at most 1.2 times the index loop; generated C of programs without the feature unchanged, bench mean within 2 %; `compare.py --cresc` and `compare_c.py --interp` without difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; chapters 5, 8 and 13 contain the rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
+| M41 | Chains resolved by type: `x.seq()` and `Seq::range` begin a chain by the type of the receiver and the result of name resolution instead of by the shape of the text; a method `seq()` or a class `Seq` of one's own stay ordinary; the source is evaluated exactly once also for `take(0)`; chains in the language server (planned on 9.12.2026) | the three reproductions of the bug report are conformance tests and pass in all three implementations and both modes; chain against hand-written loop unchanged within 3 %; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; `compare.py --cresc` without difference; chapter 13 contains the rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -2744,3 +2746,113 @@ Measured on Windows (Ryzen 7900X, MSVC, release); `diagnose` and `c --release` o
 Checked: fixpoint and `--check-seed` with `bootstrap.cmd`; `crescc test` and `crescc test --interp` 653/653 each; `cresc test .` 653/653, `cargo test` and `cresc syntaxtest .`; `run_tests.py` (no new missing rule); all parts of `check.py`; `compare.py --cresc --fr 100` and `compare_c.py --interp --fr 50`, all on Windows.
 
 Open: a CI run for this state (Linux); `flatMap`, `concat`, `toSet`; chains in the language server.
+
+**M39 follow-up: findings of the bug report on 35949fb (9.12.2026).** Fixed in all three implementations, with new conformance tests (`ch08/l12`, `ch13/l116` to `l118`, `n38`):
+
+- **for over `Iterable` (R-13.10).** `for (mut …)` reads the elements with `atMut` (`cresi`: new instruction `FOROBJNEXTMUT`); natively an overridden cursor method goes through the dispatcher; among overloads the method with the cursor type (the result of `begin`) as its parameter is chosen.
+- **Order of evaluation in `cresi` (R-8.2).** An operand or argument to the left of a call with a `mut` argument is read before the call (`hasUpdate` in `VmLower`).
+- **Chains.** After `take(n)` no further element is read, also after `continue`, and `take(0)` reads none if the source has no effect; the function argument of a stage is evaluated once and bound as a borrow; `fold` with a block lambda types the start value by the accumulator; `forEach` rejects a lambda with a result (R-10.14); helper names are `$seqN`, which no program can write; `cres.core.Seq::range` begins a chain.
+- **Specification.** A range ends before its step leaves `i64` (R-13.110); `min` and `max` yield NaN as soon as an element is NaN, and for a nullable element type a found `null` and a missing element coincide (R-13.112).
+
+Moved into milestones of their own: writing through `for (mut T x : …)` for primitive types (M40); a method `seq()` or a class `Seq` of one's own, and `take(0)` with a source that has an effect (M41).
+
+### M40. Primitive places: writing through a borrow on a primitive value
+
+**M40 planned (9.12.2026).** The bug report on 35949fb showed that `for (mut i64 n : mut c) { n = 9; }` changes nothing, over a vector as little as over a class with `MutIterable`. What is missing today:
+
+- **No runtime has a reference to a primitive place.** In the C runtime, in `cresi` and in `cresc` a `ref mut i64` (the result of `atMut`, `Map.at`, a `ref mut` variable) is a copy of the value. A `mut` parameter of a primitive type writes back at the caller, who knows the place of the argument (R-8.19); nothing travels through a reference.
+- **`mut` on a primitive loop variable has no effect.** `for (mut i64 n : mut xs)` and `for (i64 n : xs)` behave the same: `n` is a local copy that may be assigned, and the assignment is lost. R-8.23 calls the element "borrowed modifiably", R-13.10 binds `ref mut T x`, and R-8.19 forbids assigning to a `ref` variable. The three rules do not fit together for primitive types.
+- **A `ref mut` on a primitive value cannot be used for anything.** `ref mut i32 x = mut m.at(k);` is accepted, but `x` can neither be assigned (R-8.19) nor does a `mut` argument `f(mut x)` reach the entry.
+
+M40 gives a mutable borrow on a primitive value or a `string` the meaning it has for a `mut` parameter: every assignment takes effect at the place. M40 changes chapter 5 (section "Primitive borrows" of the core calculus), chapter 8 (R-8.19, R-8.23) and chapter 13 (R-13.10), both compilers, `CGen`, the C runtime, `cresi` and the interpreter of `cresc`. Programs that assign to a loop variable without `mut` are rejected from then on; everything else stays valid and computes the same.
+
+Proposals (to be adopted when written out):
+
+| No. | Proposal |
+|---|---|
+| V-8.x (loop variable) | In `for (mut T x : mut c) S` with a primitive type or `string` as `T`, `x` is writable and every assignment takes effect at the element, on every way out of the iteration (`continue`, `break`, `return`, exception), as for a `mut` parameter (R-8.19). In `for (T x : c) S` the variable `x` is read-only, also for a primitive type: assigning to it, `x++` and `mut x` as an argument are errors (R-8.19). `for (mut char ch : mut s)` over a `string` stays an error. |
+| V-8.x (`ref mut` variable) | `ref mut T x = mut place;` with a primitive type or `string` as `T` is writable: `x = v;`, `x += v;`, `x++` and `f(mut x)` change the place. `ref T x = place;` stays read-only. For object types nothing changes (R-5.12). |
+| V-5.x (primitive places) | A method with the result `ref mut T` for a primitive type or `string` returns the place, not a copy: `return mut items[i];`, `return mut this.count;`. The place may be bound (`ref mut T x = mut c.at(k);`), passed (`f(mut c.at(k))`) or be the element of `for (mut …)` over `MutIterable` (`atMut`). It lives as long as the borrow on the receiver (R-5.23); the receiver cannot grow or shrink during that time (theorem 5.2), so the place stays valid. A result `ref T` stays a copy. |
+| V-8.x (call as target) | To be decided when written out: whether a call with the result `ref mut T` of a primitive type may be an assignment target (`counts.at(key) += 1;`). Without it the place must be bound first. |
+
+| Part | Content |
+|---|---|
+| Specification | V-8.x and V-5.x in R-8.19, R-8.23, R-13.10 and the section "Primitive borrows" of the core calculus; decision in "Cres Design Decisions"; German and English. |
+| Survey | Before any code: all assignments to loop variables without `mut` in `cres-compiler`, `cresc/std`, `conformance`, `bench` and `creslib.*` (a check built into `front` behind a switch counts them); the hits are rewritten first. |
+| Checking | Loop variable without `mut` read-only; with `mut` and a primitive type writable, the element borrowed mutably for the iteration; `ref mut` variables of primitive type writable; the place of a `ref mut` result (`front` and `cresc`, same messages). |
+| Vectors, arrays, slices | The loop knows the place (collection and index): the loop variable is written back at the end of the iteration on every way out, as the caller does for a `mut` argument. `CGen`: lines at the label of the body scope, compact vectors (M33) through `rt_cell_end`; the M17 path (element in a C variable) gets the write-back instead of being switched off. `cresi`: a clean-up action in `VmLower`. `cresc`: at the end of the body before the scope closes. No runtime place is needed for this part. |
+| Runtime places | A value "place" (object and slot: vector element also in a compact vector, field, `Map` entry) in the C runtime (`cres_rt.c`), in `cresi` (`Val`) and in `cresc` (`Value`); reading and writing through it; `return mut …` of a primitive type yields it; `ref mut` variables and `mut` arguments accept it; `for (mut …)` over `MutIterable` binds the place from `atMut`. |
+| Tests | Chapter 8 and 13: write-through over vectors, fixed arrays, slices, compact vectors (`i64[]`, `f64[]`, `bool[]`), `string[]` and `MutIterable`, with `continue`, `break`, `return` and an exception in the body; `ref mut` variables on elements, fields and `Map.at`; `mut` argument from a place. Rejected: assignment to a loop variable without `mut`, to a `ref` variable without `mut`, changing the collection during the loop. `tests_c` for `compare_c.py`; the FCres generator produces `for (mut …)` over primitive vectors. |
+
+Order: specification; survey and rewriting of the hits; checking (read-only loop variable) in `front` and `cresc`; write-back for vectors, arrays and slices in all three implementations; runtime places in `cresc`, then `cresi`, then the C runtime; `MutIterable` and `ref mut` variables; measuring and CI. Each part is finished in all three implementations before the next one starts.
+
+Targets (Windows with MSVC and Linux with gcc):
+
+| Measurement | Baseline | Target |
+|---|---|---|
+| (1) Every new or changed rule | – | has at least one conformance test (runtime or rejected) that passes with `cresc test`, `crescc test` and `crescc test --interp` in both modes |
+| (2) `for (mut i64 x : mut xs) { x = x * 2; }` over 10 million `i64`, release | has no effect today | at most 1.2 times as long as the index loop `xs[i] = xs[i] * 2`, natively and in `cresi` |
+| (3) Loops without `mut` and programs without primitive places | state at the start | generated C code unchanged (compared over all tests); bench mean of `bench.py` within 2 % |
+| (4) `compare.py --cresc` and `compare_c.py --interp` | no difference | no difference |
+| (5) `diagnose` and `c --release` over the compiler, seed | measured at the start | at most 2 % slower, seed at most 1.5 % larger |
+
+| Risk | Countermeasure |
+|---|---|
+| Existing programs assign to loop variables | The survey comes first; the message names the rewrite (`for (mut …)` or a local copy). |
+| A place outlives its object or points into a vector that was reallocated | A place only exists under a mutable borrow on the receiver (theorem 5.2); invariant check in `cresc` and `--check-invariants` in `cresi`; tests with compact vectors that would move. |
+| Three runtimes with a new kind of value drift apart | `cresc` first as the reference, then `compare.py` and `compare_c.py` over the new tests after every part. |
+| The new value kind slows down every read of a value | Places only arise from `return mut` of a primitive type; target (3) is measured after the first runtime and decides whether places need a tag of their own or a boxed object. |
+| Write-back after an exception in the body | The same rule and the same tests as for `mut` parameters (R-8.19, `l09_mut_parameter_exception`). |
+
+Not in M40: places on local variables returned from a method, places in fields or collections (a borrow never lives in a field, principle 2), `ref mut` on tuple elements, `mutSeq()` and stages that change elements, atomic or shared places.
+
+M40 is done when targets (1) to (5) are reached or adjusted with a justifying measurement; chapters 5, 8 and 13 contain the proposals as rules in both languages; all parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; the fixpoint and `--check-seed` hold and the CI run on Ubuntu and Windows is green.
+
+### M41. Chains resolved by type
+
+**M41 planned (9.12.2026).** M39 rewrites a chain before checking, by the shape of the text alone. The bug report on 35949fb showed where that is wrong:
+
+- **A method `seq()` of one's own.** R-13.109 says it stays an ordinary method. `new Maker().seq().count()` is nevertheless rewritten, because `count` is the name of a terminal operation, and rejected with "Maker is not iterable"; if the class is iterable as well, the wrong meaning is compiled without a message.
+- **A class `Seq` of one's own.** `Seq::range(0, 3).count()` with a class `Seq` in the same package is rewritten into a counting loop: the program prints 3 instead of calling the method.
+- **`take(0)` with a source that has an effect.** The rewrite cannot evaluate a source without iterating over it, because it does not know whether the source is a place or a temporary value; `make().seq().take(0)` still reads the first element.
+- **Open from M39:** `flatMap`, `concat`, `toSet`, and chains in the language server (hover, completion) all need the element type per stage.
+
+M41 decides by the result of name resolution and by the type of the receiver whether a chain begins, and keeps one lowering for all three implementations. M41 changes chapter 13 (R-13.109, R-13.110), both compilers and the language server. `CGen`, `cresi` and the interpreter of `cresc` stay as they are. Existing programs stay valid and compute the same.
+
+Proposals (to be adopted when written out):
+
+| No. | Proposal |
+|---|---|
+| V-13.x (beginning of a chain) | `x.seq()` without arguments begins a chain exactly if the static type of `x` has no method `seq` without parameters of its own (declared or inherited, R-7.13); `Seq::range` begins a chain exactly if `Seq` resolves to `cres.core.Seq` (chapter 11). Otherwise the call is an ordinary call, whatever follows it. |
+| V-13.x (source) | The source is evaluated exactly once, after the arguments of the stages (R-13.110), also when the chain reads no element (`take(0)`, an empty `range`). |
+
+| Part | Content |
+|---|---|
+| Preliminary study | Decide between two designs with a measurement on the compiler's own sources. (A) Pre-pass per body: the parser only marks candidates; before a body is checked, a quiet pass determines the type of the receiver of each candidate and resolves `Seq`; the rewrite of M39 then runs for the confirmed chains only, and the body is checked as today. (B) A node of its own as planned for M39: checking types the chain as `Seq<T>`, the three implementations lower it. Recommended: (A), because it keeps the single lowering and the identical messages; to be settled are the numbers of generated nodes in the parallel units (M27), the body exchange in the language server (M28) and the key of the build cache (M30). |
+| Checking | The pre-pass in `front` and `cresc`: static type of a receiver without messages and without effect on the flow state; decision per candidate; R-13.109 for a chain as a value unchanged. |
+| Rewrite | `Desugar.cres` and `desugar.rs` take the decisions and the kind of the source (place or temporary value): a source is bound before the loop (`ref var` for a place, `var` for a temporary value), so `take(0)` reads nothing for every source. The text check `seq`/`Seq` before parsing stays as the fast path. |
+| Language server | Hover on a stage shows the element type; completion after `.seq().` offers stages and terminal operations; `check.py lsp` checks this. |
+| Tests | Chapter 13: a method `seq()` of one's own followed by `count()`, `first()`, `map(…)`, on a class with and without `Iterable`; a class `Seq` of one's own in the same file, in another file of the package and through `using`; `cres.core.Seq::range` next to it; `take(0)` and an empty `range` with a source that logs its evaluation; the tests of M39 unchanged. |
+
+Order: preliminary study with the decision; pre-pass in `cresc`, then in `front`; rewrite with a bound source; language server; measuring and CI.
+
+Targets (Windows with MSVC and Linux with gcc):
+
+| Measurement | Baseline | Target |
+|---|---|---|
+| (1) The three reproductions of the bug report (`seq_member`, `seq_range_shadow`, `take(0)` with an effect) | wrong today | are conformance tests and pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes |
+| (2) Chain against hand-written loop (`p10_chains`) | equal natively, 1.2 times in `cresi` | unchanged within 3 % |
+| (3) `diagnose` and `c --release` over the compiler, seed | measured at the start | at most 2 % slower, seed at most 1.5 % larger |
+| (4) Messages of both compilers over all tests (`compare.py --cresc`) | no difference | no difference |
+| (5) Language server: time for a change in a body with chains (`CRES_LSP_TIMINGS`) | measured at the start | at most 5 % slower |
+
+| Risk | Countermeasure |
+|---|---|
+| The quiet pass changes the flow state or reports twice | It only determines static types; tests with moves, narrowing and locks in the receiver expression; `compare.py` over all tests. |
+| Node numbers of generated nodes in parallel units and in the language server | Settled in the preliminary study before any code; fallback: numbers from a range reserved per body at parse time. |
+| Checking a body twice costs time | Only bodies with candidates get the pre-pass; target (3) measured as in M39. |
+| The two rewriters drift apart | As in M39: the same steps and names, `compare.py --cresc` over the chain tests after every part. |
+
+Not in M41: `flatMap`, `concat` and `toSet` (the next step once the element type per stage is known), chains as values, `mutSeq()`, `zip` and `enumerate`, replacing `Iter`.
+
+M41 is done when targets (1) to (5) are reached or adjusted with a justifying measurement; chapter 13 contains the proposals as rules in both languages; all parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; the fixpoint and `--check-seed` hold and the CI run on Ubuntu and Windows is green.

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.19
+// Erwartet: Ausgabe "3\n12\n12\ntrue"; Exit-Code 0
+// Ein Operand oder Argument links von einem Aufruf mit mut-Argument wird vor dem Aufruf
+// gelesen, auch wenn der Aufruf die Variable ändert.
+class Ops {
+public:
+    static i64 bump(mut i64 i) { i++; return i; }
+    static i64 pair(i64 a, i64 b) { return 10 * a + b; }
+}
+
+i32 main(string[] args) {
+    i64 x = 1;
+    i64 y = x + Ops::bump(mut x);
+    print(y.toString());
+    x = 1;
+    print(Ops::pair(x, Ops::bump(mut x)).toString());
+    x = 1;
+    i64[] ys = [x, Ops::bump(mut x)];
+    print((10 * ys[0] + ys[1]).toString());
+    x = 1;
+    bool less = x < Ops::bump(mut x);
+    print(less.toString());
+    return 0;
+}

@@ -861,18 +861,37 @@ public:
         }
     }
 
-    // Methode für for über eine Klasse: Besitzer * 100000 + Nummer in methods; -1 ohne
+    // Methode für for über eine Klasse: Besitzer * 100000 + Nummer in methods; -1 ohne. Unter
+    // Überladungen (R-7.17) die mit dem Cursortyp (Ergebnis von begin) als Parameter, sonst die
+    // erste mit passender Zahl; nur atMut darf mut sein (R-13.10)
     i64 iterMethod(i64 d, string name, i64 nparams) {
         shared Checker c = this.c;
         i64[] none = [];
         var namedTy = c.table().named(d, none);
-        MethodInfo[] ms = c.methodsOf(namedTy, name);
-        for (MethodInfo m : ms) {
-            if (m.params.length == nparams && !m.mutThis) {
-                return methodCode(m.owner, m.member);
+        i64 cursorTy = -1;
+        if (nparams > 0) {
+            MethodInfo[] bs = c.methodsOf(namedTy, "begin");
+            for (MethodInfo b : bs) {
+                if (b.params.length == 0 && b.ret.kind != RetKind::Void) {
+                    cursorTy = c.table().core(b.ret.ty);
+                    break;
+                }
             }
         }
-        return -1;
+        MethodInfo[] ms = c.methodsOf(namedTy, name);
+        i64 first = -1;
+        for (MethodInfo m : ms) {
+            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
+                continue;
+            }
+            if (nparams == 0 || cursorTy < 0 || c.table().core(m.params[0].ty) == cursorTy) {
+                return methodCode(m.owner, m.member);
+            }
+            if (first < 0) {
+                first = methodCode(m.owner, m.member);
+            }
+        }
+        return first;
     }
 
     // Stelle einer Methode in den Tabellen: Besitzer * 100000 + Nummer in defs[owner].methods

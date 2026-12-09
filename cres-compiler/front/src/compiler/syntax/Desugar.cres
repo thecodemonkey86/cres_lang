@@ -6,8 +6,9 @@
 // als Block, own-Lambda, Funktionswert), wird je Element aufgerufen. Eine Endoperation an der
 // Spitze einer Anweisung (Initialisierer, Zuweisung an einen Namen, return, forEach als
 // Anweisung) wird in die umgebende Anweisungsfolge ausgefaltet, sonst in ein direkt
-// aufgerufenes Lambda gesetzt. Hilfsvariablen heißen __seqN; ihr Typ folgt, wo er im Quelltext
-// nicht steht, aus der ersten Zuweisung (local mit Text "late", Checker.assign).
+// aufgerufenes Lambda gesetzt. Hilfsvariablen heißen $seqN (kein Bezeichner, den ein Programm
+// schreiben kann); ihr Typ folgt, wo er im Quelltext nicht steht, aus der ersten Zuweisung
+// (local mit Text "late", Checker.assign).
 package compiler.syntax;
 
 // Eine Stufe einer Kette mit ihren Argumenten
@@ -111,8 +112,11 @@ public:
         if (tn.kind != "typename" || tn.kids.length != 2 || tn.kids[1].kids.length != 0) {
             return false;
         }
+        // Seq oder ausgeschrieben cres.core.Seq
         ref Node qn = tn.kids[0];
-        if (qn.kids.length != 1 || qn.kids[0].text != "Seq") {
+        bool isShort = qn.kids.length == 1 && qn.kids[0].text == "Seq";
+        bool isFull = qn.kids.length == 3 && qn.kids[0].text == "cres" && qn.kids[1].text == "core" && qn.kids[2].text == "Seq";
+        if (!isShort && !isFull) {
             return false;
         }
         i64 n = e.kids[1].kids.length;
@@ -153,12 +157,19 @@ private:
     bool curOwned = false;
     // Name der Schleifenvariable (Element der Quelle)
     string elem = "";
-    // Abbruchmerker für take ("" ohne take)
+    // Abbruchmerker für take ("" ohne take); takeSeen: die Stufe take ist schon gesetzt (ein
+    // continue danach prüft den Merker, damit nach dem letzten Element keines mehr gelesen wird)
     string stop = "";
+    bool takeSeen = false;
+    // die Kette bindet einen Funktionswert mit ref (Borrow bis zum Blockende): Zustand und
+    // Schleife stehen dann in einem eigenen Block
+    bool needScope = false;
     // Grenzen und Schritt von Seq::range
     string rlo = "";
     string rhi = "";
     string rst = "";
+    // größter Wert, von dem aus der Schritt noch in i64 bleibt (i64::MAX - Schritt)
+    string rtop = "";
 
     // ------------------------------------------------------------ Durchlauf
 
@@ -313,12 +324,69 @@ private:
             d.add(name(cur));
             body.add(d);
         }
-        body.add(bodyStmt);
+        if (stop != "" && Desugar::hasLoopContinue(bodyStmt)) {
+            // continue im Rumpf darf die Abbruchprüfung am Ende des Durchlaufs nicht
+            // überspringen: bool brk = false; do { S } while (false); if (brk) break;
+            string brk = fresh("brk");
+            body.add(local(primType("bool"), brk, lit("bool", "false")));
+            Node inner = blk();
+            inner.add(bodyStmt);
+            i32 l0 = line;
+            i32 c0 = col;
+            markBreaks(mut inner, brk);
+            line = l0;
+            col = c0;
+            Node once = nn("dowhile", "");
+            once.add(inner);
+            once.add(lit("bool", "false"));
+            body.add(once);
+            body.add(ifs(name(brk), blk1(nn("break", "")), null));
+        } else {
+            body.add(bodyStmt);
+        }
         Node loop = makeLoop(mut c);
         Node out = blk();
         moveKids(mut pre, mut out);
         out.add(loop);
         return out;
+    }
+
+    static bool isLoop(Node n) {
+        return n.kind == "while" || n.kind == "dowhile" || n.kind == "for" || n.kind == "foreach";
+    }
+
+    // continue, das die umgebende Schleife fortsetzt (nicht in einer inneren Schleife oder
+    // einem Lambda)
+    static bool hasLoopContinue(Node n) {
+        if (n.kind == "continue") {
+            return true;
+        }
+        if (n.kind == "lambda" || Desugar::isLoop(n)) {
+            return false;
+        }
+        for (Node k : n.kids) {
+            if (Desugar::hasLoopContinue(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // break, das die umgebende Schleife verlässt (nicht in switch, innerer Schleife oder
+    // Lambda), wird zu { brk = true; break; }
+    void markBreaks(mut Node n, string brk) mut {
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (n.kids[i].kind == "break") {
+                line = n.kids[i].line;
+                col = n.kids[i].col;
+                Node b = blk();
+                b.add(assign(name(brk), lit("bool", "true")));
+                b.add(nn("break", ""));
+                n.kids[i] = b;
+            } else if (n.kids[i].kind != "lambda" && n.kids[i].kind != "switch" && !Desugar::isLoop(n.kids[i])) {
+                markBreaks(mut n.kids[i], brk);
+            }
+        }
     }
 
     // Zerlegt eine Kette mit Endoperation, hängt Zustand, Schleife und Abschluss an out an und
@@ -335,10 +403,26 @@ private:
         startChain(mut c);
         string r = terminal(mut c);
         Node loop = makeLoop(mut c);
-        moveKids(mut pre, mut out);
-        out.add(loop);
-        moveKids(mut post, mut out);
-        return r;
+        if (!needScope) {
+            moveKids(mut pre, mut out);
+            out.add(loop);
+            moveKids(mut post, mut out);
+            return r;
+        }
+        // var res; { Zustand; Schleife; Abschluss; res = r; }
+        Node inner = blk();
+        moveKids(mut pre, mut inner);
+        inner.add(loop);
+        moveKids(mut post, mut inner);
+        if (r == "") {
+            out.add(inner);
+            return r;
+        }
+        string res = fresh("res");
+        out.add(late(res));
+        inner.add(assign(name(res), name(r)));
+        out.add(inner);
+        return res;
     }
 
     // Quelle und Stufen von e (Aufruf einer Stufe oder Anfang) in c
@@ -370,6 +454,8 @@ private:
         body = blk();
         post = blk();
         stop = "";
+        takeSeen = false;
+        needScope = false;
         bool hasTake = false;
         for (SeqStage s : c.stages) {
             if (s.name == "take") {
@@ -388,6 +474,13 @@ private:
             } else {
                 pre.add(local(primType("i64"), rst, lit("int", "1")));
             }
+            // i64 top = st > 0 ? 9223372036854775807 - st : 0;
+            rtop = fresh("top");
+            Node tc = nn("cond", "");
+            tc.add(bin(">", name(rst), lit("int", "0")));
+            tc.add(bin("-", lit("int", "9223372036854775807"), name(rst)));
+            tc.add(lit("int", "0"));
+            pre.add(local(primType("i64"), rtop, tc));
             cur = fresh("i");
         } else {
             cur = fresh("e");
@@ -397,7 +490,6 @@ private:
         if (hasTake) {
             stop = fresh("stop");
             pre.add(local(primType("bool"), stop, lit("bool", "false")));
-            body.add(ifs(name(stop), blk1(nn("break", "")), null));
         }
         for (mut SeqStage s : mut c.stages) {
             stage(s.name, mut s.args);
@@ -410,7 +502,7 @@ private:
             Node tb = blk();
             string b = test(fn, mut tb);
             Desugar::moveKids(mut tb, mut body);
-            body.add(ifs(not(name(b)), blk1(nn("continue", "")), null));
+            body.add(ifs(not(name(b)), cont(), null));
         } else if (m == "takeWhile") {
             Node tb = blk();
             string b = test(fn, mut tb);
@@ -421,7 +513,7 @@ private:
             pre.add(local(primType("bool"), w, lit("bool", "true")));
             Node inner = blk();
             string b = test(fn, mut inner);
-            inner.add(ifs(name(b), blk1(nn("continue", "")), null));
+            inner.add(ifs(name(b), cont(), null));
             inner.add(assign(name(w), lit("bool", "false")));
             body.add(ifs(name(w), inner, null));
         } else if (m == "map" || m == "mapNotNull") {
@@ -429,7 +521,7 @@ private:
             string v = value(fn, mut tb);
             Desugar::moveKids(mut tb, mut body);
             if (m == "mapNotNull") {
-                body.add(ifs(bin("==", name(v), nn("null", "")), blk1(nn("continue", "")), null));
+                body.add(ifs(bin("==", name(v), nn("null", "")), cont(), null));
             }
             cur = v;
             curOwned = true;
@@ -439,9 +531,11 @@ private:
             pre.add(local(primType("i64"), t, fn));
             pre.add(local(primType("i64"), k, lit("int", "0")));
             pre.add(ifs(bin("<=", name(t), lit("int", "0")), blk1(assign(name(stop), lit("bool", "true"))), null));
-            body.add(ifs(bin(">=", name(k), name(t)), blk1(nn("break", "")), null));
+            // nach dem n-ten Element endet die Schleife am Ende des Durchlaufs (makeLoop, cont),
+            // bevor ein weiteres Element gelesen wird (R-13.110)
             body.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
             body.add(ifs(bin(">=", name(k), name(t)), blk1(assign(name(stop), lit("bool", "true"))), null));
+            takeSeen = true;
         } else if (m == "skip") {
             string t = fresh("t");
             string k = fresh("k");
@@ -449,9 +543,20 @@ private:
             pre.add(local(primType("i64"), k, lit("int", "0")));
             Node inner = blk();
             inner.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
-            inner.add(nn("continue", ""));
+            Node cb = cont();
+            Desugar::moveKids(mut cb, mut inner);
             body.add(ifs(bin("<", name(k), name(t)), inner, null));
         }
+    }
+
+    // continue; nach take vorher die Abbruchprüfung
+    Node cont() {
+        Node b = blk();
+        if (takeSeen) {
+            b.add(ifs(name(stop), blk1(nn("break", "")), null));
+        }
+        b.add(nn("continue", ""));
+        return b;
     }
 
     // Endoperation (R-13.112); liefert den Namen des Ergebnisses ("" bei forEach)
@@ -506,7 +611,14 @@ private:
                 b.add(assign(name(r), replace(mut fn.kids[1], Desugar::dummy())));
                 body.add(b);
             } else {
-                pre.add(local(nn("var", ""), r, acc));
+                // auch ein Lambda mit Blockrumpf gibt dem Startwert den Typ seines ersten
+                // Parameters (R-4.7: das Literal 0 wird i64)
+                Node accTy = nn("var", "");
+                if (fn.kind == "lambda" && fn.kids[0].kids.length == 2 && fn.kids[0].kids[0].kids[0].kind == "type") {
+                    accTy = Desugar::copyNode(fn.kids[0].kids[0].kids[0]);
+                    accTy.text = "";
+                }
+                pre.add(local(accTy, r, acc));
                 Node[] cargs = [name(r), name(cur)];
                 Node fc = callFn(fn, cargs);
                 body.add(assign(name(r), fc));
@@ -534,7 +646,9 @@ private:
             take1.add(assign(name(v), name(cur)));
             take1.add(assign(name(f), lit("bool", "false")));
             if (t == "min" || t == "max") {
-                Node better = ifs(bin(t == "min" ? "<" : ">", name(cur), name(v)), blk1(assign(name(v), name(cur))), null);
+                // ein NaN ist ungeordnet und wird zum Ergebnis (cur != cur gilt nur für NaN)
+                Node cmp = bin("||", bin(t == "min" ? "<" : ">", name(cur), name(v)), bin("!=", name(cur), name(cur)));
+                Node better = ifs(cmp, blk1(assign(name(v), name(cur))), null);
                 body.add(ifs(name(f), take1, better));
             } else if (t == "first") {
                 take1.add(nn("break", ""));
@@ -588,8 +702,73 @@ private:
     // Schleife über die Quelle mit dem gesammelten Rumpf
     Node makeLoop(mut SeqChain c) mut {
         Node b = replace(mut body, blk());
+        bool guard = false;
+        if (stop != "") {
+            // nach take: am Ende des Durchlaufs abbrechen; take(0) liest kein Element, wenn die
+            // Quelle ohne Wirkung ausgewertet werden kann (sonst wird sie ausgewertet und der
+            // erste Durchlauf bricht ab)
+            // (nicht hinter einem Rumpf, der immer springt: die Prüfung wäre unerreichbar, R-8.27)
+            if (!Desugar::alwaysJumps(b)) {
+                b.add(ifs(name(stop), blk1(nn("break", "")), null));
+            }
+            ref Node? sn = c.src;
+            guard = sn == null || Desugar::pure(sn);
+            if (!guard) {
+                Node first = ifs(name(stop), blk1(nn("break", "")), null);
+                Node[] none = [];
+                Node[] old = replace(mut b.kids, none);
+                b.add(first);
+                for (i64 i = 0; i < old.length; i++) {
+                    b.add(replace(mut old[i], Desugar::dummy()));
+                }
+            }
+        }
+        Node loop = makeLoopRaw(mut c, b);
+        if (guard) {
+            return ifs(not(name(stop)), blk1(loop), null);
+        }
+        return loop;
+    }
+
+    // Endet die Anweisung auf jedem Weg mit break, continue, return oder throw?
+    static bool alwaysJumps(Node s) {
+        if (s.kind == "break" || s.kind == "continue" || s.kind == "return" || s.kind == "throw") {
+            return true;
+        }
+        if (s.kind == "block") {
+            return s.kids.length > 0 && Desugar::alwaysJumps(s.kids[s.kids.length - 1]);
+        }
+        if (s.kind == "if") {
+            return s.kids.length > 2 && Desugar::alwaysJumps(s.kids[1]) && Desugar::alwaysJumps(s.kids[2]);
+        }
+        return false;
+    }
+
+    // Ausdruck ohne Wirkung: Namen, Felder, Elemente, Literale
+    static bool pure(Node e) {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+            return false;
+        }
+        for (Node k : e.kids) {
+            if (!Desugar::pure(k)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static Node copyNode(Node n) {
+        Node r = new Node(n.kind, n.text, n.line, n.col);
+        for (Node k : n.kids) {
+            r.add(Desugar::copyNode(k));
+        }
+        return r;
+    }
+
+    Node makeLoopRaw(mut SeqChain c, own Node b) mut {
         if (c.range.length > 0) {
-            // for (i64 i = lo; st > 0 && i < hi; i = i + st)
+            // for (i64 i = lo; st > 0 && i < hi; i = i > top ? hi : i + st): liegt der nächste
+            // Wert jenseits von i64, endet der Bereich ohne Überlauf (R-13.110)
             Node init = nn("local", "");
             init.add(primType("i64"));
             init.add(nn("id", elem));
@@ -598,7 +777,11 @@ private:
             Node exprs = nn("exprs", "");
             Node up = nn("assign", "=");
             up.add(name(elem));
-            up.add(bin("+", name(elem), name(rst)));
+            Node nx = nn("cond", "");
+            nx.add(bin(">", name(elem), name(rtop)));
+            nx.add(name(rhi));
+            nx.add(bin("+", name(elem), name(rst)));
+            up.add(nx);
             exprs.add(up);
             Node loop = nn("for", "");
             loop.add(init);
@@ -712,26 +895,37 @@ private:
             if (b.kind == "block") {
                 blkn.add(b);
             } else {
-                blkn.add(evalStmt(b));
+                blkn.add(voidStmt(b));
             }
             body.add(blkn);
             return;
         }
         Node[] cargs = [name(cur)];
         Node fc = callFn(fn, cargs);
-        body.add(evalStmt(fc));
+        body.add(voidStmt(fc));
     }
 
-    // Aufruf eines Funktionswerts oder Lambdas: (fn)(args); ein Aufruf, der den Funktionswert
-    // erst liefert, und ein own-Lambda werden vor der Schleife einmal ausgewertet
+    // Aufruf eines Funktionswerts oder Lambdas: (fn)(args). Das Argument der Stufe wird einmal
+    // vor der Schleife ausgewertet (R-13.110): ein Aufruf, der den Funktionswert erst liefert,
+    // und ein own-Lambda in eine Variable, jeder andere Ausdruck außer einem Namen als Borrow
+    // auf seinen Ort (ein Funktionswert lässt sich nicht kopieren)
     Node callFn(own Node fn, own Node[] args) mut {
         Node callee = Desugar::dummy();
         if (fn.kind == "call" || (fn.kind == "lambda" && fn.text == "own")) {
             string f = fresh("fn");
             pre.add(local(nn("var", ""), f, fn));
             callee = name(f);
-        } else {
+        } else if (fn.kind == "name" || fn.kind == "lambda") {
             callee = fn;
+        } else {
+            string f = fresh("fn");
+            Node d = nn("ref", "");
+            d.add(nn("var", ""));
+            d.add(nn("id", f));
+            d.add(fn);
+            pre.add(d);
+            needScope = true;
+            callee = name(f);
         }
         Node par = nn("paren", "");
         par.add(callee);
@@ -745,7 +939,7 @@ private:
 
     string fresh(string what) mut {
         counter++;
-        return "__seq" + counter.toString();
+        return "$seq" + counter.toString();
     }
 
     static Node dummy() {
@@ -812,6 +1006,15 @@ private:
 
     Node evalStmt(own Node e) {
         Node ev = nn("eval", "");
+        ev.add(e);
+        Node s = nn("exprstmt", "");
+        s.add(ev);
+        return s;
+    }
+
+    // Ausdruck als Anweisung, der kein Ergebnis haben darf (Funktion von forEach, R-10.14)
+    Node voidStmt(own Node e) {
+        Node ev = nn("eval", "void");
         ev.add(e);
         Node s = nn("exprstmt", "");
         s.add(ev);

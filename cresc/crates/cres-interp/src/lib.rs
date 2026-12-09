@@ -1684,7 +1684,7 @@ impl Interp {
             }),
             S::ForEach { name, iter, body, borrow_mut, .. } => {
                 self.push_scope();
-                let r = self.lock_scope(iter, *borrow_mut).and_then(|_| self.for_each(name, iter, body));
+                let r = self.lock_scope(iter, *borrow_mut).and_then(|_| self.for_each(name, iter, body, *borrow_mut));
                 let d = self.pop_scope();
                 r.and(d)
             }
@@ -1712,12 +1712,12 @@ impl Interp {
         }
     }
 
-    fn for_each(&mut self, name: &'static ast::Ident, iter: &'static ast::Expr, body: &'static ast::Stmt) -> R<()> {
+    fn for_each(&mut self, name: &'static ast::Ident, iter: &'static ast::Expr, body: &'static ast::Stmt, mutable: bool) -> R<()> {
         let coll = self.eval(iter)?;
         let coll = self.temp(coll);
         if let Value::Obj(o, _) = &coll {
             if let Some(d) = o.class {
-                return self.for_iterable(d, coll.view(), name, body);
+                return self.for_iterable(d, coll.view(), name, body, mutable);
             }
         }
         // Zeichen eines Strings einmal zerlegen statt je Schritt zu suchen
@@ -1762,11 +1762,20 @@ impl Interp {
     }
 
     /// R-13.10: `for (T x : c)` über eine Klasse mit `Iterable<T, C>`:
-    /// `begin()`, solange nicht `done(c)`: `at(c)`, dann `next(c)`.
-    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt) -> R<()> {
+    /// `begin()`, solange nicht `done(c)`: `at(c)`, dann `next(c)`; `for (mut T x : mut c)`
+    /// liest mit `atMut(c)` (`MutIterable`).
+    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, mutable: bool) -> R<()> {
         let ty = Ty::Named(d, Vec::new());
-        let find = |it: &Self, n: &str, params: usize| it.p.methods_of(&ty, n).into_iter().find(|m| m.params.len() == params && !m.mut_this);
-        let (Some(begin), Some(done), Some(next), Some(at)) = (find(self, "begin", 0), find(self, "done", 1), find(self, "next", 1), find(self, "at", 1)) else {
+        // Unter Überladungen (R-7.17) die mit dem Cursortyp (Ergebnis von begin) als Parameter,
+        // sonst die erste mit passender Zahl; nur atMut darf mut sein
+        let cursor = self.p.methods_of(&ty, "begin").into_iter().find(|m| m.params.is_empty() && !matches!(m.ret, Ret::Void)).map(|m| m.ret.ty());
+        let find = |it: &Self, n: &str, params: usize| {
+            let ms: Vec<MethodInfo> = it.p.methods_of(&ty, n).into_iter().filter(|m| m.params.len() == params && (!m.mut_this || n == "atMut")).collect();
+            let exact = ms.iter().position(|m| params == 0 || cursor.as_ref().is_none_or(|c| m.params[0].ty == *c));
+            ms.into_iter().nth(exact.unwrap_or(0))
+        };
+        let at_name = if mutable { "atMut" } else { "at" };
+        let (Some(begin), Some(done), Some(next), Some(at)) = (find(self, "begin", 0), find(self, "done", 1), find(self, "next", 1), find(self, at_name, 1)) else {
             return Err(self.internal("die Klasse ist nicht iterierbar"));
         };
         let mut c = self.call_method(&begin, Some(coll.clone()), &mut [])?;
@@ -1919,7 +1928,7 @@ impl Interp {
     fn expr_stmt(&mut self, es: &'static ast::ExprStmt) -> R<()> {
         match es {
             ast::ExprStmt::Assign { target, op, value } => self.assign(target, *op, value),
-            ast::ExprStmt::Expr(e) => {
+            ast::ExprStmt::Expr(e) | ast::ExprStmt::Void(e) => {
                 let v = self.eval(e)?;
                 self.drop_value(v)
             }

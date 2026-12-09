@@ -89,7 +89,7 @@ mod check {
                 expr(target, errors);
                 expr(value, errors);
             }
-            ExprStmt::Expr(e) => {
+            ExprStmt::Expr(e) | ExprStmt::Void(e) => {
                 let allowed = matches!(
                     e.kind,
                     ExprKind::Call { .. }

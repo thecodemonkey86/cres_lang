@@ -4733,7 +4733,7 @@ private:
             etag = natElemTag(itn, dt);
         }
         if (cd >= 0) {
-            forIterable(cd, coll, nameNode.text, body, end);
+            forIterable(cd, coll, nameNode.text, body, end, borrowMut);
         } else if (etag != "" && it >= 0) {
             // M17: Elemente eines Vektors, Arrays oder Slices primitiver Art direkt in eine
             // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
@@ -4860,13 +4860,14 @@ private:
         return ctag(c.types.rawPrim(et));
     }
 
-    // R-13.10: for über eine Klasse mit Iterable (begin, done, at, next)
-    void forIterable(i64 d, string coll, string name, Node body, string end) mut {
-        i64[] none = [];
-        string begin = iterMethod(d, "begin", 0);
-        string done = iterMethod(d, "done", 1);
-        string next = iterMethod(d, "next", 1);
-        string at = iterMethod(d, "at", 1);
+    // R-13.10: for über eine Klasse mit Iterable (begin, done, at, next); for (mut …) liest die
+    // Elemente mit atMut (MutIterable)
+    void forIterable(i64 d, string coll, string name, Node body, string end, bool mutable) mut {
+        i64 cursorTy = iterCursor(d);
+        string begin = iterMethod(d, "begin", 0, -1);
+        string done = iterMethod(d, "done", 1, cursorTy);
+        string next = iterMethod(d, "next", 1, cursorTy);
+        string at = iterMethod(d, mutable ? "atMut" : "at", 1, cursorTy);
         string cur = tmp();
         string res = tmp();
         string a1 = tmp();
@@ -4894,22 +4895,51 @@ private:
         emit("goto " + head + ";");
     }
 
-    string iterMethod(i64 d, string name, i64 nparams) mut {
+    // Cursortyp der Klasse d: Ergebnis von begin(); -1 ohne
+    i64 iterCursor(i64 d) mut {
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, "begin");
+        for (MethodInfo m : ms) {
+            if (m.params.length == 0 && m.ret.kind != RetKind::Void) {
+                return m.ret.ty;
+            }
+        }
+        return -1;
+    }
+
+    // Methode name der Klasse d für for (R-13.10) mit nparams Parametern: unter Überladungen
+    // (R-7.17) die mit dem Cursortyp als Parameter, sonst die erste mit passender Zahl. Nur
+    // atMut darf mut sein.
+    string iterMethod(i64 d, string name, i64 nparams, i64 cursorTy) mut {
         i64[] none = [];
         var namedTy = c.types.named(d, none);
         MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
-        for (MethodInfo m : ms) {
-            if (m.params.length == nparams && !m.mutThis) {
-                // Der Interpreter nimmt die Klasse des Werts (for_iterable). Ohne Rumpf
-                // (statischer Typ ist ein Mixin, etwa this in Iterable.any) über den Verteiler.
-                if (!m.hasBody) {
-                    return dispatchName(m);
-                }
-                // call_method ohne virtuellen Aufruf (for_iterable)
-                return "cres__M_" + m.owner.toString() + "_" + m.member.toString();
+        i64 pick = -1;
+        for (i64 i = 0; i < ms.length; i++) {
+            ref MethodInfo m = ms[i];
+            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
+                continue;
+            }
+            if (nparams == 0 || cursorTy < 0 || c.types.core(m.params[0].ty) == c.types.core(cursorTy)) {
+                pick = i;
+                break;
+            }
+            if (pick < 0) {
+                pick = i;
             }
         }
-        return "rt_no_method";
+        if (pick < 0) {
+            return "rt_no_method";
+        }
+        ref MethodInfo m = ms[pick];
+        // Ohne Rumpf (statischer Typ ist ein Mixin, etwa this in Iterable.any) und bei einer
+        // überschriebenen Methode über den Verteiler: die Klasse des Werts entscheidet, wie im
+        // Interpreter (for_iterable)
+        if (!m.hasBody || overridden(m.owner, m.member)) {
+            return dispatchName(m);
+        }
+        return "cres__M_" + m.owner.toString() + "_" + m.member.toString();
     }
 
     void switchStmt(Node s) mut {

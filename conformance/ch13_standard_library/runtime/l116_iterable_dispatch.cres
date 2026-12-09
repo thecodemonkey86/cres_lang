@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-7.13, R-7.17
+// Erwartet: Ausgabe "atMut\natMut\n10 20\nvirtual 8\noverload 5"; Exit-Code 0
+// for über eine Klasse mit Iterable: for (mut …) liest die Elemente mit atMut und schreibt über
+// den Borrow; ein überschriebenes at gilt auch in der Schleife; unter Überladungen von done
+// gilt die mit dem Cursortyp.
+using cres.core.Iterable;
+using cres.core.MutIterable;
+
+class Cell {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+class Cells {
+    import MutIterable<Cell, i64>;
+public:
+    Cell[] items = [new Cell(1), new Cell(2)];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Cell at(i64 c) { print("at"); return items[c]; }
+    ref mut Cell atMut(i64 c) mut { print("atMut"); return mut items[c]; }
+}
+
+class Bag {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [1];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    virtual ref i64 at(i64 c) { return items[c]; }
+}
+
+class Derived : Bag {
+public:
+    i64[] values = [8];
+    override ref i64 at(i64 c) { return values[c]; }
+}
+
+class Overloaded {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [5];
+    i64 begin() { return 0; }
+    bool done(string s) { return true; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+i32 main(string[] args) {
+    Cells cs = new Cells();
+    for (mut Cell x : mut cs) {
+        x.v = x.v * 10;
+    }
+    print(cs.items[0].v.toString() + " " + cs.items[1].v.toString());
+    Bag b = new Derived();
+    for (i64 n : b) {
+        print("virtual " + n.toString());
+    }
+    Overloaded o = new Overloaded();
+    for (i64 n : o) {
+        print("overload " + n.toString());
+    }
+    return 0;
+}

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.14, R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Funktion von forEach liefert nichts).
+i32 main(string[] args) {
+    i64[] xs = [1, 2];
+    xs.seq().forEach((i64 x) => x + 1); // FEHLER
+    return 0;
+}

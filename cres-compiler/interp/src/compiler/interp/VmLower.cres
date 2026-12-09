@@ -1910,8 +1910,10 @@ private:
         return (true, v);
     }
 
+    // Kann e eine Variable ändern (++, --, Zuweisung, Argument mit mut, R-8.19)? Dann muss ein
+    // früher ausgewerteter Operand vorher aus dem Variablenregister gerettet werden (R-8.2)
     static bool hasUpdate(Node e) {
-        if (e.kind == "postinc" || e.kind == "postdec" || (e.kind == "unary" && (e.text == "++" || e.text == "--")) || e.kind == "assign") {
+        if (e.kind == "postinc" || e.kind == "postdec" || (e.kind == "unary" && (e.text == "++" || e.text == "--")) || e.kind == "assign" || (e.kind == "arg" && e.text.contains("mut"))) {
             return true;
         }
         for (Node k : e.kids) {
@@ -1949,7 +1951,7 @@ private:
                 t = f.code[q + 3];
             } else if (o == Vo::FORSTEP) {
                 t = f.code[q + 2];
-            } else if (o == Vo::FORNEXT || o == Vo::FOROBJNEXT) {
+            } else if (o == Vo::FORNEXT || o == Vo::FOROBJNEXT || o == Vo::FOROBJNEXTMUT) {
                 t = f.code[q + 4] / 4;
             }
             if (t == target) {
@@ -2233,10 +2235,10 @@ private:
         discard emit(Vo::MARK, m, 0, 0, 0);
         pushCleanup(Va::TEMPS, m, 0);
         openScope();
+        bool mutable = s.text.contains("borrow");
         i64 root = rootOf(coll);
         if (root >= 0) {
             i64 lr = reg(Vk::V, -1);
-            bool mutable = s.text.contains("borrow");
             discard emit(Vo::LOCKSCOPE, lr, root, mutable ? 1 : 0, coll.line);
             pushCleanup(Va::UNLOCK, lr, mutable ? 1 : 0);
         }
@@ -2277,7 +2279,7 @@ private:
         if (seq) {
             head = emit(Vo::FORNEXT, item, cv, cursor, ik);
         } else {
-            head = emit(Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
+            head = emit(mutable ? Vo::FOROBJNEXTMUT : Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
         }
         bool cell = isCellName(name);
         if (cell) {

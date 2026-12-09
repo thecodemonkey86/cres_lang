@@ -1799,7 +1799,7 @@ private:
                 if (types.kind(types.core(lty)) == TK::Func) {
                     a.push("R-10.16");
                 }
-                errAlso(e.line, e.col, "R-5.3", a, (n.startsWith("__seq") ? "The element of the chain" : n) + " is borrowed and cannot be moved or stored");
+                errAlso(e.line, e.col, "R-5.3", a, (n.startsWith("$seq") ? "The element of the chain" : n) + " is borrowed and cannot be moved or stored");
                 return;
             }
             i64 from = captureFrom(id);
@@ -2882,6 +2882,13 @@ private:
         ref Node e = es.kids[0];
         hasLastCall = false;
         i64 t = expr(e, -1);
+        // M39: die Funktion von forEach liefert nichts (R-10.14, R-13.112)
+        if (es.text == "void") {
+            if (types.kind(t) != TK::Void && !types.isError(t)) {
+                err(e.line, e.col, "R-10.14", "The function of forEach must not return a value, but it returns " + show(t));
+            }
+            return true;
+        }
         if (e.kind == "call" && hasLastCall) {
             if ((lastFacts & 4) != 0) {
                 return false;
@@ -2965,7 +2972,7 @@ private:
         if (op != "=") {
             // Verbundzuweisung liest das Ziel.
             readTarget(target);
-        } else if (target.kind == "name" && target.text.startsWith("__seq")) {
+        } else if (target.kind == "name" && target.text.startsWith("$seq")) {
             // M39: nur Hilfsvariablen einer Kette sind spät typisiert
             i64 lli = findLocal(target.text);
             if (lli >= 0 && locals[lli].lateDecl >= 0) {

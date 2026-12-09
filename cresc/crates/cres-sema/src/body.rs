@@ -745,7 +745,7 @@ impl<'p> Checker<'p> {
                     if matches!(l.ty.core(), Ty::Func(..)) {
                         a.push("R-10.16");
                     }
-                    self.err_also(e.span, "R-5.3", a, format!("{} is borrowed and cannot be moved or stored", if n.name.starts_with("__seq") { "The element of the chain" } else { n.name.as_str() }));
+                    self.err_also(e.span, "R-5.3", a, format!("{} is borrowed and cannot be moved or stored", if n.name.starts_with("$seq") { "The element of the chain" } else { n.name.as_str() }));
                     return;
                 }
                 let frames = self.capturing_frames(l.id);
@@ -1545,6 +1545,15 @@ impl<'p> Checker<'p> {
         match es {
             ast::ExprStmt::Assign { target, op, value } => {
                 self.assign(target, *op, value);
+                true
+            }
+            ast::ExprStmt::Void(e) => {
+                // M39: die Funktion von forEach liefert nichts (R-10.14, R-13.112)
+                self.last_call = None;
+                let t = self.expr(e, None);
+                if t != Ty::Void && !t.is_error() {
+                    self.err(e.span, "R-10.14", format!("The function of forEach must not return a value, but it returns {}", self.show(&t)));
+                }
                 true
             }
             ast::ExprStmt::Expr(e) => {

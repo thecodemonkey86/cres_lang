@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.112
+// Erwartet: Ausgabe "5\n3\n1\nn 3\nfalse\n1\n2\nNaN\nNaN\nNaN\nNaN\n1 3\n-1 -1\n2 0"; Exit-Code 0
+// Ein Bereich endet, bevor der Schritt über i64::MAX hinausläuft (kein Überlauf, auch im
+// Debug-Modus). min und max liefern NaN, sobald ein Element NaN ist, an jeder Stelle. Bei
+// nullbaren Elementen fallen ein gefundenes null und "kein Element" zusammen.
+i32 main(string[] args) {
+    i64 n = 0;
+    for (i64 x : Seq::range(i64::MAX - 5, i64::MAX, 2)) {
+        print((i64::MAX - x).toString());
+        n++;
+    }
+    print("n " + n.toString());
+    print(Seq::range(i64::MAX - 1, i64::MAX, 2).any((i64 x) => x < 0).toString());
+    print(Seq::range(i64::MAX - 1, i64::MAX, i64::MAX).count().toString());
+    print(Seq::range(i64::MIN, i64::MIN + 3, 2).count().toString());
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    f64[] first = [nan, 1.0];
+    f64[] last = [1.0, nan];
+    f64[] mid = [3.0, nan, 2.0];
+    f64[] none = [3.0, 1.0, 2.0];
+    print((first.seq().min() ?? 0.0).toString());
+    print((last.seq().min() ?? 0.0).toString());
+    print((mid.seq().max() ?? 0.0).toString());
+    print((first.seq().max() ?? 0.0).toString());
+    print((none.seq().min() ?? 0.0).toString() + " " + (none.seq().max() ?? 0.0).toString());
+    i64?[] ns = [null, 3];
+    i64?[] empty = [];
+    print((ns.seq().first() ?? -1).toString() + " " + (empty.seq().first() ?? -1).toString());
+    print(ns.seq().count().toString() + " " + empty.seq().count().toString());
+    return 0;
+}
