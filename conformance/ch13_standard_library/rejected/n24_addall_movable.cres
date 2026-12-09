@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – muss abgelehnt werden.
-// Regel: R-13.100
+// Regel: R-7.26, R-13.100, R-5.26
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (addAll kopiert die Elemente; verschiebbare Elemente nimmt nur append).
 package conformance.ch13;
 

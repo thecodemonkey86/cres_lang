@@ -51,6 +51,7 @@
         { "name": "storage.type.cres", "match": "\\b(?:class|mixin|enum|package|using|import|export|extern|constructor|destructor)\\b" },
         { "name": "storage.modifier.cres", "match": "\\b(?:abstract|const|override|private|protected|public|static|virtual|nodiscard|discard|own|shared|weak|ref|mut|var|copy)\\b" },
         { "name": "keyword.other.cres", "match": "\\b(?:as|cast|new|this|base)\\b" },
+        { "name": "keyword.other.cres", "match": "\\bwhere(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))" },
         { "name": "constant.language.cres", "match": "\\b(?:true|false|null)\\b" }
       ]
     },

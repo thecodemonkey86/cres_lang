@@ -86,6 +86,8 @@ export mixin Hashable {
 
 Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `string` und Enums ohne Daten erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
 
+`cres.core` deklariert außerdem `Copyable`, die eingebaute Schranke für kopierbare Typen (R-5.26, R-7.29). Sie hat keine Methoden; erfüllt wird sie nicht durch `import`, sondern durch die Form des Typs.
+
 ### 2.3 Iteration
 
 **R-13.9 (Iterable).** Klassen werden mit einem **Cursor-Protokoll** iterierbar. Der Cursor ist ein gewöhnlicher Wert (z. B. ein `i64`-Index oder ein `shared`-Knoten), kein Borrow; einen Borrow auf ein Element liefert erst `at`.
@@ -1209,7 +1211,7 @@ Stellen zählen Zeichen wie überall in `string`. `equalsIgnoreCase` und `compar
 
 Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 geschrieben; eine Methode `slice` gibt es nicht (V-13.72).
 
-**R-13.100 (Elemente kopieren; Vectors).** `addAll(Slice<T> other) mut` an `T[]` hängt Kopien der Elemente von `other` an. Es verlangt einen kopierbaren Elementtyp (R-5.26), etwa Grundwerte, `string` und `shared`-Elemente. Ließen sich die Elemente nur verschieben (eine eigene Klasse, ein Vektor davon), ist der Aufruf ein Fehler; für sie gibt es `append` (V-13.69). Dieselbe Bedingung gilt für `Map.keys`, `Map.values`, `Set.toVector` und `Set.addAll` (R-13.105); welche Methoden sie stellen, ist eine feste Liste der Bibliothek. `other` darf kein Abschnitt des Empfängers sein (R-5.10). `cres.collections.Vectors` erhält `minIndex` und `maxIndex` (`i64?`, verlangen `Comparable`, `null` für einen leeren Abschnitt, bei Gleichstand die kleinste Stelle), `sumInt(Slice<i64>)` (Überlauf nach R-4.14) und `sumFloat(Slice<f64>)` (Addition von links nach rechts; 0 für einen leeren Abschnitt). `Vectors::reverse` und `Random.shuffle` verwenden `swap`; ihre Ergebnisse bleiben gleich, und `shuffle` braucht Zeit proportional zur Länge (V-13.73, V-13.74).
+**R-13.100 (Elemente kopieren; Vectors).** `addAll(Slice<T> other) mut` an `T[]` hängt Kopien der Elemente von `other` an. Es verlangt einen kopierbaren Elementtyp (R-5.26), etwa Grundwerte, `string` und `shared`-Elemente. Ließen sich die Elemente nur verschieben (eine eigene Klasse, ein Vektor davon), ist der Aufruf ein Fehler nach R-7.26; für sie gibt es `append` (V-13.69). `addAll` verhält sich, als wäre es mit `where T : Copyable` deklariert (R-7.30); `Map.keys`, `Map.values`, `Set.toVector` und `Set.addAll` sind so deklariert (R-13.105). Die Bedingung ist damit keine Sonderliste der Bibliothek, sondern folgt aus R-7.26 (seit M38). `other` darf kein Abschnitt des Empfängers sein (R-5.10). `cres.collections.Vectors` erhält `minIndex` und `maxIndex` (`i64?`, verlangen `Comparable`, `null` für einen leeren Abschnitt, bei Gleichstand die kleinste Stelle), `sumInt(Slice<i64>)` (Überlauf nach R-4.14) und `sumFloat(Slice<f64>)` (Addition von links nach rechts; 0 für einen leeren Abschnitt). `Vectors::reverse` und `Random.shuffle` verwenden `swap`; ihre Ergebnisse bleiben gleich, und `shuffle` braucht Zeit proportional zur Länge (V-13.73, V-13.74).
 
 **R-13.101 (Zahlen, char, Fmt, Math).** `f32` und `f64` erhalten `isNaN()`, `isInfinite()` und `isFinite()` sowie die Konstanten `NAN`, `INFINITY`, `NEGATIVE_INFINITY` und `EPSILON` (der Abstand von 1 zum nächstgrößeren Wert). Jeder Ganzzahltyp `N` erhält:
 
@@ -1237,7 +1239,7 @@ Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 
 
 `set` und `unset` wirken auf den laufenden Prozess und auf danach gestartete Kindprozesse. Ein leerer Name und ein Name mit `=` oder einem NUL-Zeichen werfen eine `ArgumentException`. Die Laufzeit führt `set`, `unset`, `get` und `vars` unter einer Sperre aus; C-Bibliotheken, die die Umgebung selbst lesen, bleiben außerhalb (V-13.78). `File` erhält `static string readText(string path)` und `static byte[] readBytes(string path)`, die eine ganze Datei lesen wie `open` mit anschließendem `readAllText` bzw. `readAllBytes`. `Dir` erhält `static void remove(string path)`: Es entfernt genau ein leeres Verzeichnis; ein Verzeichnis mit Inhalt, eine Datei und ein fehlender Pfad werfen eine `IOException`. `Path` erhält `stem(p)` (der Dateiname ohne seine Endung: `b.tar` für `a/b.tar.gz`) und `isAbsolute(p)`, das rein textuell und auf jedem System gleich arbeitet: `/x`, `//server/share` und `C:/x` (auch mit Rückstrichen) sind absolut, `x`, `./x`, `C:x` und der leere Pfad nicht.
 
-**R-13.104 (Iter).** `Iter` bleibt bei `shared`-Elementen und sofortiger Auswertung (R-13.42). `map` und `flatMap` erhalten einen zweiten Typparameter für das Ergebnis:
+**R-13.104 (Iter).** `Iter` bleibt bei `shared`-Elementen und sofortiger Auswertung (R-13.42). Eine Signatur über kopierbare Elemente (`Slice<T>` mit `T : Copyable`, R-7.29) wurde in M38 geprüft und verworfen: Bestehende Aufrufe leiteten andere Typen ab (`string[]` statt `shared string[]`, `Map<K, T[]>` statt `Map<K, shared T[]>`). `map` und `flatMap` erhalten einen zweiten Typparameter für das Ergebnis:
 
 ```cres
 static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f)
@@ -1266,7 +1268,7 @@ Neu sind:
 | `Set.toVector()` | `T[]` | Kopien der Elemente in der Reihenfolge des Einfügens |
 | `Set.addAll(Slice<T> other) mut` | `void` | Nimmt Kopien der Elemente von `other` auf, die noch fehlen, in ihrer Reihenfolge |
 
-Die Ergebnisse sind unabhängig von der Sammlung: Ändert man den Vektor, bleibt die Sammlung, wie sie ist. Die Methoden sind eingebaut und verlangen einen kopierbaren Typ (R-5.26, R-13.100): `keys()` für `K`, `values()` für `V`, `toVector()` und `addAll` für `T`. Für andere Typen, auch für einen offenen Typ-Parameter in einem generischen Rumpf, ist der Aufruf ein Fehler; dort bleibt der Durchlauf mit `for` (V-13.80).
+Die Ergebnisse sind unabhängig von der Sammlung: Ändert man den Vektor, bleibt die Sammlung, wie sie ist. Die Methoden sind eingebaut und mit einer `where`-Klausel deklariert (R-7.30): `K[] keys() where K : Copyable`, `V[] values() where V : Copyable`, `T[] toVector() where T : Copyable` und `void addAll(Slice<T> other) mut where T : Copyable`. Für andere Typen ist der Aufruf ein Fehler nach R-7.26, ebenso in einem generischen Rumpf, dessen Typ-Parameter `Copyable` nicht trägt (R-7.29), weder von der Klasse noch aus einer eigenen `where`-Klausel. Eine generische Klasse kann dieselbe Bedingung für ihre eigenen Methoden stellen (V-13.80).
 
 **R-13.106 (Abschnitte und feste Arrays).** `Slice<T>` und `T[N]` erhalten `isEmpty()` und `lastIndexOf(T x)` mit der Bedeutung aus R-13.99; `lastIndexOf` verlangt `Equatable` (R-13.16), und die Stelle zählt vom Anfang des Abschnitts (V-13.81).
 

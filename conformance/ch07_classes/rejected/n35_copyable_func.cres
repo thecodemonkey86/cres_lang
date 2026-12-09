@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.29, R-5.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Funktionstyp ist nicht kopierbar).
+package conformance.ch07;
+
+class Holder<T : Copyable> {
+public:
+    constructor() { }
+}
+
+class Use {
+public:
+    void m() {
+        Holder<Func<i64>>? h = null; // FEHLER
+    }
+}

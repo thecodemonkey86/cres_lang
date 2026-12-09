@@ -1,0 +1,2 @@
+// Name: where nach dem Rumpf
+class T<A> { void f() { } where A : Copyable }

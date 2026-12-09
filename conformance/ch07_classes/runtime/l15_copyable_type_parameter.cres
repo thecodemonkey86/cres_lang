@@ -1,0 +1,116 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.29, R-5.26, R-7.24, R-7.26
+// Erwartet: Ausgabe "i64 3 1 3\nstring yyxxy\nenum red green\nnullable null da\ntuple 1eins 2\nshared first second first\nweak first\nend of block\ndrop second\nafter block first\ntwice 2 ab\ndrop first"; Exit-Code 0
+// Ein Typ-Parameter mit der Schranke Copyable ist kopierbar: Werte werden beim Zuweisen und
+// Übergeben kopiert, und aus Feldern, Elementen und Borrows lässt sich lesen, ohne zu
+// verschieben. Jede Kopie ist die des Typarguments: Grundwerte, string, Enum ohne Daten,
+// shared (Zähler + 1, der Destruktor läuft erst nach der letzten Kopie), weak, T? und Tupel.
+package conformance.ch07;
+
+class Counted {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("drop " + name); }
+}
+
+enum Color { red, green }
+
+class Cell<T : Copyable> {
+public:
+    T value;
+    T[] history = [];
+    constructor(T value) { this.value = value; }
+
+    // Kopie aus dem Feld, in den Vektor und zurück
+    T get() { return value; }
+
+    void set(T x) mut {
+        history.push(value);
+        value = x;
+    }
+
+    // Kopie aus einem Element und über einen Borrow
+    T at(i64 i) {
+        ref T r = history[i];
+        T c = r;
+        return c;
+    }
+
+    (T, T) pair() { return (value, value); }
+
+    T[] all() {
+        T[] out = [];
+        for (T x : history) {
+            out.push(x);
+        }
+        out.push(value);
+        return out;
+    }
+
+    // ein Lambda erhält eine Kopie und fängt eine ein
+    T via(Func<T, T, T> f) {
+        T v = value;
+        return f(v, history[0]);
+    }
+}
+
+class Copies {
+public:
+    // generische Methode mit Copyable; der Parameter bleibt nach der Übergabe verfügbar
+    static T[] twice<T : Copyable>(T x) {
+        T[] out = [];
+        out.push(x);
+        out.push(x);
+        return out;
+    }
+
+    // ein offener Typ-Parameter mit Copyable erfüllt Copyable
+    static Cell<T> wrap<T : Copyable>(T x) {
+        return new Cell<T>(x);
+    }
+}
+
+i32 main(string[] args) {
+    Cell<i64> a = new Cell<i64>(1);
+    a.set(2);
+    a.set(3);
+    i64 got = a.get();
+    print("i64 " + got.toString() + " " + a.at(0).toString() + " " + a.all().length.toString());
+
+    Cell<string> s = new Cell<string>("x");
+    s.set("y");
+    (string p, string q) = s.pair();
+    print("string " + p + q + s.at(0) + s.via((string x, string y) => y + x));
+
+    Cell<Color> c = Copies::wrap(Color::red);
+    c.set(Color::green);
+    print("enum " + (c.at(0) == Color::red ? "red" : "green") + " " + (c.get() == Color::green ? "green" : "red"));
+
+    Cell<string?> n = new Cell<string?>(null);
+    n.set("da");
+    print("nullable " + (n.at(0) ?? "null") + " " + (n.get() ?? "null"));
+
+    Cell<(i64, string)> t = new Cell<(i64, string)>((1, "eins"));
+    t.set((2, "zwei"));
+    (i64 k, string w) = t.at(0);
+    print("tuple " + k.toString() + w + " " + t.all().length.toString());
+
+    shared Counted first = new Counted("first");
+    {
+        Cell<shared Counted> h = new Cell<shared Counted>(first);
+        h.set(new Counted("second"));
+        shared Counted[] both = h.all();
+        print("shared " + both[0].name + " " + both[1].name + " " + h.at(0).name);
+        weak Counted wk = first;
+        Cell<weak Counted> wc = new Cell<weak Counted>(wk);
+        shared Counted? back = wc.get().lock();
+        print("weak " + (back != null ? back.name : "gone"));
+        print("end of block");
+    }
+    print("after block " + first.name);
+
+    bool[] flags = Copies::twice(true);
+    print("twice " + flags.length.toString() + " " + Copies::twice("ab")[1]);
+    return 0;
+}

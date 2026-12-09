@@ -318,6 +318,15 @@ impl<'p> Checker<'p> {
     // ------------------------------------------------------------ Einstiege
 
     pub fn method(&mut self, m: &MethodInfo, body: &ast::Block) {
+        // where-Schranken der Methode gelten im Rumpf (R-7.30)
+        self.p.where_p = m.wparams.clone();
+        self.p.where_c = m.wcons.clone();
+        self.method_body(m, body);
+        self.p.where_p.clear();
+        self.p.where_c.clear();
+    }
+
+    fn method_body(&mut self, m: &MethodInfo, body: &ast::Block) {
         self.frames.push(Frame::new(Some(m.ret.clone()), false));
         self.this_mut = m.mut_this;
         for p in &m.params {
@@ -478,7 +487,9 @@ impl<'p> Checker<'p> {
                 DefKind::Enum => self.p.defs[*d].variants.iter().any(|v| !v.fields.is_empty()),
                 _ => true,
             },
-            Ty::Param(_) | Ty::Vector(_) | Ty::Array(..) | Ty::Func(..) => true,
+            // mit der Schranke Copyable kopierbar (R-7.29, R-5.26)
+            Ty::Param(p) => !self.p.param_copyable(*p),
+            Ty::Vector(_) | Ty::Array(..) | Ty::Func(..) => true,
             Ty::Tuple(ts) => ts.iter().any(|t| self.movable(t)),
             Ty::Nullable(x) => self.movable(x),
             _ => false,
@@ -2963,6 +2974,9 @@ impl<'p> Checker<'p> {
                     has_body: true,
                     span: Span::default(),
                     ast: (0, 0, 0),
+                    wparams: Vec::new(),
+                    wcons: Vec::new(),
+                    wargs: Vec::new(),
                 };
                 let id = self.begin_call();
                 self.check_args(&m, args, id);
@@ -3008,7 +3022,7 @@ impl<'p> Checker<'p> {
         let cands = match &core {
             Ty::Named(..) => self.p.methods_of(&core, &name.name),
             Ty::Param(p) => {
-                let cons = self.p.tparams[*p].constraints.clone();
+                let cons = self.p.constraints_of(*p);
                 cons.iter().flat_map(|c| self.p.methods_of(c, &name.name)).collect()
             }
             _ => Vec::new(),
@@ -3027,23 +3041,6 @@ impl<'p> Checker<'p> {
                 self.probe(|c| c.expr(&a.expr, None));
             }
             return (Ty::Error, plain);
-        }
-        // R-13.100: Map.keys, Map.values, Set.toVector und Set.addAll kopieren ihre Elemente und
-        // verlangen deshalb einen kopierbaren Typ (R-5.30)
-        if let Ty::Named(d, targs) = &core {
-            let full = self.p.defs[*d].full_name();
-            let e = match (full.as_str(), name.name.as_str(), targs.len()) {
-                ("cres.collections.Map", "keys", 2) => Some(&targs[0]),
-                ("cres.collections.Map", "values", 2) => Some(&targs[1]),
-                ("cres.collections.Set", "toVector" | "addAll", 1) => Some(&targs[0]),
-                _ => None,
-            };
-            if let Some(e) = e {
-                if self.movable(e) {
-                    let msg = format!("{} copies its elements, but {} can only be moved", name.name, self.show(e));
-                    self.err(name.span, "R-13.100", msg);
-                }
-            }
         }
         self.pending_recv = recv;
         self.invoke(cands, args, span, Receiver::Object, &name.name)
@@ -3407,10 +3404,10 @@ impl<'p> Checker<'p> {
                 for tp in &chosen.tparams {
                     let Some(arg) = map.get(tp) else { continue };
                     if arg.is_error() { continue; }
-                    if self.p.tparams[*tp].needs_new && !self.p.satisfies_new(arg) {
+                    if self.p.param_needs_new(*tp) && !self.p.satisfies_new(arg) {
                         self.err(span, "R-7.25", format!("{} has no accessible parameterless constructor (new())", self.show(arg)));
                     }
-                    for c in self.p.tparams[*tp].constraints.clone() {
+                    for c in self.p.constraints_of(*tp) {
                         let c = c.subst(&map);
                         if !self.p.satisfies(arg, &c) {
                             self.err(span, "R-7.26", format!("{} does not satisfy {}", self.show(arg), self.show(&c)));
@@ -3441,6 +3438,7 @@ impl<'p> Checker<'p> {
         if let Receiver::Builtin(ref t) = recv {
             self.builtin_constraints(t, name, span);
         }
+        self.check_where(&chosen, span);
         let id = self.begin_call();
         // R-5.10: Der Empfänger ist für die Dauer des Aufrufs geliehen.
         let recv_place = recv_place.filter(|_| !chosen.is_static);
@@ -3607,7 +3605,7 @@ impl<'p> Checker<'p> {
                 Ty::Error
             }
             Ty::Param(p) => {
-                if !self.p.tparams[*p].needs_new {
+                if !self.p.param_needs_new(*p) {
                     let msg = format!("new {}() requires the new() constraint", self.p.tparams[*p].name);
                     self.err(span, "R-7.24", msg);
                 }
@@ -3674,6 +3672,9 @@ impl<'p> Checker<'p> {
                         has_body: true,
                         span: c.span,
                         ast: c.ast,
+                        wparams: Vec::new(),
+                        wcons: Vec::new(),
+                        wargs: Vec::new(),
                     })
                     .collect();
                 if args.is_empty() && !cands.iter().any(|c| c.params.is_empty()) {
@@ -3970,6 +3971,9 @@ impl<'p> Checker<'p> {
             has_body: true,
             span: Span::default(),
             ast: (0, 0, 0),
+            wparams: Vec::new(),
+            wcons: Vec::new(),
+            wargs: Vec::new(),
         }
     }
 
@@ -4063,6 +4067,30 @@ impl<'p> Checker<'p> {
     }
 
     /// Constraints eingebauter Methoden: `sort` verlangt Comparable, `contains`/`indexOf` Equatable.
+    /// where-Schranken der gewählten Methode gegen die Typargumente des Empfängers (R-7.30, R-7.26)
+    fn check_where(&mut self, m: &MethodInfo, span: Span) {
+        for (i, wp) in m.wparams.iter().enumerate() {
+            let arg = m.wargs.get(i).cloned().unwrap_or(Ty::Param(*wp));
+            if arg.is_error() {
+                continue;
+            }
+            match &m.wcons[i] {
+                None => {
+                    if !self.p.satisfies_new(&arg) {
+                        let msg = format!("{} has no accessible parameterless constructor (new()), required by {}", self.show(&arg), m.name);
+                        self.err(span, "R-7.25", msg);
+                    }
+                }
+                Some(c) => {
+                    if !self.p.satisfies(&arg, c) {
+                        let msg = format!("{} does not satisfy {}, required by {}", self.show(&arg), self.show(c), m.name);
+                        self.err(span, "R-7.26", msg);
+                    }
+                }
+            }
+        }
+    }
+
     fn builtin_constraints(&mut self, t: &Ty, name: &str, span: Span) {
         let e = match t {
             Ty::Vector(e) => e,
@@ -4073,10 +4101,11 @@ impl<'p> Checker<'p> {
             "sort" => ("cres.core.Comparable", "R-13.16"),
             "contains" | "indexOf" | "lastIndexOf" => ("cres.core.Equatable", "R-13.16"),
             "addAll" => {
-                // R-13.100: addAll kopiert; Elemente, die verschoben werden müssten, gehen nur mit append
+                // R-13.100: addAll kopiert und verhält sich wie mit where T : Copyable deklariert
+                // (R-7.26); Elemente, die verschoben werden müssten, gehen nur mit append
                 if self.movable(e) {
-                    let msg = format!("addAll copies its elements, but {} can only be moved; use append", self.show(e));
-                    self.err(span, "R-13.100", msg);
+                    let msg = format!("{} does not satisfy Copyable, required by addAll; use append", self.show(e));
+                    self.err(span, "R-7.26", msg);
                 }
                 return;
             }

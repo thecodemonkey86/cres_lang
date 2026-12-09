@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (im Rumpf ohne where erfüllt T die Schranke der gerufenen Methode nicht).
+package conformance.ch07;
+
+class Bag<T> {
+public:
+    T[] items = [];
+    constructor() { }
+    T[] copies() where T : Copyable {
+        T[] out = [];
+        for (T x : items) {
+            out.push(x);
+        }
+        return out;
+    }
+    i64 count() {
+        return copies().length; // FEHLER
+    }
+}

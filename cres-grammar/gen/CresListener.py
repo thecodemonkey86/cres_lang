@@ -142,6 +142,24 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#whereClause.
+    def enterWhereClause(self, ctx:CresParser.WhereClauseContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#whereClause.
+    def exitWhereClause(self, ctx:CresParser.WhereClauseContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#whereItem.
+    def enterWhereItem(self, ctx:CresParser.WhereItemContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#whereItem.
+    def exitWhereItem(self, ctx:CresParser.WhereItemContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#abstractMethodDecl.
     def enterAbstractMethodDecl(self, ctx:CresParser.AbstractMethodDeclContext):
         pass

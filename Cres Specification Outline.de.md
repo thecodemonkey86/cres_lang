@@ -53,7 +53,7 @@ private protected public ref return shared static string switch this throw
 true try ui8 ui16 ui32 ui64 using var virtual void weak while
 ```
 
-`main` ist nicht reserviert und darf auch als Name verwendet werden.
+`main` ist nicht reserviert und darf auch als Name verwendet werden. Ebenso `where`: Es ist nur nach der Parameterliste einer Methode ein Schlüsselwort (R-7.30).
 
 Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` ist, ist eine Direktive (`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif`). Bedingungen bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Direktiven werden vor dem Parsen ausgewertet; die Zeilen inaktiver Zweige werden übersprungen und nicht geprüft. Jede andere Direktive ist ein Fehler, auch `#define`.
 

@@ -166,6 +166,9 @@ pub struct MethodDecl {
     /// `mut` nach der Parameterliste: veränderbarer Borrow auf `this`
     pub mut_this: bool,
     pub body: Option<Block>,
+    /// `where K : Copyable, …` (R-7.30): Schranken für Typ-Parameter der Klasse; mit Position
+    /// des Schlüsselworts. Nur an Methoden mit Rumpf.
+    pub where_clause: Option<(Vec<TypeParam>, Span)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

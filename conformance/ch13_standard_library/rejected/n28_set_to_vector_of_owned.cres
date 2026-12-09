@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – muss abgelehnt werden.
-// Regel: R-13.100, R-5.26
+// Regel: R-7.26, R-7.30, R-13.100, R-5.26
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (toVector kopiert die Elemente, Node lässt sich nur verschieben).
 package conformance.ch13;
 

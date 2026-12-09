@@ -2613,3 +2613,35 @@ Targets (Windows with MSVC and Linux with gcc):
 Not in M38: `where` on virtual methods and mixin requirements, `where` with constraints for the method's own type parameters (those stay in `<…>`), a constraint for deep copies (`copy(x)` on `T`), the problem that `shared K` does not satisfy `Equatable<shared K>`, lazy iterators, formatting with placeholders, sorted collections, locale-aware comparisons and environment variables per child process.
 
 M38 is done when targets (1) to (6) are reached or adjusted with a measured reason; chapters 4, 5, 7 and 13 and the grammar contain the proposals as rules in both languages; all parts of `check.py` pass; all conformance tests pass with `cresc test`, `crescc test` and `crescc test --interp` in both modes; fixpoint and `--check-seed` hold and the CI run on Ubuntu and Windows is green.
+
+**M38 implemented (9.12.2026).** `Copyable` and `where` are implemented in all three implementations, with the same output. What was done:
+
+- **`Copyable` (R-7.29).** An empty mixin in `cres/core/Mixins.cres`, recognized like `Transferable` (`isCopyableMixin` in `Program.cres`, `is_copyable_mixin` in `defs.rs`) and satisfied only by R-5.26 (`Program.copyable`, `copyable` in `defs.rs`). As the type of a value and in `import` it is an error. A type parameter with the constraint counts as copyable in `movable`; assignment, passing and reading from a field, an element and `ref T` are therefore allowed in a generic body.
+- **`where` (R-7.30).** Both parsers read the clause after the parameter list and `mut`; outside that position `where` stays a name (token `WHERE` as `identifier` in `Cres.g4`). The constraints are kept per method in `MethodInfo` (`WhereInfo` in `front`, created only for methods with `where`; three fields in `defs.rs`) and are substituted along with the type arguments of the receiver. They are checked at the call (`checkWhere`, `check_where`, R-7.25 and R-7.26); in the head and the body of the method they apply through the active context `whereP`/`whereC` in `Program` (each checker thread has its own). `virtual` and `override` with `where` are errors by R-7.30; the grammar does not allow `where` on abstract methods and requirements.
+- **Run time.** Nothing to change: `rt_transfer_var` in the C runtime, `cresi` and `cresc` already move only owned objects and copy every other value, also in the general version. The versions from M34 stay the same (`compare_c.py --nospec` without difference).
+- **Library.** `Map.keys`, `Map.values`, `Set.toVector` and `Set.addAll` are declared with `where … : Copyable` and stay built in; the special check R-13.100 is removed from `Checker` and `body.rs`. `addAll` on `T[]` is built in without a declaration and keeps its own check, which now reports R-7.26.
+- **Language server.** Hover and signature help show the clause (`methodText` with `whereText`); `check.py lsp` checks this in `check_lsp_where`. In the body-replacement test of `check.py lsp`, an inserted syntax error now stays for one step only: otherwise the number of replacements depended on the content of `Program.cres` and fell from over 10 to 9 with the M38 changes there.
+- **Specification.** R-7.29 and R-7.30 new in chapter 7, R-7.23, R-7.24 and R-7.26 extended; R-4.42 and R-5.26 for type parameters with `Copyable`; R-13.100, R-13.104 and R-13.105 changed; `Copyable` in section 2 of chapter 13; `where` as a non-reserved word in the outline; the decisions in "Cres Design Decisions", German and English. The VS Code syntax colouring knows `where` before `Name :`.
+- **Tests.** 17 new conformance tests: chapter 7 `l15`, `l16` and `n32` to `n45`, chapter 13 `l112`; the headers of chapter 13 `n24` and `n26` to `n31` now name R-7.26 first. Four new grammar tests (`pos/19`, `neg/133` to `neg/135`).
+
+Deviations from the plan:
+
+- `Iter` stays with `shared` elements (rule in the plan, risk 4): with `Slice<T>` and `T : Copyable`, existing calls inferred other types (`string[]` instead of `shared string[]`, `Map<K, T[]>` instead of `Map<K, shared T[]>`), four tests (`l47`, `l66`, `l107`, `a16`) were rejected by R-4.31.
+- `addAll` on `T[]` has no declaration that could carry `where`; the built-in check stays but reports R-7.26 like a `where` constraint ("…, required by addAll; use append").
+- `where` on abstract methods and mixin requirements is a syntax error, not R-7.30: the grammar requires a body after `where`.
+- The first version cost `diagnose` 2.7 % and `c --release` 2 %: three empty arrays per `MethodInfo` were created and freed whenever type arguments were substituted. With a nullable `WhereInfo` and no allocation in `paramCopyable`, the difference is within noise.
+
+| Measurement | Start | Target | Result |
+|---|---|---|---|
+| (1) Every new rule | – | a conformance test in all three implementations, both modes | reached: R-7.29 `l15` and nine rejected, R-7.30 `l16` and five rejected, R-5.26 `l112` |
+| (2) `T[] all() where T : Copyable` over 1 million `i64`, release | cannot be written | at most twice as long as `Map.keys()` | reached: 2.2 ms against 11.2 ms for `Map.keys()` (best of 15, three runs) |
+| (3) The same method with `shared` elements | cannot be written | counts as expected, `--check-invariants` without finding | reached in `cresi` and `cresc` (1000 elements); counts and release in `l15` in all three |
+| (4) Special check R-13.100 | in `Checker` and `body.rs` | removed | reached for `Map` and `Set`; `T[].addAll` see deviations |
+| (5) `compare.py --cresc --fr 100`, `compare_c.py --interp --fr 50` | no difference | no difference | reached: `diagnose` 1007 of 1007, `defs` 901 of 901; `c` 635 of 635, also with `--nospec` |
+| (6) `diagnose`, `c --release`, seed, `crescc test` | 354 ms, 527 ms, 9,403,715 bytes, 39 s for 628 tests | at most 2 % slower, 1.5 % larger, 3 % slower per test | `diagnose` 354 ms (±0.3 %), `c --release` 530 ms (+0.5 %), 9,455,501 bytes (+0.55 %), 34 s for 645 tests (−15 % per test) |
+
+Measured on Windows (Ryzen 7900X, MSVC, release); `diagnose` and `c --release` of both compilers over the same input (the state before M38, since the old compiler cannot read `where` in the new library), alternating, median of 15; the tests one run each with a warm cache.
+
+Checked: fixpoint and `--check-seed` with `bootstrap.cmd` on Windows and `bootstrap.sh` on Linux (WSL, gcc 13); `crescc test` and `crescc test --interp` 645/645 each on Windows and Linux; `cresc test .` 645/645 and `cargo test` on Windows; all parts of `check.py` on Windows; `compare.py --cresc --fr 100`, `compare_c.py --interp --fr 50` (with and without `--nospec`) and the FCres comparison without deviation; the grammar tests without failure, rule coverage of chapters 5 and 7 complete.
+
+Open: a CI run for this state; `where` on virtual methods; a constraint for deep copies.

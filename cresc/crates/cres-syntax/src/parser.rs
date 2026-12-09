@@ -314,6 +314,41 @@ impl Parser {
         Ok(EnumVariant { name, payload })
     }
 
+    /// Schranken eines Typ-Parameters nach dem Doppelpunkt, mit & verbunden
+    fn constraint_list(&mut self) -> PResult<Vec<Constraint>> {
+        let mut constraints = Vec::new();
+        loop {
+            if self.eat_k(K::New) {
+                self.expect_p(P::LParen)?;
+                self.expect_p(P::RParen)?;
+                constraints.push(Constraint::New);
+            } else {
+                constraints.push(Constraint::Type(self.type_name(TypeCtx::Plain)?));
+            }
+            if !self.eat_p(P::Amp) {
+                break;
+            }
+        }
+        Ok(constraints)
+    }
+
+    /// where-Klausel einer Methode (R-7.30); where ist nur hier ein Schlüsselwort
+    fn where_clause(&mut self) -> PResult<(Vec<TypeParam>, Span)> {
+        let span = self.span();
+        self.bump();
+        let mut items = Vec::new();
+        loop {
+            let name = self.ident()?;
+            self.expect_p(P::Colon)?;
+            let constraints = self.constraint_list()?;
+            items.push(TypeParam { name, constraints });
+            if !self.eat_p(P::Comma) {
+                break;
+            }
+        }
+        Ok((items, span))
+    }
+
     fn type_params_opt(&mut self) -> PResult<Vec<TypeParam>> {
         let mut params = Vec::new();
         if self.eat_p(P::Lt) {
@@ -321,18 +356,7 @@ impl Parser {
                 let name = self.ident()?;
                 let mut constraints = Vec::new();
                 if self.eat_p(P::Colon) {
-                    loop {
-                        if self.eat_k(K::New) {
-                            self.expect_p(P::LParen)?;
-                            self.expect_p(P::RParen)?;
-                            constraints.push(Constraint::New);
-                        } else {
-                            constraints.push(Constraint::Type(self.type_name(TypeCtx::Plain)?));
-                        }
-                        if !self.eat_p(P::Amp) {
-                            break;
-                        }
-                    }
+                    constraints = self.constraint_list()?;
                 }
                 params.push(TypeParam { name, constraints });
                 if !self.eat_p(P::Comma) {
@@ -432,15 +456,18 @@ impl Parser {
         let type_params = self.type_params_opt()?;
         let params = self.params()?;
         let mut_this = self.eat_k(K::Mut);
+        // eine Methode mit where hat immer einen Rumpf
+        let has_where = matches!(self.kind(0), T::Ident(n) if n == "where") && modifier != Some(MethodModifier::Abstract);
+        let where_clause = if has_where { Some(self.where_clause()?) } else { None };
         let without_body = modifier == Some(MethodModifier::Abstract) || (in_mixin && modifier.is_none()) || in_extern;
-        let body = if without_body && self.eat_p(P::Semi) {
+        let body = if !has_where && without_body && self.eat_p(P::Semi) {
             None
         } else if modifier == Some(MethodModifier::Abstract) {
             return self.fail("';'");
         } else {
             Some(self.block()?)
         };
-        Ok(MethodDecl { nodiscard, modifier, ret, name, type_params, params, mut_this, body })
+        Ok(MethodDecl { nodiscard, modifier, ret, name, type_params, params, mut_this, body, where_clause })
     }
 
     fn params(&mut self) -> PResult<Vec<Param>> {

@@ -1,0 +1,26 @@
+// where-Klauseln an Methoden (R-7.30); where ist sonst ein Name
+class Table<K : Hashable & Equatable<K>, V> {
+public:
+    K[] ks;
+    V[] vs;
+
+    K[] keys() where K : Copyable {
+        return ks;
+    }
+
+    V first() mut where V : Copyable & Comparable<V>, K : new() {
+        V where = vs[0];
+        return where;
+    }
+
+    static i32 where(i32 where) {
+        return where;
+    }
+}
+
+mixin Store<T> {
+    T[] all();
+    T[] copies() where T : Copyable {
+        return all();
+    }
+}

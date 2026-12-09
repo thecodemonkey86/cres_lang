@@ -98,22 +98,37 @@ Examples:
 
 ## 7. Type parameters
 
-**R-7.23 (Declaration).** Classes, mixins and methods may have type parameters. A constraint is a mixin type, `new()` or `Transferable` (R-16.8); several are linked to `&`: `class Pool<T : Comparable<T> & new()>`.
+**R-7.23 (Declaration).** Classes, mixins and methods may have type parameters. A constraint is a mixin type, `new()`, `Transferable` (R-16.8) or `Copyable` (R-7.29); several are linked to `&`: `class Pool<T : Comparable<T> & new()>`.
 
 **R-7.24 (Definition test).** A generic hull shall be tested once for all type arguments; at type `T` values only:
 - the methods of the mixins from the constraints,
 - assignment, move and borrow in accordance with Chapter 5,
 - `==` and `!=` if `T : Equatable<T>` (Chapter 4, R-4.42),
 - `new T()` if `T : new()`,
+- copying a value if `T : Copyable` (R-7.29): assignment and passing copy instead of moving, and a value can be read from a field, an element or a borrow (`ref T`),
 - `T?` and the null tests of Chapter 6.
+
+The constraints of a method with a `where` clause (R-7.30) apply in its body in addition to those of the class.
 
 **R-7.25 (New()).** The type argument for a parameter with `new()` must be a non-abstract class with a visible parameterless constructor ()R-7.5Primitive Types `new()` not.
 
-**R-7.26 (instantiation).** Whenever a generic type is used or a generic method is called, the compiler checks whether the type arguments meet the constraints. Generic types are invariant (R-4.43).
+**R-7.26 (instantiation).** Whenever a generic type is used or a generic method is called, the compiler checks whether the type arguments meet the constraints. At the call of a method with a `where` clause it also checks the type arguments of the receiver against the constraints from `where` (R-7.30). Generic types are invariant (R-4.43).
 
 **R-7.27 (Static Members).** Static methods and constants of a generic class are addressed with type arguments: `List<Foo>::create()` A static constant must not depend on a type parameter.
 
 **R-7.28 (Generic methods).** Type arguments of a generic method are only derived from the arguments, never written out, and if a type parameter cannot be clearly derived, this is an error. A lambda passed as an argument contributes its parameter types and, where a type parameter of the method occurs in the return type of the function parameter, its return type (R-10.3); `void` is never derived as a type argument (R-4.42).
+
+**R-7.29 (Copyable).** `Copyable` is a built-in constraint in `cres.core`, visible without `using`. It is declared as an empty mixin but is not a type of values, and no class or mixin can take it over with `import`. It is not satisfied through subtyping (R-4.42) but by R-5.26: a type argument satisfies `Copyable` if it is a copyable type, that is a primitive type, `string`, an enum without data, `shared T`, `weak T`, or `T?` or a tuple of copyable types. A type parameter satisfies it if it carries `Copyable` as a constraint itself, from its declaration or from a `where` clause. Copyability depends on the form of a type, not on its class: `shared Foo` is copyable, `Foo` is not. In the generic body the value of a type parameter with `Copyable` is copied like a value of the actual type argument (R-7.24): primitive values and `string` are copied, `shared` and `weak` references increment the count (V-9).
+
+```cres
+class Cell<T : Copyable> {
+public:
+    T[] history = [];
+    T at(i64 i) { return history[i]; }   // copy out of an element
+}
+```
+
+**R-7.30 (where).** A method of a generic class or a generic mixin can state its own constraints for type parameters of the class with `where` after the parameter list (and after `mut`): `V[] values() where V : Copyable { … }`. All constraints from R-7.23 are allowed, joined by `&`; constraints for several type parameters are separated by `,` (`where K : Copyable, V : Copyable`). Each name must be a type parameter of the class or mixin; the method's own type parameters are constrained in `<…>`. In the body, the constraints of the class and those from `where` apply. The class stays valid for every type argument; only the call requires the constraint: at the call, the type arguments of the receiver are checked against the `where` constraints (R-7.26), and in a generic body an open type parameter satisfies them only if it carries the same constraint there. A method with `where` has a body and is neither `virtual`, `abstract` nor `override`; it is not a requirement of a mixin. This way every call selects the statically checked method, and no dispatcher calls a version whose constraints a subclass does not know. `where` is a keyword only in this position; elsewhere it is a name.
 
 ## 8. Conformance tests
 
@@ -128,3 +143,5 @@ The test programs are in `conformance/ch07_classes/`; they are tested with `cres
 | R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; runtime `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres` |
 | R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres` |
 | R-7.23 – R-7.28 Generics | `a06_generics.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |
+| R-7.29 Copyable | runtime `l15_copyable_type_parameter.cres` | `n32_copyable_owned_class.cres`, `n33_copyable_enum_with_data.cres`, `n34_copyable_vector.cres`, `n35_copyable_func.cres`, `n36_copyable_open_parameter.cres`, `n41_copyable_as_type.cres`, `n42_import_copyable_in_class.cres`, `n43_import_copyable_in_mixin.cres`, `n45_copy_of_parameter_without_copyable.cres` |
+| R-7.30 where | runtime `l16_where_clause.cres` | `n37_where_unsatisfied_at_call.cres`, `n38_where_on_virtual_method.cres`, `n39_where_on_override.cres`, `n40_where_unknown_parameter.cres`, `n44_where_method_from_method_without_where.cres` |

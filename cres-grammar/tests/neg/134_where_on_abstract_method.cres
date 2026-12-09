@@ -1,0 +1,2 @@
+// Name: where an einer abstrakten Methode (ohne Rumpf)
+abstract class T<A> { abstract void f() where A : Copyable; }

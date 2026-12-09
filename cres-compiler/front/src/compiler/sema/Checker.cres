@@ -828,7 +828,19 @@ private:
                     tps.push(t);
                 }
                 reset(f, def, m.isStatic, tps);
+                // where-Schranken der Methode gelten im Rumpf (R-7.30)
+                ref WhereInfo? wi = m.wh;
+                if (wi != null) {
+                    for (i64 w = 0; w < wi.params.length; w++) {
+                        p.whereP.push(wi.params[w]);
+                        p.whereC.push(wi.cons[w]);
+                    }
+                }
                 method(m, md.kids[4]);
+                if (p.whereP.length > 0) {
+                    p.whereP = [];
+                    p.whereC = [];
+                }
             }
         }
         for (i64 k = 0; k < p.defs[def].ctors.length; k++) {
@@ -889,6 +901,10 @@ private:
 
     void reset(i64 f, i64 c, bool st, i64[] tps) mut {
         file = f;
+        if (p.whereP.length > 0) {
+            p.whereP = [];
+            p.whereC = [];
+        }
         cls = c;
         isStatic = st;
         ctxTparams = [];
@@ -1414,7 +1430,11 @@ private:
             }
             return true;
         }
-        if (types.kind(t) == TK::Param || types.kind(t) == TK::Vector || types.kind(t) == TK::Array || types.kind(t) == TK::Func) {
+        if (types.kind(t) == TK::Param) {
+            // mit der Schranke Copyable kopierbar (R-7.29, R-5.26)
+            return !p.paramCopyable(types, types.idOf(t));
+        }
+        if (types.kind(t) == TK::Vector || types.kind(t) == TK::Array || types.kind(t) == TK::Func) {
             return true;
         }
         if (types.kind(t) == TK::Tuple) {
@@ -4790,7 +4810,7 @@ private:
         if (types.kind(core) == TK::Named) {
             cands = p.methodsOf(mut types, core, nm);
         } else if (types.kind(core) == TK::Param) {
-            for (i64 c : p.tparams[types.idOf(core)].constraints) {
+            for (i64 c : p.constraintsOf(types.idOf(core))) {
                 for (MethodInfo m : p.methodsOf(mut types, c, nm)) {
                     cands.push(m.copied());
                 }
@@ -4813,30 +4833,29 @@ private:
             retFacts = 0;
             return types.error();
         }
-        if (types.kind(core) == TK::Named && (nm == "keys" || nm == "values" || nm == "toVector" || nm == "addAll")) {
-            copiesElements(core, nm, id.line, id.col);
-        }
         pendingRecv = recv;
         var errTy = types.error();
         return invoke(cands, args, line, col, 1, errTy, nm);
     }
 
-    // R-13.100: Map.keys, Map.values, Set.toVector und Set.addAll kopieren ihre Elemente und
-    // verlangen deshalb einen kopierbaren Typ (R-5.30)
-    void copiesElements(i64 core, string nm, i32 line, i32 col) mut {
-        string full = p.defs[types.idOf(core)].fullName();
-        i64 e = -1;
-        if (full == "cres.collections.Map" && types.nargs(core) == 2) {
-            if (nm == "keys") {
-                e = types.arg(core, 0);
-            } else if (nm == "values") {
-                e = types.arg(core, 1);
-            }
-        } else if (full == "cres.collections.Set" && types.nargs(core) == 1 && (nm == "toVector" || nm == "addAll")) {
-            e = types.arg(core, 0);
+    // where-Schranken der gewählten Methode gegen die Typargumente des Empfängers (R-7.30, R-7.26)
+    void checkWhere(MethodInfo m, i32 line, i32 col) mut {
+        ref WhereInfo? w = m.wh;
+        if (w == null) {
+            return;
         }
-        if (e >= 0 && movable(e)) {
-            err(line, col, "R-13.100", nm + " copies its elements, but " + show(e) + " can only be moved");
+        for (i64 i = 0; i < w.params.length; i++) {
+            i64 arg = w.args[i];
+            if (types.isError(arg)) {
+                continue;
+            }
+            if (w.cons[i] < 0) {
+                if (!p.satisfiesNew(types, arg)) {
+                    err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new()), required by " + m.name);
+                }
+            } else if (!p.satisfies(mut types, arg, w.cons[i])) {
+                err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(w.cons[i]) + ", required by " + m.name);
+            }
         }
     }
 
@@ -5442,11 +5461,11 @@ private:
                     if (idx < 0) { continue; }
                     i64 arg = map.vals[idx];
                     if (types.isError(arg)) { continue; }
-                    if (p.tparams[tp].needsNew && !p.satisfiesNew(types, arg)) {
+                    if (p.paramNeedsNew(tp) && !p.satisfiesNew(types, arg)) {
                         err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new())");
                     }
                     i64[] cons = [];
-                    for (i64 c : p.tparams[tp].constraints) { cons.push(c); }
+                    for (i64 c : p.constraintsOf(tp)) { cons.push(c); }
                     for (i64 c0 : cons) {
                         i64 c = types.subst(c0, map);
                         if (!p.satisfies(mut types, arg, c)) {
@@ -5457,6 +5476,7 @@ private:
                 break;
             }
         }
+        checkWhere(chosen, line, col);
         i64 id = beginCall();
         // R-5.10: Der Empfänger ist für die Dauer des Aufrufs geliehen.
         if (chosen.isStatic) {
@@ -5923,7 +5943,7 @@ private:
             return types.error();
         }
         if (types.kind(t) == TK::Param) {
-            if (!p.tparams[types.idOf(t)].needsNew) {
+            if (!p.paramNeedsNew(types.idOf(t))) {
                 string msg = "new " + p.tparams[types.idOf(t)].name + "() requires the new() constraint";
                 err(line, col, "R-7.24", msg);
             }
@@ -6455,9 +6475,10 @@ private:
         } else if (nm == "contains" || nm == "indexOf" || nm == "lastIndexOf") {
             mixinName = "Equatable";
         } else if (nm == "addAll") {
-            // R-13.100: addAll kopiert; Elemente, die verschoben werden müssten, gehen nur mit append
+            // R-13.100: addAll kopiert und verhält sich wie mit where T : Copyable deklariert (R-7.26);
+            // Elemente, die verschoben werden müssten, gehen nur mit append
             if (movable(e)) {
-                err(line, col, "R-13.100", "addAll copies its elements, but " + show(e) + " can only be moved; use append");
+                err(line, col, "R-7.26", show(e) + " does not satisfy Copyable, required by addAll; use append");
             }
             return;
         } else {

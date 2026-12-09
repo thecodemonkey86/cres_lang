@@ -450,7 +450,7 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 
 **Strings** In calculus, they behave as `int`: unchangeable, copyable, without Borrows.
 
-**R-5.26 (Copyable types).** A type is *copyable* if assigning, passing and reading from a field or element yield an independent copy and the original value stays available. Copyable are the primitive types, `string`, enums without data, `shared T` and `weak T` (the copy increments the counter, V-9), and `T?` and tuples whose parts are copyable. Not copyable are owned class and mixin types, enums with data, `T[]`, `T[N]`, `Func<…>` and every type parameter; their values are moved (R-5.3) or copied explicitly with `copy`. The rule names the set whose values have not been moved so far and changes no program. Library methods that copy elements (`addAll`, `Map.keys`, `Map.values`, `Set.toVector`) require a copyable element type (R-13.100).
+**R-5.26 (Copyable types).** A type is *copyable* if assigning, passing and reading from a field or element yield an independent copy and the original value stays available. Copyable are the primitive types, `string`, enums without data, `shared T` and `weak T` (the copy increments the counter, V-9), and `T?` and tuples whose parts are copyable. A type parameter is copyable if it carries the constraint `Copyable` (R-7.29), from its declaration or from a `where` clause of the method (R-7.30); its values are then copied like those of the actual type argument. Not copyable are owned class and mixin types, enums with data, `T[]`, `T[N]`, `Func<…>` and every type parameter without `Copyable`; their values are moved (R-5.3) or copied explicitly with `copy`. The rule names the set whose values have not been moved so far and changes no program. Library methods that copy elements (`addAll`, `Map.keys`, `Map.values`, `Set.toVector`, `Set.addAll`) are declared with `where … : Copyable` (R-13.100, R-13.105).
 
 ## 8. Limits and possible extensions
 
@@ -478,7 +478,7 @@ The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` m
 | Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
 | V-13 `own` On `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
 | R-5.25 Disassembly | `a07_destructure.cres` Duration `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
-| R-5.26 Copyable types | Chapter 13, runtime `l108_map_keys_values.cres` | Chapter 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
+| R-5.26 Copyable types | Chapter 13, runtime `l108_map_keys_values.cres`, `l112_copies_in_generic_body.cres`; chapter 7, runtime `l15_copyable_type_parameter.cres` | Chapter 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
 | `ref` Declaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 
 ## 10. Executable model

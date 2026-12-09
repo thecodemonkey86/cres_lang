@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Mixin kann Copyable nicht mit import übernehmen).
+package conformance.ch07;
+
+mixin Shape {
+    import Copyable; // FEHLER
+    f64 area();
+}

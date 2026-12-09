@@ -101,6 +101,11 @@ pub struct MethodInfo {
     pub has_body: bool,
     pub span: Span,
     pub ast: AstRef,
+    /// where-Schranken (R-7.30): Typ-Parameter der Klasse und Schranke (`None`: `new()`)
+    pub wparams: Vec<ParamId>,
+    pub wcons: Vec<Option<Ty>>,
+    /// nach dem Einsetzen der Typargumente des Empfängers: das Typargument je Eintrag
+    pub wargs: Vec<Ty>,
 }
 
 impl MethodInfo {
@@ -114,6 +119,8 @@ impl MethodInfo {
             p.ty = p.ty.subst(m);
         }
         c.ret = c.ret.subst(m);
+        c.wcons = self.wcons.iter().map(|w| w.as_ref().map(|t| t.subst(m))).collect();
+        c.wargs = self.wparams.iter().enumerate().map(|(i, wp)| self.wargs.get(i).cloned().unwrap_or(Ty::Param(*wp)).subst(m)).collect();
         c
     }
 }
@@ -208,6 +215,9 @@ pub struct Program {
     pending: Vec<PendingArgs>,
     /// Ein Typname steht vor `::` oder nach `new`: eine extern-Klasse ist dort erlaubt (R-15.2).
     pub owner_position: bool,
+    /// where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30)
+    pub where_p: Vec<ParamId>,
+    pub where_c: Vec<Option<Ty>>,
 }
 
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
@@ -294,7 +304,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -460,6 +470,9 @@ impl Program {
             }
             Ty::Named(d, _) if self.is_transferable_mixin(*d) => {
                 self.error(file, span, "R-16.8", "Transferable is a built-in constraint, not a type of values");
+            }
+            Ty::Named(d, _) if self.is_copyable_mixin(*d) => {
+                self.error(file, span, "R-7.29", "Copyable is a built-in constraint, not a type of values");
             }
             Ty::Formed(form, x) => {
                 if let Ty::Named(d, _) = x.as_ref() {
@@ -632,6 +645,10 @@ impl Program {
                             self.error(file, tn.name.span(), "R-16.8", "Transferable is a built-in constraint and cannot be imported");
                             continue;
                         }
+                        if self.is_copyable_mixin(*md) {
+                            self.error(file, tn.name.span(), "R-7.29", "Copyable is a built-in constraint and cannot be imported");
+                            continue;
+                        }
                         self.defs[def].imports.push((t, tn.name.span()));
                     }
                 }
@@ -775,8 +792,21 @@ impl Program {
                                         }
                                     }
                                 }
+                                // where-Schranken (R-7.30) gelten schon für die Typen im Kopf
+                                let (mut wps, mut wcs) = (Vec::new(), Vec::new());
+                                if let Some((items, wspan)) = &md.where_clause {
+                                    self.check_pending();
+                                    self.where_of(file, def, &scope, items, *wspan, md.modifier, &mut wps, &mut wcs);
+                                }
+                                self.where_p = wps.clone();
+                                self.where_c = wcs.clone();
                                 let params = self.params(file, &scope, &md.params);
                                 let ret = self.resolve_ret(file, &scope, &md.ret);
+                                if !self.where_p.is_empty() {
+                                    self.check_pending();
+                                }
+                                self.where_p.clear();
+                                self.where_c.clear();
                                 self.defs[def].methods.push(MethodInfo {
                                     name: md.name.name.clone(),
                                     owner: def,
@@ -792,6 +822,9 @@ impl Program {
                                     has_body: md.body.is_some(),
                                     span: md.name.span,
                                     ast: ast_ref,
+                                    wparams: wps,
+                                    wcons: wcs,
+                                    wargs: Vec::new(),
                                 });
                             }
                             ClassMember::Constructor(c) => {
@@ -827,6 +860,9 @@ impl Program {
         if mname == "cres.sync.Transferable" {
             return self.transferable(t);
         }
+        if mname == "cres.core.Copyable" {
+            return self.copyable(t);
+        }
         match t.unformed() {
             Ty::Prim(p) => {
                 let self_arg = margs.first().is_none_or(|a| a.is_error() || a == &Ty::Prim(*p));
@@ -841,9 +877,86 @@ impl Program {
                 let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t.unformed());
                 plain && self_arg && matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable")
             }
-            Ty::Param(p) => self.tparams[*p].constraints.iter().any(|c| self.mixin_includes(c, m)),
+            Ty::Param(p) => self.constraints_of(*p).iter().any(|c| self.mixin_includes(c, m)),
             Ty::Named(..) => self.upcasts(t, m),
             _ => false,
+        }
+    }
+
+    /// Die eingebaute Schranke `cres.core.Copyable` (R-7.29)
+    pub fn is_copyable_mixin(&self, d: DefId) -> bool {
+        let def = &self.defs[d];
+        def.kind == DefKind::Mixin && def.name == "Copyable" && def.package == "cres.core"
+    }
+
+    /// Schranken eines Typ-Parameters: aus der Deklaration und die where-Schranken der Methode,
+    /// die gerade geprüft wird (R-7.30)
+    pub fn constraints_of(&self, tp: ParamId) -> Vec<Ty> {
+        let mut out = self.tparams[tp].constraints.clone();
+        for (i, wp) in self.where_p.iter().enumerate() {
+            if *wp == tp {
+                if let Some(c) = &self.where_c[i] {
+                    out.push(c.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Verlangt der Typ-Parameter `new()`, aus der Deklaration oder über where?
+    pub fn param_needs_new(&self, tp: ParamId) -> bool {
+        self.tparams[tp].needs_new || self.where_p.iter().enumerate().any(|(i, wp)| *wp == tp && self.where_c[i].is_none())
+    }
+
+    /// Trägt der Typ-Parameter die Schranke `Copyable` (R-7.29)?
+    pub fn param_copyable(&self, tp: ParamId) -> bool {
+        self.constraints_of(tp).iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_copyable_mixin(*d)))
+    }
+
+    /// Ist `t` ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke `Copyable`.
+    pub fn copyable(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Error | Ty::Null | Ty::Prim(_) | Ty::Formed(..) => true,
+            Ty::Nullable(x) => self.copyable(x),
+            Ty::Tuple(xs) => xs.iter().all(|x| self.copyable(x)),
+            Ty::Param(p) => self.param_copyable(*p),
+            Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => self.defs[*d].variants.iter().all(|v| v.fields.is_empty()),
+            _ => false,
+        }
+    }
+
+    /// where-Klausel einer Methode der Klasse `def` (R-7.30): nicht an virtual, override und
+    /// abstract, und nur für Typ-Parameter der Klasse
+    #[allow(clippy::too_many_arguments)]
+    fn where_of(&mut self, file: usize, def: DefId, scope: &TScope, items: &[ast::TypeParam], span: Span, modifier: Option<MethodModifier>, wps: &mut Vec<ParamId>, wcs: &mut Vec<Option<Ty>>) {
+        let word = match modifier {
+            Some(MethodModifier::Virtual) => Some("virtual"),
+            Some(MethodModifier::Override) => Some("override"),
+            Some(MethodModifier::Abstract) => Some("abstract"),
+            _ => None,
+        };
+        if let Some(w) = word {
+            let article = if w == "virtual" { "A" } else { "An" };
+            self.error(file, span, "R-7.30", format!("{article} {w} method cannot have a where clause"));
+            return;
+        }
+        for tp in items {
+            let id = self.defs[def].tparams.iter().copied().filter(|x| self.tparams[*x].name == tp.name.name).last();
+            let Some(id) = id else {
+                let msg = format!("{} is not a type parameter of {}", tp.name.name, self.defs[def].name);
+                self.error(file, tp.name.span, "R-7.30", msg);
+                continue;
+            };
+            for c in &tp.constraints {
+                wps.push(id);
+                match c {
+                    ast::Constraint::New => wcs.push(None),
+                    ast::Constraint::Type(tn) => {
+                        let t = self.resolve_named(file, scope, tn, tp.name.span);
+                        wcs.push(Some(t));
+                    }
+                }
+            }
         }
     }
 
@@ -889,7 +1002,7 @@ impl Program {
             Ty::Formed(Form::Shared | Form::Weak, _) => false,
             Ty::Formed(_, x) | Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) => self.transferable_in(x, seen),
             Ty::Tuple(xs) => xs.iter().all(|x| self.transferable_in(x, seen)),
-            Ty::Param(p) => self.tparams[*p].constraints.iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_transferable_mixin(*d))),
+            Ty::Param(p) => self.constraints_of(*p).iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_transferable_mixin(*d))),
             Ty::Named(d, args) => {
                 if seen.contains(t) {
                     return true;
@@ -1048,7 +1161,7 @@ impl Program {
                 let def = &self.defs[*d];
                 def.kind == DefKind::Class && !def.is_abstract && self.has_default_ctor(*d)
             }
-            Ty::Param(p) => self.tparams[*p].needs_new,
+            Ty::Param(p) => self.param_needs_new(*p),
             Ty::Error => true,
             _ => false,
         }

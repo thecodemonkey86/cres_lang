@@ -108,6 +108,8 @@ public:
     i32 col;
     // Nummer des Members in der Deklaration
     i64 member;
+    // where-Schranken (R-7.30); null ohne where, damit gewöhnliche Methoden nichts kosten
+    WhereInfo? wh = null;
 
     constructor(string name, i64 owner, own Ret ret, Access access, i32 line, i32 col, i64 member) {
         this.name = name;
@@ -146,6 +148,16 @@ public:
         isNodiscard = o.isNodiscard;
         mutThis = o.mutThis;
         hasBody = o.hasBody;
+        ref WhereInfo? ow = o.wh;
+        if (ow != null) {
+            WhereInfo w = new WhereInfo();
+            for (i64 i = 0; i < ow.params.length; i++) {
+                w.params.push(ow.params[i]);
+                w.cons.push(ow.cons[i]);
+                w.args.push(ow.args[i]);
+            }
+            wh = w;
+        }
     }
 
     // Kopie mit eingesetzten Typargumenten (neue Typen in types)
@@ -169,8 +181,29 @@ public:
         c.isNodiscard = isNodiscard;
         c.mutThis = mutThis;
         c.hasBody = hasBody;
+        ref WhereInfo? ow = wh;
+        if (ow != null) {
+            WhereInfo w = new WhereInfo();
+            for (i64 i = 0; i < ow.params.length; i++) {
+                w.params.push(ow.params[i]);
+                w.cons.push(ow.cons[i] < 0 ? ow.cons[i] : types.subst(ow.cons[i], m));
+                w.args.push(types.subst(ow.args[i], m));
+            }
+            c.wh = w;
+        }
         return c;
     }
+}
+
+// where-Schranken einer Methode (R-7.30): Typ-Parameter der Klasse, Schranke (-1: new()) und das
+// Typargument je Eintrag (anfangs der Typ-Parameter selbst, nach dem Einsetzen das des Empfängers)
+export class WhereInfo {
+public:
+    i64[] params = [];
+    i64[] cons = [];
+    i64[] args = [];
+
+    constructor() { }
 }
 
 export class CtorInfo {

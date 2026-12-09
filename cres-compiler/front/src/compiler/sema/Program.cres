@@ -17,6 +17,10 @@ export class Program {
 public:
     TypeDef[] defs = [];
     TParam[] tparams = [];
+    // where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30): Typ-Parameter
+    // der Klasse und Schranke (-1: new())
+    i64[] whereP = [];
+    i64[] whereC = [];
     Diag[] diags = [];
     // Pfad je Datei des Arbeitsbereichs
     string[] paths = [];
@@ -279,7 +283,21 @@ public:
         }
         string pre = m.isStatic ? "static " : "";
         string owner = m.owner >= 0 ? defs[m.owner].name + "." : "";
-        return pre + ret + " " + owner + m.name + "(" + paramText(T, m.params) + ")";
+        return pre + ret + " " + owner + m.name + "(" + paramText(T, m.params) + ")" + whereText(T, m);
+    }
+
+    // where-Klausel einer Methode für Hover und Signaturhilfe (R-7.30); leer ohne where
+    string whereText(Types T, MethodInfo m) {
+        ref WhereInfo? w = m.wh;
+        if (w == null) {
+            return "";
+        }
+        string[] parts = [];
+        for (i64 i = 0; i < w.params.length; i++) {
+            string c = w.cons[i] < 0 ? "new()" : show(T, w.cons[i]);
+            parts.push(tparams[w.params[i]].name + " : " + c);
+        }
+        return " where " + string::join(", ", parts);
     }
 
     string fieldText(Types T, FieldInfo f) {
@@ -898,6 +916,8 @@ public:
             error(file, line, col, "R-15.2", "The extern class " + n + " cannot be used as a type");
         } else if (T.kind(t) == TK::Named && isTransferableMixin(T.idOf(t))) {
             error(file, line, col, "R-16.8", "Transferable is a built-in constraint, not a type of values");
+        } else if (T.kind(t) == TK::Named && isCopyableMixin(T.idOf(t))) {
+            error(file, line, col, "R-7.29", "Copyable is a built-in constraint, not a type of values");
         } else if ((T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) && T.kind(T.arg(t, 0)) == TK::Named && defs[T.idOf(T.arg(t, 0))].isHandle()) {
             string f = T.kind(t) == TK::Shared ? "shared" : "weak";
             string n = defs[T.idOf(T.arg(t, 0))].name;
@@ -1029,6 +1049,40 @@ private:
 
     // ------------------------------------------------------------ Phase 2
 
+    // where-Klausel einer Methode der Klasse def (R-7.30): je Schranke der Typ-Parameter der
+    // Klasse und die Schranke (-1: new()); nicht an virtual, override und abstract, und nur für
+    // Typ-Parameter der Klasse
+    void whereOf(mut Types T, i64 file, i64 def, i64[] scope, Node wh, string modifier, mut i64[] wps, mut i64[] wcs) mut {
+        if (modifier == "virtual" || modifier == "override" || modifier == "abstract") {
+            string article = modifier == "virtual" ? "A " : "An ";
+            error(file, wh.line, wh.col, "R-7.30", article + modifier + " method cannot have a where clause");
+            return;
+        }
+        for (Node tp : wh.kids) {
+            ref Node nm = tp.kids[0];
+            i64 id = -1;
+            for (i64 x : defs[def].tparams) {
+                if (tparams[x].name == nm.text) {
+                    id = x;
+                }
+            }
+            if (id < 0) {
+                string msg = nm.text + " is not a type parameter of " + defs[def].name;
+                error(file, nm.line, nm.col, "R-7.30", msg);
+                continue;
+            }
+            for (i64 k = 1; k < tp.kids.length; k++) {
+                ref Node c = tp.kids[k];
+                wps.push(id);
+                if (c.kind == "new") {
+                    wcs.push(-1);
+                } else {
+                    wcs.push(resolveNamed(mut T, file, scope, c, nm.line, nm.col));
+                }
+            }
+        }
+    }
+
     // Constraints der Typ-Parameter (Knoten "tparams") an die Nummern ids
     void constraints(mut Types T, i64 file, i64[] scope, Node tps, i64[] ids) mut {
         for (i64 i = 0; i < tps.kids.length; i++) {
@@ -1091,6 +1145,10 @@ private:
                     }
                     if (isTransferableMixin(T.idOf(t))) {
                         error(file, tf.line, tf.col, "R-16.8", "Transferable is a built-in constraint and cannot be imported");
+                        continue;
+                    }
+                    if (isCopyableMixin(T.idOf(t))) {
+                        error(file, tf.line, tf.col, "R-7.29", "Copyable is a built-in constraint and cannot be imported");
                         continue;
                     }
                     defs[def].imports.push(t);
@@ -1239,13 +1297,31 @@ private:
                         scope.push(id);
                     }
                     constraints(mut T, file, scope, m.kids[2], tps);
-                    PInfo[] ps = params(mut T, file, scope, m.kids[3]);
-                    Ret ret = resolveRet(mut T, file, scope, m.kids[0]);
                     string modifier = "";
                     for (string x : ["static", "virtual", "override", "abstract"]) {
                         if (flag(m, x)) {
                             modifier = x;
                         }
+                    }
+                    // where-Schranken (R-7.30) gelten schon für die Typen im Kopf
+                    WhereInfo? wi = null;
+                    if (m.kids.length > 5 && m.kids[5].kind == "where") {
+                        checkPending(mut T);
+                        WhereInfo w = new WhereInfo();
+                        whereOf(mut T, file, def, scope, m.kids[5], modifier, mut w.params, mut w.cons);
+                        for (i64 k = 0; k < w.params.length; k++) {
+                            w.args.push(T.param(w.params[k]));
+                            whereP.push(w.params[k]);
+                            whereC.push(w.cons[k]);
+                        }
+                        wi = w;
+                    }
+                    PInfo[] ps = params(mut T, file, scope, m.kids[3]);
+                    Ret ret = resolveRet(mut T, file, scope, m.kids[0]);
+                    if (whereP.length > 0) {
+                        checkPending(mut T);
+                        whereP = [];
+                        whereC = [];
                     }
                     Access acc = access;
                     if (isMixin) {
@@ -1259,6 +1335,7 @@ private:
                     info.isNodiscard = flag(m, "nodiscard");
                     info.mutThis = flag(m, "mut");
                     info.hasBody = m.kids.length > 4;
+                    info.wh = wi;
                     defs[def].methods.push(info);
                 } else if (m.kind == "ctor") {
                     CtorInfo c = new CtorInfo(access, m.line, m.col, mi);
@@ -1360,6 +1437,9 @@ public:
         if (mname == "cres.sync.Transferable") {
             return transferable(mut T, t);
         }
+        if (mname == "cres.core.Copyable") {
+            return copyable(T, t);
+        }
         i64 u = T.unformed(t);
         bool selfArg = T.nargs(m) == 0 || T.isError(T.arg(m, 0)) || (T.arg(m, 0) == u);
         bool eqOrHash = mname == "cres.core.Equatable" || mname == "cres.core.Hashable";
@@ -1382,7 +1462,7 @@ public:
             return plain && selfArg && eqOrHash;
         }
         if (T.kind(u) == TK::Param) {
-            for (i64 c : tparams[T.idOf(u)].constraints) {
+            for (i64 c : constraintsOf(T.idOf(u))) {
                 if (mixinIncludes(mut T, c, m)) {
                     return true;
                 }
@@ -1398,6 +1478,85 @@ public:
     // Die eingebaute Einschränkung cres.sync.Transferable (R-16.8)
     bool isTransferableMixin(i64 d) {
         return defs[d].kind == DefKind::Mixin && defs[d].name == "Transferable" && defs[d].pkg == "cres.sync";
+    }
+
+    // Die eingebaute Schranke cres.core.Copyable (R-7.29)
+    bool isCopyableMixin(i64 d) {
+        return defs[d].kind == DefKind::Mixin && defs[d].name == "Copyable" && defs[d].pkg == "cres.core";
+    }
+
+    // Schranken eines Typ-Parameters: die aus seiner Deklaration und die where-Schranken der
+    // Methode, die gerade geprüft wird (R-7.30)
+    i64[] constraintsOf(i64 tp) {
+        i64[] out = [];
+        for (i64 c : tparams[tp].constraints) {
+            out.push(c);
+        }
+        for (i64 i = 0; i < whereP.length; i++) {
+            if (whereP[i] == tp && whereC[i] >= 0) {
+                out.push(whereC[i]);
+            }
+        }
+        return out;
+    }
+
+    // Verlangt der Typ-Parameter new(), aus der Deklaration oder über where?
+    bool paramNeedsNew(i64 tp) {
+        if (tparams[tp].needsNew) {
+            return true;
+        }
+        for (i64 i = 0; i < whereP.length; i++) {
+            if (whereP[i] == tp && whereC[i] < 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Trägt der Typ-Parameter die Schranke Copyable (R-7.29)?
+    bool paramCopyable(Types T, i64 tp) {
+        for (i64 c : tparams[tp].constraints) {
+            if (T.kind(c) == TK::Named && isCopyableMixin(T.idOf(c))) {
+                return true;
+            }
+        }
+        for (i64 i = 0; i < whereP.length; i++) {
+            if (whereP[i] == tp && whereC[i] >= 0 && T.kind(whereC[i]) == TK::Named && isCopyableMixin(T.idOf(whereC[i]))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Ist t ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke Copyable.
+    bool copyable(Types T, i64 t) {
+        TK k = T.kind(t);
+        if (k == TK::Error || k == TK::Null || k == TK::Prim || k == TK::Shared || k == TK::Weak) {
+            return true;
+        }
+        if (k == TK::Nullable) {
+            return copyable(T, T.arg(t, 0));
+        }
+        if (k == TK::Tuple) {
+            for (i64 x : T.args(t)) {
+                if (!copyable(T, x)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (k == TK::Param) {
+            return paramCopyable(T, T.idOf(t));
+        }
+        if (k == TK::Named && defs[T.idOf(t)].kind == DefKind::Enum) {
+            for (VariantInfo v : defs[T.idOf(t)].variants) {
+                if (v.fields.length > 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     // Typ aus cres.sync der Standardbibliothek
@@ -1473,7 +1632,7 @@ public:
             return true;
         }
         if (T.kind(t) == TK::Param) {
-            for (i64 c : tparams[T.idOf(t)].constraints) {
+            for (i64 c : constraintsOf(T.idOf(t))) {
                 if (T.kind(c) == TK::Named && isTransferableMixin(T.idOf(c))) {
                     return true;
                 }
@@ -1663,7 +1822,7 @@ public:
             return defs[T.idOf(t)].kind == DefKind::Class && !defs[T.idOf(t)].isAbstract && hasDefaultCtor(T, T.idOf(t));
         }
         if (T.kind(t) == TK::Param) {
-            return tparams[T.idOf(t)].needsNew;
+            return paramNeedsNew(T.idOf(t));
         }
         return T.kind(t) == TK::Error;
     }

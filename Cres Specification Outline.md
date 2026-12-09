@@ -53,7 +53,7 @@ private protected public ref return shared static string switch this throw
 true try ui8 ui16 ui32 ui64 using var virtual void weak while
 ```
 
-`main` is not reserved and may also be used as a name.
+`main` is not reserved and may also be used as a name. Neither is `where`: it is a keyword only after the parameter list of a method (R-7.30).
 
 Conditional compilation: A line whose first character is marked after empty space. `#` It is a directive,`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif` Conditions consist of symbols, `!`, `&&`, `||` and brackets; `&&` binds more strongly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked; any other directive is an error, including `#define`.
 

@@ -86,6 +86,8 @@ export mixin Hashable {
 
 Same objects (`equals`) must have the same hash values. Primitive types, `string` and enums without data fulfill `Hashable` by themselves. Hash values are stable within a program run; whether they are the same between runs remains open.
 
+`cres.core` also declares `Copyable`, the built-in constraint for copyable types (R-5.26, R-7.29). It has no methods; it is not satisfied by `import` but by the form of the type.
+
 ### 2.3 Iteration
 
 **R-13.9 (Iterable).** Classes become iterable using a **cursor protocol**. The cursor is an ordinary value (e.g., a `i64` index or `shared` node), not a borrow; a borrow on an element only returns `at`.
@@ -1209,7 +1211,7 @@ Positions count characters as everywhere in `string`. `equalsIgnoreCase` and `co
 
 A section of a vector is written with the range syntax `v[a..b]` of chapter 4; there is no method `slice` (V-13.72).
 
-**R-13.100 (Copying elements; Vectors).** `addAll(Slice<T> other) mut` on `T[]` appends copies of the elements of `other`. It requires a copyable element type (R-5.26), such as primitive values, `string` and `shared` elements. If the elements could only be moved (an own class, a vector of such), the call is an error; `append` is the form for them (V-13.69). The same condition holds for `Map.keys`, `Map.values`, `Set.toVector` and `Set.addAll` (R-13.105); which methods impose it is a fixed list of the library. `other` must not be a section of the receiver (R-5.10). `cres.collections.Vectors` receives `minIndex` and `maxIndex` (`i64?`, require `Comparable`, `null` for an empty section, the smallest position on a tie), `sumInt(Slice<i64>)` (overflow by R-4.14) and `sumFloat(Slice<f64>)` (addition from left to right; 0 for an empty section). `Vectors::reverse` and `Random.shuffle` use `swap`; their results are unchanged, and `shuffle` takes time proportional to the length (V-13.73, V-13.74).
+**R-13.100 (Copying elements; Vectors).** `addAll(Slice<T> other) mut` on `T[]` appends copies of the elements of `other`. It requires a copyable element type (R-5.26), such as primitive values, `string` and `shared` elements. If the elements could only be moved (an own class, a vector of such), the call is an error by R-7.26; `append` is the form for them (V-13.69). `addAll` behaves as if declared with `where T : Copyable` (R-7.30); `Map.keys`, `Map.values`, `Set.toVector` and `Set.addAll` are declared that way (R-13.105). The condition is therefore no special list of the library but follows from R-7.26 (since M38). `other` must not be a section of the receiver (R-5.10). `cres.collections.Vectors` receives `minIndex` and `maxIndex` (`i64?`, require `Comparable`, `null` for an empty section, the smallest position on a tie), `sumInt(Slice<i64>)` (overflow by R-4.14) and `sumFloat(Slice<f64>)` (addition from left to right; 0 for an empty section). `Vectors::reverse` and `Random.shuffle` use `swap`; their results are unchanged, and `shuffle` takes time proportional to the length (V-13.73, V-13.74).
 
 **R-13.101 (Numbers, char, Fmt, Math).** `f32` and `f64` receive `isNaN()`, `isInfinite()` and `isFinite()` and the constants `NAN`, `INFINITY`, `NEGATIVE_INFINITY` and `EPSILON` (the distance from 1 to the next larger value). Every integer type `N` receives:
 
@@ -1237,7 +1239,7 @@ A section of a vector is written with the range syntax `v[a..b]` of chapter 4; t
 
 `set` and `unset` act on the running process and on child processes started afterwards. An empty name and a name with `=` or a NUL character throw an `ArgumentException`. The runtime executes `set`, `unset`, `get` and `vars` under one lock; C libraries that read the environment themselves stay outside it (V-13.78). `File` receives `static string readText(string path)` and `static byte[] readBytes(string path)`, which read a whole file like `open` followed by `readAllText` or `readAllBytes`. `Dir` receives `static void remove(string path)`: it removes exactly one empty directory; a directory with content, a file and a missing path throw an `IOException`. `Path` receives `stem(p)` (the file name without its extension: `b.tar` for `a/b.tar.gz`) and `isAbsolute(p)`, which is textual and the same on every system: `/x`, `//server/share` and `C:/x` (also with backslashes) are absolute, `x`, `./x`, `C:x` and the empty path are not.
 
-**R-13.104 (Iter).** `Iter` stays with `shared` elements and immediate evaluation (R-13.42). `map` and `flatMap` receive a second type parameter for the result:
+**R-13.104 (Iter).** `Iter` stays with `shared` elements and immediate evaluation (R-13.42). A signature over copyable elements (`Slice<T>` with `T : Copyable`, R-7.29) was examined in M38 and rejected: existing calls would infer other types (`string[]` instead of `shared string[]`, `Map<K, T[]>` instead of `Map<K, shared T[]>`). `map` and `flatMap` receive a second type parameter for the result:
 
 ```cres
 static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f)
@@ -1266,7 +1268,7 @@ New are:
 | `Set.toVector()` | `T[]` | Copies of the elements in insertion order |
 | `Set.addAll(Slice<T> other) mut` | `void` | Adds copies of the elements of `other` that are still missing, in their order |
 
-The results are independent of the collection: changing the vector leaves the collection as it is. The methods are built in and require a copyable type (R-5.26, R-13.100): `keys()` for `K`, `values()` for `V`, `toVector()` and `addAll` for `T`. For other types, also for an open type parameter in a generic body, the call is an error; iterating with `for` remains the way there (V-13.80).
+The results are independent of the collection: changing the vector leaves the collection as it is. The methods are built in and declared with a `where` clause (R-7.30): `K[] keys() where K : Copyable`, `V[] values() where V : Copyable`, `T[] toVector() where T : Copyable` and `void addAll(Slice<T> other) mut where T : Copyable`. For other types the call is an error by R-7.26; so is a call in a generic body whose type parameter does not carry `Copyable` (R-7.29), from the class or from a `where` clause of its own. A generic class can state the same condition for its own methods (V-13.80).
 
 **R-13.106 (Sections and fixed arrays).** `Slice<T>` and `T[N]` receive `isEmpty()` and `lastIndexOf(T x)` with the meaning of R-13.99; `lastIndexOf` requires `Equatable` (R-13.16), and the position counts from the start of the section (V-13.81).
 

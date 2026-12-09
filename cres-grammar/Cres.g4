@@ -40,7 +40,8 @@ typeDecl        : EXPORT? (classDecl | externClassDecl | handleDecl | mixinDecl 
 mainDecl        : I32 MAIN '(' STRING '[' ']' identifier ')' block ;
 
 // "main" ist kein reserviertes Wort und darf auch als Name vorkommen.
-identifier      : Identifier | MAIN ;
+// main und where sind nur an ihrer Stelle Schlüsselwörter, sonst Namen (R-7.30)
+identifier      : Identifier | MAIN | WHERE ;
 
 // ------------------------------------------------- Klassen, Mixins, Enums
 
@@ -70,8 +71,11 @@ fieldDecl       : (STATIC? CONST)? type identifier ('=' expression)? ';' ;
 // nodiscard: Das Ergebnis darf auch mit discard nicht verworfen werden.
 methodDecl
     : NODISCARD? (STATIC | VIRTUAL | OVERRIDE)? returnType identifier typeParams?
-      '(' paramList? ')' MUT? block
+      '(' paramList? ')' MUT? whereClause? block
     ;
+// Schranken einer Methode für Typ-Parameter ihrer Klasse (R-7.30): where K : Copyable, V : Copyable
+whereClause     : WHERE whereItem (',' whereItem)* ;
+whereItem       : identifier ':' constraint ('&' constraint)* ;
 abstractMethodDecl
     : NODISCARD? ABSTRACT returnType identifier typeParams? '(' paramList? ')' MUT? ';'
     ;
@@ -308,6 +312,7 @@ VIRTUAL : 'virtual' ;     VOID : 'void' ;           WEAK : 'weak' ;
 WHILE : 'while' ;
 
 MAIN : 'main' ;
+WHERE : 'where' ;
 
 Identifier    : [A-Za-z_] [A-Za-z_0-9]* ;
 // Ziffern dürfen mit _ getrennt werden (1_000_000), aber nicht am Rand.

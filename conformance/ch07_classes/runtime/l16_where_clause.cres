@@ -1,0 +1,133 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.30, R-7.29, R-7.24, R-7.26, R-7.25
+// Erwartet: Ausgabe "copies ab 3 2\nindexOf 1 -1\nfind 1\nnodes 3 7 0\nnames x 1 true\nsingle s\nmixin 2 6"; Exit-Code 0
+// Eine Methode einer generischen Klasse oder eines generischen Mixins schränkt mit where
+// Typ-Parameter der Klasse ein. Im Rumpf gelten die Schranken aus where zusätzlich zu denen der
+// Klasse (Copyable, ein Mixin, new()), auch für Aufrufe anderer Methoden mit where. Die Klasse
+// selbst bleibt für jedes Typargument gültig; nur der Aufruf verlangt die Schranke.
+package conformance.ch07;
+
+class Node {
+public:
+    i32 id = 0;
+    constructor() { }
+}
+
+class Table<K, V> {
+public:
+    K[] keys = [];
+    V[] values = [];
+    constructor() { }
+
+    void put(own K k, own V v) mut {
+        keys.push(k);
+        values.push(v);
+    }
+
+    i64 length() { return keys.length; }
+
+    K[] keyCopies() where K : Copyable {
+        K[] out = [];
+        for (K k : keys) {
+            out.push(k);
+        }
+        return out;
+    }
+
+    // zwei Schranken für zwei Typ-Parameter; ruft eine andere Methode mit where
+    (K[], V[]) copies() where K : Copyable, V : Copyable {
+        V[] vs = [];
+        for (i64 i = 0; i < values.length; i++) {
+            vs.push(values[i]);
+        }
+        return (keyCopies(), vs);
+    }
+
+    // ein Mixin aus where: equals an einem Wert vom Typ K
+    i64 indexOf(K k) where K : Equatable<K> {
+        for (i64 i = 0; i < keys.length; i++) {
+            if (keys[i] == k) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Copyable und ein Mixin für denselben Typ-Parameter
+    V? find(K k) where K : Equatable<K>, V : Copyable {
+        i64 i = indexOf(k);
+        if (i < 0) {
+            return null;
+        }
+        return values[i];
+    }
+
+    // new() aus where
+    void fill(i64 n) mut where V : new(), K : Copyable {
+        K first = keys[0];
+        for (i64 i = 0; i < n; i++) {
+            put(first, new V());
+        }
+    }
+
+    static Table<K, V> single(own K k, own V v) where K : Copyable {
+        Table<K, V> t = new Table<K, V>();
+        t.put(k, v);
+        return t;
+    }
+}
+
+// eine Unterklasse erbt die Methoden mit where; ihre Typargumente werden eingesetzt
+class Names<T> : Table<string, T> {
+public:
+    constructor() : base() { }
+}
+
+mixin Store<T> {
+    T[] items();
+
+    T[] firstTwo() where T : Copyable {
+        T[] all = items();
+        T[] out = [];
+        for (i64 i = 0; i < all.length && i < 2; i++) {
+            out.push(all[i]);
+        }
+        return out;
+    }
+}
+
+class Numbers {
+    import Store<i64>;
+public:
+    constructor() { }
+    i64[] items() { return [5, 6, 7]; }
+}
+
+i32 main(string[] args) {
+    Table<string, i64> t = new Table<string, i64>();
+    t.put("a", 1);
+    t.put("b", 2);
+    (string[] ks, i64[] vs) = t.copies();
+    print("copies " + ks[0] + ks[1] + " " + (vs[0] + vs[1]).toString() + " " + t.length().toString());
+    print("indexOf " + t.indexOf("b").toString() + " " + t.indexOf("z").toString());
+    print("find " + (t.find("a") ?? -1).toString());
+
+    // Node ist weder kopierbar noch Equatable: die Klasse geht, die Methoden ohne where auch
+    Table<i64, Node> nodes = new Table<i64, Node>();
+    nodes.put(7, new Node());
+    nodes.fill(2);
+    print("nodes " + nodes.length().toString() + " " + nodes.keyCopies()[2].toString() + " " + nodes.indexOf(7).toString());
+
+    Names<bool> names = new Names<bool>();
+    names.put("x", true);
+    (string[] nk, bool[] nv) = names.copies();
+    print("names " + names.keyCopies()[0] + " " + nk.length.toString() + " " + nv[0].toString());
+
+    Table<string, Node> one = Table<string, Node>::single("s", new Node());
+    print("single " + one.keyCopies()[0]);
+
+    Numbers n = new Numbers();
+    i64[] two = n.firstTwo();
+    print("mixin " + two.length.toString() + " " + two[1].toString());
+    return 0;
+}

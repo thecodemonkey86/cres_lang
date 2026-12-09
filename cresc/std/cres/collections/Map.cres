@@ -29,8 +29,9 @@ public:
     V? remove(K key) mut { fail("eingebaut"); }
     void clear() mut { fail("eingebaut"); }
     // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens; K bzw. V muss kopierbar sein
-    nodiscard K[] keys() { fail("eingebaut"); }
-    nodiscard V[] values() { fail("eingebaut"); }
+    // (M38: über where, R-7.30)
+    nodiscard K[] keys() where K : Copyable { fail("eingebaut"); }
+    nodiscard V[] values() where V : Copyable { fail("eingebaut"); }
     nodiscard i64 begin() { fail("eingebaut"); }
     nodiscard bool done(i64 cursor) { fail("eingebaut"); }
     nodiscard i64 next(i64 cursor) { fail("eingebaut"); }
@@ -53,8 +54,8 @@ public:
     // M36 (R-13.102)
     nodiscard bool isEmpty() { return length() == 0; }
     // M37 (R-13.105): Kopien der Elemente; T muss kopierbar sein
-    nodiscard T[] toVector() { fail("eingebaut"); }
-    void addAll(Slice<T> other) mut { fail("eingebaut"); }
+    nodiscard T[] toVector() where T : Copyable { fail("eingebaut"); }
+    void addAll(Slice<T> other) mut where T : Copyable { fail("eingebaut"); }
     nodiscard i64 begin() { fail("eingebaut"); }
     nodiscard bool done(i64 cursor) { fail("eingebaut"); }
     nodiscard i64 next(i64 cursor) { fail("eingebaut"); }

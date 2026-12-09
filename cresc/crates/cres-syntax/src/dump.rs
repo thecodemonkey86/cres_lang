@@ -183,6 +183,11 @@ impl D {
 
     fn tparams(&mut self, ps: &[TypeParam]) {
         self.open("tparams", "", None);
+        self.tparam_items(ps);
+        self.close();
+    }
+
+    fn tparam_items(&mut self, ps: &[TypeParam]) {
         for p in ps {
             self.open("tparam", "", None);
             self.id(&p.name);
@@ -194,7 +199,6 @@ impl D {
             }
             self.close();
         }
-        self.close();
     }
 
     fn members(&mut self, ms: &[ClassMember]) {
@@ -241,6 +245,11 @@ impl D {
                     self.params(&md.params);
                     if let Some(b) = &md.body {
                         self.block(b);
+                    }
+                    if let Some((items, span)) = &md.where_clause {
+                        self.open("where", "", Some(*span));
+                        self.tparam_items(items);
+                        self.close();
                     }
                     self.close();
                 }

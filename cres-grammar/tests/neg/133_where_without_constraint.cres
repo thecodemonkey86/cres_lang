@@ -1,0 +1,2 @@
+// Name: where ohne Schranke
+class T<A> { void f() where A { } }

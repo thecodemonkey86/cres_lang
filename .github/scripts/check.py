@@ -928,6 +928,7 @@ def check_lsp(crescc):
           f"cres-compiler first check {first:.2f} s, re-check {again:.2f} s (limit {limit:.2f} s, diagnose {diagnose:.2f} s)")
     check_lsp_tools(crescc)
     check_lsp_builtins(crescc)
+    check_lsp_where(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
 
@@ -1190,11 +1191,15 @@ def check_lsp_tools(crescc):
         # der Länge anderer Dateien, aus denen die Proben ziehen
         change_rng = random.Random(2028)
         probe_rng = random.Random(2029)
+        # ein eingefügter Syntaxfehler bleibt nur einen Schritt stehen; sonst hinge die Zahl der
+        # Rumpf-Austausche davon ab, wann der Zufall zurücksetzt, und damit vom Inhalt von Program.cres
+        broken = False
         for step in range(40):
             version += 1
             draw = change_rng.random()
-            if step == 39 or draw < 0.1:
+            if step == 39 or draw < 0.1 or broken:
                 current = original[:]
+                broken = False
             elif draw < 0.2:
                 at = change_rng.choice(ends)
                 at = min(at, len(current))
@@ -1204,7 +1209,9 @@ def check_lsp_tools(crescc):
                 current = current[:at] + current[at + 1:]
             else:
                 at = min(change_rng.choice(body_lines), len(current) - 1)
-                current = current[:at] + change_rng.choice(inserts).split("\n") + current[at:]
+                insert = change_rng.choice(inserts)
+                broken = insert == "        i32 = ;"
+                current = current[:at] + insert.split("\n") + current[at:]
             new_text = "\n".join(current)
             got = []
             for c in (fast, full):
@@ -1341,6 +1348,81 @@ def check_lsp_builtins(crescc):
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp built-ins: completion offers {count} methods of M36 and M37 on {len(BUILTIN_MEMBERS)} receivers, "
           f"signature help in {len(BUILTIN_MEMBERS)} calls")
+
+
+WHERE_SAMPLE = """using cres.collections.Map;
+
+class Node {
+public:
+    constructor() { }
+}
+
+class Bag<T> {
+public:
+    T[] items = [];
+    constructor() { }
+    T[] copies() where T : Copyable {
+        T[] out = [];
+        for (T x : items) {
+            out.push(x);
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    Bag<i64> good = new Bag<i64>();
+    i64[] a = good.copies();
+    Bag<Node> bad = new Bag<Node>();
+    Node[] b = bad.copies();
+    Map<string, i64> m = new Map<string, i64>();
+    string[] k = m.keys();
+    return 0;
+}
+"""
+
+
+def check_lsp_where(crescc):
+    """Methods with a where clause (M38, R-7.30): hover and signature help show the clause,
+    completion offers the method, and a receiver whose type argument does not satisfy it is
+    reported with R-7.26 on that line only."""
+    import json
+    with tempfile.TemporaryDirectory(prefix="cres-lsp38-") as tmp:
+        path = Path(tmp) / "probe.cres"
+        path.write_text(WHERE_SAMPLE, encoding="utf-8")
+        lines = WHERE_SAMPLE.splitlines()
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        client.notify("initialized", {})
+        uri, diags = lsp_open(client, path, WHERE_SAMPLE)
+        bad = next(n for n, line in enumerate(lines) if "bad.copies()" in line)
+        found = [(d["range"]["start"]["line"], d.get("code")) for d in diags]
+        if found != [(bad, "R-7.26")]:
+            raise RuntimeError(f"where: expected one R-7.26 on line {bad + 1}, got {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+        checked = 0
+        for receiver, method, clause in (("good", "copies", "where T : Copyable"), ("m", "keys", "where K : Copyable")):
+            needle = f" {receiver}.{method}("
+            number = next(n for n, line in enumerate(lines) if needle in line)
+            dot = lines[number].index(needle) + len(receiver) + 2
+            hover = client.request("textDocument/hover", dict(doc, position={"line": number, "character": dot + 1}))["result"]
+            text = json.dumps(hover)
+            if clause not in text:
+                raise RuntimeError(f"hover over {receiver}.{method} lacks '{clause}': {hover!r}")
+            inside = {"line": number, "character": dot + len(method) + 1}
+            help = client.request("textDocument/signatureHelp", dict(doc, position=inside))["result"]
+            if not help or not help.get("signatures") or clause not in help["signatures"][0]["label"]:
+                raise RuntimeError(f"signature help in {receiver}.{method}( lacks '{clause}': {help!r}")
+            items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": dot}))["result"]["items"]
+            if method not in {i["label"] for i in items}:
+                raise RuntimeError(f"completion after '{receiver}.' lacks {method}")
+            checked += 1
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    print(f"crescc lsp where: R-7.26 at the call, hover, signature help and completion for {checked} methods with where")
 
 
 COMFORT_SAMPLE = """class Base {

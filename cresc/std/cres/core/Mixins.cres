@@ -12,6 +12,11 @@ export mixin Comparable<T> {
     bool less(T other) { return compareTo(other) < 0; }
 }
 
+// Eingebaute Schranke (R-7.29): erfüllt von jedem kopierbaren Typ (R-5.26); kein Typ von Werten,
+// nicht mit import zu übernehmen
+export mixin Copyable {
+}
+
 export mixin Hashable {
     nodiscard i64 hash();
 }

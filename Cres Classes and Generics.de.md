@@ -98,22 +98,37 @@ Beispiele:
 
 ## 7. Typ-Parameter
 
-**R-7.23 (Deklaration).** Klassen, Mixins und Methoden können Typ-Parameter haben. Ein Constraint ist ein Mixin-Typ, `new()` oder `Transferable` (R-16.8); mehrere werden mit `&` verbunden: `class Pool<T : Comparable<T> & new()>`.
+**R-7.23 (Deklaration).** Klassen, Mixins und Methoden können Typ-Parameter haben. Ein Constraint ist ein Mixin-Typ, `new()`, `Transferable` (R-16.8) oder `Copyable` (R-7.29); mehrere werden mit `&` verbunden: `class Pool<T : Comparable<T> & new()>`.
 
 **R-7.24 (Prüfung an der Definition).** Ein generischer Rumpf wird einmal für alle Typargumente geprüft. Auf Werten vom Typ `T` sind nur erlaubt:
 - die Methoden der Mixins aus den Constraints,
 - Zuweisung, Move und Borrow nach Kapitel 5,
 - `==` und `!=`, wenn `T : Equatable<T>` (Kapitel 4, R-4.42),
 - `new T()`, wenn `T : new()`,
+- das Kopieren eines Werts, wenn `T : Copyable` (R-7.29): Zuweisen und Übergeben kopieren statt zu verschieben, und aus einem Feld, einem Element oder einem Borrow (`ref T`) lässt sich ein Wert lesen,
 - `T?` und die Null-Prüfungen aus Kapitel 6.
+
+Im Rumpf einer Methode mit `where`-Klausel (R-7.30) gelten deren Schranken zusätzlich zu denen der Klasse.
 
 **R-7.25 (new()).** Das Typargument zu einem Parameter mit `new()` muss eine nicht abstrakte Klasse mit einem sichtbaren parameterlosen Konstruktor sein (R-7.5). Primitive Typen erfüllen `new()` nicht.
 
-**R-7.26 (Instanziierung).** Bei jeder Verwendung eines generischen Typs oder Aufruf einer generischen Methode prüft der Compiler, ob die Typargumente die Constraints erfüllen. Generische Typen sind invariant (R-4.43). Im Interpreter bleiben Typargumente zur Laufzeit erhalten, im Release wird pro Typargument eigener Code erzeugt.
+**R-7.26 (Instanziierung).** Bei jeder Verwendung eines generischen Typs oder Aufruf einer generischen Methode prüft der Compiler, ob die Typargumente die Constraints erfüllen. Beim Aufruf einer Methode mit `where`-Klausel prüft er außerdem die Typargumente des Empfängers gegen die Schranken aus `where` (R-7.30). Generische Typen sind invariant (R-4.43). Im Interpreter bleiben Typargumente zur Laufzeit erhalten, im Release wird pro Typargument eigener Code erzeugt.
 
 **R-7.27 (Statische Member).** Statische Methoden und Konstanten einer generischen Klasse werden mit Typargumenten angesprochen: `List<Foo>::create()`. Eine statische Konstante darf nicht von einem Typ-Parameter abhängen.
 
 **R-7.28 (Generische Methoden).** Typargumente einer generischen Methode werden nur aus den Argumenten abgeleitet, nie ausgeschrieben. Lässt sich ein Typ-Parameter nicht eindeutig ableiten, ist das ein Fehler. Ein als Argument übergebenes Lambda trägt seine Parametertypen bei und, wo ein Typ-Parameter der Methode im Rückgabetyp des Funktionsparameters steht, seinen Rückgabetyp (R-10.3); `void` wird nie als Typargument abgeleitet (R-4.42).
+
+**R-7.29 (Copyable).** `Copyable` ist eine eingebaute Schranke in `cres.core`, ohne `using` sichtbar. Sie ist als leeres Mixin deklariert, aber kein Typ von Werten, und keine Klasse und kein Mixin kann sie mit `import` übernehmen. Erfüllt wird sie nicht über Untertypen (R-4.42), sondern nach R-5.26: Ein Typargument erfüllt `Copyable`, wenn es ein kopierbarer Typ ist, also ein primitiver Typ, `string`, ein Enum ohne Daten, `shared T`, `weak T` oder `T?` oder ein Tupel aus kopierbaren Typen. Ein Typ-Parameter erfüllt sie, wenn er selbst `Copyable` als Schranke trägt, aus seiner Deklaration oder aus einer `where`-Klausel. Kopierbarkeit hängt an der Form des Typs, nicht an seiner Klasse: `shared Foo` ist kopierbar, `Foo` nicht. Im generischen Rumpf wird der Wert eines Typ-Parameters mit `Copyable` kopiert wie ein Wert des tatsächlichen Typarguments (R-7.24): Grundwerte und `string` werden kopiert, `shared`- und `weak`-Verweise erhöhen den Zähler (V-9).
+
+```cres
+class Cell<T : Copyable> {
+public:
+    T[] history = [];
+    T at(i64 i) { return history[i]; }   // Kopie aus einem Element
+}
+```
+
+**R-7.30 (where).** Eine Methode einer generischen Klasse oder eines generischen Mixins kann mit `where` nach der Parameterliste (und nach `mut`) eigene Schranken für Typ-Parameter der Klasse angeben: `V[] values() where V : Copyable { … }`. Erlaubt sind alle Schranken aus R-7.23, mit `&` verbunden; Schranken für mehrere Typ-Parameter werden mit `,` getrennt (`where K : Copyable, V : Copyable`). Jeder Name muss ein Typ-Parameter der Klasse oder des Mixins sein; die eigenen Typ-Parameter der Methode werden in `<…>` eingeschränkt. Im Rumpf gelten die Schranken der Klasse und die aus `where`. Die Klasse bleibt für jedes Typargument gültig; erst der Aufruf verlangt die Schranke: Am Aufruf werden die Typargumente des Empfängers gegen die Schranken aus `where` geprüft (R-7.26), und in einem generischen Rumpf erfüllt ein offener Typ-Parameter sie nur, wenn er dort dieselbe Schranke trägt. Eine Methode mit `where` hat einen Rumpf und ist weder `virtual` noch `abstract` noch `override`; eine Anforderung eines Mixins ist sie nicht. So wählt jeder Aufruf die statisch geprüfte Methode, und kein Verteiler ruft eine Fassung, deren Schranken eine Unterklasse nicht kennt. `where` ist nur an dieser Stelle ein Schlüsselwort, sonst ein Name.
 
 ## 8. Konformitätstests
 
@@ -128,3 +143,5 @@ Die Testprogramme liegen in `conformance/ch07_classes/`; geprüft werden sie mit
 | R-7.16, R-7.17 Überladen | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; Laufzeit `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres` |
 | R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres` |
 | R-7.23 – R-7.28 Generics | `a06_generics.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |
+| R-7.29 Copyable | Laufzeit `l15_copyable_type_parameter.cres` | `n32_copyable_owned_class.cres`, `n33_copyable_enum_with_data.cres`, `n34_copyable_vector.cres`, `n35_copyable_func.cres`, `n36_copyable_open_parameter.cres`, `n41_copyable_as_type.cres`, `n42_import_copyable_in_class.cres`, `n43_import_copyable_in_mixin.cres`, `n45_copy_of_parameter_without_copyable.cres` |
+| R-7.30 where | Laufzeit `l16_where_clause.cres` | `n37_where_unsatisfied_at_call.cres`, `n38_where_on_virtual_method.cres`, `n39_where_on_override.cres`, `n40_where_unknown_parameter.cres`, `n44_where_method_from_method_without_where.cres` |

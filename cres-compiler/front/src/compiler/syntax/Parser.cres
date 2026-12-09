@@ -610,6 +610,44 @@ private:
         return v;
     }
 
+    // Schranken eines Typ-Parameters, mit & verbunden (nach dem Doppelpunkt)
+    void constraintList(mut Node p) mut {
+        while (true) {
+            if (eatK(Sym::New)) {
+                expectP(Sym::LParen);
+                expectP(Sym::RParen);
+                p.add(node("new", ""));
+            } else {
+                p.add(typeName(false));
+            }
+            if (!eatP(Sym::Amp)) {
+                break;
+            }
+        }
+    }
+
+    // where-Klausel einer Methode (R-7.30): where T : A & B, U : C; where ist nur hier ein
+    // Schlüsselwort. Knoten "where" mit je einem Knoten "tparam" wie in typeParamsOpt.
+    bool atWhere() {
+        return toks[pos].kind == Kind::Ident && toks[pos].text == "where";
+    }
+
+    Node whereClause() mut {
+        Node w = new Node("where", "", toks[pos].line, toks[pos].col);
+        bump();
+        while (true) {
+            Node p = node("tparam", "");
+            p.add(ident());
+            expectP(Sym::Colon);
+            constraintList(mut p);
+            w.add(p);
+            if (!eatP(Sym::Comma)) {
+                break;
+            }
+        }
+        return w;
+    }
+
     Node typeParamsOpt() mut {
         Node ps = node("tparams", "");
         if (eatP(Sym::Lt)) {
@@ -617,18 +655,7 @@ private:
                 Node p = node("tparam", "");
                 p.add(ident());
                 if (eatP(Sym::Colon)) {
-                    while (true) {
-                        if (eatK(Sym::New)) {
-                            expectP(Sym::LParen);
-                            expectP(Sym::RParen);
-                            p.add(node("new", ""));
-                        } else {
-                            p.add(typeName(false));
-                        }
-                        if (!eatP(Sym::Amp)) {
-                            break;
-                        }
-                    }
+                    constraintList(mut p);
                 }
                 ps.add(p);
                 if (!eatP(Sym::Comma)) {
@@ -789,12 +816,18 @@ private:
         m.add(name);
         m.add(tps);
         m.add(ps);
-        bool noBody = without && eatP(Sym::Semi);
+        // eine Methode mit where hat immer einen Rumpf; der Knoten "where" steht nach ihm
+        bool hasWhere = atWhere() && modifier != "abstract";
+        Node wh = hasWhere ? whereClause() : node("where", "");
+        bool noBody = !hasWhere && without && eatP(Sym::Semi);
         if (!noBody) {
             if (modifier == "abstract") {
                 throw failure("';'");
             }
             m.add(block());
+        }
+        if (hasWhere) {
+            m.add(wh);
         }
         return m;
     }

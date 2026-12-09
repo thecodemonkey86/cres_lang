@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – muss abgelehnt werden.
-// Regel: R-13.100, R-5.26, R-7.24
+// Regel: R-7.26, R-7.30, R-13.100, R-5.26, R-7.24
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Typ-Parameter ist kein kopierbarer Typ).
 package conformance.ch13;
 

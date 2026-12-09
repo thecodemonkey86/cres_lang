@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105, R-13.100, R-7.30, R-7.29, R-7.26
+// Erwartet: Ausgabe "keys b,a 2\nmerged b,a,c\ni64 10\nboth 3 3"; Exit-Code 0
+// Die kopierenden Methoden der Sammlungen sind mit where deklariert (Map.keys where K :
+// Copyable usw.). Ein generischer Rumpf ruft sie, wenn sein Typ-Parameter dieselbe Schranke
+// trägt, aus der Klasse oder aus einer eigenen where-Klausel. addAll an T[] verhält sich so.
+package conformance.ch13;
+
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Index<K : Hashable & Equatable<K>> {
+public:
+    Map<K, i32> entries = new Map<K, i32>();
+    Set<K> seen = new Set<K>();
+    constructor() { }
+
+    void add(K k, i32 n) mut where K : Copyable {
+        entries.put(k, n);
+        seen.add(k);
+    }
+
+    K[] keys() where K : Copyable {
+        return entries.keys();
+    }
+
+    K[] merged(Slice<K> more) where K : Copyable {
+        Set<K> all = new Set<K>();
+        all.addAll(seen.toVector());
+        all.addAll(more);
+        K[] out = [];
+        out.addAll(all.toVector());
+        return out;
+    }
+
+    i32[] counts() {
+        return entries.values();
+    }
+}
+
+class Copies<T : Copyable> {
+public:
+    static T[] both(Slice<T> a, Slice<T> b) {
+        T[] out = [];
+        out.addAll(a);
+        out.addAll(b);
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    Index<string> ix = new Index<string>();
+    ix.add("b", 2);
+    ix.add("a", 1);
+    string[] ks = ix.keys();
+    print("keys " + string::join(",", ks) + " " + ix.counts().length.toString());
+    string[] m = ix.merged(["c", "a"]);
+    print("merged " + string::join(",", m));
+
+    Index<i64> nums = new Index<i64>();
+    nums.add(10, 1);
+    i64[] nk = nums.keys();
+    print("i64 " + nk[0].toString());
+
+    i64[] b = Copies<i64>::both([1, 2], [3]);
+    print("both " + b.length.toString() + " " + b[2].toString());
+    return 0;
+}

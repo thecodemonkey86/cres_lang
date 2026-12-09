@@ -208,7 +208,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 12. Type 12 parameters
 
-**R-4.42 (Constraints).** A type parameter `T` is not applicable to any type `void`, even primitive types. With constraints `T : M₁ & … & Mₙ`, the type argument must be sub-type of each `Mᵢ`. In the body on `T` only operations are allowed which the constraints promise; `==` required `T : Equatable<T>`. Primitive types, `string` and enums without data fulfill `Equatable` by themselves. The built-in constraint `Transferable` is fulfilled by every transferable type (R-16.7, R-16.8). A value of type `T` cannot be copied in the generic body: a type parameter is not a copyable type (R-5.26).
+**R-4.42 (Constraints).** A type parameter `T` is not applicable to any type `void`, even primitive types. With constraints `T : M₁ & … & Mₙ`, the type argument must be sub-type of each `Mᵢ`. In the body on `T` only operations are allowed which the constraints promise; `==` required `T : Equatable<T>`. Primitive types, `string` and enums without data fulfill `Equatable` by themselves. The built-in constraint `Transferable` is fulfilled by every transferable type (R-16.7, R-16.8), the built-in constraint `Copyable` by every copyable type (R-5.26, R-7.29). A value of type `T` can be copied in the generic body only if `T` carries the constraint `Copyable`, from its declaration or from a `where` clause of the method (R-7.30); otherwise a type parameter is not a copyable type (R-5.26).
 
 **R-4.43 (Invariance).** Generic types are invariant: `List<Circle>` is not a subtype of `List<Shape>`, even if `Circle <: Shape`.
 

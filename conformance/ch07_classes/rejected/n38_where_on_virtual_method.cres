@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine virtuelle Methode kann keine where-Klausel haben).
+package conformance.ch07;
+
+class Bag<T> {
+public:
+    T[] items = [];
+    constructor() { }
+    virtual T[] copies() where T : Copyable { // FEHLER
+        T[] out = [];
+        return out;
+    }
+}
