@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (shared Box passt nicht zum Parameter Box von Func<Box, i32>).
+class Box {
+public:
+    i32 n = 7;
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    Func<Box, i32> f = own (shared Box b) => 7; // FEHLER
+    return 0;
+}

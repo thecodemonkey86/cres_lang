@@ -6,6 +6,7 @@
 package compiler.sema;
 
 using cres.collections.Map;
+using cres.text.StringBuilder;
 using compiler.syntax.Node;
 using compiler.syntax.Desugar;
 using compiler.project.Workspace;
@@ -183,6 +184,8 @@ public:
     i64 ty;
     bool neg = false;
     ui64 mag = 0;
+    // Gleitkommaliteral: sein Text ohne Vorzeichen
+    string ftext = "";
     PInfo[] lparams = [];
     // Lambda: sein Rückgabetyp, wo eine Variante ihn braucht (R-7.28)
     i64 lret = -1;
@@ -237,6 +240,8 @@ private:
     // Position; refCalls gilt für den äußersten.
     i64 callDepth = 0;
     i64 refRetDepth = -1;
+    // Typ des zuletzt geprüften Glieds einer ?.-Kette ohne das ? der Kette (R-6.17)
+    i64 safeInner = -1;
     // ---- Flussanalyse
     Flow flow = new Flow();
     i64 nextId = 0;
@@ -393,6 +398,109 @@ public:
         }
         string[] none = [];
         return replace(mut chainSigs, none);
+    }
+
+    // Art eines Ausdrucks ohne Gruppierungsklammern (R-8.6)
+    static string unparenKind(Node e) {
+        if (e.kind == "paren") {
+            return Checker::unparenKind(e.kids[0]);
+        }
+        return e.kind;
+    }
+
+    // Das Literal null, auch in Gruppierungsklammern (R-8.6)
+    static bool isNullLit(Node e) {
+        if (e.kind == "paren") {
+            return Checker::isNullLit(e.kids[0]);
+        }
+        return e.kind == "null";
+    }
+
+    // Teilausdruck, der zur Laufzeit Code ausführen würde: Aufruf, Erzeugung, Lambda, ++/-- (R-7.3)
+    static (bool, i32, i32) runsCode(Node e) {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "lambda" || e.kind == "postinc" || e.kind == "postdec") {
+            return (true, e.line, e.col);
+        }
+        for (Node k : e.kids) {
+            (bool found, i32 l, i32 c) = Checker::runsCode(k);
+            if (found) {
+                return (true, l, c);
+            }
+        }
+        return (false, 0, 0);
+    }
+
+    // Escape-Folgen eines String- oder Zeichenliterals auflösen (auch für den Interpreter)
+    static string unescape(string s) {
+        if (!s.contains("\\")) {
+            return s;
+        }
+        char[] cs = [];
+        for (char ch : s) {
+            cs.push(ch);
+        }
+        StringBuilder out = new StringBuilder();
+        i64 i = 0;
+        while (i < cs.length) {
+            char ch = cs[i];
+            i++;
+            if (ch != '\\') {
+                out.appendChar(ch);
+                continue;
+            }
+            if (i >= cs.length) {
+                break;
+            }
+            char e = cs[i];
+            i++;
+            if (e == 'n') {
+                out.appendChar('\n');
+            } else if (e == 't') {
+                out.appendChar('\t');
+            } else if (e == 'r') {
+                out.appendChar('\r');
+            } else if (e == '0') {
+                out.appendChar(cast<char>(0));
+            } else if (e == 'u') {
+                i64 code = 0;
+                bool ok = true;
+                i64 digits = 0;
+                if (i < cs.length && cs[i] == '{') {
+                    i++;
+                    while (i < cs.length) {
+                        char h = cs[i];
+                        i++;
+                        if (h == '}') {
+                            break;
+                        }
+                        i64 hd = cast<i64>(h.digitValue(16) ?? -1);
+                        if (hd < 0 || digits >= 8) {
+                            ok = false;
+                        } else {
+                            code = code * 16 + hd;
+                            digits++;
+                        }
+                    }
+                } else {
+                    for (i64 k = 0; k < 4 && i < cs.length; k++) {
+                        i64 hd = cast<i64>(cs[i].digitValue(16) ?? -1);
+                        i++;
+                        if (hd < 0) {
+                            ok = false;
+                        } else {
+                            code = code * 16 + hd;
+                            digits++;
+                        }
+                    }
+                }
+                if (ok && digits > 0 && code <= 1114111 && !(code >= 55296 && code <= 57343)) {
+                    out.appendChar(cast<char>(code));
+                }
+            } else {
+                out.appendChar(e);
+            }
+        }
+        return out.toString();
     }
 
     // Zahl der Arbeitsthreads für die Rümpfe (M27): CRES_JOBS, sonst min(Kerne, 8)
@@ -911,6 +1019,13 @@ private:
                 }
                 reset(f, def, Program::flag(m, "static"), classTps);
                 fieldInit(fty, m.kids[2]);
+                if (Program::flag(m, "static")) {
+                    // R-7.3, R-12.8: der Wert steht zur Übersetzungszeit fest; kein Code läuft vor main
+                    (bool bad, i32 bl, i32 bc) = Checker::runsCode(m.kids[2]);
+                    if (bad) {
+                        err(bl, bc, "R-7.3", "The value of a static constant is fixed at compile time and cannot call, create or capture");
+                    }
+                }
             }
         }
     }
@@ -1184,6 +1299,7 @@ private:
             scope.push(x);
         }
         i64 f = file;
+        p.sizeCls = cls;
         if (quiet > 0) {
             i64 n = p.diags.length;
             i64 r = p.resolveType(mut types, f, scope, t);
@@ -1529,9 +1645,9 @@ private:
         }
         if (e.kind == "binary" && (e.text == "==" || e.text == "!=")) {
             i64 v = -1;
-            if (e.kids[1].kind == "null") {
+            if (Checker::isNullLit(e.kids[1])) {
                 v = localIdOf(e.kids[0]);
-            } else if (e.kids[0].kind == "null") {
+            } else if (Checker::isNullLit(e.kids[0])) {
                 v = localIdOf(e.kids[1]);
             }
             if (v >= 0) {
@@ -2419,6 +2535,10 @@ private:
                 if (rmut || s.text == "mut") {
                     discard writable(pl, v.line, v.col, "R-5.23");
                 }
+                // ein veränderlicher Borrow entsteht nur mit return mut
+                if (rmut && s.text != "mut") {
+                    err(s.line, s.col, "R-5.23", "A method returning ref mut must end with return mut");
+                }
             } else {
                 err(v.line, v.col, "R-5.23", "A method can return only borrows derived from this");
             }
@@ -2538,6 +2658,16 @@ private:
             }
             ref Node ctn = c.kids[0];
             i64 ct = resolve(ctn);
+            // R-9.6: die Klasse ohne ? und ohne Besitzform
+            bool nullableCatch = false;
+            for (i64 k = 1; k < ctn.kids.length; k++) {
+                if (ctn.kids[k].kind == "nullable") {
+                    nullableCatch = true;
+                }
+            }
+            if (ctn.text != "" || nullableCatch) {
+                err(ctn.line, ctn.col, "R-9.6", "The type of a catch has neither ? nor an ownership mode");
+            }
             requireException(ct, ctn.line, ctn.col, "R-9.6");
             // R-9.7: catch hinter dem catch einer Oberklasse ist unerreichbar.
             if (!types.isError(ct)) {
@@ -2693,6 +2823,10 @@ private:
                         chainSignal("s", d.kids[1]);
                     }
                     if (init.kind == "call" && Program::indexOfInt(refCalls, posKey(init.line, init.col)) >= 0) {
+                        chainSignal("b", d.kids[1]);
+                    }
+                    // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
+                    if ((init.kind == "index" || init.kind == "member") && Checker::callFreePlace(init)) {
                         chainSignal("b", d.kids[1]);
                     }
                 }
@@ -2919,6 +3053,32 @@ private:
         }
     }
 
+    // Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
+    static bool callFreePlace(Node e) {
+        if (e.kind == "name" || e.kind == "this") {
+            return true;
+        }
+        if (e.kind == "member" || e.kind == "paren") {
+            return Checker::callFreePlace(e.kids[0]);
+        }
+        if (e.kind == "index") {
+            return Checker::callFreePlace(e.kids[0]) && Checker::callFree(e.kids[1]);
+        }
+        return false;
+    }
+
+    static bool callFree(Node e) {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+            return false;
+        }
+        for (Node k : e.kids) {
+            if (!Checker::callFree(k)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool exprStmt(Node es, i32 line, i32 col) mut {
         if (es.kind == "assign") {
             assign(es.kids[0], es.text, es.kids[1]);
@@ -2961,13 +3121,7 @@ private:
                 i64[] wts = [];
                 bool known = true;
                 for (Node x : target.kids) {
-                    i64 wt = types.error();
-                    i64 li = x.kind == "name" ? findLocal(x.text) : -1;
-                    if (li >= 0) {
-                        wt = locals[li].ty;
-                    } else if (x.kind == "name" || x.kind == "member" || x.kind == "index") {
-                        wt = probeExpr(x);
-                    }
+                    i64 wt = tupleTargetType(x);
                     if (types.isError(wt)) {
                         known = false;
                     }
@@ -3042,12 +3196,13 @@ private:
             i64 vt = expr(value, tt);
             discard requireE(vt, tt, value);
             string[] also = [];
-            if (target.kind == "member") {
+            string bareKind = Checker::unparenKind(target);
+            if (bareKind == "member") {
                 also.push("R-5.13");
             }
             consume(value, vt, tt, "R-5.3", also);
             // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-            if (target.kind != "name") {
+            if (bareKind != "name") {
                 Place? pl = placeOf(target);
                 if (pl != null && pl.root != -1) {
                     string reason = flow.takeMoved(pl.root);
@@ -3084,6 +3239,21 @@ private:
             string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
             err(target.line, target.col, "R-8.20", msg);
         }
+    }
+
+    // Typ eines Elements eines Tupelziels für den Kontext der rechten Seite (R-4.35)
+    i64 tupleTargetType(Node x) mut {
+        if (x.kind == "paren") {
+            return tupleTargetType(x.kids[0]);
+        }
+        i64 li = x.kind == "name" ? findLocal(x.text) : -1;
+        if (li >= 0) {
+            return locals[li].ty;
+        }
+        if (x.kind == "name" || x.kind == "member" || x.kind == "index") {
+            return probeExpr(x);
+        }
+        return types.error();
     }
 
     // Geht der Ort über ein Element mit Index (a[i], a[i].f)?
@@ -3261,8 +3431,9 @@ private:
             frames[t].jumps.push(new Jump(false));
             bool completes = stmts(c.kids[1]);
             Jump j = frames[t].jumps.pop();
-            for (Node x : c.kids[1].kids) {
-                if (containsBreakStmt(x)) {
+            // ein break verlässt den switch nur, wo es erreichbar ist (R-8.27)
+            for (Flow b : j.breaks) {
+                if (!b.dead) {
                     completes = true;
                 }
             }
@@ -3328,7 +3499,9 @@ private:
                 string msg = "The case label is incompatible with " + show(st);
                 err(0, 0, "R-8.24", msg);
             }
-            return caseKey(lit.kind, negative, lit.text);
+            // Literale mit gleichem Wert sind dieselbe Marke, gleich wie sie geschrieben sind
+            string text = lit.kind == "str" || lit.kind == "char" ? Checker::unescape(lit.text) : lit.text;
+            return caseKey(lit.kind, negative, text);
         }
         // pname
         ref Node head = pat.kids[0];
@@ -3475,7 +3648,7 @@ private:
             }
             setCall(pat.id, t);
         }
-        return caseKey(ck, cn, ct);
+        return caseKey(ck, cn, ck == "str" || ck == "char" ? Checker::unescape(ct) : ct);
     }
 
     // ------------------------------------------------------------ Ausdrücke
@@ -3727,7 +3900,7 @@ private:
             return j;
         }
         if (k == "member") {
-            return member(e.kids[0], e.kids[1], e.text == "safe", e.line, e.col);
+            return member(e.kids[0], e.kids[1], e.text == "safe", Checker::isCont(e), e.line, e.col);
         }
         if (k == "call") {
             lastTarget = null;
@@ -4107,13 +4280,17 @@ private:
         return types.error();
     }
 
-    void checkAccess(Access access, i64 owner, i32 line, i32 col) mut {
-        bool ok = true;
+    bool canAccess(Access access, i64 owner) {
         if (access == Access::Private) {
-            ok = cls == owner;
+            return cls == owner;
         } else if (access == Access::Protected) {
-            ok = cls >= 0 && p.isSubclass(types, cls, owner);
+            return cls >= 0 && p.isSubclass(types, cls, owner);
         }
+        return true;
+    }
+
+    void checkAccess(Access access, i64 owner, i32 line, i32 col) mut {
+        bool ok = canAccess(access, owner);
         if (!ok) {
             string nm = p.defs[owner].name;
             err(line, col, "R-7.2", "The member is not visible in " + nm);
@@ -4440,16 +4617,21 @@ private:
         }
         if (op == "<" || op == ">" || op == "<=" || op == ">=") {
             (i64 a, i64 b) = operands(l, r);
+            // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
+            if (r.kind == "name" && r.text.startsWith("$seqo") && !types.isError(a) && !types.isNumeric(a) && !types.isString(a)) {
+                err(line, col, "R-13.112", (op == "<" ? "min" : "max") + " orders only numbers and string, not " + show(a));
+                return boolT;
+            }
             compare(a, b, line, col);
             return boolT;
         }
         // == und !=
-        bool withNull = r.kind == "null" || l.kind == "null";
+        bool withNull = Checker::isNullLit(r) || Checker::isNullLit(l);
         if (withNull) {
             // R-6.3: Vergleich mit null nur für nullbare Werte
             i64 a = expr(l, -1);
             i64 b = expr(r, -1);
-            bool rightNull = r.kind == "null";
+            bool rightNull = Checker::isNullLit(r);
             i64 other = b;
             if (rightNull) {
                 other = a;
@@ -4620,16 +4802,33 @@ private:
         return nonNullOperand(ot, object, object.line, object.col);
     }
 
-    i64 member(Node object, Node id, bool safe, i32 line, i32 col) mut {
+    i64 member(Node object, Node id, bool safe, bool cont, i32 line, i32 col) mut {
         placeQuiet++;
         i64 ot0 = expr(object, -1);
         placeQuiet--;
+        chainLink(object, cont);
         i64 ot = receiver(ot0, object, safe, line, col);
         i64 t = fieldType(ot, id, line, col);
         if (safe) {
+            safeInner = t;
             return types.nullable(t);
         }
         return t;
+    }
+
+    // Fortsetzung einer ?.-Kette (R-6.16, R-6.17): Ohne das ? der Kette hätte das vorige Glied den
+    // Typ safeInner; ist der selbst nullbar, verlangt auch dieses Glied ?.
+    void chainLink(Node object, bool cont) mut {
+        if (!cont || safeInner < 0 || !types.isNullable(safeInner) || types.isError(safeInner)) {
+            return;
+        }
+        string[] also = ["R-6.17"];
+        string msg = exprText(object) + " has nullable type " + show(safeInner) + " and has not been checked here";
+        errAlso(object.line, object.col, "R-6.2", also, msg);
+    }
+
+    static bool isCont(Node m) {
+        return m.kind == "member" && m.kids.length > 2 && m.kids[2].kind == "cont";
     }
 
     i64 fieldType(i64 ot, Node id, i32 line, i32 col) mut {
@@ -4781,6 +4980,7 @@ private:
                 retFacts = 0;
                 return types.error();
             }
+            chainLink(object, Checker::isCont(callee));
             i64 ot = receiver(ot0, object, safe, callee.line, callee.col);
             // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
             Flow? baseFlow = null;
@@ -4796,6 +4996,7 @@ private:
             }
             if (safe) {
                 retFacts = facts;
+                safeInner = t;
                 return types.nullable(t);
             }
             retFacts = facts;
@@ -5077,6 +5278,10 @@ private:
                     ref Node ax = args.kids[i].kids[0];
                     i64 at = expr(ax, fields[i].ty);
                     discard requireE(at, fields[i].ty, ax);
+                    // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9)
+                    if (args.kids[i].text == "mut") {
+                        err(ax.line, ax.col, "R-5.9", "The payload field " + fields[i].name + " is not a mutable borrow, so mut is not allowed here");
+                    }
                     string[] a = ["R-4.29"];
                     consume(ax, at, fields[i].ty, "R-5.3", a);
                 }
@@ -5274,7 +5479,9 @@ private:
             return s;
         }
         if (k == 2) {
-            return new ArgShape(2, types.error());
+            ArgShape s = new ArgShape(2, types.error());
+            s.ftext = Checker::floatText(x);
+            return s;
         }
         // Lokaler Name, den kein Lambda erfasst: Die Probe liefert localType und hinterlässt
         // nichts, was sie nicht selbst zurücksetzt (Fluss, Loans; Erfassungen gibt es keine).
@@ -5299,6 +5506,17 @@ private:
         return s;
     }
 
+    // Text eines Gleitkommaliterals ohne Vorzeichen und Klammern; leer bei einem anderen Ausdruck
+    static string floatText(Node e) {
+        if (e.kind == "float") {
+            return e.text;
+        }
+        if ((e.kind == "unary" && e.text == "-") || e.kind == "paren") {
+            return Checker::floatText(e.kids[0]);
+        }
+        return "";
+    }
+
     // Sammelt die Zahlliterale an den Enden von ?:, ?? und Klammern; false, wenn ein Ende kein
     // Zahlliteral ist (R-7.17)
     static bool literalLeaves(Node e, mut ArgShape[] out) {
@@ -5320,7 +5538,9 @@ private:
             return true;
         }
         if (k == 2) {
-            out.push(new ArgShape(2, -1));
+            ArgShape s = new ArgShape(2, -1);
+            s.ftext = Checker::floatText(e);
+            out.push(s);
             return true;
         }
         return false;
@@ -5379,6 +5599,10 @@ private:
             if (q == "f64") {
                 r = 0;
             } else if (q == "f32") {
+                // ein Literal, das kein endliches f32 ist, passt nicht zu f32 (R-4.7)
+                if (a.ftext != "" && !Num::floatFits(a.ftext, "f32")) {
+                    return -1;
+                }
                 r = 1;
             } else if (types.isError(pt) || types.kind(pt) == TK::Param) {
                 r = 0;
@@ -5437,6 +5661,10 @@ private:
             }
         }
         bool argNullable = a.kind == 0 && types.kind(types.unformed(a.ty)) == TK::Nullable;
+        // ein nullbares Argument passt nur zu einem nullbaren Parameter (R-6.1)
+        if (argNullable && !nullable && !types.isError(pt) && types.kind(pt) != TK::Param) {
+            return -1;
+        }
         if (nullable && !argNullable && r < 3) {
             return 3;
         }
@@ -5445,7 +5673,19 @@ private:
 
     // Wählt unter den Varianten aus und prüft die Argumente (R-7.17, R-4.44).
     // recv: 0 this, 1 Objekt, 2 statisch, 3 eingebaut (recvTy ist dann der Typ)
-    i64 invoke(MethodInfo[] cands, Node args, i32 line, i32 col, i32 recv, i64 recvTy, string nm) mut {
+    i64 invoke(MethodInfo[] cands0, Node args, i32 line, i32 col, i32 recv, i64 recvTy, string nm) mut {
+        // R-7.17: Zur Wahl stehen die sichtbaren Varianten; ist keine sichtbar, meldet die Wahl R-7.2
+        MethodInfo[] cands = [];
+        for (MethodInfo m : cands0) {
+            if (m.owner == -1 || canAccess(m.access, m.owner)) {
+                cands.push(m.copied());
+            }
+        }
+        if (cands.length == 0) {
+            for (MethodInfo m : cands0) {
+                cands.push(m.copied());
+            }
+        }
         Place? recvPlace = null;
         if (recv != 2) {
             recvPlace = take(mut pendingRecv);
@@ -5610,22 +5850,7 @@ private:
                 if (orig.name != chosen.name || orig.owner != chosen.owner || orig.member != chosen.member) {
                     continue;
                 }
-                Subst map = new Subst();
-                for (i64 i = 0; i < shapes.length && i < orig.params.length; i++) {
-                    i64 at = -1;
-                    if (shapes[i].kind == 0) {
-                        at = shapes[i].ty;
-                    } else if (shapes[i].kind == 1) {
-                        at = types.ofPrim(Num::defaultInt(shapes[i].neg, shapes[i].mag));
-                    } else if (shapes[i].kind == 2) {
-                        at = types.ofPrim("f64");
-                    } else if (shapes[i].kind == 4) {
-                        at = lambdaType(shapes[i]);
-                    }
-                    if (at >= 0) {
-                        unify(orig.params[i].ty, at, orig.tparams, mut map);
-                    }
-                }
+                Subst map = inferMap(orig, shapes);
                 for (i64 tp : chosen.tparams) {
                     i64 idx = Program::indexOfInt(map.keys, tp);
                     if (idx < 0) { continue; }
@@ -5771,26 +5996,45 @@ private:
     }
 
     // Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28)
+    // Typargumente einer generischen Methode aus den Argumenten (R-4.44, R-7.28). Zuerst binden
+    // die Stellen, an denen der Typ genau gelten muss (Box<T>, T[], Funktionstypen), dann die, an
+    // denen das Argument noch umgewandelt werden kann (T, T?): Aus f<T>(T n, Box<T> b) mit i8 und
+    // Box<i64> wird T = i64, gleich in welcher Reihenfolge die Parameter stehen.
+    Subst inferMap(MethodInfo m, ArgShape[] shapes) mut {
+        Subst map = new Subst();
+        for (i32 pass = 0; pass < 2; pass++) {
+            for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
+                i64 pu = types.unformed(m.params[i].ty);
+                if (types.kind(pu) == TK::Nullable) {
+                    pu = types.unformed(types.arg(pu, 0));
+                }
+                bool loose = types.kind(pu) == TK::Param;
+                if ((pass == 0) == loose) {
+                    continue;
+                }
+                i64 at = -1;
+                if (shapes[i].kind == 0) {
+                    at = shapes[i].ty;
+                } else if (shapes[i].kind == 1) {
+                    at = types.ofPrim(Num::defaultInt(shapes[i].neg, shapes[i].mag));
+                } else if (shapes[i].kind == 2) {
+                    at = types.ofPrim("f64");
+                } else if (shapes[i].kind == 4) {
+                    at = lambdaType(shapes[i]);
+                }
+                if (at >= 0) {
+                    unify(m.params[i].ty, at, m.tparams, mut map);
+                }
+            }
+        }
+        return map;
+    }
+
     (bool, MethodInfo) instantiate(MethodInfo m, ArgShape[] shapes) mut {
         if (m.tparams.length == 0) {
             return (true, m.copied());
         }
-        Subst map = new Subst();
-        for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
-            i64 at = -1;
-            if (shapes[i].kind == 0) {
-                at = shapes[i].ty;
-            } else if (shapes[i].kind == 1) {
-                at = types.ofPrim(Num::defaultInt(shapes[i].neg, shapes[i].mag));
-            } else if (shapes[i].kind == 2) {
-                at = types.ofPrim("f64");
-            } else if (shapes[i].kind == 4) {
-                at = lambdaType(shapes[i]);
-            }
-            if (at >= 0) {
-                unify(m.params[i].ty, at, m.tparams, mut map);
-            }
-        }
+        Subst map = inferMap(m, shapes);
         for (i64 t : m.tparams) {
             if (Program::indexOfInt(map.keys, t) < 0) {
                 return (false, m.copied());
@@ -5867,6 +6111,11 @@ private:
 
     // Rolle des Arguments e als Rumpf (R-16.9, R-16.12); meldet eine falsche Form
     void syncRole(i32 what, Node e, i64 recv) mut {
+        if (e.kind == "paren") {
+            // R-8.6: Gruppierungsklammern um den Lambda-Ausdruck
+            syncRole(what, e.kids[0], recv);
+            return;
+        }
         bool isLambda = e.kind == "lambda";
         bool isOwn = isLambda && e.text == "own";
         if (what == 3) {
@@ -6217,7 +6466,14 @@ private:
             }
             bool ok = types.nmodes(exp) == ps.length;
             for (i64 i = 0; ok && i < ps.length; i++) {
-                if (types.mode(exp, i) != ps[i].mode || !((types.unformed(types.arg(exp, i)) == types.unformed(ps[i].ty)) || types.isError(ps[i].ty))) {
+                // R-10.14: genau die Typen, mit Besitzform (shared, weak), und Markierungen; ein
+                // Grundtyp hat keine Besitzform (shared T mit T = i32 ist i32)
+                i64 want = types.arg(exp, i);
+                bool sameTy = want == ps[i].ty || types.isError(ps[i].ty);
+                if (!sameTy && types.prim(types.core(want)) != "") {
+                    sameTy = types.unformed(want) == types.unformed(ps[i].ty);
+                }
+                if (types.mode(exp, i) != ps[i].mode || !sameTy) {
                     ok = false;
                 }
             }
@@ -6326,15 +6582,35 @@ private:
             } else if (hasRet && rk == RetKind::Void) {
                 result = types.simple(TK::Void);
             } else {
+                // R-10.3: gemeinsamer Typ der return-Werte wie bei ? : (R-8.9); R-10.5: Pflicht zur
+                // Rückgabe wie im Methodenrumpf (R-8.26)
                 i64 t = types.simple(TK::Void);
+                bool anyVoid = false;
+                bool anyVal = false;
                 for (i64 k = 0; k < frames[top()].inferred.length; k++) {
                     i64 x = frames[top()].inferred[k];
-                    if (types.kind(t) == TK::Void) {
+                    if (types.kind(x) == TK::Void) {
+                        anyVoid = true;
+                    } else if (!anyVal) {
                         t = x;
-                    } else {
+                        anyVal = true;
+                    } else if (!types.isError(t)) {
                         i64 j = join(t, x);
-                        t = j >= 0 ? j : types.error();
+                        if (j < 0) {
+                            string msg = "The return values " + show(t) + " and " + show(x) + " of the lambda have no common type";
+                            errAlso(line, col, "R-8.9", ["R-10.3"], msg);
+                            t = types.error();
+                        } else {
+                            t = j;
+                        }
                     }
+                }
+                if (anyVal && anyVoid) {
+                    errAlso(line, col, "R-8.26", ["R-10.5"], "The lambda returns a value on some paths and none on others");
+                    t = types.error();
+                } else if (anyVal && completes && !types.isError(t)) {
+                    (i32 el, i32 ec) = blockEnd(body);
+                    errAlso(el, ec, "R-8.26", ["R-10.5"], "The lambda ends without returning a value");
                 }
                 result = t;
             }
@@ -6348,6 +6624,13 @@ private:
         for (i64 id : frame.captures) {
             i64 li = localById(id);
             if (li >= 0) {
+                lastCaptures.push(locals[li].name);
+            }
+        }
+        // auch Variablen, die das Lambda nur beschreibt (n = 11;), gehören zu seiner Umgebung (R-10.7)
+        for (i64 id : frame.capIds) {
+            i64 li = id == -1 ? -1 : localById(id);
+            if (li >= 0 && Program::indexOfInt(frame.captures, id) < 0) {
                 lastCaptures.push(locals[li].name);
             }
         }
@@ -6812,7 +7095,7 @@ private:
         }
         if (e.kind == "member") {
             string sep = ".";
-            if (e.text == "safe") {
+            if (e.text == "safe" && !Checker::isCont(e)) {
                 sep = "?.";
             }
             return exprText(e.kids[0]) + sep + e.kids[1].text;

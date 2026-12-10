@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14
+// Erwartet: Ausgabe "cleanup"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Ein weiterer Programmfehler beim Aufräumen beendet das Programm sofort: Weder ein äußeres
+// finally noch ein Destruktor läuft danach.
+class Noisy {
+public:
+    constructor() { }
+    destructor() {
+        print("destructor");
+    }
+}
+
+i32 main(string[] args) {
+    Noisy n = new Noisy();
+    try {
+        try {
+            if (args.length == 0) {
+                fail("first");
+            }
+        } finally {
+            print("cleanup");
+            if (args.length == 0) {
+                fail("second");
+            }
+        }
+    } finally {
+        print("outer finally");
+    }
+    return 0;
+}

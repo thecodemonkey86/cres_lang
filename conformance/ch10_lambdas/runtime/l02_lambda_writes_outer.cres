@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.6, R-10.7
+// Erwartet: Ausgabe "11\n11\n11"; Exit-Code 0
+// Ein normales Lambda erfasst auch eine äußere Variable, die es nur beschreibt.
+class Util {
+public:
+    static void call(Func<void> f) {
+        f();
+    }
+}
+
+i32 main(string[] args) {
+    i32 a = 3;
+    Util::call(() => { a = 11; });
+    print(a.toString());
+    i32 b = 3;
+    (() => { b = 11; })();
+    print(b.toString());
+    i32 c = 3;
+    Util::call(() => { c += 8; });
+    print(c.toString());
+    return 0;
+}

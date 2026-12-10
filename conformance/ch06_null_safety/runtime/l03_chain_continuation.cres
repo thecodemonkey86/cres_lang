@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-6.17
+// Erwartet: Ausgabe "0\n7\n-1\n7\n0\n1\nnone\n8\ncalls 1"; Exit-Code 0
+class Counter {
+public:
+    i32 calls = 0;
+    i32 next() mut {
+        calls++;
+        return 1;
+    }
+}
+
+class Box {
+public:
+    i32 n = 7;
+    i32 get() { return n; }
+    Box twin() { return new Box(); }
+    i32 plus(i32 k) { return n + k; }
+}
+
+class Pair {
+public:
+    Box left = new Box();
+    Box pick() { return new Box(); }
+}
+
+class Probe {
+public:
+    static i32 field(Pair? x) { return x?.left.n ?? 0; }
+    static i32 calls(Pair? x) { return x?.pick().twin().get() ?? -1; }
+}
+
+i32 main(string[] args) {
+    // Nach ?. gehören weitere Glieder zur Kette: Bei null wird der Rest übersprungen.
+    print(Probe::field(null).toString());
+    print(Probe::field(new Pair()).toString());
+    print(Probe::calls(null).toString());
+    print(Probe::calls(new Pair()).toString());
+    Pair? none = null;
+    Counter c = new Counter();
+    // Bei null werden auch die Argumente späterer Glieder nicht ausgewertet.
+    print((none?.left.plus(c.next()) ?? 0).toString());
+    Pair? some = new Pair();
+    print((some?.left.n.toString().length ?? 0).toString());
+    string? s = none?.left.get().toString();
+    print(s ?? "none");
+    print((some?.left.plus(c.next()) ?? 0).toString());
+    print("calls " + c.calls.toString());
+    return 0;
+}

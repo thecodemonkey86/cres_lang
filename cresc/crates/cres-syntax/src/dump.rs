@@ -688,10 +688,13 @@ impl D {
                 self.expr(otherwise);
                 self.close();
             }
-            ExprKind::Member { object, name, safe } => {
+            ExprKind::Member { object, name, safe, cont } => {
                 self.open("member", if *safe { "safe" } else { "" }, sp);
                 self.expr(object);
                 self.id(name);
+                if *cont {
+                    self.line("cont", "", None);
+                }
                 self.close();
             }
             ExprKind::Call { callee, args } => {

@@ -4,6 +4,7 @@ package compiler.interp;
 
 using cres.text.StringBuilder;
 using compiler.sema.Types;
+using compiler.sema.Checker;
 using compiler.sema.TK;
 using compiler.sema.MethodInfo;
 
@@ -39,6 +40,9 @@ public:
 
     // Ganzzahl oder Gleitkommazahl der Art k aus einem exakten Wert (make_int)
     static shared Val make(Wide w, i64 k) {
+        if (k == Tag::F32) {
+            return Val::ofFloat(Tag::F32, w.toF32());
+        }
         if (Tag::isFloat(k)) {
             return makeFloat(k, w.toF64());
         }
@@ -52,6 +56,9 @@ public:
         if (k == Tag::F32) {
             if (v.k == Tag::F32) {
                 return v;
+            }
+            if (v.k != Tag::F64) {
+                return Val::ofFloat(Tag::F32, Wide::ofVal(v).toF32());
             }
             return makeFloat(Tag::F32, asF64(v));
         }
@@ -592,6 +599,15 @@ public:
         return "";
     }
 
+    // Gleitkommaliteral als f32, direkt gerundet (R-4.11)
+    static f64 parseF32(string text) {
+        f32? x = f32::tryParse(text);
+        if (x == null) {
+            return 0.0;
+        }
+        return cast<f64>(x);
+    }
+
     static f64 parseFloat(string text) {
         f64? x = f64::tryParse(text);
         if (x == null) {
@@ -602,74 +618,6 @@ public:
 
     // Escape-Folgen eines String- oder Zeichenliterals auflösen
     static string unescape(string s) {
-        if (!s.contains("\\")) {
-            return s;
-        }
-        char[] cs = [];
-        for (char ch : s) {
-            cs.push(ch);
-        }
-        StringBuilder out = new StringBuilder();
-        i64 i = 0;
-        while (i < cs.length) {
-            char ch = cs[i];
-            i++;
-            if (ch != '\\') {
-                out.appendChar(ch);
-                continue;
-            }
-            if (i >= cs.length) {
-                break;
-            }
-            char e = cs[i];
-            i++;
-            if (e == 'n') {
-                out.appendChar('\n');
-            } else if (e == 't') {
-                out.appendChar('\t');
-            } else if (e == 'r') {
-                out.appendChar('\r');
-            } else if (e == '0') {
-                out.appendChar(cast<char>(0));
-            } else if (e == 'u') {
-                i64 code = 0;
-                bool ok = true;
-                i64 digits = 0;
-                if (i < cs.length && cs[i] == '{') {
-                    i++;
-                    while (i < cs.length) {
-                        char h = cs[i];
-                        i++;
-                        if (h == '}') {
-                            break;
-                        }
-                        i64 hd = cast<i64>(h.digitValue(16) ?? -1);
-                        if (hd < 0 || digits >= 8) {
-                            ok = false;
-                        } else {
-                            code = code * 16 + hd;
-                            digits++;
-                        }
-                    }
-                } else {
-                    for (i64 k = 0; k < 4 && i < cs.length; k++) {
-                        i64 hd = cast<i64>(cs[i].digitValue(16) ?? -1);
-                        i++;
-                        if (hd < 0) {
-                            ok = false;
-                        } else {
-                            code = code * 16 + hd;
-                            digits++;
-                        }
-                    }
-                }
-                if (ok && digits > 0 && code <= 1114111 && !(code >= 55296 && code <= 57343)) {
-                    out.appendChar(cast<char>(code));
-                }
-            } else {
-                out.appendChar(e);
-            }
-        }
-        return out.toString();
+        return Checker::unescape(s);
     }
 }

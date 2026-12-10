@@ -128,6 +128,8 @@ pub struct Checker<'p> {
     /// gilt für den äußersten.
     call_depth: usize,
     ref_ret_depth: Option<usize>,
+    /// Typ des zuletzt geprüften Glieds einer `?.`-Kette ohne das `?` der Kette (R-6.17)
+    safe_inner: Option<Ty>,
     /// zuletzt gewählte Methode und Ziel des zuletzt geprüften Aufrufs (für `Program::rt`)
     last_chosen: Option<MethodInfo>,
     last_target: Option<Target>,
@@ -159,6 +161,19 @@ struct CallFacts {
     never_returns: bool,
 }
 
+/// Der Ausdruck ohne umgebende Gruppierungsklammern (R-8.6)
+pub fn unparen(mut e: &ast::Expr) -> &ast::Expr {
+    while let E::Paren(x) = &e.kind {
+        e = x;
+    }
+    e
+}
+
+/// Das Literal `null`, auch in Gruppierungsklammern (R-8.6)
+pub fn is_null_lit(e: &ast::Expr) -> bool {
+    matches!(unparen(e).kind, E::Literal(ast::Literal::Null))
+}
+
 fn literal_info(e: &ast::Expr) -> Option<(bool, i128)> {
     match &e.kind {
         E::Literal(ast::Literal::Int(v)) => int_value(v).map(|v| (false, v)),
@@ -170,6 +185,15 @@ fn literal_info(e: &ast::Expr) -> Option<(bool, i128)> {
         E::Literal(ast::Literal::Float(_)) => Some((true, 0)),
         E::Paren(x) => literal_info(x),
         _ => None,
+    }
+}
+
+/// Text eines Gleitkommaliterals ohne Vorzeichen und Klammern; leer bei einem anderen Ausdruck
+fn float_text(e: &ast::Expr) -> &str {
+    match &e.kind {
+        E::Literal(ast::Literal::Float(v)) => v,
+        E::Unary { op: U::Neg, expr } | E::Paren(expr) => float_text(expr),
+        _ => "",
     }
 }
 
@@ -186,7 +210,7 @@ fn literal_leaves(e: &ast::Expr, out: &mut Vec<ArgShape>) -> bool {
                 true
             }
             Some((true, _)) => {
-                out.push(ArgShape::Float);
+                out.push(ArgShape::Float(float_text(e).to_string()));
                 true
             }
             None => false,
@@ -211,6 +235,7 @@ impl<'p> Checker<'p> {
             ref_calls: HashSet::new(),
             call_depth: 0,
             ref_ret_depth: None,
+            safe_inner: None,
             last_chosen: None,
             last_target: None,
             last_captures: Vec::new(),
@@ -297,6 +322,7 @@ impl<'p> Checker<'p> {
 
     fn resolve(&mut self, t: &ast::Type) -> Ty {
         let scope = self.ctx.tparams.clone();
+        self.p.size_cls = self.ctx.class;
         if self.quiet > 0 {
             let n = self.p.diags.len();
             let r = self.p.resolve_type(self.ctx.file, &scope, t);
@@ -391,6 +417,12 @@ impl<'p> Checker<'p> {
         self.require(&t, ty, e.span, Some(e));
         self.consume(e, &t, ty, "R-5.3", &[]);
         self.frames.pop();
+        if self.ctx.is_static {
+            // R-7.3, R-12.8: der Wert steht zur Übersetzungszeit fest; kein Code läuft vor main
+            if let Some(span) = runs_code(e) {
+                self.err(span, "R-7.3", "The value of a static constant is fixed at compile time and cannot call, create or capture");
+            }
+        }
     }
 
     /// R-7.7: jedes nicht nullbare Feld ohne Initialisierer wird im Konstruktor gesetzt.
@@ -550,10 +582,9 @@ impl<'p> Checker<'p> {
                 (wa.intersection(&wb).copied().collect(), fa.union(&fb).copied().collect())
             }
             E::Binary { op: op @ (B::Eq | B::Ne), left, right } => {
-                let is_null = |x: &ast::Expr| matches!(x.kind, E::Literal(ast::Literal::Null));
-                let var = if is_null(right) {
+                let var = if is_null_lit(right) {
                     self.local_id_of(left)
-                } else if is_null(left) {
+                } else if is_null_lit(left) {
                     self.local_id_of(right)
                 } else {
                     None
@@ -1167,6 +1198,10 @@ impl<'p> Checker<'p> {
                                 if m || *borrow_mut {
                                     self.writable(&pl, v.span, "R-5.23");
                                 }
+                                // ein veränderlicher Borrow entsteht nur mit return mut
+                                if m && !*borrow_mut {
+                                    self.err(s.span, "R-5.23", "A method returning ref mut must end with return mut");
+                                }
                             }
                             _ => self.err(v.span, "R-5.23", "A method can return only borrows derived from this"),
                         }
@@ -1264,6 +1299,10 @@ impl<'p> Checker<'p> {
         let mut seen: Vec<Ty> = Vec::new();
         for c in catches {
             let t = self.resolve(&c.ty);
+            // R-9.6: die Klasse ohne ? und ohne Besitzform
+            if c.ty.ownership.is_some() || c.ty.suffixes.contains(&ast::TypeSuffix::Nullable) {
+                self.err(c.ty.span, "R-9.6", "The type of a catch has neither ? nor an ownership mode");
+            }
             self.require_exception(&t, c.ty.span, "R-9.6");
             // R-9.7: catch hinter dem catch einer Oberklasse ist unerreichbar.
             if !t.is_error() && seen.iter().any(|s| self.p.upcasts(t.unformed(), s.unformed())) {
@@ -1394,6 +1433,10 @@ impl<'p> Checker<'p> {
                                 self.chain_signal('s', d.name.span);
                             }
                             if matches!(init.kind, E::Call { .. }) && self.ref_calls.contains(&init.span) {
+                                self.chain_signal('b', d.name.span);
+                            }
+                            // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
+                            if matches!(init.kind, E::Index { .. } | E::Member { .. }) && call_free_place(init) {
                                 self.chain_signal('b', d.name.span);
                             }
                         }
@@ -1615,6 +1658,7 @@ impl<'p> Checker<'p> {
                 if vals.len() == items.len() {
                     let mut wts = Vec::new();
                     for x in items {
+                        let x = unparen(x);
                         let wt = match &x.kind {
                             E::Name(n) if self.find_local(&n.name).is_some() => self.find_local(&n.name).unwrap().ty.clone(),
                             E::Name(_) | E::Member { .. } | E::Index { .. } => self.probe(|c| c.expr(x, None)),
@@ -1698,10 +1742,10 @@ impl<'p> Checker<'p> {
             }
             let vt = self.expr(value, Some(&tt));
             self.require(&vt, &tt, value.span, Some(value));
-            let also: &[&'static str] = if matches!(target.kind, E::Member { .. }) { &["R-5.13"] } else { &[] };
+            let also: &[&'static str] = if matches!(unparen(target).kind, E::Member { .. }) { &["R-5.13"] } else { &[] };
             self.consume(value, &vt, &tt, "R-5.3", also);
             // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-            if !matches!(target.kind, E::Name(_)) {
+            if !matches!(unparen(target).kind, E::Name(_)) {
                 if let Some(pl) = self.place_of(target).filter(|p| p.root != THIS) {
                     if let Some(reason) = self.flow.moved.remove(&pl.root) {
                         let name = self.place_name(&Place::var(pl.root));
@@ -1884,7 +1928,8 @@ impl<'p> Checker<'p> {
             self.frame().jumps.push(Jump { is_loop: false, breaks: Vec::new(), continues: Vec::new() });
             let mut completes = self.stmts(&c.body);
             let j = self.frame().jumps.pop().unwrap();
-            if c.body.iter().any(contains_break_stmt) {
+            // ein break verlässt den switch nur, wo es erreichbar ist (R-8.27)
+            if j.breaks.iter().any(|b| !b.dead) {
                 completes = true;
             }
             self.frame().switches -= 1;
@@ -2251,7 +2296,7 @@ impl<'p> Checker<'p> {
                     }
                 }
             }
-            E::Member { object, name, safe } => self.member(object, name, *safe, e.span),
+            E::Member { object, name, safe, cont } => self.member(object, name, *safe, *cont, e.span),
             E::Call { callee, args } => {
                 self.last_target = None;
                 let t = self.call(callee, args, e.span);
@@ -2447,12 +2492,16 @@ impl<'p> Checker<'p> {
         Ty::Error
     }
 
-    fn check_access(&mut self, access: Access, owner: DefId, span: Span) {
-        let ok = match access {
+    fn can_access(&self, access: Access, owner: DefId) -> bool {
+        match access {
             Access::Public => true,
             Access::Private => self.ctx.class == Some(owner),
             Access::Protected => self.ctx.class.is_some_and(|c| self.p.is_subclass(c, owner)),
-        };
+        }
+    }
+
+    fn check_access(&mut self, access: Access, owner: DefId, span: Span) {
+        let ok = self.can_access(access, owner);
         if !ok {
             let name = self.p.defs[owner].name.clone();
             self.err(span, "R-7.2", format!("The member is not visible in {name}"));
@@ -2733,15 +2782,21 @@ impl<'p> Checker<'p> {
             }
             B::Lt | B::Gt | B::Le | B::Ge => {
                 let (a, b) = self.operands(l, r);
+                // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
+                if matches!(&r.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqo")) && !a.is_error() && !a.is_numeric() && !a.is_string() {
+                    let m = if op == B::Lt { "min" } else { "max" };
+                    self.err(span, "R-13.112", format!("{m} orders only numbers and string, not {}", self.show(&a)));
+                    return Ty::Prim(P::Bool);
+                }
                 self.compare(&a, &b, span);
                 Ty::Prim(P::Bool)
             }
             B::Eq | B::Ne => {
-                let with_null = matches!(r.kind, E::Literal(ast::Literal::Null)) || matches!(l.kind, E::Literal(ast::Literal::Null));
+                let with_null = is_null_lit(r) || is_null_lit(l);
                 if with_null {
                     // R-6.3: Vergleich mit null nur für nullbare Werte
                     let (a, b) = (self.expr(l, None), self.expr(r, None));
-                    let (other, oe) = if matches!(r.kind, E::Literal(ast::Literal::Null)) { (&a, l) } else { (&b, r) };
+                    let (other, oe) = if is_null_lit(r) { (&a, l) } else { (&b, r) };
                     if matches!(other, Ty::Null) {
                         self.err(span, "R-6.3", "null == null is always true");
                     } else if !other.is_error() && !self.declared_nullable(oe, other) {
@@ -2871,17 +2926,30 @@ impl<'p> Checker<'p> {
         self.non_null_operand(ot, object, object.span)
     }
 
-    fn member(&mut self, object: &ast::Expr, name: &ast::Ident, safe: bool, span: Span) -> Ty {
+    fn member(&mut self, object: &ast::Expr, name: &ast::Ident, safe: bool, cont: bool, span: Span) -> Ty {
         self.place_quiet += 1;
         let ot = self.expr(object, None);
         self.place_quiet -= 1;
+        self.chain_link(object, cont);
         let ot = self.receiver(ot, object, safe, span);
         let t = self.field_type(&ot, name, span);
         if safe {
+            self.safe_inner = Some(t.clone());
             t.nullable()
         } else {
             t
         }
+    }
+
+    /// Fortsetzung einer `?.`-Kette (R-6.16, R-6.17): Ohne das `?` der Kette hätte das vorige Glied
+    /// den Typ `safe_inner`; ist der selbst nullbar, verlangt auch dieses Glied `?.`.
+    fn chain_link(&mut self, object: &ast::Expr, cont: bool) {
+        let Some(inner) = self.safe_inner.clone() else { return };
+        if !cont || !matches!(inner, Ty::Nullable(_)) {
+            return;
+        }
+        let msg = format!("{} has nullable type {} and has not been checked here", expr_text(object), self.show(&inner));
+        self.err_also(object.span, "R-6.2", vec!["R-6.17"], msg);
     }
 
     fn field_type(&mut self, ot: &Ty, name: &ast::Ident, span: Span) -> Ty {
@@ -2972,7 +3040,7 @@ impl<'p> Checker<'p> {
                 self.pending_recv = Some(Place::var(THIS));
                 self.invoke(cands, args, span, Receiver::This, &n.name)
             }
-            E::Member { object, name, safe } => {
+            E::Member { object, name, safe, cont } => {
                 if let E::Base = object.kind {
                     let base = self.ctx.class.and_then(|d| self.p.defs[d].base.clone());
                     if self.ctx.is_static || base.is_none() {
@@ -2994,6 +3062,7 @@ impl<'p> Checker<'p> {
                     }
                     return (Ty::Error, plain);
                 }
+                self.chain_link(object, *cont);
                 let ot = self.receiver(ot, object, *safe, callee.span);
                 // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
                 let base = if *safe { Some(self.flow.clone()) } else { None };
@@ -3002,6 +3071,9 @@ impl<'p> Checker<'p> {
                 self.pending_recv = None;
                 if let Some(b) = base {
                     self.flow = b.join(&self.flow, "R-6.16", "R-5.15");
+                }
+                if *safe {
+                    self.safe_inner = Some(t.clone());
                 }
                 (if *safe { t.nullable() } else { t }, facts)
             }
@@ -3214,6 +3286,10 @@ impl<'p> Checker<'p> {
                         for (a, f) in args.iter().zip(&v.fields) {
                             let at = self.expr(&a.expr, Some(&f.ty));
                             self.require(&at, &f.ty, a.expr.span, Some(&a.expr));
+                            // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9)
+                            if a.borrow_mut {
+                                self.err(a.expr.span, "R-5.9", format!("The payload field {} is not a mutable borrow, so mut is not allowed here", f.name));
+                            }
                             self.consume(&a.expr, &at, &f.ty, "R-5.3", &["R-4.29"]);
                         }
                         let idx = self.p.defs[d].variants.iter().position(|x| x.name == v.name).unwrap_or(0);
@@ -3310,7 +3386,7 @@ impl<'p> Checker<'p> {
             E::Literal(ast::Literal::Null) => ArgShape::Null,
             _ => match literal_info(&a.expr) {
                 Some((false, v)) => ArgShape::Int(v),
-                Some((true, _)) => ArgShape::Float,
+                Some((true, _)) => ArgShape::Float(float_text(&a.expr).to_string()),
                 None => ArgShape::Ty(self.probe(|c| c.expr(&a.expr, None))),
             },
         }
@@ -3346,9 +3422,11 @@ impl<'p> Checker<'p> {
                 _ if pt.is_error() || matches!(pt, Ty::Param(_)) => 0,
                 _ => return None,
             },
-            ArgShape::Float => match pt.prim() {
+            // ein Literal, das kein endliches f32 ist, passt nicht zu f32 (R-4.7)
+            ArgShape::Float(text) => match pt.prim() {
                 Some(P::F64) => 0,
-                Some(P::F32) => 1,
+                Some(P::F32) if text.is_empty() || crate::ty::float_fits(text, P::F32) => 1,
+                Some(P::F32) => return None,
                 _ if pt.is_error() || matches!(pt, Ty::Param(_)) => 0,
                 _ => return None,
             },
@@ -3392,11 +3470,18 @@ impl<'p> Checker<'p> {
             }
         };
         let arg_nullable = matches!(a, ArgShape::Ty(t) if matches!(t.unformed(), Ty::Nullable(_)));
+        // ein nullbares Argument passt nur zu einem nullbaren Parameter (R-6.1)
+        if arg_nullable && !nullable && !pt.is_error() && !matches!(pt, Ty::Param(_)) {
+            return None;
+        }
         Some(if nullable && !arg_nullable { r.max(3) } else { r })
     }
 
     /// Wählt unter den Varianten aus und prüft die Argumente (R-7.17, R-4.44).
     fn invoke(&mut self, cands: Vec<MethodInfo>, args: &[ast::Arg], span: Span, recv: Receiver, name: &str) -> (Ty, CallFacts) {
+        // R-7.17: Zur Wahl stehen die sichtbaren Varianten; ist keine sichtbar, meldet die Wahl R-7.2
+        let visible: Vec<MethodInfo> = cands.iter().filter(|m| m.owner == usize::MAX || self.can_access(m.access, m.owner)).cloned().collect();
+        let cands = if visible.is_empty() { cands } else { visible };
         let recv_place = match recv {
             Receiver::Static => None,
             _ => self.pending_recv.take(),
@@ -3523,17 +3608,7 @@ impl<'p> Checker<'p> {
         // aus dem ursprünglichen Kandidaten wiederholt, weil `chosen` bereits ersetzt ist.
         if !chosen.tparams.is_empty() {
             if let Some(orig) = cands.iter().find(|m| m.ast == chosen.ast && m.name == chosen.name) {
-                let mut map: HashMap<ParamId, Ty> = HashMap::new();
-                for (a, p) in shapes.iter().zip(&orig.params) {
-                    let at = match a {
-                        ArgShape::Ty(t) => t.clone(),
-                        ArgShape::Int(v) => Ty::Prim(default_int(*v)),
-                        ArgShape::Float => Ty::Prim(P::F64),
-                        ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
-                        _ => continue,
-                    };
-                    unify(self.p, &p.ty, &at, &orig.tparams, &mut map);
-                }
+                let map = self.infer_map(orig, &shapes);
                 for tp in &chosen.tparams {
                     let Some(arg) = map.get(tp) else { continue };
                     if arg.is_error() { continue; }
@@ -3665,22 +3740,40 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Typargumente einer generischen Methode aus den Argumenten (R-4.44, R-7.28). Zuerst binden
+    /// die Stellen, an denen der Typ genau gelten muss (`Box<T>`, `T[]`, Funktionstypen), dann die,
+    /// an denen das Argument noch umgewandelt werden kann (`T`, `T?`): Aus `f<T>(T n, Box<T> b)` mit
+    /// `i8` und `Box<i64>` wird `T = i64`, gleich in welcher Reihenfolge die Parameter stehen.
+    fn infer_map(&self, m: &MethodInfo, shapes: &[ArgShape]) -> HashMap<ParamId, Ty> {
+        let mut map: HashMap<ParamId, Ty> = HashMap::new();
+        for pass in 0..2 {
+            for (a, p) in shapes.iter().zip(&m.params) {
+                let loose = match p.ty.unformed() {
+                    Ty::Nullable(x) => matches!(x.unformed(), Ty::Param(_)),
+                    t => matches!(t, Ty::Param(_)),
+                };
+                if (pass == 0) == loose {
+                    continue;
+                }
+                let at = match a {
+                    ArgShape::Ty(t) => t.clone(),
+                    ArgShape::Int(v) => Ty::Prim(default_int(*v)),
+                    ArgShape::Float(_) => Ty::Prim(P::F64),
+                    ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
+                    _ => continue,
+                };
+                unify(self.p, &p.ty, &at, &m.tparams, &mut map);
+            }
+        }
+        map
+    }
+
     /// Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28).
     fn instantiate(&self, m: &MethodInfo, shapes: &[ArgShape]) -> Option<MethodInfo> {
         if m.tparams.is_empty() {
             return Some(m.clone());
         }
-        let mut map: HashMap<ParamId, Ty> = HashMap::new();
-        for (a, p) in shapes.iter().zip(&m.params) {
-            let at = match a {
-                ArgShape::Ty(t) => t.clone(),
-                ArgShape::Int(v) => Ty::Prim(default_int(*v)),
-                ArgShape::Float => Ty::Prim(P::F64),
-                ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
-                _ => continue,
-            };
-            unify(self.p, &p.ty, &at, &m.tparams, &mut map);
-        }
+        let map = self.infer_map(m, shapes);
         // void ist kein Typargument (R-4.42)
         if m.tparams.iter().any(|t| !map.contains_key(t)) || map.values().any(|t| *t == Ty::Void) {
             return None;
@@ -3849,7 +3942,8 @@ impl<'p> Checker<'p> {
 
     /// Rolle des Arguments `e` als Rumpf (R-16.9, R-16.12); meldet eine falsche Form.
     fn sync_role(&mut self, what: &str, e: &ast::Expr, recv: Option<LocalId>) -> Option<SyncLambda> {
-        let own = match &e.kind {
+        // R-8.6: Gruppierungsklammern um den Lambda-Ausdruck
+        let own = match &unparen(e).kind {
             E::Lambda { own, .. } => Some(*own),
             _ => None,
         };
@@ -3948,7 +4042,10 @@ impl<'p> Checker<'p> {
                     self.err(span, "R-10.7", "A regular lambda must be passed as an argument or called directly");
                     return Ty::Error;
                 }
-                let ok = fps.len() == ps.len() && fps.iter().zip(&ps).all(|(f, l)| f.mode == l.mode && (f.ty.unformed() == l.ty.unformed() || l.ty.is_error()));
+                // R-10.14: genau die Typen, mit Besitzform (shared, weak), und Markierungen; ein
+                // Grundtyp hat keine Besitzform (shared T mit T = i32 ist i32)
+                let same = |f: &Ty, l: &Ty| f == l || l.is_error() || (matches!(f.core(), Ty::Prim(_)) && f.unformed() == l.unformed());
+                let ok = fps.len() == ps.len() && fps.iter().zip(&ps).all(|(f, l)| f.mode == l.mode && same(&f.ty, &l.ty));
                 if !ok {
                     self.err(span, "R-10.14", "The lambda parameters do not match the expected function type");
                     return Ty::Error;
@@ -4041,10 +4138,40 @@ impl<'p> Checker<'p> {
                     }
                     Some(Ret::Void) => Ty::Void,
                     _ => {
+                        // R-10.3: gemeinsamer Typ der return-Werte wie bei ? : (R-8.9); R-10.5: Pflicht zur
+                        // Rückgabe wie im Methodenrumpf (R-8.26)
                         let inferred = self.frame().inferred.clone();
-                        let mut t = Ty::Void;
-                        for x in inferred {
-                            t = if t == Ty::Void { x } else { self.join(&t, &x, b.end).unwrap_or(Ty::Error) };
+                        let any_void = inferred.iter().any(|x| *x == Ty::Void);
+                        let mut vals = inferred.into_iter().filter(|x| *x != Ty::Void);
+                        let any_val;
+                        let mut t = match vals.next() {
+                            Some(x) => {
+                                any_val = true;
+                                x
+                            }
+                            None => {
+                                any_val = false;
+                                Ty::Void
+                            }
+                        };
+                        for x in vals {
+                            if t.is_error() {
+                                break;
+                            }
+                            t = match self.join(&t, &x, span) {
+                                Some(j) => j,
+                                None => {
+                                    let msg = format!("The return values {} and {} of the lambda have no common type", self.show(&t), self.show(&x));
+                                    self.err_also(span, "R-8.9", vec!["R-10.3"], msg);
+                                    Ty::Error
+                                }
+                            };
+                        }
+                        if any_val && any_void {
+                            self.err_also(span, "R-8.26", vec!["R-10.5"], "The lambda returns a value on some paths and none on others");
+                            t = Ty::Error;
+                        } else if any_val && completes && !t.is_error() {
+                            self.err_also(b.end, "R-8.26", vec!["R-10.5"], "The lambda ends without returning a value");
                         }
                         t
                     }
@@ -4364,14 +4491,99 @@ fn expr_text(e: &ast::Expr) -> String {
         E::Name(n) => n.name.clone(),
         E::This => "this".into(),
         E::Paren(x) => expr_text(x),
-        E::Member { object, name, safe } => format!("{}{}{}", expr_text(object), if *safe { "?." } else { "." }, name.name),
+        E::Member { object, name, safe, cont } => format!("{}{}{}", expr_text(object), if *safe && !*cont { "?." } else { "." }, name.name),
         E::Index { object, .. } => format!("{}[…]", expr_text(object)),
         E::Call { callee, .. } => format!("{}(…)", expr_text(callee)),
         _ => "der Ausdruck".into(),
     }
 }
 
-/// Enthält die Kette einen sicheren Zugriff `?.` (R-6.17)?
+//// Teilausdruck, der zur Laufzeit Code ausführen würde: Aufruf, Erzeugung, Lambda, `++`/`--` (R-7.3)
+fn runs_code(e: &ast::Expr) -> Option<Span> {
+    let sub = |x: &ast::Expr| runs_code(x);
+    match &e.kind {
+        E::Call { .. } | E::New { .. } | E::Lambda { .. } | E::PostInc(_) | E::PostDec(_) => Some(e.span),
+        E::Literal(_) | E::Name(_) | E::This | E::Base | E::Static(_) => None,
+        E::Paren(x) | E::Copy(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } => sub(x),
+        E::Member { object, .. } => sub(object),
+        E::Tuple(xs) | E::Array(xs) => xs.iter().find_map(sub),
+        E::Binary { left, right, .. } | E::Coalesce { left, right } => sub(left).or_else(|| sub(right)),
+        E::Index { object, index } => sub(object).or_else(|| sub(index)),
+        E::Conditional { cond, then, otherwise } => sub(cond).or_else(|| sub(then)).or_else(|| sub(otherwise)),
+        E::Slice { object, from, to } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
+    }
+}
+
+/// Escape-Folgen eines String- oder Zeichenliterals auflösen
+/// Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
+fn call_free_place(e: &ast::Expr) -> bool {
+    use ast::ExprKind as E;
+    match &e.kind {
+        E::Name(_) | E::This => true,
+        E::Member { object, .. } | E::Paren(object) => call_free_place(object),
+        E::Index { object, index } => call_free_place(object) && call_free(index),
+        _ => false,
+    }
+}
+
+fn call_free(e: &ast::Expr) -> bool {
+    use ast::ExprKind as E;
+    match &e.kind {
+        E::Literal(_) | E::Name(_) | E::This | E::Base | E::Static(_) => true,
+        E::Call { .. } | E::New { .. } | E::PostInc(_) | E::PostDec(_) | E::Lambda { .. } => false,
+        E::Unary { op: ast::UnaryOp::PreInc | ast::UnaryOp::PreDec, .. } => false,
+        E::Paren(x) | E::Copy(x) => call_free(x),
+        E::Cast { expr, .. } | E::As { expr, .. } | E::Unary { expr, .. } => call_free(expr),
+        E::Tuple(xs) | E::Array(xs) => xs.iter().all(call_free),
+        E::Binary { left, right, .. } | E::Coalesce { left, right } => call_free(left) && call_free(right),
+        E::Conditional { cond, then, otherwise } => call_free(cond) && call_free(then) && call_free(otherwise),
+        E::Member { object, .. } => call_free(object),
+        E::Index { object, index } => call_free(object) && call_free(index),
+        E::Slice { object, from, to } => call_free(object) && from.as_ref().is_none_or(|f| call_free(f)) && to.as_ref().is_none_or(|t| call_free(t)),
+    }
+}
+
+pub fn unescape(s: &str) -> String {
+    let mut out = String::new();
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('0') => out.push('\0'),
+            Some('u') => {
+                let mut hex = String::new();
+                if it.peek() == Some(&'{') {
+                    it.next();
+                    for c in it.by_ref() {
+                        if c == '}' {
+                            break;
+                        }
+                        hex.push(c);
+                    }
+                } else {
+                    for _ in 0..4 {
+                        if let Some(c) = it.next() {
+                            hex.push(c);
+                        }
+                    }
+                }
+                if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                    out.push(ch);
+                }
+            }
+            Some(o) => out.push(o),
+            None => {}
+        }
+    }
+    out
+}
+
 /// Schlüssel einer Marke nach ihrem Wert (R-8.24): 0 und -0, 7 und 0x7 sind dieselbe Marke.
 fn case_key(negative: bool, lit: &ast::Literal) -> String {
     let text = match lit {
@@ -4380,7 +4592,9 @@ fn case_key(negative: bool, lit: &ast::Literal) -> String {
             Some(v) => v.to_string(),
             None => String::new(),
         },
-        ast::Literal::Str(s) | ast::Literal::Char(s) | ast::Literal::Float(s) => s.clone(),
+        // Literale mit gleichem Wert sind dieselbe Marke, gleich wie sie geschrieben sind (R-8.24)
+        ast::Literal::Str(s) | ast::Literal::Char(s) => unescape(s),
+        ast::Literal::Float(s) => s.clone(),
         other => format!("{other:?}"),
     };
     if negative { format!("-{text}") } else { text }
@@ -4420,7 +4634,8 @@ fn has_safe_access(e: &ast::Expr) -> bool {
 enum ArgShape {
     Ty(Ty),
     Int(i128),
-    Float,
+    /// Text des Literals ohne Vorzeichen
+    Float(String),
     Null,
     /// Parameter des Lambdas und, wo eine Variante ihn braucht, sein Rückgabetyp
     Lambda(Vec<PInfo>, Option<Ty>),

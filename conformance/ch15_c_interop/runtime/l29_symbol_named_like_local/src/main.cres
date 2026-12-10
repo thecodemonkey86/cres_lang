@@ -1,0 +1,10 @@
+// Ein C-Symbol darf jeden gültigen C-Namen tragen, auch den einer Hilfsvariablen der Implementierung
+extern("crestest") class Probe {
+public:
+    static i32 st(i32 x);
+}
+
+i32 main(string[] args) {
+    print(Probe::st(7).toString());
+    return 0;
+}

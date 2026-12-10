@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Feld n der Variante ist kein veränderlicher Borrow).
+enum E { A(i32 n) }
+
+i32 main(string[] args) {
+    i32 x = 7;
+    E e = E::A(mut x); // FEHLER
+    return 0;
+}

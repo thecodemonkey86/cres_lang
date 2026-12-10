@@ -47,14 +47,25 @@ pub fn chains(unit: &mut CompilationUnit) -> ChainInfo {
 /// Wie [`chains`], mit den Rückmeldungen der Prüfung (M41, [`key`]): ein Anfang, den sie
 /// nennt, ist keine Kette, eine gebundene Quelle, die sie nennt, wird mit `ref` gebunden.
 pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInfo {
+    let mut fb = fb.clone();
+    // ein Alias auf cres.core.Seq (using R = cres.core.Seq;) gilt wie der volle Name
+    for u in &unit.usings {
+        let parts: Vec<&str> = u.target.parts.iter().map(|p| p.name.as_str()).collect();
+        if let Some(a) = &u.alias {
+            if parts == ["cres", "core", "Seq"] {
+                fb.insert(format!("={}", a.name));
+            }
+        }
+    }
     let mut d = Desugar {
-        fb: fb.clone(),
+        fb,
         info: ChainInfo::default(),
         next_id: unit.next_id,
         synth: 0,
         counter: 0,
         at: Span { line: 0, col: 0 },
         pre: Vec::new(),
+        range_pre: Vec::new(),
         body: Vec::new(),
         post: Vec::new(),
         cur: String::new(),
@@ -100,7 +111,7 @@ fn is_terminal(m: &str, n: usize) -> bool {
 /// `x.m(args)` ohne `?.`: (Name, Empfänger, Argumente)
 fn method_of(e: &Expr) -> Option<(&str, &Expr, &[Arg])> {
     if let ExprKind::Call { callee, args } = &e.kind {
-        if let ExprKind::Member { object, name, safe: false } = &callee.kind {
+        if let ExprKind::Member { object, name, safe: false, .. } = &callee.kind {
             return Some((name.name.as_str(), object, args));
         }
     }
@@ -135,9 +146,10 @@ fn is_base(fb: &HashSet<String>, e: &Expr) -> bool {
         return false;
     }
     let StaticOwner::Named(tn) = &sr.owner else { return false };
-    // Seq oder ausgeschrieben cres.core.Seq
+    // Seq, ausgeschrieben cres.core.Seq oder ein Alias darauf
     let parts: Vec<&str> = tn.name.parts.iter().map(|p| p.name.as_str()).collect();
-    if !tn.args.is_empty() || (parts != ["Seq"] && parts != ["cres", "core", "Seq"]) {
+    let alias = parts.len() == 1 && fb.contains(&format!("={}", parts[0]));
+    if !tn.args.is_empty() || (parts != ["Seq"] && parts != ["cres", "core", "Seq"] && !alias) {
         return false;
     }
     if parts == ["Seq"] && !fb.is_empty() && fb.contains(&key('r', sr.member.span)) {
@@ -160,6 +172,41 @@ fn is_terminal_chain(fb: &HashSet<String>, e: &Expr) -> bool {
     match method_of(e) {
         Some((m, recv, args)) if is_terminal(m, args.len()) && plain_args(args) => is_source(fb, recv),
         _ => false,
+    }
+}
+
+/// R-8.6: Gruppierungsklammern um einen Anfang mit Stufen sind durchsichtig, etwa in
+/// `(xs.seq()).count()`; entfernt werden sie nur, wenn sie eine Kette umschließen (um `x?.f()`
+/// beenden Klammern die sichere Kette).
+fn paren_source(fb: &HashSet<String>, e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(x) => match &x.kind {
+            ExprKind::Paren(_) => paren_source(fb, x),
+            _ => is_source(fb, x),
+        },
+        _ => false,
+    }
+}
+
+fn unparen_into(fb: &HashSet<String>, e: &mut Expr) {
+    while paren_source(fb, e) {
+        let ExprKind::Paren(x) = std::mem::replace(&mut e.kind, ExprKind::This) else { unreachable!() };
+        *e = *x;
+    }
+}
+
+fn unparen_source(fb: &HashSet<String>, e: &mut Expr) {
+    if let ExprKind::Call { callee, .. } = &mut e.kind {
+        if let ExprKind::Member { object, safe: false, .. } = &mut callee.kind {
+            unparen_into(fb, object);
+            unparen_source(fb, object);
+        }
+    }
+}
+
+fn unparen_for(fb: &HashSet<String>, s: &mut Stmt) {
+    if let StmtKind::ForEach { mutable: false, borrow_mut: false, iter, .. } = &mut s.kind {
+        unparen_into(fb, iter);
     }
 }
 
@@ -244,20 +291,21 @@ fn always_jumps(s: &Stmt) -> bool {
     }
 }
 
-/// Ausdruck ohne Wirkung: Namen, Felder, Elemente, Literale
+/// Ausdruck ohne Wirkung und ohne möglichen Programmfehler: Namen, Felder, Literale. Ein Element,
+/// eine Rechnung, eine Umwandlung können scheitern und werden wie ein Aufruf genau einmal
+/// ausgewertet, auch bei `take(0)` (R-13.110).
 fn pure(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Literal(_) | ExprKind::Name(_) | ExprKind::This | ExprKind::Base | ExprKind::Static(_) => true,
         ExprKind::Call { .. } | ExprKind::New { .. } | ExprKind::PostInc(_) | ExprKind::PostDec(_) | ExprKind::Lambda { .. } => false,
-        ExprKind::Unary { op: UnaryOp::PreInc | UnaryOp::PreDec, .. } => false,
+        ExprKind::Index { .. } | ExprKind::Slice { .. } | ExprKind::Binary { .. } | ExprKind::Cast { .. } | ExprKind::As { .. } => false,
+        ExprKind::Unary { op: UnaryOp::Not, expr } => pure(expr),
+        ExprKind::Unary { .. } => false,
         ExprKind::Paren(x) | ExprKind::Copy(x) => pure(x),
-        ExprKind::Cast { expr, .. } | ExprKind::As { expr, .. } | ExprKind::Unary { expr, .. } => pure(expr),
         ExprKind::Tuple(xs) | ExprKind::Array(xs) => xs.iter().all(pure),
-        ExprKind::Binary { left, right, .. } | ExprKind::Coalesce { left, right } => pure(left) && pure(right),
+        ExprKind::Coalesce { left, right } => pure(left) && pure(right),
         ExprKind::Conditional { cond, then, otherwise } => pure(cond) && pure(then) && pure(otherwise),
         ExprKind::Member { object, .. } => pure(object),
-        ExprKind::Index { object, index } => pure(object) && pure(index),
-        ExprKind::Slice { object, from, to } => pure(object) && from.as_ref().is_none_or(|f| pure(f)) && to.as_ref().is_none_or(|t| pure(t)),
     }
 }
 
@@ -289,6 +337,8 @@ struct Desugar {
     counter: u32,
     at: Span,
     pre: Vec<Stmt>,
+    /// Grenzen von `Seq::range`: nach den Argumenten der Stufen und der Endoperation (R-13.110)
+    range_pre: Vec<Stmt>,
     body: Vec<Stmt>,
     post: Vec<Stmt>,
     cur: String,
@@ -355,6 +405,7 @@ impl Desugar {
             }
             let mut s = s;
             self.walk_stmt(&mut s);
+            unparen_for(&self.fb, &mut s);
             if is_for_chain(&self.fb, &s) {
                 let f = self.for_loop(s);
                 stmts.push(f);
@@ -367,6 +418,7 @@ impl Desugar {
     /// Unteranweisung (nicht in einer Folge)
     fn sub_stmt(&mut self, s: &mut Stmt) {
         self.walk_stmt(s);
+        unparen_for(&self.fb, s);
         if is_for_chain(&self.fb, s) {
             let f = std::mem::replace(s, dummy_stmt());
             *s = self.for_loop(f);
@@ -464,6 +516,7 @@ impl Desugar {
     /// Ausdruck mit seinen Teilen; eine Kette mit Endoperation wird ein direkt aufgerufenes Lambda.
     fn walk_expr(&mut self, e: &mut Expr) {
         self.walk_parts(e);
+        unparen_source(&self.fb, e);
         if is_terminal_chain(&self.fb, e) {
             let x = std::mem::replace(e, dummy());
             *e = self.iife(x);
@@ -702,7 +755,7 @@ impl Desugar {
         match callee.kind {
             ExprKind::Static(sr) => {
                 if let StaticOwner::Named(tn) = &sr.owner {
-                    if tn.name.parts.len() == 1 {
+                    if tn.name.parts.len() == 1 && tn.name.parts[0].name == "Seq" {
                         c.range_at = Some(sr.member.span);
                         self.info.range = true;
                     }
@@ -734,6 +787,9 @@ impl Desugar {
         self.need_scope = false;
         let has_take = c.stages.iter().any(|s| s.name == "take");
         if !c.range.is_empty() {
+            // Grenzen in der Reihenfolge der Argumente, aber erst nach den Argumenten der Stufen
+            // und der Endoperation (make_loop, R-13.110)
+            self.range_pre = Vec::new();
             self.rlo = self.fresh();
             self.rhi = self.fresh();
             self.rst = self.fresh();
@@ -743,16 +799,16 @@ impl Desugar {
             let st = it.next();
             let (a, b) = (self.rlo.clone(), self.rhi.clone());
             let d = self.local_prim(Primitive::I64, &a, lo);
-            self.pre.push(d);
+            self.range_pre.push(d);
             let d = self.local_prim(Primitive::I64, &b, hi);
-            self.pre.push(d);
+            self.range_pre.push(d);
             let st = match st {
                 Some(x) => x,
                 None => self.lit(Literal::Int("1".into())),
             };
             let s = self.rst.clone();
             let d = self.local_prim(Primitive::I64, &s, st);
-            self.pre.push(d);
+            self.range_pre.push(d);
             // i64 top = st > 0 ? 9223372036854775807 - st : 0;
             self.rtop = self.fresh();
             let top = self.rtop.clone();
@@ -763,7 +819,7 @@ impl Desugar {
             let z = self.lit(Literal::Int("0".into()));
             let tc = self.expr(ExprKind::Conditional { cond: Box::new(pos), then: Box::new(room), otherwise: Box::new(z) });
             let d = self.local_prim(Primitive::I64, &top, tc);
-            self.pre.push(d);
+            self.range_pre.push(d);
             // Platzhalter, damit c.range nicht leer ist (Kennzeichen für die Bereichsschleife)
             c.range.push(dummy());
             self.cur = self.fresh();
@@ -1025,7 +1081,11 @@ impl Desugar {
                 r
             }
             "min" | "max" | "first" | "last" | "find" => {
-                let v = self.fresh();
+                let mut v = self.fresh();
+                if t == "min" || t == "max" {
+                    // $seqo: die Prüfung erkennt am Namen den Vergleich von min und max (R-13.112)
+                    v = format!("$seqo{}", self.counter);
+                }
                 let f = self.fresh();
                 let d = self.late(&v);
                 self.pre.push(d);
@@ -1147,6 +1207,8 @@ impl Desugar {
 
     /// Schleife über die Quelle mit dem gesammelten Rumpf
     fn make_loop(&mut self, c: &mut Chain) -> Stmt {
+        let rp = std::mem::take(&mut self.range_pre);
+        self.pre.extend(rp);
         if self.stop.is_empty() {
             return self.make_loop_raw(c);
         }
@@ -1461,7 +1523,7 @@ impl Desugar {
 
     fn method_call(&mut self, recv: Expr, m: &str, args: Vec<Expr>) -> Expr {
         let name = self.syn_ident(m);
-        let mem = self.expr(ExprKind::Member { object: Box::new(recv), name, safe: false });
+        let mem = self.expr(ExprKind::Member { object: Box::new(recv), name, safe: false, cont: false });
         let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
         self.expr(ExprKind::Call { callee: Box::new(mem), args })
     }

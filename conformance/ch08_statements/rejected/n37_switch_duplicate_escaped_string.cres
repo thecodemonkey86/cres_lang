@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ("\u0041" ist dieselbe Marke wie "A").
+i32 main(string[] args) {
+    string s = "A";
+    switch (s) {
+        case "A": print("a");
+        case "\u0041": print("b"); // FEHLER
+        default: print("other");
+    }
+    return 0;
+}

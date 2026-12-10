@@ -265,3 +265,10 @@ API int64_t tl_sum24(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5,
     double d = d1 + d2 + d3 + d4 + d5 + d6 + d7 + d8 + d9 + f1;
     return a1 + a2 + a3 + a4 + a5 + a6 + (int64_t)d + b1 + b2 + c1 + a7 + a8 + a9 + a10 + a11 * 1000;
 }
+
+/* Dasselbe Symbol in zwei Bibliotheken: crestest2.c exportiert tl_number ebenfalls (R-15.12) */
+API int32_t tl_number(void) { return 1; }
+
+/* Ausnahme von der Regel tl_: ein Symbol mit dem Namen einer lokalen Variablen der Hülle, die
+ * crescc um jeden Aufruf legt; die Hülle darf es nicht verdecken (R-15.3) */
+API int32_t st(int32_t x) { return x + 1; }

@@ -481,6 +481,12 @@ public:
             if (!File::exists(path)) {
                 throw ioError(mut it, "File not found: " + path, path);
             }
+            // R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open.
+            try {
+                discard File::open(path);
+            } catch (IOException e) {
+                throw ioError(mut it, e.message, path);
+            }
             shared Val[] slots = [Val::ofStr(path)];
             return Val::ofObj(rawObject(mut it, m.owner, slots), Tag::OWN);
         }
@@ -1655,15 +1661,41 @@ public:
     }
 
     // Set.add: nimmt x auf, wenn es fehlt; sonst wird x freigegeben
+    // R-12.11: put und add scheitern beim Hashen oder Vergleichen; die übernommenen Werte gehören
+    // niemandem mehr und werden freigegeben
+    static Unwind dropTaken(mut ByteRuntime it, own Unwind u, shared Val a, shared Val b) {
+        try {
+            it.dropValue(a);
+            it.dropValue(b);
+        } catch (Unwind d) {
+            return it.merge(u, d);
+        }
+        return u;
+    }
+
     static void addOne(mut ByteRuntime it, shared Obj o, shared Val x) {
-        i64 hv = hashValue(mut it, x);
+        i64 hv = 0;
+        try {
+            hv = hashValue(mut it, x);
+        } catch (Unwind u) {
+            shared Val none = it.vVoid;
+            throw dropTaken(mut it, u, x, none);
+        }
         shared Host h = Natives::hostOf(o);
         bool fresh = false;
         {
             i64? fp = h.first.get(hv);
             fresh = fp == null;
         }
-        i64 f = fresh ? -1 : findH(mut it, o, h, hv, x, false);
+        i64 f = -1;
+        if (!fresh) {
+            try {
+                f = findH(mut it, o, h, hv, x, false);
+            } catch (Unwind u) {
+                shared Val none = it.vVoid;
+                throw dropTaken(mut it, u, x, none);
+            }
+        }
         if (f >= 0) {
             it.dropValue(x);
         } else {
@@ -1750,7 +1782,12 @@ public:
         if (method == "put") {
             shared Val key = args[0];
             shared Val value = args[1];
-            i64 hv = hashValue(mut it, key);
+            i64 hv = 0;
+            try {
+                hv = hashValue(mut it, key);
+            } catch (Unwind u) {
+                throw dropTaken(mut it, u, key, value);
+            }
             shared Host h = Natives::hostOf(o);
             // ein neuer Hashwert: der Schlüssel fehlt sicher (ein Zugriff auf den Index)
             bool fresh = false;
@@ -1758,7 +1795,14 @@ public:
                 i64? fp = h.first.get(hv);
                 fresh = fp == null;
             }
-            i64 f = fresh ? -1 : findH(mut it, o, h, hv, key, true);
+            i64 f = -1;
+            if (!fresh) {
+                try {
+                    f = findH(mut it, o, h, hv, key, true);
+                } catch (Unwind u) {
+                    throw dropTaken(mut it, u, key, value);
+                }
+            }
             if (f >= 0) {
                 // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
                 shared Obj? e = o.slots[f].o;

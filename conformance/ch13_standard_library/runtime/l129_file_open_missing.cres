@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Erwartet: Ausgabe "IOException\nIOException"; Exit-Code 0
+// File::open wirft IOException, wenn sich der Pfad nicht als Datei zum Lesen öffnen lässt: für
+// eine fehlende Datei ebenso wie für ein Verzeichnis.
+using cres.io.File;
+
+i32 main(string[] args) {
+    try {
+        File f = File::open("gibt-es-nicht.txt");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException");
+    }
+    try {
+        File f = File::open(".");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException");
+    }
+    return 0;
+}

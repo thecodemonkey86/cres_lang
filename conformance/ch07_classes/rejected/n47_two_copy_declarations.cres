@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse hat höchstens eine Kopierdeklaration).
+class Box {
+public:
+    constructor() { }
+    copy(Box a) { print("first"); }
+    copy(Box b) { print("second"); } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

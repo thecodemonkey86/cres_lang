@@ -1104,17 +1104,22 @@ impl Parser {
 
     fn postfix(&mut self) -> PResult<Expr> {
         let mut e = self.primary()?;
+        // nach ?. gehören weitere Zugriffe und Aufrufe zur selben Kette (R-6.16)
+        let mut chain = false;
         loop {
             let span = e.span;
             if self.is_p(P::Dot) || self.is_p(P::QuestionDot) {
                 let safe = self.is_p(P::QuestionDot);
                 self.bump();
                 let name = self.ident()?;
-                e = Expr { kind: ExprKind::Member { object: Box::new(e), name, safe }, span, id: self.expr_id() };
+                let cont = chain && !safe;
+                chain = chain || safe;
+                e = Expr { kind: ExprKind::Member { object: Box::new(e), name, safe: safe || cont, cont }, span, id: self.expr_id() };
             } else if self.is_p(P::LParen) {
                 let args = self.args()?;
                 e = Expr { kind: ExprKind::Call { callee: Box::new(e), args }, span, id: self.expr_id() };
             } else if self.eat_p(P::LBracket) {
+                chain = false;
                 let from = if self.is_p(P::DotDot) { None } else { Some(Box::new(self.expression()?)) };
                 if self.eat_p(P::DotDot) {
                     let to = if self.is_p(P::RBracket) { None } else { Some(Box::new(self.expression()?)) };
@@ -1126,8 +1131,10 @@ impl Parser {
                     e = Expr { kind: ExprKind::Index { object: Box::new(e), index }, span, id: self.expr_id() };
                 }
             } else if self.eat_p(P::PlusPlus) {
+                chain = false;
                 e = Expr { kind: ExprKind::PostInc(Box::new(e)), span, id: self.expr_id() };
             } else if self.eat_p(P::MinusMinus) {
+                chain = false;
                 e = Expr { kind: ExprKind::PostDec(Box::new(e)), span, id: self.expr_id() };
             } else {
                 return Ok(e);

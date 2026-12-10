@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Tag ist eine Klasse und kein Mixin).
+class Tag {
+public:
+    constructor() { }
+}
+
+class Bag<T : Tag> { // FEHLER
+public:
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

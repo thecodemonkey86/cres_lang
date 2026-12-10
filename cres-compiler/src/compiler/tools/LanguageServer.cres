@@ -635,7 +635,7 @@ private:
                 }
                 // M41: eine Kette, die sich nur mit der Prüfung umschreiben lässt (ChainSettle)
                 Node fresh = parsed;
-                ChainInfo ci = Desugar::chains(mut fresh);
+                ChainInfo ci = Desugar::chainsWith(mut fresh, Desugar::seqAliases(unit));
                 if (ci.bound || (ci.any() && a.ws.chainsTyped)) {
                     return LanguageServer::noSplice("chain needs types");
                 }

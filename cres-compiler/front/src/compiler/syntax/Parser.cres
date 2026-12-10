@@ -1654,15 +1654,22 @@ private:
 
     Node postfix() mut {
         Node e = primary();
+        // nach ?. gehören weitere Zugriffe und Aufrufe zur selben Kette (R-6.16): Sie werden bei null
+        // mit übersprungen und tragen "safe" mit der Kennung "cont" (Fortsetzung)
+        bool chain = false;
         while (true) {
             i32 l = e.line;
             i32 c = e.col;
             if (isP(Sym::Dot) || isP(Sym::SafeDot)) {
                 bool safe = isP(Sym::SafeDot);
                 bump();
-                Node n = new Node("member", flag("", safe, "safe"), l, c);
+                Node n = new Node("member", flag("", safe || chain, "safe"), l, c);
                 n.add(e);
                 n.add(ident());
+                if (chain && !safe) {
+                    n.add(new Node("cont", "", 0, 0));
+                }
+                chain = chain || safe;
                 e = n;
             } else if (isP(Sym::LParen)) {
                 Node n = new Node("call", "", l, c);
@@ -1670,6 +1677,7 @@ private:
                 n.add(args());
                 e = n;
             } else if (eatP(Sym::LBracket)) {
+                chain = false;
                 Node? from = null;
                 if (!isP(Sym::DotDot)) {
                     from = expression();
@@ -1693,10 +1701,12 @@ private:
                     e = n;
                 }
             } else if (eatP(Sym::PlusPlus)) {
+                chain = false;
                 Node n = new Node("postinc", "", l, c);
                 n.add(e);
                 e = n;
             } else if (eatP(Sym::MinusMinus)) {
+                chain = false;
                 Node n = new Node("postdec", "", l, c);
                 n.add(e);
                 e = n;

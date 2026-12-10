@@ -450,6 +450,10 @@ impl Interp {
                 if !std::path::Path::new(&path).is_file() {
                     return self.io_error(format!("File not found: {path}"), &path);
                 }
+                // R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open.
+                if let Err(e) = std::fs::File::open(&path) {
+                    return self.io_error(format!("{path}: {e}"), &path);
+                }
                 let d = m.owner;
                 let f = self.raw_object(d, vec![str_value(&path)]);
                 Ok(Value::Obj(f, Form::Own))
@@ -1111,8 +1115,9 @@ impl Interp {
                 Value::Bool(b) => *b as i64,
                 Value::Char(c) => *c as i64,
                 Value::Byte(b) => *b as i64,
-                Value::F32(x) => x.to_bits() as i64,
-                Value::F64(x) => x.to_bits() as i64,
+                // +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert
+                Value::F32(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
+                Value::F64(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
                 other => other.as_i128().unwrap_or(0) as i64,
             })),
             "equals" => self.equal(v, args.first()?).map(Value::Bool),

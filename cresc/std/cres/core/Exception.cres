@@ -13,8 +13,17 @@ public:
         this.message = message;
         this.cause = cause;
     }
+    // Nachricht mit den Beschreibungen der Ursache und der unterdrückten Exceptions (R-9.4)
     virtual string describe() {
-        return message;
+        string s = message;
+        string? c = cause?.describe();
+        if (c != null) {
+            s = s + " (cause: " + c + ")";
+        }
+        for (Exception x : suppressed) {
+            s = s + " (suppressed: " + x.describe() + ")";
+        }
+        return s;
     }
 }
 

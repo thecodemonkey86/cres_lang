@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.17, R-13.18
+// Erwartet: Ausgabe "true\ntrue\n1\n2\n1\n1\n1"; Exit-Code 0
+// +0 und -0 sind gleich; als Schlüssel einer Map und Elemente eines Set sind sie derselbe Wert.
+using cres.collections.Map;
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    f64 zero = 0.0;
+    f64 neg = -zero;
+    f64[] v = [zero];
+    print(v.contains(neg).toString());
+    print((zero == neg).toString());
+    Map<f64, i32> m = new Map<f64, i32>();
+    m.put(zero, 1);
+    m.put(neg, 2);
+    print(m.length().toString());
+    print((m.get(zero) ?? 0).toString());
+    Set<f64> s = new Set<f64>();
+    s.add(zero);
+    s.add(neg);
+    print(s.length().toString());
+    f32 z = 0.0;
+    f32 n = -z;
+    Map<f32, i32> m2 = new Map<f32, i32>();
+    m2.put(z, 1);
+    m2.put(n, 2);
+    print(m2.length().toString());
+    Set<f32> s2 = new Set<f32>();
+    s2.add(z);
+    s2.add(n);
+    print(s2.length().toString());
+    return 0;
+}

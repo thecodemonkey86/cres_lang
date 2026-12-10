@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.10, R-9.4
+// Erwartet: Ausgabe "second\n1\nfirst\nsecond\nfirst\nsecond\n0"; Exit-Code 0
+// Wirft ein Aufruf in finally, während eine Exception läuft, ersetzt die neue Exception die alte;
+// die alte steht dann in suppressed der neuen. Fängt finally die neue selbst, läuft die alte weiter.
+class Work {
+public:
+    static void second() {
+        throw new Exception("second");
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        try {
+            throw new Exception("first");
+        } finally {
+            Work::second();
+        }
+    } catch (Exception e) {
+        print(e.message);
+        print(e.suppressed.length.toString());
+        print(e.suppressed[0].message);
+    }
+    try {
+        try {
+            throw new Exception("first");
+        } finally {
+            try {
+                Work::second();
+            } catch (Exception e) {
+                print(e.message);
+            }
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        Work::second();
+    } catch (Exception e) {
+        print(e.message);
+        print(e.suppressed.length.toString());
+    }
+    return 0;
+}

@@ -220,6 +220,10 @@ pub struct Program {
     pub where_c: Vec<Option<Ty>>,
     /// M41: Rückmeldungen zu Ketten (Datei, Schlüssel), nur während `settle_chains`
     pub chain_signals: Option<Vec<(usize, String)>>,
+    /// Werte der ganzzahligen `static const` (R-4.30)
+    pub const_ints: HashMap<(DefId, String), i64>,
+    /// Klasse, in der `resolve_type` gerade auflöst: Arraylängen mit Namen sind ihre Konstanten (R-4.30)
+    pub size_cls: Option<DefId>,
 }
 
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
@@ -306,7 +310,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), size_cls: None };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -445,10 +449,7 @@ impl Program {
                 TypeSuffix::Nullable => ty.nullable(),
                 TypeSuffix::Vector => Ty::Vector(Box::new(ty)),
                 TypeSuffix::Array(size) => {
-                    let n = match size {
-                        ast::ArraySize::Int(v) => int_value(v).map(|v| v as u64),
-                        _ => None,
-                    };
+                    let n = self.array_size(file, scope, size);
                     Ty::Array(Box::new(ty), n)
                 }
             };
@@ -462,8 +463,17 @@ impl Program {
     /// R-15.2: Eine extern-Klasse ist kein Typ für Werte; R-15.10: Handles gibt es nur als own.
     fn check_extern_use(&mut self, file: usize, ty: &Ty, span: Span) {
         let mut t = ty;
-        while let Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) = t {
-            t = x;
+        // Besitzform (shared/weak) auf dem Weg zum benannten Typ, auch unter ? und Vektoren
+        let mut form: Option<&str> = None;
+        loop {
+            match t {
+                Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) => t = x,
+                Ty::Formed(f, x) if *f != Form::Plain => {
+                    form = Some(if *f == Form::Shared { "shared" } else { "weak" });
+                    t = x;
+                }
+                _ => break,
+            }
         }
         match t {
             Ty::Named(d, _) if self.defs[*d].is_extern_class() => {
@@ -476,16 +486,121 @@ impl Program {
             Ty::Named(d, _) if self.is_copyable_mixin(*d) => {
                 self.error(file, span, "R-7.29", "Copyable is a built-in constraint, not a type of values");
             }
-            Ty::Formed(form, x) => {
-                if let Ty::Named(d, _) = x.as_ref() {
-                    if self.defs[*d].is_handle() {
-                        let name = self.defs[*d].name.clone();
-                        let f = if *form == Form::Shared { "shared" } else { "weak" };
-                        self.error(file, span, "R-15.10", format!("The handle type {name} exists only as own, not as {f}"));
+            Ty::Named(d, _) if form.is_some() && self.defs[*d].is_handle() => {
+                let name = self.defs[*d].name.clone();
+                let f = form.unwrap_or_default();
+                self.error(file, span, "R-15.10", format!("The handle type {name} exists only as own, not as {f}"));
+            }
+            Ty::Named(d, _) if form.is_some() && self.defs[*d].package == "cres.sync" && self.defs[*d].kind == DefKind::Class => {
+                // R-16.1, R-16.39: Threads, Kanäle, Sperren und atomare Werte gibt es nur als own
+                let name = self.defs[*d].name.clone();
+                let f = form.unwrap_or_default();
+                self.error(file, span, "R-16.39", format!("The type {name} of cres.sync exists only as own, not as {f}"));
+            }
+            _ => {}
+        }
+    }
+
+    /// Länge eines Arrays `T[N]` (R-4.30): ein Literal oder eine ganzzahlige `static const` ≥ 0,
+    /// als `N` in der Klasse `size_cls` oder als `C::N`; `None`, wenn sie nicht feststeht.
+    fn array_size(&mut self, file: usize, scope: &[ParamId], size: &ast::ArraySize) -> Option<u64> {
+        let (key, shown, span) = match size {
+            ast::ArraySize::Int(v) => return int_value(v).map(|v| v as u64),
+            ast::ArraySize::Name(n) => (self.size_cls.map(|d| (d, n.name.clone())), n.name.clone(), n.span),
+            ast::ArraySize::Static(sr) => match &sr.owner {
+                ast::StaticOwner::Named(tn) => {
+                    let t = self.resolve_named(file, scope, tn, sr.span);
+                    if t.is_error() {
+                        return None;
+                    }
+                    let shown = format!("{}::{}", self.show(&t), sr.member.name);
+                    match t {
+                        Ty::Named(d, _) => (Some((d, sr.member.name.clone())), shown, sr.span),
+                        _ => (None, shown, sr.span),
+                    }
+                }
+                ast::StaticOwner::Primitive(_) => (None, sr.member.name.clone(), sr.span),
+            },
+        };
+        match key.and_then(|k| self.const_ints.get(&k).copied()) {
+            None => {
+                self.error(file, span, "R-4.30", format!("{shown} is not a static const integer constant"));
+                None
+            }
+            Some(v) if v < 0 => {
+                self.error(file, span, "R-4.30", format!("The length of an array cannot be negative ({shown} = {v})"));
+                None
+            }
+            Some(v) => Some(v as u64),
+        }
+    }
+
+    /// Werte der ganzzahligen `static const` aller Klassen (R-4.30), bis sich nichts mehr ändert:
+    /// ein Initialisierer kann Konstanten nennen, die später stehen.
+    fn eval_consts(&mut self) {
+        let integer = |p: &ast::Primitive| {
+            use ast::Primitive as Q;
+            matches!(p, Q::I8 | Q::I16 | Q::I32 | Q::I64 | Q::Ui8 | Q::Ui16 | Q::Ui32 | Q::Ui64)
+        };
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for def in 0..self.defs.len() {
+                let members = match self.decl(def) {
+                    TopDecl::Class(c) => c.members,
+                    TopDecl::Mixin(m) => m.members,
+                    _ => continue,
+                };
+                for m in &members {
+                    let ClassMember::Field(f) = m else { continue };
+                    let Some(init) = &f.init else { continue };
+                    if !f.is_static || f.ty.ownership.is_some() || !f.ty.suffixes.is_empty() {
+                        continue;
+                    }
+                    if !matches!(&f.ty.base, ast::BaseType::Primitive(p) if integer(p)) {
+                        continue;
+                    }
+                    let key = (def, f.name.name.clone());
+                    if self.const_ints.contains_key(&key) {
+                        continue;
+                    }
+                    if let Some(v) = self.const_eval(def, init) {
+                        self.const_ints.insert(key, v);
+                        changed = true;
                     }
                 }
             }
-            _ => {}
+        }
+    }
+
+    /// Wert eines ganzzahligen Konstantenausdrucks: Literale, `-`, `+ - * / %`, Klammern und Namen
+    /// von Konstanten der Klasse `def`; Werte außerhalb von ±2^31 rechnet er nicht weiter.
+    fn const_eval(&self, def: DefId, e: &ast::Expr) -> Option<i64> {
+        const LIM: i64 = 2147483648;
+        match &e.kind {
+            ast::ExprKind::Literal(ast::Literal::Int(v)) => int_value(v).and_then(|v| i64::try_from(v).ok()),
+            ast::ExprKind::Paren(x) => self.const_eval(def, x),
+            ast::ExprKind::Unary { op: ast::UnaryOp::Neg, expr } => {
+                let v = self.const_eval(def, expr)?;
+                (v > -LIM && v < LIM).then_some(-v)
+            }
+            ast::ExprKind::Name(n) => self.const_ints.get(&(def, n.name.clone())).copied(),
+            ast::ExprKind::Binary { op, left, right } => {
+                let x = self.const_eval(def, left)?;
+                let y = self.const_eval(def, right)?;
+                if x <= -LIM || x >= LIM || y <= -LIM || y >= LIM {
+                    return None;
+                }
+                match op {
+                    ast::BinaryOp::Add => Some(x + y),
+                    ast::BinaryOp::Sub => Some(x - y),
+                    ast::BinaryOp::Mul => Some(x * y),
+                    ast::BinaryOp::Div if y != 0 => Some(x / y),
+                    ast::BinaryOp::Rem if y != 0 => Some(x % y),
+                    _ => None,
+                }
+            }
+            _ => None,
         }
     }
 
@@ -552,10 +667,18 @@ impl Program {
         Ty::Named(def, args)
     }
 
+    /// Typ dieses Namens aus dem eigenen Paket oder einem using-Eintrag (auch einem Alias), ohne
+    /// Meldung. Ein solcher Typ verdeckt `Func` und `Slice` (R-11.8).
     fn lookup_simple_silent(&self, file: usize, name: &str) -> Option<DefId> {
         let project = self.ws.files[file].project;
         let package = self.ws.files[file].package();
-        self.defs.iter().position(|d| d.project == project && d.package == package && d.name == name)
+        if let Some(d) = self.defs.iter().position(|d| d.project == project && d.package == package && d.name == name) {
+            return Some(d);
+        }
+        let u = self.ws.files[file].unit.usings.iter().find(|u| {
+            u.alias.as_ref().map(|a| a.name.as_str()).unwrap_or_else(|| &u.target.parts.last().unwrap().name) == name
+        })?;
+        self.by_full.get(&u.target.to_dotted()).copied()
     }
 
     /// `Func<P₁, …, Pₙ, R>` (R-4.37, R-10.13)
@@ -617,6 +740,7 @@ impl Program {
                         ast::Constraint::New => self.tparams[id].needs_new = true,
                         ast::Constraint::Type(tn) => {
                             let t = self.resolve_named(file, &scope, tn, tp.name.span);
+                            self.constraint_kind(file, &t, tn.name.parts[0].span);
                             self.tparams[id].constraints.push(t);
                         }
                     }
@@ -630,6 +754,9 @@ impl Program {
                     } else if self.is_sync_class(*bd) {
                         let rule = self.sync_class_rule(*bd);
                         self.error(file, b.name.span(), rule, format!("{} cannot be a base class", self.defs[*bd].name));
+                    } else if self.defs[*bd].ext.is_some() {
+                        // R-15.2: von einer extern-Klasse (auch einem Handle-Typ) wird nicht abgeleitet
+                        self.error(file, b.name.span(), "R-15.2", format!("The extern class {} cannot be a base class", self.defs[*bd].name));
                     } else {
                         self.defs[def].base = Some(t);
                     }
@@ -714,7 +841,9 @@ impl Program {
 
     /// Felder, Methoden, Konstruktoren und Varianten.
     fn resolve_members(&mut self) {
+        self.eval_consts();
         for def in 0..self.defs.len() {
+            self.size_cls = Some(def);
             let file = self.defs[def].file;
             let decl_idx = self.defs[def].decl;
             let class_scope = self.defs[def].tparams.clone();
@@ -744,7 +873,13 @@ impl Program {
                                 }
                                 (Vec::new(), Some(next))
                             }
-                            ast::VariantPayload::None => (Vec::new(), if has_data { None } else { Some(next) }),
+                            ast::VariantPayload::None => {
+                                // der implizite Wert folgt dem vorigen und muss ebenso in i32 passen (R-4.26)
+                                if !has_data && next > i32::MAX as i64 {
+                                    self.error(file, v.name.span, "R-4.26", format!("The implicit value of {} is outside the range of i32", v.name.name));
+                                }
+                                (Vec::new(), if has_data { None } else { Some(next) })
+                            }
                         };
                         if let Some(x) = value {
                             if let Some(other) = seen.insert(x, v.name.name.clone()) {
@@ -789,6 +924,7 @@ impl Program {
                                             ast::Constraint::New => self.tparams[tps[i]].needs_new = true,
                                             ast::Constraint::Type(tn) => {
                                                 let t = self.resolve_named(file, &scope, tn, tp.name.span);
+                                                self.constraint_kind(file, &t, tn.name.parts[0].span);
                                                 self.tparams[tps[i]].constraints.push(t);
                                             }
                                         }
@@ -839,8 +975,21 @@ impl Program {
                                     ast: ast_ref,
                                 });
                             }
-                            ClassMember::Destructor(..) => self.defs[def].has_dtor = true,
-                            ClassMember::Copy(_, _, span) => self.defs[def].copy = Some(*span),
+                            ClassMember::Destructor(_, span) => {
+                                // R-7.1: höchstens ein Destruktor
+                                if self.defs[def].has_dtor {
+                                    self.error(file, *span, "R-7.1", "A class has at most one destructor");
+                                }
+                                self.defs[def].has_dtor = true;
+                            }
+                            ClassMember::Copy(_, _, span) => {
+                                // R-7.1: höchstens eine Kopierdeklaration
+                                if self.defs[def].copy.is_some() {
+                                    self.error(file, *span, "R-7.1", "A class has at most one copy declaration");
+                                } else {
+                                    self.defs[def].copy = Some(*span);
+                                }
+                            }
                             ClassMember::Import(_) => {}
                         }
                     }
@@ -848,6 +997,7 @@ impl Program {
                 TopDecl::Main(_) => {}
             }
         }
+        self.size_cls = None;
     }
 
     // ------------------------------------------------------------ Constraints
@@ -930,6 +1080,18 @@ impl Program {
     /// where-Klausel einer Methode der Klasse `def` (R-7.30): nicht an virtual, override und
     /// abstract, und nur für Typ-Parameter der Klasse
     #[allow(clippy::too_many_arguments)]
+    /// R-7.23: Ein Constraint ist ein Mixin-Typ (`Transferable` und `Copyable` sind Mixins),
+    /// `new()` oder eine Verbindung davon; eine Klasse, ein Enum oder ein anderer Typ ist keiner.
+    fn constraint_kind(&mut self, file: usize, t: &Ty, span: Span) {
+        if t.is_error() {
+            return;
+        }
+        if !matches!(t, Ty::Named(d, _) if self.defs[*d].kind == DefKind::Mixin) {
+            let msg = format!("{} is not a mixin and cannot be a constraint", self.show(t));
+            self.error(file, span, "R-7.23", msg);
+        }
+    }
+
     fn where_of(&mut self, file: usize, def: DefId, scope: &TScope, items: &[ast::TypeParam], span: Span, modifier: Option<MethodModifier>, wps: &mut Vec<ParamId>, wcs: &mut Vec<Option<Ty>>) {
         let word = match modifier {
             Some(MethodModifier::Virtual) => Some("virtual"),
@@ -955,6 +1117,7 @@ impl Program {
                     ast::Constraint::New => wcs.push(None),
                     ast::Constraint::Type(tn) => {
                         let t = self.resolve_named(file, scope, tn, tp.name.span);
+                        self.constraint_kind(file, &t, tn.name.parts[0].span);
                         wcs.push(Some(t));
                     }
                 }
@@ -997,6 +1160,21 @@ impl Program {
         self.transferable_in(t, &mut Vec::new())
     }
 
+    /// Typ der Unterklasse `st` mit den Typargumenten, die ihr Basistyp `b` vorgibt (R-16.7): aus
+    /// `Child<U> : Base<U>` wird für `Base<i32>` `Child<i32>`; was `b` nicht festlegt, bleibt offen.
+    fn sub_type_for(&self, st: &Ty, b: &Ty) -> Ty {
+        let Ty::Named(bd, ba) = b else { return st.clone() };
+        let mut map = HashMap::new();
+        if let Some(Ty::Named(_, sa)) = self.supertypes(st).into_iter().find(|s| matches!(s, Ty::Named(d, _) if d == bd)) {
+            for (x, y) in sa.iter().zip(ba) {
+                if let Ty::Param(p) = x {
+                    map.insert(*p, y.clone());
+                }
+            }
+        }
+        st.subst(&map)
+    }
+
     fn transferable_in(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
         match t {
             Ty::Error | Ty::Null | Ty::Prim(_) => true,
@@ -1030,6 +1208,7 @@ impl Program {
                         (0..self.defs.len()).all(|s| {
                             s == *d || self.defs[s].kind != DefKind::Class || !self.is_subclass(s, *d) || {
                                 let st = Ty::Named(s, self.defs[s].tparams.iter().map(|&p| Ty::Param(p)).collect());
+                                let st = self.sub_type_for(&st, t);
                                 self.own_fields_transferable(&st, seen)
                             }
                         })
@@ -1157,11 +1336,17 @@ impl Program {
         }
     }
 
+    /// `new()` (R-7.25): eine Klasse, die kein natives Handle und keine extern-Klasse ist (R-15.2,
+    /// R-15.10), mit einem öffentlichen parameterlosen Konstruktor; `new T()` steht in fremdem Code.
     pub fn satisfies_new(&self, t: &Ty) -> bool {
         match t {
             Ty::Named(d, _) => {
                 let def = &self.defs[*d];
-                def.kind == DefKind::Class && !def.is_abstract && self.has_default_ctor(*d)
+                def.kind == DefKind::Class
+                    && !def.is_abstract
+                    && def.ext.is_none()
+                    && self.has_default_ctor(*d)
+                    && (def.ctors.is_empty() || def.ctors.iter().any(|c| c.params.is_empty() && c.access == Access::Public))
             }
             Ty::Param(p) => self.param_needs_new(*p),
             Ty::Error => true,
@@ -1564,6 +1749,7 @@ impl Program {
 
         // R-7.1: eindeutige Namen
         let mut seen_fields: HashMap<String, Span> = HashMap::new();
+        let mut base_methods: Vec<String> = Vec::new();
         if let Some(b) = &d.base {
             let mut types = vec![b.clone()];
             types.extend(self.supertypes(b));
@@ -1572,7 +1758,23 @@ impl Program {
                     for f in &self.defs[bd].fields {
                         seen_fields.entry(f.name.clone()).or_insert(f.span);
                     }
+                    for m in &self.defs[bd].methods {
+                        if !base_methods.contains(&m.name) {
+                            base_methods.push(m.name.clone());
+                        }
+                    }
                 }
+            }
+        }
+        // geerbte Felder gegen eigene Methoden, geerbte Methoden gegen eigene Felder
+        for m in &d.methods {
+            if seen_fields.contains_key(&m.name) {
+                self.error(file, m.span, "R-7.1", format!("A field and a method share the name {}", m.name));
+            }
+        }
+        for f in &d.fields {
+            if base_methods.contains(&f.name) {
+                self.error(file, f.span, "R-7.1", format!("A field and a method share the name {}", f.name));
             }
         }
         for f in &d.fields {
@@ -1654,19 +1856,25 @@ impl Program {
             })
             .collect();
         for m in d.methods.iter().filter(|m| !m.is_static) {
-            let base_m = inherited.iter().find(|b| b.name == m.name && same_param_types(&b.params, &m.params));
-            let mix_m = mixin_methods.iter().find(|b| b.name == m.name && same_param_types(&b.params, &m.params));
+            let base_m = inherited.iter().find(|b| b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types(&b.params, &aligned_to(m, b).params));
+            // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
+            // Mixins importiert sind (R-7.21)
+            let fits = |b: &&MethodInfo| b.name == m.name && same_param_types(&b.params, &m.params);
+            let mix_m = mixin_methods.iter().filter(fits).find(|b| b.has_body).or_else(|| mixin_methods.iter().find(fits));
             let is_override = m.modifier == Some(MethodModifier::Override);
             match base_m {
                 Some(b) => {
+                    let am = aligned_to(m, b);
                     if b.nodiscard && !m.nodiscard {
                         self.error(file, m.span, "R-8.15", format!("{} must retain nodiscard", m.name));
                     } else if !b.overridable() {
                         self.error(file, m.span, "R-7.13", format!("{} is not virtual in the base class", m.name));
                     } else if !is_override {
                         self.error(file, m.span, "R-7.13", format!("{} overrides an inherited method and requires override", m.name));
-                    } else if !same_params(&b.params, &m.params) || b.mut_this != m.mut_this {
+                    } else if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
                         self.error(file, m.span, "R-7.13", format!("{} overrides a method with different borrowing", m.name));
+                    } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
+                        self.error(file, m.span, "R-7.13", format!("{} overrides a method with a different return type", m.name));
                     } else if access_rank(m.access) < access_rank(b.access) {
                         self.error(file, m.span, "R-7.13", format!("{} cannot reduce visibility when overriding a method", m.name));
                     }
@@ -1705,21 +1913,33 @@ impl Program {
                 }
             }
         }
+        let mut reqs: Vec<(Ty, Span)> = Vec::new();
         for (it, ispan) in &d.imports {
-            let mut ts = vec![it.clone()];
-            ts.extend(self.supertypes(it));
+            reqs.push((it.clone(), *ispan));
+            for t in self.supertypes(it) {
+                reqs.push((t, *ispan));
+            }
+        }
+        // R-7.14: Anforderungen, die eine abstrakte Basisklasse offen lässt, erfüllt spätestens die
+        // erste konkrete Unterklasse
+        if let (false, Some(b)) = (d.is_abstract, &d.base) {
+            let mut ts = vec![b.clone()];
+            ts.extend(self.supertypes(b));
             for t in ts {
-                let Ty::Named(md, args) = &t else { continue };
-                let map = self.subst_map(*md, args);
-                for r in self.defs[*md].methods.clone().into_iter().filter(|m| !m.has_body) {
-                    let r = r.subst(&map);
-                    let ok = self.methods_of(&self_ty, &r.name).iter().any(|c| {
-                        c.has_body && same_param_types(&c.params, &r.params) && (c.ret == r.ret || c.ret.ty().is_error())
-                    }) || d.is_abstract;
-                    if !ok {
-                        self.error(file, *ispan, "R-7.20", format!(
-                            "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name));
-                    }
+                if matches!(&t, Ty::Named(md, _) if self.defs[*md].kind == DefKind::Mixin) && !reqs.iter().any(|(x, _)| *x == t) {
+                    reqs.push((t, d.span));
+                }
+            }
+        }
+        for (t, ispan) in reqs {
+            let Ty::Named(md, args) = &t else { continue };
+            let map = self.subst_map(*md, args);
+            for r in self.defs[*md].methods.clone().into_iter().filter(|m| !m.has_body) {
+                let r = r.subst(&map);
+                let ok = self.methods_of(&self_ty, &r.name).iter().any(|c| fulfils(c, &r)) || d.is_abstract;
+                if !ok {
+                    self.error(file, ispan, "R-7.20", format!(
+                        "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name));
                 }
             }
         }
@@ -1799,12 +2019,21 @@ impl Program {
         if let Some(b) = &d.base {
             uses.push((b.clone(), d.span));
         }
+        // importierte Mixins und Schranken der Typ-Parameter gehören zur Schnittstelle
+        uses.extend(d.imports.iter().cloned());
+        for &tp in &d.tparams {
+            uses.extend(self.tparams[tp].constraints.iter().map(|c| (c.clone(), d.span)));
+        }
         for f in d.fields.iter().filter(|f| f.access != Access::Private) {
             uses.push((f.ty.clone(), f.span));
         }
         for m in d.methods.iter().filter(|m| m.access != Access::Private) {
             uses.push((m.ret.ty(), m.span));
             uses.extend(m.params.iter().map(|p| (p.ty.clone(), m.span)));
+            for &tp in &m.tparams {
+                uses.extend(self.tparams[tp].constraints.iter().map(|c| (c.clone(), m.span)));
+            }
+            uses.extend(m.wcons.iter().flatten().map(|c| (c.clone(), m.span)));
         }
         for c in d.ctors.iter().filter(|c| c.access != Access::Private) {
             uses.extend(c.params.iter().map(|p| (p.ty.clone(), c.span)));
@@ -1854,6 +2083,27 @@ pub fn access_rank(a: Access) -> u8 {
 /// Gleiche Parametertypen (ohne Markierungen).
 pub fn same_param_types(a: &[PInfo], b: &[PInfo]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.ty.unformed() == y.ty.unformed() || x.ty.is_error() || y.ty.is_error())
+}
+
+//// Erfüllt die Methode `c` die Anforderung `r` (R-7.20)? Genau die Signatur: Parametertypen und
+/// Markierungen, Ergebnis und `mut`-Modus des Empfängers; eine Methode mit eigenen where-Schranken
+/// (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne solche.
+fn fulfils(c: &MethodInfo, r: &MethodInfo) -> bool {
+    c.has_body
+        && c.mut_this == r.mut_this
+        && same_params(&c.params, &r.params)
+        && (c.wparams.is_empty() || !r.wparams.is_empty())
+        && (c.ret == r.ret || c.ret.ty().is_error())
+}
+
+/// `m` mit den methodeneigenen Typ-Parametern von `x` an deren Stelle (R-7.13): `value<U>(U x)`
+/// überschreibt `value<T>(T x)`; ohne gleich viele Typ-Parameter eine Kopie von `m`.
+pub fn aligned_to(m: &MethodInfo, x: &MethodInfo) -> MethodInfo {
+    if m.tparams.is_empty() || m.tparams.len() != x.tparams.len() {
+        return m.clone();
+    }
+    let map: HashMap<ParamId, Ty> = m.tparams.iter().zip(&x.tparams).map(|(&a, &b)| (a, Ty::Param(b))).collect();
+    m.subst(&map)
 }
 
 /// Gleiche Parametertypen und Markierungen.

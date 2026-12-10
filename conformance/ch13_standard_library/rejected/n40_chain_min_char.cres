@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (min ordnet nur Zahlen und string, nicht char).
+i32 main(string[] args) {
+    char[] v = ['b', 'a'];
+    char? m = v.seq().min(); // FEHLER
+    print((m ?? 'x').toString());
+    return 0;
+}

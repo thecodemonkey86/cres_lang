@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-8.26, R-10.5
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda endet ohne return eines Werts).
+i32 main(string[] args) {
+    var f = own (bool x) => { if (x) { return 7; } }; // FEHLER
+    return 0;
+}

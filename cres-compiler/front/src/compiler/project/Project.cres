@@ -902,6 +902,11 @@ private:
         string dir = Path::absolute(dirIn);
         for (i64 i = 0; i < projects.length; i++) {
             if (!projects[i].isStd && projects[i].dir == dir) {
+                // R-11.15: jeder Eintrag nennt den Namen des Projekts, auch ein zweiter auf dasselbe Verzeichnis
+                string have = projects[i].name;
+                if (expected && want != have) {
+                    diag(wantFile, wantLine, "R-11.15", "The project in " + dir + " is named '" + have + "', expected '" + want + "'");
+                }
                 return i;
             }
         }
@@ -1030,8 +1035,18 @@ private:
             diag(yamlPath, doc.items[di].line, "R-11.13", "dependencies must be a list");
         }
         if (di >= 0 && doc.items[di].kind == YKind::List) {
+            string[] depKnown = ["name", "path", "version", "allowNative"];
             for (YNode dep : doc.items[di].items) {
                 string depName = dep.strOf("name");
+                // R-11.13: nur bekannte Einträge; R-11.15: lokal (path) oder aus dem Verzeichnis (version)
+                for (i64 k = 0; k < dep.keys.length; k++) {
+                    if (!contains(depKnown, dep.keys[k])) {
+                        diag(yamlPath, dep.items[k].line, "R-11.13", "Unknown entry '" + dep.keys[k] + "' in dependency '" + depName + "'");
+                    }
+                }
+                if (dep.has("path") && dep.has("version")) {
+                    diag(yamlPath, dep.lineOf("version"), "R-11.15", "A dependency is either local (path) or from the registry (version), not both");
+                }
                 bool allow = false;
                 if (dep.has("allowNative")) {
                     if (dep.isStrAt("allowNative") && dep.strOf("allowNative") == "true") {

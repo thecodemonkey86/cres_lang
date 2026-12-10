@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – muss übersetzt werden und eine Warnung erzeugen.
+// Regel: R-8.27, R-8.26, R-8.24
+// Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (unerreichbarer Code). Ein
+// unerreichbares break lässt den Fall nicht enden: Die Methode endet auf jedem Weg mit return.
+package conformance.ch08;
+
+enum E { A(i32 n), B(i32 n) }
+
+class Reader {
+public:
+    static i32 read(E e) {
+        switch (e) {
+            case A(n):
+                return n;
+                break; // WARNUNG
+            case B(n):
+                return n;
+        }
+    }
+}

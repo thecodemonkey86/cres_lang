@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der implizite Wert von Next ist 2147483648 und liegt außerhalb von i32).
+enum E {
+    High = 2147483647,
+    Next // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

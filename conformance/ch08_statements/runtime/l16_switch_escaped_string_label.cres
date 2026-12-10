@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-3.6
+// Erwartet: Ausgabe "match\nzwei"; Exit-Code 0
+// Marken aus Zeichenketten vergleichen den Wert nach dem Auflösen der Escapes.
+i32 main(string[] args) {
+    switch ("A") {
+        case "\u0041": print("match");
+        default: print("other");
+    }
+    switch ("\u00e4") {
+        case "ä": print("zwei");
+        default: print("other");
+    }
+    return 0;
+}

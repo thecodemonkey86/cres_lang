@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-8.9, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (string und i32 haben keinen gemeinsamen Typ).
+i32 main(string[] args) {
+    var f = own (bool x) => { if (x) { return "s"; } return 7; }; // FEHLER
+    return 0;
+}

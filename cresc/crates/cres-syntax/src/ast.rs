@@ -537,7 +537,9 @@ pub enum ExprKind {
     Coalesce { left: Box<Expr>, right: Box<Expr> },
     Conditional { cond: Box<Expr>, then: Box<Expr>, otherwise: Box<Expr> },
     /// `a.b` oder `a?.b`
-    Member { object: Box<Expr>, name: Ident, safe: bool },
+    /// `cont`: Glied hinter einem `?.` derselben Kette, ohne eigenes `?` geschrieben (R-6.16);
+    /// es ist `safe`, weil es bei `null` mit übersprungen wird
+    Member { object: Box<Expr>, name: Ident, safe: bool, cont: bool },
     Call { callee: Box<Expr>, args: Vec<Arg> },
     Index { object: Box<Expr>, index: Box<Expr> },
     /// `a[from..to]`, beide Grenzen optional

@@ -1,0 +1,13 @@
+extern("crestest") class Lib {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+class Derived : Lib { // FEHLER
+public:
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

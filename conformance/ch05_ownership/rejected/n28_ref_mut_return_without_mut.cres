@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Methode mit Ergebnis ref mut endet mit return mut).
+class Cell {
+public:
+    i32 n = 7;
+    constructor() { }
+    ref mut i32 value() mut {
+        return this.n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

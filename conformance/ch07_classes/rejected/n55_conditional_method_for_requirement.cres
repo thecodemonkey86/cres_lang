@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (value gilt nur mit T : Copyable, die Anforderung von Need für jedes T).
+mixin Need {
+    i32 value();
+}
+
+class Bag<T> {
+    import Need; // FEHLER
+public:
+    constructor() { }
+    i32 value() where T : Copyable { return 4; }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

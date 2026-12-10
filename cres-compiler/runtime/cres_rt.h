@@ -503,6 +503,8 @@ int rt_is_subclass(const RClass* c, int32_t def);
 const RTy* rt_ty(int32_t kind, int32_t def, int32_t n, const RTy** args);
 const RTy* rt_tyv(int32_t def, int32_t n, ...);
 int rt_field_index(RObj* o, int idx);
+void rt_cleanup_abort(int st);
+int rt_suppress(rv old, int idx);
 int rt_check_lock_fail(RObj* o, int line);
 RV_INLINE int rt_check_lock(RObj* o, int mutable, int line) {
     int b = o->lock;
@@ -1338,8 +1340,9 @@ float rn_checkg(const rv* x);
 #endif
 float rn_gmod(float a, float b);
 RN_INLINE float rn_gdiv(float a, float b) { return a / b; }
-RN_INLINE float rn_i2g(int64_t x) { return (float)(double)x; }
-RN_INLINE float rn_u2g(int64_t x) { return (float)(double)(uint64_t)x; }
+/* R-4.11: direkt auf f32 runden (über double gäbe es zwei Rundungen) */
+RN_INLINE float rn_i2g(int64_t x) { return (float)x; }
+RN_INLINE float rn_u2g(int64_t x) { return (float)(uint64_t)x; }
 
 /* eingebaute Funktionen und Methoden */
 void rt_print(rv v);

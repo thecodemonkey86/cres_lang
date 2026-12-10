@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die geerbte Methode value verlangt einen veränderlichen Empfänger).
+mixin Root {
+    i32 value();
+}
+
+mixin Child {
+    import Root;
+}
+
+class Base {
+public:
+    constructor() { }
+    i32 value() mut { return 8; }
+}
+
+class C : Base {
+    import Child; // FEHLER
+public:
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

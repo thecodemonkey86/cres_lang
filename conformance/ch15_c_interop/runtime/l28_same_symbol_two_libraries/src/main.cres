@@ -1,0 +1,17 @@
+// Zwei Bibliotheken exportieren dasselbe Symbol: jede Deklaration ruft die Funktion ihrer
+// eigenen Bibliothek, in jedem Modus
+extern("crestest") class First {
+public:
+    static i32 tl_number();
+}
+
+extern("crestest2") class Second {
+public:
+    static i32 tl_number();
+}
+
+i32 main(string[] args) {
+    print(First::tl_number().toString());
+    print(Second::tl_number().toString());
+    return 0;
+}

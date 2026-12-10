@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Thread gibt es nur als own).
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    shared Thread t = Thread::spawn(own () => { }); // FEHLER
+    return 0;
+}

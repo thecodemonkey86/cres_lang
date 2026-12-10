@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Internal ist nicht exportiert).
+package conformance.ch11;
+
+mixin Internal { }
+
+export class Api {
+public:
+    i32 read<T : Internal>(T x) { return 7; } // FEHLER
+}

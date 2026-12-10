@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Erwartet: Ausgabe "take\nacc\nfrom\nto\nstep\n1\nskip\nfrom\nto\n4\nfrom\nto\nstep\n0"; Exit-Code 0
+// Die Grenzen von Seq::range sind die Quelle der Kette: Sie werden nach den Argumenten der
+// Stufen und der Endoperation ausgewertet, von links nach rechts und genau einmal, auch wenn
+// die Kette kein Element liest.
+class Log {
+public:
+    static i64 mark(string s, i64 n) {
+        print(s);
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64 a = Seq::range(Log::mark("from", 0), Log::mark("to", 3), Log::mark("step", 1)).take(Log::mark("take", 2)).fold(Log::mark("acc", 0), (own i64 s, i64 x) => s + x);
+    print(a.toString());
+    i64 b = Seq::range(Log::mark("from", 0), Log::mark("to", 5)).skip(Log::mark("skip", 1)).count();
+    print(b.toString());
+    i64 c = Seq::range(Log::mark("from", 0), Log::mark("to", 9), Log::mark("step", 1)).take(0).count();
+    print(c.toString());
+    return 0;
+}

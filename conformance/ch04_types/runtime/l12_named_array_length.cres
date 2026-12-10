@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.30, R-4.31, R-4.32
+// Erwartet: Ausgabe "3\n6\n6\n3\n15"; Exit-Code 0
+// Die Länge eines festen Arrays kann eine ganzzahlige static const sein: in der eigenen Klasse
+// als N, sonst als C::N. Ihr Wert kann ein konstanter Ausdruck sein, der andere Konstanten nennt.
+class Grid {
+public:
+    static const i64 CELLS = N * 2;
+    static const i64 N = 3;
+    i64[N] row = [1, 2, 3];
+    i64[CELLS] cells = [0, 0, 0, 0, 0, 0];
+    constructor() { }
+    static i64 sum(i64[N] v) {
+        i64 s = 0;
+        for (i64 x : v) {
+            s += x;
+        }
+        return s;
+    }
+}
+
+class Other {
+public:
+    i64[Grid::N] copyRow = [7, 8, 9];
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    Grid g = new Grid();
+    print(g.row.length.toString());
+    print(Grid::sum(g.row).toString());
+    print(g.cells.length.toString());
+    Other o = new Other();
+    print(o.copyRow.length.toString());
+    i64[Grid::N] local = [4, 5, 6];
+    print(Grid::sum(local).toString());
+    return 0;
+}

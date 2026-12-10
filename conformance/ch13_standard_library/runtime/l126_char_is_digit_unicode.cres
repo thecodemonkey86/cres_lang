@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\nfalse\nfalse"; Exit-Code 0
+// isDigit folgt den Unicode-Eigenschaften: Dezimalziffern anderer Schriften zählen, andere
+// Zahlzeichen wie ½ oder Ⅻ nicht.
+i32 main(string[] args) {
+    print('7'.isDigit().toString());
+    print('٧'.isDigit().toString());
+    print('९'.isDigit().toString());
+    print('７'.isDigit().toString());
+    print('½'.isDigit().toString());
+    print('Ⅻ'.isDigit().toString());
+    return 0;
+}

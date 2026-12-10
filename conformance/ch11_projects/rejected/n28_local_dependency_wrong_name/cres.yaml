@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.15
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Verzeichnis dep enthält mathlib, nicht different).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: mathlib
+    path: dep
+  - name: different
+    path: dep   # FEHLER

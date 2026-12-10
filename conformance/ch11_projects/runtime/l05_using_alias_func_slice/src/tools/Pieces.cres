@@ -1,0 +1,7 @@
+package tools;
+
+class Pieces<T> {
+public:
+    i32 count = 3;
+    constructor() { }
+}

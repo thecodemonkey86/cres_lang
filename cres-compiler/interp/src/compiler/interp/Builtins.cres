@@ -608,6 +608,12 @@ public:
                 parsed = parseRadix(t, p, radixArg(mut it, args[1]));
             } else if (Tag::isInt(p)) {
                 parsed = parseInt(t, p);
+            } else if (p == Tag::F32) {
+                // direkt auf f32 gerundet (R-4.11)
+                f32? g = f32::tryParse(t);
+                if (g != null) {
+                    parsed = Val::ofFloat(Tag::F32, cast<f64>(g));
+                }
             } else {
                 f64? x = f64::tryParse(t);
                 if (x != null) {

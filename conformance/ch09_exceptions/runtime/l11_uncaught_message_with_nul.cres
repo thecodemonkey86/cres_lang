@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.15, R-12.9
+// Erwartet: Ausgabe ""; Exit-Code 1; Fehlerausgabe enthält "Ende"
+// Die Meldung einer unbehandelten Exception erscheint vollständig, auch wenn sie U+0000 enthält.
+i32 main(string[] args) {
+    throw new Exception("A\0Ende");
+}

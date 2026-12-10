@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.31, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i64[3] passt nicht zu i64[Box::N] mit N = 2).
+class Box {
+public:
+    static const i64 N = 2;
+    static void use(i64[N] v) {
+        print(v.length.toString());
+    }
+}
+
+i32 main(string[] args) {
+    i64[3] a = [1, 2, 3];
+    Box::use(a); // FEHLER
+    return 0;
+}

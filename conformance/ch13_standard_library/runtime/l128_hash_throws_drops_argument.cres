@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-12.11, R-13.17, R-13.18
+// Erwartet: Ausgabe "drop 2\nhash\n0\ndrop 3\nhash\n0\n1\ndrop 1"; Exit-Code 0
+// Wirft hash() eines Schlüssels, den put oder add übernimmt, gehört er niemandem mehr: Sein
+// Destruktor läuft genau einmal, bevor der catch die Exception erhält.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i32 id;
+    constructor(i32 id) {
+        this.id = id;
+    }
+    destructor() {
+        print("drop " + id.toString());
+    }
+    i64 hash() {
+        if (id != 1) {
+            throw new Exception("hash");
+        }
+        return 7;
+    }
+    bool equals(Key other) {
+        return id == other.id;
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, string> m = new Map<Key, string>();
+    try {
+        m.put(new Key(2), "value");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(m.length().toString());
+    {
+        Set<Key> s = new Set<Key>();
+        try {
+            s.add(new Key(3));
+        } catch (Exception e) {
+            print(e.message);
+        }
+        print(s.length().toString());
+        s.add(new Key(1));
+        print(s.length().toString());
+    }
+    return 0;
+}

@@ -3033,17 +3033,20 @@ private:
     }
 
     // Ausdruck für die aufzurufende Funktion: im Releasemodus das Symbol selbst (einmal
-    // deklariert), im Debugmodus der beim Start geladene Zeiger; immer mit dem Typ der Deklaration
+    // deklariert), im Debugmodus der beim Start geladene Zeiger; immer mit dem Typ der Deklaration.
+    // Die Adresse des Symbols steht in einer Konstanten auf Dateiebene: in der Hülle könnte eine
+    // lokale Variable gleichen Namens (st, a0, ...) das Symbol verdecken (R-15.3)
     string cCallee(i64 d, string sym, string ptrVar, string ret, string params) mut {
         string fnTy = "(" + ret + " (*)(" + params + "))";
+        string addr = "cres__NS_" + sym;
         if (extModes[d] == CGen::EXT_DIRECT) {
             if (!hasStr(cSymbols, sym)) {
                 cSymbols.push(sym);
-                string decl = "extern " + ret + " " + sym + "(" + params + ");\n";
+                string decl = "extern " + ret + " " + sym + "(" + params + ");\nstatic " + ret + " (* const " + addr + ")(" + params + ") = &" + sym + ";\n";
                 cDecls.push(decl);
                 decls.append(decl);
             }
-            return "(" + fnTy + "&" + sym + ")";
+            return "(" + fnTy + addr + ")";
         }
         data.append("static void* " + ptrVar + ";\n");
         return "(" + fnTy + ptrVar + ")";
@@ -3218,7 +3221,38 @@ private:
                 return CGen::EXT_DIRECT;
             }
         }
-        return release ? CGen::EXT_DIRECT : CGen::EXT_START;
+        // R-15.12: exportieren zwei Bibliotheken dasselbe Symbol, bliebe beim Binden nur eines
+        // übrig; dann löst der Start jedes Symbol in seiner Bibliothek auf wie im Debugmodus
+        return release && !symbolClash(d) ? CGen::EXT_DIRECT : CGen::EXT_START;
+    }
+
+    // Symbole einer extern-Deklaration: Methoden oder die Freigabefunktion eines Handles
+    string[] externSyms(i64 d) {
+        string[] r = [];
+        string? free = c.p.defs[d].handleFree;
+        if (free != null) {
+            r.push(free);
+        }
+        for (MethodInfo m : c.p.defs[d].methods) {
+            r.push(m.name);
+        }
+        return r;
+    }
+
+    bool symbolClash(i64 d) {
+        string lib = c.p.defs[d].extLib;
+        string[] mine = externSyms(d);
+        for (i64 e = 0; e < c.p.defs.length; e++) {
+            if (e == d || !c.p.defs[e].isExtern || c.p.defs[e].extLib == lib) {
+                continue;
+            }
+            for (string s : externSyms(e)) {
+                if (hasStr(mine, s)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Name des Eintrags RtNativeLib einer Bibliothek im erzeugten Code
@@ -5354,8 +5388,11 @@ private:
             block(s.kids[fin].kids[0]);
             discard f.targets.pop();
             emit(afterFin + ":;");
-            // R-9.10: Eine neue Exception ersetzt die laufende.
-            emit("if (st != ST_OK) { if (" + saved + " == ST_THROW) { int d_ = rt_drop(" + exc + "); if (d_) st = d_; } }");
+            // R-9.10: Eine neue Exception ersetzt die laufende, die in suppressed der neuen kommt;
+            // R-9.14: verlässt sie finally beim Aufräumen nach einem Programmfehler, endet das
+            // Programm sofort
+            string sup = fieldIndex(c.p.lookupFull("cres.core.Exception"), "suppressed").toString();
+            emit("if (st != ST_OK) { if (" + saved + " == ST_THROW) { if (st == ST_THROW) st = rt_suppress(" + exc + ", " + sup + "); else { int d_ = rt_drop(" + exc + "); if (d_) st = d_; } } else if (" + saved + " == ST_FATAL) rt_cleanup_abort(st); }");
             emit("else { st = " + saved + "; rt_exc = " + exc + "; rt_exc_trace = " + tr + "; }");
         }
         chk();
@@ -5939,10 +5976,10 @@ private:
         }
         ref Node a = e.kids[0];
         ref Node b = e.kids[1];
-        if (a.kind != "null" && b.kind != "null") {
+        if (!Checker::isNullLit(a) && !Checker::isNullLit(b)) {
             return "";
         }
-        return valuePlace(e.kids[a.kind == "null" ? 1 : 0]);
+        return valuePlace(e.kids[Checker::isNullLit(a) ? 1 : 0]);
     }
 
     // Ort eines Werts: lokale Variable (auch shared) oder rvPlace
@@ -7007,7 +7044,7 @@ private:
         }
         if (k == "float") {
             if (nkind(e) == "g") {
-                return "(" + floatC(e.text.replace("_", "")) + "f)";
+                return "(" + f32C(e.text.replace("_", "")) + "f)";
             }
             return "(" + floatC(e.text.replace("_", "")) + ")";
         }
@@ -7184,7 +7221,10 @@ private:
             }
             if (isFloatKind(nkind(e))) {
                 if (x.kind == "float") {
-                    return "(-" + floatC(x.text.replace("_", "")) + (nkind(e) == "g" ? "f)" : ")");
+                    if (nkind(e) == "g") {
+                        return "(-" + f32C(x.text.replace("_", "")) + "f)";
+                    }
+                    return "(-" + floatC(x.text.replace("_", "")) + ")";
                 }
                 return "(-" + nat(x) + ")";
             }
@@ -7856,7 +7896,7 @@ private:
                 sign = "-";
             }
             if (p == "f32") {
-                emit(r + " = rv_f32(" + sign + floatC(clean) + "f);");
+                emit(r + " = rv_f32(" + sign + f32C(clean) + "f);");
             } else {
                 emit(r + " = rv_f64(" + sign + floatC(clean) + ");");
             }
@@ -7890,6 +7930,16 @@ private:
     }
 
     // Gleitkommaliteral für C (immer mit Punkt oder Exponent)
+    // R-4.11: ein f32-Literal als sein schon gerundeter Wert; der C-Compiler darf den Text sonst
+    // über double runden (zwei Rundungen)
+    static string f32C(string s) {
+        f32? g = f32::tryParse(s);
+        if (g == null) {
+            return floatC(s);
+        }
+        return floatC(cast<f64>(g).toString());
+    }
+
     static string floatC(string s) {
         if (s.contains(".") || s.contains("e") || s.contains("E")) {
             if (s.endsWith(".")) {

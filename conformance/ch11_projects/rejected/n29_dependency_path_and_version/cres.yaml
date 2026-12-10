@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.15
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Abhängigkeit ist lokal oder aus dem Verzeichnis, nicht beides).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: mathlib
+    path: dep
+    version: "9.0"   # FEHLER

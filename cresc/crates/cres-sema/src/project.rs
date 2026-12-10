@@ -400,6 +400,13 @@ impl Workspace {
     fn load_project(&mut self, dir: &Path, stack: &mut Vec<PathBuf>, expected_name: Option<(&str, &Path, u32)>) -> Option<usize> {
         let dir = canonical(dir);
         if let Some(i) = self.projects.iter().position(|p| !p.is_std && p.dir == dir) {
+            // R-11.15: jeder Eintrag nennt den Namen des Projekts, auch ein zweiter auf dasselbe Verzeichnis
+            if let Some((want, file, line)) = expected_name {
+                if want != self.projects[i].name {
+                    let name = self.projects[i].name.clone();
+                    self.diag(file, line, "R-11.15", format!("The project in {} is named '{name}', expected '{want}'", slash_path(&dir)));
+                }
+            }
             return Some(i);
         }
         let yaml_path = dir.join("cres.yaml");
@@ -525,6 +532,17 @@ impl Workspace {
             }
             for dep in list.as_list() {
                 let dep_name = dep.get("name").and_then(Node::as_str).unwrap_or("").to_string();
+                // R-11.13: nur bekannte Einträge; R-11.15: lokal (path) oder aus dem Verzeichnis (version)
+                for (k, v) in dep.entries() {
+                    if !["name", "path", "version", "allowNative"].contains(&k.as_str()) {
+                        self.diag(&yaml_path, v.line, "R-11.13", format!("Unknown entry '{k}' in dependency '{dep_name}'"));
+                    }
+                }
+                if dep.get("path").is_some() {
+                    if let Some(v) = dep.get("version") {
+                        self.diag(&yaml_path, v.line, "R-11.15", "A dependency is either local (path) or from the registry (version), not both");
+                    }
+                }
                 let allow = match dep.get("allowNative") {
                     None => false,
                     Some(a) => match a.as_str() {

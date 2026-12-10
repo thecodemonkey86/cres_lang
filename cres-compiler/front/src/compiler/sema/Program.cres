@@ -22,6 +22,10 @@ public:
     i64[] whereP = [];
     i64[] whereC = [];
     Diag[] diags = [];
+    // Werte der ganzzahligen static const (R-4.30), Schlüssel "Def:Name"
+    Map<string, i64> constInts = new Map<string, i64>();
+    // Klasse, in der resolveType gerade auflöst: Arraylängen mit Namen sind ihre Konstanten (R-4.30)
+    i64 sizeCls = -1;
     // Pfad je Datei des Arbeitsbereichs
     string[] paths = [];
 
@@ -679,6 +683,45 @@ public:
         return true;
     }
 
+    // Erfüllt die Methode c die Anforderung r (R-7.20)? Genau die Signatur: Parametertypen und
+    // Markierungen, Ergebnis und mut-Modus des Empfängers; eine Methode mit eigenen where-Schranken
+    // (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne solche
+    static bool fulfils(Types T, MethodInfo c, MethodInfo r) {
+        if (!c.hasBody || c.mutThis != r.mutThis || !Program::sameParamsStatic(T, c.params, r.params)) {
+            return false;
+        }
+        if (c.wh != null && r.wh == null) {
+            return false;
+        }
+        return c.ret.same(r.ret) || T.isError(c.ret.ty);
+    }
+
+    static bool sameParamsStatic(Types T, PInfo[] a, PInfo[] b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            bool ok = T.unformed(a[i].ty) == T.unformed(b[i].ty) || T.isError(a[i].ty) || T.isError(b[i].ty);
+            if (!ok || a[i].mode != b[i].mode) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // m mit den methodeneigenen Typ-Parametern von x an deren Stelle (R-7.13): value<U>(U x)
+    // überschreibt value<T>(T x); ohne gleich viele Typ-Parameter eine Kopie von m
+    MethodInfo alignedTo(mut Types T, MethodInfo m, MethodInfo x) {
+        Subst s = new Subst();
+        if (m.tparams.length > 0 && m.tparams.length == x.tparams.length) {
+            for (i64 i = 0; i < m.tparams.length; i++) {
+                s.keys.push(m.tparams[i]);
+                s.vals.push(T.param(x.tparams[i]));
+            }
+        }
+        return m.substituted(mut T, s);
+    }
+
     // Gleiche Parametertypen und Markierungen
     bool sameParams(Types T, PInfo[] a, PInfo[] b) {
         if (!sameParamTypes(T, a, b)) {
@@ -829,8 +872,19 @@ private:
         return lookupFull("cres.core." + name);
     }
 
+    // Typ dieses Namens aus dem eigenen Paket oder einem using-Eintrag (auch einem Alias), ohne
+    // Meldung; -1, wenn es keinen gibt. Ein solcher Typ verdeckt Func und Slice (R-11.8).
     i64 lookupSimpleSilent(i64 file, string name) {
-        return lookupOwn(file, name);
+        i64 mine = lookupOwn(file, name);
+        if (mine >= 0) {
+            return mine;
+        }
+        for (i64 k = 0; k < fileInfos[file].usingSimple.length; k++) {
+            if (fileInfos[file].usingSimple[k] == name) {
+                return lookupFull(fileInfos[file].usingFull[k]);
+            }
+        }
+        return -1;
     }
 
     // Typ dieses Namens im Paket und Projekt der Datei; -1, wenn es keinen gibt. Der volle
@@ -890,13 +944,7 @@ public:
             } else if (s.kind == "vector") {
                 ty = T.wrap(TK::Vector, ty);
             } else {
-                i64 size = -1;
-                if (s.kids[0].kind == "int") {
-                    (bool ok, i64 v) = intValue(s.kids[0].text);
-                    if (ok) {
-                        size = v;
-                    }
-                }
+                i64 size = arraySize(mut T, file, scope, s.kids[0]);
                 ty = T.array(ty, size);
             }
         }
@@ -908,7 +956,14 @@ public:
     // R-15.2: Eine extern-Klasse ist kein Typ für Werte; R-15.10: Handles gibt es nur als own.
     void checkExternUse(Types T, i64 file, i64 ty, i32 line, i32 col) mut {
         i64 t = ty;
-        while (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array) {
+        // Besitzform (shared/weak) auf dem Weg zum benannten Typ, auch unter ? und Vektoren
+        string form = "";
+        while (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
+            if (T.kind(t) == TK::Shared) {
+                form = "shared";
+            } else if (T.kind(t) == TK::Weak) {
+                form = "weak";
+            }
             t = T.arg(t, 0);
         }
         if (T.kind(t) == TK::Named && defs[T.idOf(t)].isExternClass()) {
@@ -918,10 +973,13 @@ public:
             error(file, line, col, "R-16.8", "Transferable is a built-in constraint, not a type of values");
         } else if (T.kind(t) == TK::Named && isCopyableMixin(T.idOf(t))) {
             error(file, line, col, "R-7.29", "Copyable is a built-in constraint, not a type of values");
-        } else if ((T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) && T.kind(T.arg(t, 0)) == TK::Named && defs[T.idOf(T.arg(t, 0))].isHandle()) {
-            string f = T.kind(t) == TK::Shared ? "shared" : "weak";
-            string n = defs[T.idOf(T.arg(t, 0))].name;
-            error(file, line, col, "R-15.10", "The handle type " + n + " exists only as own, not as " + f);
+        } else if (form != "" && T.kind(t) == TK::Named && defs[T.idOf(t)].isHandle()) {
+            string n = defs[T.idOf(t)].name;
+            error(file, line, col, "R-15.10", "The handle type " + n + " exists only as own, not as " + form);
+        } else if (form != "" && T.kind(t) == TK::Named && defs[T.idOf(t)].pkg == "cres.sync" && defs[T.idOf(t)].kind == DefKind::Class) {
+            // R-16.1, R-16.39: Threads, Kanäle, Sperren und atomare Werte gibt es nur als own
+            string n = defs[T.idOf(t)].name;
+            error(file, line, col, "R-16.39", "The type " + n + " of cres.sync exists only as own, not as " + form);
         }
     }
 
@@ -1077,9 +1135,22 @@ private:
                 if (c.kind == "new") {
                     wcs.push(-1);
                 } else {
-                    wcs.push(resolveNamed(mut T, file, scope, c, nm.line, nm.col));
+                    i64 wt = resolveNamed(mut T, file, scope, c, nm.line, nm.col);
+                    constraintKind(T, file, wt, c.kids[0].kids[0].line, c.kids[0].kids[0].col);
+                    wcs.push(wt);
                 }
             }
+        }
+    }
+
+    // R-7.23: Ein Constraint ist ein Mixin-Typ (Transferable und Copyable sind Mixins), new() oder
+    // eine Verbindung davon; eine Klasse, ein Enum oder ein anderer Typ ist keiner
+    void constraintKind(Types T, i64 file, i64 t, i32 line, i32 col) mut {
+        if (T.isError(t)) {
+            return;
+        }
+        if (T.kind(t) != TK::Named || defs[T.idOf(t)].kind != DefKind::Mixin) {
+            error(file, line, col, "R-7.23", show(T, t) + " is not a mixin and cannot be a constraint");
         }
     }
 
@@ -1094,10 +1165,133 @@ private:
                     tparams[id].needsNew = true;
                 } else {
                     i64 t = resolveNamed(mut T, file, scope, c, tp.kids[0].line, tp.kids[0].col);
+                    constraintKind(T, file, t, c.kids[0].kids[0].line, c.kids[0].kids[0].col);
                     tparams[id].constraints.push(t);
                 }
             }
         }
+    }
+
+    // Länge eines Arrays T[N] (R-4.30): ein Literal oder eine ganzzahlige static const ≥ 0, als
+    // N in der Klasse sizeCls oder als C::N; -1, wenn sie nicht feststeht
+    i64 arraySize(mut Types T, i64 file, i64[] scope, Node n) mut {
+        if (n.kind == "int") {
+            (bool ok, i64 v) = intValue(n.text);
+            return ok ? v : -1;
+        }
+        string key = "";
+        string shown = n.text;
+        if (n.kind == "sref") {
+            if (n.kids[0].kind == "typename") {
+                i64 t = resolveNamed(mut T, file, scope, n.kids[0], n.line, n.col);
+                if (T.isError(t)) {
+                    return -1;
+                }
+                shown = show(T, t) + "::" + n.kids[1].text;
+                if (T.kind(t) == TK::Named) {
+                    key = T.idOf(t).toString() + ":" + n.kids[1].text;
+                }
+            } else {
+                shown = n.kids[0].text + "::" + n.kids[1].text;
+            }
+        } else if (sizeCls >= 0) {
+            key = sizeCls.toString() + ":" + n.text;
+        }
+        i64? found = null;
+        if (key != "") {
+            ref i64? v = constInts.get(key);
+            if (v != null) {
+                found = v;
+            }
+        }
+        if (found == null) {
+            error(file, n.line, n.col, "R-4.30", shown + " is not a static const integer constant");
+            return -1;
+        }
+        if (found < 0) {
+            error(file, n.line, n.col, "R-4.30", "The length of an array cannot be negative (" + shown + " = " + found.toString() + ")");
+            return -1;
+        }
+        return found;
+    }
+
+    // Werte der ganzzahligen static const aller Klassen (R-4.30), bis sich nichts mehr ändert:
+    // ein Initialisierer kann Konstanten nennen, die später stehen
+    void evalConsts(Workspace ws) mut {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (i64 def = 0; def < defs.length; def++) {
+                ref Node decl = ws.files[defs[def].file].unit.kids[defs[def].decl];
+                if (decl.kind != "class" && decl.kind != "mixin") {
+                    continue;
+                }
+                ref Node members = decl.kids[kidIndex(decl, "members")];
+                for (Node m : members.kids) {
+                    if (m.kind != "field" || !flag(m, "static") || m.kids.length < 3) {
+                        continue;
+                    }
+                    ref Node tn = m.kids[0];
+                    if (tn.text != "" || tn.kids.length != 1 || tn.kids[0].kind != "prim" || !Num::isInteger(tn.kids[0].text)) {
+                        continue;
+                    }
+                    string key = def.toString() + ":" + m.kids[1].text;
+                    if (constInts.contains(key)) {
+                        continue;
+                    }
+                    (bool ok, i64 v) = constEval(def, m.kids[2]);
+                    if (ok) {
+                        constInts.put(key, v);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Wert eines ganzzahligen Konstantenausdrucks: Literale, -, + - * / %, Klammern und Namen von
+    // Konstanten der Klasse def; Werte außerhalb von ±2^31 rechnet er nicht weiter
+    (bool, i64) constEval(i64 def, Node e) {
+        if (e.kind == "int") {
+            return intValue(e.text);
+        }
+        if (e.kind == "paren") {
+            return constEval(def, e.kids[0]);
+        }
+        if (e.kind == "unary" && e.text == "-") {
+            (bool ok, i64 v) = constEval(def, e.kids[0]);
+            return (ok && v > -2147483648 && v < 2147483648, -v);
+        }
+        if (e.kind == "name") {
+            ref i64? v = constInts.get(def.toString() + ":" + e.text);
+            if (v != null) {
+                return (true, v);
+            }
+            return (false, 0);
+        }
+        if (e.kind == "binary") {
+            (bool a, i64 x) = constEval(def, e.kids[0]);
+            (bool b, i64 y) = constEval(def, e.kids[1]);
+            if (!a || !b || x <= -2147483648 || x >= 2147483648 || y <= -2147483648 || y >= 2147483648) {
+                return (false, 0);
+            }
+            if (e.text == "+") {
+                return (true, x + y);
+            }
+            if (e.text == "-") {
+                return (true, x - y);
+            }
+            if (e.text == "*") {
+                return (true, x * y);
+            }
+            if (e.text == "/" && y != 0) {
+                return (true, x / y);
+            }
+            if (e.text == "%" && y != 0) {
+                return (true, x % y);
+            }
+        }
+        return (false, 0);
     }
 
     // Basisklasse, Importe und Constraints
@@ -1125,6 +1319,10 @@ private:
                     } else if (isSyncClass(T.idOf(t))) {
                         string msg = defs[T.idOf(t)].name + " cannot be a base class";
                         error(file, bf.line, bf.col, syncClassRule(T.idOf(t)), msg);
+                    } else if (defs[T.idOf(t)].isExtern) {
+                        // R-15.2: von einer extern-Klasse (auch einem Handle-Typ) wird nicht abgeleitet
+                        string msg = "The extern class " + defs[T.idOf(t)].name + " cannot be a base class";
+                        error(file, bf.line, bf.col, "R-15.2", msg);
                     } else {
                         defs[def].baseType = t;
                     }
@@ -1235,7 +1433,9 @@ private:
 
     // Felder, Methoden, Konstruktoren und Varianten
     void resolveMembers(mut Types T, Workspace ws) mut {
+        evalConsts(ws);
         for (i64 def = 0; def < defs.length; def++) {
+            sizeCls = def;
             i64 file = defs[def].file;
             i64[] classScope = [];
             for (i64 p : defs[def].tparams) {
@@ -1343,14 +1543,24 @@ private:
                     c.callsBase = kidIndex(m, "baseargs") >= 0;
                     defs[def].ctors.push(c);
                 } else if (m.kind == "dtor") {
+                    // R-7.1: höchstens ein Destruktor
+                    if (defs[def].hasDtor) {
+                        error(file, m.line, m.col, "R-7.1", "A class has at most one destructor");
+                    }
                     defs[def].hasDtor = true;
                 } else if (m.kind == "copy") {
+                    // R-7.1: höchstens eine Kopierdeklaration
+                    if (defs[def].hasCopy) {
+                        error(file, m.line, m.col, "R-7.1", "A class has at most one copy declaration");
+                        continue;
+                    }
                     defs[def].hasCopy = true;
                     defs[def].copyLine = m.line;
                     defs[def].copyCol = m.col;
                 }
             }
         }
+        sizeCls = -1;
     }
 
     void enumVariants(mut Types T, Workspace ws, i64 def, i64 file, Node variants) mut {
@@ -1403,6 +1613,10 @@ private:
                 vi.hasValue = true;
                 vi.value = next;
             } else if (!hasData) {
+                // der implizite Wert folgt dem vorigen und muss ebenso in i32 passen (R-4.26)
+                if (next > 2147483647) {
+                    error(file, nm.line, nm.col, "R-4.26", "The implicit value of " + nm.text + " is outside the range of i32");
+                }
                 vi.hasValue = true;
                 vi.value = next;
             }
@@ -1673,7 +1887,8 @@ public:
                 if (s == d || defs[s].kind != DefKind::Class || !isSubclass(T, s, d)) {
                     continue;
                 }
-                i64 st = selfType(mut T, s);
+                i64 sub = selfType(mut T, s);
+                i64 st = subTypeFor(mut T, sub, t);
                 if (!ownFieldsTransferable(mut T, st, mut seen)) {
                     return false;
                 }
@@ -1697,6 +1912,26 @@ public:
             }
         }
         return true;
+    }
+
+    // Typ der Unterklasse st mit den Typargumenten, die ihr Basistyp b vorgibt (R-16.7): aus
+    // Child<U> : Base<U> wird für Base<i32> Child<i32>; was b nicht festlegt, bleibt offen
+    i64 subTypeFor(mut Types T, i64 st, i64 b) {
+        Subst map = new Subst();
+        for (i64 s : supertypes(mut T, st)) {
+            if (T.kind(s) == TK::Named && T.idOf(s) == T.idOf(b)) {
+                i64[] sa = T.args(s);
+                i64[] ba = T.args(b);
+                for (i64 i = 0; i < sa.length && i < ba.length; i++) {
+                    if (T.kind(sa[i]) == TK::Param) {
+                        map.keys.push(T.idOf(sa[i]));
+                        map.vals.push(ba[i]);
+                    }
+                }
+                break;
+            }
+        }
+        return T.subst(st, map);
     }
 
     // Felder der Klasse selbst (mit eingesetzten Typargumenten)
@@ -1817,9 +2052,23 @@ public:
         return false;
     }
 
+    // new() (R-7.25): eine Klasse, die kein natives Handle und keine extern-Klasse ist (R-15.2,
+    // R-15.10), mit einem öffentlichen parameterlosen Konstruktor; new T() steht in fremdem Code
     bool satisfiesNew(Types T, i64 t) {
         if (T.kind(t) == TK::Named) {
-            return defs[T.idOf(t)].kind == DefKind::Class && !defs[T.idOf(t)].isAbstract && hasDefaultCtor(T, T.idOf(t));
+            i64 d = T.idOf(t);
+            if (defs[d].kind != DefKind::Class || defs[d].isAbstract || defs[d].isExtern || !hasDefaultCtor(T, d)) {
+                return false;
+            }
+            if (defs[d].ctors.length == 0) {
+                return true;
+            }
+            for (CtorInfo c : defs[d].ctors) {
+                if (c.params.length == 0 && c.access == Access::Public) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (T.kind(t) == TK::Param) {
             return paramNeedsNew(T.idOf(t));
@@ -2424,6 +2673,7 @@ private:
 
         // R-7.1: eindeutige Namen
         string[] seenFields = [];
+        string[] baseMethods = [];
         if (b >= 0) {
             for (i64 t : withSupertypes(mut T, b)) {
                 if (T.kind(t) == TK::Named) {
@@ -2432,7 +2682,23 @@ private:
                             seenFields.push(f.name);
                         }
                     }
+                    for (MethodInfo m : defs[T.idOf(t)].methods) {
+                        if (!hasString(baseMethods, m.name)) {
+                            baseMethods.push(m.name);
+                        }
+                    }
                 }
+            }
+        }
+        // geerbte Felder gegen eigene Methoden, geerbte Methoden gegen eigene Felder
+        for (MethodInfo m : d.methods) {
+            if (hasString(seenFields, m.name)) {
+                out.push(mk(file, m.line, m.col, "R-7.1", "A field and a method share the name " + m.name));
+            }
+        }
+        for (FieldInfo f : d.fields) {
+            if (hasString(baseMethods, f.name)) {
+                out.push(mk(file, f.line, f.col, "R-7.1", "A field and a method share the name " + f.name));
             }
         }
         for (FieldInfo f : d.fields) {
@@ -2530,29 +2796,39 @@ private:
             }
             i64 bi = -1;
             for (i64 k = 0; k < inherited.length; k++) {
-                if (inherited[k].name == m.name && sameParamTypes(T, inherited[k].params, m.params)) {
+                if (inherited[k].name != m.name || inherited[k].tparams.length != m.tparams.length) {
+                    continue;
+                }
+                MethodInfo ak = alignedTo(mut T, m, inherited[k]);
+                if (sameParamTypes(T, inherited[k].params, ak.params)) {
                     bi = k;
                     break;
                 }
             }
+            // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
+            // Mixins importiert sind (R-7.21)
             i64 xi = -1;
             for (i64 k = 0; k < mixinMethods.length; k++) {
                 if (mixinMethods[k].name == m.name && sameParamTypes(T, mixinMethods[k].params, m.params)) {
-                    xi = k;
-                    break;
+                    if (xi < 0 || (mixinMethods[k].hasBody && !mixinMethods[xi].hasBody)) {
+                        xi = k;
+                    }
                 }
             }
             bool isOverride = m.modifier == "override";
             if (bi >= 0) {
                 ref MethodInfo bm = inherited[bi];
+                MethodInfo am = alignedTo(mut T, m, bm);
                 if (bm.isNodiscard && !m.isNodiscard) {
                     out.push(mk(file, m.line, m.col, "R-8.15", m.name + " must retain nodiscard"));
                 } else if (!bm.overridable()) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " is not virtual in the base class"));
                 } else if (!isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides an inherited method and requires override"));
-                } else if (!sameParams(T, bm.params, m.params) || bm.mutThis != m.mutThis) {
+                } else if (!sameParams(T, bm.params, am.params) || bm.mutThis != m.mutThis) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different borrowing"));
+                } else if (!bm.ret.same(am.ret) && !T.isError(bm.ret.ty) && !T.isError(am.ret.ty)) {
+                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with a different return type"));
                 } else if (accessRank(m.access) < accessRank(bm.access)) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " cannot reduce visibility when overriding a method"));
                 }
@@ -2604,27 +2880,47 @@ private:
                 }
             }
         }
+        i64[] reqTys = [];
+        i32[] reqLines = [];
+        i32[] reqCols = [];
         for (i64 ii = 0; ii < d.imports.length; ii++) {
             for (i64 t : withSupertypes(mut T, d.imports[ii])) {
-                if (T.kind(t) != TK::Named) {
+                reqTys.push(t);
+                reqLines.push(d.importLines[ii]);
+                reqCols.push(d.importCols[ii]);
+            }
+        }
+        // R-7.14: Anforderungen, die eine abstrakte Basisklasse offen lässt, erfüllt spätestens die
+        // erste konkrete Unterklasse
+        if (!d.isAbstract && b >= 0) {
+            for (i64 t : withSupertypes(mut T, b)) {
+                if (T.kind(t) == TK::Named && defs[T.idOf(t)].kind == DefKind::Mixin && !hasTy(reqTys, t)) {
+                    reqTys.push(t);
+                    reqLines.push(d.line);
+                    reqCols.push(d.col);
+                }
+            }
+        }
+        for (i64 ri = 0; ri < reqTys.length; ri++) {
+            i64 t = reqTys[ri];
+            if (T.kind(t) != TK::Named) {
+                continue;
+            }
+            Subst map = substMap(T.idOf(t), T.args(t));
+            for (MethodInfo r0 : defs[T.idOf(t)].methods) {
+                if (r0.hasBody) {
                     continue;
                 }
-                Subst map = substMap(T.idOf(t), T.args(t));
-                for (MethodInfo r0 : defs[T.idOf(t)].methods) {
-                    if (r0.hasBody) {
-                        continue;
+                MethodInfo r = r0.substituted(mut T, map);
+                bool ok = d.isAbstract;
+                for (MethodInfo c : methodsOf(mut T, selfTy, r.name)) {
+                    if (Program::fulfils(T, c, r)) {
+                        ok = true;
                     }
-                    MethodInfo r = r0.substituted(mut T, map);
-                    bool ok = d.isAbstract;
-                    for (MethodInfo c : methodsOf(mut T, selfTy, r.name)) {
-                        if (c.hasBody && sameParamTypes(T, c.params, r.params) && (c.ret.same(r.ret) || T.isError(c.ret.ty))) {
-                            ok = true;
-                        }
-                    }
-                    if (!ok) {
-                        out.push(mk(file, d.importLines[ii], d.importCols[ii], "R-7.20",
-                            "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
-                    }
+                }
+                if (!ok) {
+                    out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
+                        "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
                 }
             }
         }
@@ -2719,6 +3015,19 @@ private:
             lines.push(d.line);
             cols.push(d.col);
         }
+        // importierte Mixins und Schranken der Typ-Parameter gehören zur Schnittstelle
+        for (i64 i = 0; i < d.imports.length; i++) {
+            uses.push(d.imports[i]);
+            lines.push(d.importLines[i]);
+            cols.push(d.importCols[i]);
+        }
+        for (i64 tp : d.tparams) {
+            for (i64 c : tparams[tp].constraints) {
+                uses.push(c);
+                lines.push(d.line);
+                cols.push(d.col);
+            }
+        }
         for (FieldInfo f : d.fields) {
             if (f.access != Access::Private) {
                 uses.push(f.ty);
@@ -2735,6 +3044,23 @@ private:
                     uses.push(p.ty);
                     lines.push(m.line);
                     cols.push(m.col);
+                }
+                for (i64 tp : m.tparams) {
+                    for (i64 c : tparams[tp].constraints) {
+                        uses.push(c);
+                        lines.push(m.line);
+                        cols.push(m.col);
+                    }
+                }
+                ref WhereInfo? w = m.wh;
+                if (w != null) {
+                    for (i64 c : w.cons) {
+                        if (c >= 0) {
+                            uses.push(c);
+                            lines.push(m.line);
+                            cols.push(m.col);
+                        }
+                    }
                 }
             }
         }

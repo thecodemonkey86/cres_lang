@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-4.15
+// Erwartet: Ausgabe "0\n1\n2\nvorher"; Exit-Code 2; Fehlerausgabe enthält "DivisionError"
+// Die Quelle einer Kette wird genau einmal ausgewertet, auch bei take(0). Ein Element oder eine
+// Rechnung in der Quelle kann scheitern; der Fehler tritt dann auch ein, wenn kein Element
+// gelesen wird.
+class Row {
+public:
+    i64[] items = [7, 8];
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    Row[] rows = [new Row()];
+    string[] names = ["ab", "c"];
+    i64 one = 1;
+    print(rows[0 / one].items.seq().take(0).count().toString());
+    print(rows[0].items.seq().take(1).count().toString());
+    print(names[0].seq().take(5).count().toString());
+    i64 zero = 0;
+    print("vorher");
+    i64 n = rows[1 / zero].items.seq().take(0).count();
+    print(n.toString());
+    return 0;
+}

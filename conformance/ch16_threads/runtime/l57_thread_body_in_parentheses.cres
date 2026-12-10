@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.9, R-8.6
+// Erwartet: Ausgabe "worker 5"; Exit-Code 0
+// Gruppierungsklammern um den own-Lambda-Ausdruck am Aufruf ändern nichts: Der Lambda bleibt
+// der Rumpf des Threads, und seine Erfassungen werden wie ohne Klammern geprüft.
+using cres.sync.Thread;
+using cres.sync.Task;
+
+i32 main(string[] args) {
+    i64 n = 5;
+    Task<string> t = Thread::spawn((own () => "worker " + n.toString()));
+    print(t.join());
+    return 0;
+}

@@ -1,0 +1,6 @@
+package mathlib;
+
+export class Box {
+public:
+    constructor() { }
+}

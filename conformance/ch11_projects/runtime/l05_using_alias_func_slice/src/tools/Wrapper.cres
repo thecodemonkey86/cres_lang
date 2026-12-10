@@ -1,0 +1,7 @@
+package tools;
+
+class Wrapper<T> {
+public:
+    i32 value = 7;
+    constructor() { }
+}

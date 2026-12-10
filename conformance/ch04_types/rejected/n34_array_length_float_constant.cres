@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Konstante vom Typ f64 ist keine Länge).
+class Box {
+public:
+    static const f64 N = 2.0;
+    i64[N] xs = [1, 2]; // FEHLER
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-4.42, R-7.9
+// Erwartet: Ausgabe "f64?\nf32\nnullable\nnullable\ni64\npublic\npublic"; Exit-Code 0
+// Ein Literal, das als f32 nicht endlich ist, passt nicht zu f32. Ein nicht verengtes i32?
+// passt nicht zu i32. Ein Typargument, das ein Parameter eindeutig festlegt, bestimmt T, auch
+// wenn ein anderes Argument erst danach passt. Eine private Überladung, die am Aufrufort nicht
+// sichtbar ist, nimmt an der Auswahl nicht teil.
+class Box<T> {
+public:
+    constructor() { }
+}
+
+class Pick {
+public:
+    static string f(f32 n) { return "f32"; }
+    static string f(f64? n) { return "f64?"; }
+    static string g(i32 n) { return "i32"; }
+    static string g(i32? n) { return "nullable"; }
+    static string h<T>(T n, Box<T> b) { return "i64"; }
+    static string k(i64 n) { return "public"; }
+private:
+    static string k(i32 n) { return "private"; }
+}
+
+i32 main(string[] args) {
+    print(Pick::f(1.0e39));
+    print(Pick::f(1.0));
+    i32? x = args.length == 0 ? null : 1;
+    print(Pick::g(x));
+    i32? y = args.length == 0 ? 2 : null;
+    print(Pick::g(y));
+    i8 n = 1;
+    Box<i64> b = new Box<i64>();
+    print(Pick::h(n, b));
+    print(Pick::k(1));
+    print(Pick::k(cast<i64>(1)));
+    return 0;
+}

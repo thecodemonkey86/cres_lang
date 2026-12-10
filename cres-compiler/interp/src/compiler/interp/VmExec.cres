@@ -125,9 +125,11 @@ public:
             return;
         }
         if (sk == Vk::I && dk == Vk::F) {
-            f64 x = st == Tag::U64 ? Wide::of(it.ri[s], true).toF64() : cast<f64>(it.ri[s]);
+            f64 x = 0.0;
             if (dt == Tag::F32) {
-                x = cast<f64>(cast<f32>(x));
+                x = Wide::of(it.ri[s], st == Tag::U64).toF32();
+            } else {
+                x = st == Tag::U64 ? Wide::of(it.ri[s], true).toF64() : cast<f64>(it.ri[s]);
             }
             it.rf[d] = x;
             return;
@@ -1014,9 +1016,11 @@ public:
                     case 12: {
                         // I2F
                         i64 v = it.ri[fb + b];
-                        f64 y = x == Tag::U64 ? Wide::of(v, true).toF64() : cast<f64>(v);
+                        f64 y = 0.0;
                         if (c == Tag::F32) {
-                            y = cast<f64>(cast<f32>(y));
+                            y = Wide::of(v, x == Tag::U64).toF32();
+                        } else {
+                            y = x == Tag::U64 ? Wide::of(v, true).toF64() : cast<f64>(v);
                         }
                         it.rf[fb + a] = y;
                         break;
@@ -2977,15 +2981,34 @@ public:
                 }
             }
         }
+        if (pending != null && pending.abort) {
+            // R-9.14: kein finally mehr
+            throw pending;
+        }
         if (t.finStart >= 0) {
             i64 st2 = 0;
             try {
                 st2 = exec(mut it, t.finStart);
             } catch (Unwind e2) {
-                // R-9.10: Eine neue Exception ersetzt die laufende.
-                if (pending != null && !pending.fatal) {
+                if (pending != null && pending.fatal) {
+                    // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception
+                    // finally, endet das Programm sofort.
+                    if (!e2.fatal) {
+                        shared Val ex = it.takeExc(e2);
+                        pending.message = pending.message + "; beim Aufräumen außerdem " + it.excName(ex) + ": " + it.describe(ex);
+                        pending.abort = true;
+                        throw pending;
+                    }
+                    throw it.merge(pending, e2);
+                }
+                // R-9.10: Eine neue Exception ersetzt die laufende; diese kommt in suppressed der neuen.
+                if (pending != null) {
                     shared Val old = it.takeExc(pending);
-                    it.dropValue(old);
+                    if (e2.fatal) {
+                        it.dropValue(old);
+                    } else {
+                        it.suppress(e2, old);
+                    }
                 }
                 throw e2;
             }
@@ -3018,7 +3041,7 @@ public:
             for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
                 i64 s = fn.rStart[k];
                 i64 e = fn.rEnd[k];
-                if (s <= pc && (e < 0 || pc < e) && s >= from) {
+                if (!pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
                     try {
                         if (fn.rAct[k] == Va::BACKPLACE) {
                             backPlace(mut it, fi, fb, fn.rReg[k], fn.rArg[k]);

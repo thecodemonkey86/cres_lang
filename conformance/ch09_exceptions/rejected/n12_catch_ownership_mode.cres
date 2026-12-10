@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.6
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ eines catch hat keine Besitzform).
+using cres.core.Exception;
+
+i32 main(string[] args) {
+    try {
+        throw new Exception("x");
+    } catch (shared Exception e) { // FEHLER
+        print("caught");
+    }
+    return 0;
+}

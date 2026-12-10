@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-9.9
+// Erwartet: Ausgabe "cleanup"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Verlässt beim Aufräumen nach einem Programmfehler eine Exception einen finally-Block, endet das
+// Programm sofort: Kein catch fängt sie, und weder ein äußeres finally noch ein Destruktor läuft.
+class Noisy {
+public:
+    constructor() { }
+    destructor() {
+        print("destructor");
+    }
+}
+
+class Work {
+public:
+    static void second() {
+        throw new Exception("second");
+    }
+}
+
+i32 main(string[] args) {
+    Noisy n = new Noisy();
+    try {
+        try {
+            fail("first");
+        } finally {
+            print("cleanup");
+            Work::second();
+        }
+    } catch (Exception e) {
+        print("caught " + e.message);
+    } finally {
+        print("outer finally");
+    }
+    return 0;
+}

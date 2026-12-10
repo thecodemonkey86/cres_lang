@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (AtomicI64 gibt es nur als own).
+using cres.sync.AtomicI64;
+
+i32 main(string[] args) {
+    shared AtomicI64 a = AtomicI64::open(7); // FEHLER
+    return 0;
+}

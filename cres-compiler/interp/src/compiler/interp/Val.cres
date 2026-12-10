@@ -477,6 +477,9 @@ public:
     string name = "";
     i64 exc = -1;
     string[] trace = [];
+    // R-9.14: weiterer Programmfehler beim Aufräumen; das Programm endet sofort, ohne weitere
+    // Destruktoren und finally-Blöcke
+    bool abort = false;
 
     constructor(bool fatal, string name, string message) : base(message) {
         this.fatal = fatal;
@@ -702,6 +705,15 @@ public:
     f64 toF64() {
         f64 m = cast<f64>(hi) * 18446744073709551616.0 + cast<f64>(lo);
         return neg ? -m : m;
+    }
+
+    // R-4.11: der Wert direkt auf f32 gerundet (über f64 gäbe es zwei Rundungen)
+    f64 toF32() {
+        if (hi == 0) {
+            f64 m = cast<f64>(cast<f32>(lo));
+            return neg ? -m : m;
+        }
+        return cast<f64>(cast<f32>(toF64()));
     }
 
     string text() {

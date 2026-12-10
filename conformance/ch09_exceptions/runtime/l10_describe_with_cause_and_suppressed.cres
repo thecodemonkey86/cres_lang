@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.4
+// Erwartet: Ausgabe "outer\ntrue\ntrue\ntrue"; Exit-Code 0
+// Die Standardbeschreibung einer Exception enthält ihre Nachricht und die Beschreibungen der
+// Ursache und der unterdrückten Exceptions.
+i32 main(string[] args) {
+    Exception plain = new Exception("outer");
+    print(plain.describe());
+    Exception withCause = new Exception("outer", new Exception("inner"));
+    string d = withCause.describe();
+    print((d.contains("outer") && d.contains("inner")).toString());
+    Exception withSuppressed = new Exception("outer");
+    withSuppressed.suppressed.push(new Exception("earlier"));
+    string s = withSuppressed.describe();
+    print((s.contains("outer") && s.contains("earlier")).toString());
+    Exception nested = new Exception("top", new Exception("middle", new Exception("bottom")));
+    print(nested.describe().contains("bottom").toString());
+    return 0;
+}

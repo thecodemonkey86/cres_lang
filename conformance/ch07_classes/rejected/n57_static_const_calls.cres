@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert einer statischen Konstante steht bei der Übersetzung fest und ruft nichts auf).
+class Box {
+public:
+    static i32 read() {
+        print("init");
+        return 7;
+    }
+    static const i32 n = read(); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

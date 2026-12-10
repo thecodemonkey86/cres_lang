@@ -125,6 +125,7 @@ static RtMutex in_mu = RT_MUTEX_INIT;
 /* um das Starten von Prozessen: kein Prozess erbt die Enden der Pipes eines anderen (R-13.63) */
 static RtMutex spawn_mu = RT_MUTEX_INIT;
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace);
+static void abort_now(void);
 static void sync_input(int entering);
 static int native_sync(rv* out, const char* name, RObj* o, rv* args);
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
@@ -441,6 +442,13 @@ static double w_to_f64(W v) {
     return (double)(uint64_t)v.hi * 18446744073709551616.0 + (double)v.lo;
 }
 
+/* R-4.11: direkt auf f32 runden; über double gäbe es zwei Rundungen */
+static float w_to_f32(W v) {
+    if (v.hi == 0) return (float)v.lo;
+    if (v.hi == -1 && (int64_t)v.lo < 0) return (float)(int64_t)v.lo;
+    return (float)w_to_f64(v);
+}
+
 static rv make_int_w(W v, uint8_t t) {
     rv r = rv_make(t);
     switch (t) {
@@ -452,7 +460,7 @@ static rv make_int_w(W v, uint8_t t) {
     case RT_U16: r.v.u = (uint16_t)v.lo; break;
     case RT_U32: r.v.u = (uint32_t)v.lo; break;
     case RT_U64: r.v.u = v.lo; break;
-    case RT_F32: r.v.i = 0; r.v.f32 = (float)w_to_f64(v); break;
+    case RT_F32: r.v.i = 0; r.v.f32 = w_to_f32(v); break;
     case RT_F64: r.v.f = w_to_f64(v); break;
     case RT_CHAR: {
         uint32_t c = (uint32_t)v.lo;
@@ -589,6 +597,8 @@ static int fatal_v(const char* name, char* msg) {
         xfree(fatal_msg);
         xfree(msg);
         fatal_msg = b.p;
+        /* R-9.14: Ein weiterer Programmfehler beim Aufräumen beendet das Programm sofort. */
+        abort_now();
         return ST_FATAL;
     }
     fatal_pending = 1;
@@ -619,6 +629,37 @@ int rt_fatal_at(int st, int line) {
 }
 
 int rt_internal(const char* msg) { return rt_fatal("InternalError", "%s", msg); }
+
+/* R-9.14: Eine Exception verlässt beim Aufräumen nach einem Programmfehler einen finally-Block:
+ * Das Programm endet sofort. */
+void rt_cleanup_abort(int st) {
+    if (st == ST_THROW && fatal_pending) {
+        rv ex = rt_take_exc();
+        rv msg;
+        rt_describe(&msg, ex);
+        const char* name = (ex.tag == RT_OBJ && ((RObj*)ex.v.p)->cls) ? ((RObj*)ex.v.p)->cls->name : "";
+        Buf b = { 0 };
+        buf_str(&b, fatal_msg ? fatal_msg : "");
+        buf_fmt(&b, "; beim Aufräumen außerdem %s: %s", name, rt_s(msg)->data);
+        xfree(fatal_msg);
+        fatal_msg = b.p;
+    }
+    abort_now();
+}
+
+/* R-9.10: Eine Exception aus finally ersetzt die laufende old; old kommt in das Feld suppressed
+ * (Index idx) der neuen. */
+int rt_suppress(rv old, int idx) {
+    if (rt_exc.tag == RT_OBJ && idx >= 0) {
+        RObj* o = (RObj*)rt_exc.v.p;
+        if (idx < o->len && o->slots[idx].tag == RT_OBJ) {
+            rt_vec_push((RObj*)o->slots[idx].v.p, old);
+            return ST_THROW;
+        }
+    }
+    int d = rt_drop(old);
+    return d ? d : ST_THROW;
+}
 
 /* Native Grundwerte (M7): langsame Fälle über die rv-Pfade, damit Meldungen, Überlauf und
  * Releasemodus genau wie im Interpreter sind */
@@ -1149,6 +1190,28 @@ static const uint32_t* u_map(const uint32_t (*m)[4], int n, uint32_t c) {
 }
 
 static int u_is_whitespace(uint32_t c) { return u_in(u_space, U_SPACE_N, c); }
+/* Dezimalziffern nach Unicode (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern */
+static const uint32_t u_digit0[] = {
+    0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6,
+    0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
+    0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900,
+    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066,
+    0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0,
+    0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
+    0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140,
+    0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0,
+};
+
+static int u_is_digit(uint32_t c) {
+    if (c < 0x80) return c >= '0' && c <= '9';
+    for (size_t i = 0; i < sizeof(u_digit0) / sizeof(u_digit0[0]); i++) {
+        if (c < u_digit0[i]) return 0;
+        if (c < u_digit0[i] + 10) return 1;
+    }
+    return 0;
+}
+
 static int u_is_alpha(uint32_t c) { return u_in(u_alpha, U_ALPHA_N, c); }
 static int u_is_upper(uint32_t c) { return u_in(u_upper, U_UPPER_N, c); }
 static int u_is_lower(uint32_t c) { return u_in(u_lower, U_LOWER_N, c); }
@@ -3016,7 +3079,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         uint32_t c = (uint32_t)recv.v.u;
         if ((id == BM_toString)) { *out = rt_text(recv); return ST_OK; }
         if ((id == BM_isLetter)) { *out = rv_bool(u_is_alpha(c)); return ST_OK; }
-        if ((id == BM_isDigit)) { *out = rv_bool(c >= '0' && c <= '9'); return ST_OK; }
+        if ((id == BM_isDigit)) { *out = rv_bool(u_is_digit(c)); return ST_OK; }
         if ((id == BM_isWhitespace)) { *out = rv_bool(u_is_whitespace(c)); return ST_OK; }
         if ((id == BM_isUpper)) { *out = rv_bool(u_is_upper(c)); return ST_OK; }
         if ((id == BM_isLower)) { *out = rv_bool(u_is_lower(c)); return ST_OK; }
@@ -3428,11 +3491,22 @@ static int parse_int(const char* s, int64_t n, W* out) {
     return 1;
 }
 
-static int parse_float(const char* s, int64_t n, double* out) {
-    char tmp[512];
-    if (n <= 0 || n >= (int64_t)sizeof tmp) return 0;
+/* Gleitkommatext (R-13.11); single: direkt auf f32 gerundet (über double gäbe es zwei Rundungen).
+ * Lange Texte (R-4.7: jede Länge) kommen in einen Puffer auf dem Heap. */
+static int parse_float_in(char* tmp, double* out, int single);
+
+static int parse_float(const char* s, int64_t n, double* out, int single) {
+    char fixed[512];
+    if (n <= 0) return 0;
+    char* tmp = n < (int64_t)sizeof fixed ? fixed : (char*)xmalloc((size_t)n + 1);
     memcpy(tmp, s, (size_t)n);
     tmp[n] = 0;
+    int ok = parse_float_in(tmp, out, single);
+    if (tmp != fixed) xfree(tmp);
+    return ok;
+}
+
+static int parse_float_in(char* tmp, double* out, int single) {
     const char* p = tmp;
     int neg = 0;
     if (*p == '+' || *p == '-') { neg = *p == '-'; p++; }
@@ -3454,7 +3528,7 @@ static int parse_float(const char* s, int64_t n, double* out) {
         while (*q >= '0' && *q <= '9') q++;
     }
     if (*q) return 0;
-    *out = strtod(tmp, NULL);
+    *out = single ? (double)strtof(tmp, NULL) : strtod(tmp, NULL);
     return 1;
 }
 
@@ -3505,7 +3579,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
             if (ok) *out = make_int_w(w, p);
         } else {
             double x;
-            ok = parse_float(s->data + a, b - a, &x);
+            ok = parse_float(s->data + a, b - a, &x, p == RT_F32);
             if (ok) *out = rt_num_to(rv_f64(x), p);
         }
         if (ok) return ST_OK;
@@ -3566,8 +3640,9 @@ int rt_hash(int64_t* out, rv v) {
             return ST_OK;
         }
         case RT_BOOL: case RT_CHAR: case RT_BYTE: *out = (int64_t)v.v.u; return ST_OK;
-        case RT_F32: { uint32_t bits; memcpy(&bits, &v.v.f32, 4); *out = (int64_t)bits; return ST_OK; }
-        case RT_F64: { uint64_t bits; memcpy(&bits, &v.v.f, 8); *out = (int64_t)bits; return ST_OK; }
+        /* +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert */
+        case RT_F32: { float f = v.v.f32 == 0.0f ? 0.0f : v.v.f32; uint32_t bits; memcpy(&bits, &f, 4); *out = (int64_t)bits; return ST_OK; }
+        case RT_F64: { double f = v.v.f == 0.0 ? 0.0 : v.v.f; uint64_t bits; memcpy(&bits, &f, 8); *out = (int64_t)bits; return ST_OK; }
         default: *out = (int64_t)w_of(v).lo; return ST_OK;
         }
     }
@@ -4043,7 +4118,15 @@ static int console_read_line(rv* out) {
     int64_t used = e < in_len ? e - in_pos + 1 : e - in_pos;
     int64_t l = e - in_pos;
     if (l > 0 && in_buf[in_pos + l - 1] == '\r') l--;
-    *out = rt_str_from(in_buf + in_pos, l);
+    /* ungültiges UTF-8 wie bei read(n) durch U+FFFD ersetzt (R-4.18, R-13.21) */
+    if (utf8_valid((const unsigned char*)in_buf + in_pos, l)) {
+        *out = rt_str_from(in_buf + in_pos, l);
+    } else {
+        Buf b = { 0 };
+        utf8_lossy(&b, (const unsigned char*)in_buf + in_pos, l);
+        *out = rt_str_from(b.p, b.n);
+        xfree(b.p);
+    }
     in_pos += used;
     return ST_OK;
 }
@@ -4848,12 +4931,25 @@ static int map_append(RObj* o, rv key, rv value, int64_t hv) {
     return ST_OK;
 }
 
+/* Map.put und Set.add scheitern beim Hashen oder Vergleichen: Die übernommenen Werte gehören
+ * niemandem mehr und werden freigegeben (R-12.11); eine laufende Exception bleibt erhalten. */
+static int coll_drop_args(int st, rv a, rv b) {
+    rv e = rt_exc;
+    RTrace t = rt_exc_trace;
+    rt_exc = rv_null();
+    int d = rt_drop(a);
+    d = rt_combine(d, rt_drop(b));
+    rt_exc = e;
+    rt_exc_trace = t;
+    return rt_combine(st, d);
+}
+
 /* Map.put und Set.add: auch die direkten Einstiege rt_map_put und rt_set_add (M31) */
 static int coll_put(RObj* o, rv* args) {
     rv key = args[0], value = args[1];
     int64_t pos;
     int st = find_key(&pos, o, key, 1);
-    if (st) return st;
+    if (st) return coll_drop_args(st, key, value);
     if (pos >= 0) {
         rv* slot = &o->slots[2 * pos + 1];
         rv old = *slot;
@@ -4864,7 +4960,7 @@ static int coll_put(RObj* o, rv* args) {
     }
     int64_t hv;
     st = rt_hash(&hv, key);
-    if (st) return st;
+    if (st) return coll_drop_args(st, key, value);
     return map_append(o, key, value, hv);
 }
 
@@ -4872,11 +4968,11 @@ static int coll_add(RObj* o, rv* args) {
     rv x = args[0];
     int64_t pos;
     int st = find_key(&pos, o, x, 0);
-    if (st) return st;
+    if (st) return coll_drop_args(st, x, rv_null());
     if (pos >= 0) return rt_drop(x);
     int64_t hv;
     st = rt_hash(&hv, x);
-    if (st) return st;
+    if (st) return coll_drop_args(st, x, rv_null());
     if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
     rt_vec_push(o, x);
     hidx_add(o, 1, hv, o->len - 1, x.tag);
@@ -6356,6 +6452,16 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             xfree(m.p);
             return st;
         }
+        /* R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open. */
+        FILE* probe = u_fopen(p->data, "rb");
+        if (!probe) {
+            Buf m = { 0 };
+            buf_fmt(&m, "%s: %s", p->data, sys_err());
+            int st = io_error(m.p, p->data);
+            xfree(m.p);
+            return st;
+        }
+        fclose(probe);
         RObj* f = (RObj*)xmalloc(sizeof(RObj));
         memset(f, 0, sizeof *f);
         f->cls = rt_cls_file;
@@ -7280,6 +7386,21 @@ static void sync_bump(void) {
     cv_all(&sync_cv);
 }
 
+/* R-9.14: sofortiges Programmende mit dem ersten Programmfehler; wurde dieser Thread wegen eines
+ * Programmfehlers in einem anderen abgewickelt (Cancelled), ist es jener. */
+static void abort_now(void) {
+    fflush(stdout);
+    if (fatal_name && strcmp(fatal_name, "Cancelled") == 0 && ff_set) {
+        fprintf(stderr, "%s: %s%s\n", ff_name ? ff_name : "?", ff_msg ? ff_msg : "", fatal_msg ? fatal_msg : "");
+        print_trace(ff_trace);
+    } else {
+        fprintf(stderr, "%s: %s\n", fatal_name ? fatal_name : "?", fatal_msg ? fatal_msg : "");
+        print_trace(fatal_trace);
+    }
+    fflush(stderr);
+    _exit(2);
+}
+
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
     mu_lock(&sync_mu);
     if (!ff_set) {
@@ -7864,13 +7985,25 @@ static int sync_pool_wait(int64_t gid, int releasing) {
     return st;
 }
 
+/* R-16.30: Prozessoren, auf denen der Prozess laufen darf (seine Affinität) */
 static int64_t sync_cores(void) {
 #ifdef _WIN32
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    int64_t n = (int64_t)si.dwNumberOfProcessors;
+    int64_t n = 0;
+    DWORD_PTR pm = 0, sm = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) && pm) {
+        for (DWORD_PTR m = pm; m; m &= m - 1) n++;
+    } else {
+        /* über mehrere Prozessorgruppen: die Maske ist dann 0 */
+        n = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    }
 #else
-    int64_t n = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
+    int64_t n = 0;
+#if defined(__linux__)
+    cpu_set_t cs;
+    CPU_ZERO(&cs);
+    if (sched_getaffinity(0, sizeof(cs), &cs) == 0) n = (int64_t)CPU_COUNT(&cs);
+#endif
+    if (n < 1) n = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
 #endif
     return n < 1 ? 1 : n;
 }
@@ -10310,7 +10443,10 @@ static void run_main(MainArgs* m) {
         rv msg;
         rt_describe(&msg, ex);
         const char* name = (ex.tag == RT_OBJ && ((RObj*)ex.v.p)->cls) ? ((RObj*)ex.v.p)->cls->name : "";
-        fprintf(stderr, "%s: %s\n", name, rt_s(msg)->data);
+        RStr* ms = rt_s(msg);
+        fprintf(stderr, "%s: ", name);
+        fwrite(ms->data, 1, (size_t)ms->len, stderr);
+        fputc('\n', stderr);
         print_trace(t);
         rt_drop(ex);
         m->exit = 1;

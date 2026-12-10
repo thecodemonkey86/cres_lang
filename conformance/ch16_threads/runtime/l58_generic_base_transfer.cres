@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.5, R-16.6
+// Erwartet: Ausgabe "7\n7"; Exit-Code 0
+// Ob ein Wert übertragbar ist, prüft die Sprache an seinem Untertyp mit den konkreten
+// Typargumenten der Basisklasse.
+using cres.sync.Thread;
+
+class Base<T> {
+public:
+    i32 n = 7;
+    constructor() { }
+}
+
+class Child<U> : Base<U> {
+public:
+    U value;
+    constructor(own U x) {
+        value = x;
+    }
+}
+
+i32 main(string[] args) {
+    Base<i32> b = new Child<i32>(3);
+    Thread t = Thread::spawn(own () => { print(b.n.toString()); });
+    t.join();
+    Child<i32> c = new Child<i32>(3);
+    Thread u = Thread::spawn(own () => { print(c.n.toString()); });
+    u.join();
+    return 0;
+}

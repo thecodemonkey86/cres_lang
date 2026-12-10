@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.32, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (N ist 2, das Literal hat 3 Elemente).
+class Box {
+public:
+    static const i64 N = 1 + 1;
+    i64[N] xs = [4, 5, 6]; // FEHLER
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

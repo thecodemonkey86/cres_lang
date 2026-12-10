@@ -93,11 +93,21 @@ public:
     // Wie chains, mit den Rückmeldungen der Prüfung (M41, key): ein Anfang, den sie nennt, ist
     // keine Kette, eine gebundene Quelle, die sie nennt, wird mit ref gebunden
     static ChainInfo chainsWith(mut Node root, Set<string> fb) {
-        if (!Desugar::mentionsChain(root)) {
+        Set<string> all = new Set<string>();
+        for (string k : fb) {
+            all.add(k);
+        }
+        // ein Alias auf cres.core.Seq (using R = cres.core.Seq;) gilt wie der volle Name
+        if (root.kind == "unit") {
+            for (string k : Desugar::seqAliases(root)) {
+                all.add(k);
+            }
+        }
+        if (!Desugar::mentionsChain(all, root)) {
             return new ChainInfo();
         }
         Desugar d = new Desugar();
-        for (string k : fb) {
+        for (string k : all) {
             d.fb.add(k);
         }
         d.walk(mut root);
@@ -111,13 +121,28 @@ public:
         return kind + line.toString() + ":" + col.toString();
     }
 
+    // Schlüssel der Aliasse auf cres.core.Seq in einer Datei (R-11.7): "=Name"
+    static Set<string> seqAliases(Node unit) {
+        Set<string> out = new Set<string>();
+        for (Node u : unit.kids) {
+            if (u.kind != "using" || u.text != "alias" || u.kids.length != 2) {
+                continue;
+            }
+            ref Node q = u.kids[1];
+            if (q.kids.length == 3 && q.kids[0].text == "cres" && q.kids[1].text == "core" && q.kids[2].text == "Seq") {
+                out.add("=" + u.kids[0].text);
+            }
+        }
+        return out;
+    }
+
     // Beginnt im Baum eine Kette? (spart den Durchlauf für die meisten Dateien)
-    static bool mentionsChain(Node n) {
-        if (n.kind == "call" && Desugar::isBaseShape(n)) {
+    static bool mentionsChain(Set<string> fb, Node n) {
+        if (n.kind == "call" && Desugar::isBaseShape(fb, n)) {
             return true;
         }
         for (Node k : n.kids) {
-            if (Desugar::mentionsChain(k)) {
+            if (Desugar::mentionsChain(fb, k)) {
                 return true;
             }
         }
@@ -166,7 +191,7 @@ public:
 
     // Anfang einer Kette, außer die Prüfung hat gemeldet, dass es keiner ist (M41)
     static bool isBase(Set<string> fb, Node e) {
-        if (!Desugar::isBaseShape(e)) {
+        if (!Desugar::isBaseShape(fb, e)) {
             return false;
         }
         if (fb.length() == 0) {
@@ -177,14 +202,14 @@ public:
             return !fb.contains(Desugar::key("s", id.line, id.col));
         }
         ref Node sr = e.kids[0].kids[0];
-        if (sr.kids[0].kids[0].kids.length != 1) {
+        if (!Desugar::isShortSeq(sr.kids[0].kids[0])) {
             return true;
         }
         return !fb.contains(Desugar::key("r", sr.kids[1].line, sr.kids[1].col));
     }
 
     // Anfang einer Kette der Form nach: x.seq() oder Seq::range(from, to[, step])
-    static bool isBaseShape(Node e) {
+    static bool isBaseShape(Set<string> fb, Node e) {
         if (Desugar::methodOf(e) == "seq") {
             return e.kids[1].kids.length == 0;
         }
@@ -199,15 +224,21 @@ public:
         if (tn.kind != "typename" || tn.kids.length != 2 || tn.kids[1].kids.length != 0) {
             return false;
         }
-        // Seq oder ausgeschrieben cres.core.Seq
+        // Seq, ausgeschrieben cres.core.Seq oder ein Alias darauf
         ref Node qn = tn.kids[0];
-        bool isShort = qn.kids.length == 1 && qn.kids[0].text == "Seq";
+        bool isShort = Desugar::isShortSeq(qn);
         bool isFull = qn.kids.length == 3 && qn.kids[0].text == "cres" && qn.kids[1].text == "core" && qn.kids[2].text == "Seq";
-        if (!isShort && !isFull) {
+        bool isAlias = qn.kids.length == 1 && fb.contains("=" + qn.kids[0].text);
+        if (!isShort && !isFull && !isAlias) {
             return false;
         }
         i64 n = e.kids[1].kids.length;
         return (n == 2 || n == 3) && Desugar::plainArgs(e.kids[1]);
+    }
+
+    // Die kurze Form Seq (eine Klasse Seq außerhalb von cres.core kann sie verdecken, M41)
+    static bool isShortSeq(Node qn) {
+        return qn.kids.length == 1 && qn.kids[0].text == "Seq";
     }
 
     // Anfang mit Stufen: Quelle einer for-Schleife (R-13.113)
@@ -240,6 +271,8 @@ private:
     i32 col = 0;
     // Zustand vor der Schleife, Schleifenrumpf und Abschluss der laufenden Kette
     Node pre = new Node("block", "", 0, 0);
+    // Grenzen von Seq::range: nach den Argumenten der Stufen und der Endoperation (R-13.110)
+    Node rangePre = new Node("block", "", 0, 0);
     Node body = new Node("block", "", 0, 0);
     Node post = new Node("block", "", 0, 0);
     // Name des aktuellen Elements; eigener Wert (nach map) oder Borrow aus der Quelle
@@ -276,6 +309,7 @@ private:
     }
 
     void rewriteKid(mut Node n, i64 i) mut {
+        Desugar::unparenSource(fb, mut n.kids[i]);
         if (Desugar::isForChain(fb, n.kids[i])) {
             Node f = replace(mut n.kids[i], Desugar::dummy());
             n.kids[i] = forLoop(f);
@@ -285,6 +319,38 @@ private:
             Node e = replace(mut n.kids[i], Desugar::dummy());
             n.kids[i] = iife(e);
         }
+    }
+
+    // R-8.6: Gruppierungsklammern um einen Anfang mit Stufen sind durchsichtig, etwa in
+    // (xs.seq()).count() oder for (T x : (xs.seq())); entfernt werden sie nur, wenn sie eine
+    // Kette umschließen (um x?.f() beenden Klammern die sichere Kette)
+    static void unparenSource(Set<string> fb, mut Node e) {
+        if (e.kind == "foreach" && e.text == "") {
+            while (Desugar::parenSource(fb, e.kids[2])) {
+                Node inner = replace(mut e.kids[2].kids[0], Desugar::dummy());
+                e.kids[2] = inner;
+            }
+            return;
+        }
+        if (Desugar::methodOf(e) == "") {
+            return;
+        }
+        while (Desugar::parenSource(fb, e.kids[0].kids[0])) {
+            Node inner = replace(mut e.kids[0].kids[0].kids[0], Desugar::dummy());
+            e.kids[0].kids[0] = inner;
+        }
+        Desugar::unparenSource(fb, mut e.kids[0].kids[0]);
+    }
+
+    static bool parenSource(Set<string> fb, Node p) {
+        if (p.kind != "paren") {
+            return false;
+        }
+        ref Node k = p.kids[0];
+        if (k.kind == "paren") {
+            return Desugar::parenSource(fb, k);
+        }
+        return Desugar::isSource(fb, k);
     }
 
     static bool isForChain(Set<string> fb, Node s) {
@@ -301,6 +367,7 @@ private:
                 continue;
             }
             walk(mut s);
+            Desugar::unparenSource(fb, mut s);
             if (Desugar::isForChain(fb, s)) {
                 b.add(forLoop(s));
             } else {
@@ -526,7 +593,7 @@ private:
             c.baseLine = e.kids[0].kids[0].kids[1].line;
             c.baseCol = e.kids[0].kids[0].kids[1].col;
             c.baseName = "range";
-            if (e.kids[0].kids[0].kids[0].kids[0].kids.length == 1) {
+            if (Desugar::isShortSeq(e.kids[0].kids[0].kids[0].kids[0])) {
                 c.rangeLine = e.kids[0].kids[0].kids[1].line;
                 c.rangeCol = e.kids[0].kids[0].kids[1].col;
                 info.range = true;
@@ -574,16 +641,18 @@ private:
             }
         }
         if (c.range.length > 0) {
-            // Seq::range(from, to[, step]): Grenzen vorab, in der Reihenfolge der Argumente
+            // Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst
+            // nach den Argumenten der Stufen und der Endoperation (makeLoop, R-13.110)
             rlo = fresh("lo");
             rhi = fresh("hi");
             rst = fresh("st");
-            pre.add(local(primType("i64"), rlo, replace(mut c.range[0], Desugar::dummy())));
-            pre.add(local(primType("i64"), rhi, replace(mut c.range[1], Desugar::dummy())));
+            rangePre = blk();
+            rangePre.add(local(primType("i64"), rlo, replace(mut c.range[0], Desugar::dummy())));
+            rangePre.add(local(primType("i64"), rhi, replace(mut c.range[1], Desugar::dummy())));
             if (c.range.length > 2) {
-                pre.add(local(primType("i64"), rst, replace(mut c.range[2], Desugar::dummy())));
+                rangePre.add(local(primType("i64"), rst, replace(mut c.range[2], Desugar::dummy())));
             } else {
-                pre.add(local(primType("i64"), rst, lit("int", "1")));
+                rangePre.add(local(primType("i64"), rst, lit("int", "1")));
             }
             // i64 top = st > 0 ? 9223372036854775807 - st : 0;
             rtop = fresh("top");
@@ -591,7 +660,7 @@ private:
             tc.add(bin(">", name(rst), lit("int", "0")));
             tc.add(bin("-", lit("int", "9223372036854775807"), name(rst)));
             tc.add(lit("int", "0"));
-            pre.add(local(primType("i64"), rtop, tc));
+            rangePre.add(local(primType("i64"), rtop, tc));
             cur = fresh("i");
         } else {
             cur = fresh("e");
@@ -752,6 +821,10 @@ private:
         }
         if (t == "min" || t == "max" || t == "first" || t == "last" || t == "find") {
             string v = fresh("v");
+            if (t == "min" || t == "max") {
+                // $seqo: die Prüfung erkennt am Namen den Vergleich von min und max (R-13.112)
+                v = "$seqo" + counter.toString();
+            }
             string f = fresh("f");
             pre.add(late(v));
             pre.add(local(primType("bool"), f, lit("bool", "true")));
@@ -814,6 +887,8 @@ private:
 
     // Schleife über die Quelle mit dem gesammelten Rumpf
     Node makeLoop(mut SeqChain c) mut {
+        Node rp = replace(mut rangePre, blk());
+        Desugar::moveKids(mut rp, mut pre);
         Node b = replace(mut body, blk());
         if (stop == "") {
             return makeLoopRaw(mut c, b);
@@ -867,9 +942,14 @@ private:
         return false;
     }
 
-    // Ausdruck ohne Wirkung: Namen, Felder, Elemente, Literale
+    // Ausdruck ohne Wirkung und ohne möglichen Programmfehler: Namen, Felder, Literale. Ein
+    // Element, eine Rechnung, eine Umwandlung können scheitern und werden wie ein Aufruf genau
+    // einmal ausgewertet, auch bei take(0) (R-13.110).
     static bool pure(Node e) {
-        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda") {
+            return false;
+        }
+        if (e.kind == "index" || e.kind == "slice" || e.kind == "binary" || e.kind == "cast" || e.kind == "as" || (e.kind == "unary" && e.text != "!")) {
             return false;
         }
         for (Node k : e.kids) {

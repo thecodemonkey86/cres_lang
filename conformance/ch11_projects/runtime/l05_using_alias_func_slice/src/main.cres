@@ -1,0 +1,10 @@
+using Func = tools.Wrapper;
+using Slice = tools.Pieces;
+
+i32 main(string[] args) {
+    Func<i32> w = new Func<i32>();
+    print(w.value.toString());
+    Slice<string> p = new Slice<string>();
+    print(p.count.toString());
+    return 0;
+}

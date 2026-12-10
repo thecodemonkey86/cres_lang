@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (value ersetzt die Methode mit Rumpf aus Gives und braucht override).
+mixin Gives {
+    i32 value() { return 1; }
+}
+
+mixin Need {
+    i32 value();
+}
+
+class C {
+    import Gives;
+    import Need;
+public:
+    constructor() { }
+    i32 value() { return 2; } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

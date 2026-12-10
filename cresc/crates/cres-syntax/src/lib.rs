@@ -258,8 +258,8 @@ mod tests {
                 format!("({} ? {} : {})", show(cond), show(then), show(otherwise))
             }
             ExprKind::Call { callee, args } => format!("{}({})", show(callee), args.len()),
-            ExprKind::Member { object, name, safe } => {
-                format!("{}{}{}", show(object), if *safe { "?." } else { "." }, name.name)
+            ExprKind::Member { object, name, safe, cont } => {
+                format!("{}{}{}", show(object), if *safe && !*cont { "?." } else { "." }, name.name)
             }
             ExprKind::Static(s) => format!("::{}", s.member.name),
             ExprKind::Paren(x) => show(x),

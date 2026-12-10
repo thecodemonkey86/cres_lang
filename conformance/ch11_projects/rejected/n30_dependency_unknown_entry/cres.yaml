@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.13
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (flavor ist kein Eintrag einer Abhängigkeit).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: mathlib
+    path: dep
+    flavor: fast   # FEHLER

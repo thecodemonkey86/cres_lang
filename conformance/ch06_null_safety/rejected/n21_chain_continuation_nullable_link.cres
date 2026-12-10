@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ohne das ?. der Kette hätte h.maybe den Typ Box?; das nächste Glied verlangt sein eigenes ?.).
+package conformance.ch06;
+
+class Box {
+public:
+    i32 n = 7;
+}
+
+class Holder {
+public:
+    Box? maybe = null;
+    Box sure = new Box();
+}
+
+class T {
+public:
+    i32 m(Holder? h) {
+        i32 a = h?.sure.n ?? 0;
+        i32 b = h?.maybe?.n ?? 0;
+        i32 c = h?.maybe.n ?? 0; // FEHLER
+        return a + b + c;
+    }
+}

@@ -219,10 +219,11 @@ pub fn int_fits(v: i128, p: P) -> bool {
 /// Ist ein Gleitkommaliteral im Typ `p` endlich darstellbar (R-4.7)?
 pub fn float_fits(text: &str, p: P) -> bool {
     let clean: String = text.chars().filter(|&c| c != '_').collect();
-    let Ok(v) = clean.parse::<f64>() else { return false };
+    // direkt auf den Zieltyp gerundet: über f64 gerundet läge ein Literal knapp unter der
+    // Grenze zu Unendlich schon auf ihr (R-4.7)
     match p {
-        P::F64 => v.is_finite(),
-        P::F32 => (v as f32).is_finite(),
+        P::F64 => clean.parse::<f64>().is_ok_and(f64::is_finite),
+        P::F32 => clean.parse::<f32>().is_ok_and(f32::is_finite),
         _ => false,
     }
 }

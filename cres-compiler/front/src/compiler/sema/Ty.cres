@@ -660,20 +660,15 @@ public:
     // Ist ein Gleitkommaliteral im Typ p endlich darstellbar (R-4.7)?
     static bool floatFits(string text, string p) {
         string clean = text.replace("_", "");
-        f64 v = 0.0;
-        try {
-            v = f64::parse(clean);
-        } catch (Exception e) {
-            return false;
-        }
-        if (!(v - v == 0.0)) {
-            return false;
+        if (p == "f32") {
+            // direkt auf f32 gerundet: über f64 läge ein Literal knapp unter der Grenze zu
+            // Unendlich schon auf ihr
+            f32? g = f32::tryParse(clean);
+            return g != null && g.isFinite();
         }
         if (p == "f64") {
-            return true;
-        }
-        if (p == "f32") {
-            return v.abs() < 340282356779733661637539395458142568448.0;
+            f64? v = f64::tryParse(clean);
+            return v != null && v.isFinite();
         }
         return false;
     }

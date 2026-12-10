@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der parameterlose Konstruktor von Hidden ist privat).
+class Hidden {
+private:
+    constructor() { }
+}
+
+class Pool<T : new()> {
+public:
+    constructor() { }
+    T make() { return new T(); }
+}
+
+i32 main(string[] args) {
+    var p = new Pool<Hidden>(); // FEHLER
+    return 0;
+}

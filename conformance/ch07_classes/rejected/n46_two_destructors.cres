@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse hat höchstens einen Destruktor).
+class Box {
+public:
+    constructor() { }
+    destructor() { print("first"); }
+    destructor() { print("second"); } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

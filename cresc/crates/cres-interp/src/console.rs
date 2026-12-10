@@ -18,15 +18,17 @@ impl Console {
         }
     }
 
+    /// Eine Zeile; ungültiges UTF-8 wie bei `read_bytes` durch U+FFFD ersetzt (R-4.18, R-13.21).
     pub(crate) fn read_line(&mut self) -> Option<String> {
-        let mut line = String::new();
+        let mut bytes = Vec::new();
         let read = match self {
-            Self::Captured { input, .. } => input.read_line(&mut line),
-            Self::Stdio => io::stdin().read_line(&mut line),
+            Self::Captured { input, .. } => input.read_until(b'\n', &mut bytes),
+            Self::Stdio => io::stdin().lock().read_until(b'\n', &mut bytes),
         };
         if read.ok()? == 0 {
             return None;
         }
+        let mut line = String::from_utf8_lossy(&bytes).into_owned();
         if line.ends_with('\n') {
             line.pop();
         }

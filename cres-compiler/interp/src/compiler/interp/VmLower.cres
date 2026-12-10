@@ -2113,8 +2113,8 @@ private:
             if (op >= Op::EQ && op <= Op::GE) {
                 ref Node l = e.kids[0];
                 ref Node r = e.kids[1];
-                if ((op == Op::EQ || op == Op::NE) && (l.kind == "null" || r.kind == "null")) {
-                    ref Node other = e.kids[l.kind == "null" ? 1 : 0];
+                if ((op == Op::EQ || op == Op::NE) && (Checker::isNullLit(l) || Checker::isNullLit(r))) {
+                    ref Node other = e.kids[Checker::isNullLit(l) ? 1 : 0];
                     i64 v = value(other, false, -1);
                     v = pin(other, v);
                     if (rk[v] != Vk::V) {
@@ -2777,10 +2777,7 @@ private:
                 Wide w = new Wide(negative, 0, mag);
                 if (Tag::isFloat(tag)) {
                     i64 d = dest(Vk::F, tag, dst);
-                    f64 x = w.toF64();
-                    if (tag == Tag::F32) {
-                        x = cast<f64>(cast<f32>(x));
-                    }
+                    f64 x = tag == Tag::F32 ? w.toF32() : w.toF64();
                     emitKF(d, x);
                     return wantKind(d, t);
                 }
@@ -2788,14 +2785,15 @@ private:
                 discard emit(Vo::KI, d, w.truncated(tag), 0, 0);
                 return wantKind(d, t);
             }
-            f64 x = Ops::parseFloat(lit.text.replace("_", ""));
+            f64 x = 0.0;
+            if (tag == Tag::F32) {
+                x = Ops::parseF32(lit.text.replace("_", ""));
+            } else {
+                x = Ops::parseFloat(lit.text.replace("_", ""));
+                tag = Tag::F64;
+            }
             if (negative) {
                 x = -x;
-            }
-            if (tag == Tag::F32) {
-                x = cast<f64>(cast<f32>(x));
-            } else {
-                tag = Tag::F64;
             }
             i64 d = dest(Vk::F, tag, dst);
             emitKF(d, x);
@@ -2913,8 +2911,8 @@ private:
         }
         ref Node l = e.kids[0];
         ref Node r = e.kids[1];
-        if ((op == Op::EQ || op == Op::NE) && (l.kind == "null" || r.kind == "null")) {
-            ref Node other = e.kids[l.kind == "null" ? 1 : 0];
+        if ((op == Op::EQ || op == Op::NE) && (Checker::isNullLit(l) || Checker::isNullLit(r))) {
+            ref Node other = e.kids[Checker::isNullLit(l) ? 1 : 0];
             i64 v = value(other, false, -1);
             // ein besessener Zwischenwert (Ergebnis eines Aufrufs) wird am Ende freigegeben
             v = pin(other, v);

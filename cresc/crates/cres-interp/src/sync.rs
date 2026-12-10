@@ -712,7 +712,7 @@ impl Interp {
                 }
                 self.scope(body, limit)
             }
-            "Thread.cores" => Ok(Value::I64(std::thread::available_parallelism().map_or(1, |n| n.get()) as i64)),
+            "Thread.cores" => Ok(Value::I64(cores())),
             "ThreadPool.open" => {
                 let n = args.first().and_then(Value::as_i128).unwrap_or(0);
                 if n < 1 {
@@ -914,4 +914,27 @@ impl Interp {
             _ => Err(self.internal(format!("cres.sync.{name}"))),
         }
     }
+}
+
+/// R-16.30: Prozessoren, auf denen der Prozess laufen darf. Unter Windows beachtet
+/// `available_parallelism` die Affinität des Prozesses nicht.
+#[cfg(windows)]
+fn cores() -> i64 {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn GetProcessAffinityMask(process: *mut std::ffi::c_void, process_mask: *mut usize, system_mask: *mut usize) -> i32;
+    }
+    let (mut pm, mut sm) = (0usize, 0usize);
+    // SAFETY: GetCurrentProcess liefert ein Pseudo-Handle; die Masken sind gültige Ziele.
+    let ok = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut pm, &mut sm) } != 0;
+    if ok && pm != 0 {
+        return pm.count_ones() as i64;
+    }
+    std::thread::available_parallelism().map_or(1, |n| n.get()) as i64
+}
+
+#[cfg(not(windows))]
+fn cores() -> i64 {
+    std::thread::available_parallelism().map_or(1, |n| n.get()) as i64
 }

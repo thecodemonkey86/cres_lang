@@ -281,8 +281,10 @@ public:
         if (debug) {
             Debug::onFatal(mut this, name, msg);
         }
-        fatals++;
         Unwind u = new Unwind(true, name, msg);
+        // R-9.14: ein weiterer Programmfehler, während dieser Thread aufräumt
+        u.abort = fatals > 0;
+        fatals++;
         u.trace = trace();
         // R-16.6: Der erste Programmfehler bricht alle anderen Threads ab.
         shared World w = this.w;
@@ -344,8 +346,12 @@ public:
     // Aufräumen geht vor; trifft er auf einen schon laufenden Programmfehler, bleibt der
     // erste die Ursache, der zweite wird angehängt (R-9.14).
     Unwind merge(own Unwind a, own Unwind b) mut {
+        if (a.abort) {
+            return a;
+        }
         if (a.fatal && b.fatal) {
             a.message = a.message + "; beim Aufräumen außerdem " + b.name + ": " + b.message;
+            a.abort = true;
             return a;
         }
         if (b.fatal) {
@@ -356,6 +362,36 @@ public:
             discard takeExc(b);
         }
         return a;
+    }
+
+    // R-9.10: Die Exception u aus finally ersetzt die laufende old; old kommt in ihr Feld suppressed.
+    void suppress(Unwind u, shared Val old) mut {
+        if (u.exc >= 0 && u.exc < excVals.length) {
+            shared Val? nv = excVals[u.exc];
+            if (nv != null) {
+                shared Obj? o = nv.o;
+                if (o != null && o.cls >= 0) {
+                    i64 i = fieldIndex(o.cls, "suppressed");
+                    if (i >= 0 && i < o.slots.length) {
+                        shared Obj? vo = o.slots[i].o;
+                        if (vo != null) {
+                            vo.slots.push(old);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        dropValue(old);
+    }
+
+    // Name der Klasse einer Exception
+    string excName(shared Val ex) {
+        shared Obj? eo = ex.o;
+        if (eo != null && eo.cls >= 0) {
+            return c.p.defs[eo.cls].name;
+        }
+        return "";
     }
 
     Unwind mergeOpt(own Unwind? a, own Unwind b) mut {

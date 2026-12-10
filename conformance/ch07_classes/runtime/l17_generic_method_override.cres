@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.16
+// Erwartet: Ausgabe "2\n2"; Exit-Code 0
+// Eine generische Methode überschreibt eine generische Methode gleicher Gestalt; die
+// Namen der Typ-Parameter dürfen sich unterscheiden.
+class Base {
+public:
+    constructor() { }
+    virtual i32 value<T>(T x) { return 1; }
+    virtual i32 other<T>(T x) { return 1; }
+}
+
+class Child : Base {
+public:
+    constructor() { }
+    override i32 value<T>(T x) { return 2; }
+    override i32 other<U>(U x) { return 2; }
+}
+
+i32 main(string[] args) {
+    Base item = new Child();
+    print(item.value(3).toString());
+    print(item.other("s").toString());
+    return 0;
+}

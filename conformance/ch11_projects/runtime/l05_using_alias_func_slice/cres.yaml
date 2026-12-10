@@ -1,0 +1,11 @@
+# Konformitätstest Kapitel 11 – Laufzeit.
+# Regel: R-11.8, R-4.37
+# Erwartet: Ausgabe "7\n3"; Exit-Code 0
+# Ein using-Eintrag, auch ein Alias, verdeckt die eingebauten Namen Func und Slice: Func<i32>
+# und Slice<string> bezeichnen hier gewöhnliche Klassen des Pakets tools.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

@@ -29,6 +29,7 @@ mod world;
 
 use console::Console;
 use literals::{FileLiterals, PreparedLiteral};
+use cres_sema::body::unescape;
 use cres_sema::defs::{AstRef, MethodInfo, PInfo, Program, Ret};
 use cres_sema::rt::{ExpressionInfo, Key, Target};
 use cres_sema::ty::{self, DefId, Form as TForm, Mode, Ty};
@@ -99,6 +100,24 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
             Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }
         }
     }
+}
+
+/// Dezimalziffern nach Unicode (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
+const DIGIT0: [u32; 68] = [
+    0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6,
+    0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
+    0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900,
+    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066,
+    0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0,
+    0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
+    0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140,
+    0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0,
+];
+
+fn is_unicode_digit(c: char) -> bool {
+    let c = c as u32;
+    DIGIT0.iter().any(|&z| c >= z && c < z + 10)
 }
 
 pub struct Fatal {
@@ -355,6 +374,9 @@ struct Interp {
     statics: HashMap<(DefId, String), Value>,
     /// Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     fatals: Cell<usize>,
+    /// R-9.14: ein weiterer Programmfehler beim Aufräumen; das Programm endet sofort, ohne weitere
+    /// Destruktoren und finally-Blöcke
+    aborting: Cell<bool>,
     /// C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
     cb_outside: bool,
     /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
@@ -387,47 +409,6 @@ fn class_of(t: &Ty) -> Option<DefId> {
         Ty::Named(d, _) => Some(*d),
         _ => None,
     }
-}
-
-fn unescape(s: &str) -> String {
-    let mut out = String::new();
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some('0') => out.push('\0'),
-            Some('u') => {
-                let mut hex = String::new();
-                if it.peek() == Some(&'{') {
-                    it.next();
-                    for c in it.by_ref() {
-                        if c == '}' {
-                            break;
-                        }
-                        hex.push(c);
-                    }
-                } else {
-                    for _ in 0..4 {
-                        if let Some(c) = it.next() {
-                            hex.push(c);
-                        }
-                    }
-                }
-                if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                    out.push(ch);
-                }
-            }
-            Some(o) => out.push(o),
-            None => {}
-        }
-    }
-    out
 }
 
 fn make_int(v: i128, p: P) -> Value {
@@ -520,7 +501,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), cb_outside: false, cb_failed: None,
+            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
             binding: Cell::new(false), locked_args: Vec::new(), pending_back: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
@@ -552,6 +533,10 @@ impl Interp {
     }
 
     fn fatal(&self, name: &'static str, msg: impl Into<String>) -> Flow {
+        // R-9.14: ein weiterer Programmfehler, während dieser Thread aufräumt
+        if self.fatals.get() > 0 {
+            self.aborting.set(true);
+        }
         self.fatals.set(self.fatals.get() + 1);
         let f = Fatal { name, msg: msg.into(), trace: self.trace() };
         // R-16.6: Der erste Programmfehler bricht alle anderen Threads ab.
@@ -1302,6 +1287,9 @@ impl Interp {
             _ => None,
         });
         let Some(body) = body else { return Ok(()) };
+        if self.aborting.get() {
+            return Ok(());
+        }
         let label = FrameLabel::Member(c, "destructor");
         let file = self.p.defs[c].file;
         self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label, locks: Vec::new(), mtargs: Vec::new() })?;
@@ -1432,13 +1420,18 @@ impl Interp {
         let Some(o) = ex.obj().cloned() else { return String::new() };
         let Some(d) = o.class else { return String::new() };
         let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "describe").into_iter().find(|m| m.params.is_empty() && m.has_body);
-        match m {
+        // Die Exception gehört hier niemandem mehr (sie ist schon aus dem Programm heraus); die
+        // Invariantenprüfung nach jeder Anweisung von describe sähe sie als verloren an.
+        let check = std::mem::replace(&mut self.check, false);
+        let r = match m {
             Some(m) => match self.call_method(&m, Some(Value::Obj(o, Form::Borrow)), &mut []) {
                 Ok(v) => v.as_str().unwrap_or("").to_string(),
                 Err(_) => String::new(),
             },
             None => String::new(),
-        }
+        };
+        self.check = check;
+        r
     }
 
     // ------------------------------------------------------------ Anweisungen
@@ -1892,18 +1885,61 @@ impl Interp {
             };
         }
         if let Some(f) = finally {
+            if self.aborting.get() {
+                return r;
+            }
             match self.block(f) {
                 Ok(()) => {}
+                Err(Flow::Throw(ex, trace)) => {
+                    return match r {
+                        // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception
+                        // finally, endet das Programm sofort.
+                        Err(Flow::Fatal(mut a)) => {
+                            let msg = self.describe(&ex);
+                            let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+                            a.msg = format!("{}; beim Aufräumen außerdem {name}: {msg}", a.msg);
+                            self.aborting.set(true);
+                            Err(Flow::Fatal(a))
+                        }
+                        // R-9.10: Eine neue Exception ersetzt die laufende; diese kommt in
+                        // suppressed der neuen.
+                        Err(Flow::Throw(old, _)) => {
+                            self.suppress(&ex, old)?;
+                            Err(Flow::Throw(ex, trace))
+                        }
+                        _ => Err(Flow::Throw(ex, trace)),
+                    };
+                }
                 Err(e2) => {
-                    // R-9.10: Eine neue Exception ersetzt die laufende.
-                    if let Err(Flow::Throw(old, _)) = r {
-                        self.drop_value(old)?;
-                    }
-                    return Err(e2);
+                    return match r {
+                        Err(Flow::Throw(old, _)) => {
+                            self.drop_value(old)?;
+                            Err(e2)
+                        }
+                        Err(a @ Flow::Fatal(_)) => Self::combine(Err(a), Err(e2)),
+                        _ => Err(e2),
+                    };
                 }
             }
         }
         r
+    }
+
+    /// R-9.10: `old` in das Feld `suppressed` der Exception `ex`
+    fn suppress(&mut self, ex: &Value, old: Value) -> R<()> {
+        if let Some(o) = ex.obj() {
+            if let Some(d) = o.class {
+                let idx = self.layout(d).index.get("suppressed").copied();
+                if let Some(i) = idx {
+                    let v = o.slots.borrow().get(i).and_then(|v| v.obj().cloned());
+                    if let Some(vec) = v {
+                        vec.slots.borrow_mut().push(old);
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        self.drop_value(old)
     }
 
     fn switch(&mut self, subject: &'static ast::Expr, cases: &'static [ast::CaseClause]) -> R<()> {
@@ -2322,9 +2358,11 @@ impl Interp {
 
     fn num_to(&self, v: &Value, p: P) -> Value {
         match p {
+            // R-4.11: Ganzzahlen direkt auf f32 runden (über f64 gäbe es zwei Rundungen)
             P::F32 => Value::F32(match v {
                 Value::F32(x) => *x,
-                _ => v.as_f64().unwrap_or(0.0) as f32,
+                Value::F64(x) => *x as f32,
+                _ => v.as_i128().map_or(0.0, |i| i as f32),
             }),
             P::F64 => Value::F64(v.as_f64().unwrap_or(0.0)),
             _ => make_int(v.as_i128().unwrap_or(0), p),
@@ -2483,7 +2521,7 @@ impl Interp {
                     self.eval(otherwise)
                 }
             }
-            E::Member { object, name, safe } => {
+            E::Member { object, name, safe, .. } => {
                 self.check_place(object, false)?;
                 let ov = self.eval(object)?;
                 if *safe && ov.is_null() {
@@ -3655,7 +3693,7 @@ impl Interp {
             return Ok(match name {
                 "toString" => s(c.to_string()),
                 "isLetter" => Value::Bool(c.is_alphabetic()),
-                "isDigit" => Value::Bool(c.is_ascii_digit()),
+                "isDigit" => Value::Bool(is_unicode_digit(*c)),
                 "isWhitespace" => Value::Bool(c.is_whitespace()),
                 "isUpper" => Value::Bool(c.is_uppercase()),
                 "isLower" => Value::Bool(c.is_lowercase()),
@@ -3925,6 +3963,9 @@ impl Interp {
                     plain.then(|| i128::from_str_radix(t, radix).ok()).flatten().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
                 } else if ty::is_integer(p) {
                     text.trim().parse::<i128>().ok().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
+                } else if p == P::F32 {
+                    // direkt auf f32 gerundet (R-4.11)
+                    text.trim().parse::<f32>().ok().map(Value::F32)
                 } else {
                     text.trim().parse::<f64>().ok().map(|x| self.num_to(&Value::F64(x), p))
                 };

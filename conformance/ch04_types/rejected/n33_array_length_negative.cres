@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Länge eines Arrays ist mindestens 0).
+class Box {
+public:
+    static const i64 N = 1 - 2;
+    i64[N] xs = []; // FEHLER
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}
