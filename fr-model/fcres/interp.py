@@ -30,6 +30,11 @@ class OutOfFuel(Exception):
     """Schrittbudget erschöpft (wird wie Nichtterminierung behandelt)."""
 
 
+class TooDeep(Exception):
+    """Mehr verschachtelte Aufrufe als max_depth (R-12.10 garantiert 10.000; jenseits davon
+    hängt das Verhalten von der Implementierung ab)."""
+
+
 class InvariantViolation(Exception):
     pass
 
@@ -45,7 +50,7 @@ class Obj:
 
 
 class Interp:
-    def __init__(self, prog, fuel=20000, check_invariants=False, checker=None):
+    def __init__(self, prog, fuel=20000, check_invariants=False, checker=None, max_depth=None):
         from .checker import Checker
         self.prog = prog
         self.ct = checker or Checker(prog)
@@ -59,6 +64,9 @@ class Interp:
         self.inv = check_invariants
         self.shared_used = False
         self.stats = Counter()
+        # Aufruftiefe: Methoden und Destruktoren, ohne main (M42)
+        self.max_depth = max_depth
+        self.deepest = 0
 
     # ------------------------------------------------------------ Hilfen
     def tick(self):
@@ -301,6 +309,11 @@ class Interp:
 
     def invoke(self, body, frame, ret_expr, params):
         self.frames.append(frame)
+        depth = len(self.frames) - 1
+        if depth > self.deepest:
+            self.deepest = depth
+            if self.max_depth is not None and depth > self.max_depth:
+                raise TooDeep(depth)
         declared = list(params)
         for s in body:
             self.stmt(frame, s, declared)

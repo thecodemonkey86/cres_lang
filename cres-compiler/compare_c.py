@@ -15,6 +15,29 @@ With --nospec the C code is generated without versions of generic code per insta
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time.
 
+FCres programs (--fr N: the handwritten ones in fr-model/tests and N random programs; only
+those crescc accepts) are first run in the FCres model (fr-model/fcres/interp.py) and put in a
+class:
+
+  ends          the model ends normally; C and the interpreter must also print what the
+                model prints, in both modes (the model is a third oracle)
+  BorrowError   the model ends with BorrowError; both must end with exit code 2 and
+                BorrowError and match each other. The model stops at the BorrowError,
+                Cres then cleans up, and destructors may recurse beyond the guaranteed
+                depth while doing so: then StackOverflowError is accepted as well, and
+                native code in release mode is compared as in the next class
+  deeper than   the model goes beyond the 10,000 nested calls that R-12.10 guarantees; the
+  10000 calls   depth of the overflow is left to the implementation, and the output before
+                the StackOverflowError and during cleanup depends on it. The interpreters and
+                native code in debug mode all count calls up to the same limit and are
+                compared in full; native code in release mode measures the stack (M31), so
+                there only exit code 2 and StackOverflowError are compared
+  out of fuel   the model runs out of steps; compared as before
+  model error   the model gets stuck or breaks an invariant: reported as a finding
+
+-v names the class of every program; the counts per class are printed at the end. A program
+that ends after more than 1,000 nested calls is reported with NOTE.
+
 Runtime tests use the arguments and input from their headers. For C interop tests
 with native libraries, run crescc test first to build the libraries.
 """
@@ -25,7 +48,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+import threading
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -162,34 +186,133 @@ def cases(patterns):
     return out
 
 
-def fr_programs(compiler, tmp, count):
-    """Übersetzte FCres-Programme als Dateien, die crescc annimmt."""
+def fr_programs(compiler, tmp, count, jobs, verbose):
+    """Übersetzte FCres-Programme als Dateien, die crescc annimmt, mit ihrer Klasse im Modell:
+    {Pfad: (Klasse, Ausgabe oder Meldung, Tiefe)}."""
     sys.path.insert(0, str(ROOT / "fr-model"))
     from fcres import ParseError, parse
-    from fcres.gen import generate
     from fcres.to_cres import Untranslatable, translate
-    progs = []
+    origins = []
     for path in sorted((ROOT / "fr-model" / "tests").glob("*/*.fr")):
         try:
-            progs.append(parse(path.read_text(encoding="utf-8")))
+            parse(path.read_text(encoding="utf-8"))
         except ParseError:
             continue
-    for seed in range(count):
-        progs.append(generate(seed))
+        origins.append(("file", str(path)))
+    origins += [("seed", seed) for seed in range(count)]
     out = []
-    for prog in progs:
+    for origin in origins:
         try:
-            text, _ = translate(prog)
+            text, _ = translate(fr_program(origin))
         except Untranslatable:
             continue
-        f = tmp / f"fr_{len(out)}.cres"
+        f = tmp / f"fr_{fr_name(origin)}.cres"
         f.write_bytes(text.encode("utf-8"))
         p = subprocess.run([compiler, "diagnose", str(STD), str(f)], capture_output=True, input=b"", check=True)
         if not any(line.startswith(b"error ") for line in p.stdout.splitlines()):
-            out.append(f)
+            out.append((f, origin))
         else:
             f.unlink()
-    return out
+    with ProcessPoolExecutor(jobs) as pool:
+        classes = list(pool.map(fr_classify, [o for _, o in out]))
+    result = {}
+    for (f, origin), c in zip(out, classes):
+        result[f] = c
+        if verbose:
+            print(f"class FCres {f.name}: {FR_LABEL[c[0]]} (depth {c[2]})", flush=True)
+    return result
+
+
+# M42: Einordnung der FCres-Programme im Modell. R-12.10 garantiert 10.000 verschachtelte
+# Aufrufe und überlässt die Tiefe des Überlaufs der Implementierung: cresi, cresc und der
+# Debugmodus zählen bis 12.000, nativer Code im Releasemodus misst den Stapel (M31). Was vor
+# dem StackOverflowError ausgegeben wird, hängt von dieser Tiefe ab.
+FR_DEPTH = 10000
+FR_FUEL = 1_000_000
+# endende Programme bleiben weit darunter; eines über dieser Tiefe wird eigens gemeldet
+FR_NEAR = 1000
+FR_STACK = 200 * 1024 * 1024
+FR_LABEL = {
+    "ends": "ends",
+    "borrow": "BorrowError",
+    "deep": f"deeper than {FR_DEPTH} calls",
+    "fuel": "out of fuel",
+    "model": "model error",
+}
+
+
+def fr_name(origin):
+    kind, ident = origin
+    if kind == "seed":
+        return f"seed{ident}"
+    path = pathlib.Path(ident)
+    return f"{path.parent.name}_{path.stem}"
+
+
+def fr_program(origin):
+    sys.path.insert(0, str(ROOT / "fr-model"))
+    from fcres import parse
+    from fcres.gen import generate
+    kind, ident = origin
+    if kind == "seed":
+        return generate(ident)
+    return parse(pathlib.Path(ident).read_text(encoding="utf-8"))
+
+
+def fr_run_model(origin):
+    sys.path.insert(0, str(ROOT / "fr-model"))
+    from fcres import BorrowError, Checker, InvariantViolation, Interp, OutOfFuel, Stuck, TooDeep
+    from fcres.to_cres import translate
+    prog = fr_program(origin)
+    translate(prog)          # verglichen wird die Normalform, wie in fr-model/compare.py
+    it = Interp(prog, fuel=FR_FUEL, checker=Checker(prog), max_depth=FR_DEPTH)
+    try:
+        it.run()
+        return "ends", [str(x) for x in it.out], it.deepest
+    except BorrowError:
+        return "borrow", None, it.deepest
+    except TooDeep:
+        return "deep", None, it.deepest
+    except OutOfFuel:
+        return "fuel", None, it.deepest
+    except (Stuck, InvariantViolation, RecursionError) as exc:
+        return "model", f"{type(exc).__name__}: {exc}", it.deepest
+
+
+def fr_classify(origin):
+    """Klasse eines FCres-Programms (läuft in einem eigenen Prozess): das Modell in einem
+    Thread mit großem Stapel und hoher Rekursionsgrenze, damit es 10.000 Aufrufe tief kommt."""
+    result = []
+
+    def work():
+        try:
+            result.append(fr_run_model(origin))
+        except Exception as exc:
+            result.append(("model", f"{type(exc).__name__}: {exc}", 0))
+
+    sys.setrecursionlimit(1_000_000)
+    old = threading.stack_size(FR_STACK)
+    try:
+        t = threading.Thread(target=work)
+        t.start()
+        t.join()
+    finally:
+        threading.stack_size(old)
+    return result[0]
+
+
+def fr_problems(fr, res):
+    """Abweichungen eines Laufs (stdout, stderr, Exit-Code) vom Modell."""
+    kind, value, _ = fr
+    if kind == "ends":
+        if res[2] != 0 or res[0].split() != value:
+            return [f"  model:\n    expected output {' '.join(value)!r} and exit code 0"]
+    elif kind == "borrow":
+        # Das Modell endet am BorrowError; Cres räumt danach auf, und die Destruktoren können
+        # dabei über die garantierte Tiefe hinaus rekursieren (seed118, seed376).
+        if res[2] != 2 or ("BorrowError" not in res[1] and "StackOverflowError" not in res[1]):
+            return ["  model:\n    expected exit code 2 and BorrowError (or StackOverflowError while cleaning up)"]
+    return []
 
 
 def builds_c_sources(path):
@@ -224,15 +347,17 @@ def stack_overflow_text(stderr):
                      for line in stderr.split("\n"))
 
 
-def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
+def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=None):
     """Vergleicht einen Fall in einem Modus; (gleich?, Zeilen der Ausgabe) oder None, wenn der
-    Fall in diesem Modus entfällt."""
+    Fall in diesem Modus entfällt. fr ist die Klasse eines FCres-Programms im Modell."""
     modes, args, stdin, build_error = runtime_header(path)
     lib_dir, libs = native_libs(path)
     try:
         rel = path.relative_to(ROOT).as_posix()
     except ValueError:
         rel = "FCres " + path.name
+        if fr is not None and fr[0] in ("ends", "borrow") and fr[2] > FR_NEAR:
+            lines.append(f"NOTE {rel}: {FR_LABEL[fr[0]]} after {fr[2]} nested calls in the model")
     flag = ["--release"] if mode == "release" else []
     lines = []
     if interp:
@@ -242,14 +367,16 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
         want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
         got = (got[0].replace("\r\n", "\n"), got[1].replace("\r\n", "\n"), got[2])
         want = (want[0].replace("\r\n", "\n"), want[1].replace("\r\n", "\n"), want[2])
-        if got == want:
+        problems = fr_problems(fr, want) if fr is not None else []
+        if got == want and not problems:
             if verbose:
                 lines.append(f"match {rel} ({mode})")
             return True, lines
         lines.append(f"MISMATCH {rel} ({mode})")
         for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
-            if a != b:
+            if a != b or problems:
                 lines.append(f"  {name}:\n    crescc: {a[:600]!r}\n    cresc:  {b[:600]!r}")
+        lines += problems
         return False, lines
     # jeder Fall in einem eigenen Ordner, damit parallele Läufe sich nicht stören
     own = pathlib.Path(tempfile.mkdtemp(prefix="case-", dir=build))
@@ -283,16 +410,30 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose):
             return False, lines
         got = run_in_fresh_dir([str(exe)] + args, stdin)
         want = run_in_fresh_dir([compiler, "run", "--interp"] + flag + [str(path.resolve()), "--"] + args, stdin)
+        if fr is not None and mode == "release" and (fr[0] == "deep" or fr[0] == "borrow" and "StackOverflowError" in want[1]):
+            # jenseits der Garantie aus R-12.10 (auch beim Aufräumen nach einem BorrowError):
+            # nativer Code hält erst an, wenn der Stapel voll ist; verglichen wird nur, dass
+            # beide mit StackOverflowError enden
+            bad = [f"  {who}: exit code {r[2]}, stderr {r[1][-300:]!r}" for who, r in (("C", got), ("Interp", want))
+                   if r[2] != 2 or "StackOverflowError" not in r[1]]
+            if not bad:
+                if verbose:
+                    lines.append(f"match {rel} ({mode}): StackOverflowError, output not compared")
+                return True, lines
+            lines.append(f"MISMATCH {rel} ({mode}): expected exit code 2 and StackOverflowError")
+            return False, lines + bad
         got = (got[0], stack_overflow_text(got[1]), got[2])
         want = (want[0], stack_overflow_text(want[1]), want[2])
-        if got == want:
+        problems = fr_problems(fr, want) if fr is not None else []
+        if got == want and not problems:
             if verbose:
                 lines.append(f"match {rel} ({mode})")
             return True, lines
         lines.append(f"MISMATCH {rel} ({mode})")
         for name, a, b in (("stdout", got[0], want[0]), ("stderr", got[1], want[1]), ("exit code", str(got[2]), str(want[2]))):
-            if a != b:
+            if a != b or problems:
                 lines.append(f"  {name}:\n    C:      {a[:600]!r}\n    Interp: {b[:600]!r}")
+        lines += problems
         return False, lines
     finally:
         shutil.rmtree(own, ignore_errors=True)
@@ -340,10 +481,17 @@ def main():
     same = diff = 0
     only_fr = "--only-fr" in argv or "--nur-fr" in argv
     todo = [] if only_fr else cases(patterns)
+    fr_classes = {}
     if fr_count or only_fr:
         frdir = build / "fr"
         frdir.mkdir()
-        todo += fr_programs(compiler, frdir, fr_count)
+        fr_classes = fr_programs(compiler, frdir, fr_count, jobs, verbose)
+        todo += list(fr_classes)
+        for path, (kind, value, _) in fr_classes.items():
+            if kind == "model":
+                # ein Fehler des Modells ist ein eigener Befund
+                print(f"MODEL ERROR FCres {path.name}: {value}", flush=True)
+                diff += 1
     try:
         if not interp:
             comp.prepare()
@@ -367,13 +515,16 @@ def main():
                 print(line, flush=True)
 
         with ThreadPoolExecutor(jobs) as pool:
-            futures = [pool.submit(compare_one, p, m, compiler, comp, check, interp, build, verbose) for p, m in parallel]
+            futures = [pool.submit(compare_one, p, m, compiler, comp, check, interp, build, verbose, fr_classes.get(p)) for p, m in parallel]
             for f in futures:
                 report(f.result())
         for p, m in serial:
-            report(compare_one(p, m, compiler, comp, check, interp, build, verbose))
+            report(compare_one(p, m, compiler, comp, check, interp, build, verbose, fr_classes.get(p)))
     finally:
         shutil.rmtree(build, ignore_errors=True)
+    if fr_classes:
+        counts = {k: sum(1 for c in fr_classes.values() if c[0] == k) for k in FR_LABEL}
+        print("FCres: " + ", ".join(f"{n} {FR_LABEL[k]}" for k, n in counts.items() if n or k != "model"))
     print(f"c: {same} matched, {diff} mismatched")
     return 0 if diff == 0 else 1
 

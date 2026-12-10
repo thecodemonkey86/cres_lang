@@ -86,6 +86,20 @@ Accepted programs run with invariant checking after each statement. A failure st
 | `receiver-loan` | Does not record a loan for the receiver of a call that returns a borrow (R-5.24) |
 | `shared-overlap` | Overlap checking for whole shared roots, leaving prefix checks enabled |
 
+## Comparison with native code
+
+`cres-compiler/compare_c.py --fr N` also runs the FCres programs that `crescc` accepts: natively against `crescc run --interp`, or with `--interp` the interpreter against `cresc run`, in debug and release mode. Before that, the model runs each program (with at most 10,000 nested calls and 1,000,000 steps) and puts it in a class:
+
+| Class | Meaning | Compared |
+|---|---|---|
+| ends | the model ends normally | the two implementations with each other and with the output of the model |
+| BorrowError | the model ends with `BorrowError` | the two implementations with each other; both end with exit code 2 and `BorrowError`; if the cleanup after it recurses beyond the guaranteed depth (the model does not clean up), with `StackOverflowError` and as in the next class |
+| deeper than 10000 calls | the program goes beyond the depth that R-12.10 guarantees | in full in debug mode and with `--interp`; natively in release mode only exit code 2 and `StackOverflowError` |
+| out of fuel | the model runs out of steps | the two implementations with each other |
+| model error | the model gets stuck or breaks an invariant | reported as a finding |
+
+Why the third class is compared more weakly: the random generator often produces endless recursion. R-12.10 guarantees 10,000 nested calls and leaves the depth of the overflow to the implementation. The interpreters and native code in debug mode count calls up to 12,000; native code in release mode measures the stack and stops only when it is full (M31). The output before the `StackOverflowError` and while cleaning up depends on that depth, so it is behaviour the specification leaves open. Programs that end stay far below the limit (at most a few calls); one that ends after more than 1,000 calls is reported with `NOTE`.
+
 ## Boundaries
 
 - No `null`, no exceptions, no `try`; one `BorrowError` terminates the program.

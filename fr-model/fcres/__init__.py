@@ -2,7 +2,7 @@
 
 from .parser import parse, ParseError
 from .checker import check, Checker, CheckError
-from .interp import Interp, Stuck, BorrowError, OutOfFuel, InvariantViolation
+from .interp import Interp, Stuck, BorrowError, OutOfFuel, InvariantViolation, TooDeep
 
 __all__ = ["parse", "ParseError", "check", "Checker", "CheckError", "Interp",
-           "Stuck", "BorrowError", "OutOfFuel", "InvariantViolation"]
+           "Stuck", "BorrowError", "OutOfFuel", "InvariantViolation", "TooDeep"]

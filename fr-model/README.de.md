@@ -86,6 +86,20 @@ Mit `--disable-rule NAME` wird eine Regel des Typprüfers abgeschaltet. Dann mü
 | `empfaenger-loan` | R-5.24 trägt keinen Loan auf den Empfänger eines Borrow-Aufrufs ein |
 | `shared-ueberlappung` | Überlappung ganzer shared-Wurzeln (nur Präfix) |
 
+## Vergleich mit nativem Code
+
+`cres-compiler/compare_c.py --fr N` führt auch die FCres-Programme aus, die `crescc` annimmt: nativ gegen `crescc run --interp` oder mit `--interp` den Interpreter gegen `cresc run`, im Debug- und im Releasemodus. Vorher führt das Modell jedes Programm aus (mit höchstens 10.000 verschachtelten Aufrufen und 1.000.000 Schritten) und ordnet es einer Klasse zu:
+
+| Klasse | Bedeutung | Verglichen |
+|---|---|---|
+| endet (`ends`) | das Modell endet normal | die beiden Implementierungen miteinander und mit der Ausgabe des Modells |
+| `BorrowError` | das Modell endet mit `BorrowError` | die beiden Implementierungen miteinander; beide enden mit Exit-Code 2 und `BorrowError`; rekursiert das Aufräumen danach über die garantierte Tiefe hinaus (das Modell räumt nicht auf), mit `StackOverflowError` und wie in der nächsten Klasse |
+| tiefer als garantiert (`deeper than 10000 calls`) | das Programm geht über die Tiefe hinaus, die R-12.10 garantiert | vollständig im Debugmodus und mit `--interp`; nativ im Releasemodus nur Exit-Code 2 und `StackOverflowError` |
+| ohne Treibstoff (`out of fuel`) | dem Modell gehen die Schritte aus | die beiden Implementierungen miteinander |
+| Fehler des Modells (`model error`) | das Modell bleibt stecken oder verletzt eine Invariante | als Befund gemeldet |
+
+Warum die dritte Klasse schwächer verglichen wird: Der Zufallsgenerator erzeugt oft endlose Rekursion. R-12.10 garantiert 10.000 verschachtelte Aufrufe und überlässt die Tiefe des Überlaufs der Implementierung. Die Interpreter und nativer Code im Debugmodus zählen Aufrufe bis 12.000; nativer Code im Releasemodus misst den Stapel und hält erst an, wenn er voll ist (M31). Die Ausgabe vor dem `StackOverflowError` und beim Aufräumen hängt von dieser Tiefe ab; die Spezifikation lässt sie offen. Endende Programme bleiben weit unter der Grenze (höchstens wenige Aufrufe); eines, das nach mehr als 1.000 Aufrufen endet, wird mit `NOTE` gemeldet.
+
 ## Grenzen
 
 - Kein `null`, keine Exceptions, kein `try`; ein `BorrowError` beendet das Programm.
