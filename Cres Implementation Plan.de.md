@@ -123,6 +123,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M39 | Verzögerte Iteration über verschmolzene Ketten: `seq()` an Vektoren, Slices, Arrays, `Map`, `Set`, `string` und `Iterable` sowie `Seq::range`; Stufen `filter`, `map`, `mapNotNull`, `take`, `skip`, `takeWhile`, `skipWhile`, `flatMap`, `concat`; Endoperationen bis `toVector` und `join`; eine Kette ist kein Wert, nur for-each-Quelle oder Empfänger, und wird zu einer Schleife mit eingesetzten Lambdas abgesenkt (geplant und umgesetzt am 9.12.2026) | jede neue Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; `filter`/`map`/`sum` über 10 Millionen `i64` höchstens 1,2-mal die Handschleife und mindestens dreimal schneller als `Iter`; im erzeugten C kein `Func`-Objekt und kein indirekter Aufruf; in `cresi` höchstens 1,5-mal die Handschleife; `compare.py --cresc` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; Kapitel 10 und 13 enthalten die neuen Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf unter Ubuntu und Windows |
 | M40 | Grundwert-Orte: In `for (mut T x : mut c)` wirkt eine Zuweisung an eine Schleifenvariable mit Grundtyp oder `string` am Element, eine Schleifenvariable ohne `mut` ist nur lesbar, `ref mut`-Variablen eines Grundtyps sind schreibbar, und ein Methodenergebnis `ref mut T` eines Grundtyps ist der Ort statt einer Kopie (geplant und umgesetzt am 9.12.2026) | jede geänderte Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; die `mut`-Schleife über 10 Millionen `i64` höchstens 1,2-mal die Indexschleife; erzeugter C-Code von Programmen ohne die Neuerung unverändert, Mittel der Bench innerhalb von 2 %; `compare.py --cresc` und `compare_c.py --interp` ohne Unterschied; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; die Kapitel 5, 8 und 13 enthalten die Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf auf Ubuntu und Windows |
 | M41 | Ketten nach dem Typ auflösen: `x.seq()` und `Seq::range` beginnen eine Kette nach dem Typ des Empfängers und dem Ergebnis der Namensauflösung statt nach der Form des Textes; eine eigene Methode `seq()` oder eine eigene Klasse `Seq` bleiben gewöhnlich; die Quelle wird auch bei `take(0)` genau einmal ausgewertet; Ketten im Sprachserver (geplant am 9.12.2026) | die drei Reproduktionen des Fehlerberichts sind Konformitätstests und bestehen in allen drei Implementierungen und beiden Modi; Kette gegen Handschleife unverändert innerhalb von 3 %; `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1,5 % größer; `compare.py --cresc` ohne Unterschied; Kapitel 13 enthält die Regeln; Fixpunkt und `--check-seed` halten; grüner CI-Lauf auf Ubuntu und Windows |
+| M42 | FCres-Vergleiche jenseits der garantierten Aufruftiefe: `compare_c.py` ordnet jedes FCres-Programm über das Modell ein in endend, `BorrowError`, tiefer als die 10.000 Aufrufe aus R-12.10 und ohne Treibstoff; Programme jenseits der Garantie werden im Debugmodus vollständig und im Releasemodus nach Exit-Code und `StackOverflowError` verglichen; das Modell wird drittes Orakel für endende Programme (geplant am 10.12.2026) | `compare_c.py --fr 400` ohne Abweichung, nativ und mit `--interp`, in beiden Modi; jedes Programm hat eine Klasse; endende Programme geben aus, was das Modell ausgibt; Compiler, Laufzeiten und Startpunkt unverändert; `compare_c.py` höchstens 10 % langsamer; grüner CI-Lauf auf Ubuntu und Windows |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -2913,3 +2914,41 @@ Abweichungen vom Plan:
 Gemessen unter Windows (Ryzen 7900X, MSVC, release), alter und neuer Compiler abwechselnd, Median aus 15, 9 bzw. 7 Läufen.
 
 Geprüft: Fixpunkt und `--check-seed` mit `bootstrap.cmd`; `crescc test`, `crescc test --interp` und `cresc test .`; `cargo test`, `cresc syntaxtest`; `run_tests.py`; alle Teile von `check.py`; alles unter Windows.
+
+### M42. FCres-Vergleiche jenseits der garantierten Aufruftiefe
+
+**M42 geplant (10.12.2026).** In M41 zeigte `compare_c.py --fr 50` (nativer Code gegen `cresi`) im Releasemodus drei Abweichungen: die erzeugten FCres-Programme der Seeds 1, 8 und 24. Der Compiler aus M40 liefert dasselbe. Was sich ergab:
+
+- **Ursache.** Die drei Programme rekursieren ohne Ende; auch das FCres-Modell läuft bei ihnen über jede Tiefe hinaus. R-12.10 garantiert 10.000 verschachtelte Aufrufe und überlässt die Tiefe des Überlaufs der Implementierung. `cresi`, `cresc` und nativer Code im Debugmodus zählen Aufrufe bis 12.000 (`RT_MAX_DEPTH`, `MAX_DEPTH`); nativer Code im Releasemodus misst den Stapel (M31) und hält erst bei 512 MB an. Die Ausgabe vor dem `StackOverflowError` und beim Aufräumen hängt von dieser Tiefe ab: Nativer Code gibt Millionen Zeilen aus, `cresi` etwa 72.000. `compare_c.py` gleicht nur den Text der Meldung an, nicht die Ausgabe.
+- **Umfang.** Auch die Seeds 5, 17 und 25 rekursieren ohne Ende und stimmen nur überein, weil sie wenig ausgeben. Von 400 erzeugten Programmen sind 123 angenommen und übersetzbar: 74 enden (Aufruftiefe höchstens 100), 20 enden mit `BorrowError`, 28 gehen über 10.000 Aufrufe hinaus, 1 hat im Modell keinen Treibstoff mehr. Etwa ein Viertel der erzeugten Programme vergleicht also Verhalten, das die Spezifikation offenlässt; eine andere Größe der Stapelrahmen im Releasemodus würde die Abweichungen auf andere Seeds verschieben.
+- **Bewertung.** Compiler und Laufzeiten verhalten sich wie spezifiziert; der Vergleich ist falsch. M42 ändert `compare_c.py` und die Dokumentation, nicht die Compiler, die Laufzeiten oder R-12.10.
+
+| Teil | Inhalt |
+|---|---|
+| Einordnung | `compare_c.py` führt jedes FCres-Programm im Modell aus (`fcres.interp`), mit einem Zähler der Aufruftiefe (Grenze 10.000 wie in R-12.10) und mit Treibstoff, in einem Thread mit großem Stapel und erhöhter Rekursionsgrenze. Klassen: endet (mit Ausgabe), `BorrowError`, tiefer als garantiert, ohne Treibstoff; ein Fehler des Modells (`Stuck`, Invariante) wird als Befund gemeldet. |
+| Vergleich je Klasse | Endet: C und `cresi` wie bisher, dazu die Ausgabe des Modells als drittes Orakel, in beiden Modi. `BorrowError`: C und `cresi` wie bisher; beide enden mit Exit-Code 2 und `BorrowError`. Tiefer als garantiert: vollständiger Vergleich im Debugmodus (alle drei zählen bis 12.000), im Releasemodus nur Exit-Code 2 und `StackOverflowError` in beiden, kein Vergleich der Ausgabe. Ohne Treibstoff: wie bisher. |
+| Bericht | `compare_c.py` gibt die Zahl der Programme je Klasse aus; `-v` nennt die Klasse jedes Programms. |
+| Dokumentation | Docstring von `compare_c.py`, `fr-model/README` (en, de): welche Klassen wie verglichen werden und warum. |
+
+Reihenfolge: Einordnung mit den gemessenen Zahlen; Vergleich je Klasse; Modell als Orakel und Auswertung jedes Unterschieds, den es findet; Dokumentation; Messen.
+
+Ziele (Windows mit MSVC und Linux mit gcc):
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) `compare_c.py --fr 400`, nativ und `--interp`, beide Modi | 3 Abweichungen bei `--fr 50` (nativ, release) | keine Abweichung |
+| (2) Einordnung der 400 erzeugten Programme | – | jedes Programm hat eine Klasse; 74 enden, 20 `BorrowError`, 28 tiefer als garantiert, 1 ohne Treibstoff (Stand zu Beginn, neu bestimmt, wenn sich der Generator ändert) |
+| (3) Endende Programme gegen das Modell | nicht verglichen | C und `cresi` geben aus, was das Modell ausgibt, in beiden Modi; jeder Unterschied ist behoben oder mit Begründung in `fr-model/comparison-findings` festgehalten |
+| (4) Programme tiefer als garantiert | in beiden Modi vollständig verglichen | vollständig im Debugmodus; Exit-Code 2 und `StackOverflowError` im Releasemodus |
+| (5) Compiler, Laufzeiten und Startpunkt | – | unverändert; `compare_c.py --fr 400` höchstens 10 % langsamer |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Das Modell findet als neues Orakel Unterschiede bei endenden Programmen | Das sind eigene Befunde: auswerten, in der Implementierung oder im Modell beheben oder mit Begründung festhalten; die bekannten Fälle `seed118` und `seed1070` enden mit `BorrowError` und werden wie bisher verglichen. |
+| Die Tiefe im Modell entspricht nicht der Tiefe in Cres (Destruktoren, Borrow-Methoden) | Großer Abstand: endende Programme erreichen höchstens 100 Aufrufe, endlose die Grenze; ein Programm zwischen 1.000 und 10.000 Aufrufen wird eigens gemeldet statt still eingeordnet. |
+| Das Modell hat zu wenig Python-Stapel | Eigener Thread mit großem Stapel und erhöhter Rekursionsgrenze, wie bei der Vormessung. |
+| Der schwächere Vergleich verdeckt Fehler im Releasemodus | Nur für Programme jenseits der Garantie aus R-12.10; der Debugmodus vergleicht sie weiter vollständig, und `check.py stack` prüft Überläufe weiter in beiden Modi. |
+
+Nicht in M42: dieselbe Tiefe für nativen Code im Releasemodus (kostete das Tempo aus M31), eine Änderung an R-12.10, Änderungen am Generator (sie würden die Seeds bekannter Befunde umnummerieren), die Aufräumfälle `seed118` und `seed1070`.
+
+M42 ist fertig, wenn die Ziele (1) bis (5) erreicht oder mit einer begründenden Messung angepasst sind; die Dokumentation die Klassen in beiden Sprachen beschreibt; alle Teile von `check.py` bestehen; `compare.py --cresc` keinen Unterschied zeigt; der Startpunkt unverändert bleibt und der CI-Lauf auf Ubuntu und Windows grün ist.

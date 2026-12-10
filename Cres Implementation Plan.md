@@ -123,6 +123,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M39 | Lazy iteration through fused chains: `seq()` on vectors, slices, arrays, `Map`, `Set`, `string` and `Iterable` plus `Seq::range`; stages `filter`, `map`, `mapNotNull`, `take`, `skip`, `takeWhile`, `skipWhile`, `flatMap`, `concat`; terminal operations up to `toVector` and `join`; a chain is not a value, only a for-each source or a receiver, and is lowered to one loop with inlined lambdas (planned and implemented on 9.12.2026) | every new rule has a conformance test in all three implementations and both modes; `filter`/`map`/`sum` over 10 million `i64` at most 1.2 times the hand-written loop and at least three times faster than `Iter`; no `Func` object and no indirect call in the generated C; at most 1.5 times the hand-written loop in `cresi`; `compare.py --cresc` without difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; chapters 10 and 13 contain the new rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 | M40 | Primitive places: in `for (mut T x : mut c)` an assignment to a primitive or `string` loop variable takes effect at the element, a loop variable without `mut` is read-only, `ref mut` variables of primitive type are writable, and a method result `ref mut T` of a primitive type is the place instead of a copy (planned and implemented on 9.12.2026) | every changed rule has a conformance test in all three implementations and both modes; the `mut` loop over 10 million `i64` at most 1.2 times the index loop; generated C of programs without the feature unchanged, bench mean within 2 %; `compare.py --cresc` and `compare_c.py --interp` without difference; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; chapters 5, 8 and 13 contain the rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
 | M41 | Chains resolved by type: `x.seq()` and `Seq::range` begin a chain by the type of the receiver and the result of name resolution instead of by the shape of the text; a method `seq()` or a class `Seq` of one's own stay ordinary; the source is evaluated exactly once also for `take(0)`; chains in the language server (planned on 9.12.2026) | the three reproductions of the bug report are conformance tests and pass in all three implementations and both modes; chain against hand-written loop unchanged within 3 %; `diagnose` and `c --release` at most 2 % slower, seed at most 1.5 % larger; `compare.py --cresc` without difference; chapter 13 contains the rules; fixpoint and `--check-seed` hold; green CI run on Ubuntu and Windows |
+| M42 | FCres comparisons beyond the guaranteed call depth: `compare_c.py` sorts every FCres program by the model into terminating, `BorrowError`, deeper than the 10,000 calls of R-12.10 and out of fuel; programs beyond the guarantee are compared completely in debug mode and by exit code and `StackOverflowError` in release mode; the model becomes a third oracle for terminating programs (planned on 10.12.2026) | `compare_c.py --fr 400` without mismatch, native and with `--interp`, in both modes; every program has a class; terminating programs print what the model prints; compilers, runtimes and seed unchanged; `compare_c.py` at most 10 % slower; green CI run on Ubuntu and Windows |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -2913,3 +2914,41 @@ Deviations from the plan:
 Measured on Windows (Ryzen 7900X, MSVC, release), old and new compiler alternately, median of 15, 9 and 7 runs.
 
 Checked: fixpoint and `--check-seed` with `bootstrap.cmd`; `crescc test`, `crescc test --interp` and `cresc test .`; `cargo test`, `cresc syntaxtest`; `run_tests.py`; all parts of `check.py`; all on Windows.
+
+### M42. FCres comparisons beyond the guaranteed call depth
+
+**M42 planned (10.12.2026).** In M41, `compare_c.py --fr 50` (native code against `cresi`) showed three mismatches in release mode: the generated FCres programs of seeds 1, 8 and 24. The compiler of M40 gives the same result. What was found:
+
+- **Cause.** The three programs recurse without end; the FCres model also runs past any depth on them. R-12.10 guarantees 10,000 nested calls and leaves the depth of the overflow to the implementation. `cresi`, `cresc` and native code in debug mode count calls up to 12,000 (`RT_MAX_DEPTH`, `MAX_DEPTH`); native code in release mode measures the stack (M31) and only stops at 512 MB. The output before the `StackOverflowError` and during cleanup depends on that depth: native code prints millions of lines, `cresi` about 72,000. `compare_c.py` only normalizes the text of the message, not the output.
+- **Extent.** Seeds 5, 17 and 25 recurse without end as well and match only because they print little. Of 400 generated programs, 123 are accepted and translatable: 74 terminate (call depth at most 100), 20 end with `BorrowError`, 28 go beyond 10,000 calls, and 1 runs out of fuel in the model. About a quarter of the generated programs therefore compare behaviour that the specification leaves open; a change in the size of stack frames in release mode would shift the mismatches to other seeds.
+- **Assessment.** The compilers and runtimes behave as specified; the comparison is wrong. M42 changes `compare_c.py` and the documentation, not the compilers, the runtimes or R-12.10.
+
+| Part | Content |
+|---|---|
+| Classification | `compare_c.py` runs every FCres program in the model (`fcres.interp`) with a call-depth counter (limit 10,000 as in R-12.10) and with fuel, in a thread with a large stack and a raised recursion limit. Classes: terminates (with output), `BorrowError`, deeper than guaranteed, out of fuel; a model error (`Stuck`, invariant) is reported as a finding. |
+| Comparison per class | Terminates: C and `cresi` as today, plus the output of the model as a third oracle, in both modes. `BorrowError`: C and `cresi` as today; both end with exit code 2 and `BorrowError`. Deeper than guaranteed: complete comparison in debug mode (all three count to 12,000), in release mode only exit code 2 and `StackOverflowError` in both, no comparison of the output. Out of fuel: as today. |
+| Report | `compare_c.py` prints the number of programs per class; `-v` names the class of each program. |
+| Documentation | Docstring of `compare_c.py`, `fr-model/README` (en, de): which classes are compared how, and why. |
+
+Order: classification with the measured counts; comparison per class; model as an oracle and analysis of any difference it finds; documentation; measuring.
+
+Targets (Windows with MSVC and Linux with gcc):
+
+| Measurement | Baseline | Target |
+|---|---|---|
+| (1) `compare_c.py --fr 400`, native and `--interp`, both modes | 3 mismatches at `--fr 50` (native, release) | no mismatch |
+| (2) Classification of the 400 generated programs | – | every program has a class; 74 terminate, 20 `BorrowError`, 28 deeper than guaranteed, 1 out of fuel (state at the start, recomputed if the generator changes) |
+| (3) Terminating programs against the model | not compared | C and `cresi` print what the model prints, in both modes; every difference is fixed or recorded in `fr-model/comparison-findings` with a reason |
+| (4) Programs deeper than guaranteed | compared completely in both modes | completely in debug mode; exit code 2 and `StackOverflowError` in release mode |
+| (5) Compilers, runtimes and seed | – | unchanged; `compare_c.py --fr 400` at most 10 % slower |
+
+| Risk | Countermeasure |
+|---|---|
+| The model as a new oracle finds differences in terminating programs | They are findings in their own right: analyze, fix in the implementation or the model, or record them with a reason; the known cases `seed118` and `seed1070` end with `BorrowError` and are compared as today. |
+| The depth in the model does not match the depth in Cres (destructors, borrow methods) | Wide gap: terminating programs reach at most 100 calls, endless ones the limit; a program between 1,000 and 10,000 calls is reported on its own instead of being classified silently. |
+| The model runs out of Python stack | Own thread with a large stack and a raised recursion limit, as in the preliminary measurement. |
+| Weaker comparison hides errors in release mode | Only for programs beyond the guarantee of R-12.10; debug mode still compares them completely, and `check.py stack` keeps checking overflows in both modes. |
+
+Not in M42: the same depth for native code in release mode (would cost the speed of M31), a change to R-12.10, changes to the generator (they would renumber the seeds of known findings), the cleanup cases `seed118` and `seed1070`.
+
+M42 is done when targets (1) to (5) are reached or adjusted with a justifying measurement; the documentation describes the classes in both languages; all parts of `check.py` pass; `compare.py --cresc` shows no difference; the seed stays unchanged and the CI run on Ubuntu and Windows is green.
