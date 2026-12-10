@@ -34,6 +34,7 @@ using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
 using compiler.syntax.Recovery;
+using compiler.syntax.Unparen;
 using compiler.project.Workspace;
 using compiler.project.SourceFile;
 using compiler.project.CachedTree;
@@ -621,7 +622,13 @@ private:
                 }
                 (i32 sl, i32 sc) = LanguageServer::positionOf(starts, s);
                 Node? parsed = Source::parseMember(sb.toString(), sl, sc);
-                if (parsed == null || parsed.kind != m.kind || !LanguageServer::sameHead(m, parsed)) {
+                if (parsed == null) {
+                    return LanguageServer::noSplice("member not readable or head changed");
+                }
+                // wie beim Laden (Project.parseFile): Klammern, die nur gruppieren, entfernen
+                Node fresh = parsed;
+                Unparen::strip(mut fresh);
+                if (fresh.kind != m.kind || !LanguageServer::sameHead(m, fresh)) {
                     return LanguageServer::noSplice("member not readable or head changed");
                 }
                 i64 def = -1;
@@ -634,7 +641,6 @@ private:
                     return LanguageServer::noSplice("no type");
                 }
                 // M41: eine Kette, die sich nur mit der Prüfung umschreiben lässt (ChainSettle)
-                Node fresh = parsed;
                 ChainInfo ci = Desugar::chainsWith(mut fresh, Desugar::seqAliases(unit));
                 if (ci.bound || (ci.any() && a.ws.chainsTyped)) {
                     return LanguageServer::noSplice("chain needs types");

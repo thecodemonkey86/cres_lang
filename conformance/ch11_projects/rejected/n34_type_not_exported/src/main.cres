@@ -1,0 +1,7 @@
+using mathlib.Box;
+using mathlib.Hidden; // FEHLER
+
+i32 main(string[] args) {
+    Box b = new Box();
+    return 0;
+}

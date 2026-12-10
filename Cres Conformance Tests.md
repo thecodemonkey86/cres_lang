@@ -13,6 +13,8 @@ The decisions for this chapter appear in Sections 25 and 26 of the design decisi
 | V-14.1 | Runtime tests can set command line arguments (`// Argumente: …`) and default input (`// Eingabe: "…"`) (R-14.5). |
 | V-14.3 | (assumed on 22.11.2026, from Milestone M5) Each runtime test runs per mode in a fresh, empty working directory, where it is allowed to create, read and delete files and directories; relative paths refer to them. After that, the directory is deleted. Outside of it, a test does not write anything. `cres.io` (R-13.19, R-13.20) can be checked without prepared files, and tests do not interfere with each other. |
 | V-14.4 | (assumed on 3.12.2026) A runtime test can set with `// Höchstdauer: N s` how long a run per mode may take at most; if it takes longer, the test fails (R-14.5). This catches a program that prints what is expected but waits for something that ends immediately according to the specification, such as a process that the release kills (R-13.68). |
+| V-14.5 | (assumed on 10.12.2026) Rule coverage is a check, not a report: a gap fails the test run. In addition, each rule that `crescc` or `cresc` can name in an error message needs a rejected test that lists it in its header (R-14.6). Reason: the bug reports of 8 to 10.12.2026 found many programs that the compilers wrongly accepted; a rule with an error message but no rejected test is the most common gap behind them. |
+| V-14.6 | (assumed on 10.12.2026) Varied tests: a tool rewrites the test suite in another notation that the specification says changes nothing, starting with grouping parentheses around subexpressions (R-8.6). Each varied test must have the same judgment as the original (R-14.7). Parentheses that carry meaning are left out: around the callee of a call, around a chain with `?.` (R-6.16) and around a number literal after a minus (R-4.7). Reason: five findings of 10.12.2026 (and one of 8.12.2026) were parentheses that an implementation treated differently from the expression without them. |
 | V-14.2 | (assumed on 21.11.2026, from Milestone M3) An error message may specify several rules: the violated rule and the rules that justify why it is violated. `x.run()` after `x = null;` Injured R-6.2, justified by R-6.11; indicates the message `[R-6.2, R-6.11]`. A rejected test is met if one of the above rules is the expected one (R-14.7). without this clarification, the main rule would have to change depending on the cause, although the violation is the same. |
 
 ## 1. Test suite layout
@@ -63,7 +65,7 @@ A test may carry the header `// Seit: M21` (or another milestone): it documents 
 
 Without mode, the expectation applies to both modes. `Ausgabe` is the full text of the standard output; lines are separated by `\n`, the last line break is missing. In the quoted texts of `Erwartet` and `Eingabe`, `\n`, `\r` and `\t` stand for line feed, carriage return and tab, a backslash before any other character for that character. `Fehlerausgabe enthält` only checks if the text occurs, otherwise messages may differ per implementation. Missing `Ausgabe`, the standard output is not checked.
 
-**R-14.6 (Rule coverage).** Refer to each rule `R-x.y` in at least one test header. Where applicable, include an accepted and a rejected case. The test runner compares rule definitions with the references in test headers and lists any gaps without failing the run. It excludes Chapters 1 and 14 because they concern the specification and test suite themselves. Section 5 explains the remaining rules that cannot be tested with a single program.
+**R-14.6 (Rule coverage).** Refer to each rule `R-x.y` in at least one test header. Where applicable, include an accepted and a rejected case. In addition, list each rule that an implementation can name in an error message in the header of at least one rejected test (V-14.5). The test runner (R-14.8) compares rule definitions with the references in test headers, and the rules in the error messages in the source of `crescc` and `cresc` with the headers of the rejected tests; each gap fails the run, as does a rule in a message that no chapter defines. It excludes Chapters 1 and 14 because they concern the specification and test suite themselves. Section 5 explains the remaining rules that cannot be tested with a single program, Section 5.1 the error rules without a rejected test; they do not count as gaps.
 
 ## 3. Implementation conformance
 
@@ -86,6 +88,7 @@ An implementation that offers only one mode is compliant with this mode; the rul
 | `crescc test` | Checks acceptance, rejection, and warnings according to R-14.7. Runtime cases are built natively in both modes and run in fresh working directories. |
 | `crescc test --interp` | Runs runtime cases in both modes in the bytecode runtime, the reference of R-12.3, including invariant checks. |
 | `cresc test` (Rust implementation, the independent cross-check) | the same judgment per test as `crescc test`; runtime tests run in the interpreter of `cresc` in both modes. |
+| `cres-grammar/tools/variants.py parens`, then `crescc test --interp` and `cresc test` on the copy | that each test keeps its judgment, output and exit code when grouping parentheses surround its subexpressions (R-8.6); the tool writes a copy of `conformance/` in which only the notation changes (V-14.6) |
 
 Status 26.11.2026 (M9): `cresc test` and `crescc test` pass all 332 tests; new are 13 tests for the registry in the file system (chapter 11, section 5a) and `l50_sha256` (R-13.46). Before that, status 26.11.2026 (M8): `cresc test` and `crescc test` pass all 318 tests, `crescc test` under Windows (MSVC) and Linux (gcc) with native programs in both modes; new are the runtime tests for processes, the program path and `Dir::removeAll` (R-13.43 to R-13.45). Checks the semantics of all chapters `cresc test`; as of 23.11.2026: all 293 tests pass (translate or reject, runtime tests performed in both modes), including new tests for `cres.random` (R-13.23 to R-13.25), the vector algorithms (R-13.26, R-13.27), `cres.math` (R-13.28, R-13.29), the text aids (R-13.30), the file operations (R-13.31) and `Deque` and `getOrPut` (R-13.32, R-13.33).
 
@@ -117,6 +120,12 @@ These rules cannot be checked with a single test program (R-14.6). The test run 
 | R-8.28 | Reference to Chapter 9; tested by its tests |
 | R-11.31 | `publish` and `withdraw` are commands, not programs; checked by `.github/scripts/check.py registry` (chapter 11, section 8) |
 | R-11.22 | the interim representation is not observable (R-12.4) |
+| R-11.33 | protocol of a registry on the network; checked by `.github/scripts/check.py registry-net` |
+| R-11.34 | log of events; checked by `.github/scripts/check.py registry-net` (content, rebuilt by `serve`) |
+| R-11.35 | the compiler's cache; checked by `.github/scripts/check.py registry-net` |
+| R-11.36 | checks of the log; checked by `.github/scripts/check.py registry-net` (rewritten log, changed file) |
+| R-11.37 | compiling offline; checked by `.github/scripts/check.py registry-net` |
+| R-11.38 | `crescc registry serve` is a command, not a program; checked by `.github/scripts/check.py registry-net` |
 | R-12.1 | Definition |
 | R-12.2 | covered by R-14.7: each test applies to both modes |
 | R-12.3 | concerns the development of implementation, not a program |
@@ -126,3 +135,12 @@ These rules cannot be checked with a single test program (R-14.6). The test run 
 | R-15.17 | covered by R-14.7: each runtime test of chapter 15 applies to both modes |
 | R-16.21 | repeats R-12.10 for every thread; a stack overflow is not tested (R-12.10) |
 | R-16.23 | covered by R-14.7: each runtime test of chapter 16 applies to both modes |
+
+### 5.1 Error rules without a rejected test
+
+`crescc` or `cresc` name these rules in an error message, but no rejected test can trigger them (R-14.6, V-14.5).
+
+| Rules | Justification |
+|---|---|
+| R-11.1 | reported when a source file cannot be read; the test suite only contains valid UTF-8 because its tools read every file as UTF-8 |
+| R-15.12 | a missing C library is an error when building in release mode, not when checking; covered by the runtime tests of chapter 15 |

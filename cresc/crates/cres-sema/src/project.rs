@@ -300,6 +300,7 @@ impl Workspace {
     pub fn reread(&mut self, file: usize, fb: &HashSet<String>) {
         let f = &mut self.files[file];
         if let Ok(mut unit) = cres_syntax::parse(&f.text, &f.syms) {
+            cres_syntax::unparen::strip(&mut unit);
             f.chains = cres_syntax::desugar::chains_with(&mut unit, fb);
             f.unit = unit;
         }
@@ -377,6 +378,8 @@ impl Workspace {
         syms.extend(symbols.iter().cloned());
         match cres_syntax::parse(&source, &syms) {
             Ok(mut unit) => {
+                // Klammern, die nur gruppieren, vor allem anderen entfernen (R-8.6)
+                cres_syntax::unparen::strip(&mut unit);
                 let chains = cres_syntax::desugar::chains(&mut unit);
                 let text = if chains.any() { source } else { String::new() };
                 self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected, chains, text, syms })

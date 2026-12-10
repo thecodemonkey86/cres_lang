@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.10
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Hidden ist in mathlib nicht exportiert).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: mathlib
+    path: dep

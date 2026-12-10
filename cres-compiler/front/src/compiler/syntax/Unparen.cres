@@ -1,0 +1,50 @@
+// Gruppierungsklammern (R-8.6): Klammern ändern nur die Gruppierung. Der Parser behält sie als
+// Knoten "paren", damit fmt und der Sprachserver den Text treu wiedergeben; vor der Prüfung
+// entfernt Unparen jeden Klammerknoten, der nur gruppiert. Prüfung, Codeerzeugung und
+// Interpreter sehen dann (x), ((x)) und x gleich, statt jede Stelle einzeln auf "paren" zu
+// prüfen. Gleichwertig zu cresc/crates/cres-syntax/src/unparen.rs.
+//
+// Es bleiben nur Klammern, die laut Spezifikation etwas bedeuten:
+//   - um den Aufgerufenen eines Aufrufs: (a.m)(x) ruft den Funktionswert im Feld m (R-10.16),
+//     a.m(x) die Methode m;
+//   - um eine Kette mit ?.: (a?.b).c bricht die Kurzschlusskette (R-6.16);
+//   - um ein Zahlliteral hinter einem Minus: -128 ist ein Literal, -(128) die Negation des
+//     Literals 128 (R-4.7).
+package compiler.syntax;
+
+export class Unparen {
+public:
+    // Entfernt die Klammerknoten unter n, die nur gruppieren
+    static void strip(mut Node n) {
+        bool negated = n.kind == "unary" && n.text == "-";
+        for (i64 i = 0; i < n.kids.length; i++) {
+            bool callee = n.kind == "call" && i == 0;
+            while (n.kids[i].kind == "paren" && !callee && !(negated && Unparen::numberInside(n.kids[i]))
+                && !Unparen::safeChain(n.kids[i].kids[0])) {
+                Node inner = replace(mut n.kids[i].kids[0], new Node("none", "", 0, 0));
+                n.kids[i] = inner;
+            }
+            Unparen::strip(mut n.kids[i]);
+        }
+    }
+
+private:
+    // ein Zahlliteral, auch in weiteren Klammern
+    static bool numberInside(Node e) {
+        if (e.kind == "paren") {
+            return Unparen::numberInside(e.kids[0]);
+        }
+        return e.kind == "int" || e.kind == "float";
+    }
+
+    // eine Zugriffskette, die ein ?. enthält
+    static bool safeChain(Node e) {
+        if (e.kind == "member") {
+            return e.text.contains("safe") || Unparen::safeChain(e.kids[0]);
+        }
+        if (e.kind == "call" || e.kind == "index" || e.kind == "slice" || e.kind == "paren") {
+            return Unparen::safeChain(e.kids[0]);
+        }
+        return false;
+    }
+}

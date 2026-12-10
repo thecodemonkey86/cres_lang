@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Circle trägt ein Feld, nicht zwei).
+
+enum Shape {
+    Circle(f64 r),
+    Empty,
+}
+
+i32 main(string[] args) {
+    Shape s = Shape::Circle(1.0, 2.0); // FEHLER
+    return 0;
+}

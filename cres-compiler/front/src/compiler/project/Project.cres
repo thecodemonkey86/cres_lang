@@ -23,6 +23,7 @@ using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
 using compiler.syntax.Recovery;
+using compiler.syntax.Unparen;
 using cres.sync.Thread;
 using cres.sync.ThreadPool;
 using cres.sync.Task;
@@ -737,6 +738,8 @@ private:
             } else {
                 u = Source::parse(source, syms);
             }
+            // Klammern, die nur gruppieren, vor allem anderen entfernen (R-8.6)
+            Unparen::strip(mut u);
             // M39: Ketten vor der Nummerierung umschreiben (nur in Dateien, die seq oder Seq enthalten)
             if (source.contains("seq") || source.contains("Seq")) {
                 r.chains = Desugar::chainsWith(mut u, fb);

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (cast wandelt nur zwischen Zahltypen, char, byte und Enums um, nicht aus string).
+
+i32 main(string[] args) {
+    string s = "5";
+    i32 n = cast<i32>(s); // FEHLER
+    return n;
+}

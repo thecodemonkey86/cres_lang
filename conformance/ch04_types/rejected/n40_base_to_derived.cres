@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Animal ist kein Untertyp von Dog).
+
+class Animal {
+public:
+    constructor() { }
+}
+
+class Dog : Animal {
+public:
+    constructor() : base() { }
+}
+
+i32 main(string[] args) {
+    Dog d = new Animal(); // FEHLER
+    return 0;
+}

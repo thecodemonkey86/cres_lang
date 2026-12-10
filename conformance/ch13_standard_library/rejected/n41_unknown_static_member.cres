@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i32 hat kein statisches Member parseNumber).
+
+i32 main(string[] args) {
+    i32 n = i32::parseNumber("1"); // FEHLER
+    return n;
+}

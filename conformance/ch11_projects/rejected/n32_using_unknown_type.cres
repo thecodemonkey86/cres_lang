@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Paket cres.core hat keinen Typ Nope).
+
+using cres.core.Nope; // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

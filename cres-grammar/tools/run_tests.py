@@ -11,7 +11,9 @@ Vier Arten von Tests:
                          müssen fehlerfrei geparst werden; ein abgelehnter
                          Test darf nur einen Syntaxfehler in der mit FEHLER
                          markierten Zeile haben.
-Dazu meldet er die Regelabdeckung (Kapitel 14, R-14.6).
+Dazu prüft er die Regelabdeckung (Kapitel 14, R-14.6): jede Regel in einem
+Testkopf, jede Regel aus einer Fehlermeldung von crescc oder cresc in einem
+abgelehnten Test, sonst eine Begründung in Abschnitt 5; jede Lücke ist ein Fehlschlag.
 Zusätzlich meldet der Lauf jede Stelle, an der ANTLR eine echte
 Mehrdeutigkeit der Grammatik feststellt.
 """
@@ -130,20 +132,48 @@ def first_statement_rule(tree):
     return CresParser.ruleNames[child.getRuleIndex()]
 
 
-RULE_DEF = re.compile(r"^(?:\*\*|)R-(\d+)\.(\d+)[ (*]", re.M)
+# auch eine Regel ohne Titel: **R-13.5.** …
+RULE_DEF = re.compile(r"^(?:\*\*|)R-(\d+)\.(\d+)(?:[ (*]|\.\*\*)", re.M)
 RULE_REF = re.compile(r"R-(\d+)\.(\d+)")
 
 
 def exempt_rules():
-    """Regeln, die sich nicht mit einem einzelnen Testprogramm prüfen lassen; sie stehen
-    mit Begründung in Abschnitt 5 von „Cres Konformitätstests“ (R-14.6)."""
+    """Regeln, die sich nicht mit einem einzelnen Testprogramm prüfen lassen, und Fehlerregeln
+    ohne Ablehnungstest; beide stehen mit Begründung in Abschnitt 5 von „Cres Konformitätstests“
+    (R-14.6), die zweiten im Unterabschnitt 5.1. Liefert (ohne Test, ohne Ablehnungstest)."""
     doc = (ROOT.parent / "Cres Conformance Tests.md").read_text(encoding="utf-8")
     start = doc.find("## 5.")
     if start < 0:
-        return set()
+        return set(), set()
     end = doc.find("\n## ", start + 1)
     section = doc[start:end if end > 0 else len(doc)]
-    return {(int(a), int(b)) for a, b in re.findall(r"^\| R-(\d+)\.(\d+) \|", section, re.M)}
+    sub = section.find("\n### ")
+    rows = r"^\| R-(\d+)\.(\d+) \|"
+    if sub < 0:
+        return {(int(a), int(b)) for a, b in re.findall(rows, section, re.M)}, set()
+    untested = {(int(a), int(b)) for a, b in re.findall(rows, section[:sub], re.M)}
+    unrejected = {(int(a), int(b)) for a, b in re.findall(rows, section[sub:], re.M)}
+    return untested, unrejected
+
+
+ERROR_RULE = re.compile(r'"R-(\d+)\.(\d+)"')
+
+
+def error_rules():
+    """Regeln, die crescc oder cresc in einer Fehlermeldung nennen können: jede Regel als
+    Textliteral im Quelltext beider Compiler, ohne Kommentare und ohne Zeilen, die eine Warnung
+    melden. Liefert {Regel: erste Fundstelle}."""
+    sources = (sorted((ROOT.parent / "cres-compiler" / "front" / "src").rglob("*.cres"))
+               + sorted((ROOT.parent / "cresc" / "crates").rglob("*.rs")))
+    found = {}
+    for path in sources:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            code = line.split("//", 1)[0]
+            if "warn" in code or "warning: true" in code:
+                continue
+            for m in ERROR_RULE.finditer(code):
+                found.setdefault((int(m.group(1)), int(m.group(2))), f"{path.name}:{n}")
+    return found
 
 
 def conformance_units():
@@ -196,21 +226,25 @@ def check_unit(path, kind, sources, header, files):
 def rule_coverage():
     """Vergleicht die in den Kapiteldokumenten definierten Regeln R-x.y mit den
     Regeln, die in den Kopfzeilen der Testprogramme genannt werden (Kapitel 14,
-    R-14.6). Fehlende Regeln sind kein Fehlschlag, sie werden nur gemeldet."""
+    R-14.6), und die Regeln aus den Fehlermeldungen der Compiler mit den Kopfzeilen
+    der abgelehnten Tests. Liefert (Zeilen, Zahl der Lücken); jede Lücke ist ein Fehlschlag."""
     defined = {}
     for doc in sorted(ROOT.parent.glob("Cres *.md")):
         if doc.name.endswith(".de.md"):
             continue
         for m in RULE_DEF.finditer(doc.read_text(encoding="utf-8")):
             defined.setdefault(int(m.group(1)), set()).add(int(m.group(2)))
-    mentioned = set()
+    mentioned, rejected = set(), set()
     sources = (list(CONFORMANCE.rglob("*.cres")) + list(CONFORMANCE.rglob("cres.yaml"))
                + list((ROOT.parent / "fr-model" / "tests").rglob("*.fr")))
     for path in sources:
         head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:6])
+        negative = CONFORMANCE in path.parents and any(p.name == "rejected" for p in path.parents)
         for m in RULE_REF.finditer(head):
             mentioned.add((int(m.group(1)), int(m.group(2))))
-    exempt = exempt_rules()
+            if negative:
+                rejected.add((int(m.group(1)), int(m.group(2))))
+    exempt, exempt_rejection = exempt_rules()
     out, total, covered, excused = [], 0, 0, 0
     for chapter in sorted(defined):
         if chapter in (1, 14):      # Regeln über die Spezifikation und die Testsuite selbst
@@ -225,9 +259,25 @@ def rule_coverage():
         text = ", ".join(f"R-{chapter}.{r}" for r in missing) if missing else "none"
         note = f", {len(free)} exempt" if free else ""
         out.append(f"  Chapter {chapter:2}: {len(tested):3} of {len(rules):3} rules covered{note}. Missing: {text}")
+    gaps = total - covered - excused
     out.append(f"  total: {covered} of {total} rules listed in at least one test header, "
-               f"{excused} exempt, {total - covered - excused} missing")
-    return out
+               f"{excused} exempt, {gaps} missing")
+    out.append("")
+    out.append("== Error rules without a rejected test ==")
+    reported = error_rules()
+    known = {(c, r) for c, rules in defined.items() for r in rules}
+    unknown = sorted(rule for rule in reported if rule not in known)
+    need = sorted(rule for rule in reported
+                  if rule in known and rule[0] not in (1, 14) and rule not in rejected
+                  and rule not in exempt and rule not in exempt_rejection)
+    out.append(f"  {len(reported)} rules named in compiler errors, {len(need)} without a rejected test "
+               f"({len(exempt_rejection)} exempt in section 5.1)")
+    out.extend(f"  MISSING  R-{c}.{r}  (reported at {reported[(c, r)]})" for c, r in need)
+    # Eine Regel in einer Meldung, die keine Spezifikation definiert, ist ein Tippfehler im Compiler.
+    out.extend(f"  UNDEFINED  R-{c}.{r}  (reported at {reported[(c, r)]})" for c, r in unknown)
+    stale = sorted(rule for rule in exempt_rejection if rule in rejected)
+    out.extend(f"  STALE  R-{c}.{r} is exempt in section 5.1 but has a rejected test" for c, r in stale)
+    return out, gaps + len(need) + len(unknown) + len(stale)
 
 
 def main():
@@ -318,7 +368,9 @@ def main():
 
     lines.append("")
     lines.append("== Rules not listed in any test header ==")
-    lines.extend(rule_coverage())
+    coverage, gaps = rule_coverage()
+    lines.extend(coverage)
+    failures += gaps
 
     lines.append("")
     counts = (len(list((ROOT / "tests" / "pos").glob("*.cres"))), len(NEGATIVE), len(PROBES))

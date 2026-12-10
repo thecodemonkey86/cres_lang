@@ -1,0 +1,11 @@
+package mathlib;
+
+export class Box {
+public:
+    constructor() { }
+}
+
+class Hidden {
+public:
+    constructor() { }
+}

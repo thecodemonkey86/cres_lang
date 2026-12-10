@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Circle hat copy, seine Basisklasse Shape nicht).
+
+class Shape {
+public:
+    constructor() { }
+}
+
+class Circle : Shape {
+public:
+    f64 r;
+    constructor(f64 r) : base() { this.r = r; }
+    copy(Circle other) { this.r = other.r; } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

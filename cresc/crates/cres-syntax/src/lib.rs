@@ -11,6 +11,7 @@ pub mod dump;
 pub mod lexer;
 pub mod parser;
 pub mod preprocess;
+pub mod unparen;
 
 use std::collections::HashSet;
 

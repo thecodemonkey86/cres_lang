@@ -1,0 +1,6 @@
+package acme.n;
+
+export class Info {
+public:
+    static i64 answer() { return 42; }
+}

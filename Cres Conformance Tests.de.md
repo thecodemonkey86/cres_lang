@@ -13,6 +13,8 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 | V-14.1 | Laufzeittests können Kommandozeilenargumente (`// Argumente: …`) und die Standardeingabe (`// Eingabe: "…"`) festlegen (R-14.5). |
 | V-14.3 | (angenommen am 22.11.2026, aus Meilenstein M5) Jeder Laufzeittest läuft je Modus in einem frischen, leeren Arbeitsverzeichnis. Er darf dort Dateien und Verzeichnisse anlegen, lesen und löschen; relative Pfade beziehen sich darauf. Danach wird das Verzeichnis gelöscht. Außerhalb davon schreibt ein Test nichts. Damit lassen sich `cres.io` (R-13.19, R-13.20) ohne vorbereitete Dateien prüfen, und Tests stören sich nicht gegenseitig. |
 | V-14.4 | (angenommen am 3.12.2026) Ein Laufzeittest kann mit `// Höchstdauer: N s` festlegen, wie lange ein Lauf je Modus höchstens dauern darf; dauert er länger, ist der Test nicht bestanden (R-14.5). So fällt auf, wenn ein Programm zwar das Erwartete ausgibt, aber auf etwas wartet, das nach der Spezifikation sofort endet, etwa ein Prozess, den die Freigabe beendet (R-13.68). |
+| V-14.5 | (angenommen am 10.12.2026) Die Regelabdeckung ist eine Prüfung, kein Bericht: Eine Lücke lässt den Testlauf scheitern. Jede Regel, die `crescc` oder `cresc` in einer Fehlermeldung nennen kann, braucht dazu einen abgelehnten Test, der sie im Kopf nennt (R-14.6). Grund: Die Fehlerberichte vom 8. bis 10.12.2026 fanden viele Programme, die die Compiler zu Unrecht annahmen; eine Regel mit Meldung, aber ohne abgelehnten Test, ist die häufigste Lücke dahinter. |
+| V-14.6 | (angenommen am 10.12.2026) Abgewandelte Tests: Ein Werkzeug schreibt die Testsuite in einer anderen Schreibweise neu, die nach der Spezifikation nichts ändert, zuerst mit Gruppierungsklammern um Teilausdrücke (R-8.6). Jeder abgewandelte Test muss dasselbe Urteil haben wie das Original (R-14.7). Ausgenommen sind Klammern, die etwas bedeuten: um den Aufgerufenen eines Aufrufs, um eine Kette mit `?.` (R-6.16) und um ein Zahlliteral hinter einem Minus (R-4.7). Grund: Fünf Befunde vom 10.12.2026 (und einer vom 8.12.2026) waren Klammern, die eine Implementierung anders behandelte als den Ausdruck ohne sie. |
 | V-14.2 | (angenommen am 21.11.2026, aus Meilenstein M3) Eine Fehlermeldung darf mehrere Regeln nennen: die verletzte Regel und die Regeln, die begründen, warum sie verletzt ist. Beispiel: `x.run()` nach `x = null;` verletzt R-6.2, begründet durch R-6.11; die Meldung nennt `[R-6.2, R-6.11]`. Ein abgelehnter Test ist erfüllt, wenn eine der genannten Regeln die erwartete ist (R-14.7). Ohne diese Klarstellung müsste die Hauptregel je nach Ursache wechseln, obwohl der Verstoß derselbe ist. |
 
 ## 1. Aufbau
@@ -63,7 +65,7 @@ Ein Test kann die Kopfzeile `// Seit: M21` (oder einen anderen Meilenstein) trag
 
 Ohne Modus gilt die Erwartung für beide Modi. `Ausgabe` ist der vollständige Text der Standardausgabe; Zeilen werden durch `\n` getrennt, der letzte Zeilenumbruch fehlt. In den Texten in Anführungszeichen bei `Erwartet` und `Eingabe` stehen `\n`, `\r` und `\t` für Zeilenvorschub, Wagenrücklauf und Tabulator, ein Backslash vor einem anderen Zeichen für dieses Zeichen. `Fehlerausgabe enthält` prüft nur, ob der Text vorkommt, weil Meldungen sonst je Implementierung abweichen dürfen. Fehlt `Ausgabe`, wird die Standardausgabe nicht geprüft.
 
-**R-14.6 (Regelabdeckung).** Jede Regel `R-x.y` aus den Kapiteln soll in der Kopfzeile mindestens eines Tests genannt sein, wo es sinnvoll ist in einem akzeptierten und einem abgelehnten. Der Testlauf (R-14.8) vergleicht die in den Kapiteldokumenten definierten Regeln mit den in Testköpfen genannten und listet die fehlenden; eine Lücke ist kein Fehlschlag. Die Regeln der Kapitel 1 und 14 betreffen die Spezifikation und die Testsuite selbst und zählen nicht mit. Regeln, die sich mit einem einzelnen Testprogramm nicht prüfen lassen, stehen mit Begründung in Abschnitt 5; sie gelten nicht als Lücke.
+**R-14.6 (Regelabdeckung).** Jede Regel `R-x.y` aus den Kapiteln soll in der Kopfzeile mindestens eines Tests genannt sein, wo es sinnvoll ist in einem akzeptierten und einem abgelehnten. Jede Regel, die eine Implementierung in einer Fehlermeldung nennen kann, ist zudem im Kopf mindestens eines abgelehnten Tests genannt (V-14.5). Der Testlauf (R-14.8) vergleicht die in den Kapiteldokumenten definierten Regeln mit den in Testköpfen genannten und die Regeln aus den Fehlermeldungen im Quelltext von `crescc` und `cresc` mit den Köpfen der abgelehnten Tests; jede Lücke ist ein Fehlschlag, ebenso eine Regel in einer Meldung, die kein Kapitel definiert. Die Regeln der Kapitel 1 und 14 betreffen die Spezifikation und die Testsuite selbst und zählen nicht mit. Regeln, die sich mit einem einzelnen Testprogramm nicht prüfen lassen, stehen mit Begründung in Abschnitt 5, Fehlerregeln ohne abgelehnten Test in Abschnitt 5.1; sie gelten nicht als Lücke.
 
 ## 3. Konformität
 
@@ -86,6 +88,7 @@ Eine Implementierung, die nur einen Modus anbietet, ist für diesen Modus konfor
 | `crescc test` | Prüft Annahme, Ablehnung und Warnungen nach R-14.7. Laufzeitfälle werden in beiden Modi nativ gebaut und in frischen Arbeitsverzeichnissen ausgeführt. |
 | `crescc test --interp` | Führt die Laufzeitfälle in beiden Modi in der Bytecode-Laufzeit aus, der Referenz nach R-12.3, einschließlich der Invariantenprüfung. |
 | `cresc test` (Rust-Implementierung, die unabhängige Gegenprobe) | dasselbe Urteil je Test wie `crescc test`; Laufzeittests führt der Interpreter von `cresc` in beiden Modi aus. |
+| `cres-grammar/tools/variants.py parens`, danach `crescc test --interp` und `cresc test` auf der Kopie | dass jeder Test sein Urteil, seine Ausgabe und seinen Exit-Code behält, wenn Gruppierungsklammern seine Teilausdrücke umgeben (R-8.6); das Werkzeug schreibt eine Kopie von `conformance/`, in der sich nur die Schreibweise ändert (V-14.6) |
 
 Stand 26.11.2026 (M9): `cresc test` und `crescc test` bestehen alle 332 Tests; neu sind 13 Tests zum Verzeichnis im Dateisystem (Kapitel 11, Abschnitt 5a) und `l50_sha256` (R-13.46). Davor, Stand 26.11.2026 (M8): `cresc test` und `crescc test` bestehen alle 318 Tests, `crescc test` unter Windows (MSVC) und Linux (gcc) mit nativen Programmen in beiden Modi; neu sind die Laufzeittests für Prozesse, den Programmpfad und `Dir::removeAll` (R-13.43 bis R-13.45). Die Semantik aller Kapitel prüft `cresc test`; Stand 23.11.2026: alle 293 Tests bestehen (übersetzen bzw. ablehnen, Laufzeittests in beiden Modi ausgeführt), darunter neue Tests für `cres.random` (R-13.23 bis R-13.25), die Vektor-Algorithmen (R-13.26, R-13.27), `cres.math` (R-13.28, R-13.29), die Text-Hilfen (R-13.30), die Datei-Operationen (R-13.31) sowie `Deque` und `getOrPut` (R-13.32, R-13.33).
 
@@ -117,6 +120,12 @@ Diese Regeln lassen sich nicht mit einem einzelnen Testprogramm prüfen (R-14.6)
 | R-8.28 | Verweis auf Kapitel 9; geprüft durch dessen Tests |
 | R-11.31 | `publish` und `withdraw` sind Befehle und keine Programme; geprüft von `.github/scripts/check.py registry` (Kapitel 11, Abschnitt 8) |
 | R-11.22 | die Zwischenrepräsentation ist nicht beobachtbar (R-12.4) |
+| R-11.33 | Protokoll eines Verzeichnisses im Netz; geprüft von `.github/scripts/check.py registry-net` |
+| R-11.34 | Protokoll der Ereignisse; geprüft von `.github/scripts/check.py registry-net` (Inhalt, Neuaufbau durch `serve`) |
+| R-11.35 | Zwischenspeicher des Compilers; geprüft von `.github/scripts/check.py registry-net` |
+| R-11.36 | Prüfungen des Protokolls; geprüft von `.github/scripts/check.py registry-net` (umgeschriebenes Protokoll, veränderte Datei) |
+| R-11.37 | Übersetzen ohne Netz; geprüft von `.github/scripts/check.py registry-net` |
+| R-11.38 | `crescc registry serve` ist ein Befehl, kein Programm; geprüft von `.github/scripts/check.py registry-net` |
 | R-12.1 | Begriffsbestimmung |
 | R-12.2 | durch R-14.7 abgedeckt: jeder Test gilt für beide Modi |
 | R-12.3 | betrifft die Entwicklung der Implementierung, nicht ein Programm |
@@ -126,3 +135,12 @@ Diese Regeln lassen sich nicht mit einem einzelnen Testprogramm prüfen (R-14.6)
 | R-15.17 | durch R-14.7 abgedeckt: jeder Laufzeittest von Kapitel 15 gilt für beide Modi |
 | R-16.21 | wiederholt R-12.10 für jeden Thread; ein Stapelüberlauf wird nicht getestet (R-12.10) |
 | R-16.23 | durch R-14.7 abgedeckt: jeder Laufzeittest von Kapitel 16 gilt für beide Modi |
+
+### 5.1 Fehlerregeln ohne abgelehnten Test
+
+Diese Regeln nennen `crescc` oder `cresc` in einer Fehlermeldung, ohne dass ein abgelehnter Test sie auslösen kann (R-14.6, V-14.5).
+
+| Regel | Begründung |
+|---|---|
+| R-11.1 | gemeldet, wenn eine Quelldatei nicht lesbar ist; die Testsuite enthält nur gültiges UTF-8, weil ihre Werkzeuge jede Datei als UTF-8 lesen |
+| R-15.12 | eine fehlende C-Bibliothek ist ein Fehler beim Bauen im Releasemodus, nicht bei der Prüfung; abgedeckt durch die Laufzeittests von Kapitel 15 |

@@ -216,7 +216,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 ## 13. void
 
-**R-4.45.** `void` ist nur als Rückgabetyp einer Methode und als letztes Typargument von `Func` erlaubt. Es gibt keine Werte und keine Variablen vom Typ `void`.
+**R-4.45 (void).** `void` ist nur als Rückgabetyp einer Methode und als letztes Typargument von `Func` erlaubt. Es gibt keine Werte und keine Variablen vom Typ `void`.
 
 ## 14. Initialisierung und Typinferenz
 

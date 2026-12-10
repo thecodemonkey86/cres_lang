@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.48
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (var verlangt einen Anfangswert).
+
+i32 main(string[] args) {
+    var x; // FEHLER
+    return 0;
+}

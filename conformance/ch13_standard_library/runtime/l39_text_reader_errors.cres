@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
-// Regel: R-13.31
+// Regel: R-13.31, R-13.5
 // Erwartet: Ausgabe "fehlt.txt\nok\nFormatException"; Exit-Code 0
 using cres.io.File;
 using cres.io.TextReader;

@@ -216,7 +216,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 ## 13. Void
 
-**R-4.45.** `void` is only as a return type of a method and as the last type argument of `Func` There are no values and no variables of the type `void`.
+**R-4.45 (void).** `void` is only as a return type of a method and as the last type argument of `Func` There are no values and no variables of the type `void`.
 
 ## 14. Initialization and Type Inference
 

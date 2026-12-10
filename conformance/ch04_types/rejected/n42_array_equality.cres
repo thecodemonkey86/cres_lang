@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.33
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Arrays haben kein ==).
+
+i32 main(string[] args) {
+    i32[] xs = [1, 2];
+    i32[] ys = [1, 2];
+    bool same = xs == ys; // FEHLER
+    return 0;
+}

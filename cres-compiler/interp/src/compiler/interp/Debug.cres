@@ -27,6 +27,7 @@ using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
+using compiler.syntax.Unparen;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
@@ -932,6 +933,7 @@ public:
             return (false, "[Syntax] " + syntax, none);
         }
         Node n = parsed;
+        Unparen::strip(mut n);
         discard Desugar::chains(mut n);
         i64 end = Node::number(mut n, d.evalNext);
         d.evalNext = end;

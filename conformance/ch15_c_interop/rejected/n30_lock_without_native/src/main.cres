@@ -1,0 +1,6 @@
+using acme.n.Info;
+
+i32 main(string[] args) {
+    print(Info::answer().toString());
+    return 0;
+}

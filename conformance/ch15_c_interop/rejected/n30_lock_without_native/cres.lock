@@ -1,0 +1,6 @@
+# cres.lock: exact versions and checksums of the libraries from the registry (R-11.20).
+# Written by the lock command; do not edit.
+libraries:
+  - name: acme.n   # FEHLER
+    version: 1.0.0
+    checksum: sha256:8d155abc4ed01fa0227cfb5ae662f1878190e66c5ea9ed6695c712bb3118fe20

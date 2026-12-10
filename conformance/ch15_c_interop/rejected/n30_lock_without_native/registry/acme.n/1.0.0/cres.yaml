@@ -1,0 +1,6 @@
+name: acme.n
+version: 1.0.0
+type: library
+sources:
+  - src
+native: true

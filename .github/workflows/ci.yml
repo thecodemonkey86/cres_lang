@@ -35,6 +35,17 @@ jobs:
           }
           cargo run --locked --manifest-path cresc/Cargo.toml -- test .
           exit $LASTEXITCODE
+      - name: Run the conformance tests with grouping parentheses around subexpressions with cresc
+        shell: pwsh
+        run: |
+          python -m pip install antlr4-python3-runtime==4.13.2
+          python -X utf8 cres-grammar/tools/variants.py parens
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+          }
+          cargo run --locked --manifest-path cresc/Cargo.toml -- test cres-compiler/build/variants/parens
+          exit $LASTEXITCODE
       - name: Bootstrap crescc from the C seed
         if: runner.os != 'Windows'
         run: sh cres-compiler/bootstrap/bootstrap.sh
@@ -91,6 +102,18 @@ jobs:
         run: |
           python -m pip install antlr4-python3-runtime==4.13.2
           python -X utf8 cres-grammar/tools/run_tests.py
+      - name: Run the conformance tests with grouping parentheses around subexpressions in cresi
+        shell: pwsh
+        run: |
+          python -X utf8 cres-grammar/tools/variants.py parens
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($IsWindows) {
+            & ./.github/scripts/enter-msvc.ps1
+            & ./cres-compiler/build/crescc.exe test --interp cres-compiler/build/variants/parens
+          } else {
+            & ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/parens
+          }
+          exit $LASTEXITCODE
       - name: Check English CLI output, forwarding to cresi and interactive console I/O
         run: python .github/scripts/check.py cli
       - name: Compare native smoke tests with the interpreter

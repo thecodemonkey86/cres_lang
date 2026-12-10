@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.15
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile
+# (acme.n ist native: true, der Eintrag in cres.lock trägt die Zeile native: true nicht).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+registry: registry
+dependencies:
+  - name: acme.n
+    version: "1.0"
+    allowNative: true
