@@ -215,7 +215,10 @@ class Interp:
                 return ("int", a[1] - b[1])
             return ("int", 1 if a[1] < b[1] else 0)
         if isinstance(e, A.Copy):
-            self.check_access(frame, e.place, "ro")
+            # E-Kopie: copy x liest nur die Variable (der Zähler steigt), nicht das Objekt;
+            # geprüft wird erst ein Pfad durch das Objekt (copy x.f)
+            if len(e.place) > 1:
+                self.check_access(frame, e.place, "ro")
             v = self.wert(frame, e.place)
             if v[0] == "sh":
                 self.live(v[1]).k[0] += 1

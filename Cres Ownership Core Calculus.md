@@ -345,7 +345,7 @@ Big step judgments `H, E ⊢ e ⇓ v ⊣ H', E'` and `H, E ⊢ s̄ ⇓ H', E'`; 
 | Rules | Constructure | Evaluation |
 |---|---|---|
 | E number | `n` | Result `n` |
-| E-copy | `copy p` | Check `p` read access; `v = wert(p)` when `v = sh ℓ` incremented `rc` by 1 |
+| E-copy | `copy p` | for `p = q.f` check read access to `p` (`copy x` reads only the variable, not the object, and checks nothing); `v = wert(p)`; for `v = sh ℓ`, `rc` is incremented by 1 |
 | E-move | `move x` | `v = E(x)`; `E(x) := ⊥` |
 | E-New | `new C(ē)` | arguments from left to right to `v̄`; new address `ℓ`; `H(ℓ) := ⟨C, f̄ ↦ v̄, –⟩`; result `own ℓ` |
 | E-share | `share e` | `e ⇓ own ℓ`; `k(ℓ) := ⟨1, frei⟩`; Result `sh ℓ` |
@@ -540,4 +540,4 @@ Status 21.11.2026 (`fr-model/comparison-report.txt`): All 32 translatable handwr
 
 The comparison has found six gaps in `cresc` that have been fixed: the missing `&` argument for `Foo&` (R-5.9), the replacement of the object behind a `Foo&` parameter (R-8.19, Section 4.4), the missing move of a `own` value to a `shared` or `weak` parameter (V-9), the Borrow return to a `shared` field (R-5.23, V-2), the move of a Borrow return (R-5.24), and the order in `x.f = g(x)` (R-5.7). After V-13 the comparison `demote share e` translates via an auxiliary method, which only puts the value into a `shared` variable.
 
-With `--run` programs that both accept run also in the model and interpreter of `cresc` (milestone M4, with test mode for I-1, I-2, I-4 and I-5). as of 22.11.2026: all 10 handwritten and 466 of 467 executed random programs deliver the same output including the destructors and the same end with `BorrowError`; no invariant is injured. One difference is explained: the model does not clean up after a program error, R-9.14 it requires.
+With `--run` programs that both accept run also in the model and interpreter of `cresc` (milestone M4, with test mode for I-1, I-2, I-4 and I-5). as of 22.11.2026: all 10 handwritten and 466 of 467 executed random programs deliver the same output including the destructors and the same end with `BorrowError`; no invariant is injured. One difference is explained: the model does not clean up after a program error, R-9.14 it requires. Addendum 10.12.2026: a second difference (`seed118`) was due to the model. For `copy x` of a `shared` variable it checked the lock state of the object, although only the count rises and the object is not read; the implementations do not check there. Since then E-copy checks only paths through the object (`copy x.f`).

@@ -1,0 +1,19 @@
+// Regeln: E-Kopie, V-1
+// erwartet: Ausgabe 5 7 5
+class A {
+    int v;
+    int get() ro { return copy this.v; }
+    destructor() { print(copy this.v); }
+}
+main {
+    shared A sa = share (new A(5));
+    weak A wa = demote (copy sa);
+    borrow b = &mut sa {
+        upgrade u = wa {
+            shared A t = copy u;    // kopiert nur den Verweis; das gesperrte Objekt wird nicht gelesen
+            print(b.get());
+        } else {
+        }
+    }
+    print(7);
+}

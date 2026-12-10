@@ -345,7 +345,7 @@ Big-Step-Urteile `H, E ⊢ e ⇓ v ⊣ H', E'` und `H, E ⊢ s̄ ⇓ H', E'`; je
 | Regel | Konstrukt | Auswertung |
 |---|---|---|
 | E-Zahl | `n` | Ergebnis `n` |
-| E-Kopie | `copy p` | Lesezugriff auf `p` prüfen; `v = wert(p)`; bei `v = sh ℓ` wird `rc` um 1 erhöht |
+| E-Kopie | `copy p` | bei `p = q.f` Lesezugriff auf `p` prüfen (`copy x` liest nur die Variable, nicht das Objekt, und prüft nichts); `v = wert(p)`; bei `v = sh ℓ` wird `rc` um 1 erhöht |
 | E-Move | `move x` | `v = E(x)`; `E(x) := ⊥` |
 | E-Neu | `new C(ē)` | Argumente von links nach rechts zu `v̄`; neue Adresse `ℓ`; `H(ℓ) := ⟨C, f̄ ↦ v̄, –⟩`; Ergebnis `own ℓ` |
 | E-Share | `share e` | `e ⇓ own ℓ`; `k(ℓ) := ⟨1, frei⟩`; Ergebnis `sh ℓ` |
@@ -540,4 +540,4 @@ Stand 21.11.2026 (`fr-model/comparison-report.txt`): Alle 32 übersetzbaren hand
 
 Der Vergleich hat in `cresc` sechs Lücken gefunden, die behoben sind: das fehlende `&` am Argument für `Foo&` (R-5.9), das Ersetzen des Objekts hinter einem `Foo&`-Parameter (R-8.19, Abschnitt 4.4), der fehlende Move eines `own`-Werts an einen `shared`- oder `weak`-Parameter (V-9), die Borrow-Rückgabe auf ein `shared`-Feld (R-5.23, V-2), der Move einer Borrow-Rückgabe (R-5.24) und die Reihenfolge in `x.f = g(x)` (R-5.7). Nach V-13 übersetzt der Vergleich `demote share e` über eine Hilfsmethode, die den Wert erst in eine `shared`-Variable legt.
 
-Mit `--run` laufen Programme, die beide annehmen, auch im Modell und im Interpreter von `cresc` (Meilenstein M4, mit Prüfmodus für I-1, I-2, I-4 und I-5). Stand 22.11.2026: alle 10 handgeschriebenen und 466 von 467 ausgeführten Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es.
+Mit `--run` laufen Programme, die beide annehmen, auch im Modell und im Interpreter von `cresc` (Meilenstein M4, mit Prüfmodus für I-1, I-2, I-4 und I-5). Stand 22.11.2026: alle 10 handgeschriebenen und 466 von 467 ausgeführten Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es. Nachtrag 10.12.2026: Ein zweiter Unterschied (`seed118`) lag am Modell. Es prüfte bei `copy x` einer `shared`-Variable den Sperrzustand des Objekts, obwohl dabei nur der Zähler steigt und das Objekt nicht gelesen wird; die Implementierungen prüfen dort nicht. E-Kopie prüft seither nur Pfade durch das Objekt (`copy x.f`).
