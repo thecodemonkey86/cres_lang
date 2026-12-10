@@ -45,7 +45,7 @@ An ordinary lambda may appear only as an argument or in a direct call such as `(
 
 Later assignments to the original variable do not affect the captured value.
 
-**R-10.9 (Borrows cannot be captured by value).** An `own` lambda cannot capture a variable holding only a borrow of an object. Examples include parameters without `own`, `ref` variables, loop elements, and variables from borrow blocks. Use `copy(x)` first to make an owned copy. This restriction leaves primitive values, strings, and `shared` values eligible for capture.
+**R-10.9 (Borrows cannot be captured by value).** An `own` lambda cannot capture a variable holding only a borrow of an object. Examples include parameters without `own`, `ref` variables, loop elements, and variables from borrow blocks. Use `copy(x)` first to make an owned copy. This restriction leaves primitive values, strings, `shared` and `weak` values eligible for capture: they are copyable (R-5.26), also out of a read parameter.
 
 **R-10.10 (`this` in `own` lambdas).** An `own` lambda cannot use `this` directly or through an implicit member receiver because `this` is a borrow.
 

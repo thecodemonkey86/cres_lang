@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T wird Elementtyp eines Kanals; i32? ist nullbar).
+package conformance.ch16;
+
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Transferable;
+
+class Factory<T : Transferable> {
+public:
+    static void open() {
+        (Sender<T> tx, Receiver<T> rx) = Channel<T>::open(1);
+    }
+}
+
+class Use {
+public:
+    static void run() {
+        Factory<i64>::open();
+        Factory<i32?>::open();   // FEHLER
+    }
+}

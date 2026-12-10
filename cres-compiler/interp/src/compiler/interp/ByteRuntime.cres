@@ -869,9 +869,25 @@ public:
                         return r.s;
                     }
                 } catch (Unwind u) {
-                    if (!u.fatal) {
-                        discard takeExc(u);
+                    // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem
+                    // Hinweis auf die zweite Exception, die freigegeben wird
+                    string s = "";
+                    i64 mi = fieldIndex(o.cls, "message");
+                    if (mi >= 0 && mi < o.slots.length && o.slots[mi].k == Tag::STR) {
+                        s = o.slots[mi].s;
                     }
+                    if (!u.fatal) {
+                        shared Val second = takeExc(u);
+                        s = s + " (describe() threw " + excName(second) + ")";
+                        try {
+                            dropValue(second);
+                        } catch (Unwind u2) {
+                            if (!u2.fatal) {
+                                discard takeExc(u2);
+                            }
+                        }
+                    }
+                    return s;
                 }
                 return "";
             }

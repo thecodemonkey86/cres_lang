@@ -87,13 +87,13 @@ Vor Klassen-, Array-, Tupel- und Funktionstypen kann eine Besitzform stehen (`ow
 
 `bool`, `char` und `byte` werden nie automatisch umgewandelt. Die automatische Umwandlung gilt bei Zuweisung, Initialisierung, Argumentübergabe, Rückgabe und für Operanden (R-4.12).
 
-**R-4.7 (Literale).** Ein Zahlliteral hat den Typ, den der Kontext verlangt. Der Compiler prüft, ob der Wert passt (`i8 b = 300;` ist ein Fehler; `f32 x = 0.1;` ist erlaubt und rundet). Ohne Kontext ist ein Ganzzahlliteral `i32`, bei zu großem Wert `i64`, und ein Gleitkommaliteral `f64`. Gleitkommaliterale dürfen einen Exponenten haben (`6.022e23`, `2.5E-3`, siehe Kapitel 2); ist der Wert im Zieltyp nicht endlich darstellbar (`f32 x = 1.0e39;`), ist das ein Fehler. Steht ein Literal als Operand neben einem Wert eines anderen Zahltyps, ist dieser Typ der Kontext (`x + 1` mit `x : i8` rechnet in `i8`).
+**R-4.7 (Literale).** Ein Zahlliteral hat den Typ, den der Kontext verlangt. Der Compiler prüft, ob der Wert passt (`i8 b = 300;` ist ein Fehler; `f32 x = 0.1;` ist erlaubt und rundet). Ohne Kontext ist ein Ganzzahlliteral `i32`, bei zu großem Wert `i64`, und ein Gleitkommaliteral `f64`. Gleitkommaliterale dürfen einen Exponenten haben (`6.022e23`, `2.5E-3`, siehe Kapitel 2); ist der Wert im Zieltyp nicht endlich darstellbar (`f32 x = 1.0e39;`), ist das ein Fehler. Steht ein Literal als Operand neben einem Wert eines anderen Zahltyps, ist dieser Typ der Kontext (`x + 1` mit `x : i8` rechnet in `i8`); die Schiebeweite von `<<` und `>>` ist davon ausgenommen (R-4.16).
 
 **R-4.8 (explizite Umwandlung).** `cast<T>(e)` wandelt zwischen Zahltypen in jede Richtung um, außerdem zwischen `char` und Ganzzahlen (R-4.4), `byte` und `ui8` (R-4.5) sowie Enums mit Zahlwerten und Ganzzahlen (R-4.27).
 
-**R-4.9 (cast zwischen Ganzzahlen).** Passt der Wert in den Zieltyp, bleibt er erhalten. Sonst: Exception im Debugmodus, im Releasemodus werden die unteren Bits behalten (Zweierkomplement).
+**R-4.9 (cast zwischen Ganzzahlen).** Passt der Wert in den Zieltyp, bleibt er erhalten. Sonst: Programmfehler im Debugmodus (R-9.2, R-12.5), im Releasemodus werden die unteren Bits behalten (Zweierkomplement).
 
-**R-4.10 (cast von Gleitkomma zu Ganzzahl).** Die Nachkommastellen werden abgeschnitten (Rundung zur Null). Liegt das Ergebnis außerhalb des Zieltyps oder ist der Wert NaN: Exception im Debugmodus; im Releasemodus Sättigung auf den größten bzw. kleinsten Wert des Zieltyps, NaN wird 0.
+**R-4.10 (cast von Gleitkomma zu Ganzzahl).** Die Nachkommastellen werden abgeschnitten (Rundung zur Null). Liegt das Ergebnis außerhalb des Zieltyps oder ist der Wert NaN: Programmfehler im Debugmodus (R-9.2, R-12.5); im Releasemodus Sättigung auf den größten bzw. kleinsten Wert des Zieltyps, NaN wird 0.
 
 **R-4.11 (cast zu Gleitkomma, V-4.10).** Ganzzahl → Gleitkomma und `f64` → `f32` runden zum nächsten darstellbaren Wert, bei Gleichstand zur geraden Mantisse. Zu große Werte werden ±∞. Diese Umwandlungen werfen nie.
 
@@ -113,13 +113,13 @@ Vor Klassen-, Array-, Tupel- und Funktionstypen kann eine Besitzform stehen (`ow
 
 Dadurch werden auch gemischte Vergleiche mathematisch richtig ausgewertet: `cast<i32>(-1) < cast<ui32>(3_000_000_000)` ist `true`.
 
-**R-4.13 (Arithmetik).** `+`, `-`, `*`, `/`, `%` und die einstelligen `-`, `++`, `--` gibt es für Ganzzahl- und Gleitkommatypen. Das Ergebnis hat den gemeinsamen Typ. Einstelliges `-` auf einem vorzeichenlosen Typ ist ein Fehler.
+**R-4.13 (Arithmetik).** `+`, `-`, `*`, `/`, `%` und das einstellige `-` gibt es für Ganzzahl- und Gleitkommatypen. Das Ergebnis hat den gemeinsamen Typ. `++` und `--` gibt es nur für Ganzzahltypen (R-8.8). Einstelliges `-` auf einem vorzeichenlosen Typ ist ein Fehler.
 
-**R-4.14 (Überlauf).** Liegt das mathematische Ergebnis einer Ganzzahloperation außerhalb des Ergebnistyps, wirft der Debugmodus eine Exception; der Releasemodus rechnet modulo 2ⁿ weiter. Das gilt auch für `i32::MIN / -1`.
+**R-4.14 (Überlauf).** Liegt das mathematische Ergebnis einer Ganzzahloperation außerhalb des Ergebnistyps, ist das im Debugmodus ein Programmfehler (`OverflowError`, R-9.2, R-12.5), der sich nicht fangen lässt; der Releasemodus rechnet modulo 2ⁿ weiter. Das gilt auch für `i32::MIN / -1`.
 
 **R-4.15 (Division).** Ganzzahldivision rundet zur Null; `a % b` hat das Vorzeichen von `a`, und es gilt `(a / b) * b + a % b == a`. Ganzzahldivision und `%` durch 0 werfen in beiden Modi eine Exception. Gleitkommaoperationen folgen IEEE 754 (Division durch 0 ergibt ±∞ oder NaN).
 
-**R-4.16 (Bitoperatoren, V-4.2, V-4.3).** `&`, `|`, `^`, `~` gibt es für Ganzzahltypen (gemeinsamer Typ) und für `byte`. `<<` und `>>` haben den Typ des linken Operanden; der rechte ist eine Ganzzahl. Liegt die Schiebeweite außerhalb von 0 bis Bitbreite − 1: Exception im Debugmodus, im Releasemodus wird sie modulo Bitbreite genommen. `>>` ist bei vorzeichenbehafteten Typen arithmetisch, sonst logisch.
+**R-4.16 (Bitoperatoren, V-4.2, V-4.3).** `&`, `|`, `^`, `~` gibt es für Ganzzahltypen (gemeinsamer Typ) und für `byte`. `<<` und `>>` haben den Typ des linken Operanden; der rechte ist eine Ganzzahl beliebigen Ganzzahltyps und wird nicht an den linken angepasst. Ein Literal als Schiebeweite hat keinen Kontext und ist `i32` (R-4.7). Liegt die Schiebeweite außerhalb von 0 bis Bitbreite − 1: Programmfehler im Debugmodus (R-9.2, R-12.5), im Releasemodus wird sie modulo Bitbreite genommen. `>>` ist bei vorzeichenbehafteten Typen arithmetisch, sonst logisch.
 
 **R-4.17 (Vergleiche).** `==`, `!=`, `<`, `<=`, `>`, `>=` gibt es für Zahltypen (gemeinsamer Typ), `char` und `byte`; `==` und `!=` zusätzlich für `bool`. Das Ergebnis ist `bool`. Vergleiche mit NaN sind außer `!=` immer `false`.
 
@@ -212,7 +212,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 **R-4.43 (Invarianz).** Generische Typen sind invariant: `List<Circle>` ist kein Untertyp von `List<Shape>`, auch wenn `Circle <: Shape`.
 
-**R-4.44 (Ableitung).** Bei generischen Methoden werden die Typargumente nur aus den Argumenten abgeleitet. Lässt sich ein Typ-Parameter nicht eindeutig ableiten, ist das ein Fehler.
+**R-4.44 (Ableitung).** Bei generischen Methoden werden die Typargumente nur aus den Argumenten abgeleitet. Lässt sich ein Typ-Parameter nicht eindeutig ableiten, ist das ein Fehler. Legen mehrere Argumente denselben Typ-Parameter fest, müssen ihre Typen gleich sein; zwischen ihnen wird nicht umgewandelt, und die Reihenfolge der Argumente spielt keine Rolle (`f<T>(T a, T b)` mit einem `i8` und einem `i64` ist ein Fehler). Literale legen einen Typ-Parameter nur fest, wenn kein anderes Argument es tut; sonst passen sie sich dem festgelegten Typ an (R-4.7).
 
 ## 13. void
 

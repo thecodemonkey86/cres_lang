@@ -411,6 +411,14 @@ fn class_of(t: &Ty) -> Option<DefId> {
     }
 }
 
+fn float_of(v: &Value) -> Option<f64> {
+    match v {
+        Value::F32(x) => Some(*x as f64),
+        Value::F64(x) => Some(*x),
+        _ => None,
+    }
+}
+
 fn make_int(v: i128, p: P) -> Value {
     match p {
         P::I8 => Value::I8(v as i8),
@@ -1424,9 +1432,22 @@ impl Interp {
         // Invariantenprüfung nach jeder Anweisung von describe sähe sie als verloren an.
         let check = std::mem::replace(&mut self.check, false);
         let r = match m {
-            Some(m) => match self.call_method(&m, Some(Value::Obj(o, Form::Borrow)), &mut []) {
+            Some(m) => match self.call_method(&m, Some(Value::Obj(o.clone(), Form::Borrow)), &mut []) {
                 Ok(v) => v.as_str().unwrap_or("").to_string(),
-                Err(_) => String::new(),
+                // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem Hinweis
+                // auf die zweite Exception, die freigegeben wird
+                Err(e) => {
+                    let idx = self.layout(d).index.get("message").copied();
+                    let mut s = idx
+                        .and_then(|i| o.slots.borrow().get(i).and_then(|v| v.as_str().map(str::to_string)))
+                        .unwrap_or_default();
+                    if let Flow::Throw(second, _) = e {
+                        let name = second.obj().and_then(|x| x.class).map(|c| self.p.defs[c].name.clone()).unwrap_or_default();
+                        s.push_str(&format!(" (describe() threw {name})"));
+                        let _ = self.drop_value(second);
+                    }
+                    s
+                }
             },
             None => String::new(),
         };
@@ -3921,7 +3942,11 @@ impl Interp {
                                     let r = self.call_closure(c, &mut [views[idx[i]].view(), views[idx[j]].view()])?;
                                     r.as_i128().unwrap_or(0).cmp(&0)
                                 }
-                                _ => self.compare(&views[idx[i]], &views[idx[j]])?,
+                                // R-13.16: NaN steht hinter allen Zahlen, zwei NaN sind gleich
+                                _ => match (float_of(&views[idx[i]]), float_of(&views[idx[j]])) {
+                                    (Some(x), Some(y)) if x.is_nan() || y.is_nan() => x.is_nan().cmp(&y.is_nan()),
+                                    _ => self.compare(&views[idx[i]], &views[idx[j]])?,
+                                },
                             };
                             if ord == std::cmp::Ordering::Greater {
                                 buf[k] = idx[j];

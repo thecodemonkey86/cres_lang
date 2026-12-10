@@ -45,7 +45,7 @@ Ein normales Lambda darf nur als Argument eines Aufrufs stehen oder geklammert d
 
 Spätere Änderungen an der Variable sieht das Lambda nicht.
 
-**R-10.9 (Keine Borrows per Wert).** Ein `own`-Lambda kann keine Variable erfassen, die nur einen Borrow auf ein Objekt hält: Parameter ohne `own`, `ref`-Variablen, Schleifenelemente und Variablen aus Borrow-Blöcken. Ein Borrow lässt sich weder kopieren noch verschieben; man schreibt vorher `copy(x)`. Für primitive Werte, Strings und `shared`-Werte gilt das nicht.
+**R-10.9 (Keine Borrows per Wert).** Ein `own`-Lambda kann keine Variable erfassen, die nur einen Borrow auf ein Objekt hält: Parameter ohne `own`, `ref`-Variablen, Schleifenelemente und Variablen aus Borrow-Blöcken. Ein Borrow lässt sich weder kopieren noch verschieben; man schreibt vorher `copy(x)`. Für primitive Werte, Strings, `shared`- und `weak`-Werte gilt das nicht: Sie sind kopierbar (R-5.26), auch aus einem lesenden Parameter heraus.
 
 **R-10.10 (Kein this in `own`-Lambdas).** Ein `own`-Lambda darf `this` weder direkt noch indirekt (über Member ohne Objekt) verwenden, denn `this` ist ein Borrow. Man holt die benötigten Werte vorher in lokale Variablen.
 

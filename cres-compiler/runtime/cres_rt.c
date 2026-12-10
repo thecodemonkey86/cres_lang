@@ -2288,7 +2288,19 @@ int rt_describe(rv* out, rv ex) {
     rv r;
     int st = o->cls->describe(&r, rv_obj(o, F_BORROW), NULL);
     if (st) {
-        if (st == ST_THROW) rt_take_exc();
+        /* R-9.15: describe() scheitert; ersatzweise das Feld message (das erste Feld von
+         * Exception) mit einem Hinweis auf die zweite Exception, die freigegeben wird */
+        Buf b = { 0 };
+        buf_str(&b, "");
+        if (o->len > 0 && o->slots[0].tag == RT_STR) buf_add(&b, rt_s(o->slots[0])->data, rt_s(o->slots[0])->len);
+        if (st == ST_THROW) {
+            rv second = rt_take_exc();
+            const char* name = (second.tag == RT_OBJ && ((RObj*)second.v.p)->cls) ? ((RObj*)second.v.p)->cls->name : "";
+            buf_fmt(&b, " (describe() threw %s)", name);
+            if (rt_drop(second) == ST_THROW) rt_drop(rt_take_exc());
+        }
+        *out = rt_str_from(b.p, b.n);
+        xfree(b.p);
         return ST_OK;
     }
     if (r.tag == RT_STR) *out = r;
@@ -3218,6 +3230,18 @@ static void vec_bytes_to(Buf* b, const RObj* o, int64_t a, int64_t e, int strict
     }
 }
 
+/* R-13.16: Vergleich für sort(). Gleitkommazahlen: NaN steht hinter allen Zahlen, zwei NaN
+ * sind gleich; sonst der gewöhnliche Dreiwegevergleich. */
+static int sort_compare(int* out, rv a, rv b) {
+    if (is_float_tag(a.tag) && is_float_tag(b.tag)) {
+        double x = as_f64(a), y = as_f64(b);
+        int nx = x != x, ny = y != y;
+        *out = (nx || ny) ? nx - ny : x < y ? -1 : x > y;
+        return ST_OK;
+    }
+    return rt_compare(out, a, b);
+}
+
 /* sort() über Grundwerte einer Art (bool bis u64, M17): Gleiche Schlüssel sind dann gleiche
  * Werte, das Ergebnis ist dasselbe wie beim stabilen Mergesort mit rt_compare, und
  * Vergleiche ohne Rumpf sind nicht beobachtbar. 0: nicht anwendbar, der Vektor bleibt. */
@@ -3444,7 +3468,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
                         W w = w_of(r);
                         ord = w_neg_p(w) ? -1 : (w.lo || w.hi) ? 1 : 0;
                     } else {
-                        st = rt_compare(&ord, rt_vec_view(o, idx[i]), rt_vec_view(o, idx[j]));
+                        st = sort_compare(&ord, rt_vec_view(o, idx[i]), rt_vec_view(o, idx[j]));
                         if (st) break;
                     }
                     if (ord == 1) buf[k++] = idx[j++];
@@ -4111,13 +4135,16 @@ static int console_read_line(rv* out) {
         while (e < in_len && in_buf[e] != '\n') e++;
         if (e < in_len) break;
         int64_t done = e - in_pos;
-        if (!in_fill()) break;
+        /* in_fill verschiebt den Rest an den Anfang, auch wenn nichts mehr kommt */
+        int more = in_fill();
         e = in_pos + done;
+        if (!more) break;
     }
     if (in_pos >= in_len) { *out = rv_null(); return ST_OK; }
     int64_t used = e < in_len ? e - in_pos + 1 : e - in_pos;
     int64_t l = e - in_pos;
-    if (l > 0 && in_buf[in_pos + l - 1] == '\r') l--;
+    /* R-13.21: CR gehört nur vor LF zum Zeilenende; vor dem Ende der Eingabe bleibt es stehen */
+    if (e < in_len && l > 0 && in_buf[in_pos + l - 1] == '\r') l--;
     /* ungültiges UTF-8 wie bei read(n) durch U+FFFD ersetzt (R-4.18, R-13.21) */
     if (utf8_valid((const unsigned char*)in_buf + in_pos, l)) {
         *out = rt_str_from(in_buf + in_pos, l);

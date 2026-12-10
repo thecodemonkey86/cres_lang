@@ -94,7 +94,7 @@ Other types are an error at the declaration, among them `char`, classes, enums, 
 
 **R-15.29 (Number of parameters).** An `extern` method has at most 24 parameters in C (V-15.20): a `byte[]` counts two, a `Func` two, an `own Func` three, every other parameter one. More is an error at the declaration. The same limit applies to a callback (R-15.24), whose context counts as well.
 
-**R-15.7 (string as parameter).** Cres passes a copy of the string in UTF-8 with a terminating null byte. The copy is valid only for the duration of the call and is released afterwards. If the string contains the character U+0000, that is a program error (`NativeError`, V-15.9) before C is called.
+**R-15.7 (string as parameter).** C receives a read-only view of the string in UTF-8 with a terminating null byte. It is valid only for the duration of the call; C must neither change it nor use it afterwards. Whether the implementation makes a copy for it is unspecified. If the string contains the character U+0000, that is a program error (`NativeError`, V-15.9) before C is called.
 
 **R-15.8 (string as return value).** Cres reads the returned pointer up to the first null byte and copies the content into a new string (V-15.4). Invalid UTF-8 is a program error (`NativeError`). `NULL` yields `null` for `string?` and is a program error (`NativeError`) for `string`.
 
@@ -109,7 +109,7 @@ Other types are an error at the declaration, among them `char`, classes, enums, 
 2. They are converted according to R-15.6 to R-15.10; if that fails, the program ends with `NativeError` and C is not called.
 3. Standard output and standard error are flushed (V-15.6).
 4. The C function is called.
-5. The result is converted (R-15.8, R-15.10); then all borrows of the call end, and the copies from R-15.7 are released.
+5. The result is converted (R-15.8, R-15.10); then all borrows of the call end, and the views from R-15.7 become invalid.
 
 A C function throws no exceptions; it reports errors through its return value, which Cres code checks and translates into an exception where needed.
 
@@ -215,7 +215,7 @@ if (NativeLibrary::isAvailable("mariadb")) {
 
 Other types are an error at the declaration, among them handles, classes, function types, `string` as result and parameters with `mut` or `own`. The values the callback receives are copies: they remain valid beyond the callback, and C keeps its memory. `NULL` for a parameter of type `string` and a string that is not valid UTF-8 are program errors (`NativeError`); the callback does not run then. A function type is not a return type of an `extern` method.
 
-**R-15.25 (Borrowed callback).** A parameter `Func<P₁, …, Pₙ, R> f` becomes two parameters in C (V-15.16): the function pointer `R (*)(void* ctx, P₁, …, Pₙ)` and the context `void* ctx`. C passes the context unchanged as the first argument of every call. The function value is borrowed for the duration of the call: C may call the function only until the call of the `extern` method returns, and must not use pointer and context afterwards. The argument is a lambda, a function value or a method as a value, as for every parameter of a function type (R-10.16).
+**R-15.25 (Borrowed callback).** A parameter `Func<P₁, …, Pₙ, R> f` becomes two parameters in C (V-15.16): the function pointer `R (*)(void* ctx, P₁, …, Pₙ)` and the context `void* ctx`. C passes the context unchanged as the first argument of every call. The function value is borrowed for the duration of the call: C may call the function only until the call of the `extern` method returns, and must not use pointer and context afterwards. The argument is a lambda or an existing function value, as for every parameter of a function type (R-10.16). Methods are not values (chapter 4); a method is wrapped in a lambda.
 
 ```
 extern("demo") class Demo {

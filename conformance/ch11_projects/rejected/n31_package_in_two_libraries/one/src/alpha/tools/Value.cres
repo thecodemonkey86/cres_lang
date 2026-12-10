@@ -1,0 +1,8 @@
+package alpha.tools; // FEHLER
+
+export class Value {
+public:
+    static i32 number() {
+        return 1;
+    }
+}

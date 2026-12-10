@@ -505,6 +505,19 @@ public:
     // Stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
     // vergleicht in derselben Folge. Erst am Ende werden die Elemente umgestellt, bei einer
     // Exception bleibt der Vektor unverändert.
+    // R-13.16: Vergleich für sort(). Gleitkommazahlen: NaN steht hinter allen Zahlen, zwei NaN
+    // sind gleich; sonst der gewöhnliche Dreiwegevergleich
+    static i64 sortOrder(mut ByteRuntime it, shared Val a, shared Val b) {
+        if (Tag::isFloat(a.k) && Tag::isFloat(b.k)) {
+            bool na = a.f.isNaN();
+            bool nb = b.f.isNaN();
+            if (na || nb) {
+                return (na ? 1 : 0) - (nb ? 1 : 0);
+            }
+        }
+        return Ops::compare(mut it, a, b);
+    }
+
     static void sort(mut ByteRuntime it, shared Obj o, shared Val[] args) {
         shared Closure? f = null;
         if (args.length > 0 && args[0].k == Tag::FUNC) {
@@ -541,7 +554,7 @@ public:
                         Wide w = Ops::wideOf(r);
                         ord = w.neg ? -1 : (w.isZero() ? 0 : 1);
                     } else {
-                        ord = Ops::compare(mut it, views[idx[i]], views[idx[j]]);
+                        ord = sortOrder(mut it, views[idx[i]], views[idx[j]]);
                     }
                     if (ord > 0) {
                         buf[k] = idx[j];

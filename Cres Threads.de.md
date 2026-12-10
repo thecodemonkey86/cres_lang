@@ -103,7 +103,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 
 **R-16.7 (Übertragbare Typen).** Ein Typ ist übertragbar, wenn ein Wert von ihm keine Referenz enthält, die ein anderer Thread gleichzeitig benutzen könnte:
 - primitive Typen, `string`, Enums ohne Daten und Handle-Typen (Kapitel 15) sind übertragbar; ein Enum mit Daten ist übertragbar, wenn die Typen seiner Daten es sind;
-- `T?`, `T[]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
+- `T?`, `T[]`, `T[N]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
 - `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` und `AtomicBool` (R-16.45) sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
@@ -126,7 +126,7 @@ Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar 
 
 ## 4. Kanäle
 
-**R-16.14 (Öffnen).** `Channel<T>::open(capacity)` erzeugt einen Kanal, der bis zu `capacity` Werte fasst, und liefert seine beiden Enden. Eine Kapazität unter 1 ist ein Programmfehler `ThreadError`. `T` darf kein nullbarer Typ sein (V-16.4).
+**R-16.14 (Öffnen).** `Channel<T>::open(capacity)` erzeugt einen Kanal, der bis zu `capacity` Werte fasst, und liefert seine beiden Enden. Eine Kapazität unter 1 ist ein Programmfehler `ThreadError`. `T` darf kein nullbarer Typ sein (V-16.4). Die Pflicht geht auf jeden Typ-Parameter über, der als Elementtyp eines Kanals dient: Nennt eine generische Klasse oder Methode mit dem Typ-Parameter `T` den Typ `Channel<T>`, `Sender<T>` oder `Receiver<T>` (oder einen generischen Typ, der es seinerseits tut), ist ein nullbares Typargument für `T` ein Fehler an der Stelle, an der es eingesetzt wird (`Factory<i32?>`).
 
 **R-16.15 (Senden).** `send(value)` verschiebt `value` in den Kanal und liefert `true`. Ist der Kanal voll, wartet der Aufruf, bis Platz frei wird. Ist der Empfänger freigegeben, gibt `send` `value` frei und liefert `false`, auch während des Wartens.
 
@@ -429,7 +429,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.7 bis R-16.9 | `a01_transferable_generic` | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable` |
 | R-16.10 | – | `n08_exception_with_shared` |
 | R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside` |
-| R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element` |
+| R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter` |
 | R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (Laufzeit: `ThreadError`) | – |

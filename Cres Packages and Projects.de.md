@@ -82,7 +82,7 @@ Eine Abhängigkeit auf eine Bibliothek, die C-Code mitbringt, braucht zusätzlic
 
 **R-11.17 (Bibliotheksnamen).** Eine Bibliothek im Verzeichnis heißt `besitzer.name`; der Besitzer `cres` ist reserviert. Eine lokale Bibliothek darf einen beliebigen Namen tragen, der kein Schlüsselwort enthält; vor dem Veröffentlichen braucht sie einen Namen mit Besitzer.
 
-**R-11.18 (Pakete einer Bibliothek).** Alle Pakete einer Bibliothek beginnen mit ihrem Namen (`acme.json.parser`). Zwei Bibliotheken können deshalb nie dasselbe Paket enthalten.
+**R-11.18 (Pakete einer Bibliothek).** Alle Pakete einer Bibliothek beginnen mit ihrem Namen (`acme.json.parser`). Ein Paket gehört zu genau einer Bibliothek: Enthalten zwei Bibliotheken eines Programms dasselbe Paket (möglich, wenn der Name der einen mit dem der anderen beginnt, etwa `alpha` und `alpha.tools` mit dem Paket `alpha.tools`), ist das ein Fehler.
 
 ## 5. Versionen und zentrales Verzeichnis
 

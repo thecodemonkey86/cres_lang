@@ -1561,6 +1561,101 @@ private:
             }
         }
         sizeCls = -1;
+        markNonNull(ws);
+    }
+
+    // R-16.14: Ein Typ-Parameter, der als Elementtyp eines Kanals dient, darf nicht nullbar
+    // besetzt werden. Die Pflicht tragen die Typ-Parameter von Channel, Sender und Receiver und
+    // jeder Typ-Parameter, der in seiner Deklaration als Typargument für einen solchen
+    // geschrieben steht (Channel<T>, Factory<T> mit Factory<U>, das Channel<U> nennt).
+    void markNonNull(Workspace ws) mut {
+        i64[] from = [];
+        i64[] to = [];
+        for (i64 d = 0; d < defs.length; d++) {
+            string dn = defs[d].name;
+            if (defs[d].pkg == "cres.sync" && (dn == "Channel" || dn == "Sender" || dn == "Receiver") && defs[d].tparams.length > 0) {
+                tparams[defs[d].tparams[0]].nonNull = true;
+            }
+            i64 f = defs[d].file;
+            if (f < 0 || f >= ws.files.length || defs[d].decl < 0 || defs[d].decl >= ws.files[f].unit.kids.length) {
+                continue;
+            }
+            i64[] scope = [];
+            for (i64 tp : defs[d].tparams) {
+                scope.push(tp);
+            }
+            scanNonNull(ws.files[f].unit.kids[defs[d].decl], f, d, scope, mut from, mut to);
+        }
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (i64 k = 0; k < from.length; k++) {
+                if (tparams[to[k]].nonNull && !tparams[from[k]].nonNull) {
+                    tparams[from[k]].nonNull = true;
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    // Typ-Parameter aus scope, den der Typknoten t ohne Zusatz nennt; sonst -1
+    i64 bareParam(Node t, i64[] scope) {
+        if (t.kids.length != 1 || t.text == "shared" || t.text == "weak") {
+            return -1;
+        }
+        ref Node b = t.kids[0];
+        if (b.kind != "typename" || b.kids.length < 2 || b.kids[0].kids.length != 1 || b.kids[1].kids.length != 0) {
+            return -1;
+        }
+        string name = b.kids[0].kids[0].text;
+        for (i64 i = scope.length - 1; i >= 0; i--) {
+            if (tparams[scope[i]].name == name) {
+                return scope[i];
+            }
+        }
+        return -1;
+    }
+
+    void scanNonNull(Node n, i64 file, i64 d, i64[] scope, mut i64[] from, mut i64[] to) {
+        i64[] inner = [];
+        for (i64 x : scope) {
+            inner.push(x);
+        }
+        if (n.kind == "method" && n.kids.length > 1) {
+            ref Node nm = n.kids[1];
+            for (MethodInfo m : defs[d].methods) {
+                if (m.name == nm.text && m.line == nm.line && m.col == nm.col) {
+                    for (i64 tp : m.tparams) {
+                        inner.push(tp);
+                    }
+                }
+            }
+        }
+        if (n.kind == "typename" && n.kids.length > 1 && n.kids[1].kids.length > 0) {
+            ref Node q = n.kids[0];
+            i64 g = -1;
+            if (q.kids.length == 1) {
+                g = lookupSimpleSilent(file, q.kids[0].text);
+            } else if (q.kids.length > 1) {
+                g = lookupFull(Program::dotted(q));
+            }
+            if (g >= 0) {
+                ref Node targs = n.kids[1];
+                for (i64 i = 0; i < targs.kids.length && i < defs[g].tparams.length; i++) {
+                    if (targs.kids[i].kids.length == 0) {
+                        continue;
+                    }
+                    i64 qp = bareParam(targs.kids[i].kids[0], inner);
+                    if (qp >= 0) {
+                        from.push(qp);
+                        to.push(defs[g].tparams[i]);
+                    }
+                }
+            }
+        }
+        for (Node k : n.kids) {
+            scanNonNull(k, file, d, inner, mut from, mut to);
+        }
     }
 
     void enumVariants(mut Types T, Workspace ws, i64 def, i64 file, Node variants) mut {
@@ -1715,6 +1810,15 @@ public:
     }
 
     // Verlangt der Typ-Parameter new(), aus der Deklaration oder über where?
+    // R-16.14: wird der Typ-Parameter Elementtyp eines Kanals?
+    bool paramNonNull(i64 tp) {
+        return tparams[tp].nonNull;
+    }
+
+    string paramName(i64 tp) {
+        return tparams[tp].name;
+    }
+
     bool paramNeedsNew(i64 tp) {
         if (tparams[tp].needsNew) {
             return true;
@@ -2086,9 +2190,14 @@ public:
             if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && T.kind(p.args[0]) == TK::Nullable) {
                 found.push(mk(p.file, p.line, p.col, "R-16.14", "The element type of " + pn + " cannot be nullable"));
             }
+            bool chan = defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver");
             for (i64 i = 0; i < defs[p.def].tparams.length; i++) {
                 i64 tp = defs[p.def].tparams[i];
                 i64 arg = p.args[i];
+                // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
+                if (!chan && tparams[tp].nonNull && T.kind(arg) == TK::Nullable) {
+                    found.push(mk(p.file, p.line, p.col, "R-16.14", "The type argument for " + tparams[tp].name + " becomes the element type of a channel and cannot be nullable"));
+                }
                 if (T.isError(arg) || (T.kind(arg) == TK::Param && tparams[tp].constraints.length == 0)) {
                     continue;
                 }
@@ -2143,6 +2252,24 @@ private:
                 }
             } else if (lib && !proj.singleFile && !proj.isStd && !prefixOk) {
                 error(f, pl, pc, "R-11.18", "Packages in library " + pname + " must start with " + pname);
+            }
+            // R-11.18: Ein Paket gehört zu genau einer Bibliothek (alpha und alpha.tools können
+            // beide alpha.tools beginnen); es gehört der mit dem längeren Namen, gemeldet wird bei
+            // der anderen
+            if (lib && !proj.isStd && prefixOk) {
+                string other = "";
+                for (i64 g = 0; g < ws.files.length; g++) {
+                    i64 gp = ws.files[g].project;
+                    if (gp == project || ws.projects[gp].kind != ProjectKind::Library || ws.projects[gp].isStd) {
+                        continue;
+                    }
+                    if (ws.files[g].packageName() == pkg && ws.projects[gp].name.length > pname.length && ws.projects[gp].name.length > other.length) {
+                        other = ws.projects[gp].name;
+                    }
+                }
+                if (other != "") {
+                    error(f, pl, pc, "R-11.18", "The package " + pkg + " belongs to library " + other);
+                }
             }
             // using (R-11.7, R-11.8, R-11.12)
             for (Node u : unit.kids) {
@@ -2842,7 +2969,10 @@ private:
         }
 
         // R-7.21: Konflikte zwischen Mixins; R-7.20: Anforderungen
+        // Die Typargumente gehören zur Identität eines Mixins: Source<i32> und Source<string> sind
+        // zwei Mixins, dasselbe Mixin auf zwei Wegen zählt einmal (R-7.20)
         MethodInfo[] bodies = [];
+        i64[] bodyTys = [];
         for (i64 ii = 0; ii < d.imports.length; ii++) {
             for (i64 t : withSupertypes(mut T, d.imports[ii])) {
                 if (T.kind(t) != TK::Named) {
@@ -2856,9 +2986,10 @@ private:
                     MethodInfo m = m0.substituted(mut T, map);
                     bool conflict = false;
                     bool known = false;
-                    for (MethodInfo o : bodies) {
+                    for (i64 oi = 0; oi < bodies.length; oi++) {
+                        ref MethodInfo o = bodies[oi];
                         if (o.name == m.name && sameParamTypes(T, o.params, m.params)) {
-                            if (o.owner != m.owner) {
+                            if (o.owner != m.owner || bodyTys[oi] != t) {
                                 conflict = true;
                             } else {
                                 known = true;
@@ -2876,6 +3007,7 @@ private:
                     }
                     if (!known) {
                         bodies.push(m);
+                        bodyTys.push(t);
                     }
                 }
             }

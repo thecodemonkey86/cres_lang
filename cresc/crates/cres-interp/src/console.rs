@@ -29,11 +29,12 @@ impl Console {
             return None;
         }
         let mut line = String::from_utf8_lossy(&bytes).into_owned();
+        // R-13.21: CR gehört nur vor LF zum Zeilenende; vor dem Ende der Eingabe bleibt es stehen
         if line.ends_with('\n') {
             line.pop();
-        }
-        if line.ends_with('\r') {
-            line.pop();
+            if line.ends_with('\r') {
+                line.pop();
+            }
         }
         Some(line)
     }

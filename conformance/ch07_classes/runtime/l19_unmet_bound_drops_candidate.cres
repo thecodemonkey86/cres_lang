@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.26, R-4.44
+// Erwartet: Ausgabe "wide\ngeneric\ntwo\ntwo"; Exit-Code 0
+// Eine generische Variante mit unerfüllter Schranke scheidet vor dem Rangvergleich aus; Literale
+// passen sich dem Typ an, den ein Argument mit festem Typ festlegt.
+class Thing {
+}
+
+class Pick {
+public:
+    static string f<T : new()>(T n) {
+        return "generic";
+    }
+
+    static string f(i64 n) {
+        return "wide";
+    }
+
+    static string two<T>(T a, T b) {
+        return "two";
+    }
+}
+
+i32 main(string[] args) {
+    print(Pick::f(1));
+    print(Pick::f(new Thing()));
+    i8 small = 3;
+    print(Pick::two(small, 100));
+    i64 wide = 7;
+    print(Pick::two(1, wide));
+    return 0;
+}

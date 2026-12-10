@@ -32,7 +32,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 **R-8.6 (Vorrang).** Vorrang und Assoziativität der Operatoren stehen in der Tabelle des Gerüsts (Abschnitt 3.2). Klammern ändern nur die Gruppierung, nicht die Reihenfolge aus R-8.2.
 
-**R-8.7 (Indexzugriff und Bereiche).** `a[i]` ist für feste Arrays, Vektoren, Slices und Strings definiert (Strings: Kapitel 4, R-4.19); ein Index außerhalb des Bereichs wirft eine Exception. Bereiche `a[i..j]`, `a[..j]`, `a[i..]`, `a[..]` gibt es nur für feste Arrays, Vektoren und Slices; sie liefern ein `Slice<T>` als Borrow (Kapitel 5). Auf Strings gibt es keine Bereiche; Teilstrings liefert die Standardbibliothek. Es muss `0 ≤ i ≤ j ≤ length` gelten, sonst wird eine Exception geworfen.
+**R-8.7 (Indexzugriff und Bereiche).** `a[i]` ist für feste Arrays, Vektoren, Slices und Strings definiert (Strings: Kapitel 4, R-4.19); ein Index außerhalb des Bereichs wirft eine Exception. Bereiche `a[i..j]`, `a[..j]`, `a[i..]`, `a[..]` gibt es nur für feste Arrays, Vektoren und Slices; sie liefern ein `Slice<T>` als Borrow (Kapitel 5). Auf Strings gibt es keine Bereiche; Teilstrings liefert die Standardbibliothek. Für die Grenzen `i` und `j` gilt dieselbe Typregel wie für einen Index: Sie müssen sich automatisch in `i64` umwandeln lassen (R-4.6); `ui64` verlangt deshalb `cast`. Es muss `0 ≤ i ≤ j ≤ length` gelten, sonst wird eine Exception geworfen.
 
 **R-8.8 (`++` und `--`).** `++` und `--` gibt es für Ganzzahlen; ihr Operand ist eine Variable, ein Feld oder ein Element. Sie dürfen auch in Ausdrücken stehen: `i++` liefert den alten, `++i` den neuen Wert. Der Operand wird nur einmal ausgewertet. Überlauf nach Kapitel 4, R-4.14.
 
@@ -71,7 +71,7 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 - Ein `mut`-Parameter mit primitivem Typ oder `string` ist schreibbar, und jede Zuweisung wirkt am Ort des Aufrufers (Kapitel 5, „Primitive Borrows“): Nach `void set(mut i32 n) { n = 7; }` und `set(mut x);` ist `x` gleich 7. Der Aufrufer sieht den zuletzt zugewiesenen Wert auf jedem Weg aus dem Aufruf, auch nach einem `return` mitten im Rumpf und nach einer Exception. Ein `mut`-Parameter mit Objekttyp ändert das Objekt über seine Felder und `mut`-Methoden; das Objekt selbst lässt sich nicht ersetzen (R-5.12).
 - Ein `own`-Parameter ist schreibbar und gehört der Methode.
 
-Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld, ein Element oder ein Aufruf mit dem Ergebnis `ref mut T` (Kapitel 5, „Primitive Borrows“). Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
+Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld, ein Element oder ein Aufruf mit dem Ergebnis `ref mut T` (Kapitel 5, „Primitive Borrows“). Zu einem Parameter `mut Slice<T>` darf auch ein Bereich einer schreibbaren Quelle stehen (`fill(mut v[3..5])`, R-8.7); er leiht die Quelle für die Dauer des Aufrufs veränderbar. Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10).
 
 Für Borrow-Variablen mit primitivem Typ oder `string` gilt dasselbe wie für `mut`-Parameter (seit M40):
 - Eine Schleifenvariable ohne `mut` ist nur lesbar, auch bei einem primitiven Typ und auch in `for (T x : mut c)`: `x = v;`, `x++` und `f(mut x)` sind Fehler. In `for (mut T x : mut c)` ist `x` schreibbar, und jede Zuweisung wirkt am Element, auf jedem Weg aus dem Durchlauf (`continue`, `break`, `return`, Exception; R-8.23).
@@ -100,6 +100,7 @@ Für Borrow-Variablen mit primitivem Typ oder `string` gilt dasselbe wie für `m
 - Es gibt keinen Fallthrough: Nach dem letzten Befehl eines `case` endet das `switch`.
 - Ohne `default` muss ein `switch` über ein Enum alle Varianten nennen; über andere Typen ist `default` Pflicht.
 - Gebundene Daten sind lesende Borrows auf die Daten der Variante; primitive Werte werden kopiert.
+- Nennt ein `case` mehrere Marken mit Bindungen, müssen alle Marken dieselben Namen mit denselben Typen binden (`case Shape::Circle(r), Shape::Ball(r):`); im Rumpf gibt es genau diese Namen. Eine Marke ohne Bindung neben einer mit Bindung, verschiedene Namen oder verschiedene Typen sind ein Fehler; ebenso derselbe Name zweimal in einer Marke.
 
 **R-8.25 (break und continue).** `break` beendet die innerste umgebende Schleife oder das innerste umgebende `switch`, je nachdem, was näher liegt. `continue` setzt die innerste umgebende Schleife fort, auch aus einem `switch` heraus. Sprungmarken (`break outer;`) gibt es in Version 1 nicht. `break` und `continue` außerhalb einer Schleife bzw. eines `switch` sind Fehler.
 
@@ -124,6 +125,6 @@ Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie 
 | R-8.17 – R-8.20 Deklaration, Zuweisung | `a01_evaluation.cres`; Laufzeit `l08_mut_primitive_parameters.cres`, `l09_mut_parameter_exception.cres`, `l14_ref_mut_places.cres` | `n09_shadowing.cres`, `n10_assign_to_const.cres`, `n11_compound_assignment_narrows.cres`, `n30_assign_to_loop_variable.cres`, `n31_increment_loop_variable_without_mut.cres`, `n32_mut_argument_from_loop_variable.cres`, `n33_assign_to_ref_variable.cres`, `n34_call_as_assignment_target.cres` |
 | R-8.4, R-8.19 Tupelziele | Laufzeit `l11_tuple_target_types.cres` | `n23_tuple_target_compound_operator.cres`, `n24_tuple_target_twice.cres` |
 | R-8.23 for-each | `a02_control_flow.cres`; Laufzeit `l13_mut_loop_write_through.cres` | `n12_foreach_over_non_iterable.cres`, `n35_change_collection_in_loop.cres`, `n36_mut_loop_over_string.cres` |
-| R-8.24, R-8.25 switch, break | `a02_control_flow.cres`; Laufzeit `l10_case_constants.cres` | `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
+| R-8.24, R-8.25 switch, break | `a02_control_flow.cres`; Laufzeit `l10_case_constants.cres`, `l17_case_labels_share_binding.cres` | `n38_case_labels_bind_different_names.cres`, `n39_case_labels_bind_different_types.cres`, `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 unerreichbarer Code | `a05_warning.cres` | – |

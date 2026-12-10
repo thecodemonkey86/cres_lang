@@ -21,6 +21,8 @@ pub struct TParam {
     pub name: String,
     pub constraints: Vec<Ty>,
     pub needs_new: bool,
+    /// R-16.14: wird Elementtyp eines Kanals; das Typargument darf nicht nullbar sein.
+    pub non_null: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -205,6 +207,12 @@ struct PendingArgs {
 }
 
 pub struct Program {
+    /// R-16.14: Typ-Parameter (links), der als Typargument für einen anderen (rechts) geschrieben
+    /// steht und dessen Pflicht erbt, nicht nullbar besetzt zu werden.
+    pub nn_edges: Vec<(ParamId, ParamId)>,
+    /// Verwendungen, die gegen diese Pflicht zu prüfen sind: Datei, Stelle, Typ-Parameter und der
+    /// Typ-Parameter, aus dem er abgeleitet wurde (`None`: ein nullbares Typargument).
+    pub nn_uses: Vec<(usize, Span, ParamId, Option<ParamId>)>,
     pub ws: Workspace,
     pub defs: Vec<TypeDef>,
     pub tparams: Vec<TParam>,
@@ -310,7 +318,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), size_cls: None };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -322,7 +330,7 @@ impl Program {
     }
 
     fn new_tparam(&mut self, name: &str) -> ParamId {
-        self.tparams.push(TParam { name: name.to_string(), constraints: Vec::new(), needs_new: false });
+        self.tparams.push(TParam { name: name.to_string(), constraints: Vec::new(), needs_new: false, non_null: false });
         self.tparams.len() - 1
     }
 
@@ -1306,6 +1314,45 @@ impl Program {
     }
 
     /// Prüft die Constraints aller seit dem letzten Aufruf aufgelösten generischen Typen.
+    /// R-16.14: Ein Typ-Parameter, der als Elementtyp eines Kanals dient, darf nicht nullbar
+    /// besetzt werden. Die Pflicht tragen die Typ-Parameter von Channel, Sender und Receiver und
+    /// jeder Typ-Parameter, der als Typargument für einen solchen geschrieben steht. Nach der
+    /// Prüfung aller Rümpfe: Pflichten weiterreichen und die gemerkten Verwendungen prüfen.
+    pub fn check_non_null(&mut self) {
+        for d in 0..self.defs.len() {
+            let def = &self.defs[d];
+            if def.package == "cres.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver") {
+                if let Some(tp) = def.tparams.first().copied() {
+                    self.tparams[tp].non_null = true;
+                }
+            }
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (from, to) in self.nn_edges.clone() {
+                if self.tparams[to].non_null && !self.tparams[from].non_null {
+                    self.tparams[from].non_null = true;
+                    changed = true;
+                }
+            }
+        }
+        for (file, span, tp, from) in std::mem::take(&mut self.nn_uses) {
+            if !self.tparams[tp].non_null || self.is_std_file(file) {
+                continue;
+            }
+            let name = self.tparams[tp].name.clone();
+            match from {
+                None => self.error(file, span, "R-16.14", format!("The type argument for {name} becomes the element type of a channel and cannot be nullable")),
+                Some(q) if !self.tparams[q].non_null => {
+                    let qn = self.tparams[q].name.clone();
+                    self.error(file, span, "R-16.14", format!("{name} becomes the element type of a channel, but {qn} may be nullable here"));
+                }
+                _ => {}
+            }
+        }
+    }
+
     pub fn check_pending(&mut self) {
         let pending = std::mem::take(&mut self.pending);
         for p in pending {
@@ -1313,12 +1360,19 @@ impl Program {
             let map = self.subst_map(p.def, &p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
             let def = &self.defs[p.def];
-            if def.package == "cres.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver") && matches!(p.args.first(), Some(Ty::Nullable(_))) {
+            let chan = def.package == "cres.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver");
+            if chan && matches!(p.args.first(), Some(Ty::Nullable(_))) {
                 let name = def.name.clone();
                 self.error(p.file, p.span, "R-16.14", format!("The element type of {name} cannot be nullable"));
             }
             for (i, tp) in tps.iter().enumerate() {
                 let arg = &p.args[i];
+                // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
+                match arg {
+                    Ty::Param(q) => self.nn_edges.push((*q, *tp)),
+                    Ty::Nullable(_) if !chan => self.nn_uses.push((p.file, p.span, *tp, None)),
+                    _ => {}
+                }
                 if arg.is_error() || matches!(arg, Ty::Param(_)) && self.tparams[*tp].constraints.is_empty() {
                     continue;
                 }
@@ -1376,6 +1430,20 @@ impl Program {
                 }
             } else if lib && !proj_single && !is_std && package != pname && !package.starts_with(&format!("{pname}.")) {
                 self.error(f, pspan, "R-11.18", format!("Packages in library {pname} must start with {pname}"));
+            }
+            // R-11.18: Ein Paket gehört zu genau einer Bibliothek (alpha und alpha.tools können
+            // beide alpha.tools beginnen); es gehört der mit dem längeren Namen, gemeldet wird bei
+            // der anderen
+            if lib && !is_std && (package == pname || package.starts_with(&format!("{pname}."))) {
+                let other = self.ws.files.iter()
+                    .filter(|g| g.project != project && g.package() == package)
+                    .map(|g| &self.ws.projects[g.project])
+                    .filter(|q| q.kind == ProjectKind::Library && !q.is_std && q.name.len() > pname.len())
+                    .map(|q| q.name.clone())
+                    .max_by_key(|n| n.len());
+                if let Some(other) = other {
+                    self.error(f, pspan, "R-11.18", format!("The package {package} belongs to library {other}"));
+                }
             }
             // using (R-11.7, R-11.8, R-11.12)
             for u in &unit.usings {
@@ -1893,7 +1961,10 @@ impl Program {
         }
 
         // R-7.21: Konflikte zwischen Mixins; R-7.20: Anforderungen
+        // Die Typargumente gehören zur Identität eines Mixins: Source<i32> und Source<string> sind
+        // zwei Mixins, dasselbe Mixin auf zwei Wegen zählt einmal (R-7.20)
         let mut bodies: Vec<(MethodInfo, Span)> = Vec::new();
+        let mut body_tys: Vec<Ty> = Vec::new();
         for (it, ispan) in &d.imports {
             let mut ts = vec![it.clone()];
             ts.extend(self.supertypes(it));
@@ -1902,13 +1973,15 @@ impl Program {
                 let map = self.subst_map(*md, args);
                 for m in self.defs[*md].methods.clone().into_iter().filter(|m| m.has_body) {
                     let m = m.subst(&map);
-                    let conflict = bodies.iter().any(|(o, _)| o.owner != m.owner && o.name == m.name && same_param_types(&o.params, &m.params));
+                    let same = |o: &MethodInfo| o.name == m.name && same_param_types(&o.params, &m.params);
+                    let conflict = bodies.iter().zip(&body_tys).any(|((o, _), ot)| (o.owner != m.owner || *ot != t) && same(o));
                     let resolved = d.methods.iter().any(|c| c.name == m.name && same_param_types(&c.params, &m.params) && c.modifier == Some(MethodModifier::Override));
                     if conflict && !resolved {
                         self.error(file, *ispan, "R-7.21", format!("{} is provided by two mixins", m.name));
                     }
-                    if !bodies.iter().any(|(o, _)| o.owner == m.owner && o.name == m.name && same_param_types(&o.params, &m.params)) {
+                    if !bodies.iter().zip(&body_tys).any(|((o, _), ot)| o.owner == m.owner && *ot == t && same(o)) {
                         bodies.push((m, *ispan));
+                        body_tys.push(t.clone());
                     }
                 }
             }

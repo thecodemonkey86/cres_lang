@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.18
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in one/src/alpha/tools/Value.cres (das Paket alpha.tools gehört der Bibliothek alpha.tools).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: alpha
+    path: one
+  - name: alpha.tools
+    path: two

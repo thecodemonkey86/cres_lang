@@ -456,7 +456,7 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 
 - **Return Borrows (V-4).** Implemented in R-5.23 and R-5.24, but only for Borrows starting from `this`. Returning Borrows to parameters (such as `ref mut T max(mut T a, mut T b)`) would require Lifetimes or a rule which arguments the loan includes at the call point; this is not part of version 1.
 - **Durability of named borrows.** A `ref` Borrow and a local slice are valid until the block ends, not only until the last use. `ref Foo f = list[0]; f.run(); list.push(x);` is therefore a mistake; you set your own block. A rule “until the last use” (such as Rust’s Non-Lexical Lifetimes) would be more convenient, but requires data flow analysis and an extension of the calculation.
-- **Finer barriers.** A `shared` object is locked as a whole; two borrows on different fields of the same `shared` object are therefore an error.
+- **Finer barriers.** A `shared` object is locked as a whole; two borrows on different fields of the same `shared` object are therefore an error as soon as at least one of them is mutable. Two read borrows are compatible as everywhere (R-5.10).
 - **Call back to shared objects.** If a `mut` method of a `shared` object calls a method of the same object via a second reference, this throws `BorrowError`.This is the known weakness of this approach (as `RefCell` in Rust) and the price for V-1.
 - **Leakage through cycles** are not prevented; `weak` is the means against it.
 

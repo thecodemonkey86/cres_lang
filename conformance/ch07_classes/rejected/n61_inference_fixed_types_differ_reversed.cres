@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dieselbe Regel bei vertauschten Argumenten).
+package conformance.ch07;
+
+class Pick {
+public:
+    static string f<T>(T a, T b) {
+        return "generic";
+    }
+
+    static string run() {
+        i8 small = 1;
+        i64 wide = 2;
+        return Pick::f(wide, small);   // FEHLER
+    }
+}

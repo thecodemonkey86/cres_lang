@@ -87,13 +87,13 @@ Class, array, tuple and function types can be preceded by a ownership mode (`own
 
 `bool` `char` and `byte` are never automatically converted. The automatic conversion applies to assignment, initialization, argument handover, return and operands (R-4.12).
 
-**R-4.7 (Literals).** A number literal is of the type required by the context, and the compiler checks whether the value fits (`i8 b = 300;` is an error; `f32 x = 0.1;` is allowed and rounds); without context is an integer literal `i32`, if the value is too large `i64`, and a floating point literal `f64`. Gliding-pointerals may have an exponent (`6.022e23`, `2.5E-3`, see chapter 2); if the value in the target type is not finitely representable (`f32 x = 1.0e39;`), this is an error; if a literal as an operand stands next to a value of another number type, this type is the context (`x + 1` counts with `x : i8` in `i8`).
+**R-4.7 (Literals).** A number literal is of the type required by the context, and the compiler checks whether the value fits (`i8 b = 300;` is an error; `f32 x = 0.1;` is allowed and rounds); without context is an integer literal `i32`, if the value is too large `i64`, and a floating point literal `f64`. Gliding-pointerals may have an exponent (`6.022e23`, `2.5E-3`, see chapter 2); if the value in the target type is not finitely representable (`f32 x = 1.0e39;`), this is an error; if a literal as an operand stands next to a value of another number type, this type is the context (`x + 1` counts with `x : i8` in `i8`); the shift count of `<<` and `>>` is exempt from this (R-4.16).
 
 **R-4.8 (explicit conversion).** `cast<T>(e)` converts between number types in any direction, also between `char` and integers (R-4.4), `byte` and `ui8` (R-4.5) as well as enums with numerical values and integers (R-4.27).
 
-**R-4.9 (cast between integers).** If the value fits into the target type, it is retained. Otherwise: Exception in debug mode, in release mode the lower bits are retained (complement of two).
+**R-4.9 (cast between integers).** If the value fits into the target type, it is retained. Otherwise: program error in debug mode (R-9.2, R-12.5), in release mode the lower bits are retained (complement of two).
 
-**R-4.10 (cast of floating point to integer).** If the result is outside the target type, or if the value NaN is Exception in debug mode; saturation to the largest or smallest value of the target type in release mode, NaN becomes 0.
+**R-4.10 (cast of floating point to integer).** The fractional digits are cut off (rounding towards zero). If the result is outside the target type, or if the value is NaN: program error in debug mode (R-9.2, R-12.5); saturation to the largest or smallest value of the target type in release mode, NaN becomes 0.
 
 **R-4.11 (cast to floating point, V-4.10).** Integers → floating point and `f64` → `f32` round to the nearest representable value, tie to the straight mantissa.
 
@@ -113,13 +113,13 @@ Class, array, tuple and function types can be preceded by a ownership mode (`own
 
 As a result, even mixed comparisons are mathematically correctly evaluated: `cast<i32>(-1) < cast<ui32>(3_000_000_000)` is `true`.
 
-**R-4.13 (Arithmetic).** `+`, `-`, `*`, `/`, `%` And the one-digits `-`, `++`, `--` There are integer and floating point types, and the result has the same type. `-` on a signless type is a mistake.
+**R-4.13 (Arithmetic).** `+`, `-`, `*`, `/`, `%` and the unary `-` exist for integer and floating point types, and the result has the common type. `++` and `--` exist only for integer types (R-8.8). `-` on a signless type is a mistake.
 
-**R-4.14 (Overflow).** If the mathematical result of an integer operation is outside the result type, the debug mode throws an exception; the release mode continues to calculate modulo 2n. `i32::MIN / -1`.
+**R-4.14 (Overflow).** If the mathematical result of an integer operation is outside the result type, this is a program error in debug mode (`OverflowError`, R-9.2, R-12.5) that cannot be caught; the release mode continues to calculate modulo 2ⁿ. This also applies to `i32::MIN / -1`.
 
 **R-4.15 (Division).** Integer division rounds to zero; `a % b` has the sign of `a` and applies `(a / b) * b + a % b == a`.Integer division and `%` by 0 cast an exception in both modes. floating point operations follow IEEE 754 (division by 0 gives ±∞ or NaN).
 
-**R-4.16 (bit operators V-4.2, V-4.3).** `&` `|`, `^`, `~` exist for integer types (common type) and `byte`. `<<` and `>>` have the type of left operand; the right one is an integer. If the shift count is outside 0 to bit width −1: Exception in debug mode, in release mode it is taken modulo bit width. `>>` is arithmetic for signed types, otherwise logical.
+**R-4.16 (bit operators V-4.2, V-4.3).** `&` `|`, `^`, `~` exist for integer types (common type) and `byte`. `<<` and `>>` have the type of left operand; the right one is an integer of any integer type and is not adapted to the left one. A literal as shift count has no context and is `i32` (R-4.7). If the shift count is outside 0 to bit width − 1: program error in debug mode (R-9.2, R-12.5), in release mode it is taken modulo bit width. `>>` is arithmetic for signed types, otherwise logical.
 
 **R-4.17 (Comparisons).** `==`, `!=`, `<`, `<=`, `>`, `>=` there are for number types (common type), `char` and `byte`; `==` and `!=` in addition to: `bool` The result is `bool` Comparisons with NaN are except `!=` always `false`.
 
@@ -212,7 +212,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 **R-4.43 (Invariance).** Generic types are invariant: `List<Circle>` is not a subtype of `List<Shape>`, even if `Circle <: Shape`.
 
-**R-4.44 (Derivatives).** In generic methods, the type arguments are derived only from the arguments; if a type parameter cannot be clearly derived, this is an error.
+**R-4.44 (Derivatives).** In generic methods, the type arguments are derived only from the arguments; if a type parameter cannot be clearly derived, this is an error. If several arguments determine the same type parameter, their types must be equal; there is no conversion between them, and the order of the arguments does not matter (`f<T>(T a, T b)` with an `i8` and an `i64` is an error). Literals determine a type parameter only if no other argument does; otherwise they adapt to the determined type (R-4.7).
 
 ## 13. Void
 

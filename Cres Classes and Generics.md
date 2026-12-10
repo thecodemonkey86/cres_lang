@@ -64,7 +64,7 @@ Mixin imports are outside the visibility rules; the methods of a mixin are alway
 
 A static and an instance method may not be called the same. Inherited and imported methods count in the resolution.
 
-**R-7.17 (Dissolution).** In the case of a call, all visible variants with the name and the appropriate number of arguments are considered, and for each argument, each variant is ranked:
+**R-7.17 (Dissolution).** In the case of a call, all visible variants with the name and the appropriate number of arguments are considered. A generic variant whose derived type arguments do not satisfy a constraint (R-7.26) is dropped before the ranking as long as another variant fits; if no other fits, the unsatisfied constraint is reported. For each argument, each variant is ranked:
 
 | Rank | Arguments → Parameters |
 |---|---|
@@ -90,9 +90,9 @@ Examples:
 
 **R-7.19 (Definition test).** The hulls of a mixin are tested once, at the definition. `this` has the type of mixin; only the own methods, the requirements and the methods of imported mixins are available.
 
-**R-7.20 (Imports).** `import M;` in a class acts as if the methods of `M` were in the class. Each requirement of `M` must be met by a method of the class: owned, inherited or from another mixin, with exactly the signature of the requirement. If one mixin imports another, its methods and requirements are passed over, and if the same mixin is imported in several ways, it counts once.
+**R-7.20 (Imports).** `import M;` in a class acts as if the methods of `M` were in the class. Each requirement of `M` must be met by a method of the class: owned, inherited or from another mixin, with exactly the signature of the requirement. If one mixin imports another, its methods and requirements are passed over, and if the same mixin is imported in several ways, it counts once. The type arguments are part of the identity of a generic mixin: `Source<i32>` and `Source<i32>` are the same mixin, `Source<i32>` and `Source<string>` are two. An abstract class may leave requirements open (R-7.14); they then count as abstract methods and must be met by the first concrete subclass at the latest.
 
-**R-7.21 (Conflict).** If two imported mixins, or a mixin and the class, bring a method with the same name and the same parameter types, this is an error, unless the class itself defines this method with `override`. In it, she can call a version specifically (`Printable::describe()`, R-7.15). Same names with different parameter types are not conflicts, but overloads.
+**R-7.21 (Conflict).** If two imported mixins, or a mixin and the class, bring a method with the same name and the same parameter types, this is an error, unless the class itself defines this method with `override`. In it, she can call a version specifically (`Printable::describe()`, R-7.15). Same names with different parameter types are not conflicts, but overloads. Two instances of the same generic mixin with different type arguments are two mixins (R-7.20): if `Source<i32>` and `Source<string>` both bring `values()`, this is a conflict, regardless of the order of the imports and even if only the return type differs.
 
 **R-7.22 (Mixin as a type).** A mixin is a type (chapter 4), R-4.22A value of the Mixin type can be used to call up its methods and requirements; the call goes to the version of the actual class. `virtual` can be overwritten into subclasses.
 
@@ -116,7 +116,7 @@ The constraints of a method with a `where` clause (R-7.30) apply in its body in 
 
 **R-7.27 (Static Members).** Static methods and constants of a generic class are addressed with type arguments: `List<Foo>::create()` A static constant must not depend on a type parameter.
 
-**R-7.28 (Generic methods).** Type arguments of a generic method are only derived from the arguments, never written out, and if a type parameter cannot be clearly derived, this is an error. A lambda passed as an argument contributes its parameter types and, where a type parameter of the method occurs in the return type of the function parameter, its return type (R-10.3); `void` is never derived as a type argument (R-4.42).
+**R-7.28 (Generic methods).** Type arguments of a generic method are only derived from the arguments, never written out, and if a type parameter cannot be clearly derived, this is an error; arguments of a fixed type must yield the same type for it, literals adapt (R-4.44). A lambda passed as an argument contributes its parameter types and, where a type parameter of the method occurs in the return type of the function parameter, its return type (R-10.3); `void` is never derived as a type argument (R-4.42).
 
 **R-7.29 (Copyable).** `Copyable` is a built-in constraint in `cres.core`, visible without `using`. It is declared as an empty mixin but is not a type of values, and no class or mixin can take it over with `import`. It is not satisfied through subtyping (R-4.42) but by R-5.26: a type argument satisfies `Copyable` if it is a copyable type, that is a primitive type, `string`, an enum without data, `shared T`, `weak T`, or `T?` or a tuple of copyable types. A type parameter satisfies it if it carries `Copyable` as a constraint itself, from its declaration or from a `where` clause. Copyability depends on the form of a type, not on its class: `shared Foo` is copyable, `Foo` is not. In the generic body the value of a type parameter with `Copyable` is copied like a value of the actual type argument (R-7.24): primitive values and `string` are copied, `shared` and `weak` references increment the count (V-9).
 
@@ -140,8 +140,8 @@ The test programs are in `conformance/ch07_classes/`; they are tested with `cres
 | R-7.5 – R-7.7 Constructors | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres` |
 | R-7.10 R-7.11 Copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
 | R-7.13 R-7.14 Override | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
-| R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; runtime `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres` |
-| R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres` |
+| R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; runtime `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres`, `l19_unmet_bound_drops_candidate.cres`; R-4.44: `n60_inference_fixed_types_differ.cres`, `n61_inference_fixed_types_differ_reversed.cres` |
+| R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres`, `n58_generic_mixin_two_type_arguments.cres`, `n59_generic_mixin_two_type_arguments_reversed.cres` |
 | R-7.23 – R-7.28 Generics | `a06_generics.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |
 | R-7.29 Copyable | runtime `l15_copyable_type_parameter.cres` | `n32_copyable_owned_class.cres`, `n33_copyable_enum_with_data.cres`, `n34_copyable_vector.cres`, `n35_copyable_func.cres`, `n36_copyable_open_parameter.cres`, `n41_copyable_as_type.cres`, `n42_import_copyable_in_class.cres`, `n43_import_copyable_in_mixin.cres`, `n45_copy_of_parameter_without_copyable.cres` |
 | R-7.30 where | runtime `l16_where_clause.cres` | `n37_where_unsatisfied_at_call.cres`, `n38_where_on_virtual_method.cres`, `n39_where_on_override.cres`, `n40_where_unknown_parameter.cres`, `n44_where_method_from_method_without_where.cres` |

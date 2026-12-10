@@ -82,7 +82,7 @@ A dependency on a library that brings C code additionally needs `allowNative: tr
 
 **R-11.17 (Library Names).** A library in the directory is called `besitzer.name`; the owner `cres` is reserved; a local library may have any name that does not contain a keyword; before publishing it must have a name with owner.
 
-**R-11.18 (Packages of a library).** All packages in a library start with their name (`acme.json.parser`), so two libraries can never contain the same package.
+**R-11.18 (Packages of a library).** All packages in a library start with their name (`acme.json.parser`). A package belongs to exactly one library: if two libraries of a program contain the same package (possible when the name of one starts with that of the other, such as `alpha` and `alpha.tools` with the package `alpha.tools`), this is an error.
 
 ## 5. Versions and central directory
 

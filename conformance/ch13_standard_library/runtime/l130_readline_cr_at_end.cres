@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Eingabe: "a\r\nb\rc\r"
+// Erwartet: Ausgabe "1\n4\nEnde"; Exit-Code 0
+// Ein CR gehört nur dann nicht zur Zeile, wenn ihm LF folgt; am Ende der Eingabe bleibt es.
+using cres.io.Console;
+
+i32 main(string[] args) {
+    string first = Console::readLine() ?? "";
+    string second = Console::readLine() ?? "";
+    print(first.byteLength.toString());
+    print(second.byteLength.toString());
+    print(Console::readLine() == null ? "Ende" : "mehr");
+    return 0;
+}

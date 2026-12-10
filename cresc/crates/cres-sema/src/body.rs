@@ -139,6 +139,11 @@ pub struct Checker<'p> {
     next_id: LocalId,
     loans: Vec<Loan>,
     stmt_depth: usize,
+    /// Bindungen der Marken eines case (R-8.24): Namen des case, die der laufenden Marke
+    /// (name:typ) und ob die Marke schon einen Fehler hat.
+    case_names: Vec<String>,
+    label_sig: Vec<String>,
+    label_bad: bool,
     call_seq: usize,
     /// Variablen, die in den Argumenten der gerade geprüften Aufrufe verschoben wurden
     call_moved: Vec<Vec<LocalId>>,
@@ -243,6 +248,9 @@ impl<'p> Checker<'p> {
             next_id: 0,
             loans: Vec::new(),
             stmt_depth: 0,
+            case_names: Vec::new(),
+            label_sig: Vec::new(),
+            label_bad: false,
             call_seq: 0,
             call_moved: Vec::new(),
             place_quiet: 0,
@@ -1915,7 +1923,12 @@ impl<'p> Checker<'p> {
             has_default |= c.is_default;
             self.flow = base.clone();
             self.push_scope();
+            self.case_names.clear();
+            let mut first_sig: Option<Vec<String>> = None;
+            let mut sig_reported = false;
             for pat in &c.patterns {
+                self.label_sig.clear();
+                self.label_bad = false;
                 let key = self.pattern(pat, &st, enum_def, c.span);
                 if let Some(k) = key {
                     if seen.contains(&k) {
@@ -1923,6 +1936,18 @@ impl<'p> Checker<'p> {
                     }
                     seen.push(k);
                 }
+                // R-8.24: jede Marke eines case bindet dieselben Namen mit denselben Typen
+                let mut sig = std::mem::take(&mut self.label_sig);
+                sig.sort();
+                match &first_sig {
+                    None => first_sig = Some(sig),
+                    Some(f) if *f != sig && !self.label_bad && !sig_reported => {
+                        self.err(c.span, "R-8.24", "All labels of a case must bind the same names with the same types");
+                        sig_reported = true;
+                    }
+                    _ => {}
+                }
+                sig_reported |= self.label_bad;
             }
             self.frame().switches += 1;
             self.frame().jumps.push(Jump { is_loop: false, breaks: Vec::new(), continues: Vec::new() });
@@ -2006,8 +2031,15 @@ impl<'p> Checker<'p> {
                             if let Some(bs) = bindings {
                                 if bs.len() != v.fields.len() {
                                     self.err(bs[0].span, "R-8.24", format!("{} has {} payload fields", v.name, v.fields.len()));
+                                    self.label_bad = true;
                                 }
                                 for (b, f) in bs.iter().zip(&v.fields) {
+                                    // eine weitere Marke desselben case bindet dieselbe Variable
+                                    self.label_sig.push(format!("{}:{}", b.name, self.show(&f.ty)));
+                                    if self.case_names.contains(&b.name) {
+                                        continue;
+                                    }
+                                    self.case_names.push(b.name.clone());
                                     self.declare(b, f.ty.clone(), LocalKind::Bound(false));
                                 }
                             }
@@ -2015,6 +2047,7 @@ impl<'p> Checker<'p> {
                         _ => {
                             let msg = format!("{} is not a variant of {}", variant, self.p.defs[d].name);
                             self.err(Span::default(), "R-8.24", msg);
+                            self.label_bad = true;
                         }
                     }
                     return Some(variant);
@@ -2338,7 +2371,13 @@ impl<'p> Checker<'p> {
                 for b in [from, to].into_iter().flatten() {
                     let bt = self.expr(b, Some(&Ty::Prim(P::I64)));
                     if !bt.is_error() && !self.assignable(&bt, &Ty::Prim(P::I64)) {
-                        self.err(b.span, "R-8.7", "Range bounds must be integers");
+                        if bt.is_integer() {
+                            // wie beim Index (R-4.33): nur Typen mit impliziter Umwandlung nach i64
+                            let msg = format!("Range bounds must convert to i64 implicitly; {} does not (use cast)", self.show(&bt));
+                            self.err(b.span, "R-8.7", msg);
+                        } else {
+                            self.err(b.span, "R-8.7", "Range bounds must be integers");
+                        }
                     }
                 }
                 match ot.unformed().core() {
@@ -2466,7 +2505,9 @@ impl<'p> Checker<'p> {
                     }
                 }
                 let by_own = frames.clone().any(|f| self.frames[f].own_lambda);
-                let plain = matches!(l.ty.unformed().core(), Ty::Prim(_)) || Self::is_shared(&l.ty);
+                // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
+                let weak = matches!(&l.ty, Ty::Formed(Form::Weak, _)) || matches!(&l.ty, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
+                let plain = matches!(l.ty.unformed().core(), Ty::Prim(_)) || Self::is_shared(&l.ty) || weak;
                 if by_own && l.kind.is_borrow() && !plain {
                     self.err(n.span, "R-10.9", format!("{} is borrowed and cannot be captured by value (use copy)", n.name));
                 }
@@ -3523,16 +3564,24 @@ impl<'p> Checker<'p> {
             }
         }
         let mut viable: Vec<(MethodInfo, Vec<u8>)> = Vec::new();
-        for m in &cands {
-            if m.params.len() != args.len() {
+        let mut bounds_ok: Vec<bool> = Vec::new();
+        for m0 in &cands {
+            if m0.params.len() != args.len() {
                 continue;
             }
-            let m = self.instantiate(m, &shapes);
+            let m = self.instantiate(m0, &shapes);
             let Some(m) = m else { continue };
             let ranks: Option<Vec<u8>> = shapes.iter().zip(&m.params).enumerate().map(|(i, (a, p))| self.rank_arg(a, &leaves[i], &p.ty)).collect();
             if let Some(r) = ranks {
                 viable.push((m, r));
+                bounds_ok.push(self.bounds_hold(m0, &shapes));
             }
+        }
+        // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
+        // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+        if bounds_ok.iter().any(|b| *b) {
+            let mut keep = bounds_ok.iter();
+            viable.retain(|_| *keep.next().unwrap());
         }
         let chosen = match viable.len() {
             0 => {
@@ -3612,6 +3661,12 @@ impl<'p> Checker<'p> {
                 for tp in &chosen.tparams {
                     let Some(arg) = map.get(tp) else { continue };
                     if arg.is_error() { continue; }
+                    // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
+                    match arg {
+                        Ty::Nullable(_) => self.p.nn_uses.push((self.ctx.file, span, *tp, None)),
+                        Ty::Param(q) => self.p.nn_uses.push((self.ctx.file, span, *tp, Some(*q))),
+                        _ => {}
+                    }
                     if self.p.param_needs_new(*tp) && !self.p.satisfies_new(arg) {
                         self.err(span, "R-7.25", format!("{} has no accessible parameterless constructor (new())", self.show(arg)));
                     }
@@ -3744,15 +3799,44 @@ impl<'p> Checker<'p> {
     /// die Stellen, an denen der Typ genau gelten muss (`Box<T>`, `T[]`, Funktionstypen), dann die,
     /// an denen das Argument noch umgewandelt werden kann (`T`, `T?`): Aus `f<T>(T n, Box<T> b)` mit
     /// `i8` und `Box<i64>` wird `T = i64`, gleich in welcher Reihenfolge die Parameter stehen.
+    ///
+    /// An den losen Stellen nennen zuerst die Argumente mit festem Typ den Typ: Für einen
+    /// Typ-Parameter müssen sie denselben nennen, sonst ist er nicht ableitbar (`f<T>(T a, T b)`
+    /// mit `i8` und `i64`, in jeder Reihenfolge). Danach passen sich Literale an.
     fn infer_map(&self, m: &MethodInfo, shapes: &[ArgShape]) -> HashMap<ParamId, Ty> {
         let mut map: HashMap<ParamId, Ty> = HashMap::new();
-        for pass in 0..2 {
+        let mut strict: Vec<ParamId> = Vec::new();
+        for pass in 0..3 {
+            if pass == 1 {
+                strict = map.keys().copied().collect();
+            }
             for (a, p) in shapes.iter().zip(&m.params) {
                 let loose = match p.ty.unformed() {
                     Ty::Nullable(x) => matches!(x.unformed(), Ty::Param(_)),
                     t => matches!(t, Ty::Param(_)),
                 };
                 if (pass == 0) == loose {
+                    continue;
+                }
+                if loose && (pass == 1) != matches!(a, ArgShape::Ty(_)) {
+                    continue;
+                }
+                if pass == 1 {
+                    let ArgShape::Ty(t) = a else { continue };
+                    let mut probe: HashMap<ParamId, Ty> = HashMap::new();
+                    unify(self.p, &p.ty, t, &m.tparams, &mut probe);
+                    for (k, v) in probe {
+                        match map.get(&k) {
+                            None => {
+                                map.insert(k, v);
+                            }
+                            // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.42)
+                            Some(old) if !strict.contains(&k) && *old != v => {
+                                map.insert(k, Ty::Void);
+                            }
+                            _ => {}
+                        }
+                    }
                     continue;
                 }
                 let at = match a {
@@ -3769,6 +3853,29 @@ impl<'p> Checker<'p> {
     }
 
     /// Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28).
+    /// Erfüllen die abgeleiteten Typargumente von `m` ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
+    fn bounds_hold(&self, m: &MethodInfo, shapes: &[ArgShape]) -> bool {
+        if m.tparams.is_empty() {
+            return true;
+        }
+        let map = self.infer_map(m, shapes);
+        for tp in &m.tparams {
+            let Some(arg) = map.get(tp) else { continue };
+            if arg.is_error() {
+                continue;
+            }
+            if self.p.param_needs_new(*tp) && !self.p.satisfies_new(arg) {
+                return false;
+            }
+            for c in self.p.constraints_of(*tp) {
+                if !self.p.satisfies(arg, &c.subst(&map)) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     fn instantiate(&self, m: &MethodInfo, shapes: &[ArgShape]) -> Option<MethodInfo> {
         if m.tparams.is_empty() {
             return Some(m.clone());

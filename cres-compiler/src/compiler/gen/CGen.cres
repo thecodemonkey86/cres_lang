@@ -5143,15 +5143,33 @@ private:
             ref Node cs = s.kids[ci];
             emit("if (" + sel + " == " + ci.toString() + ") {");
             pushScope();
-            // Bindungen (Sichten auf die Daten)
+            // Bindungen (Sichten auf die Daten); die Marken eines case binden dieselben Namen
+            // (R-8.24), jeder Name hat einen Platz
+            string[] boundNames = [];
+            i64[] boundSlots = [];
             for (Node pat : cs.kids[0].kids) {
                 if (pat.kind == "pname" && pat.kids.length > 1) {
                     ref Node binds = pat.kids[1];
                     string vi = variantIndexOf(pat, enumDef).toString();
+                    i64[] slots = [];
+                    for (i64 bi = 0; bi < binds.kids.length; bi++) {
+                        string bn = binds.kids[bi].text;
+                        i64 x = -1;
+                        for (i64 q = 0; q < boundNames.length; q++) {
+                            if (boundNames[q] == bn) {
+                                x = boundSlots[q];
+                            }
+                        }
+                        if (x < 0) {
+                            x = declare(bn);
+                            boundNames.push(bn);
+                            boundSlots.push(x);
+                        }
+                        slots.push(x);
+                    }
                     emit("if (rt_variant_is(" + v + ", " + enumDef.toString() + ", " + vi + ")) {");
                     for (i64 bi = 0; bi < binds.kids.length; bi++) {
-                        i64 x = declare(binds.kids[bi].text);
-                        emit("V[" + x.toString() + "] = rt_variant_item(" + v + ", " + bi.toString() + ");");
+                        emit("V[" + slots[bi].toString() + "] = rt_variant_item(" + v + ", " + bi.toString() + ");");
                     }
                     emit("}");
                 }

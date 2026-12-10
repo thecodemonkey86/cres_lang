@@ -94,7 +94,7 @@ Andere Typen sind ein Fehler an der Deklaration, darunter `char`, Klassen, Enums
 
 **R-15.29 (Anzahl der Parameter).** Eine `extern`-Methode hat höchstens 24 Parameter in C (V-15.20): Ein `byte[]` zählt zwei, ein `Func` zwei, ein `own Func` drei, jeder andere Parameter einen. Mehr ist ein Fehler an der Deklaration. Dieselbe Grenze gilt für einen Rückruf (R-15.24), dessen Kontext mitzählt.
 
-**R-15.7 (string als Parameter).** Cres übergibt eine Kopie des Strings in UTF-8 mit abschließendem Nullbyte. Die Kopie gilt nur für die Dauer des Aufrufs und wird danach freigegeben. Enthält der String das Zeichen U+0000, ist das ein Programmfehler (`NativeError`, V-15.9), bevor C aufgerufen wird.
+**R-15.7 (string als Parameter).** C bekommt eine nur lesbare Sicht auf den String in UTF-8 mit abschließendem Nullbyte. Sie gilt nur für die Dauer des Aufrufs; C darf sie weder ändern noch danach verwenden. Ob die Implementierung dafür eine Kopie anlegt, ist nicht festgelegt. Enthält der String das Zeichen U+0000, ist das ein Programmfehler (`NativeError`, V-15.9), bevor C aufgerufen wird.
 
 **R-15.8 (string als Rückgabe).** Den zurückgegebenen Zeiger liest Cres bis zum ersten Nullbyte und kopiert den Inhalt in einen neuen String (V-15.4). Kein gültiges UTF-8 ist ein Programmfehler (`NativeError`). `NULL` ergibt bei `string?` den Wert `null` und ist bei `string` ein Programmfehler (`NativeError`).
 
@@ -109,7 +109,7 @@ Andere Typen sind ein Fehler an der Deklaration, darunter `char`, Klassen, Enums
 2. Sie werden nach R-15.6 bis R-15.10 umgewandelt; schlägt das fehl, endet das Programm mit `NativeError`, und C wird nicht aufgerufen.
 3. Standard- und Fehlerausgabe werden geleert (V-15.6).
 4. Die C-Funktion wird aufgerufen.
-5. Das Ergebnis wird umgewandelt (R-15.8, R-15.10); danach enden alle Leihen des Aufrufs, und die Kopien aus R-15.7 werden freigegeben.
+5. Das Ergebnis wird umgewandelt (R-15.8, R-15.10); danach enden alle Leihen des Aufrufs, und die Sichten aus R-15.7 verlieren ihre Gültigkeit.
 
 Eine C-Funktion wirft keine Exceptions; Fehler meldet sie über ihren Rückgabewert, den Cres-Code prüft und gegebenenfalls in eine Exception übersetzt.
 
@@ -215,7 +215,7 @@ if (NativeLibrary::isAvailable("mariadb")) {
 
 Andere Typen sind ein Fehler an der Deklaration, darunter Handles, Klassen, Funktionstypen, `string` als Ergebnis und Parameter mit `mut` oder `own`. Die Werte, die der Rückruf erhält, sind Kopien: Sie gelten über den Rückruf hinaus, und C behält seinen Speicher. `NULL` für einen Parameter vom Typ `string` und ein String, der kein gültiges UTF-8 ist, sind Programmfehler (`NativeError`); der Rückruf läuft dann nicht. Ein Funktionstyp ist kein Rückgabetyp einer `extern`-Methode.
 
-**R-15.25 (Geliehener Rückruf).** Ein Parameter `Func<P₁, …, Pₙ, R> f` wird in C zu zwei Parametern (V-15.16): dem Funktionszeiger `R (*)(void* ctx, P₁, …, Pₙ)` und dem Kontext `void* ctx`. C übergibt den Kontext bei jedem Aufruf unverändert als erstes Argument. Der Funktionswert ist für die Dauer des Aufrufs geliehen: C darf die Funktion nur aufrufen, bis der Aufruf der `extern`-Methode zurückkehrt, und Zeiger und Kontext danach nicht mehr verwenden. Als Argument steht ein Lambda, ein Funktionswert oder eine Methode als Wert, wie bei jedem Parameter eines Funktionstyps (R-10.16).
+**R-15.25 (Geliehener Rückruf).** Ein Parameter `Func<P₁, …, Pₙ, R> f` wird in C zu zwei Parametern (V-15.16): dem Funktionszeiger `R (*)(void* ctx, P₁, …, Pₙ)` und dem Kontext `void* ctx`. C übergibt den Kontext bei jedem Aufruf unverändert als erstes Argument. Der Funktionswert ist für die Dauer des Aufrufs geliehen: C darf die Funktion nur aufrufen, bis der Aufruf der `extern`-Methode zurückkehrt, und Zeiger und Kontext danach nicht mehr verwenden. Als Argument steht ein Lambda oder ein vorhandener Funktionswert, wie bei jedem Parameter eines Funktionstyps (R-10.16). Methoden sind keine Werte (Kapitel 4); eine Methode wird in ein Lambda gehüllt.
 
 ```
 extern("demo") class Demo {

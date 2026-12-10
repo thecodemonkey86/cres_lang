@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.15
+// Erwartet: Ausgabe "vor"; Exit-Code 1; Fehlerausgabe enthält "Bad: original (describe() threw Exception)"
+// Wirft describe() einer unbehandelten Exception selbst, steht ersatzweise ihr Feld message da.
+class Bad : Exception {
+public:
+    constructor() : base("original") {
+    }
+
+    override string describe() {
+        throw new Exception("description failed");
+    }
+}
+
+i32 main(string[] args) {
+    print("vor");
+    throw new Bad();
+}

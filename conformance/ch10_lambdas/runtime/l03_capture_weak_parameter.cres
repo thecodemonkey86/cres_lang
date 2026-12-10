@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.9, R-5.26
+// Erwartet: Ausgabe "true\nfalse"; Exit-Code 0
+// Ein weak-Verweis ist kopierbar; ein own-Lambda erfasst ihn auch aus einem lesenden Parameter.
+class Box {
+public:
+    i32 n = 7;
+}
+
+class Factory {
+public:
+    static own Func<bool> make(weak Box b) {
+        return own () => b.lock() != null;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box[] keep = [new Box()];
+    weak Box w = keep[0];
+    Func<bool> alive = Factory::make(w);
+    print(alive().toString());
+    keep.clear();
+    print(alive().toString());
+    return 0;
+}

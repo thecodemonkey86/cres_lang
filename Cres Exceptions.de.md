@@ -88,7 +88,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 **R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
 
-**R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**.
+**R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**. Wirft `describe()` dabei selbst eine Exception, steht ersatzweise der Klassenname mit dem Feld `message` der ursprünglichen Exception und dem Zusatz `(describe() threw X)` auf der Fehlerausgabe, wobei `X` der Klassenname der zweiten Exception ist; die zweite Exception wird freigegeben, und der Exit-Code bleibt 1.
 
 **R-9.16 (Stacktrace).** Im Debugmodus tragen jede Exception und jeder Programmfehler einen Stacktrace, der in der Meldung erscheint. Im Releasemodus ist ein Stacktrace der Implementierung überlassen.
 

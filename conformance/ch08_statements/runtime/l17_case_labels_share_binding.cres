@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Erwartet: Ausgabe "1\n7\n-1\nab"; Exit-Code 0
+// Mehrere Marken eines case binden dieselben Namen mit denselben Typen.
+enum E {
+    A(i32 n),
+    B(i32 n),
+    C,
+    D(string s, i32 n),
+    F(string s, i32 n)
+}
+
+class Test {
+public:
+    static i32 read(E e) {
+        switch (e) {
+            case A(n), B(n):
+                return n;
+            case C:
+                return -1;
+            default:
+                return 0;
+        }
+    }
+
+    static string text(E e) {
+        switch (e) {
+            case D(s, n), F(s, n):
+                return s;
+            default:
+                return "";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Test::read(E::A(1)).toString());
+    print(Test::read(E::B(7)).toString());
+    print(Test::read(E::C).toString());
+    print(Test::text(E::D("a", 1)) + Test::text(E::F("b", 2)));
+    return 0;
+}

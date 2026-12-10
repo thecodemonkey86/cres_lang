@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Erwartet: Ausgabe "-1.5 0 -0 1 2 NaN NaN\n-2 1.5 NaN"; Exit-Code 0
+// sort() stellt NaN hinter alle Zahlen; -0.0 und 0.0 sind gleich und behalten ihre Reihenfolge.
+i32 main(string[] args) {
+    f64[] v = [2.0, f64::NAN, 1.0, 0.0, -0.0, f64::NAN, -1.5];
+    v.sort();
+    string a = "";
+    for (f64 x : v) {
+        a += " " + x.toString();
+    }
+    print(a.trim());
+    f32[] w = [f32::NAN, cast<f32>(1.5), cast<f32>(-2.0)];
+    w.sort();
+    string b = "";
+    for (f32 x : w) {
+        b += " " + x.toString();
+    }
+    print(b.trim());
+    return 0;
+}

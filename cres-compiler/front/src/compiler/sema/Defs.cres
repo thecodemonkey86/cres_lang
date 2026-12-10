@@ -19,6 +19,8 @@ public:
     string name;
     i64[] constraints = [];
     bool needsNew = false;
+    // R-16.14: wird Elementtyp eines Kanals; das Typargument darf nicht nullbar sein
+    bool nonNull = false;
     constructor(string name) {
         this.name = name;
     }

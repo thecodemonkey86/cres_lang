@@ -252,6 +252,12 @@ private:
     IdList[] callMoved = [];
     // > 0: Der Ausdruck ist Teil eines größeren Orts, dessen Zugriff schon geprüft ist.
     i64 placeQuiet = 0;
+    // Bindungen der Marken eines case (R-8.24): Namen und Typen des case, die der laufenden
+    // Marke (name:typ) und ob die Marke schon einen Fehler hat
+    string[] caseNames = [];
+    i64[] caseTys = [];
+    string[] labelSig = [];
+    bool labelBad = false;
     // Ort des Empfängers für den nächsten invoke
     Place? pendingRecv = null;
     // Darf this verändert werden?
@@ -3419,12 +3425,32 @@ private:
             }
             flow = baseFlow.dup();
             pushScope();
+            caseNames.clear();
+            caseTys.clear();
+            string firstSig = "";
+            bool sigReported = false;
+            i64 labelNo = 0;
             for (Node pat : c.kids[0].kids) {
+                labelSig.clear();
+                labelBad = false;
                 string key = pattern(pat, st, enumDef, c.line, c.col);
                 if (Program::hasString(seen, key)) {
                     err(c.line, c.col, "R-8.24", "Case label " + key + " appears more than once");
                 }
                 seen.push(key);
+                // R-8.24: jede Marke eines case bindet dieselben Namen mit denselben Typen
+                labelSig.sort();
+                string sig = string::join(",", labelSig);
+                if (labelNo == 0) {
+                    firstSig = sig;
+                } else if (sig != firstSig && !labelBad && !sigReported) {
+                    err(c.line, c.col, "R-8.24", "All labels of a case must bind the same names with the same types");
+                    sigReported = true;
+                }
+                if (labelBad) {
+                    sigReported = true;
+                }
+                labelNo++;
             }
             i64 t = top();
             frames[t].switches++;
@@ -3541,13 +3567,25 @@ private:
                         string msg = variant + " has " + fields.length.toString() + " payload fields";
                         err(bs.kids[0].line, bs.kids[0].col, "R-8.24", msg);
                     }
+                    if (bs.kids.length != fields.length) {
+                        labelBad = true;
+                    }
                     for (i64 k = 0; k < bs.kids.length && k < fields.length; k++) {
+                        // eine weitere Marke desselben case bindet dieselbe Variable
+                        string bn = bs.kids[k].text;
+                        labelSig.push(bn + ":" + fields[k].ty.toString());
+                        if (Program::hasString(caseNames, bn)) {
+                            continue;
+                        }
+                        caseNames.push(bn);
+                        caseTys.push(fields[k].ty);
                         discard declare(bs.kids[k], fields[k].ty, LK::Bound, Mode::Read, false);
                     }
                 }
             } else {
                 string msg = variant + " is not a variant of " + p.defs[enumDef].name;
                 err(0, 0, "R-8.24", msg);
+                labelBad = true;
             }
         }
         return variant;
@@ -4094,7 +4132,12 @@ private:
             }
             i64 bt = expr(b, i64t);
             if (!types.isError(bt) && !assignable(bt, i64t)) {
-                err(b.line, b.col, "R-8.7", "Range bounds must be integers");
+                if (types.isInteger(bt)) {
+                    // wie beim Index (R-4.33): nur Typen mit impliziter Umwandlung nach i64
+                    err(b.line, b.col, "R-8.7", "Range bounds must convert to i64 implicitly; " + show(bt) + " does not (use cast)");
+                } else {
+                    err(b.line, b.col, "R-8.7", "Range bounds must be integers");
+                }
             }
         }
         i64 c = types.core(ot);
@@ -4248,7 +4291,8 @@ private:
                         byOwn = true;
                     }
                 }
-                bool plain = types.kind(types.core(lty)) == TK::Prim || types.isShared(lty);
+                // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
+                bool plain = types.kind(types.core(lty)) == TK::Prim || types.isShared(lty) || types.weakInner(lty) >= 0;
                 if (byOwn && borrow && !plain) {
                     err(n.line, n.col, "R-10.9", nm + " is borrowed and cannot be captured by value (use copy)");
                 }
@@ -5725,6 +5769,7 @@ private:
         }
         MethodInfo[] viable = [];
         RankList[] ranks = [];
+        bool[] boundsOk = [];
         for (MethodInfo m0 : cands) {
             if (m0.params.length != n) {
                 continue;
@@ -5746,7 +5791,32 @@ private:
             if (fits) {
                 viable.push(m);
                 ranks.push(rl);
+                boundsOk.push(boundsHold(m0, shapes));
             }
+        }
+        // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
+        // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+        bool anyOk = false;
+        for (bool b : boundsOk) {
+            if (b) {
+                anyOk = true;
+            }
+        }
+        if (anyOk) {
+            MethodInfo[] keptV = [];
+            RankList[] keptR = [];
+            for (i64 i = 0; i < viable.length; i++) {
+                if (boundsOk[i]) {
+                    keptV.push(viable[i].copied());
+                    RankList kr = new RankList();
+                    for (i32 x : ranks[i].r) {
+                        kr.r.push(x);
+                    }
+                    keptR.push(kr);
+                }
+            }
+            viable = keptV;
+            ranks = keptR;
         }
         i64 chosenIdx = 0;
         if (viable.length == 0) {
@@ -5856,6 +5926,15 @@ private:
                     if (idx < 0) { continue; }
                     i64 arg = map.vals[idx];
                     if (types.isError(arg)) { continue; }
+                    // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
+                    if (p.paramNonNull(tp)) {
+                        string tpn = p.paramName(tp);
+                        if (types.kind(arg) == TK::Nullable) {
+                            err(line, col, "R-16.14", "The type argument for " + tpn + " becomes the element type of a channel and cannot be nullable");
+                        } else if (types.kind(arg) == TK::Param && !p.paramNonNull(types.idOf(arg))) {
+                            err(line, col, "R-16.14", tpn + " becomes the element type of a channel, but " + show(arg) + " may be nullable here");
+                        }
+                    }
                     if (p.paramNeedsNew(tp) && !p.satisfiesNew(types, arg)) {
                         err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new())");
                     }
@@ -6000,9 +6079,17 @@ private:
     // die Stellen, an denen der Typ genau gelten muss (Box<T>, T[], Funktionstypen), dann die, an
     // denen das Argument noch umgewandelt werden kann (T, T?): Aus f<T>(T n, Box<T> b) mit i8 und
     // Box<i64> wird T = i64, gleich in welcher Reihenfolge die Parameter stehen.
+    //
+    // An den losen Stellen nennen zuerst die Argumente mit festem Typ den Typ: Für einen
+    // Typ-Parameter müssen sie denselben nennen, sonst ist er nicht ableitbar (f<T>(T a, T b) mit
+    // i8 und i64, in jeder Reihenfolge). Danach passen sich Literale an.
     Subst inferMap(MethodInfo m, ArgShape[] shapes) mut {
         Subst map = new Subst();
-        for (i32 pass = 0; pass < 2; pass++) {
+        i64 strict = 0;
+        for (i32 pass = 0; pass < 3; pass++) {
+            if (pass == 1) {
+                strict = map.keys.length;
+            }
             for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
                 i64 pu = types.unformed(m.params[i].ty);
                 if (types.kind(pu) == TK::Nullable) {
@@ -6010,6 +6097,24 @@ private:
                 }
                 bool loose = types.kind(pu) == TK::Param;
                 if ((pass == 0) == loose) {
+                    continue;
+                }
+                if (loose && (pass == 1) != (shapes[i].kind == 0)) {
+                    continue;
+                }
+                if (pass == 1) {
+                    Subst probe = new Subst();
+                    unify(m.params[i].ty, shapes[i].ty, m.tparams, mut probe);
+                    for (i64 q = 0; q < probe.keys.length; q++) {
+                        i64 at0 = Program::indexOfInt(map.keys, probe.keys[q]);
+                        if (at0 < 0) {
+                            map.keys.push(probe.keys[q]);
+                            map.vals.push(probe.vals[q]);
+                        } else if (at0 >= strict && map.vals[at0] != probe.vals[q]) {
+                            // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.42)
+                            map.vals[at0] = types.simple(TK::Void);
+                        }
+                    }
                     continue;
                 }
                 i64 at = -1;
@@ -6028,6 +6133,38 @@ private:
             }
         }
         return map;
+    }
+
+    // Erfüllen die abgeleiteten Typargumente von m ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
+    bool boundsHold(MethodInfo m, ArgShape[] shapes) mut {
+        if (m.tparams.length == 0) {
+            return true;
+        }
+        Subst map = inferMap(m, shapes);
+        for (i64 tp : m.tparams) {
+            i64 idx = Program::indexOfInt(map.keys, tp);
+            if (idx < 0) {
+                continue;
+            }
+            i64 arg = map.vals[idx];
+            if (types.isError(arg)) {
+                continue;
+            }
+            if (p.paramNeedsNew(tp) && !p.satisfiesNew(types, arg)) {
+                return false;
+            }
+            i64[] cons = [];
+            for (i64 c : p.constraintsOf(tp)) {
+                cons.push(c);
+            }
+            for (i64 c0 : cons) {
+                i64 c = types.subst(c0, map);
+                if (!p.satisfies(mut types, arg, c)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     (bool, MethodInfo) instantiate(MethodInfo m, ArgShape[] shapes) mut {

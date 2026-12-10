@@ -1,0 +1,6 @@
+using alpha.tools.Other;
+
+i32 main(string[] args) {
+    print(Other::number().toString());
+    return 0;
+}

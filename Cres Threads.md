@@ -103,7 +103,7 @@ None of these classes can be constructed with `new` or derived from. `Thread`, `
 
 **R-16.7 (Transferable types).** A type is transferable if a value of it contains no reference that another thread could use at the same time:
 - primitive types, `string`, enums without data and handle types (Chapter 15) are transferable; an enum with data is transferable if the types of its data are;
-- `T?`, `T[]` and tuples are transferable if their element types are;
+- `T?`, `T[]`, `T[N]` and tuples are transferable if their element types are;
 - a class type is transferable if no field of the class, of its base classes and of any subclass in the program has a type with `shared` or `weak` or a non-transferable type; for generic classes, with the type arguments substituted;
 - a mixin type is transferable if every class in the program that imports the mixin is;
 - `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` and `AtomicBool` (R-16.45) as well as `Child`, `ProcessWriter` and `ProcessReader` from `cres.process` are transferable; `Scope` and `Func<…>` are not.
@@ -126,7 +126,7 @@ Strings are shared internally; implementations count their references atomically
 
 ## 4. Channels
 
-**R-16.14 (Opening).** `Channel<T>::open(capacity)` creates a channel that holds up to `capacity` values and returns its two ends. A capacity below 1 is a program error `ThreadError`. `T` must not be a nullable type (V-16.4).
+**R-16.14 (Opening).** `Channel<T>::open(capacity)` creates a channel that holds up to `capacity` values and returns its two ends. A capacity below 1 is a program error `ThreadError`. `T` must not be a nullable type (V-16.4). The duty passes to every type parameter that serves as the element type of a channel: if a generic class or method with the type parameter `T` names the type `Channel<T>`, `Sender<T>` or `Receiver<T>` (or a generic type that does so in turn), a nullable type argument for `T` is an error at the place where it is inserted (`Factory<i32?>`).
 
 **R-16.15 (Sending).** `send(value)` moves `value` into the channel and returns `true`. If the channel is full, the call waits until there is room. If the receiver has been released, `send` releases `value` and returns `false`, also while waiting.
 
@@ -429,7 +429,7 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.7 to R-16.9 | `a01_transferable_generic` | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable` |
 | R-16.10 | – | `n08_exception_with_shared` |
 | R-16.11 to R-16.13 | `l09_scope_borrows`, `l10_scope_exception` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside` |
-| R-16.14 to R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element` |
+| R-16.14 to R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter` |
 | R-16.14 | `l15_capacity_zero` (runtime: `ThreadError`) | – |
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (runtime: `ThreadError`) | – |

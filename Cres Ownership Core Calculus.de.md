@@ -456,7 +456,7 @@ Aus Lemma 5.4, I-2 und I-4 folgt, dass `ziel(p)` für jeden geprüften Ort defin
 
 - **Borrows zurückgeben (V-4).** Umgesetzt in R-5.23 und R-5.24, aber nur für Borrows, die von `this` ausgehen. Borrows auf Parameter zurückzugeben (wie `ref mut T max(mut T a, mut T b)`) würde Lifetimes oder eine Regel verlangen, welche Argumente der Loan an der Aufrufstelle umfasst; das ist nicht Teil von Version 1.
 - **Lebensdauer benannter Borrows.** Ein `ref`-Borrow und ein lokaler Slice gelten bis zum Blockende, nicht nur bis zur letzten Verwendung. `ref Foo f = list[0]; f.run(); list.push(x);` ist deshalb ein Fehler; man setzt einen eigenen Block. Eine Regel „bis zur letzten Verwendung“ (wie Rusts Non-Lexical Lifetimes) wäre bequemer, verlangt aber eine Datenflussanalyse und eine Erweiterung des Kalküls.
-- **Feinere Sperren.** Ein `shared`-Objekt wird als Ganzes gesperrt; zwei Borrows auf verschiedene Felder desselben `shared`-Objekts sind deshalb ein Fehler.
+- **Feinere Sperren.** Ein `shared`-Objekt wird als Ganzes gesperrt; zwei Borrows auf verschiedene Felder desselben `shared`-Objekts sind deshalb ein Fehler, sobald mindestens einer von ihnen veränderbar ist. Zwei lesende Borrows vertragen sich wie überall (R-5.10).
 - **Rückrufe auf shared-Objekte.** Ruft eine `mut`-Methode eines `shared`-Objekts über einen zweiten Verweis eine Methode desselben Objekts auf, wirft das `BorrowError`. Das ist die bekannte Schwäche dieses Ansatzes (wie `RefCell` in Rust) und der Preis für V-1.
 - **Lecks durch Zyklen** werden nicht verhindert; `weak` ist das Mittel dagegen.
 
