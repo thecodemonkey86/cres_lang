@@ -327,11 +327,15 @@ def builds_c_sources(path):
 
 def alone(path):
     """Zeitabhängige Tests (Zeitgrenzen, Warten, Dauern) laufen nach den anderen allein, damit
-    die Last paralleler Läufe ihr Ergebnis nicht verfälscht."""
+    die Last paralleler Läufe ihr Ergebnis nicht verfälscht. Ebenso Tests, die eine C-Bibliothek
+    aus Quellen bauen (nativeLibraries, R-15.19): Debug- und Releaselauf bauen sie in denselben
+    Zwischenspeicher, und unter Windows lässt sich eine geladene DLL nicht ersetzen."""
     files = [path] if path.is_file() else [f for f in path.rglob("*") if f.is_file()]
     for f in files:
         text = f.read_text(encoding="utf-8", errors="replace")
         if any(w in text for w in ALONE_WORDS):
+            return True
+        if f.name == "cres.yaml" and "nativeLibraries:" in text:
             return True
     return False
 

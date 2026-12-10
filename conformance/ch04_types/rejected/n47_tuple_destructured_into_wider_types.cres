@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.34, R-4.35
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zerlegung hat den Typ (i64, i64), der Wert (i32, i32)).
+class Make {
+public:
+    static (i32, i32) pair() { return (1, 2); }
+}
+
+i32 main(string[] args) {
+    (i64 x, i64 y) = Make::pair(); // FEHLER
+    return 0;
+}

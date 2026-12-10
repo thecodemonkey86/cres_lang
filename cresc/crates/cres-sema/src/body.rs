@@ -924,7 +924,9 @@ impl<'p> Checker<'p> {
             (Ty::Prim(a), Ty::Prim(b)) => auto_converts(*a, *b),
             (Ty::Vector(a) | Ty::Array(a, _) | Ty::Slice(a), Ty::Slice(b)) => self.same_element(a, b),
             (Ty::Array(a, n), Ty::Array(b, m)) => self.same_element(a, b) && (n.is_none() || m.is_none() || n == m),
-            (Ty::Tuple(a), Ty::Tuple(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| self.assignable(x, y)),
+            // R-4.34: gleich viele Elemente mit jeweils gleichen Typen; ein Tupelwert wird nicht
+            // umgewandelt (das Literal nimmt die Typen des Kontexts an, siehe E::Tuple)
+            (Ty::Tuple(a), Ty::Tuple(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| self.same_element(x, y)),
             (Ty::Named(..), Ty::Named(..)) => self.p.upcasts(f, t),
             (Ty::Param(_) | Ty::Prim(_), Ty::Named(..)) => self.p.satisfies(f, t),
             (Ty::Func(a, r), Ty::Func(b, s)) => a == b && r == s,
@@ -2172,7 +2174,11 @@ impl<'p> Checker<'p> {
                     let xt = self.expr(x, et.as_ref());
                     // R-4.36: Ein Tupel besitzt seine Elemente.
                     self.consume(x, &xt, et.as_ref().unwrap_or(&xt), "R-5.3", &["R-4.36"]);
-                    ts.push(xt);
+                    // R-4.35: das Literal übernimmt die Elementtypen aus dem Kontext
+                    match et {
+                        Some(et) if self.assignable(&xt, &et) => ts.push(et),
+                        _ => ts.push(xt),
+                    }
                 }
                 Ty::Tuple(ts)
             }

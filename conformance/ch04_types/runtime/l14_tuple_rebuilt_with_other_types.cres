@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.34, R-4.35, R-4.36
+// Erwartet: Ausgabe "3000000 2\n4 5\n7 8\n3000000 2"; Exit-Code 0
+// Ein Tupelwert wird nicht umgewandelt (R-4.34). Ein Tupel-Literal übernimmt die Elementtypen
+// aus dem Kontext, jedes Element wird einzeln umgewandelt (R-4.35): Zerlegen und neu bilden.
+class Animal {
+public:
+    i32 legs = 4;
+}
+
+class Dog : Animal {
+public:
+    i32 tail = 1;
+}
+
+class Make {
+public:
+    static (i32, i32) pair() { return (3000000, 2); }
+    static (Dog, i32) dog() { return (new Dog(), 5); }
+
+    // aus einem geliehenen Tupel: Zerlegen verschiebt die Elemente (R-4.36), also eine Kopie
+    static (i64, f64) widen((i32, i32) t) {
+        (i32 x, i32 y) = copy(t);
+        return (x, y);
+    }
+}
+
+i32 main(string[] args) {
+    (i32 x, i32 y) = Make::pair();
+    (i64, i64) b = (x, y);
+    (i64 p, i64 q) = b;
+    print(p.toString() + " " + q.toString());
+    (Dog d, i32 n) = Make::dog();
+    (Animal, i64) c = (d, n);
+    (Animal an, i64 k) = c;
+    print(an.legs.toString() + " " + k.toString());
+    i32 s = 7;
+    (i64, i64) e = (s, 8);
+    (i64 g, i64 h) = e;
+    print(g.toString() + " " + h.toString());
+    (i64 u, f64 v) = Make::widen(Make::pair());
+    print(u.toString() + " " + v.toString());
+    return 0;
+}

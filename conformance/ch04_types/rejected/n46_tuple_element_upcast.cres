@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.34
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ((Dog, i32) ist kein Untertyp von (Animal, i32)).
+class Animal {
+public:
+    constructor() { }
+}
+
+class Dog : Animal {
+public:
+    constructor() : base() { }
+}
+
+class Make {
+public:
+    static (Dog, i32) dog() { return (new Dog(), 1); }
+}
+
+i32 main(string[] args) {
+    (Animal, i32) t = Make::dog(); // FEHLER
+    return 0;
+}

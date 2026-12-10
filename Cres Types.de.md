@@ -186,7 +186,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 ## 9. Tupel
 
-**R-4.34 (Typen).** `(T₁, …, Tₙ)` mit n ≥ 2 ist ein Tupeltyp. Zwei Tupeltypen sind gleich, wenn sie gleich viele Elemente mit jeweils gleichen Typen haben. Es gibt keine Untertypen zwischen Tupeln.
+**R-4.34 (Typen).** `(T₁, …, Tₙ)` mit n ≥ 2 ist ein Tupeltyp. Zwei Tupeltypen sind gleich, wenn sie gleich viele Elemente mit jeweils gleichen Typen haben. Es gibt keine Untertypen zwischen Tupeln, und ein Tupelwert wird nicht automatisch umgewandelt (R-4.6), weder bei einer Zuweisung noch beim Zerlegen: Mit `a : (i32, i32)` sind `(i64, i64) b = a;` und `(i64 x, i64 y) = a;` Fehler, ebenso `(Animal, i32) t = d;` mit `d : (Dog, i32)`. Ein Tupel-Literal übernimmt dagegen die Elementtypen aus dem Kontext (R-4.35, V-4.8) und wandelt jedes Element einzeln um: `(i32 x, i32 y) = a; (i64, i64) b = (x, y);`.
 
 **R-4.35 (Verwendung).** Tupel entstehen als Rückgabewert (`(i32, string) f()`) oder als Literal (`(1, "a")`). Ein Tupel-Literal übernimmt die Elementtypen aus dem Kontext (V-4.8). Ein Tupel wird nur zerlegt: `(i32 a, string b) = t;` oder `(a, b) = t;`. Einen Elementzugriff wie `t.0` gibt es in Version 1 nicht, ebenso kein `==`.
 
@@ -241,7 +241,7 @@ Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-g
 | R-4.23, R-4.24 as, Gleichheit | `a04_classes.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres` |
 | R-4.26 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres` |
 | R-4.31 Arrays | `a06_arrays_tuples.cres` | `n15_array_covariance.cres`, `n28_slice_ownership.cres` |
-| R-4.35 Tupel | `a06_arrays_tuples.cres` | `n16_tuple_comparison.cres` |
+| R-4.34, R-4.35 Tupel | `a06_arrays_tuples.cres`, `l14_tuple_rebuilt_with_other_types.cres` | `n16_tuple_comparison.cres`, `n43_tuple_element_count_differs.cres`, `n45_tuple_value_widened.cres`, `n46_tuple_element_upcast.cres`, `n47_tuple_destructured_into_wider_types.cres` |
 | R-4.40 null | `a07_nullable.cres` | `n17_var_null.cres` |
 | R-4.43 Invarianz | – | `n18_generic_covariance.cres` |
 | R-4.46 Initialisierung | `a07_nullable.cres` | `n19_read_before_assignment.cres`, `n29_increment_before_assignment.cres` |

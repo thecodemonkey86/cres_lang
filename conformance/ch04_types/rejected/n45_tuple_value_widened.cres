@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.34
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ((i32, i32) und (i64, i64) sind verschiedene Tupeltypen; ein Tupelwert wird nicht umgewandelt).
+class Make {
+public:
+    static (i32, i32) pair() { return (1, 2); }
+}
+
+i32 main(string[] args) {
+    (i32, i32) a = Make::pair();
+    (i64, i64) b = a; // FEHLER
+    return 0;
+}

@@ -2143,10 +2143,12 @@ private:
             if (types.nargs(f) != types.nargs(t)) {
                 return false;
             }
+            // R-4.34: gleich viele Elemente mit jeweils gleichen Typen; ein Tupelwert wird nicht
+            // umgewandelt (das Literal nimmt die Typen des Kontexts an, siehe expr "tuple")
             for (i64 i = 0; i < types.nargs(f); i++) {
                 var tArg3 = types.arg(t, i);
                 var fArg2 = types.arg(f, i);
-                if (!assignable(fArg2, tArg3)) {
+                if (!sameElement(fArg2, tArg3)) {
                     return false;
                 }
             }
@@ -3869,7 +3871,12 @@ private:
                 // R-4.36: Ein Tupel besitzt seine Elemente.
                 string[] a = ["R-4.36"];
                 consume(x, xt, et >= 0 ? et : xt, "R-5.3", a);
-                ts.push(xt);
+                // R-4.35: das Literal übernimmt die Elementtypen aus dem Kontext
+                if (et >= 0 && assignable(xt, et)) {
+                    ts.push(et);
+                } else {
+                    ts.push(xt);
+                }
             }
             return types.list(TK::Tuple, ts);
         }
