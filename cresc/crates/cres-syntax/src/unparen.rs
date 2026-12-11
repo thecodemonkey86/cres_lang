@@ -108,7 +108,7 @@ fn stmt(s: &mut Stmt) {
             }
             stmt(body);
         }
-        StmtKind::ForEach { iter, body, .. } => {
+        StmtKind::ForEach { iter, body, .. } | StmtKind::ForEachParts { iter, body, .. } => {
             expr(iter, Role::Plain);
             stmt(body);
         }

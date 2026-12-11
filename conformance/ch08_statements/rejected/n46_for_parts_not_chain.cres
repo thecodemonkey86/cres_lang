@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zerlegung gibt es nur über einer Kette).
+i32 main(string[] args) {
+    (i64, string)[] ts = [(1, "x"), (2, "y")];
+    for ((i64 k, string s) : ts) { // FEHLER
+        print(s);
+    }
+    return 0;
+}

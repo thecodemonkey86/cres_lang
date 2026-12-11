@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.116
+// Erwartet: Ausgabe "first 10a\nlast 2 30\nfind 1 20\ntrue\n3\na10\nb20\nc30\n2\nend\n~1\n~2"; Exit-Code 0
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [10, 20, 30];
+    string[] ys = ["a", "b", "c"];
+    // first, last und find liefern ein Tupel
+    var f = xs.seq().zip(ys).first();
+    if (f != null) {
+        (i64 x, string y) = f;
+        print("first " + x.toString() + y);
+    }
+    var l = xs.seq().enumerate().last();
+    if (l != null) {
+        (i64 i, i64 x) = l;
+        print("last " + i.toString() + " " + x.toString());
+    }
+    var g = xs.seq().enumerate().find((i64 i, i64 x) => x > 15);
+    if (g != null) {
+        (i64 i, i64 x) = g;
+        print("find " + i.toString() + " " + x.toString());
+    }
+    var none = xs.seq().zip(ys).find((i64 x, string y) => y == "z");
+    print((none == null).toString());
+    // toVector liefert einen Vektor aus Tupeln
+    (i64, string)[] v = xs.seq().zip(ys).toVector();
+    print(v.length.toString());
+    for ((i64, string) t : v) {
+        (i64 x, string y) = t;
+        print(y + x.toString());
+    }
+    // eigene Werte werden in das Tupel verschoben
+    (i64, Box)[] bs = Seq::range(1, 3).map((i64 i) => new Box(i)).enumerate().toVector();
+    print(bs.length.toString());
+    print("end");
+    return 0;
+}

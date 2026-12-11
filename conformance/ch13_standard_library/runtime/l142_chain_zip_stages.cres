@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.116, R-13.117, R-13.114
+// Erwartet: Ausgabe "ft 1a\nft 2c\nse 10c\nse 21dd\nse 32e\ntw 11\n2\nsk 1dd\nsk 2e\nmn 12\nmn 22\n0\na1,c3,dd4,e5\n0a,0bb,1c\n1a,2bb,5c,6dd\n1a,2bb,5e\n4\n21\n12\n1"; Exit-Code 0
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3, 4, 5, 6];
+    string[] ys = ["a", "bb", "c", "dd", "e"];
+    // Stufen auf der rechten Seite
+    for ((i64 x, string s) : xs.seq().zip(ys.seq().filter((string t) => t.length == 1).take(2))) {
+        print("ft " + x.toString() + s);
+    }
+    for ((i64 x, i64 j, string s) : xs.seq().zip(ys.seq().skipWhile((string t) => t != "c").enumerate())) {
+        print("se " + x.toString() + j.toString() + s);
+    }
+    for ((i64 x, i64 l) : xs.seq().zip(ys.seq().map((string t) => t.length).takeWhile((i64 l) => l < 2))) {
+        print("tw " + x.toString() + l.toString());
+    }
+    print(xs.seq().zip(ys.seq().takeWhile((string t) => t != "c")).count().toString());
+    for ((i64 x, string s) : xs.seq().zip(ys.seq().skip(3))) {
+        print("sk " + x.toString() + s);
+    }
+    for ((i64 x, i64 n) : xs.seq().zip(ys.seq().mapNotNull((string t) => t.length == 2 ? t.length : null))) {
+        print("mn " + x.toString() + n.toString());
+    }
+    print(xs.seq().zip(ys.seq().take(0)).count().toString());
+    // enumerate vor zip: drei Teile, Stufen danach mit drei Parametern
+    print(xs.seq().enumerate().zip(ys).filter((i64 i, i64 x, string s) => i != 1).map((i64 i, i64 x, string s) => s + x.toString()).join(","));
+    // flatMap und concat vor zip, zip in beiden Teilen von concat
+    print(xs.seq().take(2).flatMap((i64 v) => Seq::range(0, v)).zip(ys).map((i64 x, string s) => x.toString() + s).join(","));
+    print(xs.seq().take(2).concat(xs.seq().skip(4)).zip(ys).map((i64 x, string s) => x.toString() + s).join(","));
+    print(xs.seq().zip(ys).take(2).concat(xs.seq().zip(ys).skip(4)).map((i64 x, string s) => x.toString() + s).join(","));
+    // flatMap mit zwei Parametern nach zip
+    print(xs.seq().zip(ys).take(3).flatMap((i64 x, string s) => Seq::range(0, x)).sum().toString());
+    // Funktionswert mit zwei Parametern
+    var w = own (i64 x, string s) => x * s.length;
+    print(xs.seq().zip(ys).map(w).sum().toString());
+    print(xs.seq().zip(ys).filter((i64 x, string s) => x % 2 == 0).map(w).sum().toString());
+    // takeWhile und skipWhile hinter zip
+    print(xs.seq().zip(ys).takeWhile((i64 x, string s) => s != "c").skipWhile((i64 x, string s) => x < 2).count().toString());
+    return 0;
+}

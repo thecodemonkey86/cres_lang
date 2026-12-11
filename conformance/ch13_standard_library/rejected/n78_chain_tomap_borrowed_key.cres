@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Schlüssel ist ein Borrow auf die Quelle und nicht kopierbar).
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    bool equals(Key other) { return id == other.id; }
+    i64 hash() { return id; }
+}
+
+i32 main(string[] args) {
+    Key[] ks = [new Key(1), new Key(2)];
+    i64[] vs = [1, 2];
+    var m = ks.seq().zip(vs).toMap(); // FEHLER
+    return 0;
+}

@@ -1314,9 +1314,55 @@ private:
         }
     }
 
+    // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' expression ')' statement
+    // mit forPart : (type | VAR) identifier (Zerlegung der Teile eines Elements einer Kette)
+    Node? forPartsHead(i32 l, i32 c) mut {
+        if (!isP(Sym::LParen)) {
+            return null;
+        }
+        i64 save = pos;
+        i64 m = mark();
+        try {
+            expectP(Sym::LParen);
+            Node vars = node("vars", "");
+            while (true) {
+                Node v = node("tvar", "");
+                if (eatK(Sym::Var)) {
+                    v.add(node("var", ""));
+                } else {
+                    v.add(ty(false));
+                }
+                v.add(ident());
+                vars.add(v);
+                if (!eatP(Sym::Comma)) {
+                    break;
+                }
+            }
+            if (vars.kids.length < 2) {
+                throw failure("','");
+            }
+            expectP(Sym::RParen);
+            expectP(Sym::Colon);
+            Node f = new Node("foreachparts", "", l, c);
+            f.add(vars);
+            return f;
+        } catch (ParseFail e) {
+            rollback(m);
+            pos = save;
+            return null;
+        }
+    }
+
     Node forStmt(i32 l, i32 c) mut {
         expectK(Sym::For);
         expectP(Sym::LParen);
+        Node? parts = forPartsHead(l, c);
+        if (parts != null) {
+            parts.add(expression());
+            expectP(Sym::RParen);
+            parts.add(statement());
+            return parts;
+        }
         Node? head = forEachHead(l, c);
         if (head != null) {
             bool mutable = head.text == "mut";

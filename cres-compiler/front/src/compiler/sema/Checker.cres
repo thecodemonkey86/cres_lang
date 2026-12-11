@@ -263,6 +263,8 @@ private:
     bool labelBad = false;
     // Ort des Empfängers für den nächsten invoke
     Place? pendingRecv = null;
+    // M45: der Empfänger ist die Quelle rechts von zip (methodsWith)
+    bool seqzRecv = false;
     // Darf this verändert werden?
     bool thisMut = false;
     // ---- Angaben für die Ausführung
@@ -1566,6 +1568,31 @@ private:
     // (Desugar); alle Teile verlangen denselben Elementtyp, gemeldet an der Stelle von concat.
     // false: der Typ weicht ab (das Element gilt dann als fehlerhaft, ohne Folgemeldungen)
     bool concatElement(string name, i64 ty) mut {
+        // M45: Hilfsformen der Umschreibung für mehrteilige Elemente (R-13.116, R-13.114) und das
+        // Argument von zip (R-13.117): $seqp_Zeile_Spalte_Art_Operation_Soll_Ist, $seqy_Zeile_Spalte_Stufe
+        if (name.startsWith("$seqp_") || name.startsWith("$seqy_")) {
+            string[] fs = name.split("_");
+            i32 l = i32::parse(fs[1]);
+            i32 c = i32::parse(fs[2]);
+            if (fs[0] == "$seqy") {
+                err(l, c, "R-13.117", "The argument of zip cannot contain " + fs[3]);
+                return true;
+            }
+            string kind = fs[3];
+            string op = fs[4];
+            i64 want = i64::parse(fs[5]);
+            i64 got = i64::parse(fs[6]);
+            if (kind == "l") {
+                err(l, c, "R-13.116", op + " needs a lambda with " + fs[5] + " parameters, one for each part of the element, not " + fs[6]);
+            } else if (kind == "f") {
+                err(l, c, "R-13.116", "for needs " + Checker::countOf(want, "name") + " for the parts of the element, not " + fs[6]);
+            } else if (op == "concat") {
+                err(l, c, "R-13.114", "concat needs the same number of parts on both sides, not " + fs[5] + " and " + fs[6]);
+            } else {
+                err(l, c, "R-13.116", op + " needs an element with " + Checker::countOf(want, "part") + ", not " + Checker::countOf(got, "part"));
+            }
+            return true;
+        }
         if (name.startsWith("$seqf_")) {
             string[] fs = name.split("_");
             err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.114", "flatMap needs a regular lambda with one parameter and an expression as its body");
@@ -2429,6 +2456,20 @@ private:
             foreachStmt(s);
             return true;
         }
+        if (k == "foreachparts") {
+            // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (Desugar ersetzt sie dort);
+            // die Namen gelten als fehlerhaft, ohne Folgemeldungen
+            err(s.line, s.col, "R-8.23", "A decomposition in for is only allowed over a chain");
+            discard expr(s.kids[1], -1);
+            pushScope();
+            i64 et = types.error();
+            for (i64 i = 0; i < s.kids[0].kids.length; i++) {
+                discard declare(s.kids[0].kids[i].kids[1], et, LK::Loop, Mode::Read, false);
+            }
+            looped(s);
+            popScope();
+            return true;
+        }
         if (k == "switch") {
             return switchStmt(s);
         }
@@ -2499,6 +2540,11 @@ private:
             for (Node u : s.kids[2].kids) {
                 discard exprStmt(u, s.line, s.col);
             }
+            return (flow.dup(), exit);
+        }
+        if (s.kind == "foreachparts") {
+            Flow exit = flow.dup();
+            loopBody(s.kids[2]);
             return (flow.dup(), exit);
         }
         // foreach
@@ -2871,8 +2917,12 @@ private:
                 vt = types.error();
             } else {
                 i64 t = expr(init, -1);
+                // M45: Quelle rechts von zip: Art an den Abgleich, R-13.117
+                if (d.kids[1].text.startsWith("$seqz") && !zipSource(d.kids[1], t)) {
+                    t = types.error();
+                }
                 // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                if (collectChains && d.kids[1].text.startsWith("$seqs")) {
+                if (collectChains && (d.kids[1].text.startsWith("$seqs") || d.kids[1].text.startsWith("$seqz"))) {
                     if (hasOwnSeq(t)) {
                         chainSignal("s", d.kids[1]);
                     }
@@ -2961,6 +3011,9 @@ private:
         }
         if (inferred) {
             t = it;
+            if (s.kids[1].text.startsWith("$seqz") && !zipSource(s.kids[1], it)) {
+                t = types.error();
+            }
         } else {
             discard requireE(it, t, init);
         }
@@ -5161,7 +5214,9 @@ private:
                 baseFlow = flow.dup();
             }
             pendingRecv = placeOf(object);
+            seqzRecv = object.kind == "name" && object.text.startsWith("$seqz");
             i64 t = methodCall(ot, id, args, line, col);
+            seqzRecv = false;
             i32 facts = retFacts;
             pendingRecv = null;
             if (baseFlow != null) {
@@ -5306,6 +5361,46 @@ private:
         return p.defs[d].pkg == "cres.core" && p.defs[d].name == "Seq";
     }
 
+    // M45: Quelle rechts von zip ($seqzN, Desugar): ihre Art geht an den Abgleich der Ketten
+    // ("v"/"p" Vektor, Abschnitt oder Array mit bzw. ohne Grundtyp als Element, "g" string, "c"
+    // Cursor nach R-13.9). Eine Quelle, die sich nicht durchlaufen lässt, ist ein Fehler an der
+    // Stelle von zip (R-13.117); false: der Typ gilt dann als fehlerhaft.
+    bool zipSource(Node id, i64 t) mut {
+        i64 u = types.unformed(t);
+        TK k = types.kind(u);
+        string kind = "";
+        if (k == TK::Error) {
+            return true;
+        }
+        if (k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            kind = types.kind(types.unformed(types.arg(u, 0))) == TK::Prim ? "p" : "v";
+        } else if (k == TK::Prim && types.rawPrim(u) == "string") {
+            kind = "g";
+        } else if (k == TK::Named) {
+            i64 it = p.lookupFull("cres.core.Iterable");
+            if (it >= 0) {
+                i64[] all = [];
+                all.push(u);
+                for (i64 s : p.supertypes(mut types, u)) {
+                    all.push(s);
+                }
+                for (i64 s : all) {
+                    if (types.kind(s) == TK::Named && types.idOf(s) == it) {
+                        kind = "c";
+                    }
+                }
+            }
+        }
+        if (kind == "") {
+            err(id.line, id.col, "R-13.117", "zip needs a source that can be iterated, not " + show(t));
+            return false;
+        }
+        if (collectChains) {
+            chainSignal(kind, id);
+        }
+        return true;
+    }
+
     // Rückmeldung an den Abgleich der Ketten (M41, ChainSettle); id ist ein erzeugter
     // Bezeichner, den die Umschreibung an die Stelle des Anfangs der Kette gesetzt hat
     void chainSignal(string kind, Node id) mut {
@@ -5345,7 +5440,7 @@ private:
         Place? recv = take(mut pendingRecv);
         MethodInfo[] cands = [];
         if (types.kind(core) == TK::Named) {
-            cands = p.methodsOf(mut types, core, nm);
+            cands = p.methodsWith(mut types, core, nm, seqzRecv && nm == "at");
         } else if (types.kind(core) == TK::Param) {
             for (i64 c : p.constraintsOf(types.idOf(core))) {
                 for (MethodInfo m : p.methodsOf(mut types, c, nm)) {
@@ -7448,6 +7543,14 @@ private:
             }
         }
         return set;
+    }
+
+    // "one part", "2 parts" (Meldungen zu mehrteiligen Elementen, M45)
+    static string countOf(i64 n, string what) {
+        if (n == 1) {
+            return "one " + what;
+        }
+        return n.toString() + " " + what + "s";
     }
 
     static void addField(mut string[] set, string n) {

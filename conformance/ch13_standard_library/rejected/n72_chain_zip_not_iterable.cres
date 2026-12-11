@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.117
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Argument von zip lässt sich nicht durchlaufen).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    i64 n = xs.seq().zip(5).count(); // FEHLER
+    return 0;
+}

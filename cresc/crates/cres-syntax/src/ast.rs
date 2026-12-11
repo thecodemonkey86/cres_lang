@@ -373,6 +373,9 @@ pub enum StmtKind {
     DoWhile { body: Box<Stmt>, cond: Expr },
     For { init: Option<ForInit>, cond: Option<Expr>, update: Vec<ExprStmt>, body: Box<Stmt> },
     ForEach { ty: VarType, mutable: bool, name: Ident, borrow_mut: bool, iter: Expr, body: Box<Stmt> },
+    /// M45: `for ((T₁ x₁, …, Tₙ xₙ) : kette) S`, Zerlegung der Teile eines Elements einer Kette
+    /// (R-13.113); bleibt sie nach der Umschreibung stehen, ist es ein Fehler (R-8.23)
+    ForEachParts { parts: Vec<(VarType, Ident)>, iter: Expr, body: Box<Stmt> },
     Switch { subject: Expr, cases: Vec<CaseClause> },
     Return { borrow_mut: bool, value: Option<Expr> },
     Break,
@@ -402,7 +405,7 @@ impl Stmt {
             StmtKind::While { .. } => "whileStmt",
             StmtKind::DoWhile { .. } => "doWhileStmt",
             StmtKind::For { .. } => "forStmt",
-            StmtKind::ForEach { .. } => "forEachStmt",
+            StmtKind::ForEach { .. } | StmtKind::ForEachParts { .. } => "forEachStmt",
             StmtKind::Switch { .. } => "switchStmt",
             StmtKind::Return { .. } => "return",
             StmtKind::Break => "break",

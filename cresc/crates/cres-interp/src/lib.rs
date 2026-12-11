@@ -1726,6 +1726,8 @@ impl Interp {
                 }
                 Ok(())
             }),
+            // M45: die Zerlegung steht nur über einer Kette und ist dort umgeschrieben (R-8.23)
+            S::ForEachParts { .. } => unreachable!("for with a decomposition outside a chain"),
             S::ForEach { name, iter, body, borrow_mut, .. } => {
                 self.push_scope();
                 let r = self.lock_scope(iter, *borrow_mut).and_then(|_| self.for_each(name, iter, body, *borrow_mut));

@@ -508,6 +508,23 @@ impl D {
                 self.stmt(body);
                 self.close();
             }
+            StmtKind::ForEachParts { parts, iter, body } => {
+                self.open("foreachparts", "", sp);
+                self.open("vars", "", None);
+                for (t, i) in parts {
+                    self.open("tvar", "", None);
+                    match t {
+                        VarType::Var => self.line("var", "", None),
+                        VarType::Type(t) => self.ty(t),
+                    }
+                    self.id(i);
+                    self.close();
+                }
+                self.close();
+                self.expr(iter);
+                self.stmt(body);
+                self.close();
+            }
             StmtKind::Switch { subject, cases } => {
                 self.open("switch", "", sp);
                 self.expr(subject);

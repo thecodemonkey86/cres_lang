@@ -643,7 +643,7 @@ private:
                 }
                 // M41: eine Kette, die sich nur mit der Prüfung umschreiben lässt (ChainSettle)
                 ChainInfo ci = Desugar::chainsWith(mut fresh, Desugar::seqAliases(unit));
-                if (ci.bound || (ci.any() && a.ws.chainsTyped)) {
+                if (ci.bound || ci.zip || (ci.any() && a.ws.chainsTyped)) {
                     return LanguageServer::noSplice("chain needs types");
                 }
                 SplicePlan sp = new SplicePlan(fresh);
@@ -768,6 +768,7 @@ private:
         n.seq = c.seq || sp.chains.seq;
         n.range = c.range || sp.chains.range;
         n.bound = c.bound || sp.chains.bound;
+        n.zip = c.zip || sp.chains.zip;
         for (i64 i = 0; i < c.anchorLine.length; i++) {
             i32 l = c.anchorLine[i];
             i32 col = c.anchorCol[i];
@@ -1650,13 +1651,20 @@ private:
             if (ci.anchorLine[i] != line || c < col || c > col + nm.length) {
                 continue;
             }
-            i64 t = LanguageServer::chainVarType(a, a.ws.files[fi].unit, ci.anchorVar[i], line, ci.anchorCol[i]);
-            if (t < 0) {
-                return "";
+            // M45: ein mehrteiliges Element zeigt die Typen seiner Teile
+            string[] vs = ci.anchorVar[i].split(",");
+            string[] shown = [];
+            for (string v : vs) {
+                i64 t = LanguageServer::chainVarType(a, a.ws.files[fi].unit, v, line, ci.anchorCol[i]);
+                if (t < 0) {
+                    return "";
+                }
+                shown.push(a.checker.p.show(a.checker.types, t));
             }
-            bool isElement = nm == "seq" || nm == "range" || Desugar::isStage(nm, 1);
+            bool isElement = nm == "seq" || nm == "range" || Desugar::isStage(nm, 1) || Desugar::isStage(nm, 0);
             string what = isElement ? ": element " : ": ";
-            return nm + what + a.checker.p.show(a.checker.types, t);
+            string ty = shown.length == 1 ? shown[0] : "(" + string::join(", ", shown) + ")";
+            return nm + what + ty;
         }
         return "";
     }
@@ -2176,7 +2184,7 @@ private:
         if (name == "seq") {
             return args.length == 0;
         }
-        if (Desugar::isStage(name, 1)) {
+        if (Desugar::isStage(name, 1) || (args.length == 0 && Desugar::isStage(name, 0))) {
             return LanguageServer::chainText(t.substring(0, s - 1));
         }
         return false;
@@ -2184,8 +2192,8 @@ private:
 
     // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
     static void chainItems(mut Json items) {
-        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat"];
-        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "any", "all", "none", "forEach", "find", "join", "fold"];
+        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat", "enumerate", "zip", "distinct", "distinctBy"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "any", "all", "none", "forEach", "find", "join", "fold"];
         for (string x : stages) {
             items.append(item(x, 2, "stage of a chain"));
         }

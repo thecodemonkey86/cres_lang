@@ -2383,6 +2383,13 @@ public:
     // Alle Methoden mit diesem Namen, die ein Typ hat: eigene, aus Mixins, geerbte
     // (überschriebene nur einmal), mit eingesetzten Typargumenten
     MethodInfo[] methodsOf(mut Types T, i64 t, string name) {
+        return methodsWith(mut T, t, name, false);
+    }
+
+    // M45: wie methodsOf, ohne Methoden mit mut this: Für die Quelle rechts von zip ($seqzN) meint
+    // at(cursor) die Methode aus Iterable (R-13.9), auch wenn eine eigene at mit gleichen
+    // Parametern sie verdeckt (Map<i64, V>), wie for über die Quelle
+    MethodInfo[] methodsWith(mut Types T, i64 t, string name, bool noMut) {
         MethodInfo[] out = [];
         if (T.kind(t) != TK::Named) {
             return out;
@@ -2412,6 +2419,9 @@ public:
             }
             Subst map = substMap(T.idOf(ty), T.args(ty));
             for (; mi < defs[T.idOf(ty)].methods.length; mi = nextMethod(T.idOf(ty), mi, name, indexed)) {
+                if (noMut && defs[T.idOf(ty)].methods[mi].mutThis) {
+                    continue;
+                }
                 MethodInfo m = defs[T.idOf(ty)].methods[mi].substituted(mut T, map);
                 i64 k = -1;
                 for (i64 j = 0; j < out.length; j++) {

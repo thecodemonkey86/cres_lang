@@ -1445,14 +1445,23 @@ i32 main(string[] args) {
     i64 f = vv.seq().flatMap((i64[] v) => v.seq().map((i64 y) => y * 2)).sum();
     i64 g = xs.seq().concat(xs).count();
     i64 h = xs.seq().toSet().length();
-    print(s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString());
+    string[] ys = ["a", "bb"];
+    i64 e = xs.seq().enumerate().count();
+    i64 z = xs.seq().zip(ys).count();
+    i64 d = xs.seq().distinct().count();
+    i64 b = ys.seq().distinctBy((string w) => w.length).count();
+    var tm = xs.seq().zip(ys).toMap();
+    for ((i64 i, var w) : ys.seq().enumerate()) {
+        print(w);
+    }
+    print(s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString() + e.toString() + z.toString() + d.toString() + b.toString() + tm.length().toString());
     return 0;
 }
 """
 
 
 def check_lsp_chains(crescc):
-    """Chains (M41, M43, R-13.109, R-13.110): no diagnostics for a program with chains and a class
+    """Chains (M41, M43, M45, R-13.109, R-13.110, R-13.116): no diagnostics for a program with chains and a class
     with its own seq(); hover on the start, a stage and the terminal operation shows the element
     type or the result; completion after '.seq().' and after a stage offers stages and terminal
     operations."""
@@ -1477,7 +1486,14 @@ def check_lsp_chains(crescc):
                   (".count()", "count", "count: i64"), (".map((i64 x) => x.toString())", "map", "map: element string"),
                   (".join(", "join", "join: string"), ("Seq::range(0, n)", "range", "range: element i64"),
                   (".take(2)", "take", "take: element i64"), (".flatMap(", "flatMap", "flatMap: element i64"),
-                  (".concat(xs)", "concat", "concat: element i64"), (".toSet()", "toSet", "toSet: Set<i64>"))
+                  (".concat(xs)", "concat", "concat: element i64"), (".toSet()", "toSet", "toSet: Set<i64>"),
+                  # M45: Teile des Elements, distinct, toMap und var in der Zerlegung
+                  ("xs.seq().enumerate().count()", "enumerate", "enumerate: element (i64, i64)"),
+                  ("xs.seq().zip(ys).count()", "zip", "zip: element (i64, string)"),
+                  (".distinct()", "distinct", "distinct: element i64"),
+                  (".distinctBy(", "distinctBy", "distinctBy: element string"),
+                  (".toMap()", "toMap", "toMap: Map<i64, string>"),
+                  ("print(w)", "w", "string"))
         for needle, word, want in checks:
             hover = client.request("textDocument/hover", dict(doc, position=at(needle, word)))["result"]
             if want not in json.dumps(hover):
@@ -1493,7 +1509,8 @@ def check_lsp_chains(crescc):
             number = next(n for n, line in enumerate(plines) if line.strip() == prefix)
             items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": len(plines[number])}))["result"]["items"]
             labels = {i["label"] for i in items}
-            missing = {"filter", "map", "take", "flatMap", "concat", "count", "fold", "toVector", "toSet"} - labels
+            missing = {"filter", "map", "take", "flatMap", "concat", "count", "fold", "toVector", "toSet",
+                       "enumerate", "zip", "distinct", "distinctBy", "toMap"} - labels
             if missing:
                 raise RuntimeError(f"completion after '{prefix}' lacks {sorted(missing)!r}: {sorted(labels)[:30]!r}")
         client.request("shutdown", None)

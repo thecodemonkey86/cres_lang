@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-13.113, R-13.116
+// Erwartet: Ausgabe "0a\n1b\n6a\n7b\n5\n05a\n~5\n16b\n~6\n~7\nx1\ny2"; Exit-Code 0
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+i32 main(string[] args) {
+    string[] ws = ["a", "b"];
+    i64[] ns = [5, 6, 7];
+    // Typen und var gemischt; ein Grundwert wird kopiert, ein string geliehen
+    for ((i64 i, var w) : ws.seq().enumerate()) {
+        print(i.toString() + w);
+    }
+    for ((var n, string w) : ns.seq().zip(ws)) {
+        print((n + 1).toString() + w);
+    }
+    print(ns[0].toString());
+    // drei Teile, eigene Werte für einen Durchlauf
+    for ((i64 i, Box b, string w) : ns.seq().map((i64 n) => new Box(n)).enumerate().zip(ws)) {
+        print(i.toString() + b.v.toString() + w);
+    }
+    // ein Tupel als Element bindet man ohne Zerlegung
+    (i64, string)[] ts = [(1, "x"), (2, "y")];
+    for ((i64, string) t : ts) {
+        (i64 k, string s) = t;
+        print(s + k.toString());
+    }
+    return 0;
+}

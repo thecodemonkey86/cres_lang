@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114, R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (links zwei Teile, rechts einer).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    i64 n = xs.seq().enumerate().concat(xs.seq()).count(); // FEHLER
+    return 0;
+}

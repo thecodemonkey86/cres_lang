@@ -538,6 +538,15 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#forPart.
+    def enterForPart(self, ctx:CresParser.ForPartContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#forPart.
+    def exitForPart(self, ctx:CresParser.ForPartContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#switchStmt.
     def enterSwitchStmt(self, ctx:CresParser.SwitchStmtContext):
         pass

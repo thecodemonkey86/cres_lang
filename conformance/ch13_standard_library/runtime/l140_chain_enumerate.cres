@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.116, R-13.113
+// Erwartet: Ausgabe "0=a\n1=bb\n2=ccc\n3=dd\nf0=bb\nf1=dd\nm0=a1\nm1=bb2\nm2=ccc3\nm3=dd2\n0a2ccc\n24\n13\n14\ntrue\nfalse\ntrue\n4\ne0a\ne1bb"; Exit-Code 0
+class Item {
+public:
+    string name;
+    i64 n;
+    constructor(string name, i64 n) { this.name = name; this.n = n; }
+}
+
+i32 main(string[] args) {
+    string[] ws = ["a", "bb", "ccc", "dd"];
+    // am Anfang: Stelle und Borrow auf das Element
+    for ((i64 i, string w) : ws.seq().enumerate()) {
+        print(i.toString() + "=" + w);
+    }
+    // nach filter: es zählen nur die Treffer
+    for ((i64 i, var w) : ws.seq().filter((string w) => w.length == 2).enumerate()) {
+        print("f" + i.toString() + "=" + w);
+    }
+    // nach map: das Element ist ein eigener Wert
+    for ((i64 i, Item it) : ws.seq().map((string w) => new Item(w, w.length)).enumerate()) {
+        print("m" + i.toString() + "=" + it.name + it.n.toString());
+    }
+    // continue und break im Rumpf: gezählt wird beim Verlassen der Stufe
+    string out = "";
+    for ((i64 i, string w) : ws.seq().enumerate()) {
+        if (i == 1) {
+            continue;
+        }
+        if (w == "dd") {
+            break;
+        }
+        out = out + i.toString() + w;
+    }
+    print(out);
+    // Lambdas danach mit zwei Parametern; filter vor und nach enumerate
+    i64 s = ws.seq().enumerate().filter((i64 i, string w) => i % 2 == 0).map((i64 i, string w) => i * 10 + w.length).sum();
+    print(s.toString());
+    // enumerate zweimal: drei Teile
+    i64 t = ws.seq().skip(1).enumerate().enumerate().map((i64 a, i64 b, string w) => a + b + w.length).sum();
+    print(t.toString());
+    // fold mit drei Parametern, any, all, none, count
+    i64 f = ws.seq().enumerate().fold(0, (i64 acc, i64 i, string w) => acc + i * w.length);
+    print(f.toString());
+    print(ws.seq().enumerate().any((i64 i, string w) => i == 3 && w == "dd").toString());
+    print(ws.seq().enumerate().all((i64 i, string w) => w.length > i).toString());
+    print(ws.seq().enumerate().none((i64 i, string w) => i > 3).toString());
+    print(ws.seq().enumerate().count().toString());
+    // forEach mit Blockrumpf
+    ws.seq().enumerate().take(2).forEach((i64 i, string w) => { print("e" + i.toString() + w); });
+    return 0;
+}

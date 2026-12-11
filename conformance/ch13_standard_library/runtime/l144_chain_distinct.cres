@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.18
+// Erwartet: Ausgabe "3,1,2,5\nb,a,c\n3\n5\nx,y\np,q,s\n4\nb\n0\n0:3\n1:1\n2:2\n3:5"; Exit-Code 0
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) { this.id = id; this.tag = tag; }
+    bool equals(Key other) { return id == other.id; }
+    i64 hash() { return id; }
+}
+
+class Item {
+public:
+    string name;
+    i64 group;
+    constructor(string name, i64 group) { this.name = name; this.group = group; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [3, 1, 3, 2, 1, 5];
+    // von gleichen Elementen das erste, in der Reihenfolge der Kette
+    print(xs.seq().distinct().map((i64 v) => v.toString()).join(","));
+    string[] ws = ["b", "a", "b", "c", "a"];
+    print(ws.seq().distinct().join(","));
+    // nach map und mit Stufen danach
+    print(xs.seq().map((i64 v) => v % 3).distinct().count().toString());
+    print(xs.seq().distinct().filter((i64 v) => v > 1).take(2).sum().toString());
+    // eigene Klasse mit Hashable und Equatable: distinctBy über einen kopierbaren Schlüssel
+    Key[] ks = [new Key(1, "x"), new Key(2, "y"), new Key(1, "z")];
+    print(ks.seq().distinctBy((Key k) => k.id).map((Key k) => k.tag).join(","));
+    // distinctBy: Schlüssel je Element einmal, das Element muss nicht kopierbar sein
+    Item[] items = [new Item("p", 1), new Item("q", 2), new Item("r", 1), new Item("s", 3)];
+    i64 calls = 0;
+    print(items.seq().distinctBy((Item it) => { calls++; return it.group; }).map((Item it) => it.name).join(","));
+    print(calls.toString());
+    print(ws.seq().distinctBy((string w) => w.length).join(","));
+    // leer
+    i64[] none = [];
+    print(none.seq().distinct().count().toString());
+    // enumerate nach distinct
+    for ((i64 i, i64 v) : xs.seq().distinct().enumerate()) {
+        print(i.toString() + ":" + v.toString());
+    }
+    return 0;
+}

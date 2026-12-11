@@ -1,0 +1,3 @@
+// Name: Zerlegung in for mit zwei Teilen
+// Lesart: forEachStmt
+class T { void m() { for ((i64 i, Foo f) : xs.seq().enumerate()) {} } }

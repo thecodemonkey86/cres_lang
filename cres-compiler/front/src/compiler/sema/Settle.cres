@@ -33,7 +33,7 @@ public:
         Set<string>[] fb = [];
         bool more = false;
         for (SourceFile f : ws.files) {
-            bool need = f.chains.bound || (f.chains.seq && ownSeq) || (f.chains.range && seqType);
+            bool need = f.chains.bound || f.chains.zip || (f.chains.seq && ownSeq) || (f.chains.range && seqType);
             only.push(need);
             fb.push(new Set<string>());
             more = more || need;

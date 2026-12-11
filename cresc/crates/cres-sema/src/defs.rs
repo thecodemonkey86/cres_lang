@@ -1507,13 +1507,20 @@ impl Program {
     /// Alle Methoden mit diesem Namen, die ein Typ hat: eigene, aus Mixins, geerbte
     /// (überschriebene nur einmal), mit eingesetzten Typargumenten.
     pub fn methods_of(&self, t: &Ty, name: &str) -> Vec<MethodInfo> {
+        self.methods_with(t, name, false)
+    }
+
+    /// M45: wie `methods_of`, ohne Methoden mit `mut this`: Für die Quelle rechts von `zip`
+    /// (`$seqzN`) meint `at(cursor)` die Methode aus `Iterable` (R-13.9), auch wenn eine eigene
+    /// `at` mit gleichen Parametern sie verdeckt (`Map<i64, V>`), wie `for` über die Quelle.
+    pub fn methods_with(&self, t: &Ty, name: &str, no_mut: bool) -> Vec<MethodInfo> {
         let mut out: Vec<MethodInfo> = Vec::new();
         let mut types = vec![t.clone()];
         types.extend(self.supertypes(t));
         for ty in types {
             let Ty::Named(d, args) = &ty else { continue };
             let map = self.subst_map(*d, args);
-            for m in self.defs[*d].methods.iter().filter(|m| m.name == name) {
+            for m in self.defs[*d].methods.iter().filter(|m| m.name == name && !(no_mut && m.mut_this)) {
                 let m = m.subst(&map);
                 let dup = out.iter().any(|o| same_params(&o.params, &m.params));
                 if !dup {

@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.117, R-13.9
+// Erwartet: Ausgabe "1a\n2b\n3c\na0.5\nb1.5\nc2.5\n200\n1h\n2é\n3j\n0:100\n3:101\n6:102\na7x\nb8y\np1,q2\nu1,v2\n2\np1,q2,r3\n0\n0\n32"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Bag {
+    import Iterable<string, i64>;
+public:
+    string[] items = [];
+    constructor() { }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref string at(i64 c) { return items[c]; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3, 4];
+    string[] ys = ["a", "b", "c"];
+    f64[4] fs = [0.5, 1.5, 2.5, 3.5];
+    // Vektor rechts, kürzer: die Kette endet mit der rechten Seite
+    for ((i64 x, string y) : xs.seq().zip(ys)) {
+        print(x.toString() + y);
+    }
+    // Vektor links kürzer, festes Array rechts
+    for ((string y, f64 f) : ys.seq().zip(fs)) {
+        print(y + f.toString());
+    }
+    // Abschnitt rechts
+    i64[] ns = [10, 20, 30, 40, 50];
+    print(xs.seq().zip(ns[1..4]).map((i64 x, i64 n) => x * n).sum().toString());
+    // string rechts: Zeichen
+    for ((i64 x, char c) : xs.seq().zip("héj")) {
+        print(x.toString() + c.toString());
+    }
+    // Seq::range auf beiden Seiten, mit Schritt
+    for ((i64 a, i64 b) : Seq::range(0, 10, 3).zip(Seq::range(100, 103))) {
+        print(a.toString() + ":" + b.toString());
+    }
+    // Map und Set rechts (Einträge in Einfügereihenfolge), auch Map<i64, V>
+    Map<i64, string> m = new Map<i64, string>();
+    m.put(7, "x");
+    m.put(8, "y");
+    for ((string y, var e) : ys.seq().zip(m)) {
+        print(y + e.key.toString() + e.value);
+    }
+    Set<string> st = new Set<string>();
+    st.add("p");
+    st.add("q");
+    print(xs.seq().zip(st).map((i64 x, string s) => s + x.toString()).join(","));
+    // eigene Klasse mit Iterable rechts und links
+    Bag b = new Bag();
+    b.items = ["u", "v"];
+    print(b.seq().zip(xs).map((string s, i64 x) => s + x.toString()).join(","));
+    print(xs.seq().zip(b).count().toString());
+    // Zwischenwert rechts
+    print(xs.seq().zip("p,q,r".split(",")).map((i64 x, string s) => s + x.toString()).join(","));
+    // leere Seiten
+    string[] none = [];
+    print(xs.seq().zip(none).count().toString());
+    print(none.seq().zip(xs).count().toString());
+    // Skalarprodukt
+    f64[] u = [1.0, 2.0, 3.0];
+    f64[] v = [4.0, 5.0, 6.0];
+    print(u.seq().zip(v).map((f64 p, f64 q) => p * q).sum().toString());
+    return 0;
+}

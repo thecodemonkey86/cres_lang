@@ -1,0 +1,2 @@
+// Name: ref in der Zerlegung in for
+class T { void m() { for ((ref i64 i, i64 x) : q) {} } }

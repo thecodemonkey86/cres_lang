@@ -1,0 +1,2 @@
+// Name: Zerlegung in for mit nur einem Namen
+class T { void m() { for ((i64 i) : q) {} } }

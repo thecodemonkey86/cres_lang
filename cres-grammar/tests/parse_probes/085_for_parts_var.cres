@@ -1,0 +1,3 @@
+// Name: Zerlegung in for mit var
+// Lesart: forEachStmt
+class T { void m() { for ((var a, var b) : q) {} } }

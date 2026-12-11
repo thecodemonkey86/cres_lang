@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (fold an zwei Teilen verlangt drei Parameter).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    i64 n = xs.seq().enumerate().fold(0, (i64 acc, i64 x) => acc + x); // FEHLER
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Zerlegung eines mehrteiligen Elements in for (M45, R-8.23, R-13.113)
+class Parts {
+    void m(i64[] xs, string[] ys, (i32, string)[] ts) {
+        for ((i64 i, i64 x) : xs.seq().enumerate()) {
+            print(i + x);
+        }
+        for ((var i, var x, string y) : xs.seq().enumerate().zip(ys.seq())) {
+            print(y);
+        }
+        for ((Box<Foo> a, (i32, string) b) : f()) print(a);
+        for ((i32, string) t : ts) {
+            print(t);
+        }
+    }
+}

@@ -1,0 +1,2 @@
+// Name: Zerlegung in for mit einem Teil in eigenen Klammern
+class T { void m() { for (((i32, string) t) : ts) {} } }

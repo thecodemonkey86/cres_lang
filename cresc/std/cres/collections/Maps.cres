@@ -1,0 +1,21 @@
+// Standardbibliothek: cres.collections, Maps aus Vektoren von Paaren (Kapitel 13, R-13.17, M45)
+// Reiner Cres-Quelltext wie Sets: die Endoperation toMap() einer Kette (R-13.112) ruft
+// Maps::from mit vollem Namen und einem Vektor aus dem ersten Paar (oder einem leeren); die
+// Typen von Schlüssel und Wert folgen aus dem Vektor, die Umschreibung muss sie nicht kennen.
+package cres.collections;
+
+export class Maps {
+public:
+    // Eine Map mit den Paaren aus entries in ihrer Reihenfolge; ein gleicher Schlüssel ersetzt den
+    // Wert wie put, die Reihenfolge der Schlüssel ist die ihres ersten Auftretens (R-13.17).
+    // Schlüssel und Werte werden verschoben, nicht kopiert.
+    static Map<K, V> from<K : Hashable & Equatable<K>, V>(own (K, V)[] entries) {
+        Map<K, V> m = new Map<K, V>();
+        Vectors::reverse(mut entries);
+        while (entries.length > 0) {
+            (K k, V v) = entries.pop();
+            m.put(k, v);
+        }
+        return m;
+    }
+}

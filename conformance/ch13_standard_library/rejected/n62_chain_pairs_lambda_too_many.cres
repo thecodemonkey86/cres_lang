@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda hat drei Parameter, das Element zwei Teile).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    i64 n = xs.seq().zip(ys).map((i64 x, string y, i64 z) => x).sum(); // FEHLER
+    return 0;
+}

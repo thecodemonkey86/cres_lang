@@ -1,0 +1,140 @@
+// Phasen M45: enumerate, zip, distinct und toMap (R-13.111, R-13.112) gegen dieselben Schleifen
+// von Hand. Eigenes Programm wie p11_nested_chains (ein größeres main verschlechtert die
+// Übersetzung der bestehenden Phasen).
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 offset = 17;
+    // 10 Millionen Zahlen, 1.000 verschiedene, und zwei Vektoren aus Gleitkommazahlen
+    i64[] v = [];
+    f64[] a = [];
+    f64[] b = [];
+    for (i64 i = 0; i < 10000000; i++) {
+        v.push(i * 31 % 1000);
+        a.push(cast<f64>(i % 100) * 0.5);
+        b.push(cast<f64>(i % 7) + 0.25);
+    }
+    // eine Map mit 1.000 Einträgen
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 1000; i++) {
+        m.put(i * 3, i);
+    }
+    i64 setup = t.restart();
+
+    // enumerate mit filter und sum gegen die Indexschleife
+    i64 s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        s = s + v.seq().enumerate().filter((i64 i, i64 x) => (x + offset + i) % 3 == 0).map((i64 i, i64 x) => x * 2 + i % 5).sum();
+    }
+    print("phase chain_enum " + t.restart().toString());
+    print("check chain_enum " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 i = 0; i < v.length; i++) {
+            i64 x = v[i];
+            if ((x + offset + i) % 3 == 0) {
+                s = s + (x * 2 + i % 5);
+            }
+        }
+    }
+    print("phase hand_enum " + t.restart().toString());
+    print("check hand_enum " + s.toString());
+
+    // zip zweier Vektoren als Skalarprodukt gegen die Indexschleife
+    f64 d = 0.0;
+    for (i64 round = 0; round < 3; round++) {
+        d = d + a.seq().zip(b).map((f64 p, f64 q) => p * q).sum();
+    }
+    print("phase chain_zip " + t.restart().toString());
+    print("check chain_zip " + d.toString());
+
+    d = 0.0;
+    for (i64 round = 0; round < 3; round++) {
+        f64 r = 0.0;
+        i64 n = a.length < b.length ? a.length : b.length;
+        for (i64 i = 0; i < n; i++) {
+            r = r + a[i] * b[i];
+        }
+        d = d + r;
+    }
+    print("phase hand_zip " + t.restart().toString());
+    print("check hand_zip " + d.toString());
+
+    // zip eines Vektors mit einer Map gegen for über die Map mit einem Index (at(cursor) ist bei
+    // Map<i64, V> von Hand nicht erreichbar, R-13.17)
+    s = 0;
+    for (i64 round = 0; round < 3000; round++) {
+        s = s + v.seq().zip(m).map((i64 x, Entry<i64, i64> e) => x * e.value + e.key).sum();
+    }
+    print("phase chain_zipmap " + t.restart().toString());
+    print("check chain_zipmap " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3000; round++) {
+        i64 k = 0;
+        for (Entry<i64, i64> e : m) {
+            if (k >= v.length) {
+                break;
+            }
+            s = s + (v[k] * e.value + e.key);
+            k++;
+        }
+    }
+    print("phase hand_zipmap " + t.restart().toString());
+    print("check hand_zipmap " + s.toString());
+
+    // distinct über 1 Million Zahlen mit vielen gleichen
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        s = s + v.seq().take(1000000).distinct().sum();
+    }
+    print("phase chain_distinct " + t.restart().toString());
+    print("check chain_distinct " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Set<i64> seen = new Set<i64>();
+        i64 k = 0;
+        for (i64 x : v) {
+            if (k >= 1000000) {
+                break;
+            }
+            k++;
+            if (seen.contains(x)) {
+                continue;
+            }
+            seen.add(x);
+            s = s + x;
+        }
+    }
+    print("phase hand_distinct " + t.restart().toString());
+    print("check hand_distinct " + s.toString());
+
+    // toMap über 1 Million Paare gegen Map.put
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Map<i64, i64> tm = v.seq().take(1000000).enumerate().map((i64 i, i64 x) => x).enumerate().filter((i64 i, i64 x) => i % 2 == 0).toMap();
+        s = s + tm.length();
+    }
+    print("phase chain_tomap " + t.restart().toString());
+    print("check chain_tomap " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Map<i64, i64> tm = new Map<i64, i64>();
+        for (i64 i = 0; i < 1000000; i++) {
+            if (i % 2 == 0) {
+                tm.put(i, v[i]);
+            }
+        }
+        s = s + tm.length();
+    }
+    print("phase hand_tomap " + t.restart().toString());
+    print("check hand_tomap " + s.toString());
+    return 0;
+}

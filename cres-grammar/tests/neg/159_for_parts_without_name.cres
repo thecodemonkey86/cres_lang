@@ -1,0 +1,2 @@
+// Name: Teil der Zerlegung in for ohne Namen
+class T { void m() { for ((i64 i, i64) : q) {} } }

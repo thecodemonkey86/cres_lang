@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.117
+// Erwartet: Ausgabe "L R 0\nL R l1 r1 l2 r2 l3 2\nL C R 2\nL R l r l r 2\n1+10\n~10\n~1\n2+11\n~11\n~2\n~3\n1+20\n~20\n~1\n~21\n~2\nend"; Exit-Code 0
+class Log {
+public:
+    string text = "";
+    constructor() { }
+    void add(string s) mut {
+        text = text == "" ? s : text + " " + s;
+    }
+}
+
+class Src {
+public:
+    static i64[] make(mut Log log, string name, i64 n) {
+        log.add(name);
+        i64[] r = [];
+        for (i64 i = 1; i <= n; i++) {
+            r.push(i);
+        }
+        return r;
+    }
+}
+
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+i32 main(string[] args) {
+    // linke Quelle, dann rechte Quelle, auch bei take(0); die Lambdas nur für gelesene Elemente
+    Log a = new Log();
+    i64 n = Src::make(mut a, "L", 2).seq().take(0).zip(Src::make(mut a, "R", 2).seq().filter((i64 y) => { a.add("r"); return true; })).count();
+    print(a.text + " " + n.toString());
+    // links vor rechts je Element; am Ende der rechten Seite endet die Kette
+    Log b = new Log();
+    i64 m = Src::make(mut b, "L", 3).seq().filter((i64 x) => { b.add("l" + x.toString()); return true; }).zip(Src::make(mut b, "R", 2).seq().filter((i64 y) => { b.add("r" + y.toString()); return true; })).count();
+    print(b.text + " " + m.toString());
+    // die rechte Quelle nach der Quelle von concat
+    Log c = new Log();
+    i64 k = Src::make(mut c, "L", 1).seq().concat(Src::make(mut c, "C", 1)).zip(Src::make(mut c, "R", 5)).count();
+    print(c.text + " " + k.toString());
+    // nach take hinter zip wird keine Seite weiter gelesen
+    Log d = new Log();
+    i64 t = Src::make(mut d, "L", 5).seq().filter((i64 x) => { d.add("l"); return true; }).zip(Src::make(mut d, "R", 5).seq().filter((i64 y) => { d.add("r"); return true; })).take(2).count();
+    print(d.text + " " + t.toString());
+    // eigene Werte auf beiden Seiten: das verworfene linke Element wird freigegeben
+    for ((Box l, Box r) : Seq::range(1, 4).map((i64 i) => new Box(i)).zip(Seq::range(10, 12).map((i64 i) => new Box(i)))) {
+        print(l.v.toString() + "+" + r.v.toString());
+    }
+    // break im Rumpf gibt beide Teile frei
+    for ((Box l, Box r) : Seq::range(1, 4).map((i64 i) => new Box(i)).zip(Seq::range(20, 24).map((i64 i) => new Box(i)))) {
+        if (l.v == 2) {
+            break;
+        }
+        print(l.v.toString() + "+" + r.v.toString());
+    }
+    print("end");
+    return 0;
+}

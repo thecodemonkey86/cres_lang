@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.113
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (drei Namen für zwei Teile).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    for ((i64 i, i64 x, i64 z) : xs.seq().enumerate()) { // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

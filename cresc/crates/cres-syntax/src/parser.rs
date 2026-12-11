@@ -853,6 +853,33 @@ impl Parser {
     fn for_stmt(&mut self) -> PResult<StmtKind> {
         self.expect_k(K::For)?;
         self.expect_p(P::LParen)?;
+        // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' expression ')' statement
+        // mit forPart : (type | VAR) identifier (Zerlegung der Teile eines Elements einer Kette)
+        if self.is_p(P::LParen) {
+            if let Some(parts) = self.attempt(|p| {
+                p.expect_p(P::LParen)?;
+                let mut parts = Vec::new();
+                loop {
+                    let ty = if p.eat_k(K::Var) { VarType::Var } else { VarType::Type(p.ty(TypeCtx::Plain)?) };
+                    let name = p.ident()?;
+                    parts.push((ty, name));
+                    if !p.eat_p(P::Comma) {
+                        break;
+                    }
+                }
+                if parts.len() < 2 {
+                    return p.fail("','");
+                }
+                p.expect_p(P::RParen)?;
+                p.expect_p(P::Colon)?;
+                Ok(parts)
+            }) {
+                let iter = self.expression()?;
+                self.expect_p(P::RParen)?;
+                let body = Box::new(self.statement()?);
+                return Ok(StmtKind::ForEachParts { parts, iter, body });
+            }
+        }
         // forEachStmt : FOR '(' MUT? (type | VAR) identifier ':' MUT? expression ')' statement
         if let Some((ty, mutable, name)) = self.attempt(|p| {
             let mutable = p.eat_k(K::Mut);

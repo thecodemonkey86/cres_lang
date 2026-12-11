@@ -4838,6 +4838,9 @@ private:
                 hn = natTmp();
                 emit(hp + " = rn_span_base_k(" + coll + ", " + etag + "); " + hn + " = rn_span_len_k(" + coll + ", " + etag + ");");
             }
+            // M45: Folgen, die der Rumpf indiziert (etwa die Quelle rechts von zip), wie in for und
+            // while (hoistBegin)
+            i64 hoisted = hoistBegin(body);
             string head = newLabel();
             emit(head + ":;");
             pushScope();
@@ -4880,6 +4883,7 @@ private:
             emit("if (rt_cancel && !st) st = rt_cancel_point();");
             chk();
             emit("goto " + head + ";");
+            hoistEnd(hoisted);
         } else {
             string i = intTmp();
             string pos = intTmp();

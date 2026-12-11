@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.17
+// Erwartet: Ausgabe "a=avocado\nb=bee\nc=cat\n3 2\n0:bob\n1:cat\n2:bee\n0\nx3\ny2"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Maps;
+
+i32 main(string[] args) {
+    string[] ws = ["apple", "bob", "cat", "avocado", "bee"];
+    // toMap(key, value): ein gleicher Schlüssel ersetzt den Wert, Reihenfolge des ersten Auftretens
+    Map<char, string> byFirst = ws.seq().toMap((string w) => w[0], (string w) => w);
+    for (var e : byFirst) {
+        print(e.key.toString() + "=" + e.value);
+    }
+    // toMap() an Paaren aus zip und enumerate
+    i64[] ns = [1, 2, 3];
+    Map<string, i64> m = ws.seq().zip(ns).toMap();
+    print(m.length().toString() + " " + (m.get("bob") ?? 0).toString());
+    Map<i64, string> idx = ws.seq().filter((string w) => w.length == 3).enumerate().toMap();
+    for (var e : idx) {
+        print(e.key.toString() + ":" + e.value);
+    }
+    // leer
+    string[] none = [];
+    Map<string, i64> empty = none.seq().zip(ns).toMap();
+    print(empty.length().toString());
+    // Maps::from direkt
+    (string, i64)[] es = [("x", 1), ("y", 2), ("x", 3)];
+    Map<string, i64> f = Maps::from(es);
+    for (var e : f) {
+        print(e.key + e.value.toString());
+    }
+    return 0;
+}

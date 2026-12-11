@@ -125,7 +125,7 @@ pub fn settle_chains(mut ws: project::Workspace) -> project::Workspace {
     let mut files: Vec<usize> = (0..ws.files.len())
         .filter(|&f| {
             let c = ws.files[f].chains;
-            c.bound || (c.seq && own_seq) || (c.range && seq_type)
+            c.bound || c.zip || (c.seq && own_seq) || (c.range && seq_type)
         })
         .collect();
     while !files.is_empty() {

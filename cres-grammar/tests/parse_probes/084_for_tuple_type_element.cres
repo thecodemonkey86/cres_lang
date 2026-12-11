@@ -1,0 +1,3 @@
+// Name: for mit Tupeltyp als Elementtyp
+// Lesart: forEachStmt
+class T { void m() { for ((i32, string) t : ts) {} } }

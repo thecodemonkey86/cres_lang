@@ -156,7 +156,7 @@ mod check {
                 }
                 stmt(body, errors);
             }
-            StmtKind::ForEach { iter, body, .. } => {
+            StmtKind::ForEach { iter, body, .. } | StmtKind::ForEachParts { iter, body, .. } => {
                 expr(iter, errors);
                 stmt(body, errors);
             }

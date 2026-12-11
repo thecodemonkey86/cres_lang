@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (toMap() verlangt ein Element mit zwei Teilen).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    string[] ys = ["a", "b"];
+    var m = xs.seq().toMap(); // FEHLER
+    return 0;
+}

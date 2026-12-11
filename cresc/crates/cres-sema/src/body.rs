@@ -153,6 +153,8 @@ pub struct Checker<'p> {
     fmt_probe: usize,
     /// Ort des Empfängers für den nächsten `invoke`
     pending_recv: Option<Place>,
+    /// M45: der Empfänger ist die Quelle rechts von `zip` (`methods_with`)
+    seqz_recv: bool,
     /// Darf `this` verändert werden (`mut`-Methode, Konstruktor, Destruktor, copy)?
     this_mut: bool,
     /// M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
@@ -262,6 +264,7 @@ impl<'p> Checker<'p> {
             sync_next: None,
             sync_recv: None,
             pending_recv: None,
+            seqz_recv: false,
             this_mut: false,
             concat_types: HashMap::new(),
         }
@@ -503,6 +506,26 @@ impl<'p> Checker<'p> {
     /// an der Stelle von concat. false: der Typ weicht ab (das Element gilt dann als fehlerhaft,
     /// ohne Folgemeldungen)
     fn concat_element(&mut self, name: &str, ty: &Ty) -> bool {
+        // M45: Hilfsformen der Umschreibung für mehrteilige Elemente (R-13.116, R-13.114) und das
+        // Argument von zip (R-13.117): $seqp_Zeile_Spalte_Art_Operation_Soll_Ist, $seqy_Zeile_Spalte_Stufe
+        if name.starts_with("$seqp_") || name.starts_with("$seqy_") {
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            if fs[0] == "$seqy" {
+                self.err(span, "R-13.117", format!("The argument of zip cannot contain {}", fs[3]));
+                return true;
+            }
+            let (kind, op) = (fs[3], fs[4]);
+            let (want, got): (usize, usize) = (fs[5].parse().unwrap_or(0), fs[6].parse().unwrap_or(0));
+            let (rule, msg) = match kind {
+                "l" => ("R-13.116", format!("{op} needs a lambda with {want} parameters, one for each part of the element, not {got}")),
+                "f" => ("R-13.116", format!("for needs {} for the parts of the element, not {got}", count_of(want, "name"))),
+                _ if op == "concat" => ("R-13.114", format!("concat needs the same number of parts on both sides, not {want} and {got}")),
+                _ => ("R-13.116", format!("{op} needs an element with {}, not {}", count_of(want, "part"), count_of(got, "part"))),
+            };
+            self.err(span, rule, msg);
+            return true;
+        }
         if name.starts_with("$seqf_") {
             let fs: Vec<&str> = name.split('_').collect();
             let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
@@ -1217,6 +1240,23 @@ impl<'p> Checker<'p> {
                 self.pop_scope();
                 true
             }
+            S::ForEachParts { parts, iter, body } => {
+                // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (die Umschreibung
+                // ersetzt sie dort); die Namen gelten als fehlerhaft, ohne Folgemeldungen
+                self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain");
+                self.expr(iter, None);
+                self.push_scope();
+                for (_, name) in parts {
+                    self.declare(name, Ty::Error, LocalKind::Loop(false));
+                }
+                self.looped(|c| {
+                    let exit = c.flow.clone();
+                    c.loop_body(body);
+                    (c.flow.clone(), exit)
+                });
+                self.pop_scope();
+                true
+            }
             S::Switch { subject, cases } => self.switch(subject, cases, s.span),
             S::Return { value, borrow_mut } => {
                 if self.frame().in_finally > 0 {
@@ -1475,9 +1515,13 @@ impl<'p> Checker<'p> {
                         self.err(init.span, "R-10.4", "A regular lambda requires a function type from context");
                         (Ty::Error, Some(Ty::Error))
                     } else {
-                        let t = self.expr(init, None);
+                        let mut t = self.expr(init, None);
+                        // M45: Quelle rechts von zip: Art an den Abgleich, R-13.117
+                        if d.name.name.starts_with("$seqz") && !self.zip_source(&d.name, &t) {
+                            t = Ty::Error;
+                        }
                         // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                        if self.p.chain_signals.is_some() && d.name.name.starts_with("$seqs") {
+                        if self.p.chain_signals.is_some() && (d.name.name.starts_with("$seqs") || d.name.name.starts_with("$seqz")) {
                             if self.has_own_seq(&t) {
                                 self.chain_signal('s', d.name.span);
                             }
@@ -1541,7 +1585,11 @@ impl<'p> Checker<'p> {
                 if self.p.chain_signals.is_some() && name.name.starts_with("$seqs") && self.has_own_seq(&it) {
                     self.chain_signal('s', name.span);
                 }
-                (it.clone(), it)
+                if name.name.starts_with("$seqz") && !self.zip_source(name, &it) {
+                    (Ty::Error, it)
+                } else {
+                    (it.clone(), it)
+                }
             }
         };
         let mut target = init;
@@ -3229,7 +3277,9 @@ impl<'p> Checker<'p> {
                 // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
                 let base = if *safe { Some(self.flow.clone()) } else { None };
                 self.pending_recv = self.place_of(object);
+                self.seqz_recv = matches!(&object.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqz"));
                 let (t, facts) = self.method_call(&ot, name, args, span);
+                self.seqz_recv = false;
                 self.pending_recv = None;
                 if let Some(b) = base {
                     self.flow = b.join(&self.flow, "R-6.16", "R-5.15");
@@ -3345,6 +3395,37 @@ impl<'p> Checker<'p> {
         matches!(t, Ty::Named(d, _) if self.p.defs[d].package == "cres.core" && self.p.defs[d].name == "Seq")
     }
 
+    /// M45: Quelle rechts von zip (`$seqzN`, Umschreibung): ihre Art geht an den Abgleich der
+    /// Ketten (`v`/`p` Vektor, Abschnitt oder Array mit bzw. ohne Grundtyp als Element, `g` string,
+    /// `c` Cursor nach R-13.9). Eine Quelle, die sich nicht durchlaufen lässt, ist ein Fehler an
+    /// der Stelle von zip (R-13.117); false: der Typ gilt dann als fehlerhaft.
+    fn zip_source(&mut self, name: &ast::Ident, t: &Ty) -> bool {
+        let kind = match t.unformed() {
+            Ty::Error => return true,
+            Ty::Vector(e) | Ty::Array(e, _) | Ty::Slice(e) => Some(if matches!(e.unformed(), Ty::Prim(_)) { 'p' } else { 'v' }),
+            Ty::Prim(P::String) => Some('g'),
+            other @ Ty::Named(..) => {
+                let it = self.p.std_def("cres.core.Iterable");
+                let found = it.is_some_and(|it| std::iter::once(other.clone()).chain(self.p.supertypes(other)).any(|s| matches!(s, Ty::Named(d, _) if d == it)));
+                found.then_some('c')
+            }
+            _ => None,
+        };
+        match kind {
+            Some(k) => {
+                if self.p.chain_signals.is_some() {
+                    self.chain_signal(k, name.span);
+                }
+                true
+            }
+            None => {
+                let msg = format!("zip needs a source that can be iterated, not {}", self.show(t));
+                self.err(name.span, "R-13.117", msg);
+                false
+            }
+        }
+    }
+
     /// Rückmeldung an den Abgleich der Ketten (M41, `settle_chains`); at ist die Stelle eines
     /// erzeugten Bezeichners, die die Umschreibung auf den Anfang der Kette gesetzt hat
     fn chain_signal(&mut self, kind: char, at: Span) {
@@ -3379,7 +3460,7 @@ impl<'p> Checker<'p> {
         }
         let recv = self.pending_recv.take();
         let cands = match &core {
-            Ty::Named(..) => self.p.methods_of(&core, &name.name),
+            Ty::Named(..) => self.p.methods_with(&core, &name.name, self.seqz_recv && name.name == "at"),
             Ty::Param(p) => {
                 let cons = self.p.constraints_of(*p);
                 cons.iter().flat_map(|c| self.p.methods_of(c, &name.name)).collect()
@@ -5026,4 +5107,13 @@ fn assigned_fields(stmts: &[ast::Stmt]) -> HashSet<String> {
         }
     }
     set
+}
+
+/// „one part“, „2 parts“ (Meldungen zu mehrteiligen Elementen, M45)
+fn count_of(n: usize, what: &str) -> String {
+    if n == 1 {
+        format!("one {what}")
+    } else {
+        format!("{n} {what}s")
+    }
 }
