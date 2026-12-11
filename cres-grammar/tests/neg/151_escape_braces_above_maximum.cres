@@ -1,0 +1,2 @@
+// Name: \u{…} über 10FFFF
+class T { void m() { string s = "\u{110000}"; } }

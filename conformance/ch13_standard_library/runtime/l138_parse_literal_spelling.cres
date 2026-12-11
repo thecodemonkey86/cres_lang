@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-13.101
+// Erwartet: Ausgabe "12,-12,16,-16,12,-2147483648,-,-,-,-,-,-,-,-,-,-,-|0,-|1.5,-0,100000,12,16,-16,Infinity,-Infinity,NaN,0,-,-,-,-,-,-,-,-,-,-,-|16777216,-|-255,-,-|FormatException"; Exit-Code 0
+// parse liest den ganzen Text in der Schreibweise der Literale: optionales -, kein +, keine
+// Leerzeichen, kein _, kein NUL; Gleitkomma zusätzlich NaN, Infinity, -Infinity; ein Wert, der
+// im Zieltyp nicht endlich ist, passt nicht.
+class Show {
+public:
+    static string i(i32? v) {
+        return v == null ? "-" : (v ?? 0).toString();
+    }
+
+    static string f(f64? v) {
+        return v == null ? "-" : (v ?? 0.0).toString();
+    }
+}
+
+i32 main(string[] args) {
+    string[] ints = ["12", "-12", "0x10", "-0x10", "00012", "-2147483648", "2147483648", "+5", " 5", "5 ", "1_000", "0X10", "0x", "-", "", "12\u0000", "1.0"];
+    string[] a = [];
+    for (string s : ints) {
+        a.push(Show::i(i32::tryParse(s)));
+    }
+    ui8? u0 = ui8::tryParse("-0");
+    ui8? u1 = ui8::tryParse("-1");
+    string b = (u0 == null ? "-" : (u0 ?? 0).toString()) + "," + (u1 == null ? "-" : (u1 ?? 0).toString());
+    string[] floats = ["1.5", "-0.0", "1.0E+5", "12", "0x10", "-0x10", "Infinity", "-Infinity", "NaN", "1.0e-400", "1.", ".5", "1e10", "1.5e", "-NaN", "inf", "+1.5", " 1.5", "1.0e400", "12\u0000x", "0x1_0"];
+    string[] c = [];
+    for (string s : floats) {
+        c.push(Show::f(f64::tryParse(s)));
+    }
+    f32? s1 = f32::tryParse("16777217");
+    f32? s2 = f32::tryParse("1.0e39");
+    string d = (s1 == null ? "-" : (s1 ?? 0.0).toString()) + "," + (s2 == null ? "-" : (s2 ?? 0.0).toString());
+    string e = Show::i(i32::tryParse("-ff", 16)) + "," + Show::i(i32::tryParse(" 1", 10)) + "," + Show::i(i32::tryParse("+1", 10));
+    string g = "";
+    try {
+        f64 x = f64::parse("1e10");
+        g = x.toString();
+    } catch (FormatException ex) {
+        g = "FormatException";
+    }
+    print(string::join(",", a) + "|" + b + "|" + string::join(",", c) + "|" + d + "|" + e + "|" + g);
+    return 0;
+}

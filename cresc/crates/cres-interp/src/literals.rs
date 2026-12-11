@@ -62,6 +62,16 @@ fn integer(text: &str, negative: bool) -> i128 {
 
 fn expression(literal: &Literal, primitive: Option<Primitive>, negative: bool) -> Value {
     match literal {
+        Literal::Int(text) if matches!(primitive, Some(Primitive::F32 | Primitive::F64)) => {
+            // jede Länge, direkt auf den Zieltyp gerundet (R-4.7); -0 bleibt +0
+            let dec = ty::int_decimal(text).unwrap_or_default();
+            let sign = if negative && dec != "0" { -1.0 } else { 1.0 };
+            if primitive == Some(Primitive::F32) {
+                Value::F32(sign as f32 * dec.parse::<f32>().unwrap_or(0.0))
+            } else {
+                Value::F64(sign * dec.parse::<f64>().unwrap_or(0.0))
+            }
+        }
         Literal::Int(text) => {
             let value = integer(text, negative);
             make_int(value, primitive.unwrap_or_else(|| ty::default_int(value)))

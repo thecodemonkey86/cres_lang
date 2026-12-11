@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.4
+// Erwartet: Ausgabe "7|10,9,13,0,92,34,39|65,233,128512,1114111,0|A|ABC|65"; Exit-Code 0
+// Escape-Folgen nach Kapitel 2 in String-, Zeichen- und Interpolationsliteralen; \u{…} im
+// Interpolationsliteral ist kein Platzhalter.
+class Codes {
+public:
+    static string of(string s) {
+        string[] parts = [];
+        for (char c : s) {
+            parts.push(cast<i64>(c).toString());
+        }
+        return string::join(",", parts);
+    }
+}
+
+i32 main(string[] args) {
+    string simple = "\n\t\r\0\\\"\'";
+    string[] out = [simple.length.toString(), Codes::of(simple)];
+    out.push(Codes::of("\u0041\u{e9}\u{1F600}\u{10FFFF}\u{000000}"));
+    out.push("\u{41}");
+    out.push($"\u{41}{"\u0042"}\u{43}");
+    out.push(cast<i64>('\u{41}').toString());
+    print(string::join("|", out));
+    return 0;
+}

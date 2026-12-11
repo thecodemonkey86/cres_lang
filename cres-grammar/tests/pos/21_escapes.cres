@@ -1,0 +1,12 @@
+// Alle Escape-Folgen (Kapitel 2), auch in Interpolationsliteralen und ihren Platzhaltern
+class Escapes {
+    void m(i64 n) {
+        string a = "\n\t\r\0\\\"\'";
+        string b = "\u0041\u00e9\uFFFF\uE000\uD7FF";
+        string c = "\u{41}\u{0041}\u{1F600}\u{10FFFF}\u{0FFFFF}\u{00D7FF}\u{0}";
+        char d = '\u{1F600}';
+        char e = '\'';
+        string f = $"\u{41}{n}\u0042{{\"}}";
+        string g = $"{'\u{41}'}{"\u{42}"}";
+    }
+}

@@ -1,0 +1,2 @@
+// Name: \u{…} mit einem Surrogat und führenden Nullen
+class T { void m() { string s = "\u{00DFFF}"; } }

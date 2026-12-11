@@ -324,19 +324,34 @@ FloatLiteral  : Digits '.' Digits ([eE] [+-]? Digits)? ;   // 1.0e10, 2.5E-3; ni
 IntLiteral    : '0x' HexDigits | Digits ;
 fragment Digits    : [0-9] ([0-9_]* [0-9])? ;
 fragment HexDigits : [0-9A-Fa-f] ([0-9A-Fa-f_]* [0-9A-Fa-f])? ;
-StringLiteral : '"' (~["\\\r\n] | '\\' .)* '"' ;
-CharLiteral   : '\'' (~['\\\r\n] | '\\' .) '\'' ;
+StringLiteral : '"' (~["\\\r\n] | Escape)* '"' ;
+CharLiteral   : '\'' (~['\\\r\n] | Escape) '\'' ;
+// Escape-Folgen (Kapitel 2): \u mit genau vier Hexziffern, \u{…} mit einer bis sechs; der
+// Codepunkt ist höchstens 10FFFF und kein Surrogat (D800 bis DFFF)
+fragment Escape
+    : '\\' [ntr0\\"']
+    | '\\u' Bmp
+    | '\\u{' CodePoint '}'
+    ;
+fragment Bmp : [0-9A-Ca-cE-Fe-f] Hex Hex Hex | [Dd] [0-7] Hex Hex ;
+fragment CodePoint
+    : Hex Hex? Hex?
+    | '0'? '0'? Bmp
+    | '0'? [1-9A-Fa-f] Hex Hex Hex Hex
+    | '10' Hex Hex Hex Hex
+    ;
+fragment Hex : [0-9A-Fa-f] ;
 // Interpolationsliteral (M44): Text mit Platzhaltern in { }; {{ und }} sind Klammern. Ein
 // Platzhalter endet an der passenden }, Strings, Zeichen und weitere Interpolationsliterale darin
 // werden übersprungen. Ausdruck und Formatangabe eines Platzhalters liest der Parser danach
 // (Regel placeholder; das erste einzelne : außerhalb von Klammern beginnt die Formatangabe).
 InterpLiteral : '$"' (InterpText | '{{' | '}}' | InterpHole)* '"' ;
-fragment InterpText : ~["\\\r\n{}] | '\\' . ;
+fragment InterpText : ~["\\\r\n{}] | Escape ;
 fragment InterpHole : '{' HoleItem+ '}' ;
 fragment HoleItem
     : ~["'{}$\r\n] | '$' | InterpLiteral
-    | '"' (~["\\\r\n] | '\\' .)* '"'
-    | '\'' (~['\\\r\n] | '\\' .) '\''
+    | '"' (~["\\\r\n] | Escape)* '"'
+    | '\'' (~['\\\r\n] | Escape) '\''
     | '{' HoleItem* '}'
     ;
 

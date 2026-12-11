@@ -1,0 +1,3 @@
+// Name: Backslash vor Zeilenumbruch im String
+class T { void m() { string s = "links\
+rechts"; } }

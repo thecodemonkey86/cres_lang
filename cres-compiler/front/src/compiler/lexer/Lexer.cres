@@ -168,6 +168,62 @@ private:
         return new Token(Kind::Int, take(n), Sym::None, l, k);
     }
 
+    // Wert einer ASCII-Hexziffer; -1 für jedes andere Zeichen
+    static i64 hexDigit(char c) {
+        if (c >= '0' && c <= '9') {
+            return cast<i64>(c) - 48;
+        }
+        if (c >= 'a' && c <= 'f') {
+            return cast<i64>(c) - 87;
+        }
+        if (c >= 'A' && c <= 'F') {
+            return cast<i64>(c) - 55;
+        }
+        return -1;
+    }
+
+    // Länge der Escape-Folge ab n (dort steht \); 0, wenn sie ungültig ist (Kapitel 2):
+    // \n \t \r \0 \\ \" \', \u mit genau vier Hexziffern oder \u{…} mit einer bis sechs;
+    // der Codepunkt ist höchstens 10FFFF und kein Surrogat
+    i64 escapeLength(i64 n) {
+        if (!inside(n + 1)) {
+            return 0;
+        }
+        char e = at(n + 1);
+        if (e == 'n' || e == 't' || e == 'r' || e == '0' || e == '\\' || e == '"' || e == '\'') {
+            return 2;
+        }
+        if (e != 'u') {
+            return 0;
+        }
+        bool braces = inside(n + 2) && at(n + 2) == '{';
+        i64 start = braces ? n + 3 : n + 2;
+        i64 limit = braces ? 6 : 4;
+        i64 end = start;
+        i64 code = 0;
+        while (end - start < limit && inside(end)) {
+            i64 d = hexDigit(at(end));
+            if (d < 0) {
+                break;
+            }
+            code = code * 16 + d;
+            end++;
+        }
+        i64 digits = end - start;
+        if (braces) {
+            if (digits == 0 || !inside(end) || at(end) != '}') {
+                return 0;
+            }
+            end++;
+        } else if (digits != 4) {
+            return 0;
+        }
+        if (code > 1114111 || (code >= 55296 && code <= 57343)) {
+            return 0;
+        }
+        return end - n;
+    }
+
     // Länge eines Elements eines String- oder Zeichenliterals ab n; 0, wenn keins folgt
     i64 element(i64 n, char quote) {
         if (!inside(n)) {
@@ -175,10 +231,7 @@ private:
         }
         char c = at(n);
         if (c == '\\') {
-            if (inside(n + 1)) {
-                return 2;
-            }
-            return 0;
+            return escapeLength(n);
         }
         if (c != quote && c != '\r' && c != '\n') {
             return 1;
@@ -186,8 +239,8 @@ private:
         return 0;
     }
 
-    // StringLiteral : '"' (~["\\\r\n] | '\\' .)* '"'
-    // CharLiteral   : '\'' (~['\\\r\n] | '\\' .) '\''
+    // StringLiteral : '"' (~["\\\r\n] | Escape)* '"'
+    // CharLiteral   : '\'' (~['\\\r\n] | Escape) '\''
     Token quoted(char quote, bool many, i32 l, i32 k) mut {
         i64 n = 1;
         i64 count = 0;
@@ -200,7 +253,11 @@ private:
                 n = n + len;
                 count++;
             } else {
+                bool badEscape = len == 0 && inside(n) && at(n) == '\\';
                 advance();
+                if (badEscape) {
+                    return new Token(Kind::Error, "invalid escape sequence", Sym::None, l, k);
+                }
                 string what = many ? "string" : "character";
                 return new Token(Kind::Error, "invalid " + what + " literal", Sym::None, l, k);
             }
@@ -247,10 +304,11 @@ private:
                 return -1;
             }
             if (c == '\\') {
-                if (!inside(n + 1)) {
+                i64 len = escapeLength(n);
+                if (len == 0) {
                     return -1;
                 }
-                n = n + 2;
+                n = n + len;
             } else if (c == '{' && at(n + 1) == '{') {
                 n = n + 2;
             } else if (c == '{') {
@@ -291,10 +349,8 @@ private:
                 if (n < 0) {
                     return -1;
                 }
-            } else if (c == '\'' && at(n + 1) == '\\' && inside(n + 2) && at(n + 3) == '\'') {
-                n = n + 4;
-            } else if (c == '\'' && inside(n + 1) && at(n + 1) != '\r' && at(n + 1) != '\n' && at(n + 2) == '\'') {
-                n = n + 3;
+            } else if (c == '\'' && element(n + 1, '\'') > 0 && at(n + 1 + element(n + 1, '\'')) == '\'') {
+                n = n + 2 + element(n + 1, '\'');
             } else {
                 if (c == '{') {
                     depth++;
@@ -406,6 +462,12 @@ public:
     // Parser): die Stelle hinter der passenden }; -1, wenn er nicht endet
     i64 placeholderEnd(i64 start) {
         return holeEnd(start);
+    }
+
+    // Länge der Escape-Folge, die bei Zeichen start des Texts beginnt (für den Parser); 0, wenn
+    // sie ungültig ist
+    i64 escapeAt(i64 start) {
+        return escapeLength(start);
     }
 
     // reserviertes Wort? (für Projektnamen, R-11.17)

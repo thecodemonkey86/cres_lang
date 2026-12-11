@@ -1,0 +1,2 @@
+// Name: \u mit einem Surrogat
+class T { void m() { string s = "\uD800"; } }

@@ -1237,9 +1237,10 @@ impl Parser {
             while i < n {
                 let ch = cs[i];
                 if ch == '\\' {
-                    part.push(ch);
-                    part.push(cs[i + 1]);
-                    i += 2;
+                    // die ganze Escape-Folge (der Lexer hat sie geprüft), auch \u{…}
+                    let len = crate::lexer::escape_len(&cs, i).expect("the lexer checked the escape");
+                    part.extend(&cs[i..i + len]);
+                    i += len;
                 } else if (ch == '{' || ch == '}') && i + 1 < n && cs[i + 1] == ch {
                     part.push(ch);
                     i += 2;

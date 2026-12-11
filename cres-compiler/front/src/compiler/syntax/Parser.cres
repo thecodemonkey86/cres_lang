@@ -1812,8 +1812,10 @@ private:
             while (i < n) {
                 char ch = cs[i];
                 if (ch == '\\') {
-                    part = part + ch.toString() + cs[i + 1].toString();
-                    i = i + 2;
+                    // die ganze Escape-Folge (der Lexer hat sie geprüft), auch \u{…}
+                    i64 len = scan.escapeAt(i);
+                    part = part + text.substring(i, i + len);
+                    i = i + len;
                 } else if ((ch == '{' || ch == '}') && i + 1 < n && cs[i + 1] == ch) {
                     part = part + ch.toString();
                     i = i + 2;

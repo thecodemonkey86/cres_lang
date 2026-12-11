@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101, R-4.14
+// Erwartet (debug): Ausgabe "6|0|9223372036854775807"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "6|0|9223372036854775807\n-9223372036854775808"; Exit-Code 0
+// gcd(i64::MIN, 0) ist 2⁶³ und liegt außerhalb von i64: ein Überlauf wie bei abs (R-4.14).
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::gcd(-12, 18).toString() + "|" + Math::gcd(0, 0).toString() + "|" + Math::gcd(i64::MIN + 1, 0).toString());
+    print(Math::gcd(i64::MIN, 0).toString());
+    return 0;
+}

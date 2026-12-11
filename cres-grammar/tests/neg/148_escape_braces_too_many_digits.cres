@@ -1,0 +1,2 @@
+// Name: \u{…} mit mehr als sechs Hexziffern
+class T { void m() { string s = "\u{0000041}"; } }

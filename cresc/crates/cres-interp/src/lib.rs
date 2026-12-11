@@ -3979,20 +3979,20 @@ impl Interp {
         match name {
             "parse" | "tryParse" => {
                 let text = args[0].as_str().unwrap_or("").to_string();
+                // der ganze Text in der Schreibweise der Literale (R-13.11)
                 let parsed: Option<Value> = if ty::is_integer(p) && args.len() > 1 {
                     // M36 (R-13.101): ohne Präfix und ohne Trennzeichen
                     let radix = self.radix_arg(&args[1])?;
-                    let t = text.trim();
-                    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+                    let digits = text.strip_prefix('-').unwrap_or(&text);
                     let plain = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_alphanumeric());
-                    plain.then(|| i128::from_str_radix(t, radix).ok()).flatten().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
+                    plain.then(|| i128::from_str_radix(&text, radix).ok()).flatten().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
                 } else if ty::is_integer(p) {
-                    text.trim().parse::<i128>().ok().filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
+                    parse_int_text(&text).filter(|v| ty::int_fits(*v, p)).map(|v| make_int(v, p))
                 } else if p == P::F32 {
                     // direkt auf f32 gerundet (R-4.11)
-                    text.trim().parse::<f32>().ok().map(Value::F32)
+                    parse_float_text(&text, |d| d.parse::<f32>().ok().map(f64::from)).map(|x| Value::F32(x as f32))
                 } else {
-                    text.trim().parse::<f64>().ok().map(|x| self.num_to(&Value::F64(x), p))
+                    parse_float_text(&text, |d| d.parse::<f64>().ok()).map(Value::F64)
                 };
                 match (parsed, name) {
                     (Some(v), _) => Ok(v),
@@ -4077,4 +4077,62 @@ fn is_nullable_ty(t: &Ty) -> bool {
         Ty::Formed(_, x) => is_nullable_ty(x),
         _ => false,
     }
+}
+
+/// Ganzzahl in der Schreibweise der Literale (R-13.11): ein optionales `-`, dann Dezimalziffern
+/// oder `0x` und Hexziffern; kein `+`, kein `_`, keine Leerzeichen.
+fn parse_int_text(text: &str) -> Option<i128> {
+    let (neg, rest) = match text.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, text),
+    };
+    let v = match rest.strip_prefix("0x") {
+        Some(hex) if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) => i128::from_str_radix(hex, 16).ok()?,
+        Some(_) => return None,
+        None if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()) => rest.parse::<i128>().ok()?,
+        None => return None,
+    };
+    Some(if neg { -v } else { v })
+}
+
+/// Gleitkommazahl in der Schreibweise der Literale (R-13.11): ein optionales `-`, dann
+/// `Ziffern.Ziffern` mit optionalem Exponenten, Dezimalziffern oder `0x` und Hexziffern; dazu
+/// `NaN`, `Infinity` und `-Infinity` wie `toString`. `read` rundet einen Dezimaltext direkt auf
+/// den Zieltyp; ein Wert, der dort nicht endlich ist, ist keine Zahl.
+fn parse_float_text(text: &str, read: impl Fn(&str) -> Option<f64>) -> Option<f64> {
+    let (neg, rest) = match text.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, text),
+    };
+    let sign = if neg { -1.0 } else { 1.0 };
+    if rest == "Infinity" {
+        return Some(sign * f64::INFINITY);
+    }
+    if rest == "NaN" {
+        return (!neg).then_some(f64::NAN);
+    }
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let x = if let Some(hex) = rest.strip_prefix("0x") {
+        if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        read(&ty::int_decimal(rest)?)?
+    } else {
+        let (int, frac) = rest.split_once('.').unwrap_or((rest, ""));
+        if !digits(int) {
+            return None;
+        }
+        if rest.contains('.') {
+            let (f, exp) = match frac.find(['e', 'E']) {
+                Some(i) => (&frac[..i], Some(&frac[i + 1..])),
+                None => (frac, None),
+            };
+            let exp_ok = exp.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+            if !digits(f) || !exp_ok {
+                return None;
+            }
+        }
+        read(rest)?
+    };
+    x.is_finite().then_some(sign * x)
 }

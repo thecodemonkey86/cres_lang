@@ -159,6 +159,42 @@ pub fn lex(source: &str) -> Vec<Token> {
     tokens
 }
 
+/// Länge der Escape-Folge ab `n` (dort steht `\`); `None`, wenn sie ungültig ist (Kapitel 2):
+/// `\n \t \r \0 \\ \" \'`, `\u` mit genau vier Hexziffern oder `\u{…}` mit einer bis sechs;
+/// der Codepunkt ist höchstens 10FFFF und kein Surrogat.
+pub(crate) fn escape_len(cs: &[char], n: usize) -> Option<usize> {
+    match cs.get(n + 1)? {
+        'n' | 't' | 'r' | '0' | '\\' | '"' | '\'' => return Some(2),
+        'u' => {}
+        _ => return None,
+    }
+    let braces = cs.get(n + 2) == Some(&'{');
+    let start = if braces { n + 3 } else { n + 2 };
+    let limit = if braces { 6 } else { 4 };
+    let mut end = start;
+    let mut code: u32 = 0;
+    while end - start < limit {
+        match cs.get(end).and_then(|c| if c.is_ascii_hexdigit() { c.to_digit(16) } else { None }) {
+            Some(d) => code = code * 16 + d,
+            None => break,
+        }
+        end += 1;
+    }
+    let digits = end - start;
+    if braces {
+        if digits == 0 || cs.get(end) != Some(&'}') {
+            return None;
+        }
+        end += 1;
+    } else if digits != 4 {
+        return None;
+    }
+    if code > 0x10FFFF || (0xD800..=0xDFFF).contains(&code) {
+        return None;
+    }
+    Some(end - n)
+}
+
 /// Ende eines gewöhnlichen Stringliterals ab `start` (dort steht `"`): die Stelle hinter dem
 /// schließenden `"`; `None`, wenn es vor dem Zeilenende nicht endet.
 fn plain_end(cs: &[char], start: usize) -> Option<usize> {
@@ -166,11 +202,21 @@ fn plain_end(cs: &[char], start: usize) -> Option<usize> {
     loop {
         match cs.get(n) {
             Some('"') => return Some(n + 1),
-            Some('\\') if n + 1 < cs.len() => n += 2,
-            Some(c) if *c != '\\' && *c != '\r' && *c != '\n' => n += 1,
+            Some('\\') => n += escape_len(cs, n)?,
+            Some(c) if *c != '\r' && *c != '\n' => n += 1,
             _ => return None,
         }
     }
+}
+
+/// Länge eines Zeichenliterals ab `n` (dort steht `'`) im Platzhalter; `None`, wenn keins folgt.
+fn char_lit_len(cs: &[char], n: usize) -> Option<usize> {
+    let len = match cs.get(n + 1)? {
+        '\\' => escape_len(cs, n + 1)?,
+        '\'' | '\r' | '\n' => return None,
+        _ => 1,
+    };
+    (cs.get(n + 1 + len) == Some(&'\'')).then_some(len + 2)
 }
 
 /// Ende eines Interpolationsliterals ab `start` (dort steht `$"`, M44): die Stelle hinter dem
@@ -184,10 +230,7 @@ pub(crate) fn interp_end(cs: &[char], start: usize) -> Option<usize> {
         match c {
             '"' => return Some(n + 1),
             '\r' | '\n' => return None,
-            '\\' => {
-                next?;
-                n += 2;
-            }
+            '\\' => n += escape_len(cs, n)?,
             '{' if next == Some('{') => n += 2,
             '{' => n = hole_end(cs, n + 1)?,
             '}' if next == Some('}') => n += 2,
@@ -212,10 +255,8 @@ pub(crate) fn hole_end(cs: &[char], start: usize) -> Option<usize> {
             n = plain_end(cs, n)?;
         } else if c == '$' && at(n + 1) == '"' {
             n = interp_end(cs, n)?;
-        } else if c == '\'' && at(n + 1) == '\\' && n + 2 < cs.len() && at(n + 3) == '\'' {
-            n += 4;
-        } else if c == '\'' && n + 1 < cs.len() && at(n + 1) != '\r' && at(n + 1) != '\n' && at(n + 2) == '\'' {
-            n += 3;
+        } else if let Some(len) = if c == '\'' { char_lit_len(cs, n) } else { None } {
+            n += len;
         } else {
             if c == '{' {
                 depth += 1;
@@ -392,13 +433,13 @@ impl Lexer<'_> {
         TokenKind::Int(self.take(int))
     }
 
-    /// StringLiteral : '"' (~["\\\r\n] | '\\' .)* '"'
-    /// CharLiteral   : '\'' (~['\\\r\n] | '\\' .) '\''
+    /// StringLiteral : '"' (~["\\\r\n] | Escape)* '"'
+    /// CharLiteral   : '\'' (~['\\\r\n] | Escape) '\''
     fn quoted(&mut self, quote: char, many: bool) -> TokenKind {
         // Länge eines Elements ab n: ein Zeichen oder ein Escape; None, wenn keins folgt.
         let element = |lx: &Self, n: usize| -> Option<usize> {
             match lx.peek(n) {
-                Some('\\') => lx.peek(n + 1).map(|_| 2),
+                Some('\\') => escape_len(&lx.chars, lx.pos + n),
                 Some(c) if c != quote && c != '\r' && c != '\n' => Some(1),
                 _ => None,
             }
@@ -415,7 +456,11 @@ impl Lexer<'_> {
                     count += 1;
                 }
                 _ => {
+                    let bad_escape = self.peek(n) == Some('\\') && element(self, n).is_none();
                     self.bump();
+                    if bad_escape {
+                        return TokenKind::Error("invalid escape sequence".to_string());
+                    }
                     let what = if many { "string" } else { "character" };
                     return TokenKind::Error(format!("invalid {what} literal"));
                 }

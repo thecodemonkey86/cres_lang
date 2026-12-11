@@ -595,6 +595,62 @@ public:
         return (true, v);
     }
 
+    // Betrag eines Ganzzahlliterals beliebiger Länge als Dezimalziffern ohne führende Nullen
+    // (für Gleitkommakontexte, R-4.7); "" bei einem ungültigen Literal
+    static string decimal(string text) {
+        string clean = text.replace("_", "");
+        if (!clean.startsWith("0x")) {
+            for (char c : clean) {
+                if (c < '0' || c > '9') {
+                    return "";
+                }
+            }
+            string t = clean;
+            while (t.length > 1 && t.startsWith("0")) {
+                t = t.substring(1, t.length);
+            }
+            return t;
+        }
+        // Hexziffern: Dezimalziffern (niedrigste zuerst) je Ziffer mal 16 plus Ziffer
+        i64[] ds = [0];
+        for (i64 i = 2; i < clean.length; i++) {
+            char c = clean[i];
+            i64 d = -1;
+            if (c >= '0' && c <= '9') {
+                d = cast<i64>(c) - 48;
+            } else if (c >= 'a' && c <= 'f') {
+                d = cast<i64>(c) - 87;
+            } else if (c >= 'A' && c <= 'F') {
+                d = cast<i64>(c) - 55;
+            }
+            if (d < 0) {
+                return "";
+            }
+            i64 carry = d;
+            for (i64 k = 0; k < ds.length; k++) {
+                i64 x = ds[k] * 16 + carry;
+                ds[k] = x % 10;
+                carry = x / 10;
+            }
+            while (carry > 0) {
+                ds.push(carry % 10);
+                carry = carry / 10;
+            }
+        }
+        if (clean.length <= 2) {
+            return "";
+        }
+        i64 top = ds.length - 1;
+        while (top > 0 && ds[top] == 0) {
+            top--;
+        }
+        string s = "";
+        for (i64 k = top; k >= 0; k--) {
+            s = s + cast<char>(48 + ds[k]).toString();
+        }
+        return s;
+    }
+
     // Passt der Wert (Vorzeichen, Betrag) in den Zahltyp p (R-4.7)?
     static bool fits(bool neg, ui64 mag, string p) {
         if (isFloat(p)) {

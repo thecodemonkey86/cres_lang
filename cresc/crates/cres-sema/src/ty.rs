@@ -194,6 +194,40 @@ pub fn int_value(text: &str) -> Option<i128> {
     }
 }
 
+/// Betrag eines Ganzzahlliterals beliebiger Länge als Dezimalziffern ohne führende Nullen
+/// (für Gleitkommakontexte, R-4.7); `None` bei einem ungültigen Literal.
+pub fn int_decimal(text: &str) -> Option<String> {
+    let clean: String = text.chars().filter(|&c| c != '_').collect();
+    let Some(hex) = clean.strip_prefix("0x") else {
+        if clean.is_empty() || !clean.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let t = clean.trim_start_matches('0');
+        return Some(if t.is_empty() { "0".to_string() } else { t.to_string() });
+    };
+    if hex.is_empty() {
+        return None;
+    }
+    // Dezimalziffern, niedrigste zuerst: je Hexziffer mal 16 plus Ziffer
+    let mut ds: Vec<u32> = vec![0];
+    for c in hex.chars() {
+        let mut carry = if c.is_ascii_hexdigit() { c.to_digit(16)? } else { return None };
+        for d in ds.iter_mut() {
+            let x = *d * 16 + carry;
+            *d = x % 10;
+            carry = x / 10;
+        }
+        while carry > 0 {
+            ds.push(carry % 10);
+            carry /= 10;
+        }
+    }
+    while ds.len() > 1 && ds.last() == Some(&0) {
+        ds.pop();
+    }
+    Some(ds.iter().rev().map(|d| char::from(b'0' + *d as u8)).collect())
+}
+
 pub fn int_range(p: P) -> Option<(i128, i128)> {
     Some(match p {
         P::I8 => (i8::MIN as i128, i8::MAX as i128),

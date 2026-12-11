@@ -616,7 +616,8 @@ public:
         if (name == "parse" || name == "tryParse") {
             string text = argStr(args, 0);
             shared Val? parsed = null;
-            string t = text.trim();
+            // der ganze Text, ohne Leerzeichen am Rand (R-13.11)
+            string t = text;
             if (Tag::isInt(p) && args.length > 1) {
                 parsed = parseRadix(t, p, radixArg(mut it, args[1]));
             } else if (Tag::isInt(p)) {
@@ -678,53 +679,30 @@ public:
         throw it.internal(Tag::primName(p) + "::" + name);
     }
 
-    // Ganzzahl in Dezimalschreibweise mit optionalem Vorzeichen (wie str::parse::<i128> in Rust)
+    // Ganzzahl in der Schreibweise der Literale (R-13.11): ein optionales -, dann Dezimalziffern
+    // oder 0x und Hexziffern; kein +, kein _, keine Leerzeichen
     static shared Val? parseInt(string t, i64 p) {
-        bool neg = false;
-        ui64 mag = 0;
-        i64 digits = 0;
-        i64 pos = 0;
-        for (char ch : t) {
-            i64 c = cast<i64>(ch);
-            if (pos == 0 && (ch == '-' || ch == '+')) {
-                neg = ch == '-';
-                pos++;
-                continue;
-            }
-            pos++;
-            if (c < 48 || c > 57) {
+        bool neg = t.startsWith("-");
+        string body = neg ? t.substring(1, t.length) : t;
+        if (body.startsWith("0x")) {
+            string hex = body.substring(2, body.length);
+            if (hex.startsWith("-")) {
                 return null;
             }
-            ui64? m10 = mag.tryMul(10);
-            if (m10 == null) {
-                return null;
-            }
-            ui64? next = m10.tryAdd(cast<ui64>(c - 48));
-            if (next == null) {
-                return null;
-            }
-            mag = next;
-            digits++;
+            return parseRadix((neg ? "-" : "") + hex, p, 16);
         }
-        if (digits == 0) {
-            return null;
-        }
-        Wide w = new Wide(neg, 0, mag);
-        if (!w.fits(p)) {
-            return null;
-        }
-        return Ops::make(w, p);
+        return parseRadix(t, p, 10);
     }
 
-    // Ganzzahl zur Basis 2 bis 36 mit optionalem Vorzeichen, ohne Präfix (R-13.101)
+    // Ganzzahl zur Basis 2 bis 36 mit optionalem -, ohne Präfix (R-13.101)
     static shared Val? parseRadix(string t, i64 p, i64 radix) {
         bool neg = false;
         ui64 mag = 0;
         i64 digits = 0;
         i64 pos = 0;
         for (char ch : t) {
-            if (pos == 0 && (ch == '-' || ch == '+')) {
-                neg = ch == '-';
+            if (pos == 0 && ch == '-') {
+                neg = true;
                 pos++;
                 continue;
             }

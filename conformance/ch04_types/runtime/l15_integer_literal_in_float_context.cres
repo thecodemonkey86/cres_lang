@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.7
+// Erwartet: Ausgabe "-18446744073709552000|-18446744000000000000|-9223372036854776000|18446744073709552000|100000000000000000000000|-18446744073709552000|Infinity|-18446744073709552000|18446744073709552000|-18446744000000000000"; Exit-Code 0
+// Ein Ganzzahlliteral im Gleitkommakontext wird direkt auf den Zieltyp gerundet, nie über i64,
+// auch jenseits von 2⁶³ und 2⁶⁴; -0 bleibt +0. Calc prüft dasselbe in Rechenausdrücken.
+class Calc {
+public:
+    static f64 plusNegative(f64 x) {
+        return x + -18446744073709551615;
+    }
+
+    static f64 plusLarge(f64 x) {
+        return x + 18446744073709551615;
+    }
+
+    static f32 single(f32 x) {
+        return x * -18446744073709551615;
+    }
+}
+
+i32 main(string[] args) {
+    f64 a = -18446744073709551615;
+    f32 b = -18446744073709551615;
+    f64 c = -9223372036854775809;
+    f64 d = 18446744073709551615;
+    f64 e = 100_000_000_000_000_000_000_000;
+    f64 g = -0x1_0000_0000_0000_0000;
+    f64 z = -0;
+    string[] out = [a.toString(), b.toString(), c.toString(), d.toString(), e.toString(), g.toString()];
+    out.push((1.0 / z).toString());
+    out.push(Calc::plusNegative(0.0).toString());
+    out.push(Calc::plusLarge(0.0).toString());
+    out.push(Calc::single(cast<f32>(1.0)).toString());
+    print(string::join("|", out));
+    return 0;
+}

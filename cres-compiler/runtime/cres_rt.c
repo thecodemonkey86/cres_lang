@@ -3520,16 +3520,20 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     return rt_fatal("InternalError", "Vektor.%s", name);
 }
 
-/* Zahl aus Text wie str::parse in Rust */
+/* Ganzzahl in der Schreibweise der Literale (R-13.11): ein optionales -, dann Dezimalziffern
+ * oder 0x und Hexziffern; kein +, kein _, keine Leerzeichen */
 static int parse_int(const char* s, int64_t n, W* out) {
     int64_t i = 0;
     int neg = 0;
-    if (i < n && (s[i] == '+' || s[i] == '-')) { neg = s[i] == '-'; i++; }
+    if (i < n && s[i] == '-') { neg = 1; i++; }
+    int radix = 10;
+    if (i + 1 < n && s[i] == '0' && s[i + 1] == 'x') { radix = 16; i += 2; }
     if (i >= n) return 0;
     W v = w_from_i(0);
     for (; i < n; i++) {
-        if (s[i] < '0' || s[i] > '9') return 0;
-        v = w_add(w_mul(v, w_from_i(10)), w_from_i(s[i] - '0'));
+        int d = digit_of((unsigned char)s[i]);
+        if (d < 0 || d >= radix) return 0;
+        v = w_add(w_mul(v, w_from_i(radix)), w_from_i(d));
         if (v.hi > 0) return 0;
     }
     *out = neg ? w_negate(v) : v;
@@ -3542,7 +3546,7 @@ static int parse_float_in(char* tmp, double* out, int single);
 
 static int parse_float(const char* s, int64_t n, double* out, int single) {
     char fixed[512];
-    if (n <= 0) return 0;
+    if (n <= 0 || memchr(s, 0, (size_t)n)) return 0;
     char* tmp = n < (int64_t)sizeof fixed ? fixed : (char*)xmalloc((size_t)n + 1);
     memcpy(tmp, s, (size_t)n);
     tmp[n] = 0;
@@ -3552,28 +3556,41 @@ static int parse_float(const char* s, int64_t n, double* out, int single) {
 }
 
 static int parse_float_in(char* tmp, double* out, int single) {
+    /* Schreibweise der Literale (R-13.11): ein optionales -, dann Ziffern . Ziffern
+     * [e|E [+-] Ziffern], Dezimalziffern oder 0x und Hexziffern; dazu NaN, Infinity und
+     * -Infinity wie toString; ein Wert, der im Zieltyp nicht endlich ist, ist keine Zahl */
     const char* p = tmp;
     int neg = 0;
-    if (*p == '+' || *p == '-') { neg = *p == '-'; p++; }
-    if (!strcmp(p, "inf") || !strcmp(p, "infinity") || !strcmp(p, "Infinity") || !strcmp(p, "INF")) { *out = neg ? -HUGE_VAL : HUGE_VAL; return 1; }
-    if (!strcmp(p, "NaN") || !strcmp(p, "nan")) { *out = NAN; return 1; }
-    /* Ziffern [. Ziffern] [e [+-] Ziffern] */
+    if (*p == '-') { neg = 1; p++; }
+    if (!strcmp(p, "Infinity")) { *out = neg ? -HUGE_VAL : HUGE_VAL; return 1; }
+    if (!neg && !strcmp(p, "NaN")) { *out = NAN; return 1; }
     const char* q = p;
-    int digits = 0;
-    while (*q >= '0' && *q <= '9') { q++; digits++; }
-    if (*q == '.') {
-        q++;
+    if (q[0] == '0' && q[1] == 'x') {
+        q += 2;
+        if (!*q) return 0;
+        while (digit_of((unsigned char)*q) >= 0 && digit_of((unsigned char)*q) < 16) q++;
+    } else {
+        int digits = 0;
         while (*q >= '0' && *q <= '9') { q++; digits++; }
-    }
-    if (!digits) return 0;
-    if (*q == 'e' || *q == 'E') {
-        q++;
-        if (*q == '+' || *q == '-') q++;
-        if (!(*q >= '0' && *q <= '9')) return 0;
-        while (*q >= '0' && *q <= '9') q++;
+        if (!digits) return 0;
+        if (*q == '.') {
+            q++;
+            digits = 0;
+            while (*q >= '0' && *q <= '9') { q++; digits++; }
+            if (!digits) return 0;
+            if (*q == 'e' || *q == 'E') {
+                q++;
+                if (*q == '+' || *q == '-') q++;
+                if (!(*q >= '0' && *q <= '9')) return 0;
+                while (*q >= '0' && *q <= '9') q++;
+            }
+        }
     }
     if (*q) return 0;
-    *out = single ? (double)strtof(tmp, NULL) : strtod(tmp, NULL);
+    /* strtod/strtof lesen auch 0x… (C99) und runden direkt auf den Zieltyp */
+    double x = single ? (double)strtof(tmp, NULL) : strtod(tmp, NULL);
+    if (isinf(x)) return 0;
+    *out = x;
     return 1;
 }
 
@@ -3581,22 +3598,8 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
     (void)n;
     if (!strcmp(name, "parse") || !strcmp(name, "tryParse")) {
         RStr* s = rt_s(args[0]);
-        /* trim */
+        /* der ganze Text, ohne Leerzeichen am Rand (R-13.11) */
         int64_t a = 0, b = s->len;
-        while (a < b) {
-            uint32_t c;
-            int k = utf8_dec(s->data, s->len, a, &c);
-            if (!u_is_whitespace(c)) break;
-            a += k;
-        }
-        while (b > a) {
-            int64_t q = b - 1;
-            while (q > a && ((unsigned char)s->data[q] & 0xc0) == 0x80) q--;
-            uint32_t c;
-            utf8_dec(s->data, s->len, q, &c);
-            if (!u_is_whitespace(c)) break;
-            b = q;
-        }
         int ok;
         if (rt_is_int_tag(p) && n > 1) {
             /* M36 (R-13.101): Ziffern zur Basis 2 bis 36, ohne Präfix */
@@ -3606,7 +3609,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
             const char* t = s->data + a;
             int64_t m = b - a, i = 0;
             int neg = 0;
-            if (i < m && (t[i] == '+' || t[i] == '-')) { neg = t[i] == '-'; i++; }
+            if (i < m && t[i] == '-') { neg = 1; i++; }
             W w = w_from_i(0);
             ok = i < m;
             for (; ok && i < m; i++) {

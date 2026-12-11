@@ -142,7 +142,7 @@ The mixin implements the following methods in cursor order, and the callback bor
 | `N::tryParse(string s)` | As `parse` but delivers `N?` (`null` instead of exception) |
 | `n.abs()`, `a.min(b)`, `a.max(b)` | Amount, minimum, maximum; `abs` of `N::MIN` is an overflow (Chapter 4, R-4.14) |
 
-Floating point text is read in exactly rounded (IEEE 754, to the next representable number).
+`parse` reads the whole text, without white space: an optional `-` (no `+`), then for integer types decimal digits or `0x` and hexadecimal digits; for floating point types additionally a floating point literal (digits, point, digits, optional exponent) and the texts `NaN`, `Infinity` and `-Infinity` that `toString` produces. A NUL character is never part of a number. Floating point text is read in exactly rounded (IEEE 754, to the next representable number, directly in `N`); a value that is not finite in `N` (`f32::parse("1.0e39")`) does not fit.
 
 For each integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, `ui64`) there are additionally the instance methods `N? tryAdd(N b)`, `N? trySub(N b)` and `N? tryMul(N b)` calculating the mathematical sum, difference or product of receiver and argument. If the result is in the closed range from `N::MIN` to `N::MAX`, they provide this value, otherwise `null` This applies equally in debug and release, even if there is a negative difference for an unsigned type.
 
@@ -1226,7 +1226,7 @@ A section of a vector is written with the range syntax `v[a..b]` of chapter 4; t
 | `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Set bits, zero bits above the highest and below the lowest set bit, in the width of the type; for 0 the last two yield the width |
 | `sign()` | `N` | −1, 0 or 1 |
 
-`radix` lies between 2 and 36; any other value throws an `ArgumentException` (V-13.76). `char` receives `digitValue(i32 radix)` (`i32?`): the value of the character as a digit in base `radix`, `null` if it is none. `Fmt::padLeft` and `Fmt::padRight` receive an overload with a third parameter `char fill`. `Math` receives `powInt(i64 x, i64 exponent)` (overflow by R-4.14; `powInt(0, 0)` is 1; a negative exponent is a `FailError`) and `gcd(i64 a, i64 b)` (never negative; `gcd(0, 0)` is 0) (V-13.77).
+`radix` lies between 2 and 36; any other value throws an `ArgumentException` (V-13.76). `char` receives `digitValue(i32 radix)` (`i32?`): the value of the character as a digit in base `radix`, `null` if it is none. `Fmt::padLeft` and `Fmt::padRight` receive an overload with a third parameter `char fill`. `Math` receives `powInt(i64 x, i64 exponent)` (overflow by R-4.14; `powInt(0, 0)` is 1; a negative exponent is a `FailError`) and `gcd(i64 a, i64 b)` (never negative; `gcd(0, 0)` is 0; the only result outside `i64` is 2⁶³, for `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` and `gcd(i64::MIN, i64::MIN)`, an overflow as with `abs`, R-4.14) (V-13.77). The sign rules of `parse(s)` apply to `parse(s, radix)`.
 
 **R-13.102 (Map and Set).** `Map` and `Set` receive `isEmpty()` (V-13.75).
 

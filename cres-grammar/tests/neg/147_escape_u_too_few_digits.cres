@@ -1,0 +1,2 @@
+// Name: \u mit weniger als vier Hexziffern
+class T { void m() { string s = "\u41"; } }

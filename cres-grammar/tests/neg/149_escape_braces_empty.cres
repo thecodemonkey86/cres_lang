@@ -1,0 +1,2 @@
+// Name: \u{} ohne Hexziffer
+class T { void m() { string s = "\u{}"; } }

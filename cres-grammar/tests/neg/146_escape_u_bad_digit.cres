@@ -1,0 +1,2 @@
+// Name: \u mit einem Zeichen, das keine Hexziffer ist
+class T { void m() { string s = "A\u00G1B"; } }

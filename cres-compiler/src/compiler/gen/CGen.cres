@@ -1350,58 +1350,10 @@ private:
         return b.toString();
     }
 
-    // Cres-Escapes auflösen (wie unescape im Interpreter)
+    // Cres-Escapes auflösen: dieselbe Funktion wie im Interpreter; der Lexer hat die Folgen
+    // geprüft (Kapitel 2)
     static string unescape(string s) {
-        StringBuilder out = new StringBuilder();
-        char[] cs = [];
-        for (char ch : s) {
-            cs.push(ch);
-        }
-        i64 i = 0;
-        while (i < cs.length) {
-            char ch = cs[i];
-            i++;
-            if (ch != '\\') {
-                out.appendChar(ch);
-                continue;
-            }
-            if (i >= cs.length) {
-                break;
-            }
-            char e = cs[i];
-            i++;
-            if (e == 'n') {
-                out.appendChar('\n');
-            } else if (e == 't') {
-                out.appendChar('\t');
-            } else if (e == 'r') {
-                out.appendChar('\r');
-            } else if (e == '0') {
-                out.appendChar('\0');
-            } else if (e == 'u') {
-                i64 v = 0;
-                bool ok = true;
-                if (i < cs.length && cs[i] == '{') {
-                    i++;
-                    while (i < cs.length && cs[i] != '}') {
-                        v = v * 16 + cast<i64>(cs[i].digitValue(16) ?? 0);
-                        i++;
-                    }
-                    i++;
-                } else {
-                    for (i32 k = 0; k < 4 && i < cs.length; k++) {
-                        v = v * 16 + cast<i64>(cs[i].digitValue(16) ?? 0);
-                        i++;
-                    }
-                }
-                if (ok && v >= 0 && v <= 1114111 && !(v >= 55296 && v <= 57343)) {
-                    out.appendChar(cast<char>(v));
-                }
-            } else {
-                out.appendChar(e);
-            }
-        }
-        return out.toString();
+        return Checker::unescape(s);
     }
 
     // Literale heißen nach Einheit, Gruppe und Nummer in der Gruppe (M30) und stehen vor
@@ -7057,6 +7009,10 @@ private:
             return nat(e.kids[0]);
         }
         if (k == "int") {
+            string ik = nkind(e);
+            if (isFloatKind(ik)) {
+                return floatOfInt(e.text, false, ik == "g");
+            }
             (bool ok, ui64 mag) = Num::value(e.text);
             return "((int64_t)" + mag.toString() + "ULL)";
         }
@@ -7243,6 +7199,9 @@ private:
                         return "(-" + f32C(x.text.replace("_", "")) + "f)";
                     }
                     return "(-" + floatC(x.text.replace("_", "")) + ")";
+                }
+                if (x.kind == "int") {
+                    return floatOfInt(x.text, true, nkind(e) == "g");
                 }
                 return "(-" + nat(x) + ")";
             }
@@ -7900,7 +7859,9 @@ private:
             if (p == "" || !(Num::isNumeric(p))) {
                 tag = ctag(Num::defaultInt(negative, mag));
             }
-            if (negative) {
+            if (p == "f32" || p == "f64") {
+                emit(r + " = rv_" + p + floatOfInt(lit.text, negative, p == "f32") + ";");
+            } else if (negative) {
                 emit(r + " = rv_int((int64_t)(0ULL - " + mag.toString() + "ULL), " + tag + ");");
             } else {
                 emit(r + " = rv_uint(" + mag.toString() + "ULL, " + tag + ");");
@@ -7956,6 +7917,17 @@ private:
             return floatC(s);
         }
         return floatC(cast<f64>(g).toString());
+    }
+
+    // C-Ausdruck für ein Ganzzahlliteral beliebiger Länge im Gleitkommakontext (R-4.7): direkt
+    // auf den Zieltyp gerundet, nie über int64_t; -0 bleibt +0 wie bei Ganzzahlen
+    static string floatOfInt(string text, bool negative, bool single) {
+        string dec = Num::decimal(text);
+        string sign = negative && dec != "0" ? "-" : "";
+        if (single) {
+            return "(" + sign + f32C(dec) + "f)";
+        }
+        return "(" + sign + floatC(dec) + ")";
     }
 
     static string floatC(string s) {

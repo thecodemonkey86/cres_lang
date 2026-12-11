@@ -2778,6 +2778,14 @@ private:
                 if (Tag::isFloat(tag)) {
                     i64 d = dest(Vk::F, tag, dst);
                     f64 x = tag == Tag::F32 ? w.toF32() : w.toF64();
+                    if (!ok) {
+                        // jenseits von ui64 (R-4.7): über den Dezimaltext direkt gerundet
+                        string dec = Num::decimal(lit.text);
+                        x = tag == Tag::F32 ? Ops::parseF32(dec) : Ops::parseFloat(dec);
+                        if (negative) {
+                            x = -x;
+                        }
+                    }
                     emitKF(d, x);
                     return wantKind(d, t);
                 }

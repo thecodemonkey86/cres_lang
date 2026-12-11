@@ -34,7 +34,7 @@ i32 main(string[] args) {
     out.push(i8::MIN.toString(16));
 
     out.push(i64::parse("ff", 16).toString());
-    out.push(i32::parse(" -FF ", 16).toString());
+    out.push(i32::parse("-FF", 16).toString());
     out.push(i64::parse("z", 36).toString());
     out.push(i8::parse("-10000000", 2).toString());
     out.push(T::show(i64::tryParse("12", 2)));

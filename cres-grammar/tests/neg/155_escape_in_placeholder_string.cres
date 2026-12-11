@@ -1,0 +1,2 @@
+// Name: Ungültige Escape-Folge in einem String im Platzhalter
+class T { void m(string n) { string s = $"{n + "\q"}"; } }

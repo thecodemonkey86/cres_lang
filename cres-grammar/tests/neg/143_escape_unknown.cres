@@ -1,0 +1,2 @@
+// Name: Unbekannte Escape-Folge
+class T { void m() { string s = "x\qy"; } }

@@ -142,7 +142,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 | `N::tryParse(string s)` | wie `parse`, liefert aber `N?` (`null` statt Exception) |
 | `n.abs()`, `a.min(b)`, `a.max(b)` | Betrag, Minimum, Maximum; `abs` von `N::MIN` ist ein Überlauf (Kapitel 4, R-4.14) |
 
-Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754, zur nächsten darstellbaren Zahl).
+`parse` liest den ganzen Text, ohne Leerzeichen: ein optionales `-` (kein `+`), dann bei Ganzzahltypen Dezimalziffern oder `0x` und Hexziffern; bei Gleitkommatypen zusätzlich ein Gleitkommaliteral (Ziffern, Punkt, Ziffern, optionaler Exponent) und die Texte `NaN`, `Infinity` und `-Infinity`, die `toString` erzeugt. Ein NUL-Zeichen gehört nie zu einer Zahl. Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754, zur nächsten darstellbaren Zahl, direkt in `N`); ein Wert, der in `N` nicht endlich ist (`f32::parse("1.0e39")`), passt nicht.
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.
 
@@ -1226,7 +1226,7 @@ Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 
 | `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Gesetzte Bits, Nullbits über dem höchsten und unter dem niedrigsten gesetzten Bit, in der Breite des Typs; für 0 liefern die beiden letzten die Breite |
 | `sign()` | `N` | −1, 0 oder 1 |
 
-`radix` liegt zwischen 2 und 36; jeder andere Wert wirft eine `ArgumentException` (V-13.76). `char` erhält `digitValue(i32 radix)` (`i32?`): der Wert des Zeichens als Ziffer zur Basis `radix`, `null`, wenn es keine ist. `Fmt::padLeft` und `Fmt::padRight` erhalten eine Überladung mit einem dritten Parameter `char fill`. `Math` erhält `powInt(i64 x, i64 exponent)` (Überlauf nach R-4.14; `powInt(0, 0)` ist 1; ein negativer Exponent ist ein `FailError`) und `gcd(i64 a, i64 b)` (nie negativ; `gcd(0, 0)` ist 0) (V-13.77).
+`radix` liegt zwischen 2 und 36; jeder andere Wert wirft eine `ArgumentException` (V-13.76). `char` erhält `digitValue(i32 radix)` (`i32?`): der Wert des Zeichens als Ziffer zur Basis `radix`, `null`, wenn es keine ist. `Fmt::padLeft` und `Fmt::padRight` erhalten eine Überladung mit einem dritten Parameter `char fill`. `Math` erhält `powInt(i64 x, i64 exponent)` (Überlauf nach R-4.14; `powInt(0, 0)` ist 1; ein negativer Exponent ist ein `FailError`) und `gcd(i64 a, i64 b)` (nie negativ; `gcd(0, 0)` ist 0; das einzige Ergebnis außerhalb von `i64` ist 2⁶³, bei `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` und `gcd(i64::MIN, i64::MIN)`, ein Überlauf wie bei `abs`, R-4.14) (V-13.77). Für `parse(s, radix)` gelten die Vorzeichenregeln von `parse(s)`.
 
 **R-13.102 (Map und Set).** `Map` und `Set` erhalten `isEmpty()` (V-13.75).
 

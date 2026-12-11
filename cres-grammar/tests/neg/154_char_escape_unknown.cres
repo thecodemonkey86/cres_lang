@@ -1,0 +1,2 @@
+// Name: Unbekannte Escape-Folge im Zeichenliteral
+class T { void m() { char c = '\x'; } }

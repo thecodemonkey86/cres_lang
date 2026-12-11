@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (10³⁹ ist in f32 nicht endlich darstellbar).
+i32 main(string[] args) {
+    f64 fits = 1_000_000_000_000_000_000_000_000_000_000_000_000_000;
+    f32 x = 1_000_000_000_000_000_000_000_000_000_000_000_000_000; // FEHLER
+    return 0;
+}

@@ -2450,6 +2450,15 @@ impl<'p> Checker<'p> {
     fn literal(&mut self, lit: &ast::Literal, expected: Option<&Ty>, span: Span, negative: bool) -> Ty {
         let target = expected.map(|t| t.unformed().core().clone()).and_then(|t| t.prim());
         match lit {
+            ast::Literal::Int(v) if target.is_some_and(is_float) => {
+                // jede Länge; geprüft wird nur, ob der gerundete Wert endlich ist (R-4.7)
+                let p = target.unwrap();
+                if !int_decimal(v).is_some_and(|d| float_fits(&d, p)) {
+                    let sign = if negative { "-" } else { "" };
+                    self.err(span, "R-4.7", format!("{sign}{v} cannot be represented as a finite {}", prim_name(p)));
+                }
+                Ty::Prim(p)
+            }
             ast::Literal::Int(v) => {
                 let Some(mut value) = int_value(v) else {
                     self.err(span, "R-4.7", "Invalid literal");

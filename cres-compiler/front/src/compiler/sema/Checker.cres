@@ -4277,6 +4277,14 @@ private:
         string k = lit.kind;
         if (k == "int") {
             (bool ok, ui64 mag) = Num::value(lit.text);
+            if (Num::isFloat(target)) {
+                // jede Länge; geprüft wird nur, ob der gerundete Wert endlich ist
+                string dec = Num::decimal(lit.text);
+                if (dec == "" || !Num::floatFits(dec, target)) {
+                    err(line, col, "R-4.7", (negative ? "-" : "") + lit.text + " cannot be represented as a finite " + target);
+                }
+                return types.ofPrim(target);
+            }
             if (!ok) {
                 err(line, col, "R-4.7", "Invalid literal");
                 return types.error();
