@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Erwartet: Ausgabe "2 3 5 8 8 9\n9 8 8 5 3 2 1\napple,apple,fig,pear\npear,fig,apple,apple\nbdac\nacbd\ndcba\nfig,pear,apple,apple\n43210\n8 5\n0"; Exit-Code 0
+class Item {
+public:
+    string name;
+    i64 rank;
+    constructor(string name, i64 rank) {
+        this.name = name;
+        this.rank = rank;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [5, 3, 8, 1, 9, 2, 8];
+    // sorted und sortedDescending über Grundwerte, nach filter und vor map
+    print(xs.seq().filter((i64 x) => x > 1).sorted().map((i64 x) => x.toString()).join(" "));
+    print(xs.seq().sortedDescending().map((i64 x) => x.toString()).join(" "));
+    // string in der eingebauten Ordnung
+    string[] ws = ["pear", "apple", "fig", "apple"];
+    print(ws.seq().sorted().join(","));
+    print(ws.seq().sortedDescending().join(","));
+    // sortedBy und sortedByDescending sind stabil: gleiche Schlüssel behalten ihre Reihenfolge
+    Item[] items = [new Item("a", 2), new Item("b", 1), new Item("c", 2), new Item("d", 1)];
+    print(items.seq().sortedBy((Item i) => i.rank).map((Item i) => i.name).join(""));
+    print(items.seq().sortedByDescending((Item i) => i.rank).map((Item i) => i.name).join(""));
+    print(items.seq().sortedBy((Item i) => i.name).reversed().map((Item i) => i.name).join(""));
+    // sortedWith mit eigenem Vergleich (nach Länge, dann nach Text)
+    print(ws.seq().sortedWith((string a, string b) => a.length != b.length ? (a.length < b.length ? -1 : 1) : (a < b ? -1 : (a > b ? 1 : 0))).join(","));
+    // reversed ohne Sortieren, auch über Seq::range
+    print(Seq::range(0, 5).reversed().map((i64 i) => i.toString()).join(""));
+    // zwei sammelnde Stufen hintereinander, take davor und danach
+    print(xs.seq().take(4).sorted().reversed().take(2).map((i64 x) => x.toString()).join(" "));
+    // eine leere Kette
+    print(xs.seq().filter((i64 x) => x > 100).sorted().count().toString());
+    return 0;
+}

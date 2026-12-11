@@ -1121,7 +1121,13 @@ impl Interp {
                 other => other.as_i128().unwrap_or(0) as i64,
             })),
             "equals" => self.equal(v, args.first()?).map(Value::Bool),
-            "compareTo" | "less" => self.compare(v, args.first()?).map(|o| {
+            // M46 (R-13.7): compareTo auf Gleitkommazahlen folgt der Ordnung von sort (R-13.16):
+            // NaN hinter allen Zahlen, zwei NaN gleich
+            "compareTo" | "less" => match (super::float_of(v), args.first().and_then(super::float_of)) {
+                (Some(x), Some(y)) if x.is_nan() || y.is_nan() => Ok(x.is_nan().cmp(&y.is_nan())),
+                _ => self.compare(v, args.first()?),
+            }
+            .map(|o| {
                 if name == "less" {
                     Value::Bool(o == Ordering::Less)
                 } else {

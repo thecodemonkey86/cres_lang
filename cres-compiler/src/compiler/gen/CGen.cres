@@ -6424,10 +6424,15 @@ private:
         if (name == "equals") {
             return "(" + a + " == " + b + ")";
         }
+        // M46 (R-13.7): Gleitkomma in der Ordnung von sort: NaN hinter allen Zahlen, zwei NaN gleich
+        string nan = isFloatKind(kx) ? " + (" + a + " != " + a + ") - (" + b + " != " + b + ")" : "";
         if (name == "less") {
+            if (nan != "") {
+                return "((" + a + " > " + b + ") - (" + a + " < " + b + ")" + nan + " < 0)";
+            }
             return "(" + a + " < " + b + ")";
         }
-        return "((int64_t)((" + a + " > " + b + ") - (" + a + " < " + b + ")))";
+        return "((int64_t)((" + a + " > " + b + ") - (" + a + " < " + b + ")" + nan + "))";
     }
 
     // Zweig von a ? b : c: nativ, in der Art des Ganzen und im selben Grundtyp (Literale passen sich an)

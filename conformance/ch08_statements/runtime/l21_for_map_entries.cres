@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23
+// Erwartet: Ausgabe "tea=4\nmilk=2\nbread=3\n34\n42\n53\ncheap? tea\ncheap? bread\ntea 7"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Stock {
+public:
+    i64 count;
+    constructor(i64 count) { this.count = count; }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> prices = new Map<string, i64>();
+    prices.put("tea", 4);
+    prices.put("milk", 2);
+    prices.put("bread", 3);
+    // Zerlegung der Einträge einer Map in der Reihenfolge des Einfügens; var ist erlaubt
+    for ((string name, i64 price) : prices) {
+        print(name + "=" + price.toString());
+    }
+    for ((var name, var price) : prices) {
+        print(name.length.toString() + price.toString());
+    }
+    // über eine Kette mit Einträgen als Element
+    for ((string name, i64 price) : prices.seq().filter((Entry<string, i64> e) => e.value > 2)) {
+        print("cheap? " + name);
+    }
+    // Werte, die sich nicht kopieren lassen, werden geliehen
+    Map<string, Stock> stock = new Map<string, Stock>();
+    stock.put("tea", new Stock(7));
+    for ((string name, Stock s) : stock) {
+        print(name + " " + s.count.toString());
+    }
+    return 0;
+}

@@ -1522,16 +1522,23 @@ private:
         }
         next = r + 1;
         i64 t = declTy(s.kids[1].id);
-        // Sichten werden nicht freigegeben
+        // M46: erfasst ein gewöhnliches Lambda den Borrow, steht er in einer Zelle (wie local);
+        // Sichten werden nicht freigegeben, die Zelle also ohne DROPCELL
+        bool cell = isCellName(name);
+        if (cell) {
+            i64 ck = rk[r];
+            i64 ct = rtag[r];
+            discard emit(Vo::CELLNEW, r, r, ck, ct);
+        }
         vNames.push(name);
         vRegs.push(r);
-        vKinds.push(rk[r]);
+        vKinds.push(cell ? Vk::C : rk[r]);
         vTags.push(rtag[r]);
         vTys.push(t);
         vInfo.push(f.vName.length);
         f.vName.push(name);
         f.vReg.push(r);
-        f.vKind.push(rk[r]);
+        f.vKind.push(cell ? Vk::C : rk[r]);
         f.vTag.push(rtag[r]);
         f.vStart.push(here());
         f.vEnd.push(-1);

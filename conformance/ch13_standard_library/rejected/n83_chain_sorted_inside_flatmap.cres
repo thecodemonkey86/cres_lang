@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.118
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine sammelnde Stufe steht nicht im Lambda von flatMap).
+i32 main(string[] args) {
+    i64[][] xss = [[3, 1], [2]];
+    var n = xss.seq().flatMap((i64[] xs) => xs.seq().sorted()).count(); // FEHLER
+    return 0;
+}

@@ -2192,8 +2192,8 @@ private:
 
     // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
     static void chainItems(mut Json items) {
-        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat", "enumerate", "zip", "distinct", "distinctBy"];
-        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "any", "all", "none", "forEach", "find", "join", "fold"];
+        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat", "enumerate", "zip", "distinct", "distinctBy", "sorted", "sortedDescending", "sortedBy", "sortedByDescending", "sortedWith", "reversed", "chunked", "windowed"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "any", "all", "none", "forEach", "find", "join", "fold", "groupBy", "countBy"];
         for (string x : stages) {
             items.append(item(x, 2, "stage of a chain"));
         }

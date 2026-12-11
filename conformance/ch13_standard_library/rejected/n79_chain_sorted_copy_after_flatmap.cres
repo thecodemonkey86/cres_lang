@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.118, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach flatMap wird das Element kopiert, ein Shop lässt sich nicht kopieren).
+class Shop {
+public:
+    i64 rank;
+    constructor(i64 rank) { this.rank = rank; }
+}
+
+class Street {
+public:
+    Shop[] shops = [];
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    Street[] streets = [new Street()];
+    var n = streets.seq().flatMap((Street s) => s.shops.seq()).sortedBy((Shop s) => s.rank).count(); // FEHLER
+    return 0;
+}

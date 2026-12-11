@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Erwartet: Ausgabe "4=kiwi,plum,pear,date\n3=fig,yam\ncalls 6\nd1\nk1\np2\n2 3\n2 yam\n0"; Exit-Code 0
+using cres.collections.Map;
+
+class Word {
+public:
+    string text;
+    constructor(string text) { this.text = text; }
+}
+
+class Count {
+public:
+    i64 calls = 0;
+    constructor() { }
+    i64 len(string w) mut {
+        calls++;
+        return w.length;
+    }
+}
+
+i32 main(string[] args) {
+    string[] ws = ["kiwi", "fig", "plum", "pear", "date", "yam"];
+    // groupBy: Schlüssel in der Reihenfolge ihres ersten Auftretens, Elemente in der Reihenfolge
+    // der Kette; der Schlüssel wird genau einmal je Element berechnet
+    Count c = new Count();
+    Map<i64, string[]> g = ws.seq().groupBy((string w) => c.len(w));
+    for ((i64 k, string[] v) : g) {
+        print(k.toString() + "=" + string::join(",", v));
+    }
+    print("calls " + c.calls.toString());
+    // countBy, auch nach filter und sorted
+    Map<string, i64> n = ws.seq().filter((string w) => w.length > 3).sorted().countBy((string w) => w.substring(0, 1));
+    for ((string k, i64 v) : n) {
+        print(k + v.toString());
+    }
+    // countBy an einem mehrteiligen Element
+    Map<bool, i64> e = ws.seq().enumerate().countBy((i64 i, string w) => i % 2 == 0);
+    print(e.length().toString() + " " + e.at(true).toString());
+    // groupBy über Objekte, die sich nicht kopieren lassen, nach map als eigene Werte
+    Map<i64, Word[]> o = ws.seq().map((string w) => new Word(w)).groupBy((Word w) => w.text.length);
+    ref Word[]? three = o.get(3);
+    if (three != null) {
+        print(three.length.toString() + " " + three[1].text);
+    }
+    // eine leere Kette ergibt eine leere Map
+    print(ws.seq().filter((string w) => w == "").countBy((string w) => w).length().toString());
+    return 0;
+}

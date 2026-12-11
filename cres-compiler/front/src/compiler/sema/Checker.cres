@@ -1593,6 +1593,27 @@ private:
             }
             return true;
         }
+        // M46: sammelnde Stufe im Lambda von flatMap oder im Argument von concat:
+        // $seqq_Zeile_Spalte_Stufe (R-13.118)
+        if (name.startsWith("$seqq_")) {
+            string[] fs = name.split("_");
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.118", fs[3] + " cannot stand in the lambda of flatMap or in the argument of concat");
+            return true;
+        }
+        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte ist ein Entry<K, V>
+        if (name.startsWith("$seqm_")) {
+            if (types.isError(ty)) {
+                return true;
+            }
+            i64 u = types.unformed(types.core(ty));
+            i64 entry = p.lookupFull("cres.collections.Entry");
+            if (entry >= 0 && types.kind(u) == TK::Named && types.idOf(u) == entry) {
+                return true;
+            }
+            string[] fs = name.split("_");
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", "A decomposition in for is only allowed over a chain or over the entries of a Map, not over " + show(ty));
+            return false;
+        }
         if (name.startsWith("$seqf_")) {
             string[] fs = name.split("_");
             err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.114", "flatMap needs a regular lambda with one parameter and an expression as its body");
@@ -2008,6 +2029,14 @@ private:
                 return;
             }
             if (locals[i].isBorrow()) {
+                // M46: eine sammelnde Stufe kopiert einen Borrow, der keine Stelle der Quelle ist:
+                // $seqb_Zeile_Spalte_Regel_Nummer_Stufe (R-13.118, R-13.119)
+                if (n.startsWith("$seqb_")) {
+                    string[] fs = n.split("_");
+                    string[] a0 = ["R-5.3"];
+                    errAlso(i32::parse(fs[1]), i32::parse(fs[2]), fs[3] == "119" ? "R-13.119" : "R-13.118", a0, fs[5] + " stores the element of the chain as a copy, but it is borrowed and cannot be copied");
+                    return;
+                }
                 string[] a = [];
                 for (string x : also) {
                     a.push(x);
@@ -2459,7 +2488,7 @@ private:
         if (k == "foreachparts") {
             // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (Desugar ersetzt sie dort);
             // die Namen gelten als fehlerhaft, ohne Folgemeldungen
-            err(s.line, s.col, "R-8.23", "A decomposition in for is only allowed over a chain");
+            err(s.line, s.col, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over the entries of a Map");
             discard expr(s.kids[1], -1);
             pushScope();
             i64 et = types.error();

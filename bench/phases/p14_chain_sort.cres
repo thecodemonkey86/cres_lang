@@ -1,0 +1,181 @@
+// Phasen M46: sammelnde Stufen (R-13.118, R-13.119) und groupBy/countBy (R-13.112) gegen
+// dieselbe Arbeit von Hand. Eigenes Programm wie p13_chain_pairs.
+using cres.collections.Map;
+using cres.env.ElapsedTimer;
+
+class Rec {
+public:
+    i64 id;
+    i64 score;
+    constructor(i64 id, i64 score) {
+        this.id = id;
+        this.score = score;
+    }
+}
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 offset = 3;
+    // 1 Million Objekte, die sich nicht kopieren lassen, und 10 Millionen Zahlen
+    Rec[] recs = [];
+    for (i64 i = 0; i < 1000000; i++) {
+        recs.push(new Rec(i, i * 7919 % 1000003));
+    }
+    i64[] v = [];
+    for (i64 i = 0; i < 10000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 setup = t.restart();
+
+    // filter und sortedBy über Objekte (Stellen statt Kopien) gegen Indizes, die von Hand
+    // gesammelt und mit sortBy über den Schlüssel sortiert werden
+    i64 s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64 k = 0;
+        for (Rec r : recs.seq().filter((Rec r) => (r.id + offset) % 2 == 0).sortedBy((Rec r) => r.score)) {
+            if (k < 1000) {
+                s = s + r.id;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase chain_sortby " + t.restart().toString());
+    print("check chain_sortby " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64[] idx = [];
+        for (i64 i = 0; i < recs.length; i++) {
+            if ((recs[i].id + offset) % 2 == 0) {
+                idx.push(i);
+            }
+        }
+        idx.sortBy((i64 a, i64 b) => recs[a].score < recs[b].score ? -1 : (recs[a].score > recs[b].score ? 1 : 0));
+        i64 k = 0;
+        for (i64 i : idx) {
+            ref Rec r = recs[i];
+            if (k < 1000) {
+                s = s + r.id;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase hand_sortby " + t.restart().toString());
+    print("check hand_sortby " + s.toString());
+
+    // sorted über 1 Million Zahlen gegen toVector() und sort()
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        i64 k = 0;
+        for (i64 x : v.seq().take(1000000).map((i64 x) => x * 1009 % 65537).sorted()) {
+            s = s + x * (k % 7);
+            k++;
+        }
+    }
+    print("phase chain_sorted " + t.restart().toString());
+    print("check chain_sorted " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        i64[] w = v.seq().take(1000000).map((i64 x) => x * 1009 % 65537).toVector();
+        w.sort();
+        i64 k = 0;
+        for (i64 x : w) {
+            s = s + x * (k % 7);
+            k++;
+        }
+    }
+    print("phase hand_sorted " + t.restart().toString());
+    print("check hand_sorted " + s.toString());
+
+    // groupBy und countBy über 1 Million Zahlen gegen getOrPut
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Map<i64, i64[]> g = v.seq().take(1000000).groupBy((i64 x) => x % 97);
+        Map<i64, i64> c = v.seq().take(1000000).countBy((i64 x) => x % 89);
+        s = s + g.length() + c.length() + c.at(5);
+    }
+    print("phase chain_group " + t.restart().toString());
+    print("check chain_group " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Map<i64, i64[]> g = new Map<i64, i64[]>();
+        Map<i64, i64> c = new Map<i64, i64>();
+        for (i64 i = 0; i < 1000000; i++) {
+            i64 x = v[i];
+            g.getOrPut(x % 97, () => []).push(x);
+        }
+        for (i64 i = 0; i < 1000000; i++) {
+            ref mut i64 n = mut c.getOrPut(v[i] % 89, () => 0);
+            n = n + 1;
+        }
+        s = s + g.length() + c.length() + c.at(5);
+    }
+    print("phase hand_group " + t.restart().toString());
+    print("check hand_group " + s.toString());
+
+    // windowed(3) mit einer Summe über 10 Millionen Zahlen gegen die Indexschleife
+    s = 0;
+    for (Slice<i64> w : v.seq().windowed(3)) {
+        s = s + w[0] + w[1] + w[2];
+    }
+    print("phase chain_windowed " + t.restart().toString());
+    print("check chain_windowed " + s.toString());
+
+    s = 0;
+    for (i64 i = 0; i + 3 <= v.length; i++) {
+        var w = v[i..i + 3];
+        s = s + w[0] + w[1] + w[2];
+    }
+    print("phase hand_windowed " + t.restart().toString());
+    print("check hand_windowed " + s.toString());
+
+    // nach filter (mit Puffer)
+    s = 0;
+    for (Slice<i64> w : v.seq().filter((i64 x) => x % 2 == 0).windowed(3)) {
+        s = s + w[0] + w[1] + w[2];
+    }
+    print("phase chain_windowed_buf " + t.restart().toString());
+    print("check chain_windowed_buf " + s.toString());
+
+    s = 0;
+    {
+        i64[] b = [];
+        for (i64 x : v) {
+            if (x % 2 == 0) {
+                b.push(x);
+            }
+        }
+        for (i64 i = 0; i + 3 <= b.length; i++) {
+            var w = b[i..i + 3];
+            s = s + w[0] + w[1] + w[2];
+        }
+    }
+    print("phase hand_windowed_buf " + t.restart().toString());
+    print("check hand_windowed_buf " + s.toString());
+
+    // chunked(64) direkt, 20 Runden
+    s = 0;
+    for (i64 round = 0; round < 20; round++) {
+        for (Slice<i64> c : v.seq().chunked(64)) {
+            s = s + c[0] + c[c.length - 1];
+        }
+    }
+    print("phase chain_chunked " + t.restart().toString());
+    print("check chain_chunked " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 20; round++) {
+        for (i64 i = 0; i < v.length; i += 64) {
+            var c = v[i..(i + 64 < v.length ? i + 64 : v.length)];
+            s = s + c[0] + c[c.length - 1];
+        }
+    }
+    print("phase hand_chunked " + t.restart().toString());
+    print("check hand_chunked " + s.toString());
+    print("setup " + setup.toString());
+    return 0;
+}

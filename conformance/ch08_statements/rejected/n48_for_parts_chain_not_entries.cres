@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Kette mit Elementen, die keine Einträge sind).
+i32 main(string[] args) {
+    i64[] xs = [1, 2];
+    for ((i64 k, i64 v) : xs.seq().filter((i64 x) => x > 0)) { // FEHLER
+        print(k.toString());
+    }
+    return 0;
+}

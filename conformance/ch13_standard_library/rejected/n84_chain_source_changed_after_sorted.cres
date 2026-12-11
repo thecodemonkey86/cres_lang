@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Quelle bleibt bis zum Ende der Kette geliehen).
+i32 main(string[] args) {
+    i64[] xs = [3, 1, 2];
+    for (i64 x : xs.seq().sorted()) {
+        xs.push(x); // FEHLER
+    }
+    return 0;
+}

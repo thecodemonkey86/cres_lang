@@ -740,8 +740,9 @@ private:
             }
             // Klammern, die nur gruppieren, vor allem anderen entfernen (R-8.6)
             Unparen::strip(mut u);
-            // M39: Ketten vor der Nummerierung umschreiben (nur in Dateien, die seq oder Seq enthalten)
-            if (source.contains("seq") || source.contains("Seq")) {
+            // M39: Ketten vor der Nummerierung umschreiben (nur in Dateien, die seq oder Seq
+            // enthalten, M46: oder eine Zerlegung in for mit "((")
+            if (source.contains("seq") || source.contains("Seq") || source.contains("((") || source.contains("( (")) {
                 r.chains = Desugar::chainsWith(mut u, fb);
                 if (r.chains.any()) {
                     for (string s : symbols) {

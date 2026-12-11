@@ -3725,8 +3725,9 @@ int rt_prim_mixin(rv* out, const char* name, rv v, rv* args, int* handled) {
         return ST_OK;
     }
     if (!strcmp(name, "compareTo") || !strcmp(name, "less")) {
+        /* M46 (R-13.7): Gleitkomma in der Ordnung von sort (NaN hinter allen Zahlen) */
         int c;
-        int st = rt_compare(&c, v, args[0]);
+        int st = sort_compare(&c, v, args[0]);
         if (st) return st;
         *out = !strcmp(name, "less") ? rv_bool(c < 0) : rv_i32(c);
         return ST_OK;

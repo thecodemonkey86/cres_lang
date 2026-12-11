@@ -99,6 +99,11 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         zip_mode: false,
         zend: String::new(),
         zstop: String::new(),
+        buf_in: None,
+        want_pos: None,
+        pos_parts: Vec::new(),
+        pos_loop: None,
+        sectioning: false,
     };
     for decl in &mut unit.decls {
         match decl {
@@ -119,14 +124,23 @@ fn is_stage(m: &str, n: usize) -> bool {
     match m {
         "filter" | "map" | "mapNotNull" | "takeWhile" | "skipWhile" | "take" | "skip" | "flatMap" | "concat" | "zip" | "distinctBy" => n == 1,
         "enumerate" | "distinct" => n == 0,
+        // M46: sammelnde Stufen (R-13.118, R-13.119)
+        "sorted" | "sortedDescending" | "reversed" => n == 0,
+        "sortedBy" | "sortedByDescending" | "sortedWith" | "chunked" => n == 1,
+        "windowed" => n == 1 || n == 2,
         _ => false,
     }
+}
+
+/// M46: Stufe, die alle Elemente liest, bevor das erste weitergeht (R-13.118)
+fn is_collecting(m: &str) -> bool {
+    matches!(m, "sorted" | "sortedDescending" | "sortedBy" | "sortedByDescending" | "sortedWith" | "reversed" | "chunked" | "windowed")
 }
 
 fn is_terminal(m: &str, n: usize) -> bool {
     match m {
         "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" | "toSet" => n == 0,
-        "any" | "all" | "none" | "forEach" | "find" | "join" => n == 1,
+        "any" | "all" | "none" | "forEach" | "find" | "join" | "groupBy" | "countBy" => n == 1,
         "fold" => n == 2,
         "toMap" => n == 0 || n == 2,
         _ => false,
@@ -241,6 +255,12 @@ fn is_for_chain(fb: &HashSet<String>, s: &Stmt) -> bool {
         StmtKind::ForEach { mutable: false, borrow_mut: false, iter, .. } | StmtKind::ForEachParts { iter, .. } => is_source(fb, iter),
         _ => false,
     }
+}
+
+/// M46 (R-8.23): Zerlegung mit zwei Namen über eine Quelle, die keine Kette ist (Einträge einer
+/// Map; die Prüfung meldet jede andere Quelle)
+fn is_entry_for(s: &Stmt) -> bool {
+    matches!(&s.kind, StmtKind::ForEachParts { parts, .. } if parts.len() == 2)
 }
 
 fn term_is(fb: &HashSet<String>, e: &Expr, want_for_each: bool) -> bool {
@@ -414,6 +434,18 @@ struct Desugar {
     zip_mode: bool,
     zend: String,
     zstop: String,
+    /// M46: Quelle des nächsten Abschnitts nach einer sammelnden Stufe (wird an seinem Anfang
+    /// gebunden)
+    buf_in: Option<BufSrc>,
+    /// M46: der Abschnitt endet an einer sammelnden Stufe an dieser Stelle; die Quelle wird
+    /// gebunden, mit true werden Borrows auf ihre Elemente als Stelle abgelegt
+    want_pos: Option<(Span, bool)>,
+    /// M46: Teile, deren Element über eine Stelle in einer Quelle wieder erreichbar ist
+    pos_parts: Vec<PosPart>,
+    /// M46: die Quelle wird mit Stelle durchlaufen
+    pos_loop: Option<PosLoop>,
+    /// M46: der Abschnitt endet an einer sortierenden Stufe (Borrows rechts von zip als Stelle)
+    sectioning: bool,
 }
 
 fn dummy() -> Expr {
@@ -468,6 +500,9 @@ impl Desugar {
             if is_for_chain(&self.fb, &s) {
                 let f = self.for_loop(s);
                 stmts.push(f);
+            } else if is_entry_for(&s) {
+                let f = self.entry_loop(s);
+                stmts.push(f);
             } else {
                 stmts.push(s);
             }
@@ -481,6 +516,9 @@ impl Desugar {
         if is_for_chain(&self.fb, s) {
             let f = std::mem::replace(s, dummy_stmt());
             *s = self.for_loop(f);
+        } else if is_entry_for(s) {
+            let f = std::mem::replace(s, dummy_stmt());
+            *s = self.entry_loop(f);
         }
     }
 
@@ -686,9 +724,26 @@ impl Desugar {
         self.at = at;
         let mut c = Chain::default();
         self.collect_into(iter, &mut c);
+        // M46: an sammelnden Stufen in Abschnitte geteilt
+        let mut sec = Vec::new();
+        if c.stages.iter().any(|s| is_collecting(&s.name)) {
+            let (s, fc) = self.sections(c);
+            sec = s;
+            c = fc;
+        }
         self.start_chain(&mut c);
         let ps = self.elem_parts();
-        if ps.len() != vars.len() {
+        if ps.len() == 1 && vars.len() == 2 {
+            // M46 (R-8.23): Zerlegung eines Eintrags einer Map, über $seqm_Zeile_Spalte (die
+            // Prüfung meldet ein Element, das kein Entry ist)
+            let r = at.real();
+            let e = format!("$seqm_{}_{}", r.line, r.col);
+            let name = self.syn_ident(&e);
+            let init = self.name(&ps[0].0.clone());
+            let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init });
+            self.body.push(d);
+            self.entry_parts(vars, &e, false, at);
+        } else if ps.len() != vars.len() {
             // R-13.116: die Namen passen nicht zu den Teilen; sie gelten als fehlerhaft
             self.marker_p('f', "for", ps.len(), vars.len(), at);
             for (_, name) in vars {
@@ -729,7 +784,8 @@ impl Desugar {
             self.body.push(*body);
         }
         let lp = self.make_loop(&mut c);
-        let mut out = std::mem::take(&mut self.pre);
+        let mut out = sec;
+        out.append(&mut self.pre);
         out.push(lp);
         let b = self.block(out);
         self.stmt(StmtKind::Block(b))
@@ -791,9 +847,22 @@ impl Desugar {
         c.term_at = name.span;
         c.targs = args.into_iter().map(|a| a.expr).collect();
         self.collect_into(*object, &mut c);
+        // M46: an sammelnden Stufen in Abschnitte geteilt; Puffer und Quelle bleiben bis zum
+        // Ende der Kette in einem eigenen Block
+        let mut sec = None;
+        if c.stages.iter().any(|s| is_collecting(&s.name)) {
+            let (s, fc) = self.sections(c);
+            sec = Some(s);
+            c = fc;
+        }
         self.start_chain(&mut c);
         let r = self.terminal(&mut c);
         let lp = self.make_loop(&mut c);
+        if let Some(mut s) = sec {
+            s.append(&mut self.pre);
+            self.pre = s;
+            self.need_scope = true;
+        }
         if !self.need_scope {
             out.append(&mut self.pre);
             out.push(lp);
@@ -858,6 +927,9 @@ impl Desugar {
         self.need_scope = false;
         self.parts = Vec::new();
         self.zip_pre = Vec::new();
+        self.pos_parts = Vec::new();
+        self.pos_loop = None;
+        let want = self.want_pos.take();
         self.general = c.stages.iter().any(|s| s.name == "flatMap" || s.name == "concat");
         if self.general {
             self.start_general(c);
@@ -875,6 +947,21 @@ impl Desugar {
         self.elem = self.cur.clone();
         // ein Wert aus Seq::range ist ein eigener Wert
         self.cur_owned = !c.range.is_empty();
+        // M46: vor einer sammelnden Stufe wird die Quelle mit Stelle durchlaufen, damit ein
+        // geliehenes Element als Stelle abgelegt werden kann (Art nach der Rückmeldung, M45)
+        if let Some((bat, positions)) = want {
+            if c.range.is_empty() && c.src.is_some() {
+                let kind = self.src_kind(bat);
+                self.counter += 1;
+                let z = format!("$seqz{}", self.counter);
+                let pos = positions && (kind == 'v' || kind == 'c');
+                let idx = if pos { self.fresh() } else { String::new() };
+                if pos {
+                    self.pos_parts.push(PosPart { part: self.cur.clone(), pos: idx.clone(), z: z.clone(), kind });
+                }
+                self.pos_loop = Some(PosLoop { z, idx, kind, at: bat, pos });
+            }
+        }
         if has_take {
             self.stop = self.fresh();
             let stop = self.stop.clone();
@@ -882,6 +969,7 @@ impl Desugar {
             let d = self.local_prim(Primitive::Bool, &stop, f);
             self.pre.push(d);
         }
+        self.inject_buf();
         let stages = std::mem::take(&mut c.stages);
         for s in stages {
             self.stage(&s.name, s.args, s.at);
@@ -929,6 +1017,15 @@ impl Desugar {
     fn stage(&mut self, m: &str, args: Vec<Expr>, at: Span) {
         if m == "zip" {
             self.zip_stage(args, at);
+            return;
+        }
+        if is_collecting(m) {
+            // M46 (R-13.118): eine sammelnde Stufe in der Kette im Lambda von flatMap oder im
+            // Argument von concat; gemeldet an der Hilfsform $seqq_Zeile_Spalte_Stufe, die Stufe
+            // entfällt
+            let r = at.real();
+            let d = self.late(&format!("$seqq_{}_{}_{}", r.line, r.col, m));
+            self.pre.push(d);
             return;
         }
         let fun = args.into_iter().next().unwrap_or_else(dummy);
@@ -1203,7 +1300,7 @@ impl Desugar {
         let at = c.term_at;
         let mut targs = std::mem::take(&mut c.targs).into_iter();
         // M45 (R-13.116): sum, min, max, join und toSet verlangen ein Element mit einem Teil
-        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet") {
+        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet" | "groupBy") {
             if let Some(r) = self.need_parts(1, &t, at) {
                 return r;
             }
@@ -1448,6 +1545,90 @@ impl Desugar {
                 }
                 r
             }
+            "groupBy" | "countBy" => {
+                // M46: das erste Element legt die Map über Maps::from([(k, [e])]) bzw.
+                // Maps::from([(k, 1)]) an, die weiteren gehen über getOrPut; eine leere Kette
+                // nimmt den Weg über einen leeren Vektor
+                let group = t == "groupBy";
+                let fun = targs.next().unwrap();
+                let mut tb = Vec::new();
+                let k = self.value(fun, &mut tb, &t, at);
+                self.body.append(&mut tb);
+                let r = self.fresh();
+                let rs = self.fresh();
+                let f = self.fresh();
+                let d = self.late(&r);
+                self.pre.push(d);
+                let d = self.late(&rs);
+                self.pre.push(d);
+                let tr = self.lit(Literal::Bool(true));
+                let d = self.local_prim(Primitive::Bool, &f, tr);
+                self.pre.push(d);
+                let one = if group {
+                    String::new()
+                } else {
+                    let o = self.fresh();
+                    let l = self.lit(Literal::Int("1".into()));
+                    let d = self.local_prim(Primitive::I64, &o, l);
+                    self.pre.push(d);
+                    o
+                };
+                let v = if group {
+                    let x = self.cur_expr();
+                    self.expr(ExprKind::Array(vec![x]))
+                } else {
+                    self.name(&one)
+                };
+                let (rn, kn) = (self.name(&r), self.name(&k));
+                let pair = self.expr(ExprKind::Tuple(vec![kn, v]));
+                let arr = self.expr(ExprKind::Array(vec![pair]));
+                let a1 = self.assign(rn, arr);
+                let rn = self.name(&r);
+                let call = self.static_call("Maps", "from", vec![rn]);
+                let sn = self.name(&rs);
+                let a2 = self.assign(sn, call);
+                let a3 = self.set_false(&f);
+                let first = self.block(vec![a1, a2, a3]);
+                let first = self.stmt(StmtKind::Block(first));
+                let (sn, kn) = (self.name(&rs), self.name(&k));
+                let other = if group {
+                    // rs.getOrPut(k, () => []).push(e);
+                    let empty = self.expr(ExprKind::Array(Vec::new()));
+                    let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Expr(Box::new(empty)) });
+                    let g = self.method_call(sn, "getOrPut", vec![kn, lam]);
+                    let x = self.cur_expr();
+                    let push = self.method_call(g, "push", vec![x]);
+                    let s = self.stmt(StmtKind::Expr(ExprStmt::Expr(push)));
+                    self.block1(s)
+                } else {
+                    // ref mut i64 c = mut rs.getOrPut(k, () => 0); c = c + 1;
+                    let z = self.lit(Literal::Int("0".into()));
+                    let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Expr(Box::new(z)) });
+                    let g = self.method_call(sn, "getOrPut", vec![kn, lam]);
+                    let c = self.fresh();
+                    let name = self.syn_ident(&c);
+                    let ty = VarType::Type(self.prim_type(Primitive::I64));
+                    let d = self.stmt(StmtKind::Ref { ty, mutable: true, name, init: g });
+                    let s = self.incr(&c);
+                    let b = self.block(vec![d, s]);
+                    self.stmt(StmtKind::Block(b))
+                };
+                let fnm = self.name(&f);
+                let s = self.ifs(fnm, first, Some(other));
+                self.body.push(s);
+                let (rn, empty) = (self.name(&r), self.expr(ExprKind::Array(Vec::new())));
+                let a1 = self.assign(rn, empty);
+                let rn = self.name(&r);
+                let call = self.static_call("Maps", "from", vec![rn]);
+                let sn = self.name(&rs);
+                let a2 = self.assign(sn, call);
+                let bl = self.block(vec![a1, a2]);
+                let bl = self.stmt(StmtKind::Block(bl));
+                let fnm = self.name(&f);
+                let s = self.ifs(fnm, bl, None);
+                self.post.push(s);
+                rs
+            }
             "toMap" => {
                 // M45: toMap() an zwei Teilen, toMap(key, value) an einem; das erste Paar legt
                 // die Map über cres.collections.Maps::from([(k, v)]) an, die weiteren kommen mit
@@ -1551,6 +1732,12 @@ impl Desugar {
         }
         let rp = std::mem::take(&mut self.range_pre);
         self.pre.extend(rp);
+        if let Some(pl) = self.pos_loop.clone() {
+            // M46: die Quelle wird gebunden ($seqzN wie rechts von zip) und mit Stelle durchlaufen
+            let src = c.src.take().unwrap_or_else(dummy);
+            self.bind_source(&pl.z, src, pl.at);
+            c.src = Some(self.name(&pl.z));
+        }
         let zp = std::mem::take(&mut self.zip_pre);
         if self.stop.is_empty() && zp.is_empty() {
             return self.make_loop_raw(c);
@@ -1597,6 +1784,11 @@ impl Desugar {
     }
 
     fn make_loop_raw(&mut self, c: &mut Chain) -> Stmt {
+        if let Some(pl) = self.pos_loop.take() {
+            if pl.pos {
+                return self.pos_loop_raw(pl);
+            }
+        }
         let stmts = std::mem::take(&mut self.body);
         let b = self.block(stmts);
         let body = Box::new(self.stmt(StmtKind::Block(b)));
@@ -1650,6 +1842,7 @@ impl Desugar {
         self.segs.push(Seg::default());
         self.seg_stack.push(0);
         self.open_chain(c);
+        self.inject_buf();
         self.stages_general(c);
     }
 
@@ -2352,6 +2545,515 @@ impl Desugar {
         }
     }
 
+    // -------------------------------------------------------------- M46: sammelnde Stufen
+
+    /// Art der gebundenen Quelle nach der Rückmeldung der Prüfung (M41, M45), ohne sie ein Vektor
+    fn src_kind(&mut self, at: Span) -> char {
+        self.info.zip = true;
+        ['g', 'c', 'p'].into_iter().find(|k| self.fb.contains(&key(*k, at))).unwrap_or('v')
+    }
+
+    /// Teilt die Kette an jeder sammelnden Stufe (R-13.118): jeder Abschnitt davor wird eine
+    /// eigene Schleife, die die Teile der Elemente in Puffern ablegt; dazwischen wird sortiert.
+    /// Liefert die Anweisungen der Abschnitte und den letzten Abschnitt mit der Endoperation; er
+    /// liest aus den Puffern (buf_in, inject_buf).
+    fn sections(&mut self, c: Chain) -> (Vec<Stmt>, Chain) {
+        let Chain { src, seq_at, range_at, range, stages, term, term_at, targs } = c;
+        let mut cur = Chain { src, seq_at, range_at, range, ..Chain::default() };
+        let mut out = Vec::new();
+        let mut buf: Option<BufSrc> = None;
+        let mut rest = Vec::new();
+        for s in stages {
+            if !is_collecting(&s.name) {
+                rest.push(s);
+                continue;
+            }
+            cur.stages = std::mem::take(&mut rest);
+            let (mut stmts, b) = self.section(cur, buf.take(), s);
+            out.append(&mut stmts);
+            cur = Chain::default();
+            let (z, n) = (self.lit(Literal::Int("0".into())), self.name(&b.count));
+            cur.range = vec![z, n];
+            buf = Some(b);
+        }
+        cur.stages = rest;
+        cur.term = term;
+        cur.term_at = term_at;
+        cur.targs = targs;
+        self.buf_in = buf;
+        (out, cur)
+    }
+
+    /// Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren
+    fn section(&mut self, mut c: Chain, inbuf: Option<BufSrc>, st: Stage) -> (Vec<Stmt>, BufSrc) {
+        let op = st.name.clone();
+        let at = st.at;
+        let chunk = op == "chunked" || op == "windowed";
+        let real_src = inbuf.is_none() && c.range.is_empty() && c.src.is_some();
+        let bat = c.seq_at.unwrap_or(at);
+        if chunk && real_src && c.stages.is_empty() {
+            // direkt nach seq() über Vektor, Slice oder Feld: Ausschnitte der Quelle (R-13.119)
+            let kind = self.src_kind(bat);
+            if kind == 'v' || kind == 'p' {
+                self.pre = Vec::new();
+                self.need_scope = false;
+                let (sz, step) = self.chunk_args(&op, st.args, at);
+                let src = c.src.take().unwrap();
+                self.counter += 1;
+                let z = format!("$seqz{}", self.counter);
+                self.bind_source(&z, src, bat);
+                let mut out = std::mem::take(&mut self.pre);
+                let b = self.chunk_count(&op, &z, sz, step, &mut out);
+                return (out, b);
+            }
+        }
+        if real_src {
+            self.want_pos = Some((bat, !chunk));
+        }
+        self.buf_in = inbuf;
+        self.sectioning = !chunk;
+        self.start_chain(&mut c);
+        self.sectioning = false;
+        self.want_pos = None;
+        let one = matches!(op.as_str(), "sorted" | "sortedDescending" | "sortedWith") || chunk;
+        let have = self.elem_parts().len();
+        let mut bad = one && have != 1;
+        if bad {
+            self.marker_p('o', &op, 1, have, at);
+        }
+        // Argumente: Schlüssel, Vergleich, Größe und Schritt (in der Reihenfolge der Kette)
+        let mut args = st.args.into_iter();
+        let mut keyv = None;
+        let mut cmp = None;
+        let mut sizes = None;
+        match op.as_str() {
+            "sortedBy" | "sortedByDescending" => {
+                let fun = args.next().unwrap();
+                // ein Lambda mit falscher Zahl Parameter: gemeldet, die Stufe sortiert nicht
+                if self.arity_ok(&fun, have, have > 1, &op, at) {
+                    let mut tb = Vec::new();
+                    let k = self.value(fun, &mut tb, &op, at);
+                    self.body.append(&mut tb);
+                    keyv = Some(k);
+                } else {
+                    bad = true;
+                }
+            }
+            "sortedWith" => {
+                let fun = args.next().unwrap();
+                cmp = Some(self.fun_value(fun));
+            }
+            "chunked" | "windowed" => {
+                sizes = Some(self.chunk_args(&op, args.collect(), at));
+            }
+            _ => {}
+        }
+        let parts = self.store(&op, at, keyv.clone(), chunk);
+        let lp = self.make_loop(&mut c);
+        let mut out = std::mem::take(&mut self.pre);
+        out.push(lp);
+        out.append(&mut self.post);
+        let b0 = parts[0].buf.clone();
+        if let Some((sz, step)) = sizes {
+            let b = self.chunk_count(&op, &b0, sz, step, &mut out);
+            return (out, b);
+        }
+        let desc = op == "sortedDescending" || op == "sortedByDescending";
+        let mut perm = None;
+        if keyv.is_some() {
+            // Reihenfolge nach den Schlüsseln (letzter Puffer)
+            let (k, d) = (self.name(&parts[parts.len() - 1].buf.clone()), self.lit(Literal::Bool(desc)));
+            perm = Some(self.static_call("Vectors", "sortOrder", vec![k, d]));
+        } else if !bad && op != "reversed" {
+            match parts[0].pos.clone() {
+                None => {
+                    // ein Teil mit Werten: der Puffer selbst wird sortiert, so dass pop() vorn beginnt
+                    if desc {
+                        let s = self.reverse(&b0);
+                        out.push(s);
+                    }
+                    let bn = self.name(&b0);
+                    let x = match cmp.take() {
+                        Some(f) => self.method_call(bn, "sortBy", vec![f]),
+                        None => self.method_call(bn, "sort", Vec::new()),
+                    };
+                    out.push(self.stmt(StmtKind::Expr(ExprStmt::Void(x))));
+                    if !desc {
+                        let s = self.reverse(&b0);
+                        out.push(s);
+                    }
+                }
+                Some((z, kind)) => {
+                    // Stellen: Reihenfolge über einen Vergleich der Elemente an ihren Stellen
+                    let pa = self.fresh();
+                    let pb = self.fresh();
+                    let ea = self.pos_elem(&z, kind, &b0, &pa);
+                    let eb = self.pos_elem(&z, kind, &b0, &pb);
+                    let body = match cmp.take() {
+                        Some(f) => {
+                            let par = self.expr(ExprKind::Paren(Box::new(f)));
+                            let args = vec![Arg { borrow_mut: false, expr: ea }, Arg { borrow_mut: false, expr: eb }];
+                            self.expr(ExprKind::Call { callee: Box::new(par), args, fmt: None })
+                        }
+                        None => self.static_call("Vectors", "compare", vec![ea, eb]),
+                    };
+                    let params = vec![self.i64_param(&pa), self.i64_param(&pb)];
+                    let lam = self.expr(ExprKind::Lambda { own: false, params, body: LambdaBody::Expr(Box::new(body)) });
+                    let n = self.length_of(&b0);
+                    let d = self.lit(Literal::Bool(desc));
+                    perm = Some(self.static_call("Vectors", "sortOrderWith", vec![n, lam, d]));
+                }
+            }
+        }
+        if let Some(pe) = perm {
+            let pm = self.fresh();
+            let d = self.local_var(&pm, pe);
+            out.push(d);
+            let n = if keyv.is_some() { parts.len() - 1 } else { parts.len() };
+            for p in &parts[..n] {
+                let (bn, pn) = (self.name(&p.buf.clone()), self.name(&pm));
+                let x = self.static_call_mut("Vectors", "permute", vec![(bn, true), (pn, false)]);
+                out.push(self.stmt(StmtKind::Expr(ExprStmt::Void(x))));
+            }
+        }
+        let count = self.fresh();
+        let n = self.length_of(&b0);
+        let d = self.local_prim(Primitive::I64, &count, n);
+        out.push(d);
+        let mut parts = parts;
+        if keyv.is_some() {
+            parts.pop();
+        }
+        (out, BufSrc { count, parts, slices: None })
+    }
+
+    /// Legt jeden Teil des Elements in einem eigenen Puffer ab (R-13.118): ein eigener Wert wird
+    /// verschoben, ein Borrow auf ein Element der Quelle als Stelle abgelegt, jeder andere Borrow
+    /// kopiert (Hilfsform `$seqb_Zeile_Spalte_Regel_Nummer`: die Prüfung meldet ein Element, das
+    /// sich nicht kopieren lässt, an der Stufe). Mit key zuletzt der Schlüssel (value).
+    fn store(&mut self, op: &str, at: Span, key: Option<String>, chunk: bool) -> Vec<BufPart> {
+        let mut ps = self.elem_parts();
+        if let Some(k) = key {
+            ps.push((k, true));
+        }
+        let f = self.fresh();
+        let tr = self.lit(Literal::Bool(true));
+        let d = self.local_prim(Primitive::Bool, &f, tr);
+        self.pre.push(d);
+        let copy_src = self.pos_loop.as_ref().is_some_and(|p| matches!(p.kind, 'p' | 'g'));
+        let r = at.real();
+        let rule = if chunk { "119" } else { "118" };
+        let mut first = Vec::new();
+        let mut other = Vec::new();
+        let mut empty = Vec::new();
+        let mut out = Vec::new();
+        for (i, (p, owned)) in ps.into_iter().enumerate() {
+            let b = self.fresh();
+            let d = self.late(&b);
+            self.pre.push(d);
+            let pp = if chunk { None } else { self.pos_parts.iter().find(|x| x.part == p).cloned() };
+            let x = match &pp {
+                Some(x) => x.pos.clone(),
+                None if owned || (copy_src && p == self.elem) => p.clone(),
+                None => {
+                    let a = format!("$seqb_{}_{}_{rule}_{i}_{op}", r.line, r.col);
+                    let name = self.syn_ident(&a);
+                    let init = self.name(&p);
+                    let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init });
+                    self.body.push(d);
+                    a
+                }
+            };
+            let (bn, xn) = (self.name(&b), self.name(&x));
+            let arr = self.expr(ExprKind::Array(vec![xn]));
+            first.push(self.assign(bn, arr));
+            let (bn, xn) = (self.name(&b), self.name(&x));
+            let push = self.method_call(bn, "push", vec![xn]);
+            other.push(self.stmt(StmtKind::Expr(ExprStmt::Expr(push))));
+            let (bn, e) = (self.name(&b), self.expr(ExprKind::Array(Vec::new())));
+            empty.push(self.assign(bn, e));
+            out.push(BufPart { buf: b, pos: pp.map(|x| (x.z, x.kind)) });
+        }
+        first.push(self.set_false(&f));
+        let first = self.block(first);
+        let first = self.stmt(StmtKind::Block(first));
+        let other = self.block(other);
+        let other = self.stmt(StmtKind::Block(other));
+        let fnm = self.name(&f);
+        let s = self.ifs(fnm, first, Some(other));
+        self.body.push(s);
+        let empty = self.block(empty);
+        let empty = self.stmt(StmtKind::Block(empty));
+        let fnm = self.name(&f);
+        let s = self.ifs(fnm, empty, None);
+        self.post.push(s);
+        out
+    }
+
+    /// Größe und Schritt von chunked und windowed vor der Schleife; unter 1 ein Programmfehler
+    /// (R-13.119, wie R-13.61)
+    fn chunk_args(&mut self, op: &str, args: Vec<Expr>, at: Span) -> (String, String) {
+        let _ = at;
+        let mut it = args.into_iter();
+        let sz = self.fresh();
+        let a = it.next().unwrap_or_else(dummy);
+        let d = self.local_prim(Primitive::I64, &sz, a);
+        self.pre.push(d);
+        let s = self.below_one(&sz, &format!("{op}: size must be at least 1"));
+        self.pre.push(s);
+        if op == "chunked" {
+            return (sz.clone(), sz);
+        }
+        let st = self.fresh();
+        let a = match it.next() {
+            Some(x) => x,
+            None => self.lit(Literal::Int("1".into())),
+        };
+        let d = self.local_prim(Primitive::I64, &st, a);
+        self.pre.push(d);
+        let s = self.below_one(&st, "windowed: step must be at least 1");
+        self.pre.push(s);
+        (sz, st)
+    }
+
+    /// `if (n < 1) { fail("…"); }`
+    fn below_one(&mut self, n: &str, msg: &str) -> Stmt {
+        let (nn, one) = (self.name(n), self.lit(Literal::Int("1".into())));
+        let c = self.bin(BinaryOp::Lt, nn, one);
+        let callee = self.name("fail");
+        let m = self.lit(Literal::Str(msg.to_string()));
+        let call = self.expr(ExprKind::Call { callee: Box::new(callee), args: vec![Arg { borrow_mut: false, expr: m }], fmt: None });
+        let s = self.stmt(StmtKind::Expr(ExprStmt::Void(call)));
+        let b = self.block1(s);
+        self.ifs(c, b, None)
+    }
+
+    /// Anzahl der Ausschnitte über den Vektor z: chunked `len == 0 ? 0 : (len - 1) / sz + 1`,
+    /// windowed `len < sz ? 0 : (len - sz) / st + 1` (ohne Überlauf)
+    fn chunk_count(&mut self, op: &str, z: &str, sz: String, st: String, out: &mut Vec<Stmt>) -> BufSrc {
+        let len = self.fresh();
+        let l = self.length_of(z);
+        let d = self.local_prim(Primitive::I64, &len, l);
+        out.push(d);
+        let chunked = op == "chunked";
+        let (ln, zero) = (self.name(&len), self.lit(Literal::Int("0".into())));
+        let cond = if chunked { self.bin(BinaryOp::Eq, ln, zero) } else {
+            let s = self.name(&sz);
+            self.bin(BinaryOp::Lt, ln, s)
+        };
+        let ln = self.name(&len);
+        let rest = if chunked {
+            let one = self.lit(Literal::Int("1".into()));
+            self.bin(BinaryOp::Sub, ln, one)
+        } else {
+            let s = self.name(&sz);
+            self.bin(BinaryOp::Sub, ln, s)
+        };
+        let div = self.name(if chunked { &sz } else { &st });
+        let q = self.bin(BinaryOp::Div, rest, div);
+        let one = self.lit(Literal::Int("1".into()));
+        let n = self.bin(BinaryOp::Add, q, one);
+        let zero = self.lit(Literal::Int("0".into()));
+        let e = self.expr(ExprKind::Conditional { cond: Box::new(cond), then: Box::new(zero), otherwise: Box::new(n) });
+        let count = self.fresh();
+        let d = self.local_prim(Primitive::I64, &count, e);
+        out.push(d);
+        BufSrc { count, parts: Vec::new(), slices: Some(Slices { z: z.to_string(), len, sz, st, chunked }) }
+    }
+
+    /// Bindet die Quelle als `$seqzN` an der Stelle at (Art und Ort nach der Rückmeldung)
+    fn bind_source(&mut self, z: &str, src: Expr, at: Span) {
+        let name = self.key_ident(z, at);
+        let d = if matches!(src.kind, ExprKind::Name(_)) || self.fb.contains(&key('b', at)) {
+            self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
+        } else {
+            self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
+        };
+        self.pre.push(d);
+        self.need_scope = true;
+    }
+
+    /// Am Anfang eines Abschnitts nach einer sammelnden Stufe: das nächste Element aus den
+    /// Puffern (`var p = b.pop();` bzw. für eine Stelle `ref var p = z[b.pop()]`) oder der nächste
+    /// Ausschnitt (`var p = z[a..e];`)
+    fn inject_buf(&mut self) {
+        let Some(b) = self.buf_in.take() else { return };
+        if let Some(sl) = b.slices {
+            let k = self.cur.clone();
+            let a = self.fresh();
+            let (kn, sn) = (self.name(&k), self.name(&sl.st));
+            let x = self.bin(BinaryOp::Mul, kn, sn);
+            let d = self.local_prim(Primitive::I64, &a, x);
+            self.body.push(d);
+            let e = self.fresh();
+            let (an, szn) = (self.name(&a), self.name(&sl.sz));
+            let plus = self.bin(BinaryOp::Add, an, szn);
+            let x = if sl.chunked {
+                // len - a < sz ? len : a + sz
+                let (ln, an, szn) = (self.name(&sl.len), self.name(&a), self.name(&sl.sz));
+                let left = self.bin(BinaryOp::Sub, ln, an);
+                let c = self.bin(BinaryOp::Lt, left, szn);
+                let ln = self.name(&sl.len);
+                self.expr(ExprKind::Conditional { cond: Box::new(c), then: Box::new(ln), otherwise: Box::new(plus) })
+            } else {
+                plus
+            };
+            let d = self.local_prim(Primitive::I64, &e, x);
+            self.body.push(d);
+            let p = self.fresh();
+            let (zn, an, en) = (self.name(&sl.z), self.name(&a), self.name(&e));
+            let s = self.expr(ExprKind::Slice { object: Box::new(zn), from: Some(Box::new(an)), to: Some(Box::new(en)) });
+            let d = self.local_var(&p, s);
+            self.body.push(d);
+            self.set_parts(vec![(p, true)]);
+            return;
+        }
+        let mut ps = Vec::new();
+        for bp in b.parts {
+            let p = self.fresh();
+            let bn = self.name(&bp.buf);
+            let x = self.method_call(bn, "pop", Vec::new());
+            match bp.pos {
+                None => {
+                    let d = self.local_var(&p, x);
+                    self.body.push(d);
+                    ps.push((p, true));
+                }
+                Some((z, kind)) => {
+                    let q = self.fresh();
+                    let d = self.local_var(&q, x);
+                    self.body.push(d);
+                    let qn = self.name(&q);
+                    let e = self.elem_at(&z, kind, qn);
+                    let name = self.syn_ident(&p);
+                    let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: e });
+                    self.body.push(d);
+                    self.pos_parts.push(PosPart { part: p.clone(), pos: q, z, kind });
+                    ps.push((p, false));
+                }
+            }
+        }
+        self.set_parts(ps);
+    }
+
+    /// Das Element der Quelle z an der Stelle pos: `z[pos]` bzw. `z.at(pos)`
+    fn elem_at(&mut self, z: &str, kind: char, pos: Expr) -> Expr {
+        let zn = self.name(z);
+        if kind == 'c' {
+            return self.method_call(zn, "at", vec![pos]);
+        }
+        self.expr(ExprKind::Index { object: Box::new(zn), index: Box::new(pos) })
+    }
+
+    /// Das Element an der Stelle `b[i]` des Puffers b von Stellen
+    fn pos_elem(&mut self, z: &str, kind: char, b: &str, i: &str) -> Expr {
+        let (bn, iname) = (self.name(b), self.name(i));
+        let pos = self.expr(ExprKind::Index { object: Box::new(bn), index: Box::new(iname) });
+        self.elem_at(z, kind, pos)
+    }
+
+    /// Schleife mit Stelle über die gebundene Quelle: `for (i64 i = 0; i < z.length; i++)` bzw.
+    /// `for (var c = z.begin(); !z.done(c); c = z.next(c))`, am Anfang `ref var e = z[i]` bzw.
+    /// `z.at(c)` (R-13.9)
+    fn pos_loop_raw(&mut self, pl: PosLoop) -> Stmt {
+        let elem = self.elem.clone();
+        let mut stmts = Vec::new();
+        let i = self.name(&pl.idx);
+        let e = self.elem_at(&pl.z, pl.kind, i);
+        let name = self.syn_ident(&elem);
+        stmts.push(self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: e }));
+        stmts.append(&mut self.body);
+        let b = self.block(stmts);
+        let body = Box::new(self.stmt(StmtKind::Block(b)));
+        let iname = self.syn_ident(&pl.idx);
+        if pl.kind == 'c' {
+            let zn = self.name(&pl.z);
+            let begin = self.method_call(zn, "begin", Vec::new());
+            let init = LocalVarDecl { is_const: false, ty: VarType::Var, name: iname, init: Some(begin), late: false };
+            let (zn, i) = (self.name(&pl.z), self.name(&pl.idx));
+            let done = self.method_call(zn, "done", vec![i]);
+            let cond = self.not(done);
+            let (zn, i, t) = (self.name(&pl.z), self.name(&pl.idx), self.name(&pl.idx));
+            let next = self.method_call(zn, "next", vec![i]);
+            let up = ExprStmt::Assign { target: t, op: AssignOp::Assign, value: next };
+            return self.stmt(StmtKind::For { init: Some(ForInit::Var(init)), cond: Some(cond), update: vec![up], body });
+        }
+        let zero = self.lit(Literal::Int("0".into()));
+        let init = LocalVarDecl { is_const: false, ty: VarType::Type(self.prim_type(Primitive::I64)), name: iname, init: Some(zero), late: false };
+        let i = self.name(&pl.idx);
+        let l = self.length_of(&pl.z);
+        let cond = self.bin(BinaryOp::Lt, i, l);
+        let (t, i, one) = (self.name(&pl.idx), self.name(&pl.idx), self.lit(Literal::Int("1".into())));
+        let add = self.bin(BinaryOp::Add, i, one);
+        let up = ExprStmt::Assign { target: t, op: AssignOp::Assign, value: add };
+        self.stmt(StmtKind::For { init: Some(ForInit::Var(init)), cond: Some(cond), update: vec![up], body })
+    }
+
+    /// `n.length`
+    fn length_of(&mut self, n: &str) -> Expr {
+        let vn = self.name(n);
+        let len = self.syn_ident("length");
+        self.expr(ExprKind::Member { object: Box::new(vn), name: len, safe: false, cont: false })
+    }
+
+    /// `cres.collections.Vectors::reverse(mut b);`
+    fn reverse(&mut self, b: &str) -> Stmt {
+        let bn = self.name(b);
+        let x = self.static_call_mut("Vectors", "reverse", vec![(bn, true)]);
+        self.stmt(StmtKind::Expr(ExprStmt::Void(x)))
+    }
+
+    fn i64_param(&mut self, n: &str) -> Param {
+        let ty = self.prim_type(Primitive::I64);
+        let name = self.syn_ident(n);
+        Param { ty, mutable: false, name }
+    }
+
+    /// Aufruf einer statischen Methode aus cres.collections mit `mut`-Argumenten
+    fn static_call_mut(&mut self, cls: &str, m: &str, args: Vec<(Expr, bool)>) -> Expr {
+        let x = self.static_call(cls, m, Vec::new());
+        let ExprKind::Call { callee, .. } = x.kind else { unreachable!() };
+        let args = args.into_iter().map(|(e, mt)| Arg { borrow_mut: mt, expr: e }).collect();
+        self.expr(ExprKind::Call { callee, args, fmt: None })
+    }
+
+    /// M46 (R-8.23): Zerlegung `for ((K k, V v) : m)` über eine Quelle, die keine Kette ist: die
+    /// Schleife bindet den Eintrag unter `$seqm_Zeile_Spalte` und die Namen an key und value; die
+    /// Prüfung meldet einen Eintrag, der kein Entry ist, unter R-8.23
+    fn entry_loop(&mut self, f: Stmt) -> Stmt {
+        let at = f.span;
+        let StmtKind::ForEachParts { parts, iter, body } = f.kind else { unreachable!() };
+        self.at = at;
+        let r = at.real();
+        let e = format!("$seqm_{}_{}", r.line, r.col);
+        self.body = Vec::new();
+        self.entry_parts(parts, &e, false, at);
+        let mut stmts = std::mem::take(&mut self.body);
+        stmts.push(*body);
+        let b = self.block(stmts);
+        let body = Box::new(self.stmt(StmtKind::Block(b)));
+        let name = Ident { name: e, span: at };
+        self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name, borrow_mut: false, iter, body })
+    }
+
+    /// Bindet zwei Namen von for an key und value des Eintrags part (R-8.23)
+    fn entry_parts(&mut self, vars: Vec<(VarType, Ident)>, part: &str, owned: bool, at: Span) {
+        let _ = at;
+        for ((ty, name), field) in vars.into_iter().zip(["key", "value"]) {
+            let pn = self.name(part);
+            let fi = self.syn_ident(field);
+            let x = self.expr(ExprKind::Member { object: Box::new(pn), name: fi, safe: false, cont: false });
+            let s = if owned {
+                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(x), late: false }))
+            } else if is_prim(&ty) {
+                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(x), late: false }))
+            } else {
+                self.stmt(StmtKind::Ref { ty, mutable: false, name, init: x })
+            };
+            self.body.push(s);
+        }
+    }
+
     // -------------------------------------------------------------- M45: zip
 
     /// zip(q) (R-13.111): die rechte Seite wird ziehend umgeschrieben. Ihr Zustand steht vor der
@@ -2524,6 +3226,10 @@ impl Desugar {
             if right.iter().any(|(n, o)| *n == e && !*o) {
                 let s = self.zip_bind(&zs, &e, true);
                 self.body.push(s);
+                // M46: vor einer sortierenden Stufe als Stelle abgelegt
+                if self.sectioning && !self.general && matches!(zs.kind, 'v' | 'c') {
+                    self.pos_parts.push(PosPart { part: e.clone(), pos: zs.pos.clone(), z: zs.z.clone(), kind: zs.kind });
+                }
             }
         } else {
             let x = self.zip_exhausted(&zs);
@@ -2531,6 +3237,14 @@ impl Desugar {
             let ex = self.block1(ex);
             let s = self.ifs(x, ex, None);
             self.body.push(s);
+            if self.sectioning && !self.general && matches!(zs.kind, 'v' | 'c') {
+                // M46: die Stelle des Elements für eine sortierende Stufe
+                let pos = self.fresh();
+                let i = self.name(&zs.idx.clone());
+                let d = self.local_var(&pos, i);
+                self.body.push(d);
+                self.pos_parts.push(PosPart { part: e.clone(), pos, z: zs.z.clone(), kind: zs.kind });
+            }
             let s = self.zip_bind(&zs, &e, false);
             self.body.push(s);
             let s = self.zip_advance(&zs);
@@ -2635,8 +3349,16 @@ impl Desugar {
     /// Variable, jeder andere Ausdruck außer einem Namen als Borrow auf seinen Ort (ein
     /// Funktionswert lässt sich nicht kopieren)
     fn call_fn(&mut self, fun: Expr, args: Vec<Expr>) -> Expr {
+        let callee = self.fun_value(fun);
+        let par = self.expr(ExprKind::Paren(Box::new(callee)));
+        let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
+        self.expr(ExprKind::Call { callee: Box::new(par), args, fmt: None })
+    }
+
+    /// Der Funktionswert eines Arguments, einmal vor der Schleife ausgewertet (call_fn)
+    fn fun_value(&mut self, fun: Expr) -> Expr {
         let hoist = matches!(fun.kind, ExprKind::Call { .. } | ExprKind::Lambda { own: true, .. });
-        let callee = if hoist {
+        if hoist {
             let f = self.fresh();
             let d = self.local_var(&f, fun);
             self.pre.push(d);
@@ -2650,10 +3372,7 @@ impl Desugar {
             self.pre.push(d);
             self.need_scope = true;
             self.name(&f)
-        };
-        let par = self.expr(ExprKind::Paren(Box::new(callee)));
-        let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
-        self.expr(ExprKind::Call { callee: Box::new(par), args, fmt: None })
+        }
     }
 
     // -------------------------------------------------------------- Knoten
@@ -2846,6 +3565,50 @@ struct ZipSrc {
     hi: String,
     st: String,
     top: String,
+}
+
+/// M46: Teil eines Elements, das an einer Stelle der Quelle liegt (statt als Kopie abgelegt):
+/// Name des Teils, Variable der Stelle, gebundene Quelle `$seqzN`, Art (`v` Index, `c` Cursor)
+#[derive(Clone)]
+struct PosPart {
+    part: String,
+    pos: String,
+    z: String,
+    kind: char,
+}
+
+/// M46: Schleife über die gebundene Quelle `z` vor einer sammelnden Stufe; pos: mit Stelle
+/// `idx` (Index bzw. Cursor), sonst gewöhnlich über `z` (Art nach der Rückmeldung, M41)
+#[derive(Clone)]
+struct PosLoop {
+    z: String,
+    idx: String,
+    kind: char,
+    at: Span,
+    pos: bool,
+}
+
+/// M46: Puffer eines Teils: Werte oder (pos) Stellen in der Quelle z der Art kind
+struct BufPart {
+    buf: String,
+    pos: Option<(String, char)>,
+}
+
+/// M46: Ausschnitte für chunked und windowed: Vektor z der Länge len, Größe sz, Schritt st
+struct Slices {
+    z: String,
+    len: String,
+    sz: String,
+    st: String,
+    chunked: bool,
+}
+
+/// M46: Quelle des Abschnitts nach einer sammelnden Stufe: count Elemente, die pop() aus den
+/// Puffern der Teile in der neuen Reihenfolge liefert, bzw. count Ausschnitte
+struct BufSrc {
+    count: String,
+    parts: Vec<BufPart>,
+    slices: Option<Slices>,
 }
 
 /// Platzhalter einer Vorlage (Desugar::marker): Art und Nummer

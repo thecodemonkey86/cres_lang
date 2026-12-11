@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-13.118
+// Erwartet: Ausgabe "1! -1< 0! 0!\n-1< 1! 1\n-Infinity -1 0 2 NaN\nNaN 2 0 -1 -Infinity\n42301\n10324"; Exit-Code 0
+using cres.collections.Vectors;
+
+class Pair<T : Comparable<T>> {
+public:
+    static string order(T a, T b) {
+        return a.compareTo(b).toString() + (a.less(b) ? "<" : "!");
+    }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    // compareTo folgt für Gleitkommazahlen der Ordnung von sort: NaN hinter allen Zahlen, zwei
+    // NaN gleich, -0.0 gleich 0.0
+    print(Pair<f64>::order(nan, 1.0) + " " + Pair<f64>::order(1.0, nan) + " " + Pair<f64>::order(nan, nan) + " " + Pair<f64>::order(-0.0, 0.0));
+    print(Pair<f64>::order(f64::INFINITY, nan) + " " + Pair<f32>::order(f32::NAN, 2.0) + " " + Vectors::compare(2.5, 1.5).toString());
+    // die sortierenden Stufen ordnen NaN wie sort
+    f64[] fs = [2.0, nan, -1.0, 0.0, f64::NEGATIVE_INFINITY];
+    print(fs.seq().sorted().map((f64 x) => x.toString()).join(" "));
+    print(fs.seq().sortedDescending().map((f64 x) => x.toString()).join(" "));
+    print(Seq::range(0, 5).sortedBy((i64 i) => fs[i]).map((i64 i) => i.toString()).join(""));
+    print(Seq::range(0, 5).sortedByDescending((i64 i) => fs[i]).map((i64 i) => i.toString()).join(""));
+    return 0;
+}

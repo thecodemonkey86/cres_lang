@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.110
+// Erwartet: Ausgabe "kept 4 first 1\n~11\n~12\ntop 13\n7 4 2 log 274\n~22\n~20\n~21\ncaught key\n123\n74321\nend\n~13\n~1\n~2\n~3\n~4"; Exit-Code 0
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+class Bad : Exception {
+public:
+    constructor(string m) : base(m) { }
+}
+
+class Keys {
+public:
+    static i64 of(Box b) {
+        if (b.v == 22) {
+            throw new Bad("key");
+        }
+        return b.v;
+    }
+}
+
+class Log {
+public:
+    string text = "";
+    constructor() { }
+    i64 key(i64 x) mut {
+        text = text + x.toString();
+        return -x;
+    }
+}
+
+i32 main(string[] args) {
+    // eigene Werte werden in den Puffer verschoben und in der neuen Reihenfolge herausgenommen
+    Box[] kept = Seq::range(1, 5).map((i64 i) => new Box(i * 3 % 5)).sortedBy((Box b) => b.v).toVector();
+    print("kept " + kept.length.toString() + " first " + kept[0].v.toString());
+    // was take nicht mehr erreicht, wird mit dem Puffer freigegeben (genau einmal)
+    var top = Seq::range(1, 4).map((i64 i) => new Box(10 + i)).sortedByDescending((Box b) => b.v).take(1).toVector();
+    print("top " + top[0].v.toString());
+    // der Schlüssel wird genau einmal je Element berechnet, in der Reihenfolge der Kette und vor
+    // dem Sortieren
+    Log log = new Log();
+    i64[] xs = [2, 7, 4];
+    print(xs.seq().sortedBy((i64 x) => log.key(x)).map((i64 x) => x.toString()).join(" ") + " log " + log.text);
+    // eine Ausnahme im Schlüssel: kein Element erreicht die späteren Stufen
+    try {
+        var r = Seq::range(20, 23).map((i64 i) => new Box(i)).sortedBy((Box b) => Keys::of(b)).count();
+        print("not reached " + r.toString());
+    } catch (Bad e) {
+        print("caught " + e.message);
+    }
+    // nach flatMap und concat werden Borrows kopiert
+    i64[][] nested = [[3, 1], [2]];
+    print(nested.seq().flatMap((i64[] v) => v.seq()).sorted().map((i64 x) => x.toString()).join(""));
+    print(xs.seq().concat(nested[0].seq()).sortedDescending().map((i64 x) => x.toString()).join(""));
+    print("end");
+    return 0;
+}

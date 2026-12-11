@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7
+// Erwartet: Ausgabe "1\n2\n2\n201"; Exit-Code 0
+using cres.collections.Set;
+using cres.collections.Vectors;
+
+class Shop {
+public:
+    i64 rank;
+    constructor(i64 rank) { this.rank = rank; }
+}
+
+i32 main(string[] args) {
+    // ein gewöhnliches Lambda erfasst einen Borrow (ref) wie eine Variable
+    string[] names = ["q", "w", "e"];
+    ref string[] view = names;
+    i64[] idx = [0, 1, 2];
+    print((Vectors::findIndex(idx, (i64 i) => view[i] == "w") ?? -1).toString());
+    Shop[] shops = [new Shop(4), new Shop(9)];
+    ref Shop best = shops[1];
+    print((Vectors::findIndex(idx, (i64 i) => i + 7 == best.rank) ?? -1).toString());
+    Set<string> s = new Set<string>();
+    s.add("x");
+    s.add("y");
+    ref Set<string> rs = s;
+    print((Vectors::findIndex(idx, (i64 i) => rs.contains(names[i]) || i == 2) ?? -1).toString());
+    idx.sortBy((i64 a, i64 b) => view[a] < view[b] ? -1 : (view[a] > view[b] ? 1 : 0));
+    print(idx[0].toString() + idx[1].toString() + idx[2].toString());
+    return 0;
+}

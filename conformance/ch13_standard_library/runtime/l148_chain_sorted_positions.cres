@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.9
+// Erwartet: Ausgabe "2:10\n4:10\n1:30\n1324\n4321\n1x2\n3z4\n2y3\n0w1\na1,b2,c3\neqw\n134\nfirst 1\nend\n~1\n~2\n~3\n~4"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+
+// Objekte, die sich nicht kopieren lassen: die Kette legt ihre Stellen ab, nicht Kopien
+class Order {
+    import Comparable<Order>;
+public:
+    i64 id;
+    i64 total;
+    constructor(i64 id, i64 total) {
+        this.id = id;
+        this.total = total;
+    }
+    destructor() {
+        print("~" + id.toString());
+    }
+    bool equals(Order other) { return total == other.total; }
+    i32 compareTo(Order other) { return total < other.total ? -1 : (total > other.total ? 1 : 0); }
+}
+
+// eigene Sammlung mit einem Cursor nach R-13.9
+class Ring {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs;
+    constructor(own i64[] xs) { this.xs = xs; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return xs[c]; }
+}
+
+i32 main(string[] args) {
+    Order[] orders = [new Order(1, 30), new Order(2, 10), new Order(3, 20), new Order(4, 10)];
+    // sortedBy über einen Vektor von Objekten, nach filter
+    for (Order o : orders.seq().filter((Order o) => o.id != 3).sortedBy((Order o) => o.total)) {
+        print(o.id.toString() + ":" + o.total.toString());
+    }
+    // sorted über Comparable, absteigend und stabil
+    print(orders.seq().sortedDescending().map((Order o) => o.id.toString()).join(""));
+    // sortedWith über Stellen
+    print(orders.seq().sortedWith((Order a, Order b) => a.id < b.id ? 1 : -1).map((Order o) => o.id.toString()).join(""));
+    // nach enumerate und zip: Stellen auf beiden Seiten
+    string[] tags = ["w", "x", "y", "z"];
+    for ((i64 i, Order o, string t) : orders.seq().enumerate().zip(tags).sortedBy((i64 i, Order o, string t) => o.total)) {
+        print(i.toString() + t + o.id.toString());
+    }
+    // Map, Set und eine eigene Sammlung als Quelle
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 2);
+    m.put("c", 3);
+    m.put("a", 1);
+    print(m.seq().sortedBy((Entry<string, i64> e) => e.key).map((Entry<string, i64> e) => e.key + e.value.toString()).join(","));
+    Set<string> s = new Set<string>();
+    s.add("q");
+    s.add("e");
+    s.add("w");
+    print(s.seq().sorted().join(""));
+    Ring r = new Ring([4, 1, 3]);
+    print(r.seq().sorted().map((i64 x) => x.toString()).join(""));
+    // break im Rumpf nach dem Sortieren
+    for (Order o : orders.seq().sortedBy((Order o) => o.id)) {
+        if (o.id == 2) {
+            break;
+        }
+        print("first " + o.id.toString());
+    }
+    print("end");
+    return 0;
+}

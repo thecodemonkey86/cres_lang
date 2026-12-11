@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (sorted verlangt ein Element mit einem Teil).
+i32 main(string[] args) {
+    i64[] xs = [3, 1, 2];
+    var n = xs.seq().enumerate().sorted().count(); // FEHLER
+    return 0;
+}

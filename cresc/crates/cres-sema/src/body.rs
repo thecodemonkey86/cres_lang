@@ -526,6 +526,29 @@ impl<'p> Checker<'p> {
             self.err(span, rule, msg);
             return true;
         }
+        // M46: sammelnde Stufe im Lambda von flatMap oder im Argument von concat:
+        // $seqq_Zeile_Spalte_Stufe (R-13.118)
+        if name.starts_with("$seqq_") {
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            self.err(span, "R-13.118", format!("{} cannot stand in the lambda of flatMap or in the argument of concat", fs[3]));
+            return true;
+        }
+        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte ist ein Entry<K, V>
+        if name.starts_with("$seqm_") {
+            if ty.is_error() {
+                return true;
+            }
+            let entry = self.p.std_def("cres.collections.Entry");
+            if entry.is_some_and(|d| matches!(ty.unformed().core(), Ty::Named(x, _) if *x == d)) {
+                return true;
+            }
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            let msg = format!("A decomposition in for is only allowed over a chain or over the entries of a Map, not over {}", self.show(ty));
+            self.err(span, "R-8.23", msg);
+            return false;
+        }
         if name.starts_with("$seqf_") {
             let fs: Vec<&str> = name.split('_').collect();
             let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
@@ -840,6 +863,16 @@ impl<'p> Checker<'p> {
                     return;
                 }
                 if l.kind.is_borrow() {
+                    // M46: eine sammelnde Stufe kopiert einen Borrow, der keine Stelle der Quelle
+                    // ist: $seqb_Zeile_Spalte_Regel_Nummer_Stufe (R-13.118, R-13.119)
+                    if n.name.starts_with("$seqb_") {
+                        let fs: Vec<&str> = n.name.split('_').collect();
+                        let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+                        let rule = if fs[3] == "119" { "R-13.119" } else { "R-13.118" };
+                        let msg = format!("{} stores the element of the chain as a copy, but it is borrowed and cannot be copied", fs[5]);
+                        self.err_also(span, rule, vec!["R-5.3"], msg);
+                        return;
+                    }
                     let mut a = also.to_vec();
                     if matches!(l.ty.core(), Ty::Func(..)) {
                         a.push("R-10.16");
@@ -1243,7 +1276,7 @@ impl<'p> Checker<'p> {
             S::ForEachParts { parts, iter, body } => {
                 // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (die Umschreibung
                 // ersetzt sie dort); die Namen gelten als fehlerhaft, ohne Folgemeldungen
-                self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain");
+                self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over the entries of a Map");
                 self.expr(iter, None);
                 self.push_scope();
                 for (_, name) in parts {

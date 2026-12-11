@@ -110,6 +110,58 @@ public:
         }
     }
 
+    // M46 (R-13.118): Dreiwegevergleich über compareTo, auch für Grundtypen (Gleitkomma in der
+    // Ordnung von sort, R-13.7)
+    static i32 compare<T : Comparable<T>>(T a, T b) {
+        return a.compareTo(b);
+    }
+
+    // M46 (R-13.118): Reihenfolge der Indizes 0 bis keys.length - 1 nach den Schlüsseln,
+    // aufsteigend bzw. absteigend und stabil, so geordnet, dass pop() mit dem ersten beginnt.
+    // Absteigend wird über die umgekehrte Folge aufsteigend sortiert (gleiche Schlüssel bleiben
+    // in ihrer Reihenfolge).
+    static i64[] sortOrder<K : Comparable<K>>(Slice<K> keys, bool descending) {
+        return sortOrderWith(keys.length, (i64 a, i64 b) => keys[a].compareTo(keys[b]), descending);
+    }
+
+    // M46: wie sortOrder über n Indizes mit dem Vergleich cmp
+    static i64[] sortOrderWith(i64 n, Func<i64, i64, i32> cmp, bool descending) {
+        i64[] order = [];
+        for (i64 i = 0; i < n; i++) {
+            order.push(descending ? n - 1 - i : i);
+        }
+        order.sortBy(cmp);
+        if (!descending) {
+            reverse(mut order);
+        }
+        return order;
+    }
+
+    // M46: stellt v um, so dass danach v[i] das frühere v[order[i]] ist (order ist eine
+    // Permutation von 0 bis v.length - 1); über Zyklen mit swap, ohne Kopien.
+    static void permute<T>(mut T[] v, Slice<i64> order) {
+        i64 n = v.length;
+        bool[] seen = [];
+        for (i64 i = 0; i < n; i++) {
+            seen.push(false);
+        }
+        for (i64 i = 0; i < n; i++) {
+            if (seen[i]) {
+                continue;
+            }
+            i64 j = i;
+            while (true) {
+                i64 k = order[j];
+                seen[j] = true;
+                if (k == i) {
+                    break;
+                }
+                v.swap(j, k);
+                j = k;
+            }
+        }
+    }
+
     // M36 (R-13.100): Index des kleinsten bzw. größten Elements, bei Gleichstand der
     // kleinste Index; null für einen leeren Slice.
     static i64? minIndex<T : Comparable<T>>(Slice<T> s) {

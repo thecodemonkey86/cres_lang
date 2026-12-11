@@ -758,11 +758,12 @@ public:
             bool eq = Ops::equal(mut it, v, args[0]);
             return it.ofBool(eq);
         }
+        // M46 (R-13.7): Gleitkomma in der Ordnung von sort (NaN hinter allen Zahlen)
         if (name == "compareTo") {
-            return Val::ofInt(Tag::I32, Ops::compare(mut it, v, args[0]));
+            return Val::ofInt(Tag::I32, sortOrder(mut it, v, args[0]));
         }
         if (name == "less") {
-            bool lt = Ops::compare(mut it, v, args[0]) < 0;
+            bool lt = sortOrder(mut it, v, args[0]) < 0;
             return it.ofBool(lt);
         }
         return null;

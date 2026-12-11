@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.119, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (windowed nach filter legt Kopien in einem Puffer ab, ein Shop lässt sich nicht kopieren).
+class Shop {
+public:
+    i64 rank;
+    constructor(i64 rank) { this.rank = rank; }
+}
+
+i32 main(string[] args) {
+    Shop[] shops = [new Shop(1), new Shop(2)];
+    var n = shops.seq().filter((Shop s) => s.rank > 0).windowed(2).count(); // FEHLER
+    return 0;
+}
