@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Funktionswert ist kein Argument von flatMap).
+i32 main(string[] args) {
+    i64[] xs = [1, 2];
+    Func<i64, i64[]> twice = own (i64 x) => [x, x];
+    i64 n = xs.seq().flatMap(twice).count(); // FEHLER
+    return 0;
+}

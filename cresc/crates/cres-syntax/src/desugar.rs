@@ -11,7 +11,7 @@
 
 use crate::ast::*;
 use crate::lexer::SPAN_SYNTH;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Was die Umschreibung angetroffen hat (M41): Grundlage für den Abgleich nach dem Typ
 /// (`cres-sema`, `settle_chains`).
@@ -79,6 +79,18 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         rst: String::new(),
         rtop: String::new(),
         sites: Vec::new(),
+        lit_ctx: unit.literals.iter().map(|l| (l.id, l.context)).collect(),
+        general: false,
+        loops: Vec::new(),
+        slots: Vec::new(),
+        slot_uses: Vec::new(),
+        flags: Vec::new(),
+        segs: Vec::new(),
+        seg_stack: Vec::new(),
+        cur_slot: None,
+        ctx_loop: -1,
+        in_join: false,
+        root: Vec::new(),
     };
     for decl in &mut unit.decls {
         match decl {
@@ -96,12 +108,12 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
 // ------------------------------------------------------------------ Erkennung
 
 fn is_stage(m: &str, n: usize) -> bool {
-    matches!(m, "filter" | "map" | "mapNotNull" | "takeWhile" | "skipWhile" | "take" | "skip") && n == 1
+    matches!(m, "filter" | "map" | "mapNotNull" | "takeWhile" | "skipWhile" | "take" | "skip" | "flatMap" | "concat") && n == 1
 }
 
 fn is_terminal(m: &str, n: usize) -> bool {
     match m {
-        "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" => n == 0,
+        "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" | "toSet" => n == 0,
         "any" | "all" | "none" | "forEach" | "find" | "join" => n == 1,
         "fold" => n == 2,
         _ => false,
@@ -314,6 +326,8 @@ fn pure(e: &Expr) -> bool {
 struct Stage {
     name: String,
     args: Vec<Expr>,
+    /// Stelle des Bezeichners der Stufe
+    at: Span,
 }
 
 #[derive(Default)]
@@ -355,6 +369,22 @@ struct Desugar {
     /// größter Wert, von dem aus der Schritt noch in i64 bleibt (i64::MAX - Schritt)
     rtop: String,
     sites: Vec<LiteralSite>,
+    /// Art jeder Literalstelle nach Nummer (Kopien eines gemeinsamen Rumpfs, M43)
+    lit_ctx: HashMap<u32, LiteralContext>,
+    /// M43: die Kette enthält flatMap oder concat (mehrere Schleifen, Loop)
+    general: bool,
+    loops: Vec<Loop>,
+    slots: Vec<Vec<Stmt>>,
+    slot_uses: Vec<u32>,
+    flags: Vec<Flag>,
+    segs: Vec<Seg>,
+    seg_stack: Vec<usize>,
+    /// Vorlage, zu der body gehört; innerste Schleife am Schreibpunkt; body ist ein gemeinsamer
+    /// Rumpf nach concat (dort setzt continue nur den Rumpf fort, jeder Abbruch geht über Merker)
+    cur_slot: Option<usize>,
+    ctx_loop: i64,
+    in_join: bool,
+    root: Vec<Stmt>,
 }
 
 fn dummy() -> Expr {
@@ -625,7 +655,8 @@ impl Desugar {
         self.collect_into(iter, &mut c);
         self.start_chain(&mut c);
         let cur = self.name(&self.cur.clone());
-        let bind = if self.cur_owned || !c.range.is_empty() {
+        let owned = if self.general { self.cur_owned } else { self.cur_owned || !c.range.is_empty() };
+        let bind = if owned {
             self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(cur), late: false }))
         } else if is_prim(&ty) {
             // ein Grundwert wird als const kopiert statt geliehen (spart den Borrow je Element)
@@ -634,7 +665,9 @@ impl Desugar {
             self.stmt(StmtKind::Ref { ty, mutable: false, name, init: cur })
         };
         self.body.push(bind);
-        if !self.stop.is_empty() && has_loop_continue(&body) {
+        if self.general {
+            self.for_body_general(*body);
+        } else if !self.stop.is_empty() && has_loop_continue(&body) {
             // continue im Rumpf darf die Abbruchprüfung am Ende des Durchlaufs nicht
             // überspringen: bool brk = false; do { S } while (false); if (brk) break;
             let brk = self.fresh();
@@ -770,7 +803,8 @@ impl Desugar {
                     return;
                 }
                 self.collect_into(*object, c);
-                c.stages.push(Stage { name: name.name, args: args.into_iter().map(|a| a.expr).collect() });
+                let at = name.span;
+                c.stages.push(Stage { name: name.name, args: args.into_iter().map(|a| a.expr).collect(), at });
             }
             _ => unreachable!(),
         }
@@ -785,10 +819,39 @@ impl Desugar {
         self.stop = String::new();
         self.take_seen = false;
         self.need_scope = false;
+        self.general = c.stages.iter().any(|s| s.name == "flatMap" || s.name == "concat");
+        if self.general {
+            self.start_general(c);
+            return;
+        }
         let has_take = c.stages.iter().any(|s| s.name == "take");
         if !c.range.is_empty() {
-            // Grenzen in der Reihenfolge der Argumente, aber erst nach den Argumenten der Stufen
-            // und der Endoperation (make_loop, R-13.110)
+            self.range_setup(c);
+            // Platzhalter, damit c.range nicht leer ist (Kennzeichen für die Bereichsschleife)
+            c.range.push(dummy());
+            self.cur = self.fresh();
+        } else {
+            self.cur = self.fresh();
+        }
+        self.elem = self.cur.clone();
+        self.cur_owned = false;
+        if has_take {
+            self.stop = self.fresh();
+            let stop = self.stop.clone();
+            let f = self.lit(Literal::Bool(false));
+            let d = self.local_prim(Primitive::Bool, &stop, f);
+            self.pre.push(d);
+        }
+        let stages = std::mem::take(&mut c.stages);
+        for s in stages {
+            self.stage(&s.name, s.args);
+        }
+    }
+
+    /// Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst nach
+    /// den Argumenten der Stufen und der Endoperation (make_loop, R-13.110)
+    fn range_setup(&mut self, c: &mut Chain) {
+        {
             self.range_pre = Vec::new();
             self.rlo = self.fresh();
             self.rhi = self.fresh();
@@ -820,24 +883,6 @@ impl Desugar {
             let tc = self.expr(ExprKind::Conditional { cond: Box::new(pos), then: Box::new(room), otherwise: Box::new(z) });
             let d = self.local_prim(Primitive::I64, &top, tc);
             self.range_pre.push(d);
-            // Platzhalter, damit c.range nicht leer ist (Kennzeichen für die Bereichsschleife)
-            c.range.push(dummy());
-            self.cur = self.fresh();
-        } else {
-            self.cur = self.fresh();
-        }
-        self.elem = self.cur.clone();
-        self.cur_owned = false;
-        if has_take {
-            self.stop = self.fresh();
-            let stop = self.stop.clone();
-            let f = self.lit(Literal::Bool(false));
-            let d = self.local_prim(Primitive::Bool, &stop, f);
-            self.pre.push(d);
-        }
-        let stages = std::mem::take(&mut c.stages);
-        for s in stages {
-            self.stage(&s.name, s.args);
         }
     }
 
@@ -853,8 +898,8 @@ impl Desugar {
                 let bl = if m == "filter" {
                     self.cont()
                 } else {
-                    let br = self.stmt(StmtKind::Break);
-                    self.block1(br)
+                    let ex = self.exit_stmt();
+                    self.block1(ex)
                 };
                 let s = self.ifs(c, bl, None);
                 self.body.push(s);
@@ -894,6 +939,31 @@ impl Desugar {
                 }
                 self.cur = v;
                 self.cur_owned = true;
+            }
+            "take" if self.general => {
+                // M43: Merker je Schleife und Abschnitt; wirkt am Ende des Durchlaufs
+                let sf = self.flag_for(true);
+                let t = self.fresh();
+                let k = self.fresh();
+                let d = self.local_prim(Primitive::I64, &t, fun);
+                self.pre.push(d);
+                let z = self.lit(Literal::Int("0".into()));
+                let d = self.local_prim(Primitive::I64, &k, z);
+                self.pre.push(d);
+                let (tn, z) = (self.name(&t), self.lit(Literal::Int("0".into())));
+                let c = self.bin(BinaryOp::Le, tn, z);
+                let s = self.set_true(&sf);
+                let bl = self.block1(s);
+                let s = self.ifs(c, bl, None);
+                self.pre.push(s);
+                let s = self.incr(&k);
+                self.body.push(s);
+                let (kn, tn) = (self.name(&k), self.name(&t));
+                let c = self.bin(BinaryOp::Ge, kn, tn);
+                let s = self.set_true(&sf);
+                let bl = self.block1(s);
+                let s = self.ifs(c, bl, None);
+                self.body.push(s);
             }
             "take" => {
                 let t = self.fresh();
@@ -949,6 +1019,20 @@ impl Desugar {
 
     /// `continue;`, nach take vorher die Abbruchprüfung
     fn cont_into(&mut self, out: &mut Vec<Stmt>) {
+        if self.general {
+            // M43: im gemeinsamen Rumpf setzt continue nur ihn fort (do … while (false)); in einer
+            // Schleife prüft es vorher die Merker von take dieser Schleife
+            let ds = self.deferred_here();
+            if !ds.is_empty() {
+                let c = self.or_of(&ds);
+                let br = self.stmt(StmtKind::Break);
+                let bl = self.block1(br);
+                let s = self.ifs(c, bl, None);
+                out.push(s);
+            }
+            out.push(self.stmt(StmtKind::Continue));
+            return;
+        }
         if self.take_seen {
             let n = self.name(&self.stop.clone());
             let br = self.stmt(StmtKind::Break);
@@ -992,7 +1076,7 @@ impl Desugar {
                 let rn = self.name(&r);
                 let v = self.lit(Literal::Bool(t == "any"));
                 let a = self.assign(rn, v);
-                let br = self.stmt(StmtKind::Break);
+                let br = self.exit_stmt();
                 let hit = self.block(vec![a, br]);
                 let hits = self.stmt(StmtKind::Block(hit));
                 let bn = self.name(&b);
@@ -1114,7 +1198,8 @@ impl Desugar {
                     let s = self.ifs(fnm, tbs, Some(better));
                     self.body.push(s);
                 } else if t == "first" {
-                    take1.push(self.stmt(StmtKind::Break));
+                    let ex = self.exit_stmt();
+                    take1.push(ex);
                     let tb = self.block(take1);
                     let s = self.stmt(StmtKind::Block(tb));
                     self.body.push(s);
@@ -1127,7 +1212,8 @@ impl Desugar {
                     let mut tb = Vec::new();
                     let b = self.test(fun, &mut tb);
                     self.body.append(&mut tb);
-                    take1.push(self.stmt(StmtKind::Break));
+                    let ex = self.exit_stmt();
+                    take1.push(ex);
                     let tb = self.block(take1);
                     let tbs = self.stmt(StmtKind::Block(tb));
                     let bn = self.name(&b);
@@ -1141,34 +1227,59 @@ impl Desugar {
                 self.post.push(d);
                 r
             }
-            "toVector" => {
+            "toVector" | "toSet" => {
+                // toSet (M43): das erste Element legt über cres.collections.Sets::from([e]) den
+                // Typ der Menge fest, die weiteren kommen mit add hinzu; eine leere Kette nimmt
+                // den Weg über einen leeren Vektor desselben Typs
+                let set = t == "toSet";
                 let r = self.fresh();
                 let f = self.fresh();
+                let rs = if set { self.fresh() } else { String::new() };
                 let d = self.late(&r);
                 self.pre.push(d);
+                if set {
+                    let d = self.late(&rs);
+                    self.pre.push(d);
+                }
                 let tr = self.lit(Literal::Bool(true));
                 let d = self.local_prim(Primitive::Bool, &f, tr);
                 self.pre.push(d);
                 let cur = self.cur.clone();
                 let (rn, cn) = (self.name(&r), self.name(&cur));
                 let arr = self.expr(ExprKind::Array(vec![cn]));
-                let a1 = self.assign(rn, arr);
-                let a2 = self.set_false(&f);
-                let first = self.block(vec![a1, a2]);
+                let mut first = vec![self.assign(rn, arr)];
+                if set {
+                    let rn = self.name(&r);
+                    let call = self.static_call("Sets", "from", vec![rn]);
+                    let sn = self.name(&rs);
+                    first.push(self.assign(sn, call));
+                }
+                first.push(self.set_false(&f));
+                let first = self.block(first);
                 let first = self.stmt(StmtKind::Block(first));
-                let (rn, cn) = (self.name(&r), self.name(&cur));
-                let push = self.method_call(rn, "push", vec![cn]);
+                let (tn, cn) = (self.name(if set { &rs } else { &r }), self.name(&cur));
+                let push = self.method_call(tn, if set { "add" } else { "push" }, vec![cn]);
                 let ps = self.stmt(StmtKind::Expr(ExprStmt::Expr(push)));
                 let other = self.block1(ps);
                 let fnm = self.name(&f);
                 let s = self.ifs(fnm, first, Some(other));
                 self.body.push(s);
                 let (rn, empty) = (self.name(&r), self.expr(ExprKind::Array(Vec::new())));
-                let a = self.assign(rn, empty);
-                let bl = self.block1(a);
+                let mut bl = vec![self.assign(rn, empty)];
+                if set {
+                    let rn = self.name(&r);
+                    let call = self.static_call("Sets", "from", vec![rn]);
+                    let sn = self.name(&rs);
+                    bl.push(self.assign(sn, call));
+                }
+                let bl = self.block(bl);
+                let bl = self.stmt(StmtKind::Block(bl));
                 let fnm = self.name(&f);
                 let s = self.ifs(fnm, bl, None);
                 self.post.push(s);
+                if set {
+                    return rs;
+                }
                 r
             }
             _ => {
@@ -1207,6 +1318,9 @@ impl Desugar {
 
     /// Schleife über die Quelle mit dem gesammelten Rumpf
     fn make_loop(&mut self, c: &mut Chain) -> Stmt {
+        if self.general {
+            return self.finish_general();
+        }
         let rp = std::mem::take(&mut self.range_pre);
         self.pre.extend(rp);
         if self.stop.is_empty() {
@@ -1282,6 +1396,488 @@ impl Desugar {
             None => self.syn_ident(&elem),
         };
         self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name, borrow_mut: false, iter: src, body })
+    }
+
+    // -------------------------------------------------------------- M43: mehrere Schleifen
+
+    /// Wie start_chain für eine Kette mit flatMap oder concat: die Quelle wird die erste Schleife,
+    /// jede Stufe schreibt in den Rumpf der innersten Schleife (bzw. den gemeinsamen Rumpf)
+    fn start_general(&mut self, c: &mut Chain) {
+        self.loops = Vec::new();
+        self.slots = Vec::new();
+        self.slot_uses = Vec::new();
+        self.flags = Vec::new();
+        self.segs = Vec::new();
+        self.seg_stack = Vec::new();
+        self.root = Vec::new();
+        self.cur_slot = None;
+        self.ctx_loop = -1;
+        self.in_join = false;
+        self.segs.push(Seg::default());
+        self.seg_stack.push(0);
+        self.open_chain(c);
+        self.stages_general(c);
+    }
+
+    fn stages_general(&mut self, c: &mut Chain) {
+        let stages = std::mem::take(&mut c.stages);
+        for s in stages {
+            match s.name.as_str() {
+                "flatMap" => self.flat_map_stage(s.args, s.at),
+                "concat" => self.concat_stage(s.args, s.at),
+                _ => self.stage(&s.name, s.args),
+            }
+        }
+    }
+
+    /// Quelle einer (Teil-)Kette als neue Schleife im laufenden Abschnitt
+    fn open_chain(&mut self, c: &mut Chain) {
+        let mut l = Loop::default();
+        if !c.range.is_empty() {
+            self.range_setup(c);
+            l.range = true;
+            l.rlo = self.rlo.clone();
+            l.rhi = self.rhi.clone();
+            l.rst = self.rst.clone();
+            l.rtop = self.rtop.clone();
+            l.range_pre = std::mem::take(&mut self.range_pre);
+            l.elem = self.fresh();
+            l.key_at = c.range_at;
+            self.cur_owned = true;
+        } else {
+            l.src = c.src.take();
+            l.elem = self.fresh();
+            l.key_at = c.seq_at;
+            self.cur_owned = false;
+        }
+        self.open_loop(l);
+    }
+
+    fn open_loop(&mut self, mut l: Loop) {
+        let si = *self.seg_stack.last().unwrap();
+        let id = self.loops.len();
+        l.seg = si;
+        l.first = self.segs[si].roots == 0;
+        self.segs[si].roots += 1;
+        l.at = self.at;
+        l.body_slot = self.new_slot();
+        self.cur = l.elem.clone();
+        self.elem = l.elem.clone();
+        let m = self.marker('L', id);
+        match self.segs[si].root_slot {
+            None => self.root.push(m),
+            Some(rs) => self.slots[rs].push(m),
+        }
+        self.segs[si].loops.push(id);
+        let bs = l.body_slot;
+        self.loops.push(l);
+        self.switch_body(Some(bs));
+        self.ctx_loop = id as i64;
+        self.in_join = false;
+    }
+
+    /// flatMap(f): f wird eingesetzt; sein Rumpf (Quelle oder Kette) wird eine innere Schleife mit
+    /// eigenem Zustand je äußerem Element (R-13.110, R-13.114)
+    fn flat_map_stage(&mut self, args: Vec<Expr>, at: Span) {
+        let fun = args.into_iter().next().unwrap();
+        let mut wrap = Vec::new();
+        let inner = if inlineable(&fun, 1, false) {
+            let ExprKind::Lambda { params, body: LambdaBody::Expr(x), .. } = fun.kind else { unreachable!() };
+            let mut p = params.into_iter().next().unwrap();
+            // Der Parameter gilt nur im Rumpf des Lambdas, nicht in den Stufen danach, die im
+            // Rumpf der inneren Schleife stehen: dort heißt er name$N (Meldungen zeigen name)
+            self.counter += 1;
+            let hid = format!("{}${}", p.name.name, self.counter);
+            let mut x = *x;
+            let from = p.name.name.clone();
+            visit_expr(&mut HideParam { from: &from, to: &hid }, &mut x);
+            p.name.name = hid;
+            let r = self.ref_to(p);
+            wrap.push(r);
+            x
+        } else {
+            // R-13.114: nur ein gewöhnliches Lambda mit einem Ausdruck als Rumpf; die Prüfung meldet
+            // es an der Hilfsvariable $seqf_Zeile_Spalte, die Kette wird dennoch umgeschrieben
+            let r = at.real();
+            let d = self.late(&format!("$seqf_{}_{}", r.line, r.col));
+            wrap.push(d);
+            let cn = self.name(&self.cur.clone());
+            self.call_fn(fun, vec![cn])
+        };
+        let ps = self.new_slot();
+        let rs = self.new_slot();
+        let m = self.marker('S', ps);
+        wrap.push(m);
+        let m = self.marker('S', rs);
+        wrap.push(m);
+        let b = self.block(wrap);
+        let s = self.stmt(StmtKind::Block(b));
+        self.body.push(s);
+        self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), loops: Vec::new(), roots: 0 });
+        self.seg_stack.push(self.segs.len() - 1);
+        let outer_pre = std::mem::take(&mut self.pre);
+        self.open_sub(inner, at);
+        self.slots[ps] = std::mem::replace(&mut self.pre, outer_pre);
+        self.pop_seg();
+    }
+
+    /// concat(q): eine weitere Schleife nach den bisherigen; die Stufen danach stehen in einem
+    /// gemeinsamen Rumpf, den beide Teile einsetzen. Das Element heißt in beiden Teilen gleich
+    /// ($seqcN_Zeile_Spalte); die Prüfung verlangt denselben Typ (R-13.114).
+    fn concat_stage(&mut self, args: Vec<Expr>, at: Span) {
+        let q = args.into_iter().next().unwrap();
+        let a = self.cur.clone();
+        let a_owned = self.cur_owned;
+        let si = *self.seg_stack.last().unwrap();
+        if self.segs[si].roots < 2 {
+            self.segs[si].roots = 2;
+        }
+        let ts = self.new_slot();
+        let m = self.marker('T', ts);
+        self.body.push(m);
+        let (pre_slot, root_slot) = (self.segs[si].pre_slot, self.segs[si].root_slot);
+        self.segs.push(Seg { pre_slot, root_slot, loops: Vec::new(), roots: 2 });
+        self.seg_stack.push(self.segs.len() - 1);
+        self.open_sub(q, at);
+        let m = self.marker('T', ts);
+        self.body.push(m);
+        self.pop_seg();
+        self.counter += 1;
+        let r = at.real();
+        let c = format!("$seqc{}_{}_{}", self.counter, r.line, r.col);
+        self.rename_all(&a, &c);
+        let qn = self.cur.clone();
+        self.rename_all(&qn, &c);
+        self.cur = c;
+        self.cur_owned = a_owned && self.cur_owned;
+        self.switch_body(Some(ts));
+        self.in_join = true;
+    }
+
+    /// Quelle eines inneren Teils: eine Kette (mit Stufen) oder ein Ausdruck, den for durchläuft
+    fn open_sub(&mut self, mut e: Expr, at: Span) {
+        unparen_into(&self.fb, &mut e);
+        if is_source(&self.fb, &e) {
+            let mut c = Chain::default();
+            self.collect_into(e, &mut c);
+            self.open_chain(&mut c);
+            self.stages_general(&mut c);
+            return;
+        }
+        let l = Loop { src: Some(e), elem: self.fresh(), key_at: Some(at), ..Loop::default() };
+        self.cur_owned = false;
+        self.open_loop(l);
+    }
+
+    /// Ende eines inneren Teils: seine Schleifen liefern nun auch die Elemente des umgebenden
+    fn pop_seg(&mut self) {
+        let si = self.seg_stack.pop().unwrap();
+        let pi = *self.seg_stack.last().unwrap();
+        let ls = self.segs[si].loops.clone();
+        self.segs[pi].loops.extend(ls);
+    }
+
+    fn new_slot(&mut self) -> usize {
+        self.slots.push(Vec::new());
+        self.slot_uses.push(0);
+        self.slots.len() - 1
+    }
+
+    /// Platzhalter in einer Vorlage: L Schleife, T gemeinsamer Rumpf, S Einschub
+    fn marker(&mut self, kind: char, id: usize) -> Stmt {
+        let n = self.name(&format!("$slot{kind}{id}"));
+        self.stmt(StmtKind::Expr(ExprStmt::Void(n)))
+    }
+
+    /// body wird die Vorlage s (None: keine); die bisherige wird abgelegt
+    fn switch_body(&mut self, s: Option<usize>) {
+        if let Some(c) = self.cur_slot {
+            self.slots[c] = std::mem::take(&mut self.body);
+        }
+        self.cur_slot = s;
+        self.body = Vec::new();
+    }
+
+    fn rename_all(&mut self, from: &str, to: &str) {
+        let mut r = Rename { from, to };
+        visit_stmts(&mut r, &mut self.pre);
+        visit_stmts(&mut r, &mut self.body);
+        for s in &mut self.slots {
+            visit_stmts(&mut r, s);
+        }
+        for l in &mut self.loops {
+            if l.elem == from {
+                l.elem = to.to_string();
+            }
+        }
+    }
+
+    /// break, das die Kette beendet (bei takeWhile ihren Teil): mit mehr als einer Schleife oder
+    /// im gemeinsamen Rumpf über einen Merker, den das Ende jeder dieser Schleifen prüft
+    fn exit_stmt(&mut self) -> Stmt {
+        if !self.general {
+            return self.stmt(StmtKind::Break);
+        }
+        let si = *self.seg_stack.last().unwrap();
+        if !self.in_join && self.segs[si].loops.len() == 1 && self.segs[si].loops[0] as i64 == self.ctx_loop {
+            return self.stmt(StmtKind::Break);
+        }
+        let f = self.flag_for(false);
+        let a = self.set_true(&f);
+        let br = self.stmt(StmtKind::Break);
+        let b = self.block(vec![a, br]);
+        self.stmt(StmtKind::Block(b))
+    }
+
+    /// Merker für die Schleifen des laufenden Abschnitts (deferred: take, am Ende des Durchlaufs)
+    fn flag_for(&mut self, deferred: bool) -> String {
+        let si = *self.seg_stack.last().unwrap();
+        let home = if deferred && !self.in_join { self.ctx_loop } else { -1 };
+        for f in &self.flags {
+            if f.deferred == deferred && f.home == home && f.loops == self.segs[si].loops {
+                return f.name.clone();
+            }
+        }
+        let n = self.fresh();
+        let loops = self.segs[si].loops.clone();
+        self.flags.push(Flag { name: n.clone(), deferred, home, loops });
+        let f = self.lit(Literal::Bool(false));
+        let d = self.local_prim(Primitive::Bool, &n, f);
+        self.pre.push(d);
+        n
+    }
+
+    /// Merker von take, die vor einem continue in der innersten Schleife zu prüfen sind
+    fn deferred_here(&self) -> Vec<String> {
+        if self.in_join {
+            return Vec::new();
+        }
+        self.flags.iter().filter(|f| f.deferred && f.home == self.ctx_loop).map(|f| f.name.clone()).collect()
+    }
+
+    fn or_of(&mut self, ns: &[String]) -> Expr {
+        let mut e = self.name(&ns[0]);
+        for n in &ns[1..] {
+            let x = self.name(n);
+            e = self.bin(BinaryOp::Or, e, x);
+        }
+        e
+    }
+
+    /// Rumpf von for über eine Kette mit mehreren Schleifen: break verlässt die ganze Kette über
+    /// einen Merker; continue darf die Prüfung eines take am Ende des Durchlaufs nicht überspringen
+    fn for_body_general(&mut self, s: Stmt) {
+        let wrap = !self.deferred_here().is_empty() && has_loop_continue(&s);
+        let brk = has_loop_break(&s);
+        let mut inner = self.block(vec![s]);
+        if brk {
+            let f = self.flag_for(false);
+            let at = self.at;
+            for x in &mut inner.stmts {
+                self.mark_breaks(x, &f);
+            }
+            self.at = at;
+        }
+        let inner = self.stmt(StmtKind::Block(inner));
+        if wrap {
+            let f = self.lit(Literal::Bool(false));
+            let once = self.stmt(StmtKind::DoWhile { body: Box::new(inner), cond: f });
+            self.body.push(once);
+        } else {
+            self.body.push(inner);
+        }
+    }
+
+    /// Setzt die Schleifen zusammen: Grenzen und gebundene Quellen nach den Argumenten aller
+    /// Stufen, je Abschnitt in der Reihenfolge der Schleifen (R-13.110); liefert die Schleifen
+    fn finish_general(&mut self) -> Stmt {
+        self.switch_body(None);
+        for i in 0..self.loops.len() {
+            let mut add = Vec::new();
+            if self.loops[i].range {
+                add.append(&mut self.loops[i].range_pre);
+            } else if self.bind_loop(i) {
+                let src = self.loops[i].src.take().unwrap_or_else(dummy);
+                self.counter += 1;
+                let n = format!("$seqs{}", self.counter);
+                let at = self.loops[i].key_at.unwrap_or(self.loops[i].at);
+                let name = self.key_ident(&n, at);
+                let d = if self.fb.contains(&key('b', at)) {
+                    self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
+                } else {
+                    self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
+                };
+                add.push(d);
+                self.loops[i].src = Some(self.name(&n));
+                self.info.bound = true;
+                if self.segs[self.loops[i].seg].pre_slot.is_none() {
+                    self.need_scope = true;
+                }
+            }
+            match self.segs[self.loops[i].seg].pre_slot {
+                None => self.pre.append(&mut add),
+                Some(ps) => self.slots[ps].append(&mut add),
+            }
+        }
+        let root = std::mem::take(&mut self.root);
+        let stmts = self.fill(root);
+        let b = self.block(stmts);
+        self.stmt(StmtKind::Block(b))
+    }
+
+    /// Eine Quelle mit Wirkung wird vor den Schleifen gebunden, wenn eine weitere Schleife ihres
+    /// Abschnitts folgt (concat: die Quellen in ihrer Reihenfolge) oder ein Merker die Schleife
+    /// vorher ausschließen kann (take(0), R-13.110)
+    fn bind_loop(&self, i: usize) -> bool {
+        match &self.loops[i].src {
+            Some(s) if !pure(s) => self.segs[self.loops[i].seg].roots >= 2 || !self.flags_of(i, true).is_empty(),
+            _ => false,
+        }
+    }
+
+    /// Merker, die das Ende der Schleife i prüft; guard: die vor ihr geprüft werden (take, und
+    /// für eine Schleife nach concat alle)
+    fn flags_of(&self, i: usize, guard: bool) -> Vec<String> {
+        self.flags
+            .iter()
+            .filter(|f| f.loops.contains(&i) && (!guard || f.deferred || !self.loops[i].first))
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
+    /// Kopie der Vorlage mit eingesetzten Platzhaltern
+    fn fill(&mut self, t: Vec<Stmt>) -> Vec<Stmt> {
+        let mut out = Vec::new();
+        for s in t {
+            if let Some((k, id)) = marker_of(&s) {
+                match k {
+                    'S' => {
+                        let part = self.fill_slot(id);
+                        out.extend(part);
+                    }
+                    'T' => {
+                        let j = self.join_node(id);
+                        out.push(j);
+                    }
+                    _ => {
+                        let l = self.loop_node(id);
+                        out.push(l);
+                    }
+                }
+                continue;
+            }
+            match s.kind {
+                StmtKind::Block(b) => {
+                    let stmts = self.fill(b.stmts);
+                    out.push(Stmt { kind: StmtKind::Block(Block { stmts, span: b.span, end: b.end }), span: s.span });
+                }
+                kind => out.push(Stmt { kind, span: s.span }),
+            }
+        }
+        out
+    }
+
+    /// Inhalt der Vorlage id; ab der zweiten Verwendung (gemeinsamer Rumpf nach concat) mit
+    /// eigenen Nummern und Stellen
+    fn fill_slot(&mut self, id: usize) -> Vec<Stmt> {
+        let mut t = self.slots[id].clone();
+        self.slot_uses[id] += 1;
+        if self.slot_uses[id] > 1 {
+            let mut r = Renum { d: self };
+            visit_stmts(&mut r, &mut t);
+        }
+        self.fill(t)
+    }
+
+    /// gemeinsamer Rumpf nach concat; mit break oder continue in do … while (false), damit beide
+    /// an seinem Ende landen, wo die Schleife ihre Merker prüft. Ohne Merker steht der Rumpf am
+    /// Ende der Schleife und braucht das nicht (ein break verlässt dann nie mehrere Schleifen).
+    fn join_node(&mut self, id: usize) -> Stmt {
+        let part = self.fill_slot(id);
+        let b = self.block(part);
+        let bs = self.stmt(StmtKind::Block(b));
+        if !self.flags.is_empty() && (has_loop_continue(&bs) || has_loop_break(&bs)) {
+            let f = self.lit(Literal::Bool(false));
+            return self.stmt(StmtKind::DoWhile { body: Box::new(bs), cond: f });
+        }
+        bs
+    }
+
+    fn loop_node(&mut self, id: usize) -> Stmt {
+        let bslot = self.loops[id].body_slot;
+        let mut b = self.fill_slot(bslot);
+        let ends = self.flags_of(id, false);
+        if !ends.is_empty() && !b.last().is_some_and(always_jumps) {
+            let c = self.or_of(&ends);
+            let br = self.stmt(StmtKind::Break);
+            let bl = self.block1(br);
+            let s = self.ifs(c, bl, None);
+            b.push(s);
+        }
+        let again = self.slot_uses[bslot] > 1;
+        let lp = self.raw_loop(id, b, again);
+        let gs = self.flags_of(id, true);
+        if !gs.is_empty() {
+            let c = self.or_of(&gs);
+            let n = self.not(c);
+            let bl = self.block1(lp);
+            return self.ifs(n, bl, None);
+        }
+        lp
+    }
+
+    fn raw_loop(&mut self, id: usize, stmts: Vec<Stmt>, again: bool) -> Stmt {
+        let b = self.block(stmts);
+        let body = Box::new(self.stmt(StmtKind::Block(b)));
+        let elem = self.loops[id].elem.clone();
+        let iname = match self.loops[id].key_at {
+            Some(at) => self.key_ident(&elem, at),
+            None => self.syn_ident(&elem),
+        };
+        if self.loops[id].range {
+            let (rlo, rhi, rst, rtop) = {
+                let l = &self.loops[id];
+                (l.rlo.clone(), l.rhi.clone(), l.rst.clone(), l.rtop.clone())
+            };
+            let lo = self.name(&rlo);
+            let init = LocalVarDecl { is_const: false, ty: VarType::Type(self.prim_type(Primitive::I64)), name: iname, init: Some(lo), late: false };
+            let (st, z) = (self.name(&rst), self.lit(Literal::Int("0".into())));
+            let pos = self.bin(BinaryOp::Gt, st, z);
+            let (en, hn) = (self.name(&elem), self.name(&rhi));
+            let below = self.bin(BinaryOp::Lt, en, hn);
+            let cond = self.bin(BinaryOp::And, pos, below);
+            let (en, en2, st) = (self.name(&elem), self.name(&elem), self.name(&rst));
+            let add = self.bin(BinaryOp::Add, en2, st);
+            let (en3, tn) = (self.name(&elem), self.name(&rtop));
+            let over = self.bin(BinaryOp::Gt, en3, tn);
+            let hn = self.name(&rhi);
+            let next = self.expr(ExprKind::Conditional { cond: Box::new(over), then: Box::new(hn), otherwise: Box::new(add) });
+            let up = ExprStmt::Assign { target: en, op: AssignOp::Assign, value: next };
+            return self.stmt(StmtKind::For { init: Some(ForInit::Var(init)), cond: Some(cond), update: vec![up], body });
+        }
+        let mut src = self.loops[id].src.clone().unwrap_or_else(dummy);
+        if again {
+            let mut r = Renum { d: self };
+            visit_expr(&mut r, &mut src);
+        }
+        self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name: iname, borrow_mut: false, iter: src, body })
+    }
+
+    /// Aufruf cres.collections.Klasse::m(args)
+    fn static_call(&mut self, cls: &str, m: &str, args: Vec<Expr>) -> Expr {
+        let parts = ["cres", "collections", cls].iter().map(|p| self.syn_ident(p)).collect();
+        let member = self.syn_ident(m);
+        let span = self.span();
+        let sr = StaticRef { owner: StaticOwner::Named(TypeName { name: QualifiedName { parts }, args: Vec::new() }), member, span };
+        let callee = self.expr(ExprKind::Static(sr));
+        let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
+        self.expr(ExprKind::Call { callee: Box::new(callee), args })
+    }
+
+    /// Dieselbe Stelle mit neuer laufender Nummer (Kopie eines gemeinsamen Rumpfs)
+    fn resynth(&mut self, s: Span) -> Span {
+        self.synth += 1;
+        Span { line: s.line, col: s.real().col + SPAN_SYNTH * (self.synth % 0xFFFF + 1) }
     }
 
     // -------------------------------------------------------------- Lambdas der Stufen
@@ -1462,6 +2058,7 @@ impl Desugar {
     fn lit(&mut self, l: Literal) -> Expr {
         let e = self.expr(ExprKind::Literal(l.clone()));
         self.sites.push(LiteralSite { id: e.id, literal: l, context: LiteralContext::Expression });
+        self.lit_ctx.insert(e.id, LiteralContext::Expression);
         e
     }
 
@@ -1526,5 +2123,345 @@ impl Desugar {
         let mem = self.expr(ExprKind::Member { object: Box::new(recv), name, safe: false, cont: false });
         let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
         self.expr(ExprKind::Call { callee: Box::new(mem), args })
+    }
+}
+
+// ------------------------------------------------------------------ M43: Besucher
+
+/// Schleife einer Kette mit flatMap oder concat
+#[derive(Default)]
+struct Loop {
+    src: Option<Expr>,
+    /// Seq::range: Grenzen, Schritt und größter Wert vor dem Überlauf, ihr Zustand
+    range: bool,
+    rlo: String,
+    rhi: String,
+    rst: String,
+    rtop: String,
+    range_pre: Vec<Stmt>,
+    elem: String,
+    /// Stelle der Schleifenvariable: Bezeichner seq bzw. range oder die Stufe (Schlüssel der
+    /// Rückmeldungen, M41); None: Stelle der Kette
+    key_at: Option<Span>,
+    at: Span,
+    body_slot: usize,
+    seg: usize,
+    /// erste Schleife ihres Abschnitts; eine weitere (concat) beginnt erst nach der ersten
+    first: bool,
+}
+
+/// Merker, der eine Kette oder einen Teil beendet: take wirkt am Ende des Durchlaufs (deferred),
+/// alle anderen mit sofortigem break; geprüft am Ende jeder Schleife aus loops
+struct Flag {
+    name: String,
+    deferred: bool,
+    /// Schleife, in deren Rumpf take steht (-1: im gemeinsamen Rumpf nach concat)
+    home: i64,
+    loops: Vec<usize>,
+}
+
+/// Abschnitt einer Kette: die Kette selbst, die Kette im Lambda von flatMap, das Argument von
+/// concat. loops sind die Schleifen, die die Elemente bis zur laufenden Stufe liefern.
+#[derive(Default)]
+struct Seg {
+    /// Vorlage des Zustands (None: Zustand der ganzen Kette, pre) und der Wurzel (None: root)
+    pre_slot: Option<usize>,
+    root_slot: Option<usize>,
+    loops: Vec<usize>,
+    /// Schleifen in der Wurzel (ab 2 werden Quellen mit Wirkung vorher gebunden)
+    roots: u32,
+}
+
+/// Platzhalter einer Vorlage (Desugar::marker): Art und Nummer
+fn marker_of(s: &Stmt) -> Option<(char, usize)> {
+    let StmtKind::Expr(ExprStmt::Void(e)) = &s.kind else { return None };
+    let ExprKind::Name(i) = &e.kind else { return None };
+    let rest = i.name.strip_prefix("$slot")?;
+    let mut cs = rest.chars();
+    let k = cs.next()?;
+    Some((k, cs.as_str().parse().ok()?))
+}
+
+/// break, das die umgebende Schleife verlässt (nicht in switch, innerer Schleife oder Lambda)
+fn has_loop_break(s: &Stmt) -> bool {
+    match &s.kind {
+        StmtKind::Break => true,
+        StmtKind::Block(b) => b.stmts.iter().any(has_loop_break),
+        StmtKind::If { then, otherwise, .. } => has_loop_break(then) || otherwise.as_ref().is_some_and(|o| has_loop_break(o)),
+        StmtKind::Try { body, catches, finally } => {
+            body.stmts.iter().any(has_loop_break) || catches.iter().any(|c| c.body.stmts.iter().any(has_loop_break)) || finally.as_ref().is_some_and(|f| f.stmts.iter().any(has_loop_break))
+        }
+        _ => false,
+    }
+}
+
+/// Besucher aller Bezeichner, Ausdrücke und Stellen eines Teilbaums
+trait Visit {
+    fn ident(&mut self, _i: &mut Ident) {}
+    /// Name eines Members, eines statischen Members oder eines Musters
+    fn member(&mut self, i: &mut Ident) {
+        self.ident(i);
+    }
+    fn expr(&mut self, _e: &mut Expr) {}
+    fn span(&mut self, _s: &mut Span) {}
+    fn pattern_lit(&mut self, _id: &mut u32, _lit: &Literal, _negative: bool) {}
+}
+
+/// Benennt eine Hilfsvariable um (concat)
+struct Rename<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+impl Visit for Rename<'_> {
+    fn ident(&mut self, i: &mut Ident) {
+        if i.name == self.from {
+            i.name = self.to.to_string();
+        }
+    }
+}
+
+/// Benennt den Parameter des Lambdas von flatMap in dessen Rumpf um (Namen und Deklarationen)
+struct HideParam<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+impl Visit for HideParam<'_> {
+    fn ident(&mut self, i: &mut Ident) {
+        if i.name == self.from {
+            i.name = self.to.to_string();
+        }
+    }
+    fn member(&mut self, _i: &mut Ident) {}
+}
+
+/// Neue Nummern, Stellen und Literalstellen für eine Kopie
+struct Renum<'a> {
+    d: &'a mut Desugar,
+}
+
+impl Visit for Renum<'_> {
+    fn ident(&mut self, i: &mut Ident) {
+        i.span = self.d.resynth(i.span);
+    }
+    fn expr(&mut self, e: &mut Expr) {
+        e.span = self.d.resynth(e.span);
+        let old = e.id;
+        e.id = self.d.id();
+        if let ExprKind::Literal(l) = &e.kind {
+            if let Some(ctx) = self.d.lit_ctx.get(&old).copied() {
+                self.d.sites.push(LiteralSite { id: e.id, literal: l.clone(), context: ctx });
+                self.d.lit_ctx.insert(e.id, ctx);
+            }
+        }
+    }
+    fn span(&mut self, s: &mut Span) {
+        *s = self.d.resynth(*s);
+    }
+    fn pattern_lit(&mut self, id: &mut u32, lit: &Literal, negative: bool) {
+        *id = self.d.id();
+        let ctx = LiteralContext::Pattern { negative };
+        self.d.sites.push(LiteralSite { id: *id, literal: lit.clone(), context: ctx });
+        self.d.lit_ctx.insert(*id, ctx);
+    }
+}
+
+fn visit_stmts<V: Visit>(v: &mut V, ss: &mut [Stmt]) {
+    for s in ss {
+        visit_stmt(v, s);
+    }
+}
+
+fn visit_block<V: Visit>(v: &mut V, b: &mut Block) {
+    v.span(&mut b.span);
+    visit_stmts(v, &mut b.stmts);
+}
+
+fn visit_local<V: Visit>(v: &mut V, d: &mut LocalVarDecl) {
+    v.ident(&mut d.name);
+    if let Some(e) = &mut d.init {
+        visit_expr(v, e);
+    }
+}
+
+fn visit_es<V: Visit>(v: &mut V, es: &mut ExprStmt) {
+    match es {
+        ExprStmt::Assign { target, value, .. } => {
+            visit_expr(v, target);
+            visit_expr(v, value);
+        }
+        ExprStmt::Expr(e) | ExprStmt::Void(e) => visit_expr(v, e),
+    }
+}
+
+fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
+    v.span(&mut s.span);
+    match &mut s.kind {
+        StmtKind::Block(b) => visit_block(v, b),
+        StmtKind::LocalVar(d) => visit_local(v, d),
+        StmtKind::Ref { name, init, .. } => {
+            v.ident(name);
+            visit_expr(v, init);
+        }
+        StmtKind::Tuple(d) => {
+            for (_, i) in &mut d.vars {
+                v.ident(i);
+            }
+            visit_expr(v, &mut d.init);
+        }
+        StmtKind::Expr(es) => visit_es(v, es),
+        StmtKind::Discard(e) | StmtKind::Throw(e) => visit_expr(v, e),
+        StmtKind::If { cond, then, otherwise } => {
+            visit_expr(v, cond);
+            visit_stmt(v, then);
+            if let Some(o) = otherwise {
+                visit_stmt(v, o);
+            }
+        }
+        StmtKind::While { cond, body } => {
+            visit_expr(v, cond);
+            visit_stmt(v, body);
+        }
+        StmtKind::DoWhile { body, cond } => {
+            visit_stmt(v, body);
+            visit_expr(v, cond);
+        }
+        StmtKind::For { init, cond, update, body } => {
+            match init {
+                Some(ForInit::Var(d)) => visit_local(v, d),
+                Some(ForInit::Tuple(d)) => {
+                    for (_, i) in &mut d.vars {
+                        v.ident(i);
+                    }
+                    visit_expr(v, &mut d.init);
+                }
+                Some(ForInit::Exprs(es)) => {
+                    for e in es {
+                        visit_es(v, e);
+                    }
+                }
+                None => {}
+            }
+            if let Some(c) = cond {
+                visit_expr(v, c);
+            }
+            for u in update {
+                visit_es(v, u);
+            }
+            visit_stmt(v, body);
+        }
+        StmtKind::ForEach { name, iter, body, .. } => {
+            v.ident(name);
+            visit_expr(v, iter);
+            visit_stmt(v, body);
+        }
+        StmtKind::Switch { subject, cases } => {
+            visit_expr(v, subject);
+            for c in cases {
+                v.span(&mut c.span);
+                for p in &mut c.patterns {
+                    match p {
+                        Pattern::Literal { id, negative, lit } => v.pattern_lit(id, lit, *negative),
+                        Pattern::Name { name, bindings } => {
+                            match name {
+                                PatternName::Simple(i) => v.member(i),
+                                PatternName::Static(sr) => {
+                                    v.member(&mut sr.member);
+                                    v.span(&mut sr.span);
+                                }
+                            }
+                            if let Some(bs) = bindings {
+                                for b in bs {
+                                    v.ident(b);
+                                }
+                            }
+                        }
+                    }
+                }
+                visit_stmts(v, &mut c.body);
+            }
+        }
+        StmtKind::Return { value, .. } => {
+            if let Some(x) = value {
+                visit_expr(v, x);
+            }
+        }
+        StmtKind::Break | StmtKind::Continue => {}
+        StmtKind::Try { body, catches, finally } => {
+            visit_block(v, body);
+            for c in catches {
+                v.ident(&mut c.name);
+                visit_block(v, &mut c.body);
+            }
+            if let Some(f) = finally {
+                visit_block(v, f);
+            }
+        }
+    }
+}
+
+fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
+    v.expr(e);
+    match &mut e.kind {
+        ExprKind::Literal(_) | ExprKind::This | ExprKind::Base => {}
+        ExprKind::Name(i) => v.ident(i),
+        ExprKind::Static(sr) => {
+            v.member(&mut sr.member);
+            v.span(&mut sr.span);
+        }
+        ExprKind::Paren(x) | ExprKind::Copy(x) | ExprKind::PostInc(x) | ExprKind::PostDec(x) => visit_expr(v, x),
+        ExprKind::Cast { expr, .. } | ExprKind::As { expr, .. } | ExprKind::Unary { expr, .. } => visit_expr(v, expr),
+        ExprKind::Tuple(xs) | ExprKind::Array(xs) => {
+            for x in xs {
+                visit_expr(v, x);
+            }
+        }
+        ExprKind::New { args, .. } => {
+            for a in args {
+                visit_expr(v, &mut a.expr);
+            }
+        }
+        ExprKind::Lambda { params, body, .. } => {
+            for p in params {
+                v.ident(&mut p.name);
+            }
+            match body {
+                LambdaBody::Expr(x) => visit_expr(v, x),
+                LambdaBody::Block(b) => visit_block(v, b),
+            }
+        }
+        ExprKind::Binary { left, right, .. } | ExprKind::Coalesce { left, right } => {
+            visit_expr(v, left);
+            visit_expr(v, right);
+        }
+        ExprKind::Conditional { cond, then, otherwise } => {
+            visit_expr(v, cond);
+            visit_expr(v, then);
+            visit_expr(v, otherwise);
+        }
+        ExprKind::Member { object, name, .. } => {
+            visit_expr(v, object);
+            v.member(name);
+        }
+        ExprKind::Call { callee, args } => {
+            visit_expr(v, callee);
+            for a in args {
+                visit_expr(v, &mut a.expr);
+            }
+        }
+        ExprKind::Index { object, index } => {
+            visit_expr(v, object);
+            visit_expr(v, index);
+        }
+        ExprKind::Slice { object, from, to } => {
+            visit_expr(v, object);
+            if let Some(f) = from {
+                visit_expr(v, f);
+            }
+            if let Some(t) = to {
+                visit_expr(v, t);
+            }
+        }
     }
 }

@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.114
+// Erwartet: Ausgabe "1,2,3,4,5,6\n12\n12\na-b-c/4\n10,20,21,30,31,32\n1,4\n2,3\n6\n1,2,3,2,3,3\nx:1,y:2,y:3\n0,1,1,2,2,2\n7"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Order {
+public:
+    string name;
+    i64[] lines;
+    constructor(string name, own i64[] lines) {
+        this.name = name;
+        this.lines = lines;
+    }
+}
+
+i32 main(string[] args) {
+    i64[][] vv = [[1, 2], [3], [], [4, 5, 6]];
+    // Vektoren als innere Quelle
+    print(vv.seq().flatMap((i64[] v) => v).map((i64 x) => x.toString()).join(","));
+    // Stufen innen und außen
+    print(vv.seq().filter((i64[] v) => v.length > 1).flatMap((i64[] v) => v.seq().filter((i64 x) => x % 2 == 0)).sum().toString());
+    // Felder eines Elements
+    Order[] os = [new Order("a", [1, 2]), new Order("b", [3, 6])];
+    print(os.seq().flatMap((Order o) => o.lines).sum().toString());
+    // Zwischenwert als innere Quelle; string als Quelle von Zeichen
+    string[] parts = ["a,b", "c"];
+    print(parts.seq().flatMap((string p) => p.split(",")).join("-") + "/" + parts.seq().flatMap((string p) => p).count().toString());
+    // Seq::range innen und außen
+    print(Seq::range(1, 4).flatMap((i64 n) => Seq::range(0, n).map((i64 k) => n * 10 + k)).map((i64 x) => x.toString()).join(","));
+    // take innerhalb wirkt je äußerem Element neu
+    print(vv.seq().flatMap((i64[] v) => v.seq().take(1)).filter((i64 x) => x != 3).map((i64 x) => x.toString()).join(","));
+    // skip und takeWhile außen
+    print(vv.seq().flatMap((i64[] v) => v).skip(1).takeWhile((i64 x) => x < 4).filter((i64 x) => x > 1).map((i64 x) => x.toString()).join(","));
+    // zweimal geschachtelt
+    i64[][][] w = [[[1], [2, 3]], [], [[]]];
+    print(w.seq().flatMap((i64[][] u) => u.seq().flatMap((i64[] v) => v)).sum().toString());
+    // das innere Element darf das äußere verwenden
+    i64[] xs = [1, 2, 3];
+    print(xs.seq().flatMap((i64 a) => xs.seq().filter((i64 b) => b >= a)).map((i64 x) => x.toString()).join(","));
+    // Map als Quelle (Einträge), innere Werte
+    Map<string, i64[]> m = new Map<string, i64[]>();
+    m.put("x", [1]);
+    m.put("y", [2, 3]);
+    string[] seen = [];
+    for (string s : m.seq().flatMap((Entry<string, i64[]> e) => e.value.seq().map((i64 v) => e.key + ":" + v.toString()))) {
+        seen.push(s);
+    }
+    print(seen.seq().join(","));
+    // innerer Bereich mit eigenem Zustand je Element
+    print(Seq::range(0, 3).flatMap((i64 n) => Seq::range(0, n + 1).map((i64 k) => n)).map((i64 x) => x.toString()).join(","));
+    // min, max, first und last über eine flache Folge
+    print(((vv.seq().flatMap((i64[] v) => v).max() ?? 0) + (vv.seq().flatMap((i64[] v) => v).first() ?? 0)).toString());
+    return 0;
+}

@@ -459,7 +459,7 @@ public:
 
     // Meldung mit weiteren begründenden Regeln oder als Warnung (R-8.1)
     void report(i64 file, i32 line, i32 col, string rule, string[] also, string message, bool warning) mut {
-        Diag d = new Diag(paths[file], line, col, rule, message);
+        Diag d = new Diag(paths[file], line, col, rule, Program::unhide(message));
         for (string a : also) {
             if (a != rule && !hasString(d.also, a)) {
                 d.also.push(a);
@@ -467,6 +467,42 @@ public:
         }
         d.warning = warning;
         diags.push(d);
+    }
+
+    // M43: Der Parameter des Lambdas von flatMap heißt nach der Umschreibung name$N (Desugar);
+    // Meldungen zeigen name
+    static string unhide(string m) {
+        if (!m.contains("$")) {
+            return m;
+        }
+        string out = "";
+        bool word = false;
+        bool held = false;
+        bool digits = false;
+        for (char c : m) {
+            if (digits && c.isDigit()) {
+                continue;
+            }
+            digits = false;
+            if (held) {
+                held = false;
+                if (c.isDigit()) {
+                    digits = true;
+                    continue;
+                }
+                out = out + "$";
+            }
+            if (c == '$' && word) {
+                held = true;
+                continue;
+            }
+            word = c.isLetter() || c.isDigit() || c == '_';
+            out = out + c.toString();
+        }
+        if (held) {
+            out = out + "$";
+        }
+        return out;
     }
 
     // Kürzt die Meldungen auf n (nach einer Probeprüfung)

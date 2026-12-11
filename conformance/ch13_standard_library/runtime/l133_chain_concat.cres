@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.114
+// Erwartet: Ausgabe "1,2,3,4,5\n4\n9\n1,2,4\n10,20,30,40,50\nb1,b2,b3,v4,v5\nv1,v2,b4,b5\n5\n0,1,2,7,8\n1,2,3,4,5,1,2\nnull\n5\n1\n2\n3\n4\n5\nx-y-z"; Exit-Code 0
+
+class Name {
+public:
+    string text;
+    constructor(string text) { this.text = text; }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2, 3];
+    i64[] b = [4, 5];
+    // zwei Quellen
+    print(a.seq().concat(b).map((i64 x) => x.toString()).join(","));
+    // Kette als Argument
+    print(a.seq().concat(b.seq().filter((i64 x) => x > 4)).count().toString());
+    // Stufen vor concat gelten nur für den ersten Teil, danach für beide
+    print(a.seq().filter((i64 x) => x > 1).concat(b).filter((i64 x) => x != 5).sum().toString());
+    // take nach concat endet im ersten oder im zweiten Teil
+    print(a.seq().take(2).concat(b).take(3).map((i64 x) => x.toString()).join(","));
+    // eigene Werte auf beiden Seiten
+    print(a.seq().map((i64 x) => x * 10).concat(b.seq().map((i64 x) => x * 10)).map((i64 x) => x.toString()).join(","));
+    // eigene Werte auf einer Seite (Borrow auf den eigenen Wert)
+    Name[] ns = [new Name("v4"), new Name("v5")];
+    print(a.seq().map((i64 x) => new Name("b" + x.toString())).concat(ns).map((Name n) => n.text).join(","));
+    Name[] ms = [new Name("v1"), new Name("v2")];
+    print(ms.seq().concat(b.seq().map((i64 x) => new Name("b" + x.toString()))).map((Name n) => n.text).join(","));
+    // Endoperationen, die früh entscheiden
+    print((a.seq().concat(b).find((i64 x) => x > 4) ?? 0).toString());
+    // Bereiche
+    print(Seq::range(0, 3).concat(Seq::range(7, 9)).map((i64 x) => x.toString()).join(","));
+    // mehrfach
+    print(a.seq().concat(b).concat(a.seq().take(2)).map((i64 x) => x.toString()).join(","));
+    // leere Teile
+    i64[] none = [];
+    i64? f = none.seq().concat(none).first();
+    print(f == null ? "null" : "wert");
+    print((none.seq().concat(a).concat(none).concat(b).max() ?? 0).toString());
+    for (i64 x : a.seq().concat(b)) {
+        print(x.toString());
+        if (x == 5) {
+            print("x-y-z");
+        }
+    }
+    return 0;
+}

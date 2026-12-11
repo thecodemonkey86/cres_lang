@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i64 und i32 als Elemente der beiden Teile, ohne Umwandlung; count wäre mit beiden gültig).
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    i32[] b = [3];
+    i64 n = a.seq().concat(b).count(); // FEHLER
+    return 0;
+}

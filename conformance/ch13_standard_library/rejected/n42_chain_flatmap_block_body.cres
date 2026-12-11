@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (flatMap verlangt ein Lambda mit einem Ausdruck als Rumpf).
+i32 main(string[] args) {
+    i64[][] vv = [[1], [2]];
+    i64 n = vv.seq().flatMap((i64[] v) => { i64[] r = [v.length]; return r; }).count(); // FEHLER
+    return 0;
+}

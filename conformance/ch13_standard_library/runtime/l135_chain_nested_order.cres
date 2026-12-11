@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Erwartet: Ausgabe "src1 a in1 f1 ? in2 f2 f2\n3\nsrc1 src2 q q\n2\nsrc1 src2\n0\nsrc1 src2 in1 q\n1\nsrc1 in1 in2\n2"; Exit-Code 0
+class Log {
+public:
+    string text = "";
+    constructor() { }
+    void add(string s) mut {
+        text = text == "" ? s : text + " " + s;
+    }
+}
+
+class Src {
+public:
+    static i64[] make(mut Log log, string name, i64 n) {
+        log.add(name);
+        i64[] r = [];
+        for (i64 i = 1; i <= n; i++) {
+            r.push(i);
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Log log = new Log();
+    // innere Quelle je äußerem Element, nach dem äußeren filter; innere Lambdas je innerem Element
+    i64 n = Src::make(mut log, "src1", 2).seq().filter((i64 x) => { log.add(x == 1 ? "a" : "?"); return true; }).flatMap((i64 x) => Src::make(mut log, "in" + x.toString(), x).seq().filter((i64 y) => { log.add("f" + x.toString()); return y > 0; })).count();
+    print(log.text);
+    print(n.toString());
+    // die Quelle von concat genau einmal, nach der Quelle der Kette
+    Log l2 = new Log();
+    i64 m = Src::make(mut l2, "src1", 1).seq().concat(Src::make(mut l2, "src2", 1)).filter((i64 x) => { l2.add("q"); return true; }).count();
+    print(l2.text);
+    print(m.toString());
+    // auch mit take(0): beide Quellen ausgewertet, kein Element gelesen
+    Log l3 = new Log();
+    i64 z = Src::make(mut l3, "src1", 3).seq().concat(Src::make(mut l3, "src2", 3)).take(0).filter((i64 x) => { l3.add("q"); return true; }).count();
+    print(l3.text);
+    print(z.toString());
+    // take(1) nach flatMap: keine weitere innere und keine weitere äußere Quelle
+    Log l4 = new Log();
+    i64 t = Src::make(mut l4, "src1", 3).seq().concat(Src::make(mut l4, "src2", 1)).flatMap((i64 x) => Src::make(mut l4, "in" + x.toString(), 2)).take(1).filter((i64 x) => { l4.add("q"); return true; }).count();
+    print(l4.text);
+    print(t.toString());
+    // innere Quelle eines for je äußerem Element
+    Log l5 = new Log();
+    i64 c = 0;
+    for (i64 x : Src::make(mut l5, "src1", 2).seq().flatMap((i64 k) => Src::make(mut l5, "in" + k.toString(), 1))) {
+        c += x;
+    }
+    print(l5.text);
+    print(c.toString());
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Vektorliteral besitzt seine Elemente; k ist verschoben).
+class Key {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+i32 main(string[] args) {
+    Key k = new Key(1);
+    Key[] v = [k];
+    print(k.id.toString()); // FEHLER
+    return 0;
+}

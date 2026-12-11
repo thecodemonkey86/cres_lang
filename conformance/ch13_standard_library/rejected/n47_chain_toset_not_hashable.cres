@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Point erfüllt Hashable nicht).
+class Point {
+    import Equatable<Point>;
+public:
+    i64 x;
+    constructor(i64 x) { this.x = x; }
+    bool equals(Point other) { return x == other.x; }
+}
+
+i32 main(string[] args) {
+    i64 n = Seq::range(0, 3).map((i64 i) => new Point(i)).toSet().length(); // FEHLER
+    return 0;
+}

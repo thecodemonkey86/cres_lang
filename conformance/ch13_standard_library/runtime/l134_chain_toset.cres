@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.18
+// Erwartet: Ausgabe "3\n3,1,2\n2\nb,a\n0\n2\n1:b,2:a\n3\n4,6"; Exit-Code 0
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) { this.id = id; this.tag = tag; }
+    bool equals(Key other) { return id == other.id; }
+    i64 hash() { return id; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [3, 1, 3, 2, 1];
+    Set<i64> s = xs.seq().toSet();
+    print(s.length().toString());
+    // Reihenfolge der Kette, von gleichen Elementen das erste
+    string out = "";
+    for (i64 x : s) {
+        out = out == "" ? x.toString() : out + "," + x.toString();
+    }
+    print(out);
+    print(xs.seq().filter((i64 x) => x < 3).toSet().length().toString());
+    string[] words = ["b", "a", "b"];
+    string w = "";
+    for (string x : words.seq().toSet()) {
+        w = w == "" ? x : w + "," + x;
+    }
+    print(w);
+    i64[] none = [];
+    print(none.seq().toSet().length().toString());
+    // eigene Klasse mit Hashable: gleiche nach equals, das erste bleibt
+    Set<Key> ks = Seq::range(0, 4).map((i64 i) => new Key(i % 2 + 1, i < 2 ? (i == 0 ? "b" : "a") : "c")).toSet();
+    print(ks.length().toString());
+    string k = "";
+    for (Key x : ks) {
+        k = k == "" ? x.id.toString() + ":" + x.tag : k + "," + x.id.toString() + ":" + x.tag;
+    }
+    print(k);
+    // mit flatMap und concat
+    i64[][] vv = [[1, 2], [2, 3]];
+    print(vv.seq().flatMap((i64[] v) => v).concat(xs).toSet().length().toString());
+    // Sets::from ohne Kette
+    i64[] raw = [4, 6, 4];
+    Set<i64> t = Sets::from(raw);
+    string ts = "";
+    for (i64 x : t) {
+        ts = ts == "" ? x.toString() : ts + "," + x.toString();
+    }
+    print(ts);
+    return 0;
+}

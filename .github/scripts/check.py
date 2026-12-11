@@ -1440,14 +1440,18 @@ i32 main(string[] args) {
     for (i64 r : Seq::range(0, n).take(2)) {
         print(r.toString());
     }
-    print(s + n.toString() + m.toString());
+    i64[][] vv = [[1], [2, 3]];
+    i64 f = vv.seq().flatMap((i64[] v) => v.seq().map((i64 y) => y * 2)).sum();
+    i64 g = xs.seq().concat(xs).count();
+    i64 h = xs.seq().toSet().length();
+    print(s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString());
     return 0;
 }
 """
 
 
 def check_lsp_chains(crescc):
-    """Chains (M41, R-13.109, R-13.110): no diagnostics for a program with chains and a class
+    """Chains (M41, M43, R-13.109, R-13.110): no diagnostics for a program with chains and a class
     with its own seq(); hover on the start, a stage and the terminal operation shows the element
     type or the result; completion after '.seq().' and after a stage offers stages and terminal
     operations."""
@@ -1471,7 +1475,8 @@ def check_lsp_chains(crescc):
         checks = (("xs.seq().filter", "seq", "seq: element i64"), ("xs.seq().filter", "filter", "filter: element i64"),
                   (".count()", "count", "count: i64"), (".map((i64 x) => x.toString())", "map", "map: element string"),
                   (".join(", "join", "join: string"), ("Seq::range(0, n)", "range", "range: element i64"),
-                  (".take(2)", "take", "take: element i64"))
+                  (".take(2)", "take", "take: element i64"), (".flatMap(", "flatMap", "flatMap: element i64"),
+                  (".concat(xs)", "concat", "concat: element i64"), (".toSet()", "toSet", "toSet: Set<i64>"))
         for needle, word, want in checks:
             hover = client.request("textDocument/hover", dict(doc, position=at(needle, word)))["result"]
             if want not in json.dumps(hover):
@@ -1487,7 +1492,7 @@ def check_lsp_chains(crescc):
             number = next(n for n, line in enumerate(plines) if line.strip() == prefix)
             items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": len(plines[number])}))["result"]["items"]
             labels = {i["label"] for i in items}
-            missing = {"filter", "map", "take", "count", "fold", "toVector"} - labels
+            missing = {"filter", "map", "take", "flatMap", "concat", "count", "fold", "toVector", "toSet"} - labels
             if missing:
                 raise RuntimeError(f"completion after '{prefix}' lacks {sorted(missing)!r}: {sorted(labels)[:30]!r}")
         client.request("shutdown", None)

@@ -1565,13 +1565,17 @@ private:
         return "";
     }
 
-    // Typ der Hilfsvariable v einer Kette: ihre letzte Deklaration vor (line, col)
+    // Typ der Hilfsvariable v einer Kette: ihre letzte Deklaration vor (line, col); fehlt sie
+    // (M43: das Element nach flatMap stammt aus der inneren Kette dahinter), die erste danach
     static i64 chainVarType(Analysis a, Node unit, string v, i32 line, i32 col) {
         i64[] ids = [];
         LanguageServer::declsNamed(unit, v, mut ids);
         i64 best = -1;
         i32 bl = 0;
         i32 bc = 0;
+        i64 next = -1;
+        i32 nl = 0;
+        i32 nc = 0;
         for (i64 id : ids) {
             i64 d = a.checker.rt.decls[id];
             if (d < 0) {
@@ -1579,6 +1583,11 @@ private:
             }
             (i32 l, i32 c) = LanguageServer::posOfId(unit, id);
             if (Program::after(l, c, line, col) && !(l == line && c == col)) {
+                if (next < 0 || Program::after(nl, nc, l, c)) {
+                    next = d;
+                    nl = l;
+                    nc = c;
+                }
                 continue;
             }
             if (best < 0 || Program::after(l, c, bl, bc)) {
@@ -1587,7 +1596,31 @@ private:
                 bc = c;
             }
         }
-        return best;
+        i64 r = best >= 0 ? best : next;
+        if (r >= 0 && a.checker.types.kind(r) == TK::Error) {
+            // M43: der späte Typ des Ergebnisses von toSet kann hier fehlen; dann gilt der Typ
+            // einer Verwendung der Hilfsvariable
+            i64[] uses = [];
+            LanguageServer::namesNamed(unit, v, mut uses);
+            for (i64 id : uses) {
+                if (id < a.checker.rt.types.length) {
+                    i64 t = a.checker.rt.types[id];
+                    if (t >= 0 && a.checker.types.kind(t) != TK::Error) {
+                        return t;
+                    }
+                }
+            }
+        }
+        return r;
+    }
+
+    static void namesNamed(Node n, string v, mut i64[] out) {
+        if (n.kind == "name" && n.text == v && n.id >= 0) {
+            out.push(n.id);
+        }
+        for (Node k : n.kids) {
+            LanguageServer::namesNamed(k, v, mut out);
+        }
     }
 
     static void declsNamed(Node n, string v, mut i64[] out) {
@@ -2055,8 +2088,8 @@ private:
 
     // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
     static void chainItems(mut Json items) {
-        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip"];
-        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "any", "all", "none", "forEach", "find", "join", "fold"];
+        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "any", "all", "none", "forEach", "find", "join", "fold"];
         for (string x : stages) {
             items.append(item(x, 2, "stage of a chain"));
         }

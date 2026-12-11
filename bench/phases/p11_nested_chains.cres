@@ -1,0 +1,94 @@
+// Phasen M43: flatMap, concat und toSet (R-13.111, R-13.112) gegen dieselben Schleifen von Hand.
+// Eigenes Programm statt weiterer Phasen in p10_chains: ein größeres main verschlechtert dort
+// die Übersetzung der bestehenden Phasen.
+using cres.collections.Set;
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 offset = 17;
+    // 1.000 Vektoren mit je 10.000 Zahlen
+    i64[][] vv = [];
+    for (i64 i = 0; i < 1000; i++) {
+        i64[] row = [];
+        for (i64 j = 0; j < 10000; j++) {
+            row.push((i * 7 + j * 13) % 1000);
+        }
+        vv.push(row);
+    }
+    // 10 Millionen Zahlen, 1.000 verschiedene
+    i64[] v = [];
+    for (i64 i = 0; i < 10000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 setup = t.restart();
+
+    i64 s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        s = s + vv.seq().flatMap((i64[] row) => row.seq().filter((i64 x) => (x + offset) % 3 == 0)).map((i64 x) => x * 2 + 1).sum();
+    }
+    print("phase chain_flat " + t.restart().toString());
+    print("check chain_flat " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64[] row : vv) {
+            for (i64 x : row) {
+                if ((x + offset) % 3 == 0) {
+                    s = s + (x * 2 + 1);
+                }
+            }
+        }
+    }
+    print("phase hand_flat " + t.restart().toString());
+    print("check hand_flat " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        s = s + v.seq().concat(vv[round]).filter((i64 x) => (x + offset) % 3 == 0).map((i64 x) => x * 2 + 1).sum();
+    }
+    print("phase chain_concat " + t.restart().toString());
+    print("check chain_concat " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (i64 x : v) {
+            if ((x + offset) % 3 == 0) {
+                s = s + (x * 2 + 1);
+            }
+        }
+        for (i64 x : vv[round]) {
+            if ((x + offset) % 3 == 0) {
+                s = s + (x * 2 + 1);
+            }
+        }
+    }
+    print("phase hand_concat " + t.restart().toString());
+    print("check hand_concat " + s.toString());
+
+    // 1 Million Zahlen mit vielen gleichen
+    i64 n = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Set<i64> set = v.seq().take(1000000).toSet();
+        n = n + set.length();
+    }
+    print("phase chain_toset " + t.restart().toString());
+    print("check chain_toset " + n.toString());
+
+    n = 0;
+    for (i64 round = 0; round < 5; round++) {
+        Set<i64> set = new Set<i64>();
+        i64 k = 0;
+        for (i64 x : v) {
+            if (k >= 1000000) {
+                break;
+            }
+            set.add(x);
+            k++;
+        }
+        n = n + set.length();
+    }
+    print("phase hand_toset " + t.restart().toString());
+    print("check hand_toset " + n.toString());
+    return 0;
+}

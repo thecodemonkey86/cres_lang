@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.32
+// Erwartet: Ausgabe "01\n7"; Exit-Code 0
+class Key {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+i32 main(string[] args) {
+    // das Vektorliteral übernimmt die own-Variable; sie wird am Ende des Blocks nicht freigegeben
+    Key[] all = [];
+    for (i64 i = 0; i < 2; i++) {
+        Key k = new Key(i);
+        Key[] v = [k];
+        all.push(v.pop());
+    }
+    print(all[0].id.toString() + all[1].id.toString());
+    Key[] w = [];
+    {
+        Key m = new Key(7);
+        w = [m];
+    }
+    print(w[0].id.toString());
+    return 0;
+}

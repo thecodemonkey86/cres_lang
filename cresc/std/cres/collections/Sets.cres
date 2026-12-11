@@ -1,0 +1,19 @@
+// Standardbibliothek: cres.collections, Mengen aus Vektoren (Kapitel 13, R-13.18, M43)
+// Reiner Cres-Quelltext wie Vectors: die Endoperation toSet() einer Kette (R-13.112) ruft
+// Sets::from mit vollem Namen und einem Vektor aus dem ersten Element (oder einem leeren); der
+// Typ der Elemente folgt aus dem Vektor, die Umschreibung muss ihn nicht kennen.
+package cres.collections;
+
+export class Sets {
+public:
+    // Eine Menge mit den Elementen von items in ihrer Reihenfolge; von gleichen Elementen bleibt
+    // das erste (R-13.18). Die Elemente werden verschoben, nicht kopiert.
+    static Set<T> from<T : Hashable & Equatable<T>>(own T[] items) {
+        Set<T> s = new Set<T>();
+        Vectors::reverse(mut items);
+        while (items.length > 0) {
+            s.add(items.pop());
+        }
+        return s;
+    }
+}

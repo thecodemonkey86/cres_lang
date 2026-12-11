@@ -153,6 +153,8 @@ pub struct Checker<'p> {
     pending_recv: Option<Place>,
     /// Darf `this` verändert werden (`mut`-Methode, Konstruktor, Destruktor, copy)?
     this_mut: bool,
+    /// M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
+    concat_types: HashMap<String, Ty>,
     /// Rolle des nächsten geprüften Lambdas (Kapitel 16)
     sync_next: Option<SyncLambda>,
     /// Wurzel des Empfängers des gerade geprüften Aufrufs (für `Scope.spawn`)
@@ -258,6 +260,7 @@ impl<'p> Checker<'p> {
             sync_recv: None,
             pending_recv: None,
             this_mut: false,
+            concat_types: HashMap::new(),
         }
     }
 
@@ -488,7 +491,36 @@ impl<'p> Checker<'p> {
         if self.find_local(&name.name).is_some() {
             self.err(name.span, "R-8.17", format!("{} shadows a visible variable", name.name));
         }
+        let ty = if self.concat_element(&name.name, &ty) { ty } else { Ty::Error };
         self.new_local(&name.name, ty, kind)
+    }
+
+    /// M43 (R-13.114): Das Element nach concat heißt in jedem Teil der Kette
+    /// `$seqcN_Zeile_Spalte` (Umschreibung); alle Teile verlangen denselben Elementtyp, gemeldet
+    /// an der Stelle von concat. false: der Typ weicht ab (das Element gilt dann als fehlerhaft,
+    /// ohne Folgemeldungen)
+    fn concat_element(&mut self, name: &str, ty: &Ty) -> bool {
+        if name.starts_with("$seqf_") {
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            self.err(span, "R-13.114", "flatMap needs a regular lambda with one parameter and an expression as its body");
+            return true;
+        }
+        if !name.starts_with("$seqc") || ty.is_error() {
+            return true;
+        }
+        let Some(pt) = self.concat_types.get(name).cloned() else {
+            self.concat_types.insert(name.to_string(), ty.clone());
+            return true;
+        };
+        if pt.unformed() == ty.unformed() {
+            return true;
+        }
+        let ps: Vec<&str> = name.split('_').collect();
+        let span = Span { line: ps[1].parse().unwrap_or(0), col: ps[2].parse().unwrap_or(0) };
+        let msg = format!("concat needs the same element type in both parts, not {} and {}", self.show(&pt), self.show(ty));
+        self.err(span, "R-13.114", msg);
+        false
     }
 
     fn frame(&mut self) -> &mut Frame {
@@ -1094,6 +1126,10 @@ impl<'p> Checker<'p> {
                     exit.narrow(&f);
                     let mut back = c.flow.clone();
                     back.narrow(&w);
+                    // do … while (false) läuft genau einmal (M43: gemeinsamer Rumpf nach concat)
+                    if matches!(cond.kind, E::Literal(ast::Literal::Bool(false))) {
+                        back = Flow::dead();
+                    }
                     (back, exit)
                 });
                 !infinite || contains_break(body)
@@ -1732,6 +1768,9 @@ impl<'p> Checker<'p> {
             if let Some((id, sp)) = late {
                 let mut lt = self.probe(|c| c.expr(value, None));
                 if matches!(lt, Ty::Null | Ty::Void) {
+                    lt = Ty::Error;
+                }
+                if !self.concat_element(&n.name, &lt) {
                     lt = Ty::Error;
                 }
                 if self.quiet == 0 {
@@ -2456,11 +2495,13 @@ impl<'p> Checker<'p> {
                 self.err(span, "R-4.32", format!("The array has {n} elements, but the literal has {}", items.len()));
             }
         }
+        // R-4.32: Der Vektor besitzt seine Elemente; eine own-Variable wird verschoben (M43)
         match el {
             Some(t) => {
                 for x in items {
                     let xt = self.expr(x, Some(&t));
                     self.require(&xt, &t, x.span, Some(x));
+                    self.consume(x, &xt, &t, "R-5.3", &["R-4.32"]);
                 }
                 match exp {
                     Some(Ty::Array(..)) => exp.unwrap(),
@@ -2473,9 +2514,11 @@ impl<'p> Checker<'p> {
                     return Ty::Error;
                 }
                 let first = self.expr(&items[0], None);
+                self.consume(&items[0], &first, &first, "R-5.3", &["R-4.32"]);
                 for x in &items[1..] {
                     let xt = self.expr(x, Some(&first));
                     self.require(&xt, &first, x.span, Some(x));
+                    self.consume(x, &xt, &first, "R-5.3", &["R-4.32"]);
                 }
                 Ty::Vector(Box::new(first))
             }

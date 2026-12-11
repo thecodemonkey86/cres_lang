@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (flatMap verlangt ein normales Lambda).
+i32 main(string[] args) {
+    i64[] xs = [1, 2];
+    i64 n = xs.seq().flatMap(own (i64 x) => [x, x]).count(); // FEHLER
+    return 0;
+}

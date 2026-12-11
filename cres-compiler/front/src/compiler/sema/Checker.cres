@@ -268,6 +268,8 @@ private:
     string[] lastCaptures = [];
     // Proben der Argumente im aktuellen Rumpf, nach Knoten (probeArg)
     Map<i64, ProbeMemo> probeMemo = new Map<i64, ProbeMemo>();
+    // M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
+    Map<string, i64> concatTypes = new Map<string, i64>();
     // ---- Durchlauf auf Verdacht (looped): > 0, solange einer läuft. Die Journale halten je
     // geschriebener Angabe den Knoten und den alten Wert, damit sie sich zurücknehmen lässt.
     i64 spec = 0;
@@ -1080,6 +1082,7 @@ private:
         spec = 0;
         clearJournals();
         probeMemo.clear();
+        concatTypes.clear();
     }
 
     // ------------------------------------------------------------ Meldungen
@@ -1550,7 +1553,43 @@ private:
         i64 last = locals.length - 1;
         locals[last].line = name.line;
         locals[last].col = name.col;
+        if (!concatElement(name.text, ty)) {
+            locals[last].ty = types.error();
+        }
         return id;
+    }
+
+    // M43 (R-13.114): Das Element nach concat heißt in jedem Teil der Kette $seqcN_Zeile_Spalte
+    // (Desugar); alle Teile verlangen denselben Elementtyp, gemeldet an der Stelle von concat.
+    // false: der Typ weicht ab (das Element gilt dann als fehlerhaft, ohne Folgemeldungen)
+    bool concatElement(string name, i64 ty) mut {
+        if (name.startsWith("$seqf_")) {
+            string[] fs = name.split("_");
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.114", "flatMap needs a regular lambda with one parameter and an expression as its body");
+            return true;
+        }
+        if (!name.startsWith("$seqc") || types.isError(ty)) {
+            return true;
+        }
+        i64 pt = -1;
+        {
+            ref i64? prev = concatTypes.get(name);
+            if (prev != null) {
+                pt = prev;
+            }
+        }
+        if (pt < 0) {
+            concatTypes.put(name, ty);
+            return true;
+        }
+        if (types.unformed(pt) == types.unformed(ty)) {
+            return true;
+        }
+        string[] ps = name.split("_");
+        i32 l = i32::parse(ps[1]);
+        i32 c = i32::parse(ps[2]);
+        err(l, c, "R-13.114", "concat needs the same element type in both parts, not " + show(pt) + " and " + show(ty));
+        return false;
     }
 
     i64 top() {
@@ -2431,6 +2470,10 @@ private:
             exit.narrow(f);
             Flow back = flow.dup();
             back.narrow(w);
+            // do … while (false) läuft genau einmal (M43: gemeinsamer Rumpf nach concat)
+            if (Checker::isFalse(s.kids[1])) {
+                back = Flow::deadFlow();
+            }
             return (back, exit);
         }
         if (s.kind == "for") {
@@ -3185,6 +3228,9 @@ private:
             if (lli >= 0 && locals[lli].lateDecl >= 0) {
                 i64 lt = probeExpr(value);
                 if (types.kind(lt) == TK::Null || types.kind(lt) == TK::Void) {
+                    lt = types.error();
+                }
+                if (!concatElement(target.text, lt)) {
                     lt = types.error();
                 }
                 locals[lli].ty = lt;
@@ -4225,10 +4271,13 @@ private:
                 err(e.line, e.col, "R-4.32", message);
             }
         }
+        // R-4.32: Der Vektor besitzt seine Elemente; eine own-Variable wird verschoben (M43)
+        string[] a = ["R-4.32"];
         if (el >= 0) {
             for (Node x : e.kids) {
                 i64 xt = expr(x, el);
                 discard requireE(xt, el, x);
+                consume(x, xt, el, "R-5.3", a);
             }
             if (exp >= 0 && types.kind(exp) == TK::Array) {
                 return exp;
@@ -4240,9 +4289,11 @@ private:
             return types.error();
         }
         i64 first = expr(e.kids[0], -1);
+        consume(e.kids[0], first, first, "R-5.3", a);
         for (i64 i = 1; i < e.kids.length; i++) {
             i64 xt = expr(e.kids[i], first);
             discard requireE(xt, first, e.kids[i]);
+            consume(e.kids[i], xt, first, "R-5.3", a);
         }
         return types.wrap(TK::Vector, first);
     }
@@ -7266,6 +7317,10 @@ private:
 
     static bool isTrue(Node e) {
         return e.kind == "bool" && e.text == "true";
+    }
+
+    static bool isFalse(Node e) {
+        return e.kind == "bool" && e.text == "false";
     }
 
     // Enthält die Anweisung ein break, das diese Schleife verlässt?

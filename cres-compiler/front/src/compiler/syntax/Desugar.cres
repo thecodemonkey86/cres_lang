@@ -82,6 +82,63 @@ public:
     Node[] targs = [];
 }
 
+// M43: Eine Kette mit flatMap oder concat wird zu mehreren Schleifen, geschachtelt (flatMap) oder
+// hintereinander (concat). Die Rümpfe entstehen als Vorlagen (slots) mit Platzhaltern ("slot":
+// L Schleife, T gemeinsamer Rumpf nach concat, S Einschub) und werden am Ende zusammengesetzt.
+class SeqLoop {
+public:
+    Node? src = null;
+    // Seq::range: Grenzen, Schritt und größter Wert vor dem Überlauf, ihr Zustand
+    bool range = false;
+    string rlo = "";
+    string rhi = "";
+    string rst = "";
+    string rtop = "";
+    Node rangePre = new Node("block", "", 0, 0);
+    string elem = "";
+    // Stelle der Schleifenvariable: Bezeichner seq bzw. range oder die Stufe (Schlüssel der
+    // Rückmeldungen, M41); Zeile 0: Stelle der Kette
+    i32 keyLine = 0;
+    i32 keyCol = 0;
+    i32 line = 0;
+    i32 col = 0;
+    i64 bodySlot = -1;
+    i64 seg = -1;
+    // erste Schleife ihres Abschnitts; eine weitere (concat) beginnt erst nach der ersten
+    bool first = true;
+
+    constructor() { }
+}
+
+// M43: Merker, der eine Kette oder einen Teil beendet: take wirkt am Ende des Durchlaufs
+// (deferred), alle anderen mit sofortigem break; geprüft am Ende jeder Schleife aus loops
+class SeqFlag {
+public:
+    string name;
+    bool deferred = false;
+    // Schleife, in deren Rumpf take steht (-1: im gemeinsamen Rumpf nach concat)
+    i64 home = -1;
+    i64[] loops = [];
+
+    constructor(string name) {
+        this.name = name;
+    }
+}
+
+// M43: Abschnitt einer Kette: die Kette selbst, die Kette im Lambda von flatMap, das Argument von
+// concat. loops sind die Schleifen, die die Elemente bis zur laufenden Stufe liefern.
+class SeqSeg {
+public:
+    // Vorlage des Zustands (-1: Zustand der ganzen Kette, pre) und der Wurzel (-1: root)
+    i64 preSlot = -1;
+    i64 rootSlot = -1;
+    i64[] loops = [];
+    // Schleifen in der Wurzel (ab 2 werden Quellen mit Wirkung vorher gebunden)
+    i64 roots = 0;
+
+    constructor() { }
+}
+
 export class Desugar {
 public:
     // Schreibt alle Ketten im Baum um
@@ -151,7 +208,7 @@ public:
 
     // Stufe mit n Argumenten (R-13.111)
     static bool isStage(string m, i64 n) {
-        if (m == "filter" || m == "map" || m == "mapNotNull" || m == "takeWhile" || m == "skipWhile" || m == "take" || m == "skip") {
+        if (m == "filter" || m == "map" || m == "mapNotNull" || m == "takeWhile" || m == "skipWhile" || m == "take" || m == "skip" || m == "flatMap" || m == "concat") {
             return n == 1;
         }
         return false;
@@ -159,7 +216,7 @@ public:
 
     // Endoperation mit n Argumenten (R-13.112)
     static bool isTerminal(string m, i64 n) {
-        if (m == "count" || m == "sum" || m == "min" || m == "max" || m == "first" || m == "last" || m == "toVector") {
+        if (m == "count" || m == "sum" || m == "min" || m == "max" || m == "first" || m == "last" || m == "toVector" || m == "toSet") {
             return n == 0;
         }
         if (m == "any" || m == "all" || m == "none" || m == "forEach" || m == "find" || m == "join") {
@@ -293,6 +350,19 @@ private:
     string rst = "";
     // größter Wert, von dem aus der Schritt noch in i64 bleibt (i64::MAX - Schritt)
     string rtop = "";
+    // M43: die Kette enthält flatMap oder concat (mehrere Schleifen, SeqLoop)
+    bool general = false;
+    SeqLoop[] loops = [];
+    Node[] slots = [];
+    SeqFlag[] flags = [];
+    SeqSeg[] segs = [];
+    i64[] segStack = [];
+    // Vorlage, zu der body gehört; innerste Schleife am Schreibpunkt; body ist ein gemeinsamer
+    // Rumpf nach concat (dort setzt continue nur den Rumpf fort, jeder Abbruch geht über Merker)
+    i64 curSlot = -1;
+    i64 ctxLoop = -1;
+    bool inJoin = false;
+    Node root = new Node("block", "", 0, 0);
 
     // ------------------------------------------------------------ Durchlauf
 
@@ -467,7 +537,7 @@ private:
         col = f.col;
         collectInto(mut iter, mut c);
         startChain(mut c);
-        if (curOwned || c.range.length > 0) {
+        if (general ? curOwned : (curOwned || c.range.length > 0)) {
             Node d = nn("local", "");
             d.add(tnode);
             d.add(idn);
@@ -481,7 +551,9 @@ private:
             d.add(name(cur));
             body.add(d);
         }
-        if (stop != "" && Desugar::hasLoopContinue(bodyStmt)) {
+        if (general) {
+            forBodyGeneral(bodyStmt);
+        } else if (stop != "" && Desugar::hasLoopContinue(bodyStmt)) {
             // continue im Rumpf darf die Abbruchprüfung am Ende des Durchlaufs nicht
             // überspringen: bool brk = false; do { S } while (false); if (brk) break;
             string brk = fresh("brk");
@@ -634,6 +706,11 @@ private:
         stop = "";
         takeSeen = false;
         needScope = false;
+        general = Desugar::nested(c);
+        if (general) {
+            startGeneral(mut c);
+            return;
+        }
         bool hasTake = false;
         for (SeqStage s : c.stages) {
             if (s.name == "take") {
@@ -641,26 +718,7 @@ private:
             }
         }
         if (c.range.length > 0) {
-            // Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst
-            // nach den Argumenten der Stufen und der Endoperation (makeLoop, R-13.110)
-            rlo = fresh("lo");
-            rhi = fresh("hi");
-            rst = fresh("st");
-            rangePre = blk();
-            rangePre.add(local(primType("i64"), rlo, replace(mut c.range[0], Desugar::dummy())));
-            rangePre.add(local(primType("i64"), rhi, replace(mut c.range[1], Desugar::dummy())));
-            if (c.range.length > 2) {
-                rangePre.add(local(primType("i64"), rst, replace(mut c.range[2], Desugar::dummy())));
-            } else {
-                rangePre.add(local(primType("i64"), rst, lit("int", "1")));
-            }
-            // i64 top = st > 0 ? 9223372036854775807 - st : 0;
-            rtop = fresh("top");
-            Node tc = nn("cond", "");
-            tc.add(bin(">", name(rst), lit("int", "0")));
-            tc.add(bin("-", lit("int", "9223372036854775807"), name(rst)));
-            tc.add(lit("int", "0"));
-            rangePre.add(local(primType("i64"), rtop, tc));
+            rangeSetup(mut c);
             cur = fresh("i");
         } else {
             cur = fresh("e");
@@ -678,6 +736,29 @@ private:
         }
     }
 
+    // Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst nach den
+    // Argumenten der Stufen und der Endoperation (makeLoop, R-13.110)
+    void rangeSetup(mut SeqChain c) mut {
+        rlo = fresh("lo");
+        rhi = fresh("hi");
+        rst = fresh("st");
+        rangePre = blk();
+        rangePre.add(local(primType("i64"), rlo, replace(mut c.range[0], Desugar::dummy())));
+        rangePre.add(local(primType("i64"), rhi, replace(mut c.range[1], Desugar::dummy())));
+        if (c.range.length > 2) {
+            rangePre.add(local(primType("i64"), rst, replace(mut c.range[2], Desugar::dummy())));
+        } else {
+            rangePre.add(local(primType("i64"), rst, lit("int", "1")));
+        }
+        // i64 top = st > 0 ? 9223372036854775807 - st : 0;
+        rtop = fresh("top");
+        Node tc = nn("cond", "");
+        tc.add(bin(">", name(rst), lit("int", "0")));
+        tc.add(bin("-", lit("int", "9223372036854775807"), name(rst)));
+        tc.add(lit("int", "0"));
+        rangePre.add(local(primType("i64"), rtop, tc));
+    }
+
     void stage(string m, mut Node[] args) mut {
         Node fn = replace(mut args[0], Desugar::dummy());
         if (m == "filter") {
@@ -689,7 +770,8 @@ private:
             Node tb = blk();
             string b = test(fn, mut tb);
             Desugar::moveKids(mut tb, mut body);
-            body.add(ifs(not(name(b)), blk1(nn("break", "")), null));
+            Node ex = exitStmt();
+            body.add(ifs(not(name(b)), blk1(ex), null));
         } else if (m == "skipWhile") {
             string w = fresh("w");
             pre.add(local(primType("bool"), w, lit("bool", "true")));
@@ -707,6 +789,16 @@ private:
             }
             cur = v;
             curOwned = true;
+        } else if (m == "take" && general) {
+            // M43: Merker je Schleife und Abschnitt; wirkt am Ende des Durchlaufs
+            string sf = flagFor(true);
+            string t = fresh("t");
+            string k = fresh("k");
+            pre.add(local(primType("i64"), t, fn));
+            pre.add(local(primType("i64"), k, lit("int", "0")));
+            pre.add(ifs(bin("<=", name(t), lit("int", "0")), blk1(assign(name(sf), lit("bool", "true"))), null));
+            body.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
+            body.add(ifs(bin(">=", name(k), name(t)), blk1(assign(name(sf), lit("bool", "true"))), null));
         } else if (m == "take") {
             string t = fresh("t");
             string k = fresh("k");
@@ -733,6 +825,9 @@ private:
 
     // continue; nach take vorher die Abbruchprüfung
     Node cont() {
+        if (general) {
+            return contGeneral();
+        }
         Node b = blk();
         if (takeSeen) {
             b.add(ifs(name(stop), blk1(nn("break", "")), null));
@@ -759,7 +854,7 @@ private:
             Desugar::moveKids(mut tb, mut body);
             Node hit = blk();
             hit.add(assign(name(r), lit("bool", t == "any" ? "true" : "false")));
-            hit.add(nn("break", ""));
+            hit.add(exitStmt());
             if (t == "all") {
                 body.add(ifs(not(name(b)), hit, null));
             } else {
@@ -837,7 +932,7 @@ private:
                 Node better = ifs(cmp, blk1(assign(name(v), name(cur))), null);
                 body.add(ifs(name(f), take1, better));
             } else if (t == "first") {
-                take1.add(nn("break", ""));
+                take1.add(exitStmt());
                 body.add(take1);
             } else if (t == "last") {
                 body.add(take1);
@@ -846,7 +941,7 @@ private:
                 Node tb = blk();
                 string b = test(fn, mut tb);
                 Desugar::moveKids(mut tb, mut body);
-                take1.add(nn("break", ""));
+                take1.add(exitStmt());
                 body.add(ifs(name(b), take1, null));
             }
             string r = fresh("r");
@@ -857,19 +952,38 @@ private:
             post.add(local(nn("var", ""), r, cnd));
             return r;
         }
-        if (t == "toVector") {
+        if (t == "toVector" || t == "toSet") {
+            // toSet (M43): das erste Element legt über cres.collections.Sets::from([e]) den Typ
+            // der Menge fest, die weiteren kommen mit add hinzu; eine leere Kette nimmt den Weg
+            // über einen leeren Vektor desselben Typs
+            bool set = t == "toSet";
             string r = fresh("r");
             string f = fresh("f");
+            string s = set ? fresh("r") : "";
             pre.add(late(r));
+            if (set) {
+                pre.add(late(s));
+            }
             pre.add(local(primType("bool"), f, lit("bool", "true")));
             Node first = blk();
             Node arr = nn("array", "");
             arr.add(name(cur));
             first.add(assign(name(r), arr));
+            if (set) {
+                Node[] sargs = [name(r)];
+                first.add(assign(name(s), staticCall("Sets", "from", sargs)));
+            }
             first.add(assign(name(f), lit("bool", "false")));
             Node[] pargs = [name(cur)];
-            body.add(ifs(name(f), first, blk1(evalStmt(methodCall(name(r), "push", pargs)))));
-            post.add(ifs(name(f), blk1(assign(name(r), nn("array", ""))), null));
+            body.add(ifs(name(f), first, blk1(evalStmt(methodCall(name(set ? s : r), set ? "add" : "push", pargs)))));
+            Node empty = blk1(assign(name(r), nn("array", "")));
+            if (set) {
+                Node[] eargs = [name(r)];
+                empty.add(assign(name(s), staticCall("Sets", "from", eargs)));
+                post.add(ifs(name(f), empty, null));
+                return s;
+            }
+            post.add(ifs(name(f), empty, null));
             return r;
         }
         // join(sep)
@@ -887,6 +1001,9 @@ private:
 
     // Schleife über die Quelle mit dem gesammelten Rumpf
     Node makeLoop(mut SeqChain c) mut {
+        if (general) {
+            return finishGeneral();
+        }
         Node rp = replace(mut rangePre, blk());
         Desugar::moveKids(mut rp, mut pre);
         Node b = replace(mut body, blk());
@@ -1000,6 +1117,575 @@ private:
         loop.add(src ?? Desugar::dummy());
         loop.add(b);
         return loop;
+    }
+
+    // ------------------------------------------------------------ M43: mehrere Schleifen
+
+    // Enthält die Kette flatMap oder concat (auch in einem inneren Teil)?
+    static bool nested(SeqChain c) {
+        for (SeqStage s : c.stages) {
+            if (s.name == "flatMap" || s.name == "concat") {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Wie startChain für eine Kette mit flatMap oder concat: die Quelle wird die erste Schleife,
+    // jede Stufe schreibt in den Rumpf der innersten Schleife (bzw. den gemeinsamen Rumpf)
+    void startGeneral(mut SeqChain c) mut {
+        SeqLoop[] l0 = [];
+        loops = l0;
+        Node[] s0 = [];
+        slots = s0;
+        SeqFlag[] f0 = [];
+        flags = f0;
+        SeqSeg[] g0 = [];
+        segs = g0;
+        i64[] k0 = [];
+        segStack = k0;
+        root = blk();
+        curSlot = -1;
+        ctxLoop = -1;
+        inJoin = false;
+        segs.push(new SeqSeg());
+        segStack.push(0);
+        openChain(mut c);
+        info.anchor(c.baseLine, c.baseCol, c.baseName, cur);
+        stagesGeneral(mut c);
+    }
+
+    void stagesGeneral(mut SeqChain c) mut {
+        for (mut SeqStage s : mut c.stages) {
+            if (s.name == "flatMap") {
+                flatMapStage(mut s.args, s.line, s.col);
+            } else if (s.name == "concat") {
+                concatStage(mut s.args, s.line, s.col);
+            } else {
+                stage(s.name, mut s.args);
+            }
+            info.anchor(s.line, s.col, s.name, cur);
+        }
+    }
+
+    // Quelle einer (Teil-)Kette als neue Schleife im laufenden Abschnitt
+    void openChain(mut SeqChain c) mut {
+        SeqLoop l = new SeqLoop();
+        if (c.range.length > 0) {
+            rangeSetup(mut c);
+            l.range = true;
+            l.rlo = rlo;
+            l.rhi = rhi;
+            l.rst = rst;
+            l.rtop = rtop;
+            l.rangePre = replace(mut rangePre, blk());
+            l.elem = fresh("i");
+            l.keyLine = c.rangeLine;
+            l.keyCol = c.rangeCol;
+            curOwned = true;
+        } else {
+            l.src = take(mut c.src);
+            l.elem = fresh("e");
+            l.keyLine = c.seqLine;
+            l.keyCol = c.seqCol;
+            curOwned = false;
+        }
+        openLoop(l);
+    }
+
+    void openLoop(own SeqLoop l) mut {
+        i64 si = segStack[segStack.length - 1];
+        i64 id = loops.length;
+        l.seg = si;
+        l.first = segs[si].roots == 0;
+        segs[si].roots = segs[si].roots + 1;
+        l.line = line;
+        l.col = col;
+        l.bodySlot = newSlot();
+        cur = l.elem;
+        elem = l.elem;
+        Node m = marker("L", id);
+        i64 rs = segs[si].rootSlot;
+        if (rs < 0) {
+            root.add(m);
+        } else {
+            slots[rs].add(m);
+        }
+        segs[si].loops.push(id);
+        i64 bs = l.bodySlot;
+        loops.push(l);
+        switchBody(bs);
+        ctxLoop = id;
+        inJoin = false;
+    }
+
+    // flatMap(f): f wird eingesetzt; sein Rumpf (Quelle oder Kette) wird eine innere Schleife mit
+    // eigenem Zustand je äußerem Element (R-13.110, R-13.114)
+    void flatMapStage(mut Node[] args, i32 sl, i32 sc) mut {
+        Node fn = replace(mut args[0], Desugar::dummy());
+        Node wrap = blk();
+        Node inner = Desugar::dummy();
+        if (Desugar::inlineable(fn, 1, false)) {
+            // Der Parameter gilt nur im Rumpf des Lambdas, nicht in den Stufen danach, die im Rumpf
+            // der inneren Schleife stehen: dort heißt er name$N (Meldungen zeigen name, Program)
+            string pn = fn.kids[0].kids[0].kids[1].text;
+            counter++;
+            string hid = pn + "$" + counter.toString();
+            Desugar::renameParam(mut fn.kids[1], pn, hid);
+            fn.kids[0].kids[0].kids[1].text = hid;
+            wrap.add(refTo(mut fn.kids[0].kids[0]));
+            inner = replace(mut fn.kids[1], Desugar::dummy());
+        } else {
+            // R-13.114: nur ein gewöhnliches Lambda mit einem Ausdruck als Rumpf; die Prüfung meldet
+            // es an der Hilfsvariable $seqf_Zeile_Spalte, die Kette wird dennoch umgeschrieben
+            wrap.add(late("$seqf_" + sl.toString() + "_" + sc.toString()));
+            Node[] cargs = [name(cur)];
+            inner = callFn(fn, cargs);
+        }
+        i64 ps = newSlot();
+        i64 rs = newSlot();
+        wrap.add(marker("S", ps));
+        wrap.add(marker("S", rs));
+        body.add(wrap);
+        SeqSeg g = new SeqSeg();
+        g.preSlot = ps;
+        g.rootSlot = rs;
+        segs.push(g);
+        segStack.push(segs.length - 1);
+        Node outerPre = replace(mut pre, blk());
+        openSub(inner, sl, sc);
+        slots[ps] = replace(mut pre, outerPre);
+        popSeg();
+    }
+
+    // concat(q): eine weitere Schleife nach den bisherigen; die Stufen danach stehen in einem
+    // gemeinsamen Rumpf, den beide Teile einsetzen. Das Element heißt in beiden Teilen gleich
+    // ($seqcN_Zeile_Spalte); die Prüfung verlangt denselben Typ (R-13.114).
+    void concatStage(mut Node[] args, i32 sl, i32 sc) mut {
+        Node q = replace(mut args[0], Desugar::dummy());
+        string a = cur;
+        bool aOwned = curOwned;
+        i64 si = segStack[segStack.length - 1];
+        if (segs[si].roots < 2) {
+            segs[si].roots = 2;
+        }
+        i64 ts = newSlot();
+        body.add(marker("T", ts));
+        SeqSeg g = new SeqSeg();
+        g.preSlot = segs[si].preSlot;
+        g.rootSlot = segs[si].rootSlot;
+        g.roots = 2;
+        segs.push(g);
+        segStack.push(segs.length - 1);
+        openSub(q, sl, sc);
+        body.add(marker("T", ts));
+        popSeg();
+        counter++;
+        string c = "$seqc" + counter.toString() + "_" + sl.toString() + "_" + sc.toString();
+        renameAll(a, c);
+        string qn = cur;
+        renameAll(qn, c);
+        cur = c;
+        curOwned = aOwned && curOwned;
+        switchBody(ts);
+        inJoin = true;
+    }
+
+    // Quelle eines inneren Teils: eine Kette (mit Stufen) oder ein Ausdruck, den for durchläuft
+    void openSub(own Node e, i32 sl, i32 sc) mut {
+        Node x = e;
+        while (Desugar::parenSource(fb, x)) {
+            Node k = replace(mut x.kids[0], Desugar::dummy());
+            x = k;
+        }
+        if (Desugar::isSource(fb, x)) {
+            SeqChain c = new SeqChain();
+            collectInto(mut x, mut c);
+            openChain(mut c);
+            info.anchor(c.baseLine, c.baseCol, c.baseName, cur);
+            stagesGeneral(mut c);
+            return;
+        }
+        SeqLoop l = new SeqLoop();
+        l.src = x;
+        l.elem = fresh("e");
+        l.keyLine = sl;
+        l.keyCol = sc;
+        curOwned = false;
+        openLoop(l);
+    }
+
+    // Ende eines inneren Teils: seine Schleifen liefern nun auch die Elemente des umgebenden
+    void popSeg() mut {
+        i64 si = segStack.pop();
+        i64 pi = segStack[segStack.length - 1];
+        i64[] ls = [];
+        for (i64 l : segs[si].loops) {
+            ls.push(l);
+        }
+        for (i64 l : ls) {
+            segs[pi].loops.push(l);
+        }
+    }
+
+    i64 newSlot() mut {
+        slots.push(blk());
+        return slots.length - 1;
+    }
+
+    Node marker(string kind, i64 id) {
+        Node m = new Node("slot", kind, 0, 0);
+        m.id = id;
+        return m;
+    }
+
+    // body wird die Vorlage s (-1: keine); die bisherige wird abgelegt
+    void switchBody(i64 s) mut {
+        if (curSlot >= 0) {
+            slots[curSlot] = replace(mut body, blk());
+        }
+        curSlot = s;
+        body = blk();
+    }
+
+    void renameAll(string from, string to) mut {
+        Desugar::renameIn(mut pre, from, to);
+        Desugar::renameIn(mut body, from, to);
+        for (i64 i = 0; i < slots.length; i++) {
+            Desugar::renameIn(mut slots[i], from, to);
+        }
+        for (mut SeqLoop l : mut loops) {
+            if (l.elem == from) {
+                l.elem = to;
+            }
+        }
+        for (i64 i = 0; i < info.anchorVar.length; i++) {
+            if (info.anchorVar[i] == from) {
+                info.anchorVar[i] = to;
+            }
+        }
+    }
+
+    // Benennt eine Variable in einem Ausdruck um (Namen und Deklarationen, nicht Member, Typen
+    // und Muster)
+    static void renameParam(mut Node n, string from, string to) {
+        if (n.kind == "type" || n.kind == "typename" || n.kind == "qname" || n.kind == "sref") {
+            return;
+        }
+        if ((n.kind == "name" || n.kind == "id") && n.text == from) {
+            n.text = to;
+        }
+        for (i64 i = 0; i < n.kids.length; i++) {
+            bool skip = (n.kind == "member" && i == 1) || (n.kind == "pname" && n.kids[i].kind == "id");
+            if (!skip) {
+                Desugar::renameParam(mut n.kids[i], from, to);
+            }
+        }
+    }
+
+    static void renameIn(mut Node n, string from, string to) {
+        if ((n.kind == "name" || n.kind == "id") && n.text == from) {
+            n.text = to;
+        }
+        for (mut Node k : mut n.kids) {
+            Desugar::renameIn(mut k, from, to);
+        }
+    }
+
+    // break, das die Kette beendet (bei takeWhile ihren Teil): mit mehr als einer Schleife oder
+    // im gemeinsamen Rumpf über einen Merker, den das Ende jeder dieser Schleifen prüft
+    Node exitStmt() mut {
+        if (!general) {
+            return nn("break", "");
+        }
+        i64 si = segStack[segStack.length - 1];
+        if (!inJoin && segs[si].loops.length == 1 && segs[si].loops[0] == ctxLoop) {
+            return nn("break", "");
+        }
+        string f = flagFor(false);
+        Node b = blk();
+        b.add(assign(name(f), lit("bool", "true")));
+        b.add(nn("break", ""));
+        return b;
+    }
+
+    // Merker für die Schleifen des laufenden Abschnitts (deferred: take, am Ende des Durchlaufs)
+    string flagFor(bool deferred) mut {
+        i64 si = segStack[segStack.length - 1];
+        i64 home = deferred && !inJoin ? ctxLoop : -1;
+        for (SeqFlag f : flags) {
+            if (f.deferred == deferred && f.home == home && Desugar::sameLoops(f.loops, segs[si].loops)) {
+                return f.name;
+            }
+        }
+        string n = fresh("stop");
+        SeqFlag f = new SeqFlag(n);
+        f.deferred = deferred;
+        f.home = home;
+        for (i64 l : segs[si].loops) {
+            f.loops.push(l);
+        }
+        flags.push(f);
+        pre.add(local(primType("bool"), n, lit("bool", "false")));
+        return n;
+    }
+
+    static bool sameLoops(i64[] a, i64[] b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Merker von take, die vor einem continue in der innersten Schleife zu prüfen sind
+    string[] deferredHere() {
+        string[] out = [];
+        if (inJoin) {
+            return out;
+        }
+        for (SeqFlag f : flags) {
+            if (f.deferred && f.home == ctxLoop) {
+                out.push(f.name);
+            }
+        }
+        return out;
+    }
+
+    // continue: im gemeinsamen Rumpf (in do … while (false)) springt es an dessen Ende, wo die
+    // Schleife ihre Merker prüft
+    Node contGeneral() {
+        Node b = blk();
+        string[] ds = deferredHere();
+        if (ds.length > 0) {
+            b.add(ifs(orOf(ds), blk1(nn("break", "")), null));
+        }
+        b.add(nn("continue", ""));
+        return b;
+    }
+
+    Node orOf(string[] ns) {
+        Node e = name(ns[0]);
+        for (i64 i = 1; i < ns.length; i++) {
+            e = bin("||", e, name(ns[i]));
+        }
+        return e;
+    }
+
+    // Rumpf von for über eine Kette mit mehreren Schleifen: break verlässt die ganze Kette über
+    // einen Merker; continue darf die Prüfung eines take am Ende des Durchlaufs nicht überspringen
+    void forBodyGeneral(own Node s) mut {
+        bool wrap = deferredHere().length > 0 && Desugar::hasLoopContinue(s);
+        Node inner = blk();
+        bool brk = Desugar::hasLoopBreak(s);
+        inner.add(s);
+        if (brk) {
+            string f = flagFor(false);
+            i32 l0 = line;
+            i32 c0 = col;
+            markBreaks(mut inner, f);
+            line = l0;
+            col = c0;
+        }
+        if (wrap) {
+            Node once = nn("dowhile", "");
+            once.add(inner);
+            once.add(lit("bool", "false"));
+            body.add(once);
+        } else {
+            body.add(inner);
+        }
+    }
+
+    // break, das die umgebende Schleife verlässt (nicht in switch, innerer Schleife oder Lambda)
+    static bool hasLoopBreak(Node n) {
+        if (n.kind == "break") {
+            return true;
+        }
+        if (n.kind == "lambda" || n.kind == "switch" || Desugar::isLoop(n)) {
+            return false;
+        }
+        for (Node k : n.kids) {
+            if (Desugar::hasLoopBreak(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Setzt die Schleifen zusammen: Grenzen und gebundene Quellen nach den Argumenten aller
+    // Stufen, je Abschnitt in der Reihenfolge der Schleifen (R-13.110); liefert die Schleifen
+    Node finishGeneral() mut {
+        switchBody(-1);
+        for (i64 i = 0; i < loops.length; i++) {
+            Node add = blk();
+            if (loops[i].range) {
+                Node rp = replace(mut loops[i].rangePre, blk());
+                Desugar::moveKids(mut rp, mut add);
+            } else if (bindLoop(i)) {
+                Node? s0 = take(mut loops[i].src);
+                Node src = s0 ?? Desugar::dummy();
+                counter++;
+                string n = "$seqs" + counter.toString();
+                i32 kl = loops[i].keyLine > 0 ? loops[i].keyLine : loops[i].line;
+                i32 kc = loops[i].keyLine > 0 ? loops[i].keyCol : loops[i].col;
+                bool asRef = fb.contains(Desugar::key("b", kl, kc));
+                Node d = nn(asRef ? "ref" : "local", "");
+                d.add(nn("var", ""));
+                d.add(new Node("id", n, kl, kc));
+                d.add(src);
+                add.add(d);
+                loops[i].src = name(n);
+                info.bound = true;
+                if (segs[loops[i].seg].preSlot < 0) {
+                    needScope = true;
+                }
+            }
+            i64 ps = segs[loops[i].seg].preSlot;
+            if (ps < 0) {
+                Desugar::moveKids(mut add, mut pre);
+            } else {
+                Desugar::moveKids(mut add, mut slots[ps]);
+            }
+        }
+        return fillNode(root);
+    }
+
+    // Eine Quelle mit Wirkung wird vor den Schleifen gebunden, wenn eine weitere Schleife ihres
+    // Abschnitts folgt (concat: die Quellen in ihrer Reihenfolge) oder ein Merker die Schleife
+    // vorher ausschließen kann (take(0), R-13.110)
+    bool bindLoop(i64 i) {
+        ref Node? sn = loops[i].src;
+        if (sn == null || Desugar::pure(sn)) {
+            return false;
+        }
+        return segs[loops[i].seg].roots >= 2 || flagsOf(i, true).length > 0;
+    }
+
+    // Merker, die das Ende der Schleife i prüft; guard: die vor ihr geprüft werden (take, und
+    // für eine Schleife nach concat alle)
+    string[] flagsOf(i64 i, bool guard) {
+        string[] out = [];
+        for (SeqFlag f : flags) {
+            bool has = false;
+            for (i64 l : f.loops) {
+                if (l == i) {
+                    has = true;
+                }
+            }
+            if (has && (!guard || f.deferred || !loops[i].first)) {
+                out.push(f.name);
+            }
+        }
+        return out;
+    }
+
+    // Kopie der Vorlage mit eingesetzten Platzhaltern
+    Node fillNode(Node t) {
+        Node r = new Node(t.kind, t.text, t.line, t.col);
+        for (Node k : t.kids) {
+            if (k.kind != "slot") {
+                r.add(fillNode(k));
+            } else if (k.text == "S") {
+                Node part = fillNode(slots[k.id]);
+                Desugar::moveKids(mut part, mut r);
+            } else if (k.text == "T") {
+                r.add(joinNode(k.id));
+            } else {
+                r.add(loopNode(k.id));
+            }
+        }
+        return r;
+    }
+
+    // gemeinsamer Rumpf nach concat; mit break oder continue in do … while (false), damit beide
+    // an seinem Ende landen, wo die Schleife ihre Merker prüft. Ohne Merker steht der Rumpf am
+    // Ende der Schleife und braucht das nicht (ein break verlässt dann nie mehrere Schleifen).
+    Node joinNode(i64 id) {
+        Node part = fillNode(slots[id]);
+        if (flags.length > 0 && (Desugar::hasLoopContinue(part) || Desugar::hasLoopBreak(part))) {
+            Node once = nn("dowhile", "");
+            once.add(part);
+            once.add(lit("bool", "false"));
+            return once;
+        }
+        return part;
+    }
+
+    Node loopNode(i64 id) {
+        Node b = fillNode(slots[loops[id].bodySlot]);
+        string[] ends = flagsOf(id, false);
+        if (ends.length > 0 && !Desugar::alwaysJumps(b)) {
+            b.add(ifs(orOf(ends), blk1(nn("break", "")), null));
+        }
+        Node loop = rawLoop(id, b);
+        string[] gs = flagsOf(id, true);
+        if (gs.length > 0) {
+            return ifs(not(orOf(gs)), blk1(loop), null);
+        }
+        return loop;
+    }
+
+    Node rawLoop(i64 id, own Node b) {
+        ref SeqLoop l = loops[id];
+        Node v = l.keyLine > 0 ? new Node("id", l.elem, l.keyLine, l.keyCol) : nn("id", l.elem);
+        if (l.range) {
+            Node init = nn("local", "");
+            init.add(primType("i64"));
+            init.add(v);
+            init.add(name(l.rlo));
+            Node cnd = bin("&&", bin(">", name(l.rst), lit("int", "0")), bin("<", name(l.elem), name(l.rhi)));
+            Node exprs = nn("exprs", "");
+            Node up = nn("assign", "=");
+            up.add(name(l.elem));
+            Node nx = nn("cond", "");
+            nx.add(bin(">", name(l.elem), name(l.rtop)));
+            nx.add(name(l.rhi));
+            nx.add(bin("+", name(l.elem), name(l.rst)));
+            up.add(nx);
+            exprs.add(up);
+            Node loop = nn("for", "");
+            loop.add(init);
+            loop.add(cnd);
+            loop.add(exprs);
+            loop.add(b);
+            return loop;
+        }
+        Node loop = nn("foreach", "");
+        loop.add(nn("var", ""));
+        loop.add(v);
+        ref Node? sn = l.src;
+        if (sn != null) {
+            loop.add(Desugar::copyNode(sn));
+        } else {
+            loop.add(Desugar::dummy());
+        }
+        loop.add(b);
+        return loop;
+    }
+
+    // Aufruf cres.collections.Klasse::m(args)
+    Node staticCall(string cls, string m, own Node[] xs) {
+        Node q = nn("qname", "");
+        q.add(nn("id", "cres"));
+        q.add(nn("id", "collections"));
+        q.add(nn("id", cls));
+        Node tn = nn("typename", "");
+        tn.add(q);
+        tn.add(nn("targs", ""));
+        Node sr = nn("sref", "");
+        sr.add(tn);
+        sr.add(nn("id", m));
+        Node st = nn("static", "");
+        st.add(sr);
+        Node call = nn("call", "");
+        call.add(st);
+        call.add(argsOf(xs));
+        return call;
     }
 
     // ------------------------------------------------------------ Lambdas der Stufen

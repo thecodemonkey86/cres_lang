@@ -33,9 +33,43 @@ pub struct Diag {
     pub warning: bool,
 }
 
+/// M43: Der Parameter des Lambdas von flatMap heißt nach der Umschreibung `name$N`
+/// (`cres_syntax::desugar`); Meldungen zeigen `name`.
+pub fn unhide(m: String) -> String {
+    if !m.contains('$') {
+        return m;
+    }
+    let mut out = String::new();
+    let (mut word, mut held, mut digits) = (false, false, false);
+    for c in m.chars() {
+        if digits && c.is_ascii_digit() {
+            continue;
+        }
+        digits = false;
+        if held {
+            held = false;
+            if c.is_ascii_digit() {
+                digits = true;
+                continue;
+            }
+            out.push('$');
+        }
+        if c == '$' && word {
+            held = true;
+            continue;
+        }
+        word = c.is_alphanumeric() || c == '_';
+        out.push(c);
+    }
+    if held {
+        out.push('$');
+    }
+    out
+}
+
 impl Diag {
     pub fn error(file: &Path, span: Span, rule: &'static str, message: impl Into<String>) -> Diag {
-        Diag { file: file.to_path_buf(), span, rule, also: Vec::new(), message: message.into(), warning: false }
+        Diag { file: file.to_path_buf(), span, rule, also: Vec::new(), message: unhide(message.into()), warning: false }
     }
 
     /// Nennt der Fehler die Regel `r` (als Hauptregel oder als Begründung)?
