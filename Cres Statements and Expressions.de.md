@@ -46,6 +46,8 @@ Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basiskl
 
 **R-8.11 (Weitere Ausdrücke).** `cast`: Kapitel 4, Abschnitt 3; `as`: Kapitel 4, R-4.23; `copy` und `new`: Kapitel 7; `?.` und `??`: Kapitel 6; Lambdas: Kapitel 10.
 
+**R-8.29 (Interpolationsliterale).** Ein Interpolationsliteral `$"…"` (Kapitel 2) hat den Typ `string`: der Text des Literals mit dem Text jedes Platzhalters an seiner Stelle. Die Platzhalter werden von links nach rechts und jeder genau einmal ausgewertet (R-8.2). Ihr Wert wird nur gelesen; nichts wird verschoben, und ein Zwischenwert wird wie in jedem Ausdruck am Ende der Anweisung freigegeben. Erlaubt sind `string`, Ganzzahl- und Gleitkommatypen, `char`, `bool` sowie Klassen- und Mixin-Typen mit einer öffentlichen Methode `toString()` ohne Parameter mit Ergebnis `string`; der Text des Platzhalters ist das Ergebnis von `toString()` (Kapitel 13, R-13.11 bis R-13.13). Ein Platzhalter mit einem Typ `T?` ist ein Fehler (zuerst auf `null` prüfen oder `??` benutzen), ebenso einer mit einem anderen Typ (Vektor, Tupel, Funktionswert, Enum, Typ-Parameter); der Fehler wird am Ausdruck des Platzhalters gemeldet. Wirft ein Platzhalter, entsteht kein String. Eine Formatangabe nach `:` regelt Kapitel 13, R-13.115. Die Verkettung mit `+` bleibt auf Strings beschränkt (Kapitel 4, R-4.20); eine Implementierung darf eine Kette `a + b + …` über Strings in einem Schritt verketten, wenn Reihenfolge und Ergebnis dieselben bleiben.
+
 ## 4. Anweisungen
 
 ### 4.1 Ausdrucksanweisungen
@@ -128,3 +130,4 @@ Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie 
 | R-8.24, R-8.25 switch, break | `a02_control_flow.cres`; Laufzeit `l10_case_constants.cres`, `l17_case_labels_share_binding.cres` | `n38_case_labels_bind_different_names.cres`, `n39_case_labels_bind_different_types.cres`, `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 unerreichbarer Code | `a05_warning.cres` | – |
+| R-8.29 Interpolationsliterale | Laufzeit `l18_interpolation.cres`, `l19_interpolation_order.cres` | `n40_placeholder_nullable.cres`, `n41_placeholder_vector.cres`, `n42_placeholder_tuple.cres`, `n43_placeholder_enum.cres`, `n44_placeholder_type_parameter.cres`, `n45_placeholder_class_without_tostring.cres` |

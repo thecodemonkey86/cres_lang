@@ -11,6 +11,29 @@ public:
     static string hex(i64 n) { fail("eingebaut"); }
     static string hex(ui64 n) { fail("eingebaut"); }
     static string fixed(f64 x, i32 digits) { fail("eingebaut"); }
+    // M44 (R-13.15): links mit Nullen auf width Zeichen, hinter einem führenden - oder +; Text,
+    // der danach nicht mit einer Ziffer beginnt (NaN, inf), wird mit Leerzeichen aufgefüllt
+    static string padZero(string digits, i64 width) {
+        i64 n = digits.length;
+        if (n >= width) {
+            return digits;
+        }
+        i64 start = 0;
+        if (n > 0 && (digits[0] == '-' || digits[0] == '+')) {
+            start = 1;
+        }
+        if (start >= n || digits[start] < '0' || digits[start] > '9') {
+            return filler(width - n, ' ') + digits;
+        }
+        return digits.substring(0, start) + filler(width - n, '0') + digits.substring(start, n);
+    }
+    // M44 (R-13.15): + vor einem Text, der nicht mit - beginnt; NaN bleibt ohne Vorzeichen
+    static string forceSign(string digits) {
+        if (digits.startsWith("-") || digits == "NaN") {
+            return digits;
+        }
+        return "+" + digits;
+    }
 private:
     static string filler(i64 count, char fill) {
         string one = fill.toString();

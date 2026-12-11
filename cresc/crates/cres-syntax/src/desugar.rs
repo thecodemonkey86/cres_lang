@@ -122,7 +122,7 @@ fn is_terminal(m: &str, n: usize) -> bool {
 
 /// `x.m(args)` ohne `?.`: (Name, Empfänger, Argumente)
 fn method_of(e: &Expr) -> Option<(&str, &Expr, &[Arg])> {
-    if let ExprKind::Call { callee, args } = &e.kind {
+    if let ExprKind::Call { callee, args, .. } = &e.kind {
         if let ExprKind::Member { object, name, safe: false, .. } = &callee.kind {
             return Some((name.name.as_str(), object, args));
         }
@@ -136,7 +136,7 @@ fn plain_args(args: &[Arg]) -> bool {
 
 /// Bezeichner `seq` eines Aufrufs `x.seq()`
 fn seq_ident(e: &Expr) -> Option<&Ident> {
-    if let ExprKind::Call { callee, args } = &e.kind {
+    if let ExprKind::Call { callee, args, .. } = &e.kind {
         if let ExprKind::Member { name, safe: false, .. } = &callee.kind {
             if name.name == "seq" && args.is_empty() {
                 return Some(name);
@@ -152,7 +152,7 @@ fn is_base(fb: &HashSet<String>, e: &Expr) -> bool {
     if let Some(id) = seq_ident(e) {
         return fb.is_empty() || !fb.contains(&key('s', id.span));
     }
-    let ExprKind::Call { callee, args } = &e.kind else { return false };
+    let ExprKind::Call { callee, args, .. } = &e.kind else { return false };
     let ExprKind::Static(sr) = &callee.kind else { return false };
     if sr.member.name != "range" {
         return false;
@@ -582,7 +582,7 @@ impl Desugar {
                 self.walk_expr(otherwise);
             }
             ExprKind::Member { object, .. } => self.walk_expr(object),
-            ExprKind::Call { callee, args } => {
+            ExprKind::Call { callee, args, .. } => {
                 self.walk_expr(callee);
                 for a in args {
                     self.walk_expr(&mut a.expr);
@@ -643,7 +643,7 @@ impl Desugar {
         let b = self.block(inner);
         let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Block(b) });
         let par = self.expr(ExprKind::Paren(Box::new(lam)));
-        self.expr(ExprKind::Call { callee: Box::new(par), args: Vec::new() })
+        self.expr(ExprKind::Call { callee: Box::new(par), args: Vec::new(), fmt: None })
     }
 
     /// `for (T x : kette) S`
@@ -749,7 +749,7 @@ impl Desugar {
     fn terminal_code(&mut self, e: Expr, out: &mut Vec<Stmt>) -> String {
         self.at = e.span;
         let mut c = Chain::default();
-        let ExprKind::Call { callee, args } = e.kind else { unreachable!() };
+        let ExprKind::Call { callee, args, .. } = e.kind else { unreachable!() };
         let ExprKind::Member { object, name, .. } = callee.kind else { unreachable!() };
         c.term = name.name;
         c.targs = args.into_iter().map(|a| a.expr).collect();
@@ -784,7 +784,7 @@ impl Desugar {
     }
 
     fn collect_into(&mut self, e: Expr, c: &mut Chain) {
-        let ExprKind::Call { callee, args } = e.kind else { unreachable!() };
+        let ExprKind::Call { callee, args, .. } = e.kind else { unreachable!() };
         match callee.kind {
             ExprKind::Static(sr) => {
                 if let StaticOwner::Named(tn) = &sr.owner {
@@ -1871,7 +1871,7 @@ impl Desugar {
         let sr = StaticRef { owner: StaticOwner::Named(TypeName { name: QualifiedName { parts }, args: Vec::new() }), member, span };
         let callee = self.expr(ExprKind::Static(sr));
         let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
-        self.expr(ExprKind::Call { callee: Box::new(callee), args })
+        self.expr(ExprKind::Call { callee: Box::new(callee), args, fmt: None })
     }
 
     /// Dieselbe Stelle mit neuer laufender Nummer (Kopie eines gemeinsamen Rumpfs)
@@ -1995,7 +1995,7 @@ impl Desugar {
         };
         let par = self.expr(ExprKind::Paren(Box::new(callee)));
         let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
-        self.expr(ExprKind::Call { callee: Box::new(par), args })
+        self.expr(ExprKind::Call { callee: Box::new(par), args, fmt: None })
     }
 
     // -------------------------------------------------------------- Knoten
@@ -2122,7 +2122,7 @@ impl Desugar {
         let name = self.syn_ident(m);
         let mem = self.expr(ExprKind::Member { object: Box::new(recv), name, safe: false, cont: false });
         let args = args.into_iter().map(|e| Arg { borrow_mut: false, expr: e }).collect();
-        self.expr(ExprKind::Call { callee: Box::new(mem), args })
+        self.expr(ExprKind::Call { callee: Box::new(mem), args, fmt: None })
     }
 }
 
@@ -2444,7 +2444,7 @@ fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
             visit_expr(v, object);
             v.member(name);
         }
-        ExprKind::Call { callee, args } => {
+        ExprKind::Call { callee, args, .. } => {
             visit_expr(v, callee);
             for a in args {
                 visit_expr(v, &mut a.expr);

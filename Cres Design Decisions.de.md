@@ -512,6 +512,18 @@ Entschieden am 9.12.2026; Einzelheiten in „Cres Anweisungen und Ausdrücke“ 
 - [E] Ein Aufruf ist kein Zuweisungsziel, auch nicht mit dem Ergebnis `ref mut T` (`counts.at(key) += 1;` ist ein Fehler). Der Ort wird erst gebunden oder als `mut`-Argument übergeben. Gründe: Zuweisungen bleiben auf Namen, Felder und Elemente beschränkt, wie in Kapitel 8 festgelegt; die Lebensdauer des Orts ist an einer Bindung sichtbar; und ein Ausdruck, der aussieht wie ein Wert, ändert nichts.
 - [E] In generischem Code entscheidet der Wert zur Laufzeit: Ein `mut`-Argument mit einem Typparameter als Typ schreibt einen Grundwert oder `string` zurück, ein Objekt nicht. Damit ändert auch `Mutex<i64>.lock((mut i64 n) => …)` den Zustand, was vorher in allen drei Implementierungen verloren ging.
 
+## 24d. Text-Interpolation (M44)
+
+Entschieden am 11.12.2026; Einzelheiten in Kapitel 2 (Spezifikationsgerüst), „Cres Anweisungen und Ausdrücke“ (R-8.29) und „Cres Standardbibliothek“ (R-13.115).
+
+- [E] Text mit eingesetzten Werten kommt als Literal `$"…{ausdruck:angabe}…"`, nicht als Bibliotheksfunktion `format("{} …", a, b)`. Diese bräuchte variadische Methoden, die Cres nicht hat, und fände eine falsche Anzahl oder Angabe erst zur Laufzeit; das Literal prüft Typ und Angabe beim Übersetzen und kostet nicht mehr als die Verkettung von Hand.
+- [E] Das Präfix `$` ist nötig, weil viele bestehende Literale `{` enthalten (vor allem C-Text im Compiler); gewöhnliche Literale bleiben unverändert.
+- [E] Ein `:` beginnt die Formatangabe nur einzeln und außerhalb von Klammern; `::` bleibt der statische Zugriff, und `a ? b : c` steht in Klammern (sonst ein Syntaxfehler mit Hinweis).
+- [E] Der Parser schreibt das Literal sofort in eine Verkettung mit `toString()` und Aufrufen von `cres.fmt.Fmt` um; kein späterer Schritt (Prüfung, `CGen`, `cresi`, `cresc`) braucht einen eigenen Knoten. Der Aufruf, der einen Platzhalter in Text wandelt, trägt eine Markierung; an ihr meldet die Prüfung Fehler unter R-8.29 und R-13.115 am Platzhalter statt als fehlende Methode.
+- [E] `x` schreibt eine negative Zahl als `-` und Betrag (`toString(16)`), nicht als Zweierkomplement wie `Fmt::hex`: Der Text hängt so nicht von der Breite des Typs ab, und `0` füllt wie bei Dezimalzahlen hinter dem Vorzeichen auf.
+- [E] `+` ist erlaubt und zeigt das Vorzeichen immer (nicht zusammen mit `x`); `-` ohne Breite ist ein Fehler statt ohne Wirkung.
+- [E] Verworfen für M44: eine Breite aus einem Ausdruck, Ausrichtung zur Mitte, Tausendertrenner, wissenschaftliche Schreibweise, Formatangaben für eigene Klassen (ein Mixin `Formattable`) und `toString` an Enums, Vektoren und Tupeln.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

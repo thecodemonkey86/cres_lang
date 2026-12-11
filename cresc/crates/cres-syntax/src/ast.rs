@@ -540,7 +540,9 @@ pub enum ExprKind {
     /// `cont`: Glied hinter einem `?.` derselben Kette, ohne eigenes `?` geschrieben (R-6.16);
     /// es ist `safe`, weil es bei `null` mit übersprungen wird
     Member { object: Box<Expr>, name: Ident, safe: bool, cont: bool },
-    Call { callee: Box<Expr>, args: Vec<Arg> },
+    /// `fmt`: der Aufruf wandelt den Wert eines Platzhalters eines Interpolationsliterals in
+    /// Text (M44): `"$fmt"` ohne, `"$fmt:Angabe"` mit Formatangabe (R-8.29, R-13.115)
+    Call { callee: Box<Expr>, args: Vec<Arg>, fmt: Option<String> },
     Index { object: Box<Expr>, index: Box<Expr> },
     /// `a[from..to]`, beide Grenzen optional
     Slice { object: Box<Expr>, from: Option<Box<Expr>>, to: Option<Box<Expr>> },

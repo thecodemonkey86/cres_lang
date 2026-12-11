@@ -763,5 +763,14 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#placeholder.
+    def enterPlaceholder(self, ctx:CresParser.PlaceholderContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#placeholder.
+    def exitPlaceholder(self, ctx:CresParser.PlaceholderContext):
+        pass
+
+
 
 del CresParser

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Vektor hat kein toString() und steht in keinem Platzhalter).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print($"v = {v}"); // FEHLER
+    return 0;
+}

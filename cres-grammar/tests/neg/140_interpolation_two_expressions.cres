@@ -1,0 +1,2 @@
+// Name: Zwei Ausdrücke in einem Platzhalter
+class T { void m(i64 n) { string s = $"a {n m} b"; } }

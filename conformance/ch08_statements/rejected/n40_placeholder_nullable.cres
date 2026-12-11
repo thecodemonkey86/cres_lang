@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Platzhalter nimmt keinen Wert vom Typ T?; erst prüfen oder ?? benutzen).
+i32 main(string[] args) {
+    string? name = args.length > 5 ? "x" : null;
+    print($"Hallo {name}"); // FEHLER
+    return 0;
+}

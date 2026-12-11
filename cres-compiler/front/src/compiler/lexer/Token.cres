@@ -14,6 +14,8 @@ export enum Kind {
     // nur in Lexer.lexRaw (M20): Kommentar bzw. Direktivzeile mit ihrem Text
     Comment,
     Directive,
+    // Interpolationsliteral $"…" (M44); Text ohne $" und ", Platzhalter noch nicht zerlegt
+    Interp,
 }
 
 // Schlüsselwörter und Satzzeichen als Zahl (M7-Nachtrag): der Parser vergleicht ein Token
@@ -83,6 +85,7 @@ public:
             case Eof: return "eof";
             case Comment: return "comment";
             case Directive: return "directive";
+            case Interp: return "interp";
         }
     }
 

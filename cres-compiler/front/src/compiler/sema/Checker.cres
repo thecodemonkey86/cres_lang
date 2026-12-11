@@ -9,6 +9,7 @@ using cres.collections.Map;
 using cres.text.StringBuilder;
 using compiler.syntax.Node;
 using compiler.syntax.Desugar;
+using compiler.syntax.FormatSpec;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using cres.env.Env;
@@ -252,6 +253,8 @@ private:
     IdList[] callMoved = [];
     // > 0: Der Ausdruck ist Teil eines größeren Orts, dessen Zugriff schon geprüft ist.
     i64 placeQuiet = 0;
+    // > 0, während ein Platzhalter eines Interpolationsliterals auf Probe geprüft wird (M44)
+    i64 fmtProbe = 0;
     // Bindungen der Marken eines case (R-8.24): Namen und Typen des case, die der laufenden
     // Marke (name:typ) und ob die Marke schon einen Fehler hat
     string[] caseNames = [];
@@ -3994,6 +3997,9 @@ private:
             return member(e.kids[0], e.kids[1], e.text == "safe", Checker::isCont(e), e.line, e.col);
         }
         if (k == "call") {
+            if (e.text.length >= 4 && fmtProbe == 0 && e.text.startsWith("$fmt") && placeholderFails(e)) {
+                return types.error();
+            }
             lastTarget = null;
             i64 r = call(e.kids[0], e.kids[1], e.line, e.col);
             recordCall(e);
@@ -4011,6 +4017,63 @@ private:
         }
         // postinc, postdec
         return incDec(e.kids[0], e.line, e.col);
+    }
+
+    // Platzhalter eines Interpolationsliterals (M44): e ist der Aufruf, der den Wert in Text
+    // wandelt (Text "$fmt" bzw. "$fmt:Angabe"). Meldet einen Wert, der nicht in Text gewandelt
+    // werden kann (R-8.29), und eine Formatangabe, die nicht stimmt oder nicht zum Typ passt
+    // (R-13.115); true, wenn gemeldet wurde.
+    bool placeholderFails(Node e) mut {
+        ref Node callee = e.kids[0];
+        if (callee.kind == "member") {
+            return placeholderFailsAt(e, callee.kids[0]);
+        }
+        return placeholderFailsAt(e, e.kids[1].kids[0].kids[0]);
+    }
+
+    bool placeholderFailsAt(Node e, Node x) mut {
+        i64 xt = probeExpr(x);
+        if (types.isError(xt)) {
+            return false;
+        }
+        if (types.isNullable(xt)) {
+            err(x.line, x.col, "R-8.29", "A placeholder cannot take a value of type " + show(xt) + "; check it for null first or use ??");
+            discard expr(x, -1);
+            return true;
+        }
+        i64 core = types.core(xt);
+        if (e.text.length > 4) {
+            string spec = e.text.substring(5, e.text.length);
+            FormatSpec fs = new FormatSpec(spec);
+            string problem = "";
+            bool num = types.isNumeric(core);
+            bool integer = types.isInteger(core);
+            if (!fs.valid) {
+                problem = "Invalid format specifier '" + spec + "'";
+            } else if (fs.dot && (!num || integer)) {
+                problem = "The format specifier '." + fs.digits + "' requires a floating-point value, found " + show(xt);
+            } else if (fs.hex && !integer) {
+                problem = "The format specifier 'x' requires an integer value, found " + show(xt);
+            } else if (fs.plus && !num) {
+                problem = "The format specifier '+' requires a number, found " + show(xt);
+            } else if (fs.zero && !num) {
+                problem = "The format specifier '0' requires a number, found " + show(xt);
+            }
+            if (problem.length > 0) {
+                err(e.line, e.col, "R-13.115", problem);
+                discard expr(x, -1);
+                return true;
+            }
+        }
+        fmtProbe++;
+        i64 vt = probeExpr(e);
+        fmtProbe--;
+        if (types.isError(vt) || !types.isString(types.core(vt))) {
+            err(x.line, x.col, "R-8.29", show(xt) + " cannot be used in a placeholder: it has no public toString() without parameters that returns string");
+            discard expr(x, -1);
+            return true;
+        }
+        return false;
     }
 
     i64 copyExpr(Node e) mut {

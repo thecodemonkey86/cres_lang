@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115, R-13.15, R-13.12, R-13.13
+// Erwartet: Ausgabe "[   42][42   ][  äb][äb  ][  c][true  ][  Näme]\n[42][äb][äb][18446744073709551615]\n[+42][-42][+0][+3.14159][-0.5][+18446744073709551615][-128]\n[00042][-0042][+0042][-00128][-42][0]\n[3][3.14][-0.500][   3.142][3.1     ][00003.14][-0000.50][10000000000.0]\n[ff][-2a][  2a][2a  ][002a][ffffffffffffffff][-80]\n[   NaN][  +inf][-Infinity]\n-007+0077  ab|+3-3NaN+\näbtruefalse"; Exit-Code 0
+// Jede Formatangabe und jede erlaubte Kombination: Breite, -, +, 0, .n und x, an Ganzzahlen aller
+// Breiten, Gleitkomma, string, char und bool; Breite kleiner als der Text, Breite in Zeichen;
+// Fmt::padZero und Fmt::forceSign direkt; toString an string und bool.
+using cres.fmt.Fmt;
+
+class Name {
+public:
+    string toString() { return "Näme"; }
+}
+
+i32 main(string[] args) {
+    i64 n = 42;
+    i64 neg = -42;
+    i8 small = -128;
+    ui64 big = 18446744073709551615;
+    f64 x = 3.14159;
+    f32 y = -0.5;
+    string s = "äb";
+    // Breite, rechts- und linksbündig
+    print($"[{n:5}][{n:-5}][{s:4}][{s:-4}][{'c':3}][{true:-6}][{new Name():6}]");
+    // Breite kleiner als der Text
+    print($"[{n:1}][{s:1}][{s:-1}][{big:3}]");
+    // Vorzeichen
+    print($"[{n:+}][{neg:+}][{0:+}][{x:+}][{y:+}][{big:+}][{small:+}]");
+    // Nullen
+    print($"[{n:05}][{neg:05}][{n:+05}][{small:06}][{neg:02}][{0:000}]");
+    // Stellen
+    print($"[{x:.0}][{x:.2}][{y:.3}][{x:8.3}][{x:-8.1}][{x:08.2}][{y:+08.2}][{1.0e10:.1}]");
+    // hexadezimal
+    print($"[{255:x}][{neg:x}][{n:4x}][{n:-4x}][{n:04x}][{big:x}][{small:x}]");
+    // Text, der nicht mit einer Ziffer beginnt
+    f64 nan = 0.0 / 0.0;
+    f64 inf = 1.0 / 0.0;
+    print($"[{nan:+06}][{inf:+06.1}][{-inf:06}]");
+    // die Hilfen direkt
+    print(Fmt::padZero("-7", 4) + Fmt::padZero("+7", 4) + Fmt::padZero("7", 0) + Fmt::padZero("ab", 4) + "|" + Fmt::forceSign("3") + Fmt::forceSign("-3") + Fmt::forceSign("NaN") + Fmt::forceSign(""));
+    // toString an string und bool
+    print(s.toString() + true.toString() + false.toString());
+    return 0;
+}

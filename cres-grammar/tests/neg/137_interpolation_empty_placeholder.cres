@@ -1,0 +1,2 @@
+// Name: Leerer Platzhalter
+class T { void m(i64 n) { string s = $"a {} b"; } }

@@ -121,7 +121,7 @@ private:
 
     static bool isWord(Token t) {
         return t.kind == Kind::Ident || t.kind == Kind::Keyword || t.kind == Kind::Int
-            || t.kind == Kind::Float || t.kind == Kind::Str || t.kind == Kind::Char;
+            || t.kind == Kind::Float || t.kind == Kind::Str || t.kind == Kind::Char || t.kind == Kind::Interp;
     }
 
     // Operatoren, die immer zweistellig sind: ein Leerzeichen auf jeder Seite

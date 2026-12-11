@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29, R-8.2
+// Erwartet: Ausgabe "1-+2-003-ff abcd\n~2\n~1\n<C1|C2  >\nC3/C3\n3\n~4\ngefangen boom\nvorher\n~3"; Exit-Code 0
+// Die Platzhalter werden von links nach rechts und jeder genau einmal ausgewertet, auch mit
+// Formatangabe. Ein Zwischenwert in einem Platzhalter wird danach freigegeben, ein eigener Wert
+// wird nur gelesen; wirft ein späterer Platzhalter, entsteht kein String.
+using cres.core.Exception;
+
+class Log {
+public:
+    string text = "";
+    i64 note(string s, i64 v) mut {
+        text = text + s;
+        return v;
+    }
+}
+
+class Counted {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    string toString() { return "C" + n.toString(); }
+}
+
+class Boom {
+public:
+    static i64 fail(i64 n) {
+        if (n > 0) {
+            throw new Exception("boom");
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Log log = new Log();
+    string s = $"{log.note("a", 1)}-{log.note("b", 2):+}-{log.note("c", 3):03}-{log.note("d", 255):x}";
+    print(s + " " + log.text);
+    // ein Zwischenwert lebt bis zum Ende der Anweisung
+    string t = $"<{new Counted(1)}|{new Counted(2):-4}>";
+    print(t);
+    // ein eigener Wert wird nur gelesen und bleibt nutzbar
+    Counted own3 = new Counted(3);
+    print($"{own3}/{own3}");
+    print(own3.n.toString());
+    // wirft ein späterer Platzhalter, entsteht kein String
+    string u = "vorher";
+    try {
+        u = $"{new Counted(4)}{Boom::fail(1)}";
+    } catch (Exception e) {
+        print("gefangen " + e.message);
+    }
+    print(u);
+    return 0;
+}

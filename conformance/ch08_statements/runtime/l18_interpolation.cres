@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29
+// Erwartet: Ausgabe "-8 65535 9007199254740993\n0.1 0.3333333333333333 1500\nßtruefalse Ada\n(3, -4) (0, 1)\n42 10 3 ADA\n7 pos [Ada]\n{ -8 } {} "Ada"\t|\näöü € 😀ß\nnur Text\n||\n-8-8-8"; Exit-Code 0
+// Ein Interpolationsliteral setzt den Text jedes Platzhalters ein: Zahlen, Zeichen, bool, string,
+// Objekte mit toString(), geschachtelte Literale, statische Zugriffe, Aufrufe und ein
+// Bedingungsausdruck in Klammern; {{ und }} sind Klammern, Escapes gelten wie sonst.
+using cres.collections.Map;
+
+class Point {
+public:
+    i64 x;
+    i64 y;
+    constructor(i64 x, i64 y) {
+        this.x = x;
+        this.y = y;
+    }
+    string toString() {
+        return $"({x}, {y})";
+    }
+}
+
+class Util {
+public:
+    static i64 twice(i64 n) {
+        return n * 2;
+    }
+    static const i64 LIMIT = 10;
+}
+
+i32 main(string[] args) {
+    i8 a = -8;
+    ui16 b = 65535;
+    i64 c = 9007199254740993;
+    f32 d = 0.1;
+    f64 e = 1.0 / 3.0;
+    char ch = 'ß';
+    bool yes = true;
+    string name = "Ada";
+    Point p = new Point(3, -4);
+    print($"{a} {b} {c}");
+    print($"{d} {e} {1.5e3}");
+    print($"{ch}{yes}{false} {name}");
+    print($"{p} {new Point(0, 1)}");
+    print($"{Util::twice(21)} {Util::LIMIT} {name.length} {name.toUpper()}");
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("k", 7);
+    print($"{m.get("k") ?? 0} {(c > 0 ? "pos" : "neg")} {$"[{name}]"}");
+    print($"{{ {a} }} {{}} \"{name}\"\t|");
+    print($"äöü {"€"} 😀{ch}");
+    print($"nur Text");
+    print($"" + "|" + $"{""}|");
+    string s = $"{a}";
+    print(s + $"{s}{s}");
+    return 0;
+}

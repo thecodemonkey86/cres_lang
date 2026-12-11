@@ -8,6 +8,7 @@
 pub mod ast;
 pub mod desugar;
 pub mod dump;
+pub mod interp;
 pub mod lexer;
 pub mod parser;
 pub mod preprocess;
@@ -195,7 +196,7 @@ mod check {
             ExprKind::Member { object, .. } => expr(object, errors),
             ExprKind::Tuple(xs) | ExprKind::Array(xs) => xs.iter().for_each(|x| expr(x, errors)),
             ExprKind::New { args, .. } => args.iter().for_each(|a| expr(&a.expr, errors)),
-            ExprKind::Call { callee, args } => {
+            ExprKind::Call { callee, args, .. } => {
                 expr(callee, errors);
                 args.iter().for_each(|a| expr(&a.expr, errors));
             }
@@ -258,7 +259,7 @@ mod tests {
             ExprKind::Conditional { cond, then, otherwise } => {
                 format!("({} ? {} : {})", show(cond), show(then), show(otherwise))
             }
-            ExprKind::Call { callee, args } => format!("{}({})", show(callee), args.len()),
+            ExprKind::Call { callee, args, .. } => format!("{}({})", show(callee), args.len()),
             ExprKind::Member { object, name, safe, cont } => {
                 format!("{}{}{}", show(object), if *safe && !*cont { "?." } else { "." }, name.name)
             }

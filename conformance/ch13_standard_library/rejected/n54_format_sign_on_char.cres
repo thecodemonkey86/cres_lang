@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (+ verlangt eine Zahl).
+i32 main(string[] args) {
+    char c = 'a';
+    bool b = true;
+    print($"{c:+}{b}"); // FEHLER
+    return 0;
+}

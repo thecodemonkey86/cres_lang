@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum hat kein toString() und steht in keinem Platzhalter).
+enum Color { Red, Green }
+
+i32 main(string[] args) {
+    Color c = Color::Green;
+    print($"c = {c}"); // FEHLER
+    return 0;
+}

@@ -42,6 +42,7 @@ Stand: 22.11.2026, Entwurf 0.47. Grundlage ist das Dokument „Cres Designentsch
 - Ziffern dürfen mit `_` getrennt werden (`1_000_000`, `0xFF_FF`), aber nicht am Anfang oder Ende einer Ziffernfolge. Es gibt keine Typ-Suffixe.
 - `..` ist ein eigenes Token für Bereiche. `1..3` wird als `1`, `..`, `3` gelesen, nicht als Gleitkommazahl.
 - Es gibt keine Tokens `<<` und `>>`. Schiebeoperatoren bestehen aus zwei aufeinanderfolgenden `<` bzw. `>`, damit `List<List<i32>>` lesbar bleibt.
+- Interpolationsliterale (M44): `$"…"` ist ein String-Literal mit Platzhaltern in `{…}`, etwa `$"{name}: {n:5}"`. `{{` und `}}` stehen für eine einzelne Klammer, die übrigen Escapes sind die gewöhnlicher Literale; ein Zeilenumbruch im Literal ist ein Syntaxfehler. Ein Platzhalter enthält einen Ausdruck, darin auch Zeichen, Strings und weitere Interpolationsliterale; Klammern `()`, `[]` und `{}` werden gezählt, der Platzhalter endet an der passenden `}`. Ein einzelnes `:` (nicht Teil von `::`) außerhalb von Klammern beginnt eine Formatangabe (Kapitel 13, R-13.115); ein Bedingungsausdruck `a ? b : c` steht deshalb in Klammern, sonst ist er ein Syntaxfehler. Ein leerer Platzhalter und ein einzelnes `}` außerhalb eines Platzhalters sind Syntaxfehler. `$""` und Literale ohne Platzhalter sind erlaubt. Die Bedeutung regelt Kapitel 8, R-8.29.
 
 Reservierte Wörter:
 

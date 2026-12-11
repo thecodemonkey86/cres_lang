@@ -97,6 +97,8 @@ pub enum TokenKind {
     /// Inhalt ohne Anführungszeichen, Escapes noch nicht aufgelöst
     Str(String),
     Char(String),
+    /// Interpolationsliteral `$"…"` (M44): Inhalt ohne `$"` und `"`, Platzhalter noch nicht zerlegt
+    Interp(String),
     Punct(Punct),
     /// Zeichen, das kein Token beginnt; der Parser meldet es als Fehler.
     Error(String),
@@ -110,6 +112,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Ident(s) | TokenKind::Int(s) | TokenKind::Float(s) => write!(f, "'{s}'"),
             TokenKind::Str(s) => write!(f, "'\"{s}\"'"),
             TokenKind::Char(s) => write!(f, "''{s}''"),
+            TokenKind::Interp(s) => write!(f, "'$\"{s}\"'"),
             TokenKind::Punct(p) => write!(f, "'{}'", p.as_str()),
             TokenKind::Error(s) => write!(f, "{s}"),
             TokenKind::Eof => write!(f, "end of file"),
@@ -154,6 +157,77 @@ pub fn lex(source: &str) -> Vec<Token> {
         }
     }
     tokens
+}
+
+/// Ende eines gewöhnlichen Stringliterals ab `start` (dort steht `"`): die Stelle hinter dem
+/// schließenden `"`; `None`, wenn es vor dem Zeilenende nicht endet.
+fn plain_end(cs: &[char], start: usize) -> Option<usize> {
+    let mut n = start + 1;
+    loop {
+        match cs.get(n) {
+            Some('"') => return Some(n + 1),
+            Some('\\') if n + 1 < cs.len() => n += 2,
+            Some(c) if *c != '\\' && *c != '\r' && *c != '\n' => n += 1,
+            _ => return None,
+        }
+    }
+}
+
+/// Ende eines Interpolationsliterals ab `start` (dort steht `$"`, M44): die Stelle hinter dem
+/// schließenden `"`; `None`, wenn es ungültig ist (Zeilenende, einzelnes `}`). `{{` und `}}`
+/// sind Text; ein Platzhalter endet an der passenden `}`.
+pub(crate) fn interp_end(cs: &[char], start: usize) -> Option<usize> {
+    let mut n = start + 2;
+    loop {
+        let c = *cs.get(n)?;
+        let next = cs.get(n + 1).copied();
+        match c {
+            '"' => return Some(n + 1),
+            '\r' | '\n' => return None,
+            '\\' => {
+                next?;
+                n += 2;
+            }
+            '{' if next == Some('{') => n += 2,
+            '{' => n = hole_end(cs, n + 1)?,
+            '}' if next == Some('}') => n += 2,
+            '}' => return None,
+            _ => n += 1,
+        }
+    }
+}
+
+/// Ende eines Platzhalters, dessen Inhalt bei `start` beginnt: die Stelle hinter der
+/// passenden `}`; `None`, wenn er vor dem Zeilenende nicht endet.
+pub(crate) fn hole_end(cs: &[char], start: usize) -> Option<usize> {
+    let mut n = start;
+    let mut depth = 1;
+    loop {
+        let c = *cs.get(n)?;
+        let at = |i: usize| cs.get(i).copied().unwrap_or('\0');
+        if c == '\r' || c == '\n' {
+            return None;
+        }
+        if c == '"' {
+            n = plain_end(cs, n)?;
+        } else if c == '$' && at(n + 1) == '"' {
+            n = interp_end(cs, n)?;
+        } else if c == '\'' && at(n + 1) == '\\' && n + 2 < cs.len() && at(n + 3) == '\'' {
+            n += 4;
+        } else if c == '\'' && n + 1 < cs.len() && at(n + 1) != '\r' && at(n + 1) != '\n' && at(n + 2) == '\'' {
+            n += 3;
+        } else {
+            if c == '{' {
+                depth += 1;
+            } else if c == '}' {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(n + 1);
+                }
+            }
+            n += 1;
+        }
+    }
 }
 
 fn is_ident_start(c: char) -> bool {
@@ -267,6 +341,19 @@ impl Lexer<'_> {
         }
         if c == '\'' {
             return self.quoted('\'', false);
+        }
+        if c == '$' && self.peek(1) == Some('"') {
+            return match interp_end(&self.chars, self.pos) {
+                Some(end) => {
+                    let text = self.take(end - self.pos);
+                    let inner: String = text.chars().skip(2).take(text.chars().count() - 3).collect();
+                    TokenKind::Interp(inner)
+                }
+                None => {
+                    self.bump();
+                    TokenKind::Error("invalid interpolated string literal".into())
+                }
+            };
         }
         for p in Punct::ALL {
             let text = p.as_str();

@@ -1,0 +1,2 @@
+// Name: Bedingungsausdruck ohne Klammern im Platzhalter
+class T { void m(i64 n) { string s = $"{n > 0 ? 1 : 2}"; } }

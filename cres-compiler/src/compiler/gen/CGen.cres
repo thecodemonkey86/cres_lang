@@ -8124,6 +8124,21 @@ private:
             emit("}");
             return r;
         }
+        i64 et = typeOf(e);
+        if (op == "+" && isStringType(et)) {
+            // M44: eine Kette von + über string wird nach dem Auswerten aller Teile von links
+            // nach rechts in einem Schritt verkettet; toString() an einem string entfällt
+            string[] parts = [];
+            i64[] runs = [];
+            concatRuns(e, mut runs);
+            concatParts(e, runs, mut parts);
+            if (parts.length == 2) {
+                call("rt_arith(&" + r + ", OP_ADD, " + parts[0] + ", " + parts[1] + ")");
+            } else {
+                call("rt_str_concat(&" + r + ", " + parts.length.toString() + ", (rv[]){" + string::join(", ", parts) + "})");
+            }
+            return r;
+        }
         string a = eval(e.kids[0]);
         tempOf(a, e.kids[0]);
         string b = eval(e.kids[1]);
@@ -8146,6 +8161,87 @@ private:
         }
         call("rt_arith(&" + r + ", " + arithOp(op) + ", " + a + ", " + b + ")");
         return r;
+    }
+
+    bool isStringType(i64 t) {
+        return t >= 0 && c.types.kind(t) == TK::Prim && c.types.rawPrim(t) == "string";
+    }
+
+    // Teile einer Kette von + über string (M44), ausgewertet von links nach rechts. Eine Sicht
+    // wird festgehalten (gezählt und als Zwischenwert angemeldet), wenn ein späterer Teil ihren
+    // Ort ändern kann: eine lokale Variable nur durch ++, --, ein mut-Argument oder ein Lambda,
+    // ein Feld, ein Element oder ein statisches Feld durch jeden Aufruf; runs: je Teil mayRun
+    void concatParts(Node e, i64[] runs, mut string[] parts) mut {
+        i64 et = typeOf(e);
+        if (e.kind == "binary" && e.text == "+" && isStringType(et)) {
+            concatParts(e.kids[0], runs, mut parts);
+            concatParts(e.kids[1], runs, mut parts);
+            return;
+        }
+        if (stringToString(e)) {
+            concatParts(e.kids[0].kids[0], runs, mut parts);
+            return;
+        }
+        bool local = e.kind == "name" && lookup(e.text) != "";
+        string v = eval(e);
+        if (f.lastLine.startsWith(v + " = rv_view(") && laterRuns(runs, parts.length, local ? 2 : 1)) {
+            emit(v + " = rt_temp(rt_promote(" + v + "));");
+            noteTemp();
+        } else {
+            tempOf(v, e);
+        }
+        parts.push(v);
+    }
+
+    static bool laterRuns(i64[] runs, i64 i, i64 level) {
+        for (i64 j = i + 1; j < runs.length; j++) {
+            if (runs[j] >= level) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // je Teil der Kette (in derselben Reihenfolge wie concatParts): mayRun
+    void concatRuns(Node e, mut i64[] runs) mut {
+        i64 et = typeOf(e);
+        if (e.kind == "binary" && e.text == "+" && isStringType(et)) {
+            concatRuns(e.kids[0], mut runs);
+            concatRuns(e.kids[1], mut runs);
+            return;
+        }
+        if (stringToString(e)) {
+            concatRuns(e.kids[0].kids[0], mut runs);
+            return;
+        }
+        runs.push(mayRun(e));
+    }
+
+    // 2: ++, --, ein mut-Argument oder ein Lambda (kann auch lokale Variablen ändern);
+    // 1: ein Aufruf oder new (kann Felder, Elemente und statische Felder ändern); sonst 0
+    static i64 mayRun(Node e) {
+        if (e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "arg" && e.text.contains("mut"))
+            || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+            return 2;
+        }
+        i64 r = e.kind == "call" || e.kind == "new" ? 1 : 0;
+        for (Node k : e.kids) {
+            i64 x = mayRun(k);
+            if (x > r) {
+                r = x;
+            }
+        }
+        return r;
+    }
+
+    // toString() ohne Argumente an einem string (der String selbst, R-13.13)
+    bool stringToString(Node e) mut {
+        if (e.kind != "call" || e.kids[0].kind != "member" || e.kids[0].text == "safe") {
+            return false;
+        }
+        ref Node m = e.kids[0];
+        i64 rt = typeOf(m.kids[0]);
+        return m.kids[1].text == "toString" && e.kids[1].kids.length == 0 && isStringType(rt);
     }
 
     string member(Node e) mut {

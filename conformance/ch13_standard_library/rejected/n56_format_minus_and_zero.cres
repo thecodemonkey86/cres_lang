@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (- und 0 schließen einander aus).
+i32 main(string[] args) {
+    i64 n = 4;
+    print($"[{n:-05}]"); // FEHLER
+    return 0;
+}

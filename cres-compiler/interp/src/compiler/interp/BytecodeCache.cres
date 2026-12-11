@@ -20,7 +20,7 @@ using cres.time.SystemTime;
 
 export class BytecodeCache {
     // Ändern, wenn sich Format oder Bedeutung der gespeicherten Befehle ändern.
-    static const string VERSION = "cres-bytecode-4";
+    static const string VERSION = "cres-bytecode-5";
     static const i64 MAX_SIZE = 4194304;
     string dir;
     string path;

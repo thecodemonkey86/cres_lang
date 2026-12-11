@@ -2090,7 +2090,7 @@ impl Interp {
                 }
             }
             // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle
-            E::Call { callee, args } => match self.call(e, callee, args)? {
+            E::Call { callee, args, .. } => match self.call(e, callee, args)? {
                 Value::Place(p) => Ok(p),
                 v => Ok(Slot::Cell(Rc::new(RefCell::new(v)))),
             },
@@ -2103,7 +2103,7 @@ impl Interp {
     fn place_value(&mut self, e: &'static ast::Expr) -> R<Value> {
         let s = match &e.kind {
             E::Paren(x) => return self.place_value(x),
-            E::Call { callee, args } => return self.call(e, callee, args),
+            E::Call { callee, args, .. } => return self.call(e, callee, args),
             E::Name(_) | E::Member { safe: false, .. } | E::Index { .. } => self.slot(e)?,
             _ => return self.eval(e),
         };
@@ -2561,7 +2561,7 @@ impl Interp {
                     _ => Err(self.internal(format!("Feld {} auf diesem Wert", name.name))),
                 }
             }
-            E::Call { callee, args } => self.call(e, callee, args).map(unplace),
+            E::Call { callee, args, .. } => self.call(e, callee, args).map(unplace),
             E::Index { object, index } => {
                 let ov = self.eval(object)?;
                 let ov = self.temp(ov);
@@ -3218,7 +3218,7 @@ impl Interp {
                     s.inner_place().or_else(|| prim_of_value(&s.read(Value::view)).map(|_| s))
                 })
                 .map(Ok)),
-            E::Call { callee, args } => {
+            E::Call { callee, args, .. } => {
                 self.binding.set(bind);
                 let r = self.call(e, callee, args);
                 self.binding.set(false);

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Typ-Parameter ohne Schranke mit toString() steht in keinem Platzhalter).
+class Box<T> {
+public:
+    T item;
+    constructor(own T item) { this.item = item; }
+    string show() {
+        return $"[{item}]"; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Box<i64> b = new Box<i64>(1);
+    print(b.show());
+    return 0;
+}

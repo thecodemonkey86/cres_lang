@@ -146,7 +146,7 @@ Floating point text is read in exactly rounded (IEEE 754, to the next representa
 
 For each integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, `ui64`) there are additionally the instance methods `N? tryAdd(N b)`, `N? trySub(N b)` and `N? tryMul(N b)` calculating the mathematical sum, difference or product of receiver and argument. If the result is in the closed range from `N::MIN` to `N::MAX`, they provide this value, otherwise `null` This applies equally in debug and release, even if there is a negative difference for an unsigned type.
 
-**R-13.12 (Char).** `c.isLetter()` `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` according to the Unicode characteristics; `c.toUpper()`, `c.toLower()`; `c.toString()`.
+**R-13.12 (Char).** `c.isLetter()` `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` according to the Unicode characteristics; `c.toUpper()`, `c.toLower()`; `c.toString()`. `bool` also has `b.toString()`: `"true"` or `"false"` (M44).
 
 **R-13.13 (String).** In addition `length`, `s[i]`, `byteLength` and `byteAt` (Chapter 4, R-4.19):
 
@@ -161,6 +161,7 @@ For each integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, 
 | `bytes()` | `byte[]` UTF-8 bytes as a copy |
 | `string::fromUtf8(Slice<byte> b)` | `string`; throws `FormatException` at invalid UTF-8 |
 | `string::join(string sep, Slice<string> parts)` | `string` |
+| `toString()` | `string`, the string itself (M44) |
 
 Strings are `Equatable`, `Comparable` and `Hashable`.
 
@@ -196,6 +197,8 @@ public:
 | `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | Filled with spaces to `width` characters |
 | `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadecimal, without prefix |
 | `Fmt::fixed(f64 x, i32 digits)` | Floating point with fixed number of decimal places, correctly rounded |
+| `Fmt::padZero(string digits, i64 width)` | padded on the left with zeros to `width` characters, after a leading `-` or `+`; a text that does not then start with a digit (`NaN`, `inf`) is padded with spaces (M44) |
+| `Fmt::forceSign(string digits)` | `+` before a text that does not start with `-`; `NaN` stays unchanged (M44) |
 
 ## 6. Cres.collections
 
@@ -1326,3 +1329,18 @@ Operations that hand out an element (`min`, `max`, `first`, `last`, `find`, `toV
 **R-13.113 (for over a chain).** `for (T x : chain) S` runs `S` per element of the chain. Before the first `map`, `x` binds as `ref T` on the element of the source; after it `x` owns the element for one iteration. `break`, `continue` and `return` in `S` act on this loop as in any loop. `for (mut T x : …)` over a chain is not possible. This holds unchanged for chains with `flatMap` and `concat`: `break` ends the whole chain, `continue` goes on with the next element, also within the inner chain.
 
 **R-13.114 (Arguments of `flatMap` and `concat`).** The argument of `flatMap` is an ordinary lambda with one parameter and an expression as its body (R-10.7); a lambda with a block body, an `own` lambda or another function value is an error. The body of the lambda and the argument of `concat` are a source (anything `for` without `mut` can traverse, R-13.10, also a temporary value such as `s.split(",")`) or a chain without a terminal operation (`(Order o) => o.lines.seq().filter(…)`, `(i64 n) => Seq::range(0, n)`); for an expression that is neither, the same error applies as for `for` over it (R-8.23). Both parts of `concat` have the same element type, without conversion (as for tuples, R-4.34); otherwise it is an error at `concat`, also if the stages after it would be valid with both types.
+
+## 31. Format specifiers in interpolated literals (M44)
+
+**R-13.115 (Format specifiers).** A placeholder of an interpolated literal (Chapter 8, R-8.29) can carry a format specifier after a `:`. It consists of these parts in this order, each optional, but not all omitted: `-`, `+`, `0`, a width of at most three decimal digits, `.` with a number of digits of one to three decimal digits, `x`.
+
+| Specifier | Meaning | allowed for |
+|---|---|---|
+| width `w` | text padded on the left with spaces to `w` characters (`Fmt::padLeft`); characters are counted, longer text is not cut | all types of R-8.29 |
+| `-` | pad on the right instead of the left (`Fmt::padRight`); only together with a width | all types of R-8.29 |
+| `0` | pad on the left with zeros after a sign (`Fmt::padZero`, `-0042`); only together with a width, not together with `-` | numbers |
+| `+` | `+` before a number whose text does not start with `-`, also before `0` (`Fmt::forceSign`); `NaN` stays without a sign; not together with `x` | numbers |
+| `.n` | `n` decimal places, correctly rounded (`Fmt::fixed`); not together with `x` | floating-point types |
+| `x` | hexadecimal with lowercase letters and without prefix; a negative number as `-` and magnitude (`toString(16)`, R-13.101) | integer types |
+
+First the text is created (`toString()`, `.n` or `x`), then `+` applies, padding comes last: `{n:+05}` with `42` gives `+0042`, `{x:-8.2}` with `3.14159` gives `3.14    `. Any other specifier is an error, reported at the specifier: an unknown character, an empty specifier, a different order, a width or number of digits that is too long, an excluded combination, and a specifier on a type for which it is not allowed. Width and digits are literals; there is no width from an expression.

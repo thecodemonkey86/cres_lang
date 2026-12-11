@@ -46,6 +46,8 @@ If there is no such type, the expression is an error; a common base class is not
 
 **R-8.11 (Other expressions).** `cast`: Chapter 4, Section 3; `as`: Chapter 4, R-4.23; `copy` and `new`: Chapter 7; `?.` and `??`: Chapter 6; Lambdas: Chapter 10.
 
+**R-8.29 (Interpolated literals).** An interpolated literal `$"…"` (Chapter 2) has type `string`: the text of the literal with the text of each placeholder in its place. The placeholders are evaluated from left to right, each exactly once (R-8.2). Their value is only read; nothing is moved, and a temporary value is released at the end of the statement as in any expression. Allowed are `string`, integer and floating-point types, `char`, `bool`, and class and mixin types with a public method `toString()` without parameters returning `string`; the text of the placeholder is the result of `toString()` (Chapter 13, R-13.11 to R-13.13). A placeholder with a type `T?` is an error (check for `null` first or use `??`), as is one with any other type (vector, tuple, function value, enum, type parameter); the error is reported at the expression of the placeholder. If a placeholder throws, no string is created. A format specifier after `:` is governed by Chapter 13, R-13.115. Concatenation with `+` remains limited to strings (Chapter 4, R-4.20); an implementation may concatenate a chain `a + b + …` of strings in one step if order and result stay the same.
+
 ## 4. Statements
 
 ### 4.1 Printing statements
@@ -128,3 +130,4 @@ The test programs are in `conformance/ch08_statements/`; they are checked with `
 | R-8.24 R-8.25 switch, break | `a02_control_flow.cres`; runtime `l10_case_constants.cres`, `l17_case_labels_share_binding.cres` | `n38_case_labels_bind_different_names.cres`, `n39_case_labels_bind_different_types.cres`, `n13_duplicate_label.cres`, `n14_missing_default.cres`, `n15_non_exhaustive_enum.cres`, `n16_break_outside_loop.cres`, `n25_second_default.cres`, `n26_case_label_not_constant.cres`, `n27_duplicate_label_by_value.cres`, `n28_constant_label_duplicates_literal.cres` |
 | R-8.26 Return | `a04_return.cres` | `n17_missing_return.cres` |
 | R-8.27 Unreachable code | `a05_warning.cres` | – |
+| R-8.29 Interpolated literals | runtime `l18_interpolation.cres`, `l19_interpolation_order.cres` | `n40_placeholder_nullable.cres`, `n41_placeholder_vector.cres`, `n42_placeholder_tuple.cres`, `n43_placeholder_enum.cres`, `n44_placeholder_type_parameter.cres`, `n45_placeholder_class_without_tostring.cres` |

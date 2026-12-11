@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (x verlangt eine Ganzzahl).
+i32 main(string[] args) {
+    string s = "ff";
+    print($"{s:4x}"); // FEHLER
+    return 0;
+}

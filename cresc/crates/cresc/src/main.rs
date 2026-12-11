@@ -201,6 +201,7 @@ fn run() -> ExitCode {
                         K::Float(s) => println!("{pos} float {s}"),
                         K::Str(s) => println!("{pos} str {s}"),
                         K::Char(s) => println!("{pos} char {s}"),
+                        K::Interp(s) => println!("{pos} interp {s}"),
                         K::Punct(p) => println!("{pos} punct {}", p.as_str()),
                         K::Error(s) => println!("{pos} error {s}"),
                         K::Eof => println!("{pos} eof"),

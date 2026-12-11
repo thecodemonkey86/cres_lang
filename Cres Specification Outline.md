@@ -42,6 +42,7 @@ Draft 0.47, 22 November 2026. This document lays out the chapters of the Cres la
 - Numbers may be separated by `_` (`1_000_000`, `0xFF_FF`), but not at the beginning or end of a sequence of numbers.
 - `..` is a separate token for ranges. `1..3` is read as `1`, `..`, `3`, not as a floating point number.
 - There are no tokens `<<` and `>>`. shift operators consist of two consecutive `<` and `>` respectively, so that `List<List<i32>>` remains readable.
+- Interpolated literals (M44): `$"…"` is a string literal with placeholders in `{…}`, such as `$"{name}: {n:5}"`. `{{` and `}}` stand for a single brace, the other escapes are those of ordinary literals; a line break in the literal is a syntax error. A placeholder contains an expression, which may include characters, strings and further interpolated literals; brackets `()`, `[]` and `{}` are counted, and the placeholder ends at the matching `}`. A single `:` (not part of `::`) outside brackets starts a format specifier (Chapter 13, R-13.115); a conditional expression `a ? b : c` must therefore be in parentheses, otherwise it is a syntax error. An empty placeholder and a single `}` outside a placeholder are syntax errors. `$""` and literals without placeholders are allowed. The meaning is governed by Chapter 8, R-8.29.
 
 Reserved words:
 

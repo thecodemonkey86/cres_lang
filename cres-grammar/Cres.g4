@@ -283,9 +283,13 @@ argList         : argument (',' argument)* ;
 argument        : MUT? expression ;
 
 literal
-    : IntLiteral | FloatLiteral | StringLiteral | CharLiteral
+    : IntLiteral | FloatLiteral | StringLiteral | CharLiteral | InterpLiteral
     | TRUE | FALSE | NULL
     ;
+
+// Platzhalter eines Interpolationsliterals (M44): ein Ausdruck bis zum Ende. Der Testlauf liest
+// damit den Ausdruck jedes Platzhalters (tools/run_tests.py, interp_errors).
+placeholder     : expression EOF ;
 
 // ------------------------------------------------------------------ Lexer
 
@@ -322,6 +326,19 @@ fragment Digits    : [0-9] ([0-9_]* [0-9])? ;
 fragment HexDigits : [0-9A-Fa-f] ([0-9A-Fa-f_]* [0-9A-Fa-f])? ;
 StringLiteral : '"' (~["\\\r\n] | '\\' .)* '"' ;
 CharLiteral   : '\'' (~['\\\r\n] | '\\' .) '\'' ;
+// Interpolationsliteral (M44): Text mit Platzhaltern in { }; {{ und }} sind Klammern. Ein
+// Platzhalter endet an der passenden }, Strings, Zeichen und weitere Interpolationsliterale darin
+// werden übersprungen. Ausdruck und Formatangabe eines Platzhalters liest der Parser danach
+// (Regel placeholder; das erste einzelne : außerhalb von Klammern beginnt die Formatangabe).
+InterpLiteral : '$"' (InterpText | '{{' | '}}' | InterpHole)* '"' ;
+fragment InterpText : ~["\\\r\n{}] | '\\' . ;
+fragment InterpHole : '{' HoleItem+ '}' ;
+fragment HoleItem
+    : ~["'{}$\r\n] | '$' | InterpLiteral
+    | '"' (~["\\\r\n] | '\\' .)* '"'
+    | '\'' (~['\\\r\n] | '\\' .) '\''
+    | '{' HoleItem* '}'
+    ;
 
 LineComment   : '//' ~[\r\n]* -> skip ;
 BlockComment  : '/*' .*? '*/' -> skip ;

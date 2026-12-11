@@ -512,6 +512,18 @@ Decided on 9.12.2026; details in "Cres Statements and Expressions" (R-8.19, R-8.
 - [E] A call is not an assignment target, also not with the result `ref mut T` (`counts.at(key) += 1;` is an error). The place is bound first or passed as a `mut` argument. Reasons: assignments stay limited to names, fields and elements, as decided for Chapter 8; the lifetime of the place is visible at a binding; and an expression that looks like a value changes nothing.
 - [E] In generic code the value decides at run time: a `mut` argument whose type is a type parameter writes back a primitive value or `string`, an object not. With this, `Mutex<i64>.lock((mut i64 n) => …)` also changes the state, which was lost before in all three implementations.
 
+## 24d. Text interpolation (M44)
+
+Decided on 11.12.2026; details in Chapter 2 (specification outline), "Cres Statements and Expressions" (R-8.29) and "Cres Standard Library" (R-13.115).
+
+- [E] Text with inserted values comes as a literal `$"…{expression:specifier}…"`, not as a library function `format("{} …", a, b)`. That would need variadic methods, which Cres does not have, and would find a wrong count or specifier only at run time; the literal checks type and specifier at compile time and costs no more than concatenation by hand.
+- [E] The prefix `$` is needed because many existing literals contain `{` (above all C text in the compiler); ordinary literals remain unchanged.
+- [E] A `:` starts the format specifier only when single and outside brackets; `::` remains static access, and `a ? b : c` is put in parentheses (otherwise a syntax error with a hint).
+- [E] The parser rewrites the literal right away into a concatenation with `toString()` and calls of `cres.fmt.Fmt`; no later stage (checker, `CGen`, `cresi`, `cresc`) needs a node of its own. The call that turns a placeholder into text carries a mark; at it the checker reports errors under R-8.29 and R-13.115 at the placeholder instead of as a missing method.
+- [E] `x` writes a negative number as `-` and magnitude (`toString(16)`), not as two's complement like `Fmt::hex`: the text then does not depend on the width of the type, and `0` pads after the sign as with decimal numbers.
+- [E] `+` is allowed and always shows the sign (not together with `x`); `-` without a width is an error instead of having no effect.
+- [E] Rejected for M44: a width from an expression, centring, thousands separators, scientific notation, format specifiers for user classes (a mixin `Formattable`) and `toString` on enums, vectors and tuples.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

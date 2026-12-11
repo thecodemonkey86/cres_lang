@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Angabe kennt kein e).
+i32 main(string[] args) {
+    f64 x = 1.5;
+    print($"{x:8e}"); // FEHLER
+    return 0;
+}

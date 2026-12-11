@@ -1,0 +1,94 @@
+// Phasen M44: Verkettung von zwei, fünf und zehn Teilen mit + von Hand, mit einem
+// Interpolationsliteral (R-8.29) und mit StringBuilder; eine Tabelle mit Formatangaben
+// (R-13.115) gegen StringBuilder mit Fmt von Hand. Die Summe der Längen dient als Kontrollwert.
+using cres.env.ElapsedTimer;
+using cres.fmt.Fmt;
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 rounds = 1000000;
+    string name = "Ada";
+    string city = "London";
+    f64 x = 2.5;
+    i64 sum = 0;
+    i64 setup = t.restart();
+    print("setup " + setup.toString());
+
+    for (i64 i = 0; i < rounds; i++) {
+        string s = "n=" + i.toString();
+        sum += s.length;
+    }
+    print("phase hand2 " + t.restart().toString());
+    print("check hand2 " + sum.toString());
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = $"n={i}";
+        sum += s.length;
+    }
+    print("phase interp2 " + t.restart().toString());
+    print("check interp2 " + sum.toString());
+
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = name + ": " + i.toString() + " in " + city;
+        sum += s.length;
+    }
+    print("phase hand5 " + t.restart().toString());
+    print("check hand5 " + sum.toString());
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = $"{name}: {i} in {city}";
+        sum += s.length;
+    }
+    print("phase interp5 " + t.restart().toString());
+    print("check interp5 " + sum.toString());
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(name);
+        sb.append(": ");
+        sb.append(i.toString());
+        sb.append(" in ");
+        sb.append(city);
+        string s = sb.toString();
+        sum += s.length;
+    }
+    print("phase builder5 " + t.restart().toString());
+    print("check builder5 " + sum.toString());
+
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = "[" + name + "|" + i.toString() + "|" + city + "|" + x.toString() + "|" + name + "]";
+        sum += s.length;
+    }
+    print("phase hand10 " + t.restart().toString());
+    print("check hand10 " + sum.toString());
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = $"[{name}|{i}|{city}|{x}|{name}]";
+        sum += s.length;
+    }
+    print("phase interp10 " + t.restart().toString());
+    print("check interp10 " + sum.toString());
+
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        string s = $"{name:-20}{i:8}{x:10.2}";
+        sum += s.length;
+    }
+    print("phase table_interp " + t.restart().toString());
+    print("check table_interp " + sum.toString());
+    sum = 0;
+    for (i64 i = 0; i < rounds; i++) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(Fmt::padRight(name, 20));
+        sb.append(Fmt::padLeft(i.toString(), 8));
+        sb.append(Fmt::padLeft(Fmt::fixed(x, 2), 10));
+        string s = sb.toString();
+        sum += s.length;
+    }
+    print("phase table_builder " + t.restart().toString());
+    print("check table_builder " + sum.toString());
+    return 0;
+}

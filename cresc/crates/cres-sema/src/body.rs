@@ -149,6 +149,8 @@ pub struct Checker<'p> {
     call_moved: Vec<Vec<LocalId>>,
     /// > 0: Der Ausdruck ist Teil eines größeren Orts, dessen Zugriff schon geprüft ist.
     place_quiet: usize,
+    /// > 0, während ein Platzhalter eines Interpolationsliterals auf Probe geprüft wird (M44)
+    fmt_probe: usize,
     /// Ort des Empfängers für den nächsten `invoke`
     pending_recv: Option<Place>,
     /// Darf `this` verändert werden (`mut`-Methode, Konstruktor, Destruktor, copy)?
@@ -256,6 +258,7 @@ impl<'p> Checker<'p> {
             call_seq: 0,
             call_moved: Vec::new(),
             place_quiet: 0,
+            fmt_probe: 0,
             sync_next: None,
             sync_recv: None,
             pending_recv: None,
@@ -2375,7 +2378,12 @@ impl<'p> Checker<'p> {
                 }
             }
             E::Member { object, name, safe, cont } => self.member(object, name, *safe, *cont, e.span),
-            E::Call { callee, args } => {
+            E::Call { callee, args, fmt } => {
+                if let Some(mark) = fmt {
+                    if self.fmt_probe == 0 && self.placeholder_fails(e, mark, callee, args) {
+                        return Ty::Error;
+                    }
+                }
                 self.last_target = None;
                 let t = self.call(callee, args, e.span);
                 self.record_call(e);
@@ -3080,6 +3088,61 @@ impl<'p> Checker<'p> {
     }
 
     // ------------------------------------------------------------ Aufrufe
+
+    /// Platzhalter eines Interpolationsliterals (M44): `e` ist der Aufruf, der den Wert in Text
+    /// wandelt (`fmt` = `"$fmt"` bzw. `"$fmt:Angabe"`). Meldet einen Wert, der nicht in Text
+    /// gewandelt werden kann (R-8.29), und eine Formatangabe, die nicht stimmt oder nicht zum Typ
+    /// passt (R-13.115); `true`, wenn gemeldet wurde.
+    fn placeholder_fails(&mut self, e: &ast::Expr, mark: &str, callee: &ast::Expr, args: &[ast::Arg]) -> bool {
+        let x = match &callee.kind {
+            E::Member { object, .. } => &**object,
+            _ => &args[0].expr,
+        };
+        let xt = self.probe(|c| c.expr(x, None));
+        if xt.is_error() {
+            return false;
+        }
+        if matches!(xt.unformed(), Ty::Nullable(_) | Ty::Null) {
+            let msg = format!("A placeholder cannot take a value of type {}; check it for null first or use ??", self.show(&xt));
+            self.err(x.span, "R-8.29", msg);
+            self.expr(x, None);
+            return true;
+        }
+        if let Some(spec) = mark.strip_prefix("$fmt:") {
+            let fs = cres_syntax::interp::FormatSpec::parse(spec);
+            let core = xt.core().clone();
+            let (num, integer) = (core.is_numeric(), core.is_integer());
+            let shown = self.show(&xt);
+            let problem = if !fs.valid {
+                format!("Invalid format specifier '{spec}'")
+            } else if fs.dot && (!num || integer) {
+                format!("The format specifier '.{}' requires a floating-point value, found {shown}", fs.digits)
+            } else if fs.hex && !integer {
+                format!("The format specifier 'x' requires an integer value, found {shown}")
+            } else if fs.plus && !num {
+                format!("The format specifier '+' requires a number, found {shown}")
+            } else if fs.zero && !num {
+                format!("The format specifier '0' requires a number, found {shown}")
+            } else {
+                String::new()
+            };
+            if !problem.is_empty() {
+                self.err(e.span, "R-13.115", problem);
+                self.expr(x, None);
+                return true;
+            }
+        }
+        self.fmt_probe += 1;
+        let vt = self.probe(|c| c.expr(e, None));
+        self.fmt_probe -= 1;
+        if vt.is_error() || !vt.core().is_string() {
+            let msg = format!("{} cannot be used in a placeholder: it has no public toString() without parameters that returns string", self.show(&xt));
+            self.err(x.span, "R-8.29", msg);
+            self.expr(x, None);
+            return true;
+        }
+        false
+    }
 
     fn call(&mut self, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> Ty {
         self.last_call = None;

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (.2 verlangt einen Gleitkommawert).
+i32 main(string[] args) {
+    i64 n = 5;
+    print($"{n:.2}"); // FEHLER
+    return 0;
+}

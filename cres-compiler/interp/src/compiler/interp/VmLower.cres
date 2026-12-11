@@ -2909,6 +2909,9 @@ private:
             patch(j, 2, here());
             return d;
         }
+        if (op == Op::ADD && isStringTy(typeOf(e.id))) {
+            return strConcat(e, dst);
+        }
         ref Node l = e.kids[0];
         ref Node r = e.kids[1];
         if ((op == Op::EQ || op == Op::NE) && (Checker::isNullLit(l) || Checker::isNullLit(r))) {
@@ -2944,6 +2947,51 @@ private:
             b = coerce(b, kindOf(rt0), tagOf(rt0));
         }
         return arith(op, a, b, dst, e.id);
+    }
+
+    bool isStringTy(i64 t) {
+        return t >= 0 && c.live.kind(t) == TK::Prim && c.live.rawPrim(t) == "string";
+    }
+
+    // M44: eine Kette von + über string; alle Teile von links nach rechts in Register, dann ein
+    // Befehl STRCAT (zwei Teile: CAT). toString() an einem string entfällt (R-13.13).
+    i64 strConcat(Node e, i64 dst) mut {
+        i64[] regs = [];
+        concatParts(e, hasUpdate(e), mut regs);
+        if (regs.length == 2) {
+            return arith(Op::ADD, regs[0], regs[1], dst, e.id);
+        }
+        // wie CAT in ein neues Register: dst kann eine Variable sein, die einen Ort hält
+        i64 d = reg(Vk::V, -1);
+        i64 n = regs.length;
+        discard emit(Vo::STRCAT, d, n, 0, 0);
+        for (i64 j = 0; j < n; j += 4) {
+            discard emit(Vo::ARGS, regs[j], j + 1 < n ? regs[j + 1] : -1, j + 2 < n ? regs[j + 2] : -1, j + 3 < n ? regs[j + 3] : -1);
+        }
+        return d;
+    }
+
+    // Teile einer Kette von + über string; upd: ein Teil ändert eine Variable, dann wird der
+    // Wert einer Variablen in ein eigenes Register kopiert
+    void concatParts(Node e, bool upd, mut i64[] regs) mut {
+        if (e.kind == "binary" && e.text == "+" && isStringTy(typeOf(e.id))) {
+            concatParts(e.kids[0], upd, mut regs);
+            concatParts(e.kids[1], upd, mut regs);
+            return;
+        }
+        if (e.kind == "call" && e.kids[0].kind == "member" && e.kids[0].text != "safe" && e.kids[0].kids[1].text == "toString" && e.kids[1].kids.length == 0 && isStringTy(typeOf(e.kids[0].kids[0].id))) {
+            concatParts(e.kids[0].kids[0], upd, mut regs);
+            return;
+        }
+        i64 v = value(e, false, -1);
+        v = pin(e, v);
+        v = boxed(v);
+        if (upd && isVarReg(v)) {
+            i64 t = regLike(v);
+            convertInto(v, t);
+            v = t;
+        }
+        regs.push(v);
     }
 
     // Zweistellige Operation auf den Registern a und b; id: Knoten des Ausdrucks (Ergebnistyp)

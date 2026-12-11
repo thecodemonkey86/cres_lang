@@ -1,0 +1,78 @@
+// Formatangabe eines Platzhalters in einem Interpolationsliteral (M44, R-13.115), gleichwertig
+// zu cresc/crates/cres-syntax/src/interp.rs: [-] [+] [0] [Breite] [. Stellen] [x]. Der Parser
+// schreibt nur gültige Angaben um; die Prüfung meldet die übrigen und prüft den Typ.
+package compiler.syntax;
+
+export class FormatSpec {
+public:
+    // linksbündig (-), Vorzeichen immer (+), mit Nullen füllen (0), hexadezimal (x)
+    bool left = false;
+    bool plus = false;
+    bool zero = false;
+    bool hex = false;
+    // . mit Stellen
+    bool dot = false;
+    // Ziffern der Breite und der Stellen wie geschrieben; "" ohne
+    string width = "";
+    string digits = "";
+    // Abstand des ersten Zeichens von Breite, Stellen und x zum Anfang der Angabe
+    i64 widthAt = 0;
+    i64 digitsAt = 0;
+    i64 hexAt = 0;
+    // in sich stimmig: Form, höchstens drei Ziffern, - und 0 nur mit Breite und nicht
+    // zusammen, . und x nicht zusammen
+    bool valid = false;
+
+    constructor(string text) {
+        char[] cs = [];
+        for (char c : text) {
+            cs.push(c);
+        }
+        i64 n = cs.length;
+        i64 q = 0;
+        if (q < n && cs[q] == '-') {
+            left = true;
+            q++;
+        }
+        if (q < n && cs[q] == '+') {
+            plus = true;
+            q++;
+        }
+        if (q < n && cs[q] == '0') {
+            zero = true;
+            q++;
+        }
+        widthAt = q;
+        while (q < n && cs[q] >= '0' && cs[q] <= '9') {
+            q++;
+        }
+        width = text.substring(widthAt, q);
+        if (q < n && cs[q] == '.') {
+            dot = true;
+            q++;
+            digitsAt = q;
+            while (q < n && cs[q] >= '0' && cs[q] <= '9') {
+                q++;
+            }
+            digits = text.substring(digitsAt, q);
+        }
+        if (q < n && cs[q] == 'x') {
+            hex = true;
+            hexAt = q;
+            q++;
+        }
+        bool shape = q == n && n > 0 && (!dot || digits.length > 0);
+        bool sizes = width.length <= 3 && digits.length <= 3;
+        bool flags = (!left || width.length > 0) && (!zero || width.length > 0) && !(left && zero) && !(dot && hex) && !(plus && hex);
+        valid = shape && sizes && flags;
+    }
+
+    // Ziffern ohne führende Nullen (für das Zahlliteral der Umschreibung)
+    static string number(string ds) {
+        i64 i = 0;
+        while (i < ds.length - 1 && ds[i] == '0') {
+            i++;
+        }
+        return ds.substring(i, ds.length);
+    }
+}

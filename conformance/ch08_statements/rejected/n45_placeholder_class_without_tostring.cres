@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Klasse hat kein toString() ohne Parameter, das string liefert).
+class Point {
+public:
+    i64 x = 1;
+    string toString(i32 digits) { return x.toString(); }
+}
+
+i32 main(string[] args) {
+    Point p = new Point();
+    print($"p = {p}"); // FEHLER
+    return 0;
+}

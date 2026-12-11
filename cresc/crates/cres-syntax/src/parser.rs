@@ -9,6 +9,7 @@
 //! Gemeldet wird der Fehler, der am weitesten im Quelltext liegt.
 
 use crate::ast::*;
+use crate::interp::FormatSpec;
 use crate::lexer::{Keyword as K, Punct as P, Span, Token, TokenKind as T};
 
 /// Ein Syntaxfehler mit Position.
@@ -36,6 +37,9 @@ pub(crate) struct Parser {
     furthest: Option<(usize, String)>,
     next_id: u32,
     literals: Vec<LiteralSite>,
+    /// Fehler in einem Platzhalter eines Interpolationsliterals (M44): gilt, solange
+    /// `furthest` auf das Token des Literals zeigt; Stelle und Meldung aus dem Platzhalter
+    sub: Option<(usize, SyntaxError)>,
 }
 
 /// Zusammenhang, in dem ein Typ steht.
@@ -49,7 +53,7 @@ enum TypeCtx {
 
 impl Parser {
     pub(crate) fn new(toks: Vec<Token>) -> Parser {
-        Parser { toks, pos: 0, furthest: None, next_id: 0, literals: Vec::new() }
+        Parser { toks, pos: 0, furthest: None, next_id: 0, literals: Vec::new(), sub: None }
     }
 
     fn expr_id(&mut self) -> u32 {
@@ -59,6 +63,11 @@ impl Parser {
 
     pub(crate) fn error(&self) -> SyntaxError {
         let (pos, message) = self.furthest.clone().unwrap_or((self.pos, "Syntax error".into()));
+        if let Some((p, e)) = &self.sub {
+            if self.furthest.as_ref().is_some_and(|(f, _)| f == p) {
+                return e.clone();
+            }
+        }
         let pos = pos.min(self.toks.len() - 1);
         SyntaxError { span: self.toks[pos].span, message }
     }
@@ -1117,7 +1126,7 @@ impl Parser {
                 e = Expr { kind: ExprKind::Member { object: Box::new(e), name, safe: safe || cont, cont }, span, id: self.expr_id() };
             } else if self.is_p(P::LParen) {
                 let args = self.args()?;
-                e = Expr { kind: ExprKind::Call { callee: Box::new(e), args }, span, id: self.expr_id() };
+                e = Expr { kind: ExprKind::Call { callee: Box::new(e), args, fmt: None }, span, id: self.expr_id() };
             } else if self.eat_p(P::LBracket) {
                 chain = false;
                 let from = if self.is_p(P::DotDot) { None } else { Some(Box::new(self.expression()?)) };
@@ -1189,8 +1198,232 @@ impl Parser {
         Ok(StaticRef { owner, member, span })
     }
 
+    // ------------------------------------------------------------ Interpolation (M44)
+
+    /// Ein Fehler in einem Platzhalter gilt als Fehler am Token des Literals (an `pos`), mit
+    /// eigener Stelle und Meldung; wie bei [`Parser::fail`] gewinnt der am weitesten hinten.
+    fn hole_failure<V>(&mut self, span: Span, message: String) -> PResult<V> {
+        match &self.furthest {
+            Some((p, _)) if *p > self.pos => {}
+            _ => {
+                self.furthest = Some((self.pos, String::new()));
+                self.sub = Some((self.pos, SyntaxError { span, message }));
+            }
+        }
+        Err(Fail)
+    }
+
+    fn lit(&mut self, lit: Literal, span: Span) -> Expr {
+        let id = self.expr_id();
+        self.literals.push(LiteralSite { id, literal: lit.clone(), context: LiteralContext::Expression });
+        Expr { kind: ExprKind::Literal(lit), span, id }
+    }
+
+    /// Schreibt das Interpolationsliteral am aktuellen Token um (R-8.29): Textteile und
+    /// Platzhalter werden mit `+` verkettet, jeder Platzhalter wird zu `e.toString()` bzw. zu den
+    /// Aufrufen aus `cres.fmt.Fmt`, die seine Formatangabe verlangt. Der Aufruf, der den Wert in
+    /// Text wandelt, trägt `fmt` (für die Prüfung, R-8.29 und R-13.115).
+    fn interpolation(&mut self, text: &str, at: Span) -> PResult<Expr> {
+        let cs: Vec<char> = text.chars().collect();
+        let (l, c0) = (at.line, at.col);
+        let mut acc: Option<Expr> = None;
+        let mut holes = false;
+        let mut all = String::new();
+        let mut i = 0;
+        let n = cs.len();
+        loop {
+            let start = i;
+            let mut part = String::new();
+            while i < n {
+                let ch = cs[i];
+                if ch == '\\' {
+                    part.push(ch);
+                    part.push(cs[i + 1]);
+                    i += 2;
+                } else if (ch == '{' || ch == '}') && i + 1 < n && cs[i + 1] == ch {
+                    part.push(ch);
+                    i += 2;
+                } else if ch == '{' {
+                    break;
+                } else {
+                    part.push(ch);
+                    i += 1;
+                }
+            }
+            if i > start {
+                all.push_str(&part);
+                let s = self.lit(Literal::Str(part), Span { line: l, col: c0 + 2 + start as u32 });
+                acc = Some(self.concat_part(acc, s, at));
+            }
+            if i >= n {
+                break;
+            }
+            let end = crate::lexer::hole_end(&cs, i + 1).expect("the lexer checked the placeholder");
+            holes = true;
+            let hole: String = cs[i + 1..end - 1].iter().collect();
+            let h = self.placeholder(&hole, l, c0 + 3 + i as u32)?;
+            acc = Some(self.concat_part(acc, h, at));
+            i = end;
+        }
+        if !holes {
+            return Ok(self.lit(Literal::Str(all), at));
+        }
+        Ok(match acc {
+            Some(e) => e,
+            None => self.lit(Literal::Str(String::new()), at),
+        })
+    }
+
+    fn concat_part(&mut self, acc: Option<Expr>, part: Expr, at: Span) -> Expr {
+        match acc {
+            None => part,
+            Some(a) => Expr { kind: ExprKind::Binary { op: BinaryOp::Add, left: Box::new(a), right: Box::new(part) }, span: at, id: self.expr_id() },
+        }
+    }
+
+    /// Ein Platzhalter: Ausdruck und Formatangabe; `hc` ist die Spalte seines ersten Zeichens
+    fn placeholder(&mut self, hole: &str, l: u32, hc: u32) -> PResult<Expr> {
+        let len = hole.chars().count() as u32;
+        let mut ht = crate::lexer::lex(hole);
+        for t in &mut ht {
+            t.span = Span { line: l, col: t.span.col + hc };
+        }
+        if let Some(last) = ht.last_mut() {
+            if last.kind == T::Eof {
+                // statt des Endes der Eingabe die schließende Klammer, dann das Ende
+                last.kind = T::Punct(P::RBrace);
+                ht.push(Token { kind: T::Eof, span: Span { line: l, col: hc + len + 1 } });
+            }
+        }
+        // Formatangabe: das erste einzelne `:` außerhalb von Klammern; ein `?` davor gehört zu
+        // einem Bedingungsausdruck, der in Klammern stehen muss
+        let mut colon = None;
+        let mut question = None;
+        let mut depth = 0i64;
+        for (k, t) in ht.iter().enumerate() {
+            match &t.kind {
+                T::Error(_) => break,
+                T::Punct(P::RBrace) if depth == 0 => break,
+                T::Punct(P::LParen | P::LBracket | P::LBrace) => depth += 1,
+                T::Punct(P::RParen | P::RBracket | P::RBrace) => depth -= 1,
+                T::Punct(P::Question) if depth == 0 && question.is_none() => question = Some(k),
+                T::Punct(P::Colon) if depth == 0 => {
+                    colon = Some(k);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if let (Some(_), Some(q)) = (colon, question) {
+            let span = ht[q].span;
+            return self.hole_failure(span, "A conditional expression in a placeholder must be in parentheses".into());
+        }
+        let mut spec = String::new();
+        let mut spec_col = 0;
+        if let Some(k) = colon {
+            spec_col = ht[k].span.col + 1;
+            spec = hole.chars().skip((spec_col - hc) as usize).collect();
+            ht.truncate(k + 1);
+            ht.push(Token { kind: T::Eof, span: Span { line: l, col: hc + len + 1 } });
+        }
+        let e = self.hole_expression(ht)?;
+        Ok(self.placeholder_value(e, colon.is_some(), &spec, l, spec_col))
+    }
+
+    /// Liest den Ausdruck eines Platzhalters aus seinen Tokens (das vorletzte ist `}` bzw. `:`)
+    fn hole_expression(&mut self, ht: Vec<Token>) -> PResult<Expr> {
+        let main_toks = std::mem::replace(&mut self.toks, ht);
+        let main_pos = std::mem::replace(&mut self.pos, 0);
+        let main_far = self.furthest.take();
+        let main_sub = self.sub.take();
+        let r = self.hole_expression_inner();
+        let err = self.error();
+        self.toks = main_toks;
+        self.pos = main_pos;
+        self.furthest = main_far;
+        self.sub = main_sub;
+        match r {
+            Ok(e) => Ok(e),
+            Err(Fail) => self.hole_failure(err.span, err.message),
+        }
+    }
+
+    fn hole_expression_inner(&mut self) -> PResult<Expr> {
+        let e = self.expression()?;
+        if self.pos != self.toks.len() - 2 {
+            return self.fail("'}'");
+        }
+        Ok(e)
+    }
+
+    /// Wandelt den Wert eines Platzhalters nach seiner Formatangabe in Text
+    fn placeholder_value(&mut self, e: Expr, has_spec: bool, spec: &str, l: u32, sc: u32) -> Expr {
+        let espan = e.span;
+        if !has_spec {
+            return self.member_call(e, "toString", None, Some("$fmt".into()), espan);
+        }
+        let fs = FormatSpec::parse(spec);
+        let mark = format!("$fmt:{spec}");
+        let at = Span { line: l, col: sc };
+        if !fs.valid {
+            return self.member_call(e, "toString", None, Some(mark), at);
+        }
+        let mut v = if fs.dot {
+            let d = self.lit(Literal::Int(FormatSpec::number(&fs.digits)), Span { line: l, col: sc + fs.digits_at as u32 });
+            self.fmt_call("fixed", e, Some(d), Some(mark), at)
+        } else if fs.hex {
+            let b = self.lit(Literal::Int("16".into()), Span { line: l, col: sc + fs.hex_at as u32 });
+            self.member_call(e, "toString", Some(b), Some(mark), at)
+        } else {
+            self.member_call(e, "toString", None, Some(mark), at)
+        };
+        if fs.plus {
+            v = self.fmt_call("forceSign", v, None, None, at);
+        }
+        if !fs.width.is_empty() {
+            let w = self.lit(Literal::Int(FormatSpec::number(&fs.width)), Span { line: l, col: sc + fs.width_at as u32 });
+            let f = if fs.zero { "padZero" } else if fs.left { "padRight" } else { "padLeft" };
+            v = self.fmt_call(f, v, Some(w), None, at);
+        }
+        v
+    }
+
+    fn args_of(a: Option<Expr>, b: Option<Expr>) -> Vec<Arg> {
+        a.into_iter().chain(b).map(|expr| Arg { borrow_mut: false, expr }).collect()
+    }
+
+    /// `object.name(arg)` als Aufruf an `at`
+    fn member_call(&mut self, object: Expr, name: &str, arg: Option<Expr>, fmt: Option<String>, at: Span) -> Expr {
+        let m = Expr {
+            kind: ExprKind::Member { object: Box::new(object), name: Ident { name: name.into(), span: at }, safe: false, cont: false },
+            span: at,
+            id: self.expr_id(),
+        };
+        Expr { kind: ExprKind::Call { callee: Box::new(m), args: Self::args_of(arg, None), fmt }, span: at, id: self.expr_id() }
+    }
+
+    /// `cres.fmt.Fmt::name(a, b)` als Aufruf an `at`; die erzeugten Namen haben keine Stelle im
+    /// Quelltext (0:0), damit Hervorhebung und Hover sie nicht über die Formatangabe legen
+    fn fmt_call(&mut self, name: &str, a: Expr, b: Option<Expr>, fmt: Option<String>, at: Span) -> Expr {
+        let none = Span { line: 0, col: 0 };
+        let parts = ["cres", "fmt", "Fmt"].iter().map(|p| Ident { name: (*p).into(), span: none }).collect();
+        let sr = StaticRef {
+            owner: StaticOwner::Named(TypeName { name: QualifiedName { parts }, args: Vec::new() }),
+            member: Ident { name: name.into(), span: none },
+            span: at,
+        };
+        let st = Expr { kind: ExprKind::Static(sr), span: at, id: self.expr_id() };
+        Expr { kind: ExprKind::Call { callee: Box::new(st), args: Self::args_of(Some(a), b), fmt }, span: at, id: self.expr_id() }
+    }
+
     fn primary(&mut self) -> PResult<Expr> {
         let span = self.span();
+        if let T::Interp(text) = self.kind(0) {
+            let text = text.clone();
+            let e = self.interpolation(&text, span)?;
+            self.bump();
+            return Ok(e);
+        }
         if let Some(lit) = self.literal_at(0) {
             self.bump();
             let id = self.expr_id();

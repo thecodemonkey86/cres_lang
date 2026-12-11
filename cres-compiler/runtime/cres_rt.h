@@ -734,6 +734,7 @@ rv rt_take_exc(void);
 /* Arithmetik und Vergleiche */
 enum { OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_REM, OP_AND, OP_OR, OP_XOR, OP_SHL, OP_SHR };
 int rt_arith_slow(rv* out, int op, rv a, rv b);
+int rt_str_concat(rv* out, int n, const rv* parts);   /* M44: n Strings in einem Schritt */
 int rt_equal_slow(int* out, rv a, rv b);
 int rt_compare_slow(int* out, rv a, rv b);
 int rt_incdec_slow(rv* out, rv cur, int d);

@@ -30,6 +30,7 @@ using compiler.lexer.Kind;
 using compiler.lexer.Sym;
 using compiler.syntax.Desugar;
 using compiler.syntax.ChainInfo;
+using compiler.syntax.FormatSpec;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -1508,6 +1509,10 @@ private:
             i64 id = nodeAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
             // eine Stelle einer Kette zuerst: dort steht im umgeschriebenen Baum eine Hilfsvariable
             string text = chainHoverAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            // M44: auf der Formatangabe eines Platzhalters ihre Bedeutung
+            if (text.length == 0) {
+                text = formatHoverAt(path, num2(params, "position", "line"), num2(params, "position", "character"));
+            }
             if (text.length == 0 && id >= 0) {
                 ref Program p = a.checker.p;
                 if (id < p.refFile.length && p.refFile[id] >= 0) {
@@ -1532,6 +1537,97 @@ private:
         }
         last = a;
         return result;
+    }
+
+    // M44: Hover auf der Formatangabe eines Platzhalters in einem Interpolationsliteral
+    // (R-13.115): ihre Bedeutung. Ein Interpolationsliteral steht in einer Zeile.
+    string formatHoverAt(string path, i64 line0, i64 units) {
+        string[] lines = linesOf(path);
+        if (line0 < 0 || line0 >= lines.length) {
+            return "";
+        }
+        i64 c = charIndex(lines[line0], units);
+        Lexer lx = new Lexer(lines[line0]);
+        for (Token t : lx.lex()) {
+            // Spalte des $ ab 0; das erste Zeichen des Inhalts steht an Index t.col + 2
+            i64 first = cast<i64>(t.col) + 2;
+            if (t.kind == Kind::Interp && c >= first && c < first + t.text.length) {
+                return specHover(t.text, c - first);
+            }
+        }
+        return "";
+    }
+
+    // Bedeutung der Formatangabe, in der die Stelle off des Inhalts eines Literals liegt; "" außerhalb
+    static string specHover(string text, i64 off) {
+        Lexer scan = new Lexer(text);
+        i64 i = 0;
+        i64 n = text.length;
+        while (i < n) {
+            char ch = text[i];
+            if (ch == '\\' || ((ch == '{' || ch == '}') && i + 1 < n && text[i + 1] == ch)) {
+                i = i + 2;
+            } else if (ch == '{') {
+                i64 end = scan.placeholderEnd(i + 1);
+                if (end <= i) {
+                    return "";
+                }
+                if (off > i && off < end - 1) {
+                    i64 colon = specColon(text.substring(i + 1, end - 1));
+                    if (colon < 0 || off <= i + 1 + colon) {
+                        return "";
+                    }
+                    return describeSpec(text.substring(i + 2 + colon, end - 1));
+                }
+                i = end;
+            } else {
+                i++;
+            }
+        }
+        return "";
+    }
+
+    // Index des : vor der Formatangabe im Platzhalter (wie der Parser: das erste einzelne :
+    // außerhalb von Klammern); -1 ohne Angabe
+    static i64 specColon(string hole) {
+        Lexer hl = new Lexer(hole);
+        i64 depth = 0;
+        for (Token t : hl.lex()) {
+            Sym s = t.sym;
+            if (t.kind == Kind::Error || t.kind == Kind::Eof) {
+                return -1;
+            }
+            if (s == Sym::LParen || s == Sym::LBracket || s == Sym::LBrace) {
+                depth++;
+            } else if (s == Sym::RParen || s == Sym::RBracket || s == Sym::RBrace) {
+                depth--;
+            } else if (depth == 0 && s == Sym::Colon) {
+                return cast<i64>(t.col);
+            }
+        }
+        return -1;
+    }
+
+    static string describeSpec(string spec) {
+        FormatSpec fs = new FormatSpec(spec);
+        if (!fs.valid) {
+            return "format :" + spec + " is invalid (R-13.115)";
+        }
+        string[] parts = [];
+        if (fs.hex) {
+            parts.push("hexadecimal");
+        }
+        if (fs.dot) {
+            parts.push(fs.digits + " decimal places");
+        }
+        if (fs.plus) {
+            parts.push("always with sign");
+        }
+        if (fs.width.length > 0) {
+            string how = fs.zero ? "padded with zeros to width " : (fs.left ? "left-aligned in width " : "right-aligned in width ");
+            parts.push(how + FormatSpec::number(fs.width));
+        }
+        return "format :" + spec + ": " + string::join(", ", parts);
     }
 
     // M41: Hover auf dem Anfang, einer Stufe oder der Endoperation einer Kette: Elementtyp bzw.

@@ -199,7 +199,7 @@ fn parts(e: &mut Expr) {
             expr(otherwise, Role::Plain);
         }
         ExprKind::Member { object, .. } => expr(object, Role::Plain),
-        ExprKind::Call { callee, args } => {
+        ExprKind::Call { callee, args, .. } => {
             expr(callee, Role::Callee);
             for a in args {
                 expr(&mut a.expr, Role::Plain);

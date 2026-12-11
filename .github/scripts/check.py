@@ -930,6 +930,7 @@ def check_lsp(crescc):
     check_lsp_builtins(crescc)
     check_lsp_where(crescc)
     check_lsp_chains(crescc)
+    check_lsp_interp(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
 
@@ -1501,6 +1502,64 @@ def check_lsp_chains(crescc):
         if client.process.wait(timeout=10) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp chains: no diagnostics, hover on {len(checks)} places of chains, completion after a chain")
+
+
+INTERP_SAMPLE = """class Point {
+public:
+    i64 x = 3;
+    string toString() { return $"P({x})"; }
+}
+
+i32 main(string[] args) {
+    i64 count = 42;
+    f64 ratio = 0.5;
+    Point p = new Point();
+    string name = "Ada";
+    print($"{name:-10}|{count:+05}|{ratio:8.2}|{p}|{count:x}|{{name}}|{(count > 0 ? "a" : "b")}");
+    return 0;
+}
+"""
+
+
+def check_lsp_interp(crescc):
+    """Interpolated literals (M44, R-8.29, R-13.115): no diagnostics; hover on a name in a
+    placeholder shows its declaration, hover on a format specifier its meaning; semantic tokens
+    mark the names in the placeholders and nothing in the text or the specifiers."""
+    import json
+    with tempfile.TemporaryDirectory(prefix="cres-lsp44-") as tmp:
+        path = Path(tmp) / "interp.cres"
+        path.write_text(INTERP_SAMPLE, encoding="utf-8")
+        lines = INTERP_SAMPLE.splitlines()
+        client = LspClient(crescc)
+        init = client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        client.notify("initialized", {})
+        uri, diags = lsp_open(client, path, INTERP_SAMPLE)
+        if diags:
+            raise RuntimeError(f"interpolation: expected no diagnostics, got {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+        number = next(n for n, line in enumerate(lines) if "print($" in line)
+        line = lines[number]
+        checks = (("{name", 1, "string name"), ("{count:+", 1, "i64 count"), ("{ratio", 1, "f64 ratio"),
+                  ("{p}", 1, "Point p"), (":-10", 2, "left-aligned in width 10"),
+                  (":+05", 2, "always with sign, padded with zeros to width 5"),
+                  (":8.2", 3, "2 decimal places, right-aligned in width 8"), (":x}", 1, "hexadecimal"))
+        for needle, shift, want in checks:
+            position = {"line": number, "character": line.index(needle) + shift}
+            hover = client.request("textDocument/hover", dict(doc, position=position))["result"]
+            if want not in json.dumps(hover):
+                raise RuntimeError(f"hover on '{needle}' lacks '{want}': {hover!r}")
+        legend = init["result"]["capabilities"]["semanticTokensProvider"]["legend"]
+        data = client.request("textDocument/semanticTokens/full", doc)["result"]["data"]
+        marked = [(c, line[c:c + n], kind) for (l, c, n, kind, _) in decode_tokens(data, legend) if l == number]
+        words = [w for (_, w, _) in marked]
+        if words != ["name", "count", "ratio", "p", "count", "count"]:
+            raise RuntimeError(f"semantic tokens in the literal: {marked!r}")
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    print(f"crescc lsp interpolation: no diagnostics, hover on {len(checks)} places, semantic tokens only on names")
 
 
 COMFORT_SAMPLE = """class Base {

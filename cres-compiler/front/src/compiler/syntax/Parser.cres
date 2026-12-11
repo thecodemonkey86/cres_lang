@@ -6,6 +6,7 @@
 package compiler.syntax;
 
 using compiler.lexer.Token;
+using compiler.lexer.Lexer;
 using compiler.lexer.Kind;
 using compiler.lexer.Sym;
 using compiler.lexer.Syms;
@@ -46,6 +47,12 @@ private:
     // Meldung entsteht erst in error() (sie hängt nur vom Token an farPos ab).
     i64 farPos = -1;
     string farExpected = "";
+    // Fehler in einem Platzhalter eines Interpolationsliterals (M44): gilt, solange farPos auf
+    // das Token des Literals zeigt; Stelle und Meldung kommen aus dem Platzhalter
+    i64 subPos = -1;
+    i32 subLine = 0;
+    i32 subCol = 0;
+    string subMsg = "";
     // Text je Sym (für Meldungen) und welche Syms einfache Typen sind
     string[] symTexts = Syms::texts();
     bool[] primSyms = [];
@@ -158,6 +165,7 @@ private:
         switch (t.kind) {
             case Str: return "'\"" + t.text + "\"'";
             case Char: return "''" + t.text + "''";
+            case Interp: return "'$\"" + t.text + "\"'";
             case Eof: return "end of file";
             default: return "'" + t.text + "'";
         }
@@ -1764,9 +1772,268 @@ private:
         return s;
     }
 
+    // ------------------------------------------------------------ Interpolation (M44)
+
+    // Ein Fehler in einem Platzhalter gilt als Fehler am Token des Literals (an pos), mit
+    // eigener Stelle und Meldung; wie noteFailure gewinnt der am weitesten hinten liegende.
+    ParseFail holeFailure(i32 l, i32 c, string msg) mut {
+        if (farPos <= pos) {
+            farPos = pos;
+            farExpected = "";
+            subPos = pos;
+            subLine = l;
+            subCol = c;
+            subMsg = msg;
+        }
+        return new ParseFail();
+    }
+
+    // Schreibt das Interpolationsliteral am aktuellen Token um (R-8.29): Textteile und
+    // Platzhalter werden mit + verkettet, jeder Platzhalter wird zu e.toString() bzw. zu den
+    // Aufrufen aus cres.fmt.Fmt, die seine Formatangabe verlangt. Der Aufruf, der den Wert in
+    // Text wandelt, trägt "$fmt" bzw. "$fmt:Angabe" (für die Prüfung, R-8.29 und R-13.115).
+    Node interpolation() mut {
+        string text = toks[pos].text;
+        i32 l = toks[pos].line;
+        i32 c0 = toks[pos].col;
+        char[] cs = [];
+        for (char ch : text) {
+            cs.push(ch);
+        }
+        Lexer scan = new Lexer(text);
+        Node? acc = null;
+        bool holes = false;
+        string all = "";
+        i64 i = 0;
+        i64 n = cs.length;
+        while (true) {
+            i64 start = i;
+            string part = "";
+            while (i < n) {
+                char ch = cs[i];
+                if (ch == '\\') {
+                    part = part + ch.toString() + cs[i + 1].toString();
+                    i = i + 2;
+                } else if ((ch == '{' || ch == '}') && i + 1 < n && cs[i + 1] == ch) {
+                    part = part + ch.toString();
+                    i = i + 2;
+                } else if (ch == '{') {
+                    break;
+                } else {
+                    part = part + ch.toString();
+                    i++;
+                }
+            }
+            if (i > start) {
+                all = all + part;
+                acc = concatPart(take(mut acc), new Node("str", part, l, c0 + 2 + cast<i32>(start)), l, c0);
+            }
+            if (i >= n) {
+                break;
+            }
+            i64 end = scan.placeholderEnd(i + 1);
+            holes = true;
+            Node h = placeholder(text.substring(i + 1, end - 1), l, c0 + 3 + cast<i32>(i));
+            acc = concatPart(take(mut acc), h, l, c0);
+            i = end;
+        }
+        if (!holes) {
+            return new Node("str", all, l, c0);
+        }
+        return acc ?? new Node("str", "", l, c0);
+    }
+
+    static Node concatPart(own Node? acc, own Node part, i32 l, i32 c) {
+        if (acc == null) {
+            return part;
+        }
+        Node b = new Node("binary", "+", l, c);
+        b.add(acc);
+        b.add(part);
+        return b;
+    }
+
+    // Ein Platzhalter: Ausdruck und Formatangabe; hc ist die Spalte seines ersten Zeichens
+    Node placeholder(string hole, i32 l, i32 hc) mut {
+        Lexer hl = new Lexer(hole);
+        Token[] ht = hl.lex();
+        for (mut Token t : mut ht) {
+            t.line = l;
+            t.col = t.col + hc;
+        }
+        i64 last = ht.length - 1;
+        if (ht[last].kind == Kind::Eof) {
+            // statt des Endes der Eingabe die schließende Klammer, dann das Ende
+            ht[last].kind = Kind::Punct;
+            ht[last].sym = Sym::RBrace;
+            ht[last].text = "}";
+            ht.push(new Token(Kind::Eof, "", Sym::None, l, hc + cast<i32>(hole.length) + 1));
+        }
+        // Formatangabe: das erste einzelne : außerhalb von Klammern; ein ? davor gehört zu
+        // einem Bedingungsausdruck, der in Klammern stehen muss
+        i64 colon = -1;
+        i64 question = -1;
+        i64 depth = 0;
+        for (i64 k = 0; k < ht.length; k++) {
+            Sym s = ht[k].sym;
+            if (ht[k].kind == Kind::Error || (s == Sym::RBrace && depth == 0)) {
+                break;
+            }
+            if (s == Sym::LParen || s == Sym::LBracket || s == Sym::LBrace) {
+                depth++;
+            } else if (s == Sym::RParen || s == Sym::RBracket || s == Sym::RBrace) {
+                depth--;
+            } else if (depth == 0 && s == Sym::Question && question < 0) {
+                question = k;
+            } else if (depth == 0 && s == Sym::Colon) {
+                colon = k;
+                break;
+            }
+        }
+        if (colon >= 0 && question >= 0) {
+            throw holeFailure(ht[question].line, ht[question].col, "A conditional expression in a placeholder must be in parentheses");
+        }
+        string spec = "";
+        i32 specCol = 0;
+        if (colon >= 0) {
+            specCol = ht[colon].col + 1;
+            spec = hole.substring(cast<i64>(specCol - hc), hole.length);
+            Token[] cut = [];
+            for (i64 k = 0; k <= colon; k++) {
+                ref Token t = ht[k];
+                cut.push(new Token(t.kind, t.text, t.sym, t.line, t.col));
+            }
+            cut.push(new Token(Kind::Eof, "", Sym::None, l, hc + cast<i32>(hole.length) + 1));
+            ht = cut;
+        }
+        Node e = holeExpression(ht);
+        return placeholderValue(e, colon >= 0, spec, l, specCol);
+    }
+
+    // Liest den Ausdruck eines Platzhalters aus seinen Tokens (das vorletzte ist } bzw. :)
+    Node holeExpression(own Token[] ht) mut {
+        Token[] mainToks = replace(mut toks, ht);
+        i64 mainPos = pos;
+        i64 mainFar = farPos;
+        string mainExpected = farExpected;
+        i64 mainSub = subPos;
+        pos = 0;
+        farPos = -1;
+        farExpected = "";
+        subPos = -1;
+        Node? e = null;
+        try {
+            Node x = expression();
+            if (pos != toks.length - 2) {
+                throw failure("'}'");
+            }
+            e = x;
+        } catch (ParseFail f) {
+        }
+        (i32 el, i32 ec, string msg) = error();
+        toks = mainToks;
+        pos = mainPos;
+        farPos = mainFar;
+        farExpected = mainExpected;
+        subPos = mainSub;
+        if (e == null) {
+            throw holeFailure(el, ec, msg);
+        }
+        return e;
+    }
+
+    // Wandelt den Wert eines Platzhalters nach seiner Formatangabe in Text
+    static Node placeholderValue(own Node e, bool hasSpec, string spec, i32 l, i32 sc) {
+        i32 el = e.line;
+        i32 ec = e.col;
+        if (!hasSpec) {
+            return memberCall(e, "toString", null, "$fmt", el, ec);
+        }
+        FormatSpec fs = new FormatSpec(spec);
+        string mark = "$fmt:" + spec;
+        if (!fs.valid) {
+            return memberCall(e, "toString", null, mark, l, sc);
+        }
+        Node v = convert(e, fs, mark, l, sc);
+        if (fs.plus) {
+            v = fmtCall("forceSign", v, null, "", l, sc);
+        }
+        if (fs.width.length > 0) {
+            Node w = new Node("int", FormatSpec::number(fs.width), l, sc + cast<i32>(fs.widthAt));
+            string f = fs.zero ? "padZero" : (fs.left ? "padRight" : "padLeft");
+            v = fmtCall(f, v, w, "", l, sc);
+        }
+        return v;
+    }
+
+    // Der Aufruf, der den Wert in Text wandelt: Fmt::fixed, toString(16) oder toString()
+    static Node convert(own Node e, FormatSpec fs, string mark, i32 l, i32 sc) {
+        if (fs.dot) {
+            Node d = new Node("int", FormatSpec::number(fs.digits), l, sc + cast<i32>(fs.digitsAt));
+            return fmtCall("fixed", e, d, mark, l, sc);
+        }
+        if (fs.hex) {
+            Node b = new Node("int", "16", l, sc + cast<i32>(fs.hexAt));
+            return memberCall(e, "toString", b, mark, l, sc);
+        }
+        return memberCall(e, "toString", null, mark, l, sc);
+    }
+
+    static Node argsOf(own Node? a, own Node? b) {
+        Node args = new Node("args", "", 0, 0);
+        if (a != null) {
+            Node x = new Node("arg", "", 0, 0);
+            x.add(a);
+            args.add(x);
+        }
+        if (b != null) {
+            Node y = new Node("arg", "", 0, 0);
+            y.add(b);
+            args.add(y);
+        }
+        return args;
+    }
+
+    // object.name(arg) als Aufruf an (l, c)
+    static Node memberCall(own Node object, string name, own Node? arg, string mark, i32 l, i32 c) {
+        Node m = new Node("member", "", l, c);
+        m.add(object);
+        m.add(new Node("id", name, l, c));
+        Node call = new Node("call", mark, l, c);
+        call.add(m);
+        call.add(argsOf(null, arg));
+        return call;
+    }
+
+    // cres.fmt.Fmt::name(a, b) als Aufruf an (l, c); die erzeugten Namen haben keine Stelle
+    // im Quelltext (0, 0), damit Hervorhebung und Hover sie nicht über die Formatangabe legen
+    static Node fmtCall(string name, own Node a, own Node? b, string mark, i32 l, i32 c) {
+        Node qn = new Node("qname", "", 0, 0);
+        qn.add(new Node("id", "cres", 0, 0));
+        qn.add(new Node("id", "fmt", 0, 0));
+        qn.add(new Node("id", "Fmt", 0, 0));
+        Node tn = new Node("typename", "", 0, 0);
+        tn.add(qn);
+        tn.add(new Node("targs", "", 0, 0));
+        Node sr = new Node("sref", "", l, c);
+        sr.add(tn);
+        sr.add(new Node("id", name, 0, 0));
+        Node st = new Node("static", "", l, c);
+        st.add(sr);
+        Node call = new Node("call", mark, l, c);
+        call.add(st);
+        call.add(argsOf(a, b));
+        return call;
+    }
+
     Node primary() mut {
         i32 l = line();
         i32 c = col();
+        if (toks[pos].kind == Kind::Interp) {
+            Node it = interpolation();
+            bump();
+            return it;
+        }
         Node? lit = literalAt(0);
         if (lit != null) {
             lit.line = l;
@@ -1987,6 +2254,9 @@ public:
         }
         if (p > toks.length - 1) {
             p = toks.length - 1;
+        }
+        if (subPos >= 0 && subPos == farPos) {
+            return (subLine, subCol, subMsg);
         }
         return (toks[p].line, toks[p].col, msg);
     }

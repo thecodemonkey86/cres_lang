@@ -27,6 +27,23 @@
     "strings": {
       "patterns": [
         {
+          "name": "string.interpolated.cres",
+          "begin": "\\$\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.cres", "match": "\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)|\\{\\{|\\}\\}" },
+            {
+              "name": "meta.interpolation.cres",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.cres" } },
+              "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.cres" } },
+              "contentName": "source.cres",
+              "patterns": [ { "include": "#placeholder" } ]
+            }
+          ]
+        },
+        {
           "name": "string.quoted.double.cres",
           "begin": "\"",
           "end": "\"",
@@ -59,6 +76,13 @@
       "patterns": [
         { "name": "support.type.primitive.cres", "match": "\\b(?:bool|byte|char|f32|f64|i8|i16|i32|i64|ui8|ui16|ui32|ui64|string|void)\\b" },
         { "name": "entity.name.type.cres", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "placeholder": {
+      "patterns": [
+        { "name": "storage.modifier.format.cres", "match": "(?<!:):(?!:)-?\\+?0?[0-9]*(?:\\.[0-9]+)?x?(?=\\})" },
+        { "begin": "\\{", "end": "\\}", "patterns": [ { "include": "#placeholder" } ] },
+        { "include": "$self" }
       ]
     },
     "calls": {

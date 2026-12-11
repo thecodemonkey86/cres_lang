@@ -1093,6 +1093,27 @@ RStr* rt_s(rv v) {
     return empty;
 }
 
+/* M44: Verkettung von n Strings mit einer Längenberechnung und einem Anlegen (CGen fasst eine
+   Kette von + über string zusammen); die Teile werden nur gelesen. */
+int rt_str_concat(rv* out, int n, const rv* parts) {
+    int64_t len = 0, chars = 0;
+    for (int i = 0; i < n; i++) {
+        RStr* x = rt_s(parts[i]);
+        len += x->len;
+        chars = chars >= 0 && x->chars >= 0 ? chars + x->chars : -1;
+    }
+    RStr* s = str_alloc(len);
+    char* d = s->data;
+    for (int i = 0; i < n; i++) {
+        RStr* x = rt_s(parts[i]);
+        memcpy(d, x->data, (size_t)x->len);
+        d += x->len;
+    }
+    s->chars = chars;
+    *out = rv_str(s, F_OWN);
+    return ST_OK;
+}
+
 static rv buf_take(Buf* b) {
     rv r = rt_str_from(b->p ? b->p : "", b->n);
     xfree(b->p);

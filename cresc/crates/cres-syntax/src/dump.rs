@@ -69,7 +69,9 @@ impl D {
             self.out.push(' ');
             self.out.push_str(text);
         }
-        if let Some(s) = span {
+        // wie Node.dump in crescc: eine Stelle in Zeile 0 (erzeugt, ohne Stelle im Quelltext)
+        // wird nicht geschrieben
+        if let Some(s) = span.filter(|s| s.line > 0) {
             let _ = write!(self.out, " @{}:{}", s.line, s.col);
         }
         self.out.push('\n');
@@ -697,8 +699,8 @@ impl D {
                 }
                 self.close();
             }
-            ExprKind::Call { callee, args } => {
-                self.open("call", "", sp);
+            ExprKind::Call { callee, args, fmt } => {
+                self.open("call", fmt.as_deref().unwrap_or(""), sp);
                 self.expr(callee);
                 self.args(args);
                 self.close();

@@ -1,0 +1,13 @@
+// Interpolationsliterale (M44): Platzhalter mit Ausdruck und Formatangabe, {{ und }},
+// geschachtelte Literale, Strings und Klammern in Platzhaltern
+class Show {
+public:
+    static string all(i64 n, f64 x, string s, i64[] v) {
+        string a = $"n = {n}, x = {x:8.2}, s = {s:-10}|";
+        string b = $"{{ {n:+05} }} {v[0]:x} {Show::twice(n):04x}";
+        string c = $"{(n > 0 ? "pos" : "neg")} {$"[{s}]"} {"}"} {'{'} {v.length}";
+        string d = $"{Map::make(1, 2)} {f([1, 2]):3}" + $"" + $"nur Text \"\t";
+        return a + b + c + d;
+    }
+    static i64 twice(i64 n) { return n * 2; }
+}

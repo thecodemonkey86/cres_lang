@@ -408,6 +408,49 @@ public:
     // Seltene Befehle. Sie stehen nicht in exec, damit die Schleife klein bleibt: Der
     // C-Compiler optimiert sehr große Funktionen nicht oder nur mit sehr viel Speicher.
     // Liefert den nächsten Befehl, wenn der Befehl springt, sonst -1.
+    // STRCAT (M44): sind alle Teile Strings, in einem Schritt; sonst (etwa ein Ort, Tag PLACE)
+    // paarweise über Ops wie CAT
+    static shared Val catVal(mut ByteRuntime it, i64 fb, i64 p, i64 n) {
+        bool plain = true;
+        for (i64 i = 0; i < n; i++) {
+            if (it.rv[fb + it.prog[p + (i / 4) * 5 + 1 + i % 4]].k != Tag::STR) {
+                plain = false;
+                break;
+            }
+        }
+        if (plain) {
+            return Val::ofStr(catRegs(it, fb, p, n));
+        }
+        shared Val acc = it.rv[fb + it.prog[p + 1]];
+        for (i64 i = 1; i < n; i++) {
+            shared Val part = it.rv[fb + it.prog[p + (i / 4) * 5 + 1 + i % 4]];
+            acc = Ops::arith(mut it, Op::ADD, acc, part);
+        }
+        return acc;
+    }
+
+    // Verkettung von n Strings für STRCAT (M44): p ist der erste ARGS-Befehl, je vier Register;
+    // CGen verkettet jede Zeile hier in einem Schritt
+    static string catRegs(ByteRuntime it, i64 fb, i64 p, i64 n) {
+        string s = "";
+        i64 i = 0;
+        while (n - i >= 4) {
+            i64 q = p + (i / 4) * 5;
+            s = s + it.rv[fb + it.prog[q + 1]].s + it.rv[fb + it.prog[q + 2]].s + it.rv[fb + it.prog[q + 3]].s + it.rv[fb + it.prog[q + 4]].s;
+            i += 4;
+        }
+        i64 q = p + (i / 4) * 5;
+        i64 m = n - i;
+        if (m == 3) {
+            s = s + it.rv[fb + it.prog[q + 1]].s + it.rv[fb + it.prog[q + 2]].s + it.rv[fb + it.prog[q + 3]].s;
+        } else if (m == 2) {
+            s = s + it.rv[fb + it.prog[q + 1]].s + it.rv[fb + it.prog[q + 2]].s;
+        } else if (m == 1) {
+            s = s + it.rv[fb + it.prog[q + 1]].s;
+        }
+        return s;
+    }
+
     static i64 execCold(mut ByteRuntime it, i64 op, i64 a, i64 b, i64 c, i64 x, i64 fb, i64 fr, i64 fid, i64 cur) {
         i64 pc = -1;
         switch (op) {
@@ -1719,6 +1762,13 @@ public:
                         break;
                     }
                     case 172: break;
+                    case 187: {
+                        // STRCAT (M44)
+                        shared Val cat = catVal(mut it, fb, cb + (cur + 1) * 5, b);
+                        it.rv[fb + a] = cat;
+                        pc = cur + 1 + (b + 3) / 4;
+                        break;
+                    }
                     case 174: {
                         // JCIB
                         i64 l = it.ri[fb + a];

@@ -210,6 +210,9 @@ public:
     static const i64 FOROBJNEXTPL = 185;
     // R[a] = R[b], wenn R[b] ein Grundwert oder string ist (mut-Argument in generischem Code)
     static const i64 MOVPRIM = 186;
+    // M44: R[a] = Verkettung von b Strings; die Register stehen in den folgenden ARGS-Befehlen,
+    // je vier (ARGS r0, r1, r2, r3; -1 für keins)
+    static const i64 STRCAT = 187;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des

@@ -146,7 +146,7 @@ Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754, zur nächsten darstell
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.
 
-**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Unicode-Eigenschaften; `c.toUpper()`, `c.toLower()`; `c.toString()`.
+**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Unicode-Eigenschaften; `c.toUpper()`, `c.toLower()`; `c.toString()`. Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
 
 **R-13.13 (string).** Neben `length`, `s[i]`, `byteLength` und `byteAt` (Kapitel 4, R-4.19):
 
@@ -161,6 +161,7 @@ Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32
 | `bytes()` | `byte[]`, UTF-8-Bytes als Kopie |
 | `string::fromUtf8(Slice<byte> b)` | `string`; wirft `FormatException` bei ungültigem UTF-8 |
 | `string::join(string sep, Slice<string> parts)` | `string` |
+| `toString()` | `string`, der String selbst (M44) |
 
 Strings sind `Equatable`, `Comparable` und `Hashable`.
 
@@ -196,6 +197,8 @@ public:
 | `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | mit Leerzeichen auf `width` Zeichen aufgefüllt |
 | `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix |
 | `Fmt::fixed(f64 x, i32 digits)` | Gleitkomma mit fester Anzahl Nachkommastellen, korrekt gerundet |
+| `Fmt::padZero(string digits, i64 width)` | links mit Nullen auf `width` Zeichen aufgefüllt, hinter einem führenden `-` oder `+`; ein Text, der danach nicht mit einer Ziffer beginnt (`NaN`, `inf`), wird mit Leerzeichen aufgefüllt (M44) |
+| `Fmt::forceSign(string digits)` | `+` vor einem Text, der nicht mit `-` beginnt; `NaN` bleibt unverändert (M44) |
 
 ## 6. cres.collections
 
@@ -1326,3 +1329,18 @@ Operationen, die ein Element herausgeben (`min`, `max`, `first`, `last`, `find`,
 **R-13.113 (for über eine Kette).** `for (T x : kette) S` führt `S` je Element der Kette aus. Vor dem ersten `map` bindet `x` als `ref T` auf das Element der Quelle, danach besitzt `x` das Element für einen Durchlauf. `break`, `continue` und `return` in `S` wirken wie in jeder Schleife auf diese Schleife. `for (mut T x : …)` über eine Kette ist nicht möglich. Das gilt unverändert für Ketten mit `flatMap` und `concat`: `break` beendet die ganze Kette, `continue` geht zum nächsten Element, auch innerhalb der inneren Kette.
 
 **R-13.114 (Argumente von `flatMap` und `concat`).** Das Argument von `flatMap` ist ein normales Lambda mit einem Parameter und einem Ausdruck als Rumpf (R-10.7); ein Lambda mit Blockrumpf, ein `own`-Lambda oder ein anderer Funktionswert ist ein Fehler. Der Rumpf des Lambdas und das Argument von `concat` sind eine Quelle (alles, was `for` ohne `mut` durchlaufen kann, R-13.10, auch ein Zwischenwert wie `s.split(",")`) oder eine Kette ohne Endoperation (`(Order o) => o.lines.seq().filter(…)`, `(i64 n) => Seq::range(0, n)`); für einen Ausdruck, der keines von beiden ist, gilt derselbe Fehler wie für `for` über ihn (R-8.23). Beide Teile von `concat` haben denselben Elementtyp, ohne Umwandlung (wie bei Tupeln, R-4.34); sonst ist es ein Fehler an `concat`, auch wenn die Stufen danach mit beiden Typen gültig wären.
+
+## 31. Formatangaben in Interpolationsliteralen (M44)
+
+**R-13.115 (Formatangaben).** Ein Platzhalter eines Interpolationsliterals (Kapitel 8, R-8.29) kann nach einem `:` eine Formatangabe tragen. Sie besteht aus diesen Teilen in dieser Reihenfolge, jeder wahlweise, aber nicht alle weggelassen: `-`, `+`, `0`, eine Breite aus höchstens drei Dezimalziffern, `.` mit einer Stellenzahl aus einer bis drei Dezimalziffern, `x`.
+
+| Angabe | Bedeutung | erlaubt für |
+|---|---|---|
+| Breite `w` | Text links mit Leerzeichen auf `w` Zeichen aufgefüllt (`Fmt::padLeft`); gezählt werden Zeichen, längerer Text bleibt ungekürzt | alle Typen nach R-8.29 |
+| `-` | rechts statt links auffüllen (`Fmt::padRight`); nur zusammen mit einer Breite | alle Typen nach R-8.29 |
+| `0` | links mit Nullen hinter einem Vorzeichen auffüllen (`Fmt::padZero`, `-0042`); nur zusammen mit einer Breite, nicht zusammen mit `-` | Zahlen |
+| `+` | `+` vor eine Zahl, deren Text nicht mit `-` beginnt, auch vor `0` (`Fmt::forceSign`); `NaN` bleibt ohne Vorzeichen; nicht zusammen mit `x` | Zahlen |
+| `.n` | `n` Nachkommastellen, korrekt gerundet (`Fmt::fixed`); nicht zusammen mit `x` | Gleitkommatypen |
+| `x` | hexadezimal mit Kleinbuchstaben und ohne Präfix; eine negative Zahl als `-` und Betrag (`toString(16)`, R-13.101) | Ganzzahltypen |
+
+Zuerst entsteht der Text (`toString()`, `.n` oder `x`), dann wirkt `+`, zuletzt das Auffüllen: `{n:+05}` mit `42` ergibt `+0042`, `{x:-8.2}` mit `3.14159` ergibt `3.14    `. Jede andere Angabe ist ein Fehler, gemeldet an der Formatangabe: ein unbekanntes Zeichen, eine leere Angabe, eine andere Reihenfolge, eine zu lange Breite oder Stellenzahl, eine ausgeschlossene Kombination und eine Angabe an einem Typ, für den sie nicht erlaubt ist. Breite und Stellen sind Literale; eine Breite aus einem Ausdruck gibt es nicht.

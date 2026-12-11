@@ -68,6 +68,97 @@ def check_expr_statements(tree, errors):
             check_expr_statements(child, errors)
 
 
+def literal_end(text, i, quote):
+    """Index hinter dem String oder Zeichen, das bei text[i] (dem Anführungszeichen) beginnt."""
+    i += 1
+    while i < len(text) and text[i] != quote:
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+def interp_holes(text):
+    """Die Platzhalter eines Interpolationsliterals (Text ohne $" und "): je (Spalte im Text,
+    Ausdruck ohne Formatangabe, Formatangabe oder None)."""
+    holes = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 2
+        elif c in "{}" and text[i:i + 2] in ("{{", "}}"):
+            i += 2
+        elif c == "{":
+            start = i + 1
+            depth = 0
+            colon = None
+            j = start
+            while j < len(text):
+                d = text[j]
+                if d in "\"'":
+                    j = literal_end(text, j, d)
+                    continue
+                if d == "$" and text[j + 1:j + 2] == "\"":
+                    k = j + 2
+                    level = 0
+                    while k < len(text):
+                        e = text[k]
+                        if e == "\\":
+                            k += 2
+                            continue
+                        if e in "\"'" and level > 0:
+                            k = literal_end(text, k, e)
+                            continue
+                        if e == "\"" and level == 0:
+                            break
+                        if e == "{":
+                            level += 1
+                        elif e == "}":
+                            level -= 1
+                        k += 1
+                    j = k + 1
+                    continue
+                if d in "([{":
+                    depth += 1
+                elif d in ")]}":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif d == ":" and depth == 0 and colon is None:
+                    if text[j + 1:j + 2] == ":":
+                        j += 2
+                        continue
+                    colon = j
+                j += 1
+            end_expr = colon if colon is not None else j
+            spec = text[colon + 1:j] if colon is not None else None
+            holes.append((start, text[start:end_expr], spec))
+            i = j + 1
+        else:
+            i += 1
+    return holes
+
+
+def interp_errors(tokens, errors):
+    """Liest den Ausdruck jedes Platzhalters mit der Regel placeholder (M44), auch geschachtelt."""
+    for tok in tokens:
+        if tok.type != CresLexer.InterpLiteral:
+            continue
+        for col, expr, _spec in interp_holes(tok.text[2:-1]):
+            collector = Collector()
+            lexer = CresLexer(InputStream(expr))
+            lexer.removeErrorListeners()
+            lexer.addErrorListener(collector)
+            stream = CommonTokenStream(lexer)
+            parser = CresParser(stream)
+            parser.removeErrorListeners()
+            parser.addErrorListener(collector)
+            parser.placeholder()
+            for e in collector.errors:
+                errors.append(f"Placeholder at line {tok.line}, column {tok.column + 2 + col}: {e}")
+            stream.fill()
+            interp_errors(stream.tokens, errors)
+
+
 def parse(source, symbols=frozenset({"debug", "linux"})):
     collector = Collector()
     try:
@@ -78,13 +169,16 @@ def parse(source, symbols=frozenset({"debug", "linux"})):
     lexer = CresLexer(InputStream(source))
     lexer.removeErrorListeners()
     lexer.addErrorListener(collector)
-    parser = CresParser(CommonTokenStream(lexer))
+    stream = CommonTokenStream(lexer)
+    parser = CresParser(stream)
     parser.removeErrorListeners()
     parser.addErrorListener(collector)
     parser._interp.predictionMode = PredictionMode.LL_EXACT_AMBIG_DETECTION
     tree = parser.compilationUnit()
     if not collector.errors:
         check_expr_statements(tree, collector.errors)
+    if not collector.errors:
+        interp_errors(stream.tokens, collector.errors)
     return tree, collector
 
 

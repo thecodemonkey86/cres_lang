@@ -112,9 +112,10 @@ FloatLiteral=111
 IntLiteral=112
 StringLiteral=113
 CharLiteral=114
-LineComment=115
-BlockComment=116
-Whitespace=117
+InterpLiteral=115
+LineComment=116
+BlockComment=117
+Whitespace=118
 ';'=1
 '='=2
 '.'=3
