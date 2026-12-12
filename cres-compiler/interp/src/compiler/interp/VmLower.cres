@@ -2538,6 +2538,8 @@ private:
             f.sites.push(st);
             site = f.sites.length - 1;
             discard emit(Vo::FOROBJ, cursor, cv, site, 0);
+            // der Cursor gehört der Schleife und wird auf jedem Weg hinaus freigegeben (R-13.10)
+            pushCleanup(Va::DROP, cursor, 0);
         }
         discard pushExit(1);
         i64 start = here();

@@ -1,0 +1,131 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10
+// Erwartet: Ausgabe "next 0\n~Pos 0\nnext 1\n~Pos 1\nnext 2\n~Pos 2\n~Pos 3\nabc\nnext 0\n~Pos 0\nbreak at b\n~Pos 1\nnext 0\n~Pos 0\n~Pos 1\n7\nnext 0\n~Pos 0\n~Pos 1\nstop at b\na\nnext 0\n~Pos 0\nb\nnext 1\n~Pos 1\nnext failed at 1\naa\nnext 0\n~Pos 0\n~Pos 1\nnext 0\n~Pos 0\nba\nnext 0\n~Pos 0\n~Pos 1\nnext 1\n~Pos 1\nca\nnext 0\n~Pos 0\n~Pos 1\nnext 2\n~Pos 2\n~Pos 3\nnext 0\n~Pos 0\n~Pos 1\ntrue\nnext 0\n~Pos 0\nnext 1\n~Pos 1\nnext 2\n~Pos 2\n~Pos 3\naa+bb+cc\n5\n~Pos 0\n6\n~Pos 1\n~Pos 2\nxyz\n~Pos 100\n~Pos 101\n~Pos 102\n~Pos 100\n~Pos 101\n~Pos 102\n10 20 2"; Exit-Code 0
+// for über eine Klasse mit Iterable, deren Cursor ein Objekt, ein shared-Objekt oder ein string
+// ist: Der Cursor gehört der Schleife wie in `for (C cur = k.begin(); !k.done(cur); cur =
+// k.next(cur))`. done, at und next leihen ihn; next löst ihn ab, erst danach läuft sein
+// Destruktor; der letzte Cursor wird auf jedem Weg aus der Schleife freigegeben (Ende, break,
+// return, Ausnahme im Rumpf oder in next).
+using cres.core.Iterable;
+using cres.core.MutIterable;
+
+class Pos {
+public:
+    i64 i;
+    constructor(i64 i) { this.i = i; }
+    destructor() { print("~Pos " + i.toString()); }
+}
+
+class Steps {
+    import Iterable<string, Pos>;
+public:
+    string[] names = ["a", "b", "c"];
+    i64 failAt = -1;
+    Pos begin() { return new Pos(0); }
+    bool done(Pos c) { return c.i >= names.length; }
+    Pos next(Pos c) {
+        print("next " + c.i.toString());
+        if (c.i == failAt) { throw new Exception("next failed at " + c.i.toString()); }
+        return new Pos(c.i + 1);
+    }
+    ref string at(Pos c) { return names[c.i]; }
+}
+
+class Counted {
+    import Iterable<i64, shared Pos>;
+public:
+    i64[] vals = [5, 6];
+    shared Pos begin() { return new Pos(0); }
+    bool done(shared Pos c) { return c.i >= vals.length; }
+    shared Pos next(shared Pos c) { return c.i == 0 ? new Pos(1) : new Pos(c.i + 1); }
+    ref i64 at(shared Pos c) { return vals[c.i]; }
+}
+
+class Text {
+    import Iterable<char, string>;
+public:
+    char[] s = ['x', 'y', 'z'];
+    string begin() { return ""; }
+    bool done(string c) { return c.length >= s.length; }
+    string next(string c) { return c + "-"; }
+    ref char at(string c) { return s[c.length]; }
+}
+
+class Grid<T> {
+    import MutIterable<T, Pos>;
+public:
+    T[] cells = [];
+    void add(own T x) mut { cells.push(x); }
+    Pos begin() { return new Pos(100); }
+    bool done(Pos c) { return c.i - 100 >= cells.length; }
+    Pos next(Pos c) { return new Pos(c.i + 1); }
+    ref T at(Pos c) { return cells[c.i - 100]; }
+    ref mut T atMut(Pos c) mut { return mut cells[c.i - 100]; }
+
+    i64 size() {
+        i64 n = 0;
+        for (T x : this) { n++; }
+        return n;
+    }
+}
+
+class Run {
+public:
+    static i64 first(Steps st) {
+        for (string s : st) {
+            if (s == "b") { return 7; }
+        }
+        return 0;
+    }
+
+    static void fail(Steps st) {
+        for (string s : st) {
+            if (s == "b") { throw new Exception("stop at " + s); }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Steps steps = new Steps();
+    string all = "";
+    for (string s : steps) { all = all + s; }
+    print(all);
+    for (string s : steps) {
+        if (s == "a") { continue; }
+        print("break at " + s);
+        break;
+    }
+    print(Run::first(steps).toString());
+    try {
+        Run::fail(steps);
+    } catch (Exception e) {
+        print(e.message);
+    }
+    steps.failAt = 1;
+    try {
+        for (string s : steps) { print(s); }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    steps.failAt = -1;
+    for (string s : steps) {
+        for (string t : steps) {
+            if (t == "b") { break; }
+            print(s + t);
+        }
+    }
+    print(steps.any((string s) => s == "b").toString());
+    print(steps.seq().map((string s) => s + s).join("+"));
+    Counted cn = new Counted();
+    for (i64 v : cn) { print(v.toString()); }
+    Text tx = new Text();
+    string cs = "";
+    for (char ch : tx) { cs = cs + ch.toString(); }
+    print(cs);
+    Grid<i64> g = new Grid<i64>();
+    g.add(1);
+    g.add(2);
+    for (mut i64 x : mut g) { x = x * 10; }
+    print(g.cells[0].toString() + " " + g.cells[1].toString() + " " + g.size().toString());
+    return 0;
+}

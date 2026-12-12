@@ -1848,26 +1848,47 @@ impl Interp {
         let (Some(begin), Some(done), Some(next), Some(at)) = (find(self, "begin", 0), find(self, "done", 1), find(self, "next", 1), find(self, at_name, 1)) else {
             return Err(self.internal("die Klasse ist nicht iterierbar"));
         };
+        // Der Cursor gehört der Schleife (`C cur = k.begin()`): done, at und next leihen ihn,
+        // next löst ihn ab, und am Ende wird er auf jedem Weg freigegeben.
         let mut c = self.call_method(&begin, Some(coll.clone()), &mut [])?;
+        let r = self.iterable_steps(&coll, &mut c, [&done, &at, &next], name, body, mutable);
+        let d = self.drop_value(c);
+        Self::combine(r, d)
+    }
+
+    fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, mutable: bool) -> R<()> {
         loop {
-            if self.call_method(&done, Some(coll.clone()), &mut [c.clone()])?.as_bool() {
-                break;
+            let a = self.cursor_arg(c);
+            if self.call_method(done, Some(coll.clone()), &mut [a])?.as_bool() {
+                return Ok(());
             }
             // M40: for (mut …) bindet den Ort aus atMut, sonst den Wert
-            let item = self.call_method(&at, Some(coll.clone()), &mut [c.clone()])?;
+            let a = self.cursor_arg(c);
+            let item = self.call_method(at, Some(coll.clone()), &mut [a])?;
             let item = if mutable { item } else { unplace(item) };
             let r = self.with_scope(|it| {
                 it.declare(&name.name, item);
                 it.stmt(body)
             });
             match r {
-                Err(Flow::Break) => break,
+                Err(Flow::Break) => return Ok(()),
                 Err(Flow::Continue) | Ok(()) => {}
                 Err(e) => return Err(e),
             }
-            c = self.call_method(&next, Some(coll.clone()), &mut [c])?;
+            let a = self.cursor_arg(c);
+            let n = self.call_method(next, Some(coll.clone()), &mut [a])?;
+            let old = std::mem::replace(c, n);
+            self.drop_value(old)?;
         }
-        Ok(())
+    }
+
+    /// Der Cursor als Argument von done, at und next: geliehen, ein shared-Cursor als eigene
+    /// Kopie (der Parameter gibt sie am Ende des Aufrufs frei).
+    fn cursor_arg(&mut self, c: &Value) -> Value {
+        match c {
+            Value::Obj(_, Form::Shared) => self.own_copy(c.clone()),
+            _ => c.view(),
+        }
     }
 
     fn bind_tuple(&mut self, vars: &'static [(ast::Type, ast::Ident)], v: Value) -> R<()> {

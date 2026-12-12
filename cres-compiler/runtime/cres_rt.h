@@ -1411,6 +1411,12 @@ RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
 int rn_push_slow(rv recv, rv x);
 /* M46: v.swap(i, j) ohne Verteiler; anderes als ein Vektor wie rt_bm */
 int rt_vec_swap(rv recv, int64_t i, int64_t j);
+/* R-13.10: der Cursor einer for-Schleife als Argument von done, at und next: geliehen, ein
+   shared-Cursor als eigene Kopie (der Parameter gibt sie am Ende des Aufrufs frei) */
+RV_INLINE rv rt_iter_arg(rv cur) {
+    if (cur.tag == RT_OBJ && cur.form == F_SHARED) return rt_own_copy(cur);
+    return rv_view(cur);
+}
 /* M48: swap on a vector of rv or i64 elements without a call; everything else through rt_vec_swap */
 RV_INLINE int rn_vec_swap(rv recv, int64_t i, int64_t j) {
     if (recv.tag == RT_OBJ) {

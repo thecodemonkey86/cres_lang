@@ -831,13 +831,14 @@ public:
                 if (o == null) {
                     throw it.internal("for über diesen Wert");
                 }
-                shared Val[] args = [it.rv[fb + c]];
+                shared Val icur = it.rv[fb + c];
+                shared Val[] args = [iterArg(mut it, icur)];
                 i64 doneCode = iterCode(mut it, o.cls, 1);
                 if (it.callCode(doneCode, cv, args).truthy()) {
                     pc = x / 4;
                     break;
                 }
-                shared Val[] atArgs = [it.rv[fb + c]];
+                shared Val[] atArgs = [iterArg(mut it, icur)];
                 i64 atCode = iterCode(mut it, o.cls, op == 147 ? 2 : 4);
                 shared Val item = it.callCode(atCode, cv, atArgs);
                 if (op == 157) {
@@ -853,10 +854,15 @@ public:
                 if (o == null) {
                     throw it.internal("for über diesen Wert");
                 }
-                shared Val[] args = [it.rv[fb + a]];
+                shared Val old = it.rv[fb + a];
+                shared Val[] args = [iterArg(mut it, old)];
                 i64 nextCode = iterCode(mut it, o.cls, 3);
                 shared Val nv = it.callCode(nextCode, cv, args);
+                // der neue Cursor löst den alten ab (R-13.10: cur = k.next(cur))
                 it.rv[fb + a] = nv;
+                if (old.k >= Tag::OBJ) {
+                    it.dropValue(old);
+                }
                 break;
             }
             case 151: {
@@ -2391,6 +2397,15 @@ public:
             }
             store(mut it, fb + site.args[i], site.kinds[i], site.tags[i], x);
         }
+    }
+
+    // R-13.10: der Cursor als Argument von done, at und next: geliehen, ein shared-Cursor als
+    // eigene Kopie (der Parameter gibt sie am Ende des Aufrufs frei)
+    static shared Val iterArg(mut ByteRuntime it, shared Val cur) {
+        if (cur.k == Tag::OBJ && cur.y == Tag::SHARED) {
+            return it.ownCopy(cur);
+        }
+        return Val::view(cur);
     }
 
     // Methode für for über eine Klasse: 0 begin, 1 done, 2 at, 3 next, 4 atMut

@@ -5265,14 +5265,28 @@ private:
             emit("goto " + nhead + ";");
             return;
         }
+        // Der Cursor gehört der Schleife (R-13.10: C cur = k.begin()): done, at und next leihen
+        // ihn, next löst ihn ab, und am Ende der Schleife wird er auf jedem Weg freigegeben. Ein
+        // Cursor eines Grundtyps braucht das nicht.
+        bool plainCur = cursorTy >= 0 && nkindOf(cursorTy) != "";
+        string cv = "";
+        string arg = cur;
+        if (!plainCur) {
+            i64 cx = declare("$cur");
+            cv = "V[" + cx.toString() + "]";
+            arg = "rt_iter_arg(" + cv + ")";
+        }
         call(begin + "(&" + cur + ", " + view + ", NULL)");
+        if (!plainCur) {
+            emit(cv + " = " + cur + ";");
+        }
         string head = newLabel();
         emit(head + ":;");
-        emit(a1 + " = " + cur + ";");
+        emit(a1 + " = " + arg + ";");
         call(done + "(&" + res + ", " + view + ", &" + a1 + ")");
         emit("if (rv_truthy(" + res + ")) goto " + end + ";");
         string item = tmp();
-        emit(a1 + " = " + cur + ";");
+        emit(a1 + " = " + arg + ";");
         call(at + "(&" + item + ", " + view + ", &" + a1 + ")");
         pushScope();
         if (mutable && placeTy(elemTy)) {
@@ -5288,8 +5302,12 @@ private:
         emit("if (st == ST_CONT) st = ST_OK;");
         emit("if (rt_cancel && !st) st = rt_cancel_point();");
         chk();
-        emit(a1 + " = " + cur + ";");
+        emit(a1 + " = " + arg + ";");
         call(next + "(&" + cur + ", " + view + ", &" + a1 + ")");
+        if (!plainCur) {
+            emit(a1 + " = " + cv + "; " + cv + " = " + cur + ";");
+            call("rt_drop(" + a1 + ")");
+        }
         emit("goto " + head + ";");
     }
 
