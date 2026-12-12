@@ -1611,7 +1611,7 @@ private:
                 return true;
             }
             string[] fs = name.split("_");
-            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", "A decomposition in for is only allowed over a chain or over the entries of a Map, not over " + show(ty));
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", "A decomposition in for is only allowed over a chain or over entries (Entry<K, V>), not over " + show(ty));
             return false;
         }
         if (name.startsWith("$seqf_")) {
@@ -2488,7 +2488,7 @@ private:
         if (k == "foreachparts") {
             // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (Desugar ersetzt sie dort);
             // die Namen gelten als fehlerhaft, ohne Folgemeldungen
-            err(s.line, s.col, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over the entries of a Map");
+            err(s.line, s.col, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over entries (Entry<K, V>)");
             discard expr(s.kids[1], -1);
             pushScope();
             i64 et = types.error();
@@ -2950,8 +2950,12 @@ private:
                 if (d.kids[1].text.startsWith("$seqz") && !zipSource(d.kids[1], t)) {
                     t = types.error();
                 }
+                // M47: Quelle von seqFrom (R-13.125)
+                if (d.kids[1].text.startsWith("$seqk") && !seekSource(d.kids[1], t)) {
+                    t = types.error();
+                }
                 // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                if (collectChains && (d.kids[1].text.startsWith("$seqs") || d.kids[1].text.startsWith("$seqz"))) {
+                if (collectChains && (d.kids[1].text.startsWith("$seqs") || d.kids[1].text.startsWith("$seqz") || d.kids[1].text.startsWith("$seqk"))) {
                     if (hasOwnSeq(t)) {
                         chainSignal("s", d.kids[1]);
                     }
@@ -3041,6 +3045,9 @@ private:
         if (inferred) {
             t = it;
             if (s.kids[1].text.startsWith("$seqz") && !zipSource(s.kids[1], it)) {
+                t = types.error();
+            }
+            if (s.kids[1].text.startsWith("$seqk") && !seekSource(s.kids[1], it)) {
                 t = types.error();
             }
         } else {
@@ -5243,7 +5250,7 @@ private:
                 baseFlow = flow.dup();
             }
             pendingRecv = placeOf(object);
-            seqzRecv = object.kind == "name" && object.text.startsWith("$seqz");
+            seqzRecv = object.kind == "name" && (object.text.startsWith("$seqz") || object.text.startsWith("$seqk"));
             i64 t = methodCall(ot, id, args, line, col);
             seqzRecv = false;
             i32 facts = retFacts;
@@ -5430,6 +5437,70 @@ private:
         return true;
     }
 
+    // M47: Quelle von seqFrom ($seqkN, Umschreibung): eine eigene Methode seqFrom(k) macht den
+    // Aufruf zu keiner Kette (Rückmeldung s); sonst braucht sie SortedIterable (R-13.125)
+    bool seekSource(Node id, i64 t) mut {
+        i64 t0 = types.stripNull(t);
+        i64 u = types.unformed(t0);
+        if (types.kind(u) == TK::Error) {
+            return true;
+        }
+        if (hasOwnSeqFrom(u)) {
+            if (collectChains) {
+                chainSignal("s", id);
+            }
+            return false;
+        }
+        i64 si = p.lookupFull("cres.core.SortedIterable");
+        if (si >= 0) {
+            i64[] all = [];
+            if (types.kind(u) == TK::Param) {
+                for (i64 c : p.constraintsOf(types.idOf(u))) {
+                    all.push(c);
+                    for (i64 s : p.supertypes(mut types, c)) {
+                        all.push(s);
+                    }
+                }
+            } else {
+                all.push(u);
+                for (i64 s : p.supertypes(mut types, u)) {
+                    all.push(s);
+                }
+            }
+            for (i64 s : all) {
+                if (types.kind(s) == TK::Named && types.idOf(s) == si) {
+                    return true;
+                }
+            }
+        }
+        err(id.line, id.col, "R-13.125", "seqFrom needs a source with SortedIterable, not " + show(t));
+        return false;
+    }
+
+    // Hat der Typ (oder eine Schranke des Typ-Parameters) eine eigene Methode seqFrom mit einem
+    // Parameter? Dann beginnt x.seqFrom(k) keine Kette (M47).
+    bool hasOwnSeqFrom(i64 t) mut {
+        i64 t0 = types.stripNull(t);
+        i64 t1 = types.unformed(t0);
+        i64 core = types.core(t1);
+        MethodInfo[] ms = [];
+        if (types.kind(core) == TK::Named) {
+            ms = p.methodsOf(mut types, core, "seqFrom");
+        } else if (types.kind(core) == TK::Param) {
+            for (i64 c : p.constraintsOf(types.idOf(core))) {
+                for (MethodInfo m : p.methodsOf(mut types, c, "seqFrom")) {
+                    ms.push(m.copied());
+                }
+            }
+        }
+        for (MethodInfo m : ms) {
+            if (m.params.length == 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Rückmeldung an den Abgleich der Ketten (M41, ChainSettle); id ist ein erzeugter
     // Bezeichner, den die Umschreibung an die Stelle des Anfangs der Kette gesetzt hat
     void chainSignal(string kind, Node id) mut {
@@ -5457,6 +5528,15 @@ private:
         if (nm == "seq" && args.kids.length == 0 && !types.isError(core)) {
             if (!hasOwnSeq(core)) {
                 err(id.line, id.col, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                pendingRecv = null;
+                retFacts = 0;
+                return types.error();
+            }
+        }
+        // M47: ebenso seqFrom(k)
+        if (nm == "seqFrom" && args.kids.length == 1 && !types.isError(core)) {
+            if (!hasOwnSeqFrom(core)) {
+                err(id.line, id.col, "R-13.109", "A chain is not a value: seqFrom(k) must be followed by stages and a terminal operation, or be the source of for");
                 pendingRecv = null;
                 retFacts = 0;
                 return types.error();

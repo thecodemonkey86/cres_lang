@@ -1427,7 +1427,10 @@ def check_lsp_where(crescc):
     print(f"crescc lsp where: R-7.26 at the call, hover, signature help and completion for {checked} methods with where")
 
 
-CHAIN_SAMPLE = """class Maker {
+CHAIN_SAMPLE = """using cres.collections.SortedMap;
+using cres.collections.Entry;
+
+class Maker {
 public:
     constructor() { }
     i64 seq() { return 7; }
@@ -1457,14 +1460,20 @@ i32 main(string[] args) {
     for ((i64 i, var w) : ys.seq().enumerate()) {
         print(w);
     }
-    print(s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString() + e.toString() + z.toString() + d.toString() + b.toString() + tm.length().toString() + so.toString() + gb.length().toString() + wn.toString());
+    SortedMap<i64, string> sm = new SortedMap<i64, string>();
+    sm.put(2, "b");
+    i64 sf = sm.seqFrom(1).count();
+    for ((var sk, var sv) : sm) {
+        print(sv);
+    }
+    print(sf.toString() + s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString() + e.toString() + z.toString() + d.toString() + b.toString() + tm.length().toString() + so.toString() + gb.length().toString() + wn.toString());
     return 0;
 }
 """
 
 
 def check_lsp_chains(crescc):
-    """Chains (M41, M43, M45, M46, R-13.109, R-13.110, R-13.116): no diagnostics for a program with chains and a class
+    """Chains (M41, M43, M45, M46, M47, R-13.109, R-13.110, R-13.116): no diagnostics for a program with chains and a class
     with its own seq(); hover on the start, a stage and the terminal operation shows the element
     type or the result; completion after '.seq().' and after a stage offers stages and terminal
     operations."""
@@ -1500,7 +1509,10 @@ def check_lsp_chains(crescc):
                   (".sortedBy(", "sortedBy", "sortedBy: element string"),
                   (".groupBy(", "groupBy", "groupBy: Map<i64, string[]>"),
                   (".windowed(", "windowed", "windowed: element Slice<i64>"),
-                  ("print(w)", "w", "string"))
+                  ("print(w)", "w", "string"),
+                  # M47: seqFrom und die Zerlegung über einer SortedMap
+                  ("sm.seqFrom(1)", "seqFrom", "seqFrom: element Entry<i64, string>"),
+                  ("print(sv)", "sv", "string"))
         for needle, word, want in checks:
             hover = client.request("textDocument/hover", dict(doc, position=at(needle, word)))["result"]
             if want not in json.dumps(hover):
@@ -1518,7 +1530,8 @@ def check_lsp_chains(crescc):
             labels = {i["label"] for i in items}
             missing = {"filter", "map", "take", "flatMap", "concat", "count", "fold", "toVector", "toSet",
                        "enumerate", "zip", "distinct", "distinctBy", "toMap",
-                       "sorted", "sortedBy", "reversed", "chunked", "windowed", "groupBy", "countBy"} - labels
+                       "sorted", "sortedBy", "reversed", "chunked", "windowed", "groupBy", "countBy",
+                       "toSortedSet", "toSortedMap"} - labels
             if missing:
                 raise RuntimeError(f"completion after '{prefix}' lacks {sorted(missing)!r}: {sorted(labels)[:30]!r}")
         client.request("shutdown", None)

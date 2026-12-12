@@ -6001,16 +6001,30 @@ private:
     }
 
     // Vektor oder Array ohne Sperre mit Elementen einer Klasse oder eines Enums (nicht nullbar,
-    // nicht shared): v[i] ist dann ein Ort ohne Temporäre (M19)
+    // nicht shared): v[i] ist dann ein Ort ohne Temporäre (M19). M47: auch mit Vektoren als
+    // Elementen und über einen Ort mit Index (v[i][j], v[i].f[j])
     bool refSeq(Node o) mut {
         i64 t = typeOf(o);
         if (t < 0 || (c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array)) {
             return false;
         }
-        if (c.types.nargs(t) == 0 || c.types.kind(c.types.arg(t, 0)) != TK::Named) {
+        if (c.types.nargs(t) == 0) {
             return false;
         }
-        return rootVar(o) == "" && rvPlace(o) != "";
+        TK ek = c.types.kind(c.types.arg(t, 0));
+        if (ek != TK::Named && ek != TK::Vector) {
+            return false;
+        }
+        return rootVar(o) == "" && (rvPlace(o) != "" || idxPlaceOk(o));
+    }
+
+    // M47: Vektor, Array oder Bereich über einen Ort mit Index (v[i].length)
+    bool idxSeq(Node o) mut {
+        i64 t = typeOf(o);
+        if (t < 0 || (c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array && c.types.kind(t) != TK::Slice)) {
+            return false;
+        }
+        return rootVar(o) == "" && rvPlace(o) == "" && idxPlaceOk(o);
     }
 
     // Ort über einen Index (v[i], v[i].f, v[i].f.g), den placeEx mit Prüfung der Grenze
@@ -6047,7 +6061,7 @@ private:
             return placeEx(e.kids[0]);
         }
         if (e.kind == "index") {
-            string obj = rvPlace(e.kids[0]);
+            string obj = placeEx(e.kids[0]);
             string iv = nat(e.kids[1]);
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
@@ -6172,7 +6186,7 @@ private:
                 return true;
             }
             string fname = e.kids[1].text;
-            return nk == "i" && e.text != "safe" && (fname == "length" || fname == "byteLength") && natSeq(e.kids[0]);
+            return nk == "i" && e.text != "safe" && (fname == "length" || fname == "byteLength") && (natSeq(e.kids[0]) || (fname == "length" && idxSeq(e.kids[0])));
         }
         if (k == "index") {
             ref Node ix = e.kids[1];
@@ -7103,8 +7117,12 @@ private:
                 bytes = "1";
             }
             string obj = rvPlace(e.kids[0]);
+            if (obj == "") {
+                // M47: Länge über einen Ort mit Index
+                obj = placeEx(e.kids[0]);
+            }
             string n = natTmp();
-            i64 h = bytes == "0" ? hoistOf(e.kids[0]) : -1;
+            i64 h = bytes == "0" && rvPlace(e.kids[0]) != "" ? hoistOf(e.kids[0]) : -1;
             if (h >= 0) {
                 string hn = f.hoistN[h];
                 call("rn_hlen(&" + n + ", " + hn + ", " + obj + ")");
@@ -7689,6 +7707,13 @@ private:
         if (k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
             return literal(e, e, false);
         }
+        if (k == "index" && idxPlaceOk(e)) {
+            // M47: Element über einen Ort mit Index (Klasse oder Vektor als Element)
+            string pe = placeEx(e);
+            string rp = tmp();
+            emit(rp + " = rv_view(" + pe + ");");
+            return rp;
+        }
         if (k == "name") {
             return name(e);
         }
@@ -8261,6 +8286,13 @@ private:
         ref Node object = e.kids[0];
         string fname = e.kids[1].text;
         bool safe = e.text == "safe";
+        if (!safe && object.kind == "index" && idxPlaceOk(e)) {
+            // M47: Feld eines Elements über einen Ort mit Index: Sicht ohne Temporäre
+            string pe = placeEx(e);
+            string rp = tmp();
+            emit(rp + " = rv_view(" + pe + ");");
+            return rp;
+        }
         checkPlace(object, false);
         string ov = eval(object);
         string r = tmp();

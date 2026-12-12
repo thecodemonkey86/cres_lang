@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.123
+// Erwartet: Ausgabe "true -1\n8 1\n1 2 3 3 5 7 8 9 38\npear kiwi fig apple\npop a\nfrei b\nfrei c\nnach clear 0\nende\nfrei a\nfrei d"; Exit-Code 0
+// PriorityQueue: ohne Argument das kleinste Element zuerst, mit true das größte; peek ohne
+// Entnahme, eigene Objekte mit Comparable, Iteration in der inneren Reihenfolge des Heaps;
+// clear und das Programmende geben die Elemente frei.
+using cres.collections.PriorityQueue;
+
+class Task {
+    import Comparable<Task>;
+public:
+    i64 prio;
+    string name;
+    constructor(i64 prio, string name) {
+        this.prio = prio;
+        this.name = name;
+    }
+    destructor() { print("frei " + name); }
+    bool equals(Task o) { return prio == o.prio; }
+    i32 compareTo(Task o) { return prio < o.prio ? -1 : (prio > o.prio ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    print(q.isEmpty().toString() + " " + ((q.peek() ?? -1)).toString());
+    for (i64 x : [5, 3, 8, 1, 9, 2, 7, 3]) {
+        q.push(x);
+    }
+    print(q.length().toString() + " " + (q.peek() ?? -1).toString());
+    i64 n = 0;
+    for (i64 x : q) {
+        n = n + x;
+    }
+    string o = "";
+    while (!q.isEmpty()) {
+        o = o + q.pop().toString() + " ";
+    }
+    print(o + n.toString());
+    PriorityQueue<string> big = new PriorityQueue<string>(true);
+    for (string w : ["fig", "pear", "apple", "kiwi"]) {
+        big.push(w);
+    }
+    string b = "";
+    while (big.length() > 1) {
+        b = b + big.pop() + " ";
+    }
+    print(b + (big.peek() ?? "-"));
+    PriorityQueue<Task> ts = new PriorityQueue<Task>();
+    ts.push(new Task(3, "c"));
+    ts.push(new Task(1, "a"));
+    ts.push(new Task(2, "b"));
+    Task t = ts.pop();
+    print("pop " + t.name);
+    ts.clear();
+    print("nach clear " + ts.length().toString());
+    ts.push(new Task(4, "d"));
+    print("ende");
+    return 0;
+}

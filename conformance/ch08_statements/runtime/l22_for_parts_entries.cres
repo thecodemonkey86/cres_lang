@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23
+// Erwartet: Ausgabe "a1\nb2\nc3\nx1\ny2\nc!3"; Exit-Code 0
+// Die Zerlegung for ((K k, V v) : c) gilt über jeder Quelle, deren Element ein Entry<K, V> ist:
+// SortedMap, eine eigene Klasse mit Iterable<Entry<K, V>, C> und eine Kette mit solchem Element.
+using cres.collections.SortedMap;
+using cres.collections.Entry;
+
+class Pairs {
+    import Iterable<Entry<string, i64>, i64>;
+private:
+    Entry<string, i64>[] items = [];
+public:
+    constructor() {
+        items.push(new Entry<string, i64>("x", 1));
+        items.push(new Entry<string, i64>("y", 2));
+    }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Entry<string, i64> at(i64 c) { return this.items[c]; }
+}
+
+i32 main(string[] args) {
+    SortedMap<string, i64> m = new SortedMap<string, i64>();
+    m.put("b", 2);
+    m.put("a", 1);
+    m.put("c", 3);
+    for ((string k, i64 v) : m) {
+        print(k + v.toString());
+    }
+    for ((var k, var v) : new Pairs()) {
+        print(k + v.toString());
+    }
+    for ((string k, i64 v) : m.seqFrom("b").filter((Entry<string, i64> e) => e.value > 2)) {
+        print(k + "!" + v.toString());
+    }
+    return 0;
+}

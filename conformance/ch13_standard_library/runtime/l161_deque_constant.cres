@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32
+// Erwartet: Ausgabe "fehler 0 länge 24\nclear\nfrei 0\nfrei 1\nfrei 2\nende 34\nfrei 4\nfrei 3\nfrei 5\nfrei 6"; Exit-Code 0
+// Deque: gemischte Folgen von pushFront, pushBack, popFront und popBack gegen einen Vektor als
+// Bezug; front, back und der Cursor sehen die Elemente von vorn nach hinten; clear und das
+// Programmende geben von vorn nach hinten frei.
+using cres.collections.Deque;
+
+class Probe {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("frei " + id.toString()); }
+}
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    i64[] ref0 = [];
+    i64 x = 99;
+    i64 bad = 0;
+    for (i64 step = 0; step < 3000; step++) {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        i64 op = (x >> 8) % 4;
+        if (op == 0) {
+            d.pushFront(step);
+            ref0.insert(0, step);
+        } else if (op == 1) {
+            d.pushBack(step);
+            ref0.push(step);
+        } else if (op == 2 && ref0.length > 0) {
+            if (d.popFront() != ref0.remove(0)) {
+                bad++;
+            }
+        } else if (ref0.length > 0) {
+            if (d.popBack() != ref0.pop()) {
+                bad++;
+            }
+        }
+        if (d.length() != ref0.length) {
+            bad++;
+        }
+        if (ref0.length > 0 && ((d.front() ?? -1) != ref0[0] || (d.back() ?? -1) != ref0[ref0.length - 1])) {
+            bad++;
+        }
+    }
+    i64 i = 0;
+    for (i64 v : d) {
+        if (v != ref0[i]) {
+            bad++;
+        }
+        i++;
+    }
+    print("fehler " + bad.toString() + " länge " + d.length().toString());
+    Deque<Probe> p = new Deque<Probe>();
+    p.pushBack(new Probe(2));
+    p.pushFront(new Probe(1));
+    p.pushBack(new Probe(3));
+    p.pushFront(new Probe(0));
+    Probe a = p.popBack();
+    print("clear");
+    p.clear();
+    p.pushBack(new Probe(5));
+    p.pushFront(new Probe(4));
+    p.pushBack(new Probe(6));
+    Probe b = p.popFront();
+    print("ende " + a.id.toString() + b.id.toString());
+    return 0;
+}

@@ -1,0 +1,219 @@
+// Phasen M47: sortierte Sammlungen (R-13.120 bis R-13.123), Bereiche mit seqFrom und Deque
+// vorn gegen dieselbe Arbeit in C (c/p15_sorted.c: Rot-Schwarz-Baum, binärer Heap,
+// Ringpuffer). Schlüssel aus demselben linearen Kongruenzgenerator wie dort.
+using cres.collections.Map;
+using cres.collections.SortedMap;
+using cres.collections.Entry;
+using cres.collections.PriorityQueue;
+using cres.collections.Deque;
+using cres.env.ElapsedTimer;
+
+class Job {
+    import Comparable<Job>;
+public:
+    i64 prio;
+    i64 id;
+    constructor(i64 prio, i64 id) {
+        this.prio = prio;
+        this.id = id;
+    }
+    bool equals(Job o) {
+        return prio == o.prio && id == o.id;
+    }
+    i32 compareTo(Job o) {
+        if (prio != o.prio) {
+            return prio < o.prio ? -1 : 1;
+        }
+        if (id != o.id) {
+            return id < o.id ? -1 : 1;
+        }
+        return 0;
+    }
+}
+
+class Keys {
+public:
+    static i64[] make(i64 n, i64 seed) {
+        i64[] v = [];
+        i64 x = seed;
+        for (i64 i = 0; i < n; i++) {
+            x = (x * 1103515245 + 12345) % 2147483648;
+            v.push(x);
+        }
+        return v;
+    }
+
+    // Bereich von Hand über seek, done, next und at; über die Schranke ist at der Cursor (bei
+    // SortedMap<i64, V> verdeckt sonst at(K) das at des Cursors, wie bei Map)
+    static i64 range<M : SortedIterable<Entry<i64, i64>, i64, i64>>(M m, i64 q) {
+        i64 s = 0;
+        i64 c = m.seek(q);
+        for (i64 j = 0; j < 10 && !m.done(c); j++) {
+            s = s + m.at(c).value;
+            c = m.next(c);
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64 n = 1000000;
+    i64 ns = 300000;
+    i64 nr = 100000;
+    i64 nsmall = 10000;
+    i64[] ks = Keys::make(n, 42);
+    i64[] qs = Keys::make(n, 7);
+    for (i64 i = 0; i < n; i = i + 2) {
+        qs[i] = ks[i];
+    }
+    string[] sks = [];
+    string[] sqs = [];
+    for (i64 i = 0; i < ns; i++) {
+        sks.push("k" + ks[i].toString());
+        sqs.push("k" + qs[i].toString());
+    }
+    ElapsedTimer t = new ElapsedTimer();
+
+    SortedMap<i64, i64> m = new SortedMap<i64, i64>();
+    for (i64 i = 0; i < n; i++) {
+        m.put(ks[i], ks[i] & 1023);
+    }
+    print("phase map_put " + t.restart().toString());
+    i64 s = 0;
+    for (i64 i = 0; i < n; i++) {
+        s = s + (m.get(qs[i]) ?? 0);
+    }
+    print("phase map_get " + t.restart().toString());
+    print("check map_get " + s.toString());
+    s = 0;
+    for (Entry<i64, i64> e : m) {
+        s = s + e.value;
+    }
+    print("phase map_walk " + t.restart().toString());
+    print("check map_walk " + s.toString());
+    s = 0;
+    for (i64 i = 0; i < nr; i++) {
+        s = s + m.seqFrom(qs[i]).take(10).map((Entry<i64, i64> e) => e.value).sum();
+    }
+    print("phase range_chain " + t.restart().toString());
+    print("check range_chain " + s.toString());
+    s = 0;
+    for (i64 i = 0; i < nr; i++) {
+        s = s + Keys::range(m, qs[i]);
+    }
+    print("phase range_hand " + t.restart().toString());
+    print("check range_hand " + s.toString());
+
+    Map<i64, i64> h = new Map<i64, i64>();
+    for (i64 i = 0; i < n; i++) {
+        h.put(ks[i], ks[i] & 1023);
+    }
+    i64 skip = t.restart();
+    s = 0;
+    for (i64 i = 0; i < n; i++) {
+        s = s + (h.get(qs[i]) ?? 0);
+    }
+    print("phase hash_get " + t.restart().toString());
+    print("check hash_get " + s.toString());
+
+    i64 r = 0;
+    for (i64 i = 0; i < n; i++) {
+        if (m.remove(ks[i]) != null) {
+            r++;
+        }
+    }
+    print("phase map_remove " + t.restart().toString());
+    print("check map_remove " + (r * 1000 + m.length()).toString());
+
+    SortedMap<i64, i64> few = new SortedMap<i64, i64>();
+    for (i64 i = 0; i < nsmall; i++) {
+        few.put(ks[i], ks[i] & 1023);
+    }
+    skip = t.restart();
+    s = 0;
+    for (i64 i = 0; i < nr; i++) {
+        s = s + few.seqFrom(qs[i]).take(10).map((Entry<i64, i64> e) => e.value).sum();
+    }
+    print("phase range_small " + t.restart().toString());
+    print("check range_small " + s.toString());
+
+    SortedMap<string, i64> sm = new SortedMap<string, i64>();
+    for (i64 i = 0; i < ns; i++) {
+        sm.put(sks[i], ks[i] & 1023);
+    }
+    print("phase smap_put " + t.restart().toString());
+    s = 0;
+    for (i64 i = 0; i < ns; i++) {
+        s = s + (sm.get(sqs[i]) ?? 0);
+    }
+    print("phase smap_get " + t.restart().toString());
+    print("check smap_get " + s.toString());
+    s = 0;
+    for (Entry<string, i64> e : sm) {
+        s = s + e.value;
+    }
+    print("phase smap_walk " + t.restart().toString());
+    print("check smap_walk " + s.toString());
+    r = 0;
+    for (i64 i = 0; i < ns; i++) {
+        if (sm.remove(sks[i]) != null) {
+            r++;
+        }
+    }
+    print("phase smap_remove " + t.restart().toString());
+    print("check smap_remove " + (r * 1000 + sm.length()).toString());
+
+    PriorityQueue<i64> pq = new PriorityQueue<i64>();
+    for (i64 i = 0; i < n; i++) {
+        pq.push(ks[i]);
+    }
+    print("phase pq_push " + t.restart().toString());
+    s = 0;
+    i64 prev = -1;
+    i64 ok = 1;
+    while (!pq.isEmpty()) {
+        i64 top = pq.pop();
+        if (top < prev) {
+            ok = 0;
+        }
+        prev = top;
+        s = (s * 31 + top) % 1000000007;
+    }
+    print("phase pq_pop " + t.restart().toString());
+    print("check pq_pop " + (s * 10 + ok).toString());
+
+    PriorityQueue<Job> pj = new PriorityQueue<Job>();
+    for (i64 i = 0; i < n; i++) {
+        pj.push(new Job(ks[i] & 65535, i));
+    }
+    print("phase pqo_push " + t.restart().toString());
+    s = 0;
+    while (!pj.isEmpty()) {
+        Job top = pj.pop();
+        s = (s * 31 + top.id) % 1000000007;
+    }
+    print("phase pqo_pop " + t.restart().toString());
+    print("check pqo_pop " + s.toString());
+
+    Deque<i64> d = new Deque<i64>();
+    for (i64 i = 0; i < n; i++) {
+        d.pushFront(i);
+    }
+    s = 0;
+    while (!d.isEmpty()) {
+        s = s + d.popFront();
+    }
+    print("phase deque_front " + t.restart().toString());
+    print("check deque_front " + s.toString());
+    i64[] vec = [];
+    for (i64 i = 0; i < n; i++) {
+        vec.push(i);
+    }
+    s = 0;
+    while (vec.length > 0) {
+        s = s + vec.pop();
+    }
+    print("phase vec_back " + t.restart().toString());
+    print("check vec_back " + s.toString());
+    return 0;
+}

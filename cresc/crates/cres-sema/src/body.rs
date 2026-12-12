@@ -545,7 +545,7 @@ impl<'p> Checker<'p> {
             }
             let fs: Vec<&str> = name.split('_').collect();
             let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
-            let msg = format!("A decomposition in for is only allowed over a chain or over the entries of a Map, not over {}", self.show(ty));
+            let msg = format!("A decomposition in for is only allowed over a chain or over entries (Entry<K, V>), not over {}", self.show(ty));
             self.err(span, "R-8.23", msg);
             return false;
         }
@@ -1276,7 +1276,7 @@ impl<'p> Checker<'p> {
             S::ForEachParts { parts, iter, body } => {
                 // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (die Umschreibung
                 // ersetzt sie dort); die Namen gelten als fehlerhaft, ohne Folgemeldungen
-                self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over the entries of a Map");
+                self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over entries (Entry<K, V>)");
                 self.expr(iter, None);
                 self.push_scope();
                 for (_, name) in parts {
@@ -1553,8 +1553,12 @@ impl<'p> Checker<'p> {
                         if d.name.name.starts_with("$seqz") && !self.zip_source(&d.name, &t) {
                             t = Ty::Error;
                         }
+                        // M47: Quelle von seqFrom (R-13.125)
+                        if d.name.name.starts_with("$seqk") && !self.seek_source(&d.name, &t) {
+                            t = Ty::Error;
+                        }
                         // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                        if self.p.chain_signals.is_some() && (d.name.name.starts_with("$seqs") || d.name.name.starts_with("$seqz")) {
+                        if self.p.chain_signals.is_some() && (d.name.name.starts_with("$seqs") || d.name.name.starts_with("$seqz") || d.name.name.starts_with("$seqk")) {
                             if self.has_own_seq(&t) {
                                 self.chain_signal('s', d.name.span);
                             }
@@ -1619,6 +1623,8 @@ impl<'p> Checker<'p> {
                     self.chain_signal('s', name.span);
                 }
                 if name.name.starts_with("$seqz") && !self.zip_source(name, &it) {
+                    (Ty::Error, it)
+                } else if name.name.starts_with("$seqk") && !self.seek_source(name, &it) {
                     (Ty::Error, it)
                 } else {
                     (it.clone(), it)
@@ -3310,7 +3316,7 @@ impl<'p> Checker<'p> {
                 // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
                 let base = if *safe { Some(self.flow.clone()) } else { None };
                 self.pending_recv = self.place_of(object);
-                self.seqz_recv = matches!(&object.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqz"));
+                self.seqz_recv = matches!(&object.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqz") || n.name.starts_with("$seqk"));
                 let (t, facts) = self.method_call(&ot, name, args, span);
                 self.seqz_recv = false;
                 self.pending_recv = None;
@@ -3459,6 +3465,51 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// M47: Quelle von seqFrom (`$seqkN`, Umschreibung): eine eigene Methode `seqFrom(k)` macht
+    /// den Aufruf zu keiner Kette (Rückmeldung `s`); sonst braucht sie `SortedIterable` (R-13.125)
+    fn seek_source(&mut self, name: &ast::Ident, t: &Ty) -> bool {
+        let u = Self::strip_null(t).unformed().clone();
+        if u.is_error() {
+            return true;
+        }
+        if self.has_own_seq_from(&u) {
+            if self.p.chain_signals.is_some() {
+                self.chain_signal('s', name.span);
+            }
+            return false;
+        }
+        if let Some(si) = self.p.std_def("cres.core.SortedIterable") {
+            let all: Vec<Ty> = match &u {
+                Ty::Param(p) => {
+                    let cons = self.p.constraints_of(*p);
+                    cons.iter().flat_map(|c| std::iter::once(c.clone()).chain(self.p.supertypes(c))).collect()
+                }
+                other => std::iter::once(other.clone()).chain(self.p.supertypes(other)).collect(),
+            };
+            if all.iter().any(|s| matches!(s, Ty::Named(d, _) if *d == si)) {
+                return true;
+            }
+        }
+        let msg = format!("seqFrom needs a source with SortedIterable, not {}", self.show(t));
+        self.err(name.span, "R-13.125", msg);
+        false
+    }
+
+    /// Hat der Typ (oder eine Schranke des Typ-Parameters) eine eigene Methode `seqFrom` mit einem
+    /// Parameter? Dann beginnt `x.seqFrom(k)` keine Kette (M47).
+    fn has_own_seq_from(&mut self, t: &Ty) -> bool {
+        let core = Self::strip_null(t).unformed().core().clone();
+        let ms: Vec<MethodInfo> = match &core {
+            Ty::Named(..) => self.p.methods_of(&core, "seqFrom"),
+            Ty::Param(p) => {
+                let cons = self.p.constraints_of(*p);
+                cons.iter().flat_map(|c| self.p.methods_of(c, "seqFrom")).collect()
+            }
+            _ => Vec::new(),
+        };
+        ms.iter().any(|m| m.params.len() == 1)
+    }
+
     /// Rückmeldung an den Abgleich der Ketten (M41, `settle_chains`); at ist die Stelle eines
     /// erzeugten Bezeichners, die die Umschreibung auf den Anfang der Kette gesetzt hat
     fn chain_signal(&mut self, kind: char, at: Span) {
@@ -3484,6 +3535,14 @@ impl<'p> Checker<'p> {
         if name.name == "seq" && args.is_empty() && !core.is_error() {
             if !self.has_own_seq(&core) {
                 self.err(name.span, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                self.pending_recv = None;
+                return (Ty::Error, plain);
+            }
+        }
+        // M47: ebenso seqFrom(k)
+        if name.name == "seqFrom" && args.len() == 1 && !core.is_error() {
+            if !self.has_own_seq_from(&core) {
+                self.err(name.span, "R-13.109", "A chain is not a value: seqFrom(k) must be followed by stages and a terminal operation, or be the source of for");
                 self.pending_recv = None;
                 return (Ty::Error, plain);
             }

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120
+// Erwartet: Ausgabe "2"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// at auf einen fehlenden Schlüssel einer SortedMap ist ein Programmfehler (IndexError) wie bei Map.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<string, i64> m = new SortedMap<string, i64>();
+    m.put("a", 1);
+    {
+        ref mut i64 a = mut m.at("a");
+        a = a + 1;
+    }
+    print((m.get("a") ?? 0).toString());
+    ref mut i64 b = mut m.at("b");
+    print("nie");
+    return 0;
+}

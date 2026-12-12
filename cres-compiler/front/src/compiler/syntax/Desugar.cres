@@ -80,6 +80,8 @@ public:
     i32 termLine = 0;
     i32 termCol = 0;
     Node[] range = [];
+    // M47: seqFrom(k): der Schlüssel, ab dem die Quelle gelesen wird (seek statt begin)
+    Node? from = null;
     SeqStage[] stages = [];
     string term = "";
     Node[] targs = [];
@@ -98,6 +100,10 @@ public:
     string rst = "";
     string rtop = "";
     Node rangePre = new Node("block", "", 0, 0);
+    // M47: seqFrom(k): Schlüssel; nach dem Binden der Cursor, bei dem die Schleife beginnt
+    Node? from = null;
+    string start = "";
+    string cursor = "";
     string elem = "";
     // Stelle der Schleifenvariable: Bezeichner seq bzw. range oder die Stufe (Schlüssel der
     // Rückmeldungen, M41); Zeile 0: Stelle der Kette
@@ -189,6 +195,9 @@ public:
     i32 line = 0;
     i32 col = 0;
     bool pos = false;
+    // M47: seqFrom(k): Schlüssel, nach dem Binden der Cursor, bei dem die Schleife beginnt
+    Node? from = null;
+    string start = "";
 
     constructor() { }
 }
@@ -325,7 +334,7 @@ public:
 
     // Endoperation mit n Argumenten (R-13.112)
     static bool isTerminal(string m, i64 n) {
-        if (m == "count" || m == "sum" || m == "min" || m == "max" || m == "first" || m == "last" || m == "toVector" || m == "toSet") {
+        if (m == "count" || m == "sum" || m == "min" || m == "max" || m == "first" || m == "last" || m == "toVector" || m == "toSet" || m == "toSortedSet") {
             return n == 0;
         }
         if (m == "any" || m == "all" || m == "none" || m == "forEach" || m == "find" || m == "join" || m == "groupBy" || m == "countBy") {
@@ -335,6 +344,10 @@ public:
             return n == 2;
         }
         if (m == "toMap") {
+            return n == 0 || n == 2;
+        }
+        // M47
+        if (m == "toSortedMap") {
             return n == 0 || n == 2;
         }
         return false;
@@ -366,7 +379,7 @@ public:
         if (fb.length() == 0) {
             return true;
         }
-        if (Desugar::methodOf(e) == "seq") {
+        if (Desugar::methodOf(e) == "seq" || Desugar::methodOf(e) == "seqFrom") {
             ref Node id = e.kids[0].kids[1];
             return !fb.contains(Desugar::key("s", id.line, id.col));
         }
@@ -377,10 +390,13 @@ public:
         return !fb.contains(Desugar::key("r", sr.kids[1].line, sr.kids[1].col));
     }
 
-    // Anfang einer Kette der Form nach: x.seq() oder Seq::range(from, to[, step])
+    // Anfang einer Kette der Form nach: x.seq(), x.seqFrom(k) (M47) oder Seq::range(from, to[, step])
     static bool isBaseShape(Set<string> fb, Node e) {
         if (Desugar::methodOf(e) == "seq") {
             return e.kids[1].kids.length == 0;
+        }
+        if (Desugar::methodOf(e) == "seqFrom") {
+            return e.kids[1].kids.length == 1 && Desugar::plainArgs(e.kids[1]);
         }
         if (e.kind != "call" || e.kids[0].kind != "static") {
             return false;
@@ -899,6 +915,19 @@ private:
             c.src = replace(mut e.kids[0].kids[0], Desugar::dummy());
             return;
         }
+        if (m == "seqFrom" && e.kids[1].kids.length == 1) {
+            // M47: wie seq(), die Quelle wird gebunden und ab seek(k) gelesen
+            c.seqLine = e.kids[0].kids[1].line;
+            c.seqCol = e.kids[0].kids[1].col;
+            c.baseLine = c.seqLine;
+            c.baseCol = c.seqCol;
+            c.baseName = "seqFrom";
+            info.seq = true;
+            info.bound = true;
+            c.src = replace(mut e.kids[0].kids[0], Desugar::dummy());
+            c.from = replace(mut e.kids[1].kids[0].kids[0], Desugar::dummy());
+            return;
+        }
         collectInto(mut e.kids[0].kids[0], mut c);
         SeqStage s = new SeqStage(m);
         s.line = e.kids[0].kids[1].line;
@@ -952,18 +981,29 @@ private:
         curOwned = c.range.length > 0;
         // M46: vor einer sammelnden Stufe wird die Quelle gebunden und, wenn geliehene Elemente
         // als Stelle abgelegt werden, mit Stelle durchlaufen (Art nach der Rückmeldung, M45)
-        if (wl > 0 && c.range.length == 0 && c.src != null) {
-            string kind = srcKind(wl, wc);
+        // M47: seqFrom wird immer gebunden ($seqkN) und mit Cursor ab seek(k) durchlaufen
+        bool seek = c.from != null && c.range.length == 0 && c.src != null;
+        if ((wl > 0 || seek) && c.range.length == 0 && c.src != null) {
+            if (wl == 0) {
+                wl = c.seqLine;
+                wc = c.seqCol;
+            }
+            string kind = seek ? "c" : srcKind(wl, wc);
             counter++;
             PosLoop pl = new PosLoop();
-            pl.z = "$seqz" + counter.toString();
+            pl.z = (seek ? "$seqk" : "$seqz") + counter.toString();
             pl.kind = kind;
             pl.line = wl;
             pl.col = wc;
             pl.pos = wantPositions && (kind == "v" || kind == "c");
-            if (pl.pos) {
+            if (pl.pos || seek) {
                 pl.idx = fresh("pi");
+            }
+            if (pl.pos) {
                 posParts.push(new PosPart(cur, pl.idx, pl.z, kind));
+            }
+            if (seek) {
+                pl.from = take(mut c.from);
             }
             posLoop = pl;
         }
@@ -1165,7 +1205,7 @@ private:
         i32 tl = c.termLine;
         i32 tc = c.termCol;
         // M45 (R-13.116): sum, min, max, join und toSet verlangen ein Element mit einem Teil
-        if (t == "sum" || t == "min" || t == "max" || t == "join" || t == "toSet" || t == "groupBy") {
+        if (t == "sum" || t == "min" || t == "max" || t == "join" || t == "toSet" || t == "toSortedSet" || t == "groupBy") {
             string bad = needParts(1, t, tl, tc);
             if (bad != "") {
                 return bad;
@@ -1293,11 +1333,12 @@ private:
             post.add(local(nn("var", ""), r, cnd));
             return r;
         }
-        if (t == "toVector" || t == "toSet") {
+        if (t == "toVector" || t == "toSet" || t == "toSortedSet") {
             // toSet (M43): das erste Element legt über cres.collections.Sets::from([e]) den Typ
             // der Menge fest, die weiteren kommen mit add hinzu; eine leere Kette nimmt den Weg
-            // über einen leeren Vektor desselben Typs
-            bool set = t == "toSet";
+            // über einen leeren Vektor desselben Typs (toSortedSet, M47: über SortedSets::from)
+            bool set = t != "toVector";
+            string sets = t == "toSortedSet" ? "SortedSets" : "Sets";
             string r = fresh("r");
             string f = fresh("f");
             string s = set ? fresh("r") : "";
@@ -1312,7 +1353,7 @@ private:
             first.add(assign(name(r), arr));
             if (set) {
                 Node[] sargs = [name(r)];
-                first.add(assign(name(s), staticCall("Sets", "from", sargs)));
+                first.add(assign(name(s), staticCall(sets, "from", sargs)));
             }
             first.add(assign(name(f), lit("bool", "false")));
             Node[] pargs = [curExpr()];
@@ -1320,7 +1361,7 @@ private:
             Node empty = blk1(assign(name(r), nn("array", "")));
             if (set) {
                 Node[] eargs = [name(r)];
-                empty.add(assign(name(s), staticCall("Sets", "from", eargs)));
+                empty.add(assign(name(s), staticCall(sets, "from", eargs)));
                 post.add(ifs(name(f), empty, null));
                 return s;
             }
@@ -1392,25 +1433,25 @@ private:
             post.add(ifs(name(f), empty, null));
             return rs;
         }
-        if (t == "toMap") {
+        if (t == "toMap" || t == "toSortedMap") {
             // M45: toMap() an zwei Teilen, toMap(key, value) an einem; das erste Paar legt die Map
             // über cres.collections.Maps::from([(k, v)]) an, die weiteren kommen mit put hinzu;
             // eine leere Kette nimmt den Weg über einen leeren Vektor
             string k = "";
             string v = "";
             if (c.targs.length == 2) {
-                string bad = needParts(1, "toMap", tl, tc);
+                string bad = needParts(1, t, tl, tc);
                 if (bad != "") {
                     return bad;
                 }
                 Node kf = replace(mut c.targs[0], Desugar::dummy());
                 Node vf = replace(mut c.targs[1], Desugar::dummy());
                 Node tb = blk();
-                k = value(kf, mut tb, "toMap", tl, tc);
-                v = value(vf, mut tb, "toMap", tl, tc);
+                k = value(kf, mut tb, t, tl, tc);
+                v = value(vf, mut tb, t, tl, tc);
                 Desugar::moveKids(mut tb, mut body);
             } else {
-                string bad = needParts(2, "toMap", tl, tc);
+                string bad = needParts(2, t, tl, tc);
                 if (bad != "") {
                     return bad;
                 }
@@ -1418,6 +1459,8 @@ private:
                 k = ps[0];
                 v = ps[1];
             }
+            // M47: toSortedMap() über SortedMaps::from
+            string maps = t == "toSortedMap" ? "SortedMaps" : "Maps";
             string r = fresh("r");
             string rs = fresh("r");
             string f = fresh("f");
@@ -1432,13 +1475,13 @@ private:
             arr.add(pair);
             first.add(assign(name(r), arr));
             Node[] sargs = [name(r)];
-            first.add(assign(name(rs), staticCall("Maps", "from", sargs)));
+            first.add(assign(name(rs), staticCall(maps, "from", sargs)));
             first.add(assign(name(f), lit("bool", "false")));
             Node[] pargs = [name(k), name(v)];
             body.add(ifs(name(f), first, blk1(evalStmt(methodCall(name(rs), "put", pargs)))));
             Node empty = blk1(assign(name(r), nn("array", "")));
             Node[] eargs = [name(r)];
-            empty.add(assign(name(rs), staticCall("Maps", "from", eargs)));
+            empty.add(assign(name(rs), staticCall(maps, "from", eargs)));
             post.add(ifs(name(f), empty, null));
             return rs;
         }
@@ -1465,12 +1508,14 @@ private:
         string pz = "";
         i32 pzl = 0;
         i32 pzc = 0;
+        Node? from = null;
         {
-            ref PosLoop? pl = posLoop;
+            ref mut PosLoop? pl = mut posLoop;
             if (pl != null) {
                 pz = pl.z;
                 pzl = pl.line;
                 pzc = pl.col;
+                from = take(mut pl.from);
             }
         }
         if (pz != "") {
@@ -1478,6 +1523,16 @@ private:
             Node? s0 = take(mut c.src);
             bindSource(pz, s0 ?? Desugar::dummy(), pzl, pzc);
             c.src = name(pz);
+            if (from != null) {
+                // M47: der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
+                Node into = replace(mut pre, blk());
+                string st = seekStart(pz, from, mut into);
+                pre = into;
+                ref mut PosLoop? pl = mut posLoop;
+                if (pl != null) {
+                    pl.start = st;
+                }
+            }
         }
         Node zp = replace(mut zipPre, blk());
         Node b = replace(mut body, blk());
@@ -1566,7 +1621,7 @@ private:
 
     Node makeLoopRaw(mut SeqChain c, own Node b) mut {
         PosLoop? pl0 = take(mut posLoop);
-        if (pl0 != null && pl0.pos) {
+        if (pl0 != null && (pl0.pos || pl0.start != "")) {
             return posLoopRaw(pl0, b);
         }
         if (c.range.length > 0) {
@@ -1669,6 +1724,7 @@ private:
             curOwned = true;
         } else {
             l.src = take(mut c.src);
+            l.from = take(mut c.from);
             l.elem = fresh("e");
             l.keyLine = c.seqLine;
             l.keyCol = c.seqCol;
@@ -2048,11 +2104,12 @@ private:
             } else if (bindLoop(i)) {
                 Node? s0 = take(mut loops[i].src);
                 Node src = s0 ?? Desugar::dummy();
+                bool seek = loops[i].from != null;
                 counter++;
-                string n = "$seqs" + counter.toString();
+                string n = (seek ? "$seqk" : "$seqs") + counter.toString();
                 i32 kl = loops[i].keyLine > 0 ? loops[i].keyLine : loops[i].line;
                 i32 kc = loops[i].keyLine > 0 ? loops[i].keyCol : loops[i].col;
-                bool asRef = fb.contains(Desugar::key("b", kl, kc));
+                bool asRef = fb.contains(Desugar::key("b", kl, kc)) || (seek && src.kind == "name");
                 Node d = nn(asRef ? "ref" : "local", "");
                 d.add(nn("var", ""));
                 d.add(new Node("id", n, kl, kc));
@@ -2060,6 +2117,12 @@ private:
                 add.add(d);
                 loops[i].src = name(n);
                 info.bound = true;
+                if (seek) {
+                    // M47: der Cursor ab dem Schlüssel (seqFrom)
+                    Node? k0 = take(mut loops[i].from);
+                    loops[i].start = seekStart(n, k0 ?? Desugar::dummy(), mut add);
+                    loops[i].cursor = fresh("c");
+                }
                 if (segs[loops[i].seg].preSlot < 0) {
                     needScope = true;
                 }
@@ -2089,6 +2152,10 @@ private:
     // vorher ausschließen kann (take(0), R-13.110)
     // (M45: oder die Quelle einer rechten Seite von zip danach ausgewertet wird)
     bool bindLoop(i64 i) {
+        // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
+        if (loops[i].from != null) {
+            return true;
+        }
         ref Node? sn = loops[i].src;
         if (sn == null || Desugar::pure(sn)) {
             return false;
@@ -2194,6 +2261,17 @@ private:
             loop.add(b);
             return loop;
         }
+        if (l.start != "") {
+            // M47: for (var c = start; !z.done(c); c = z.next(c)) { ref var e = z.at(c); … }
+            string z = "";
+            {
+                ref Node? zn = l.src;
+                if (zn != null) {
+                    z = zn.text;
+                }
+            }
+            return cursorLoop(z, l.cursor, name(l.start), v, b);
+        }
         Node loop = nn("foreach", "");
         loop.add(nn("var", ""));
         loop.add(v);
@@ -2204,6 +2282,35 @@ private:
             loop.add(Desugar::dummy());
         }
         loop.add(b);
+        return loop;
+    }
+
+    // M47: for (var c = init; !z.done(c); c = z.next(c)) { ref var e = z.at(c); b }
+    Node cursorLoop(string z, string c, own Node init, own Node elemId, own Node b) {
+        Node lb = blk();
+        Node d = nn("ref", "");
+        d.add(nn("var", ""));
+        d.add(elemId);
+        Node[] ax = [name(c)];
+        d.add(methodCall(name(z), "at", ax));
+        lb.add(d);
+        Desugar::moveKids(mut b, mut lb);
+        Node ini = nn("local", "");
+        ini.add(nn("var", ""));
+        ini.add(nn("id", c));
+        ini.add(init);
+        Node loop = nn("for", "");
+        loop.add(ini);
+        Node[] dx = [name(c)];
+        loop.add(not(methodCall(name(z), "done", dx)));
+        Node exprs = nn("exprs", "");
+        Node up = nn("assign", "=");
+        up.add(name(c));
+        Node[] nx = [name(c)];
+        up.add(methodCall(name(z), "next", nx));
+        exprs.add(up);
+        loop.add(exprs);
+        loop.add(lb);
         return loop;
     }
 
@@ -2511,6 +2618,7 @@ private:
         cur.baseLine = c.baseLine;
         cur.baseCol = c.baseCol;
         cur.baseName = c.baseName;
+        cur.from = take(mut c.from);
         Node[] r0 = [];
         cur.range = replace(mut c.range, r0);
         BufSrc? buf = null;
@@ -2554,7 +2662,7 @@ private:
         bool realSrc = inbuf == null && c.range.length == 0 && c.src != null;
         i32 bl = c.seqLine > 0 ? c.seqLine : sl;
         i32 bc = c.seqLine > 0 ? c.seqCol : sc;
-        if (chunk && realSrc && c.stages.length == 0) {
+        if (chunk && realSrc && c.stages.length == 0 && c.from == null) {
             // direkt nach seq() über Vektor, Slice oder Feld: Ausschnitte der Quelle (R-13.119)
             string kind = srcKind(bl, bc);
             if (kind == "v" || kind == "p") {
@@ -2837,6 +2945,14 @@ private:
         needScope = true;
     }
 
+    // M47: var s = z.seek(k); (der Schlüssel nach der gebundenen Quelle, genau einmal); liefert s
+    string seekStart(string z, own Node key, mut Node into) mut {
+        string st = fresh("k");
+        Node[] xs = [key];
+        into.add(local(nn("var", ""), st, methodCall(name(z), "seek", xs)));
+        return st;
+    }
+
     // Am Anfang eines Abschnitts nach einer sammelnden Stufe: das nächste Element aus den
     // Puffern (var p = b.pop(); bzw. für eine Stelle ref var p = z[b.pop()]) oder der nächste
     // Ausschnitt (var p = z[a..e];)
@@ -2926,7 +3042,7 @@ private:
         Node lb = blk();
         Node d = nn("ref", "");
         d.add(nn("var", ""));
-        d.add(nn("id", elem));
+        d.add(pl.start != "" ? new Node("id", elem, pl.line, pl.col) : nn("id", elem));
         d.add(elemAt(pl.z, pl.kind, name(pl.idx)));
         lb.add(d);
         Desugar::moveKids(mut b, mut lb);
@@ -2939,7 +3055,7 @@ private:
             Node[] none = [];
             init.add(nn("var", ""));
             init.add(nn("id", pl.idx));
-            init.add(methodCall(name(pl.z), "begin", none));
+            init.add(pl.start != "" ? name(pl.start) : methodCall(name(pl.z), "begin", none));
             loop.add(init);
             Node[] xs = [name(pl.idx)];
             loop.add(not(methodCall(name(pl.z), "done", xs)));
@@ -3096,8 +3212,11 @@ private:
         } else {
             Node? s0 = take(mut c.src);
             Node src = s0 ?? Desugar::dummy();
-            // Art nach der Rückmeldung der Prüfung (M41), ohne sie ein Vektor
-            if (fb.contains(Desugar::key("g", sl, sc))) {
+            // Art nach der Rückmeldung der Prüfung (M41), ohne sie ein Vektor; seqFrom: Cursor (M47)
+            Node? from = take(mut c.from);
+            if (from != null) {
+                zs.kind = "c";
+            } else if (fb.contains(Desugar::key("g", sl, sc))) {
                 zs.kind = "g";
             } else if (fb.contains(Desugar::key("c", sl, sc))) {
                 zs.kind = "c";
@@ -3106,11 +3225,14 @@ private:
             }
             info.zip = true;
             counter++;
-            zs.z = "$seqz" + counter.toString();
-            bool asRef = src.kind == "name" || fb.contains(Desugar::key("b", sl, sc));
+            zs.z = (from != null ? "$seqk" : "$seqz") + counter.toString();
+            // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
+            i32 zl = from != null ? c.seqLine : sl;
+            i32 zc = from != null ? c.seqCol : sc;
+            bool asRef = src.kind == "name" || fb.contains(Desugar::key("b", zl, zc));
             Node d = nn(asRef ? "ref" : "local", "");
             d.add(nn("var", ""));
-            d.add(new Node("id", zs.z, sl, sc));
+            d.add(new Node("id", zs.z, zl, zc));
             d.add(src);
             pre.add(d);
             if (asRef) {
@@ -3122,7 +3244,10 @@ private:
                 pre.add(local(nn("var", ""), zs.chars, methodCall(name(zs.z), "chars", none)));
             }
             zs.idx = fresh("zi");
-            if (zs.kind == "c") {
+            if (from != null) {
+                Node[] ks = [from];
+                pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "seek", ks)));
+            } else if (zs.kind == "c") {
                 Node[] none = [];
                 pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "begin", none)));
             } else {

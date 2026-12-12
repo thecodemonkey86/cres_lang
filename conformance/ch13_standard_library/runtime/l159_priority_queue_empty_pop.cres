@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.123
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// pop auf einer leeren PriorityQueue ist ein Programmfehler (IndexError) wie Deque.popFront.
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(1);
+    print(q.pop().toString());
+    print(q.pop().toString());
+    print("nie");
+    return 0;
+}

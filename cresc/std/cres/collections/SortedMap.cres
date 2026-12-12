@@ -1,0 +1,253 @@
+// Standardbibliothek: cres.collections, sortierte Map (Kapitel 13, R-13.120, M47)
+// Reiner Cres-Quelltext (V-13.9): Blöcke sortierter Vektoren. Jeder Block ist nicht leer und hat
+// höchstens 512 Einträge; ein voller Block wird geteilt, ein fast leerer mit dem Nachbarn
+// verschmolzen. Suchen ist zuerst binär über den letzten Schlüssel jedes Blocks, dann im Block;
+// verglichen wird nur, bevor etwas geändert wird (R-13.124). Der Cursor ist Block · 2³² + Stelle.
+package cres.collections;
+
+export class SortedMap<K : Comparable<K>, V> {
+    import SortedIterable<Entry<K, V>, i64, K>;
+private:
+    Entry<K, V>[][] blocks = [];
+    i64 count = 0;
+    // bleiben null: Borrow-Methoden geben bei fehlendem Eintrag einen Borrow darauf zurück
+    V? noneV = null;
+    Entry<K, V>? noneE = null;
+
+    // erster Block, dessen letzter Schlüssel nicht kleiner als key ist; blocks.length, wenn keiner
+    nodiscard i64 blockOf(K key) {
+        i64 lo = 0;
+        i64 hi = blocks.length;
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (blocks[mid][blocks[mid].length - 1].key.compareTo(key) < 0) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
+    }
+
+    // erste Stelle im Block b, deren Schlüssel nicht kleiner als key ist
+    nodiscard i64 posIn(i64 b, K key) {
+        i64 lo = 0;
+        i64 hi = blocks[b].length;
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (blocks[b][mid].key.compareTo(key) < 0) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
+    }
+
+    // Cursor des ersten Eintrags mit Schlüssel nicht kleiner als key (Ende, wenn keiner)
+    nodiscard i64 lowerCursor(K key) {
+        i64 b = blockOf(key);
+        if (b == blocks.length) { return b << 32; }
+        return (b << 32) | posIn(b, key);
+    }
+
+    // Cursor eines Eintrags mit genau diesem Schlüssel, -1 sonst
+    nodiscard i64 find(K key) {
+        i64 b = blockOf(key);
+        if (b == blocks.length) { return -1; }
+        i64 i = posIn(b, key);
+        if (blocks[b][i].key.compareTo(key) != 0) { return -1; }
+        return (b << 32) | i;
+    }
+
+    // Cursor des Eintrags vor c (c darf das Ende sein), -1 vor dem ersten
+    nodiscard i64 prev(i64 c) {
+        i64 b = c >> 32;
+        i64 i = c & 4294967295;
+        if (i > 0) { return (b << 32) | (i - 1); }
+        if (b == 0) { return -1; }
+        return ((b - 1) << 32) | (blocks[b - 1].length - 1);
+    }
+
+    // fügt e an Stelle i des Blocks b ein (b < blocks.length) und teilt einen vollen Block;
+    // liefert den Cursor des neuen Eintrags
+    i64 insertAt(i64 b, i64 i, own Entry<K, V> e) mut {
+        blocks[b].insert(i, e);
+        count++;
+        if (blocks[b].length <= 512) { return (b << 32) | i; }
+        Entry<K, V>[] upper = [];
+        i64 half = blocks[b].length / 2;
+        while (blocks[b].length > half) { upper.push(blocks[b].pop()); }
+        Vectors::reverse(mut upper);
+        blocks.insert(b + 1, upper);
+        if (i < half) { return (b << 32) | i; }
+        return ((b + 1) << 32) | (i - half);
+    }
+
+    // nimmt den Eintrag am Cursor c heraus und hält die Blöcke im Gleichgewicht
+    own Entry<K, V> takeAt(i64 c) mut {
+        i64 b = c >> 32;
+        Entry<K, V> e = blocks[b].remove(c & 4294967295);
+        count--;
+        if (blocks[b].length == 0) {
+            Entry<K, V>[] gone = blocks.remove(b);
+        } else if (blocks[b].length < 128) {
+            if (b + 1 < blocks.length && blocks[b].length + blocks[b + 1].length <= 512) {
+                Entry<K, V>[] nx = blocks.remove(b + 1);
+                Vectors::reverse(mut nx);
+                while (nx.length > 0) { blocks[b].push(nx.pop()); }
+            } else if (b > 0 && blocks[b - 1].length + blocks[b].length <= 512) {
+                Entry<K, V>[] cur = blocks.remove(b);
+                Vectors::reverse(mut cur);
+                while (cur.length > 0) { blocks[b - 1].push(cur.pop()); }
+            }
+        }
+        return e;
+    }
+
+public:
+    constructor() { }
+
+    nodiscard i64 length() { return count; }
+    nodiscard bool isEmpty() { return count == 0; }
+    nodiscard bool contains(K key) { return find(key) >= 0; }
+
+    ref V? get(K key) {
+        i64 c = find(key);
+        if (c < 0) { return this.noneV; }
+        return this.blocks[c >> 32][c & 4294967295].value;
+    }
+
+    // Programmfehler (IndexError), wenn key fehlt
+    ref mut V at(K key) mut {
+        i64 c = find(key);
+        if (c < 0) {
+            // über die Grenze: IndexError wie bei Map.at
+            return mut blocks[blocks.length][0].value;
+        }
+        return mut blocks[c >> 32][c & 4294967295].value;
+    }
+
+    // ersetzt den Wert eines vorhandenen Schlüssels; der vorhandene Schlüssel bleibt
+    void put(own K key, own V value) mut {
+        if (blocks.length == 0) {
+            Entry<K, V>[] first = [];
+            first.push(new Entry<K, V>(key, value));
+            blocks.push(first);
+            count = 1;
+            return;
+        }
+        i64 b = blockOf(key);
+        i64 i = 0;
+        if (b == blocks.length) {
+            b = b - 1;
+            i = blocks[b].length;
+        } else {
+            i = posIn(b, key);
+            if (blocks[b][i].key.compareTo(key) == 0) {
+                blocks[b][i].value = value;
+                return;
+            }
+        }
+        discard insertAt(b, i, new Entry<K, V>(key, value));
+    }
+
+    // Wert zum Schlüssel; fehlt er, wird factory() eingesetzt (R-13.33)
+    ref mut V getOrPut(own K key, Func<V> factory) mut {
+        i64 b = 0;
+        i64 i = 0;
+        if (blocks.length > 0) {
+            b = blockOf(key);
+            if (b == blocks.length) {
+                b = b - 1;
+                i = blocks[b].length;
+            } else {
+                i = posIn(b, key);
+                if (blocks[b][i].key.compareTo(key) == 0) {
+                    return mut blocks[b][i].value;
+                }
+            }
+        }
+        V v = factory();
+        if (blocks.length == 0) {
+            Entry<K, V>[] first = [];
+            blocks.push(first);
+        }
+        i64 c = insertAt(b, i, new Entry<K, V>(key, v));
+        return mut blocks[c >> 32][c & 4294967295].value;
+    }
+
+    V? remove(K key) mut {
+        i64 c = find(key);
+        if (c < 0) { return null; }
+        (K k, V v) = takeAt(c);
+        return v;
+    }
+
+    void clear() mut {
+        blocks.clear();
+        count = 0;
+    }
+
+    ref Entry<K, V>? first() {
+        i64 c = blocks.length == 0 ? -1 : 0;
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref Entry<K, V>? last() {
+        i64 c = prev(blocks.length << 32);
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    // größter Schlüssel ≤ key, kleinster ≥ key, größter < key, kleinster > key
+    ref Entry<K, V>? floor(K key) {
+        i64 c = lowerCursor(key);
+        if (done(c) || !(blocks[c >> 32][c & 4294967295].key.compareTo(key) == 0)) { c = prev(c); }
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref Entry<K, V>? ceiling(K key) {
+        i64 c = lowerCursor(key);
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref Entry<K, V>? lower(K key) {
+        i64 c = prev(lowerCursor(key));
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref Entry<K, V>? higher(K key) {
+        i64 c = lowerCursor(key);
+        if (!done(c) && blocks[c >> 32][c & 4294967295].key.compareTo(key) == 0) { c = next(c); }
+        if (c < 0 || done(c)) { return this.noneE; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+
+    Entry<K, V>? popFirst() mut {
+        if (count == 0) { return null; }
+        return takeAt(0);
+    }
+    Entry<K, V>? popLast() mut {
+        if (count == 0) { return null; }
+        i64 c = prev(blocks.length << 32);
+        return takeAt(c);
+    }
+
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 cursor) { return (cursor >> 32) >= blocks.length; }
+    nodiscard i64 next(i64 cursor) {
+        i64 b = cursor >> 32;
+        i64 i = (cursor & 4294967295) + 1;
+        if (i < blocks[b].length) { return (b << 32) | i; }
+        return (b + 1) << 32;
+    }
+    ref Entry<K, V> at(i64 cursor) { return this.blocks[cursor >> 32][cursor & 4294967295]; }
+    nodiscard i64 seek(K key) { return lowerCursor(key); }
+}
+
+export class SortedMaps {
+public:
+    // Eine SortedMap mit den Paaren aus entries; ein späteres Paar mit gleichem Schlüssel ersetzt
+    // den Wert wie put, der Schlüssel des ersten bleibt. Schlüssel und Werte werden verschoben.
+    static SortedMap<K, V> from<K : Comparable<K>, V>(own (K, V)[] entries) {
+        SortedMap<K, V> m = new SortedMap<K, V>();
+        Vectors::reverse(mut entries);
+        while (entries.length > 0) {
+            (K k, V v) = entries.pop();
+            m.put(k, v);
+        }
+        return m;
+    }
+}

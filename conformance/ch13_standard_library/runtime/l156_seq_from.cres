@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.122, R-13.9, R-13.109
+// Erwartet: Ausgabe "12=v4\n15=v5\n18=v6\n21=v7\n24=v8\n1032\n0\n3 81\n87:v29\nm 87:v29\n0/51,3/54,6/57\n210\n330\n70 80 90 90\n90,80,70,60,50\n3,3,2\nget\nkey\n1\nget\nkey\n0\n25,36,49,64,81\n64\n42\n0123456789\nk0,k1,k2,k3,k4\n0"; Exit-Code 0
+// seqFrom(k) beginnt eine Kette beim Cursor seek(k): mit takeWhile als oberer Grenze, als Quelle
+// von for (auch mit Zerlegung), als rechte Seite von zip, im Lambda von flatMap, mit concat, vor
+// einer sammelnden Stufe und über eine eigene Klasse mit SortedIterable. Eine Quelle mit Wirkung
+// und der Schlüssel werden genau einmal ausgewertet, auch bei take(0); eine eigene Methode
+// seqFrom bleibt ein gewöhnlicher Aufruf.
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Entry;
+
+class Holder {
+public:
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    constructor() { }
+    ref SortedMap<i64, string> get() {
+        print("get");
+        return this.m;
+    }
+    i64 key(i64 k) {
+        print("key");
+        return k;
+    }
+}
+
+class Squares {
+    import SortedIterable<i64, i64, i64>;
+private:
+    i64[] sq = [];
+public:
+    constructor() {
+        for (i64 i = 0; i < 10; i++) {
+            sq.push(i * i);
+        }
+    }
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= sq.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.sq[c]; }
+    nodiscard i64 seek(i64 k) {
+        i64 c = 0;
+        while (c < sq.length && sq[c] < k) {
+            c++;
+        }
+        return c;
+    }
+}
+
+class Mine {
+public:
+    constructor() { }
+    i64 seqFrom(i64 k) { return k * 2; }
+}
+
+i32 main(string[] args) {
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    for (i64 i = 0; i < 30; i++) { m.put(i * 3, "v" + i.toString()); }
+    // for über seqFrom
+    for (Entry<i64, string> e : m.seqFrom(10).takeWhile((Entry<i64, string> e) => e.key < 25)) {
+        print(e.key.toString() + "=" + e.value);
+    }
+    // Endoperationen
+    print(m.seqFrom(40).map((Entry<i64, string> e) => e.key).sum().toString());
+    print(m.seqFrom(1000).count().toString());
+    i64[] ks = m.seqFrom(80).map((Entry<i64, string> e) => e.key).toVector();
+    print(ks.length.toString() + " " + ks[0].toString());
+    // Zerlegung
+    for ((i64 k, string v) : m.seqFrom(85)) { print(k.toString() + ":" + v); }
+    for ((i64 k, string v) : m) { if (k > 84) { print("m " + k.toString() + ":" + v); } }
+    // zip
+    string z = m.seq().take(3).map((Entry<i64, string> e) => e.key).zip(m.seqFrom(50).map((Entry<i64, string> e) => e.key)).map((i64 a, i64 b) => a.toString() + "/" + b.toString()).join(",");
+    print(z);
+    // flatMap
+    SortedSet<i64> s = new SortedSet<i64>();
+    for (i64 i = 0; i < 10; i++) { s.add(i * 10); }
+    i64 fl = Seq::range(0, 3).flatMap((i64 a) => s.seqFrom(a * 30).take(2)).sum();
+    print(fl.toString());
+    // concat
+    print(s.seqFrom(70).concat(s.seqFrom(85)).sum().toString());
+    print(s.seqFrom(70).map((i64 x) => x.toString()).concat(s.seqFrom(85).map((i64 x) => x.toString())).join(" "));
+    // sammelnde Stufe
+    print(s.seqFrom(50).sortedDescending().map((i64 x) => x.toString()).join(","));
+    print(s.seqFrom(20).chunked(3).map((Slice<i64> c) => c.length.toString()).join(","));
+    // gebundene Quelle mit Wirkung
+    Holder h = new Holder();
+    h.m.put(1, "a"); h.m.put(2, "b");
+    print(h.get().seqFrom(h.key(2)).count().toString());
+    print(h.get().seqFrom(h.key(1)).take(0).count().toString());
+    Squares q = new Squares();
+    print(q.seqFrom(20).map((i64 x) => x.toString()).join(","));
+    for (i64 x : q.seqFrom(50).filter((i64 x) => x % 2 == 0)) {
+        print(x.toString());
+    }
+    print(new Mine().seqFrom(21).toString());
+    // toSortedSet / toSortedMap
+    SortedSet<i64> t = Seq::range(0, 10).map((i64 x) => 9 - x).toSortedSet();
+    print(t.seq().map((i64 x) => x.toString()).join(""));
+    SortedMap<string, i64> tm = Seq::range(0, 5).map((i64 x) => "k" + (4 - x).toString()).zip(Seq::range(0, 5)).toSortedMap();
+    print(tm.seq().map((Entry<string, i64> e) => e.key).join(","));
+    SortedMap<string, i64> tm2 = Seq::range(0, 0).toSortedMap((i64 x) => "k", (i64 x) => x);
+    print(tm2.length().toString());
+    return 0;
+}

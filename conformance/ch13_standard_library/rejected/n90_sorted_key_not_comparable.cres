@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Schlüssel einer SortedMap braucht Comparable).
+using cres.collections.SortedMap;
+
+class Point {
+public:
+    i64 x;
+    constructor(i64 x) { this.x = x; }
+}
+
+i32 main(string[] args) {
+    var m = new SortedMap<Point, i64>(); // FEHLER
+    return 0;
+}

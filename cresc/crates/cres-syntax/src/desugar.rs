@@ -139,10 +139,10 @@ fn is_collecting(m: &str) -> bool {
 
 fn is_terminal(m: &str, n: usize) -> bool {
     match m {
-        "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" | "toSet" => n == 0,
+        "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" | "toSet" | "toSortedSet" => n == 0,
         "any" | "all" | "none" | "forEach" | "find" | "join" | "groupBy" | "countBy" => n == 1,
         "fold" => n == 2,
-        "toMap" => n == 0 || n == 2,
+        "toMap" | "toSortedMap" => n == 0 || n == 2,
         _ => false,
     }
 }
@@ -161,11 +161,14 @@ fn plain_args(args: &[Arg]) -> bool {
     args.iter().all(|a| !a.borrow_mut)
 }
 
-/// Bezeichner `seq` eines Aufrufs `x.seq()`
+/// Bezeichner `seq` eines Aufrufs `x.seq()` bzw. `seqFrom` eines Aufrufs `x.seqFrom(k)` (M47)
 fn seq_ident(e: &Expr) -> Option<&Ident> {
     if let ExprKind::Call { callee, args, .. } = &e.kind {
         if let ExprKind::Member { name, safe: false, .. } = &callee.kind {
             if name.name == "seq" && args.is_empty() {
+                return Some(name);
+            }
+            if name.name == "seqFrom" && args.len() == 1 && plain_args(args) {
                 return Some(name);
             }
         }
@@ -370,6 +373,8 @@ struct Stage {
 #[derive(Default)]
 struct Chain {
     src: Option<Expr>,
+    /// M47: `seqFrom(k)`: der Schlüssel, ab dem die Quelle gelesen wird (seek statt begin)
+    from: Option<Expr>,
     /// Stelle des Bezeichners `seq` bzw. `range` (kurze Form), Schlüssel der Rückmeldungen
     seq_at: Option<Span>,
     range_at: Option<Span>,
@@ -913,6 +918,15 @@ impl Desugar {
                     self.info.seq = true;
                     return;
                 }
+                if name.name == "seqFrom" && args.len() == 1 {
+                    // M47: wie seq(), die Quelle wird gebunden und ab seek(k) gelesen
+                    c.src = Some(*object);
+                    c.seq_at = Some(name.span);
+                    self.info.seq = true;
+                    self.info.bound = true;
+                    c.from = args.into_iter().next().map(|a| a.expr);
+                    return;
+                }
                 self.collect_into(*object, c);
                 let at = name.span;
                 c.stages.push(Stage { name: name.name, args: args.into_iter().map(|a| a.expr).collect(), at });
@@ -954,17 +968,24 @@ impl Desugar {
         self.cur_owned = !c.range.is_empty();
         // M46: vor einer sammelnden Stufe wird die Quelle mit Stelle durchlaufen, damit ein
         // geliehenes Element als Stelle abgelegt werden kann (Art nach der Rückmeldung, M45)
+        // M47: seqFrom wird immer gebunden ($seqkN) und mit Cursor ab seek(k) durchlaufen
+        let seek = c.from.is_some() && c.range.is_empty() && c.src.is_some();
+        let want = match want {
+            None if seek => Some((c.seq_at.unwrap_or(self.at), false)),
+            w => w,
+        };
         if let Some((bat, positions)) = want {
             if c.range.is_empty() && c.src.is_some() {
-                let kind = self.src_kind(bat);
+                let kind = if seek { 'c' } else { self.src_kind(bat) };
                 self.counter += 1;
-                let z = format!("$seqz{}", self.counter);
+                let z = format!("{}{}", if seek { "$seqk" } else { "$seqz" }, self.counter);
                 let pos = positions && (kind == 'v' || kind == 'c');
-                let idx = if pos { self.fresh() } else { String::new() };
+                let idx = if pos || seek { self.fresh() } else { String::new() };
                 if pos {
                     self.pos_parts.push(PosPart { part: self.cur.clone(), pos: idx.clone(), z: z.clone(), kind });
                 }
-                self.pos_loop = Some(PosLoop { z, idx, kind, at: bat, pos });
+                let from = if seek { c.from.take() } else { None };
+                self.pos_loop = Some(PosLoop { z, idx, kind, at: bat, pos, from, start: String::new() });
             }
         }
         if has_take {
@@ -1305,7 +1326,7 @@ impl Desugar {
         let at = c.term_at;
         let mut targs = std::mem::take(&mut c.targs).into_iter();
         // M45 (R-13.116): sum, min, max, join und toSet verlangen ein Element mit einem Teil
-        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet" | "groupBy") {
+        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet" | "toSortedSet" | "groupBy") {
             if let Some(r) = self.need_parts(1, &t, at) {
                 return r;
             }
@@ -1496,11 +1517,13 @@ impl Desugar {
                 self.post.push(d);
                 r
             }
-            "toVector" | "toSet" => {
+            "toVector" | "toSet" | "toSortedSet" => {
                 // toSet (M43): das erste Element legt über cres.collections.Sets::from([e]) den
                 // Typ der Menge fest, die weiteren kommen mit add hinzu; eine leere Kette nimmt
-                // den Weg über einen leeren Vektor desselben Typs
-                let set = t == "toSet";
+                // den Weg über einen leeren Vektor desselben Typs (toSortedSet, M47: über
+                // SortedSets::from)
+                let set = t != "toVector";
+                let sets = if t == "toSortedSet" { "SortedSets" } else { "Sets" };
                 let r = self.fresh();
                 let f = self.fresh();
                 let rs = if set { self.fresh() } else { String::new() };
@@ -1518,7 +1541,7 @@ impl Desugar {
                 let mut first = vec![self.assign(rn, arr)];
                 if set {
                     let rn = self.name(&r);
-                    let call = self.static_call("Sets", "from", vec![rn]);
+                    let call = self.static_call(sets, "from", vec![rn]);
                     let sn = self.name(&rs);
                     first.push(self.assign(sn, call));
                 }
@@ -1536,7 +1559,7 @@ impl Desugar {
                 let mut bl = vec![self.assign(rn, empty)];
                 if set {
                     let rn = self.name(&r);
-                    let call = self.static_call("Sets", "from", vec![rn]);
+                    let call = self.static_call(sets, "from", vec![rn]);
                     let sn = self.name(&rs);
                     bl.push(self.assign(sn, call));
                 }
@@ -1634,22 +1657,24 @@ impl Desugar {
                 self.post.push(s);
                 rs
             }
-            "toMap" => {
+            "toMap" | "toSortedMap" => {
+                // M47: toSortedMap über SortedMaps::from
+                let maps = if t == "toSortedMap" { "SortedMaps" } else { "Maps" };
                 // M45: toMap() an zwei Teilen, toMap(key, value) an einem; das erste Paar legt
                 // die Map über cres.collections.Maps::from([(k, v)]) an, die weiteren kommen mit
                 // put hinzu; eine leere Kette nimmt den Weg über einen leeren Vektor
                 let (k, v) = if let Some(kf) = targs.next() {
-                    if let Some(r) = self.need_parts(1, "toMap", at) {
+                    if let Some(r) = self.need_parts(1, &t, at) {
                         return r;
                     }
                     let vf = targs.next().unwrap();
                     let mut tb = Vec::new();
-                    let k = self.value(kf, &mut tb, "toMap", at);
-                    let v = self.value(vf, &mut tb, "toMap", at);
+                    let k = self.value(kf, &mut tb, &t, at);
+                    let v = self.value(vf, &mut tb, &t, at);
                     self.body.append(&mut tb);
                     (k, v)
                 } else {
-                    if let Some(r) = self.need_parts(2, "toMap", at) {
+                    if let Some(r) = self.need_parts(2, &t, at) {
                         return r;
                     }
                     let ps = self.part_names();
@@ -1670,7 +1695,7 @@ impl Desugar {
                 let arr = self.expr(ExprKind::Array(vec![pair]));
                 let a1 = self.assign(rn, arr);
                 let rn = self.name(&r);
-                let call = self.static_call("Maps", "from", vec![rn]);
+                let call = self.static_call(maps, "from", vec![rn]);
                 let sn = self.name(&rs);
                 let a2 = self.assign(sn, call);
                 let a3 = self.set_false(&f);
@@ -1686,7 +1711,7 @@ impl Desugar {
                 let (rn, empty) = (self.name(&r), self.expr(ExprKind::Array(Vec::new())));
                 let a1 = self.assign(rn, empty);
                 let rn = self.name(&r);
-                let call = self.static_call("Maps", "from", vec![rn]);
+                let call = self.static_call(maps, "from", vec![rn]);
                 let sn = self.name(&rs);
                 let a2 = self.assign(sn, call);
                 let bl = self.block(vec![a1, a2]);
@@ -1737,11 +1762,18 @@ impl Desugar {
         }
         let rp = std::mem::take(&mut self.range_pre);
         self.pre.extend(rp);
-        if let Some(pl) = self.pos_loop.clone() {
+        if let Some(mut pl) = self.pos_loop.take() {
             // M46: die Quelle wird gebunden ($seqzN wie rechts von zip) und mit Stelle durchlaufen
             let src = c.src.take().unwrap_or_else(dummy);
             self.bind_source(&pl.z, src, pl.at);
             c.src = Some(self.name(&pl.z));
+            if let Some(k) = pl.from.take() {
+                // M47: der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
+                let mut into = std::mem::take(&mut self.pre);
+                pl.start = self.seek_start(&pl.z, k, &mut into);
+                self.pre = into;
+            }
+            self.pos_loop = Some(pl);
         }
         let zp = std::mem::take(&mut self.zip_pre);
         if self.stop.is_empty() && zp.is_empty() {
@@ -1790,7 +1822,7 @@ impl Desugar {
 
     fn make_loop_raw(&mut self, c: &mut Chain) -> Stmt {
         if let Some(pl) = self.pos_loop.take() {
-            if pl.pos {
+            if pl.pos || !pl.start.is_empty() {
                 return self.pos_loop_raw(pl);
             }
         }
@@ -1878,6 +1910,7 @@ impl Desugar {
             self.cur_owned = true;
         } else {
             l.src = c.src.take();
+            l.from = c.from.take();
             l.elem = self.fresh();
             l.key_at = c.seq_at;
             self.cur_owned = false;
@@ -2161,11 +2194,12 @@ impl Desugar {
                 add.append(&mut self.loops[i].range_pre);
             } else if self.bind_loop(i) {
                 let src = self.loops[i].src.take().unwrap_or_else(dummy);
+                let seek = self.loops[i].from.is_some();
                 self.counter += 1;
-                let n = format!("$seqs{}", self.counter);
+                let n = format!("{}{}", if seek { "$seqk" } else { "$seqs" }, self.counter);
                 let at = self.loops[i].key_at.unwrap_or(self.loops[i].at);
                 let name = self.key_ident(&n, at);
-                let d = if self.fb.contains(&key('b', at)) {
+                let d = if self.fb.contains(&key('b', at)) || (seek && matches!(src.kind, ExprKind::Name(_))) {
                     self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
                 } else {
                     self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
@@ -2173,6 +2207,11 @@ impl Desugar {
                 add.push(d);
                 self.loops[i].src = Some(self.name(&n));
                 self.info.bound = true;
+                if let Some(k) = self.loops[i].from.take() {
+                    // M47: der Cursor ab dem Schlüssel (seqFrom)
+                    self.loops[i].start = self.seek_start(&n, k, &mut add);
+                    self.loops[i].cursor = self.fresh();
+                }
                 if self.segs[self.loops[i].seg].pre_slot.is_none() {
                     self.need_scope = true;
                 }
@@ -2201,6 +2240,10 @@ impl Desugar {
     /// vorher ausschließen kann (take(0), R-13.110), oder die Quelle einer rechten Seite von zip
     /// danach ausgewertet wird (M45)
     fn bind_loop(&self, i: usize) -> bool {
+        // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
+        if self.loops[i].from.is_some() {
+            return true;
+        }
         match &self.loops[i].src {
             Some(s) if !pure(s) => {
                 let ps = self.segs[self.loops[i].seg].pre_slot;
@@ -2330,12 +2373,41 @@ impl Desugar {
             let up = ExprStmt::Assign { target: en, op: AssignOp::Assign, value: next };
             return self.stmt(StmtKind::For { init: Some(ForInit::Var(init)), cond: Some(cond), update: vec![up], body });
         }
+        if !self.loops[id].start.is_empty() {
+            // M47: for (var c = start; !z.done(c); c = z.next(c)) { ref var e = z.at(c); … }
+            let z = match &self.loops[id].src {
+                Some(Expr { kind: ExprKind::Name(n), .. }) => n.name.clone(),
+                _ => String::new(),
+            };
+            let (c, st) = (self.loops[id].cursor.clone(), self.loops[id].start.clone());
+            let init = self.name(&st);
+            return self.cursor_loop(&z, &c, init, iname, body);
+        }
         let mut src = self.loops[id].src.clone().unwrap_or_else(dummy);
         if again {
             let mut r = Renum { d: self };
             visit_expr(&mut r, &mut src);
         }
         self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name: iname, borrow_mut: false, iter: src, body })
+    }
+
+    /// M47: `for (var c = init; !z.done(c); c = z.next(c)) { ref var e = z.at(c); body }`
+    fn cursor_loop(&mut self, z: &str, c: &str, init: Expr, elem: Ident, body: Box<Stmt>) -> Stmt {
+        let (zn, cn) = (self.name(z), self.name(c));
+        let at = self.method_call(zn, "at", vec![cn]);
+        let mut stmts = vec![self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name: elem, init: at })];
+        stmts.push(*body);
+        let b = self.block(stmts);
+        let body = Box::new(self.stmt(StmtKind::Block(b)));
+        let cname = self.syn_ident(c);
+        let ini = LocalVarDecl { is_const: false, ty: VarType::Var, name: cname, init: Some(init), late: false };
+        let (zn, cn) = (self.name(z), self.name(c));
+        let done = self.method_call(zn, "done", vec![cn]);
+        let cond = self.not(done);
+        let (zn, cn, t) = (self.name(z), self.name(c), self.name(c));
+        let next = self.method_call(zn, "next", vec![cn]);
+        let up = ExprStmt::Assign { target: t, op: AssignOp::Assign, value: next };
+        self.stmt(StmtKind::For { init: Some(ForInit::Var(ini)), cond: Some(cond), update: vec![up], body })
     }
 
     /// Aufruf cres.collections.Klasse::m(args)
@@ -2575,8 +2647,8 @@ impl Desugar {
     /// Liefert die Anweisungen der Abschnitte und den letzten Abschnitt mit der Endoperation; er
     /// liest aus den Puffern (buf_in, inject_buf).
     fn sections(&mut self, c: Chain) -> (Vec<Stmt>, Chain) {
-        let Chain { src, seq_at, range_at, range, stages, term, term_at, targs } = c;
-        let mut cur = Chain { src, seq_at, range_at, range, ..Chain::default() };
+        let Chain { src, from, seq_at, range_at, range, stages, term, term_at, targs } = c;
+        let mut cur = Chain { src, from, seq_at, range_at, range, ..Chain::default() };
         let mut out = Vec::new();
         let mut buf: Option<BufSrc> = None;
         let mut rest = Vec::new();
@@ -2614,7 +2686,7 @@ impl Desugar {
         let chunk = op == "chunked" || op == "windowed";
         let real_src = inbuf.is_none() && c.range.is_empty() && c.src.is_some();
         let bat = c.seq_at.unwrap_or(at);
-        if chunk && real_src && c.stages.is_empty() {
+        if chunk && real_src && c.stages.is_empty() && c.from.is_none() {
             // direkt nach seq() über Vektor, Slice oder Feld: Ausschnitte der Quelle (R-13.119)
             let kind = self.src_kind(bat);
             if kind == 'v' || kind == 'p' {
@@ -2884,6 +2956,16 @@ impl Desugar {
         self.need_scope = true;
     }
 
+    /// M47: `var s = z.seek(k);` (der Schlüssel nach der gebundenen Quelle, genau einmal); liefert s
+    fn seek_start(&mut self, z: &str, key: Expr, into: &mut Vec<Stmt>) -> String {
+        let st = self.fresh();
+        let zn = self.name(z);
+        let call = self.method_call(zn, "seek", vec![key]);
+        let d = self.local_var(&st, call);
+        into.push(d);
+        st
+    }
+
     /// Am Anfang eines Abschnitts nach einer sammelnden Stufe: das nächste Element aus den
     /// Puffern (`var p = b.pop();` bzw. für eine Stelle `ref var p = z[b.pop()]`) oder der nächste
     /// Ausschnitt (`var p = z[a..e];`)
@@ -2967,7 +3049,7 @@ impl Desugar {
         let mut stmts = Vec::new();
         let i = self.name(&pl.idx);
         let e = self.elem_at(&pl.z, pl.kind, i);
-        let name = self.syn_ident(&elem);
+        let name = if pl.start.is_empty() { self.syn_ident(&elem) } else { self.key_ident(&elem, pl.at) };
         stmts.push(self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: e }));
         stmts.append(&mut self.body);
         let b = self.block(stmts);
@@ -2975,7 +3057,7 @@ impl Desugar {
         let iname = self.syn_ident(&pl.idx);
         if pl.kind == 'c' {
             let zn = self.name(&pl.z);
-            let begin = self.method_call(zn, "begin", Vec::new());
+            let begin = if pl.start.is_empty() { self.method_call(zn, "begin", Vec::new()) } else { self.name(&pl.start) };
             let init = LocalVarDecl { is_const: false, ty: VarType::Var, name: iname, init: Some(begin), late: false };
             let (zn, i) = (self.name(&pl.z), self.name(&pl.idx));
             let done = self.method_call(zn, "done", vec![i]);
@@ -3119,13 +3201,16 @@ impl Desugar {
             (self.rlo, self.rhi, self.rst, self.rtop) = saved_r;
         } else {
             let src = c.src.take().unwrap_or_else(dummy);
-            // Art nach der Rückmeldung der Prüfung (M41), ohne sie ein Vektor
-            zs.kind = ['g', 'c', 'p'].into_iter().find(|k| self.fb.contains(&key(*k, at))).unwrap_or('v');
+            // Art nach der Rückmeldung der Prüfung (M41), ohne sie ein Vektor; seqFrom: Cursor (M47)
+            let from = c.from.take();
+            zs.kind = if from.is_some() { 'c' } else { ['g', 'c', 'p'].into_iter().find(|k| self.fb.contains(&key(*k, at))).unwrap_or('v') };
             self.info.zip = true;
             self.counter += 1;
-            zs.z = format!("$seqz{}", self.counter);
-            let name = self.key_ident(&zs.z, at);
-            let d = if matches!(src.kind, ExprKind::Name(_)) || self.fb.contains(&key('b', at)) {
+            zs.z = format!("{}{}", if from.is_some() { "$seqk" } else { "$seqz" }, self.counter);
+            // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
+            let zat = if from.is_some() { c.seq_at.unwrap_or(at) } else { at };
+            let name = self.key_ident(&zs.z, zat);
+            let d = if matches!(src.kind, ExprKind::Name(_)) || self.fb.contains(&key('b', zat)) {
                 self.need_scope = true;
                 self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
             } else {
@@ -3140,7 +3225,10 @@ impl Desugar {
                 self.pre.push(d);
             }
             zs.idx = self.fresh();
-            let init = if zs.kind == 'c' {
+            let init = if let Some(k) = from {
+                let zn = self.name(&zs.z.clone());
+                self.method_call(zn, "seek", vec![k])
+            } else if zs.kind == 'c' {
                 let zn = self.name(&zs.z.clone());
                 self.method_call(zn, "begin", Vec::new())
             } else {
@@ -3516,6 +3604,10 @@ impl Desugar {
 #[derive(Default)]
 struct Loop {
     src: Option<Expr>,
+    /// M47: `seqFrom(k)`: Schlüssel; nach dem Binden der Cursor, bei dem die Schleife beginnt
+    from: Option<Expr>,
+    start: String,
+    cursor: String,
     /// Seq::range: Grenzen, Schritt und größter Wert vor dem Überlauf, ihr Zustand
     range: bool,
     rlo: String,
@@ -3593,6 +3685,9 @@ struct PosLoop {
     kind: char,
     at: Span,
     pos: bool,
+    /// M47: `seqFrom(k)`: Schlüssel, nach dem Binden der Cursor, bei dem die Schleife beginnt
+    from: Option<Expr>,
+    start: String,
 }
 
 /// M46: Puffer eines Teils: Werte oder (pos) Stellen in der Quelle z der Art kind

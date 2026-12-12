@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Erwartet: Ausgabe "apple fig kiwi pear 4\n0\n3 fig\n4 kiwi\n5 apple\napple=4,fig=3,kiwi=2,pear=0\nfrei t0\nfrei t1\ntags 2\n0 t2\n1 t3\nfrei t2\nfrei t3"; Exit-Code 0
+// toSortedSet und toSortedMap: wie toSet und toMap über SortedSets::from und SortedMaps::from;
+// von gleichen Elementen bleibt das erste, bei gleichen Schlüsseln ersetzt ein späteres Paar den
+// Wert; eine leere Kette ergibt eine leere Sammlung; Elemente werden verschoben, nicht kopiert.
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Entry;
+
+class Tag {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("frei " + n); }
+}
+
+i32 main(string[] args) {
+    string[] ws = ["pear", "fig", "kiwi", "fig", "apple"];
+    SortedSet<string> s = ws.seq().toSortedSet();
+    print(s.seq().join(" ") + " " + s.length().toString());
+    SortedSet<i64> e = ws.seq().filter((string w) => w.length > 9).map((string w) => w.length).toSortedSet();
+    print(e.length().toString());
+    SortedMap<i64, string> byLen = ws.seq().toSortedMap((string w) => w.length, (string w) => w);
+    for ((i64 k, string v) : byLen) {
+        print(k.toString() + " " + v);
+    }
+    SortedMap<string, i64> z = ws.seq().zip(Seq::range(0, 5)).toSortedMap();
+    print(z.seq().map((Entry<string, i64> x) => x.key + "=" + x.value.toString()).join(","));
+    SortedMap<i64, Tag> tags = Seq::range(0, 4).toSortedMap((i64 i) => i % 2, (i64 i) => new Tag("t" + i.toString()));
+    print("tags " + tags.length().toString());
+    for ((i64 k, Tag t) : tags) {
+        print(k.toString() + " " + t.n);
+    }
+    return 0;
+}

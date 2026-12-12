@@ -1,0 +1,293 @@
+// Standardbibliothek: cres.collections, sortierte Menge (Kapitel 13, R-13.121, M47)
+// Reiner Cres-Quelltext (V-13.9) mit denselben Blöcken wie SortedMap: jeder Block ist nicht leer
+// und hat höchstens 512 Elemente; verglichen wird nur, bevor etwas geändert wird (R-13.124).
+// Der Cursor ist Block · 2³² + Stelle.
+package cres.collections;
+
+export class SortedSet<T : Comparable<T>> {
+    import SortedIterable<T, i64, T>;
+    import Equatable<SortedSet<T>>;
+private:
+    T[][] blocks = [];
+    i64 count = 0;
+    // bleibt null: Borrow-Methoden geben bei fehlendem Element einen Borrow darauf zurück
+    T? none = null;
+
+    // erster Block, dessen letztes Element nicht kleiner als x ist; blocks.length, wenn keiner
+    nodiscard i64 blockOf(T x) {
+        i64 lo = 0;
+        i64 hi = blocks.length;
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (blocks[mid][blocks[mid].length - 1].compareTo(x) < 0) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
+    }
+
+    nodiscard i64 posIn(i64 b, T x) {
+        i64 lo = 0;
+        i64 hi = blocks[b].length;
+        while (lo < hi) {
+            i64 mid = lo + (hi - lo) / 2;
+            if (blocks[b][mid].compareTo(x) < 0) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
+    }
+
+    nodiscard i64 lowerCursor(T x) {
+        i64 b = blockOf(x);
+        if (b == blocks.length) { return b << 32; }
+        return (b << 32) | posIn(b, x);
+    }
+
+    nodiscard i64 find(T x) {
+        i64 b = blockOf(x);
+        if (b == blocks.length) { return -1; }
+        i64 i = posIn(b, x);
+        if (blocks[b][i].compareTo(x) != 0) { return -1; }
+        return (b << 32) | i;
+    }
+
+    nodiscard i64 prev(i64 c) {
+        i64 b = c >> 32;
+        i64 i = c & 4294967295;
+        if (i > 0) { return (b << 32) | (i - 1); }
+        if (b == 0) { return -1; }
+        return ((b - 1) << 32) | (blocks[b - 1].length - 1);
+    }
+
+    void insertAt(i64 b, i64 i, own T x) mut {
+        blocks[b].insert(i, x);
+        count++;
+        if (blocks[b].length <= 512) { return; }
+        T[] upper = [];
+        i64 half = blocks[b].length / 2;
+        while (blocks[b].length > half) { upper.push(blocks[b].pop()); }
+        Vectors::reverse(mut upper);
+        blocks.insert(b + 1, upper);
+    }
+
+    own T takeAt(i64 c) mut {
+        i64 b = c >> 32;
+        T x = blocks[b].remove(c & 4294967295);
+        count--;
+        if (blocks[b].length == 0) {
+            T[] gone = blocks.remove(b);
+        } else if (blocks[b].length < 128) {
+            if (b + 1 < blocks.length && blocks[b].length + blocks[b + 1].length <= 512) {
+                T[] nx = blocks.remove(b + 1);
+                Vectors::reverse(mut nx);
+                while (nx.length > 0) { blocks[b].push(nx.pop()); }
+            } else if (b > 0 && blocks[b - 1].length + blocks[b].length <= 512) {
+                T[] cur = blocks.remove(b);
+                Vectors::reverse(mut cur);
+                while (cur.length > 0) { blocks[b - 1].push(cur.pop()); }
+            }
+        }
+        return x;
+    }
+
+public:
+    constructor() { }
+
+    nodiscard i64 length() { return count; }
+    nodiscard bool isEmpty() { return count == 0; }
+    nodiscard bool contains(T x) { return find(x) >= 0; }
+
+    // Enthält die Menge schon ein gleiches Element, bleibt es, und x wird freigegeben (R-13.18)
+    void add(own T x) mut {
+        if (blocks.length == 0) {
+            T[] first = [];
+            first.push(x);
+            blocks.push(first);
+            count = 1;
+            return;
+        }
+        i64 b = blockOf(x);
+        i64 i = 0;
+        if (b == blocks.length) {
+            b = b - 1;
+            i = blocks[b].length;
+        } else {
+            i = posIn(b, x);
+            if (blocks[b][i].compareTo(x) == 0) { return; }
+        }
+        insertAt(b, i, x);
+    }
+
+    void remove(T x) mut {
+        i64 c = find(x);
+        if (c >= 0) {
+            T gone = takeAt(c);
+        }
+    }
+
+    void clear() mut {
+        blocks.clear();
+        count = 0;
+    }
+
+    ref T? first() {
+        i64 c = blocks.length == 0 ? -1 : 0;
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref T? last() {
+        i64 c = prev(blocks.length << 32);
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    // größter Schlüssel ≤ x, kleinster ≥ x, größter < x, kleinster > x
+    ref T? floor(T x) {
+        i64 c = lowerCursor(x);
+        if (done(c) || !(blocks[c >> 32][c & 4294967295].compareTo(x) == 0)) { c = prev(c); }
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref T? ceiling(T x) {
+        i64 c = lowerCursor(x);
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref T? lower(T x) {
+        i64 c = prev(lowerCursor(x));
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+    ref T? higher(T x) {
+        i64 c = lowerCursor(x);
+        if (!done(c) && blocks[c >> 32][c & 4294967295].compareTo(x) == 0) { c = next(c); }
+        if (c < 0 || done(c)) { return this.none; }
+        return this.blocks[c >> 32][c & 4294967295];
+    }
+
+    T? popFirst() mut {
+        if (count == 0) { return null; }
+        return takeAt(0);
+    }
+    T? popLast() mut {
+        if (count == 0) { return null; }
+        i64 c = prev(blocks.length << 32);
+        return takeAt(c);
+    }
+
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 cursor) { return (cursor >> 32) >= blocks.length; }
+    nodiscard i64 next(i64 cursor) {
+        i64 b = cursor >> 32;
+        i64 i = (cursor & 4294967295) + 1;
+        if (i < blocks[b].length) { return (b << 32) | i; }
+        return (b + 1) << 32;
+    }
+    ref T at(i64 cursor) { return this.blocks[cursor >> 32][cursor & 4294967295]; }
+    nodiscard i64 seek(T x) { return lowerCursor(x); }
+
+    // gleich, wenn beide dieselben Elemente enthalten (compareTo liefert 0)
+    nodiscard bool equals(SortedSet<T> other) {
+        if (count != other.length()) { return false; }
+        i64 a = begin();
+        i64 b = other.begin();
+        while (!done(a)) {
+            if (at(a).compareTo(other.at(b)) != 0) { return false; }
+            a = next(a);
+            b = other.next(b);
+        }
+        return true;
+    }
+
+    // Ergebnisse in sortierter Reihenfolge; bei gleichen Elementen gewinnt das aus this.
+    // Die Elemente werden kopiert (R-5.26): T muss kopierbar sein.
+    nodiscard SortedSet<T> intersect(SortedSet<T> other) where T : Copyable {
+        SortedSet<T> r = new SortedSet<T>();
+        i64 a = begin();
+        i64 b = other.begin();
+        while (!done(a) && !other.done(b)) {
+            i32 c = at(a).compareTo(other.at(b));
+            if (c == 0) {
+                r.append(at(a));
+                a = next(a);
+                b = other.next(b);
+            } else if (c < 0) {
+                a = next(a);
+            } else {
+                b = other.next(b);
+            }
+        }
+        return r;
+    }
+
+    nodiscard SortedSet<T> unite(SortedSet<T> other) where T : Copyable {
+        SortedSet<T> r = new SortedSet<T>();
+        i64 a = begin();
+        i64 b = other.begin();
+        while (!done(a) || !other.done(b)) {
+            if (other.done(b)) {
+                r.append(at(a));
+                a = next(a);
+            } else if (done(a)) {
+                r.append(other.at(b));
+                b = other.next(b);
+            } else {
+                i32 c = at(a).compareTo(other.at(b));
+                if (c <= 0) {
+                    r.append(at(a));
+                    a = next(a);
+                    if (c == 0) { b = other.next(b); }
+                } else {
+                    r.append(other.at(b));
+                    b = other.next(b);
+                }
+            }
+        }
+        return r;
+    }
+
+    nodiscard SortedSet<T> subtract(SortedSet<T> other) where T : Copyable {
+        SortedSet<T> r = new SortedSet<T>();
+        i64 a = begin();
+        i64 b = other.begin();
+        while (!done(a)) {
+            if (other.done(b)) {
+                r.append(at(a));
+                a = next(a);
+            } else {
+                i32 c = at(a).compareTo(other.at(b));
+                if (c < 0) {
+                    r.append(at(a));
+                    a = next(a);
+                } else if (c == 0) {
+                    a = next(a);
+                    b = other.next(b);
+                } else {
+                    b = other.next(b);
+                }
+            }
+        }
+        return r;
+    }
+
+private:
+    // hängt x hinten an (x ist größer als alle Elemente): ohne Vergleich
+    void append(T x) mut where T : Copyable {
+        if (blocks.length == 0 || blocks[blocks.length - 1].length >= 512) {
+            T[] nb = [];
+            blocks.push(nb);
+        }
+        blocks[blocks.length - 1].push(x);
+        count++;
+    }
+}
+
+export class SortedSets {
+public:
+    // Eine SortedSet mit den Elementen von items; von gleichen Elementen bleibt das erste
+    // (R-13.18). Die Elemente werden verschoben, nicht kopiert.
+    static SortedSet<T> from<T : Comparable<T>>(own T[] items) {
+        SortedSet<T> s = new SortedSet<T>();
+        Vectors::reverse(mut items);
+        while (items.length > 0) {
+            s.add(items.pop());
+        }
+        return s;
+    }
+}

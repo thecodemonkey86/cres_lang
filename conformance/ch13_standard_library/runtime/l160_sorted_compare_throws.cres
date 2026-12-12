@@ -1,0 +1,109 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124
+// Erwartet: Ausgabe "frei 13\nput 13 2\nfrei 13\nremove 13 2\nfrei 13\nseqFrom 13\nfrei 13\nadd 13 1\nfrei 13\nfrei 7\nfrei 8\nfrom 13\nfrei 13\npush 13 2\nfrei 3\nfrei 4\npq 3 4 \nmap 1a2b\nodd 200 true\nodd true\nfrei 5\nfrei 1\nfrei 2"; Exit-Code 0
+// Wirft compareTo, bleibt die Sammlung, wie sie war, und das übergebene Argument wird
+// freigegeben (put, add, push, remove, pop, seqFrom, from). Ein compareTo, das keine Ordnung
+// ist, ist kein Programmfehler: jede Operation endet, jedes Element wird genau einmal freigegeben.
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+using cres.collections.PriorityQueue;
+using cres.collections.Entry;
+
+class Bad {
+    import Comparable<Bad>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("frei " + n.toString()); }
+    bool equals(Bad o) { return n == o.n; }
+    i32 compareTo(Bad o) {
+        if (n == 13 || o.n == 13) {
+            throw new ArgumentException("13");
+        }
+        return n < o.n ? -1 : (n > o.n ? 1 : 0);
+    }
+}
+
+// keine Ordnung: weder antisymmetrisch noch transitiv
+class Odd {
+    import Comparable<Odd>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Odd o) { return n == o.n; }
+    i32 compareTo(Odd o) { return (n * 31 + o.n * 17) % 3 == 0 ? -1 : 1; }
+}
+
+i32 main(string[] args) {
+    SortedMap<Bad, string> m = new SortedMap<Bad, string>();
+    m.put(new Bad(1), "a");
+    m.put(new Bad(2), "b");
+    try {
+        m.put(new Bad(13), "x");
+    } catch (ArgumentException e) {
+        print("put " + e.message + " " + m.length().toString());
+    }
+    try {
+        string? r = m.remove(new Bad(13));
+    } catch (ArgumentException e) {
+        print("remove " + e.message + " " + m.length().toString());
+    }
+    try {
+        i64 c = m.seqFrom(new Bad(13)).count();
+    } catch (ArgumentException e) {
+        print("seqFrom " + e.message);
+    }
+    SortedSet<Bad> s = new SortedSet<Bad>();
+    s.add(new Bad(5));
+    try {
+        s.add(new Bad(13));
+    } catch (ArgumentException e) {
+        print("add " + e.message + " " + s.length().toString());
+    }
+    try {
+        SortedSet<Bad> f = SortedSets::from([new Bad(7), new Bad(13), new Bad(8)]);
+    } catch (ArgumentException e) {
+        print("from " + e.message);
+    }
+    PriorityQueue<Bad> q = new PriorityQueue<Bad>();
+    q.push(new Bad(4));
+    q.push(new Bad(3));
+    try {
+        q.push(new Bad(13));
+    } catch (ArgumentException e) {
+        print("push " + e.message + " " + q.length().toString());
+    }
+    string o = "";
+    while (!q.isEmpty()) {
+        Bad b = q.pop();
+        o = o + b.n.toString() + " ";
+    }
+    print("pq " + o);
+    string ks = "";
+    for (Entry<Bad, string> e : m) {
+        ks = ks + e.key.n.toString() + e.value;
+    }
+    print("map " + ks);
+
+    // keine Ordnung: endet, nichts doppelt frei
+    {
+        SortedSet<Odd> os = new SortedSet<Odd>();
+        PriorityQueue<Odd> oq = new PriorityQueue<Odd>();
+        for (i64 i = 0; i < 300; i++) {
+            os.add(new Odd(i));
+            oq.push(new Odd(i));
+        }
+        for (i64 i = 0; i < 100; i++) {
+            os.remove(new Odd(i));
+            Odd x = oq.pop();
+        }
+        print("odd " + oq.length().toString() + " " + (os.length() >= 200).toString());
+        i64 seen = 0;
+        for (Odd e : os) {
+            seen++;
+        }
+        print("odd " + (seen == os.length()).toString());
+    }
+    return 0;
+}

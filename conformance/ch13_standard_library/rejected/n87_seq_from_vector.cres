@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (seqFrom über einen Vektor, der kein SortedIterable ist).
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    i64 n = xs.seqFrom(2).count(); // FEHLER
+    return 0;
+}

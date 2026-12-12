@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Map ist nicht sortiert, also kein SortedIterable).
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<i64, string> m = new Map<i64, string>();
+    for (var e : m.seqFrom(3)) { // FEHLER
+        print(e.value);
+    }
+    return 0;
+}

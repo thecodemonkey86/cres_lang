@@ -1,0 +1,100 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.121
+// Erwartet: Ausgabe "fehler 0\ngrößte 1687, am Ende 583\nsumme 415587007"; Exit-Code 0
+// SortedMap und SortedSet gegen einen sortiert gehaltenen Vektor: 10.000 zufällige Operationen
+// (erst überwiegend Einfügen, dann überwiegend Entfernen), so dass Blöcke geteilt und
+// verschmolzen werden; nach jeder Operation stimmen Treffer, Nachbarn und Bereiche überein.
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Entry;
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    SortedMap<i64, i64> m = new SortedMap<i64, i64>();
+    SortedSet<i64> s = new SortedSet<i64>();
+    i64[] keys = [];
+    i64[] vals = [];
+    i64 x = 12345;
+    i64 bad = 0;
+    i64 most = 0;
+    i64 sum = 0;
+    for (i64 step = 0; step < 10000; step++) {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        i64 k = (x >> 8) % 3000;
+        i64 op = (x >> 4) % 10;
+        bool insert = step < 5000 ? op < 7 : op < 1;
+        i64 i = Vectors::lowerBound(keys, k);
+        bool found = i < keys.length && keys[i] == k;
+        if (insert) {
+            m.put(k, step);
+            s.add(k);
+            if (found) {
+                vals[i] = step;
+            } else {
+                keys.insert(i, k);
+                vals.insert(i, step);
+            }
+        } else {
+            i64? r = m.remove(k);
+            s.remove(k);
+            if (found) {
+                if (r == null || r != vals[i]) {
+                    bad++;
+                }
+                i64 gk = keys.remove(i);
+                i64 gv = vals.remove(i);
+            } else if (r != null) {
+                bad++;
+            }
+        }
+        if (m.length() != keys.length || s.length() != keys.length) {
+            bad++;
+        }
+        if (keys.length > most) {
+            most = keys.length;
+        }
+        // Nachbarn und ein Bereich ab einem zweiten Schlüssel
+        i64 q = (x >> 12) % 3000;
+        i64 j = Vectors::lowerBound(keys, q);
+        {
+            ref Entry<i64, i64>? c = m.ceiling(q);
+            i64 want = j < keys.length ? keys[j] : -1;
+            if ((c == null ? -1 : c.key) != want) {
+                bad++;
+            }
+            ref i64? f = s.floor(q);
+            i64 fw = j < keys.length && keys[j] == q ? q : (j > 0 ? keys[j - 1] : -1);
+            if ((f ?? -1) != fw) {
+                bad++;
+            }
+        }
+        i64 got = m.seqFrom(q).take(5).map((Entry<i64, i64> e) => e.key + e.value).sum();
+        i64 ref5 = 0;
+        for (i64 t = j; t < j + 5 && t < keys.length; t++) {
+            ref5 = ref5 + keys[t] + vals[t];
+        }
+        if (got != ref5) {
+            bad++;
+        }
+        sum = (sum * 31 + got) % 1000000007;
+    }
+    // zum Schluss: alles der Reihe nach gleich
+    i64 t = 0;
+    for (Entry<i64, i64> e : m) {
+        if (e.key != keys[t] || e.value != vals[t]) {
+            bad++;
+        }
+        t++;
+    }
+    t = 0;
+    for (i64 e : s) {
+        if (e != keys[t]) {
+            bad++;
+        }
+        t++;
+    }
+    print("fehler " + bad.toString());
+    print("größte " + most.toString() + ", am Ende " + keys.length.toString());
+    print("summe " + sum.toString());
+    return 0;
+}

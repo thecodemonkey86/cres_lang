@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die SortedMap ist während for geliehen und kann nicht geändert werden).
+using cres.collections.SortedMap;
+using cres.collections.Entry;
+
+i32 main(string[] args) {
+    SortedMap<i64, i64> m = new SortedMap<i64, i64>();
+    m.put(1, 1);
+    for (Entry<i64, i64> e : m) {
+        m.put(e.key + 1, 0); // FEHLER
+    }
+    return 0;
+}

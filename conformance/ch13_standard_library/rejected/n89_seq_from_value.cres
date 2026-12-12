@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (seqFrom ohne Stufe und Endoperation ist kein Wert).
+using cres.collections.SortedSet;
+
+i32 main(string[] args) {
+    SortedSet<i64> s = new SortedSet<i64>();
+    var c = s.seqFrom(3); // FEHLER
+    return 0;
+}

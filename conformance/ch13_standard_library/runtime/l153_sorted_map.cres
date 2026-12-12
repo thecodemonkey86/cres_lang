@@ -1,0 +1,119 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120
+// Erwartet: Ausgabe "true 0\ntrue true\ntrue\n1=v1 3=drei 5=v5 7=v7 9=v9 5\nv9 - true false\nvier\nvier\n0:-1-1 1:11-3 4:4435 6:5757 9:997- 10:9-9- \n1 v9\nfünf - 5\n1v1 9v9 3\neins 3\nerst 2\napple4 fig3 pear1 3\nfrei a\nnach put\nnach remove\nfrei b\nfrei c\nfrei d\nnach clear 0\nende\nfrei e"; Exit-Code 0
+// SortedMap: Einträge aufsteigend nach compareTo; put ersetzt den Wert und behält den Schlüssel,
+// Nachbarn an den Rändern und auf einer leeren Map, popFirst/popLast verschieben den Eintrag,
+// eigene Werte werden genau einmal freigegeben (put, remove, clear, Programmende).
+using cres.collections.SortedMap;
+using cres.collections.SortedMaps;
+using cres.collections.Entry;
+
+class Val {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("frei " + n); }
+}
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+    string tag;
+    constructor(i64 k, string tag) {
+        this.k = k;
+        this.tag = tag;
+    }
+    bool equals(Key o) { return k == o.k; }
+    i32 compareTo(Key o) { return k < o.k ? -1 : (k > o.k ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    print(m.isEmpty().toString() + " " + m.length().toString());
+    {
+        ref Entry<i64, string>? f = m.first();
+        ref Entry<i64, string>? fl = m.floor(3);
+        print((f == null).toString() + " " + (fl == null).toString());
+    }
+    Entry<i64, string>? none = m.popFirst();
+    print((none == null).toString());
+    for (i64 k : [5, 1, 9, 3, 7]) {
+        m.put(k, "v" + k.toString());
+    }
+    m.put(3, "drei");
+    string order = "";
+    for (Entry<i64, string> e : m) {
+        order = order + e.key.toString() + "=" + e.value + " ";
+    }
+    print(order + m.length().toString());
+    print((m.get(9) ?? "-") + " " + (m.get(4) ?? "-") + " " + m.contains(7).toString() + " " + m.contains(8).toString());
+    {
+        ref mut string a = mut m.at(5);
+        a = "fünf";
+    }
+    {
+        ref mut string g = mut m.getOrPut(4, () => "vier");
+        print(g);
+    }
+    {
+        ref mut string g2 = mut m.getOrPut(4, () => "nie");
+        print(g2);
+    }
+    // Nachbarn
+    string nb = "";
+    for (i64 q : [0, 1, 4, 6, 9, 10]) {
+        ref Entry<i64, string>? a = m.floor(q);
+        ref Entry<i64, string>? b = m.ceiling(q);
+        ref Entry<i64, string>? c = m.lower(q);
+        ref Entry<i64, string>? d = m.higher(q);
+        nb = nb + q.toString() + ":" + (a == null ? "-" : a.key.toString()) + (b == null ? "-" : b.key.toString()) + (c == null ? "-" : c.key.toString()) + (d == null ? "-" : d.key.toString()) + " ";
+    }
+    print(nb);
+    {
+        ref Entry<i64, string>? f = m.first();
+        ref Entry<i64, string>? l = m.last();
+        if (f != null && l != null) {
+            print(f.key.toString() + " " + l.value);
+        }
+    }
+    string? r = m.remove(5);
+    string? r2 = m.remove(6);
+    print((r ?? "-") + " " + (r2 ?? "-") + " " + m.length().toString());
+    Entry<i64, string>? p1 = m.popFirst();
+    Entry<i64, string>? p2 = m.popLast();
+    if (p1 != null && p2 != null) {
+        print(p1.key.toString() + p1.value + " " + p2.key.toString() + p2.value + " " + m.length().toString());
+    }
+    // ein gleicher Schlüssel: der vorhandene bleibt
+    SortedMap<Key, i64> km = new SortedMap<Key, i64>();
+    km.put(new Key(2, "erst"), 1);
+    km.put(new Key(2, "später"), 2);
+    km.put(new Key(1, "eins"), 3);
+    for (Entry<Key, i64> e : km) {
+        print(e.key.tag + " " + e.value.toString());
+    }
+    // string-Schlüssel und from
+    (string, i64)[] es = [("pear", 1), ("apple", 2), ("fig", 3), ("apple", 4)];
+    SortedMap<string, i64> sm = SortedMaps::from(es);
+    string ss = "";
+    for (Entry<string, i64> e : sm) {
+        ss = ss + e.key + e.value.toString() + " ";
+    }
+    print(ss + sm.length().toString());
+    // eigene Werte
+    SortedMap<i64, Val> vm = new SortedMap<i64, Val>();
+    vm.put(1, new Val("a"));
+    vm.put(2, new Val("b"));
+    vm.put(1, new Val("c"));
+    print("nach put");
+    Val? gone = vm.remove(2);
+    print("nach remove");
+    gone = null;
+    vm.put(3, new Val("d"));
+    vm.clear();
+    print("nach clear " + vm.length().toString());
+    vm.put(4, new Val("e"));
+    print("ende");
+    return 0;
+}

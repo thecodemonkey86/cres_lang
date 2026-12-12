@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.121
+// Erwartet: Ausgabe "-3 -0 1 2.5 NaN 5 true true\n-0 NaN -0 true\n-3 NaN 3\napple fig kiwi pear | fig pear | apple | kiwi\ntrue false true\n2 false kiwi\nfrei 2\nnach add 2\nfrei 1\nfrei 1\nnach remove\nfrei 2\nnach clear\nende\nfrei 5"; Exit-Code 0
+// SortedSet: Elemente aufsteigend; ein gleiches Element bleibt (das neue wird freigegeben);
+// f64 in der Ordnung von sort (-0.0 und 0.0 sind dasselbe Element, NaN nach allen Zahlen);
+// intersect, unite und subtract in sortierter Reihenfolge, bei gleichen Elementen das aus this;
+// == vergleicht die Elemente.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Probe {
+    import Comparable<Probe>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("frei " + n.toString()); }
+    bool equals(Probe o) { return n == o.n; }
+    i32 compareTo(Probe o) { return n < o.n ? -1 : (n > o.n ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    SortedSet<f64> fs = new SortedSet<f64>();
+    for (f64 x : [2.5, f64::NAN, -0.0, 1.0, 0.0, f64::NAN, -3.0]) {
+        fs.add(x);
+    }
+    string o = "";
+    for (f64 x : fs) {
+        o = o + x.toString() + " ";
+    }
+    print(o + fs.length().toString() + " " + fs.contains(0.0).toString() + " " + fs.contains(f64::NAN).toString());
+    {
+        ref f64? f = fs.floor(0.5);
+        ref f64? c = fs.ceiling(3.0);
+        ref f64? h = fs.higher(-3.0);
+        ref f64? l = fs.lower(-3.0);
+        print((f ?? 9.0).toString() + " " + (c ?? 9.0).toString() + " " + (h ?? 9.0).toString() + " " + (l == null).toString());
+    }
+    f64? pf = fs.popFirst();
+    f64? pl = fs.popLast();
+    print((pf ?? 0.0).toString() + " " + (pl ?? 0.0).toString() + " " + fs.length().toString());
+
+    // Mengenoperationen über kopierbare Elemente (string)
+    SortedSet<string> a = SortedSets::from(["kiwi", "fig", "pear"]);
+    SortedSet<string> b = SortedSets::from(["pear", "apple", "fig", "apple"]);
+    print(a.unite(b).seq().join(" ") + " | " + a.intersect(b).seq().join(" ") + " | " + b.subtract(a).seq().join(" ") + " | " + a.subtract(b).seq().join(" "));
+    SortedSet<string> c = SortedSets::from(["pear", "fig", "kiwi"]);
+    print((a == c).toString() + " " + (a == b).toString() + " " + (a != b).toString());
+    a.remove("fig");
+    a.remove("nix");
+    print(a.length().toString() + " " + (a == c).toString() + " " + (a.first() ?? "-"));
+
+    SortedSet<Probe> ps = new SortedSet<Probe>();
+    ps.add(new Probe(2));
+    ps.add(new Probe(1));
+    ps.add(new Probe(2));
+    print("nach add " + ps.length().toString());
+    ps.remove(new Probe(1));
+    print("nach remove");
+    ps.clear();
+    print("nach clear");
+    ps.add(new Probe(5));
+    print("ende");
+    return 0;
+}

@@ -1,0 +1,99 @@
+// Standardbibliothek: cres.collections, Vorrangwarteschlange (Kapitel 13, R-13.123, M47)
+// Reiner Cres-Quelltext (V-13.9): binärer Heap in einem Vektor. push und pop vergleichen zuerst
+// und vertauschen danach ohne Vergleich (R-13.124): wirft compareTo, bleibt der Heap, wie er war.
+package cres.collections;
+
+export class PriorityQueue<T : Comparable<T>> {
+    import Iterable<T, i64>;
+private:
+    T[] heap = [];
+    bool largest = false;
+    // bleibt null: peek gibt bei leerer Warteschlange einen Borrow darauf zurück
+    T? none = null;
+
+public:
+    // das kleinste Element zuerst
+    constructor() { }
+    // mit true das größte Element zuerst
+    constructor(bool largestFirst) { largest = largestFirst; }
+
+    nodiscard i64 length() { return heap.length; }
+    nodiscard bool isEmpty() { return heap.length == 0; }
+
+    void push(own T x) mut {
+        // Ziel von x bestimmen, bevor der Heap sich ändert
+        i64 k = heap.length;
+        i64 target = k;
+        while (target > 0) {
+            i64 p = (target - 1) / 2;
+            i32 c = x.compareTo(heap[p]);
+            if (largest ? c <= 0 : c >= 0) {
+                break;
+            }
+            target = p;
+        }
+        heap.push(x);
+        while (k > target) {
+            i64 p = (k - 1) / 2;
+            heap.swap(k, p);
+            k = p;
+        }
+    }
+
+    // Programmfehler (IndexError) auf einer leeren Warteschlange
+    own T pop() mut {
+        i64 n = heap.length - 1;
+        // Zielstelle des letzten Elements von der Wurzel nach unten bestimmen, bevor sich etwas
+        // ändert; der Weg dorthin sind ihre Vorfahren
+        i64 k = 0;
+        if (n > 0) {
+            while (true) {
+                i64 c = 2 * k + 1;
+                if (c >= n) {
+                    break;
+                }
+                if (c + 1 < n) {
+                    i32 s = heap[c + 1].compareTo(heap[c]);
+                    if (largest ? s > 0 : s < 0) {
+                        c = c + 1;
+                    }
+                }
+                i32 d = heap[c].compareTo(heap[n]);
+                if (largest ? d <= 0 : d >= 0) {
+                    break;
+                }
+                k = c;
+            }
+            heap.swap(0, n);
+        }
+        T top = heap.pop();
+        // Tiefe der Zielstelle; dann von der Wurzel aus je eine Stufe tiefer tauschen
+        i64 depth = 0;
+        i64 up = k + 1;
+        while (up > 1) {
+            up = up >> 1;
+            depth++;
+        }
+        i64 at = 0;
+        while (depth > 0) {
+            depth--;
+            i64 c = ((k + 1) >> depth) - 1;
+            heap.swap(at, c);
+            at = c;
+        }
+        return top;
+    }
+
+    ref T? peek() {
+        if (heap.length == 0) { return this.none; }
+        return this.heap[0];
+    }
+
+    void clear() mut { heap.clear(); }
+
+    // innere Reihenfolge des Heaps, nicht sortiert
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 cursor) { return cursor >= heap.length; }
+    nodiscard i64 next(i64 cursor) { return cursor + 1; }
+    ref T at(i64 cursor) { return this.heap[cursor]; }
+}

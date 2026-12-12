@@ -1661,7 +1661,7 @@ private:
                 }
                 shown.push(a.checker.p.show(a.checker.types, t));
             }
-            bool isElement = nm == "seq" || nm == "range" || Desugar::isStage(nm, 1) || Desugar::isStage(nm, 0);
+            bool isElement = nm == "seq" || nm == "seqFrom" || nm == "range" || Desugar::isStage(nm, 1) || Desugar::isStage(nm, 0);
             string what = isElement ? ": element " : ": ";
             string ty = shown.length == 1 ? shown[0] : "(" + string::join(", ", shown) + ")";
             return nm + what + ty;
@@ -2184,6 +2184,9 @@ private:
         if (name == "seq") {
             return args.length == 0;
         }
+        if (name == "seqFrom") {
+            return args.length > 0;
+        }
         if (Desugar::isStage(name, 1) || (args.length == 0 && Desugar::isStage(name, 0))) {
             return LanguageServer::chainText(t.substring(0, s - 1));
         }
@@ -2193,7 +2196,7 @@ private:
     // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
     static void chainItems(mut Json items) {
         string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat", "enumerate", "zip", "distinct", "distinctBy", "sorted", "sortedDescending", "sortedBy", "sortedByDescending", "sortedWith", "reversed", "chunked", "windowed"];
-        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "any", "all", "none", "forEach", "find", "join", "fold", "groupBy", "countBy"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "toSortedSet", "toSortedMap", "any", "all", "none", "forEach", "find", "join", "fold", "groupBy", "countBy"];
         for (string x : stages) {
             items.append(item(x, 2, "stage of a chain"));
         }
