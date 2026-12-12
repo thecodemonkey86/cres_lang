@@ -752,6 +752,11 @@ impl Desugar {
             }
         } else {
             for ((ty, name), (part, owned)) in vars.into_iter().zip(ps) {
+                // M46: ein Ausschnitt aus chunked/windowed, eben als var p = z[a..e]; deklariert,
+                // wird gleich die Schleifenvariable (spart das Verschieben je Element)
+                if owned && !self.general && self.retarget_slice(&part, &ty, &name) {
+                    continue;
+                }
                 let bind = self.bind_part(ty, name, &part, owned);
                 self.body.push(bind);
             }
@@ -2533,6 +2538,18 @@ impl Desugar {
 
     /// Bindet einen Teil an einen Namen von for: ein eigener Wert für den Durchlauf, ein
     /// Grundwert als const-Kopie, sonst ein Borrow
+    /// Ist die letzte Anweisung `var part = z[a..e];`, wird sie zu `T name = z[a..e];`
+    fn retarget_slice(&mut self, part: &str, ty: &VarType, name: &Ident) -> bool {
+        if let Some(Stmt { kind: StmtKind::LocalVar(d), .. }) = self.body.last_mut() {
+            if d.name.name == part && matches!(d.init.as_ref().map(|e| &e.kind), Some(ExprKind::Slice { .. })) {
+                d.name = name.clone();
+                d.ty = ty.clone();
+                return true;
+            }
+        }
+        false
+    }
+
     fn bind_part(&mut self, ty: VarType, name: Ident, part: &str, owned: bool) -> Stmt {
         let cur = self.name(part);
         if owned {
@@ -2574,6 +2591,12 @@ impl Desugar {
             cur = Chain::default();
             let (z, n) = (self.lit(Literal::Int("0".into())), self.name(&b.count));
             cur.range = vec![z, n];
+            // chunked und windowed laufen über die Anfangsstellen der Stücke
+            if let Some(sl) = &b.slices {
+                let step = if sl.chunked { sl.sz.clone() } else { sl.st.clone() };
+                let sn = if step == "1" { self.lit(Literal::Int("1".into())) } else { self.name(&step) };
+                cur.range.push(sn);
+            }
             buf = Some(b);
         }
         cur.stages = rest;
@@ -2804,11 +2827,10 @@ impl Desugar {
         if op == "chunked" {
             return (sz.clone(), sz);
         }
+        // ohne Schritt der Wert 1 selbst ("1" statt eines Namens): der Bereich danach hat einen
+        // festen Schritt
+        let Some(a) = it.next() else { return (sz, "1".to_string()) };
         let st = self.fresh();
-        let a = match it.next() {
-            Some(x) => x,
-            None => self.lit(Literal::Int("1".into())),
-        };
         let d = self.local_prim(Primitive::I64, &st, a);
         self.pre.push(d);
         let s = self.below_one(&st, "windowed: step must be at least 1");
@@ -2828,33 +2850,22 @@ impl Desugar {
         self.ifs(c, b, None)
     }
 
-    /// Anzahl der Ausschnitte über den Vektor z: chunked `len == 0 ? 0 : (len - 1) / sz + 1`,
-    /// windowed `len < sz ? 0 : (len - sz) / st + 1` (ohne Überlauf)
+    /// Obergrenze der Anfangsstellen der Ausschnitte über den Vektor z (der nächste Abschnitt läuft
+    /// über `Seq::range(0, grenze, schritt)`): chunked `len` mit Schritt `sz`, windowed
+    /// `len - sz + 1` mit Schritt `st` (ohne Überlauf: len >= 0, sz >= 1)
     fn chunk_count(&mut self, op: &str, z: &str, sz: String, st: String, out: &mut Vec<Stmt>) -> BufSrc {
         let len = self.fresh();
         let l = self.length_of(z);
         let d = self.local_prim(Primitive::I64, &len, l);
         out.push(d);
         let chunked = op == "chunked";
-        let (ln, zero) = (self.name(&len), self.lit(Literal::Int("0".into())));
-        let cond = if chunked { self.bin(BinaryOp::Eq, ln, zero) } else {
-            let s = self.name(&sz);
-            self.bin(BinaryOp::Lt, ln, s)
-        };
         let ln = self.name(&len);
-        let rest = if chunked {
-            let one = self.lit(Literal::Int("1".into()));
-            self.bin(BinaryOp::Sub, ln, one)
-        } else {
+        let e = if chunked { ln } else {
             let s = self.name(&sz);
-            self.bin(BinaryOp::Sub, ln, s)
+            let d = self.bin(BinaryOp::Sub, ln, s);
+            let one = self.lit(Literal::Int("1".into()));
+            self.bin(BinaryOp::Add, d, one)
         };
-        let div = self.name(if chunked { &sz } else { &st });
-        let q = self.bin(BinaryOp::Div, rest, div);
-        let one = self.lit(Literal::Int("1".into()));
-        let n = self.bin(BinaryOp::Add, q, one);
-        let zero = self.lit(Literal::Int("0".into()));
-        let e = self.expr(ExprKind::Conditional { cond: Box::new(cond), then: Box::new(zero), otherwise: Box::new(n) });
         let count = self.fresh();
         let d = self.local_prim(Primitive::I64, &count, e);
         out.push(d);
@@ -2879,12 +2890,8 @@ impl Desugar {
     fn inject_buf(&mut self) {
         let Some(b) = self.buf_in.take() else { return };
         if let Some(sl) = b.slices {
-            let k = self.cur.clone();
-            let a = self.fresh();
-            let (kn, sn) = (self.name(&k), self.name(&sl.st));
-            let x = self.bin(BinaryOp::Mul, kn, sn);
-            let d = self.local_prim(Primitive::I64, &a, x);
-            self.body.push(d);
+            // die Stelle des Bereichs ist der Anfang des Stücks
+            let a = self.cur.clone();
             let e = self.fresh();
             let (an, szn) = (self.name(&a), self.name(&sl.sz));
             let plus = self.bin(BinaryOp::Add, an, szn);

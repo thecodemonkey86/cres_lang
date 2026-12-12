@@ -6310,6 +6310,31 @@ private:
         return natOk(a) && !natHasCall(a) && natFits(a, et);
     }
 
+    // M46: v.swap(i, j) auf einem Vektor mit beliebigem Element (auch T[] in generischem Code)
+    // direkt über rt_vec_swap statt über rt_bm mit eingepackten Indizes
+    bool natSwapOk(Node e) mut {
+        if (e.kind != "call" || e.kids.length < 2) {
+            return false;
+        }
+        ref Node callee = e.kids[0];
+        ref Node argsNode = e.kids[1];
+        if (callee.kind != "member" || callee.text == "safe" || callee.kids.length < 2 || callee.kids[1].text != "swap" || argsNode.kids.length != 2) {
+            return false;
+        }
+        Target? t = targetOf(e);
+        if (t == null || t.kind != TargetKind::BuiltinMethod || t.name != "swap") {
+            return false;
+        }
+        ref Node o = callee.kids[0];
+        i64 ot = typeOf(o);
+        if (ot < 0 || c.types.kind(ot) != TK::Vector || rvPlace(o) == "" || rootVar(o) != "") {
+            return false;
+        }
+        ref Node a = argsNode.kids[0].kids[0];
+        ref Node b = argsNode.kids[1].kids[0];
+        return natIdx(a) && natOk(a) && !natHasCall(a) && natIdx(b) && natOk(b) && !natHasCall(b);
+    }
+
     void natPush(Node e) mut {
         ref Node o = e.kids[0].kids[0];
         i64 ot = typeOf(o);
@@ -7378,7 +7403,7 @@ private:
         }
         ref Node x = es.kids[0];
         if (x.kind == "call") {
-            return natVecCallOk(x, "push") || natVecCallOk(x, "insert") || natCallOk(x, true);
+            return natVecCallOk(x, "push") || natVecCallOk(x, "insert") || natSwapOk(x) || natCallOk(x, true);
         }
         if (x.kind == "postinc" || x.kind == "postdec" || (x.kind == "unary" && (x.text == "++" || x.text == "--"))) {
             ref Node t = x.kids[0];
@@ -7472,6 +7497,13 @@ private:
         if (x0.kind == "call") {
             if (natVecCallOk(x0, "push") || natVecCallOk(x0, "insert")) {
                 natPush(x0);
+                return;
+            }
+            if (natSwapOk(x0)) {
+                string sv = rvPlace(x0.kids[0].kids[0]);
+                string si = nat(x0.kids[1].kids[0].kids[0]);
+                string sj = nat(x0.kids[1].kids[1].kids[0]);
+                call("rt_vec_swap(" + sv + ", " + si + ", " + sj + ")");
                 return;
             }
             discard natCall(x0);

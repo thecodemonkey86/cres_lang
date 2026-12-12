@@ -3387,3 +3387,23 @@ Abweichungen vom Plan:
 Gemessen unter Windows (MSVC, Release), alter und neuer Compiler abwechselnd, Median aus 5 Läufen nativ, ein Lauf in `cresi`.
 
 Geprüft: Fixpunkt und `--check-seed` mit `bootstrap.cmd`; `crescc test`, `crescc test --interp`, `cresc test .`; `variants.py parens` mit `cresc test`; `cargo test`; `run_tests.py` und `cresc syntaxtest`; `check.py cli`, `fmt`, `lsp`, `dap`; `compare.py --cresc --fr 100`; `compare_c.py --interp --fr 50`; `fr-model/compare.py 100 --run --impl cresc`.
+
+**M46 Tempo-Nacharbeit (12.12.2026).** Drei Änderungen nach dem Ergebnis oben:
+
+- `rt_transfer_var` übergibt einen Slice über den eingebetteten Schnellweg (ein Slice besitzt nichts); der Aufruf des langsamen Wegs kostete etwa 10 ns je Stück von `chunked` und `windowed`.
+- Beide Umschreiber lassen den Abschnitt nach `chunked` und `windowed` direkt über die Anfangsstellen laufen (`Seq::range(0, len - size + 1, step)` bzw. `Seq::range(0, len, size)`, ohne Schrittargument mit dem festen Schritt 1) statt über eine Anzahl mit Multiplikation, und deklarieren die Schleifenvariable von `for` gleich mit dem Slice (`Slice<T> w = z[a..e];`), statt sie aus einer Hilfsvariable zu verschieben.
+- `CGen` gibt `v.swap(i, j)` auf einem Vektor mit beliebigem Element (auch `T[]` in generischem Code wie `Vectors::reverse` und `permute`) als `rt_vec_swap` mit nativen Indizes aus statt über `rt_bm` mit eingepackten Argumenten; eine Million `i64` umzukehren dauert 2 statt 6 ms.
+
+| Messung | Vorher | Nachher |
+|---|---|---|
+| (2) `sorted` über Werte, nativ / `cresi` | 1,30 / 1,28 | 101 gegen 92 ms (1,10, erreicht) / 30.463 gegen 26.678 ms (1,14) |
+| (2) `sortedBy`, nativ / `cresi` | 0,29 / 0,97 | 431 gegen 1.472 ms (0,29) / 96.809 gegen 92.412 ms (1,05) |
+| (3) `groupBy` und `countBy`, nativ / `cresi` | 0,94 / 1,05 | 420 gegen 463 ms (0,91) / 27.252 gegen 26.653 ms (1,02) |
+| (4) `windowed` direkt, nativ / `cresi` | 1,75 / 1,21 | 234 gegen 191 ms (1,22) / 17.867 gegen 19.010 ms (0,94, erreicht); allein in einem kleinen `main` 140 gegen 144 ms (0,97): in `p14` gleicht die erzeugte Schleife der von Hand bis auf den Bereichsschritt, der Rest ist Codelage im großen `main` |
+| (4) `chunked` direkt (20 Runden), nativ / `cresi` | 1,66 / – | 73 gegen 62 ms (1,18) / 5.407 gegen 5.852 ms (0,92, erreicht) |
+| (4) mit Puffer, nativ / `cresi` | 1,18 / 0,97 | 124 gegen 149 ms (0,83) / 12.295 gegen 12.062 ms (1,02) |
+| (5) `zip` (`p13`) | 1,24, 4,3 | unverändert (51 gegen 41 ms, 154 gegen 35 ms): die Schleife über Vektoren ist schon eng (je Element eine Längenprüfung, ein geprüfter Zugriff und eine geprüfte Addition); die Lücke zu schließen braucht eine Markierung für ungeprüfte Zugriffe durch Prüfung und `CGen`, die Map-Seite eine andere Aufrufkonvention für Cursor-Methoden |
+| (7) `p10`, `p11`, übrige Phasen von `p13` | – | unverändert |
+| (9) `diagnose`, `c --release`, Startpunkt | 572 ms, 837 ms, 10.806.832 Byte | 534 gegen 537 ms von M45 (−0,6 %), 743 gegen 745 ms (−0,3 %); Startpunkt 10.819.598 Byte (+2,3 % gegenüber M45) |
+
+Erneut geprüft: Fixpunkt und `--check-seed`, 853 von 853 Tests mit `cresc test .`, `crescc test` und `crescc test --interp`, Klammer-Varianten, `cargo test`, Grammatiktests und `syntaxtest`, `compare.py --cresc` (1249 von 1249), `compare_c.py --interp` (791 von 791), `check.py cli`, `fmt`, `lsp`, `dap`, FCres-Modell.

@@ -740,6 +740,14 @@ private:
             for (i64 i = 0; i < ps.length; i++) {
                 Node ty = replace(mut tys[i], Desugar::dummy());
                 Node idn = replace(mut ids[i], Desugar::dummy());
+                // M46: ein Ausschnitt aus chunked/windowed, eben als var p = z[a..e]; deklariert,
+                // wird gleich die Schleifenvariable (spart das Verschieben je Element)
+                if (os[i] && !general && Desugar::isSliceDecl(body, ps[i])) {
+                    ref mut Node last = mut body.kids[body.kids.length - 1];
+                    last.kids[0] = ty;
+                    last.kids[1] = idn;
+                    continue;
+                }
                 body.add(bindPart(ty, idn, ps[i], os[i]));
             }
         }
@@ -2440,6 +2448,15 @@ private:
 
     // Bindet einen Teil an einen Namen von for: ein eigener Wert für den Durchlauf, ein Grundwert
     // als const-Kopie, sonst ein Borrow
+    // Ist die letzte Anweisung von b var part = z[a..e];?
+    static bool isSliceDecl(Node b, string part) {
+        if (b.kids.length == 0) {
+            return false;
+        }
+        ref Node d = b.kids[b.kids.length - 1];
+        return d.kind == "local" && d.kids.length > 2 && d.kids[1].text == part && d.kids[2].kind == "slice";
+    }
+
     Node bindPart(own Node ty, own Node idn, string part, bool owned) {
         bool prim = Desugar::isPrim(ty);
         Node d = nn(owned || prim ? "local" : "ref", !owned && prim ? "const" : "");
@@ -2511,6 +2528,11 @@ private:
             BufSrc b = section(replace(mut cur, new SeqChain()), take(mut buf), s, mut out);
             cur.range.push(lit("int", "0"));
             cur.range.push(name(b.count));
+            // chunked und windowed laufen über die Anfangsstellen der Stücke
+            if (b.slices) {
+                string step = b.chunked ? b.sz : b.st;
+                cur.range.push(step == "1" ? lit("int", "1") : name(step));
+            }
             buf = b;
         }
         cur.stages = rest;
@@ -2759,8 +2781,14 @@ private:
             string[] r = [sz, sz];
             return r;
         }
+        // ohne Schritt der Wert 1 selbst ("1" statt eines Namens): der Bereich danach hat einen
+        // festen Schritt
+        if (args.length < 2) {
+            string[] r1 = [sz, "1"];
+            return r1;
+        }
         string st = fresh("st");
-        Node b = args.length > 1 ? replace(mut args[1], Desugar::dummy()) : lit("int", "1");
+        Node b = replace(mut args[1], Desugar::dummy());
         pre.add(local(primType("i64"), st, b));
         pre.add(belowOne(st, "windowed: step must be at least 1"));
         string[] r = [sz, st];
@@ -2776,17 +2804,15 @@ private:
         return ifs(bin("<", name(n), lit("int", "1")), blk1(voidStmt(call)), null);
     }
 
-    // Anzahl der Ausschnitte über den Vektor z: chunked len == 0 ? 0 : (len - 1) / sz + 1,
-    // windowed len < sz ? 0 : (len - sz) / st + 1 (ohne Überlauf)
+    // Länge des Vektors z und Obergrenze der Anfangsstellen seiner Ausschnitte
     BufSrc chunkCount(string op, string z, string sz, string st, mut Node out) mut {
         string len = fresh("len");
         out.add(local(primType("i64"), len, lengthOf(z)));
         bool chunked = op == "chunked";
-        Node e = nn("cond", "");
-        e.add(chunked ? bin("==", name(len), lit("int", "0")) : bin("<", name(len), name(sz)));
-        e.add(lit("int", "0"));
-        Node rest = chunked ? bin("-", name(len), lit("int", "1")) : bin("-", name(len), name(sz));
-        e.add(bin("+", bin("/", rest, name(chunked ? sz : st)), lit("int", "1")));
+        // Obergrenze der Anfangsstellen (der nächste Abschnitt läuft über Seq::range(0, grenze,
+        // schritt)): chunked len mit Schritt sz, windowed len - sz + 1 mit Schritt st (ohne
+        // Überlauf: len >= 0, sz >= 1)
+        Node e = chunked ? name(len) : bin("+", bin("-", name(len), name(sz)), lit("int", "1"));
         string count = fresh("n");
         out.add(local(primType("i64"), count, e));
         BufSrc b = new BufSrc();
@@ -2821,9 +2847,8 @@ private:
         }
         BufSrc b = b0;
         if (b.slices) {
-            string k = cur;
-            string a = fresh("a");
-            body.add(local(primType("i64"), a, bin("*", name(k), name(b.st))));
+            // die Stelle des Bereichs ist der Anfang des Stücks
+            string a = cur;
             string e = fresh("e");
             if (b.chunked) {
                 // len - a < sz ? len : a + sz

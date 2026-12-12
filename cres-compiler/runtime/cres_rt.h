@@ -392,7 +392,8 @@ static inline rv rt_transfer_var(rv* cell) {
             *cell = rv_make(RT_MOVED);
             return cur;
         }
-    } else if (cur.tag < RT_STR) {
+    } else if (cur.tag < RT_STR || cur.tag == RT_SLICE) {
+        /* M46: ein Slice besitzt nichts: die Übergabe ist eine Kopie der Sicht */
         return cur;
     } else if (cur.tag == RT_ENUM) {
         /* Enum ohne Daten: einfache Kopie (wie share) */
@@ -1392,6 +1393,8 @@ RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
 /* M34: push und pop mit der Art k der Elemente nach dem statischen Typ: der kompakte Vektor
  * dieser Art direkt, alles andere (Vektor aus rv, voll, leer) wie rt_bm_push und rt_bm_pop */
 int rn_push_slow(rv recv, rv x);
+/* M46: v.swap(i, j) ohne Verteiler; anderes als ein Vektor wie rt_bm */
+int rt_vec_swap(rv recv, int64_t i, int64_t j);
 int rn_pop_slow(int64_t* out, rv recv);
 int rn_pop_f_slow(double* out, rv recv);
 RN_INLINE int rn_push_k(rv recv, rv x, uint8_t k) {

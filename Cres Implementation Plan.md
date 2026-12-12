@@ -3387,3 +3387,23 @@ Deviations from the plan:
 Measured on Windows (MSVC, release), old and new compiler alternately, median of 5 runs natively, one run in `cresi`.
 
 Checked: fixpoint and `--check-seed` with `bootstrap.cmd`; `crescc test`, `crescc test --interp`, `cresc test .`; `variants.py parens` with `cresc test`; `cargo test`; `run_tests.py` and `cresc syntaxtest`; `check.py cli`, `fmt`, `lsp`, `dap`; `compare.py --cresc --fr 100`; `compare_c.py --interp --fr 50`; `fr-model/compare.py 100 --run --impl cresc`.
+
+**M46 speed follow-up (12.12.2026).** Three changes after the result above:
+
+- `rt_transfer_var` moves a slice through its inline fast path (a slice owns nothing); the call into the slow path cost about 10 ns per piece of `chunked` and `windowed`.
+- Both rewriters run the section after `chunked` and `windowed` directly over the start positions (`Seq::range(0, len - size + 1, step)` or `Seq::range(0, len, size)`, a literal step 1 without a step argument) instead of over a count with a multiplication, and declare the loop variable of `for` directly with the slice (`Slice<T> w = z[a..e];`) instead of moving it from a helper.
+- `CGen` emits `v.swap(i, j)` on a vector with any element type (also `T[]` in generic code such as `Vectors::reverse` and `permute`) as `rt_vec_swap` with native indices instead of `rt_bm` with boxed arguments; reversing a million `i64` takes 2 instead of 6 ms.
+
+| Measurement | Before | After |
+|---|---|---|
+| (2) `sorted` over values, natively / `cresi` | 1.30 / 1.28 | 101 against 92 ms (1.10, met) / 30,463 against 26,678 ms (1.14) |
+| (2) `sortedBy`, natively / `cresi` | 0.29 / 0.97 | 431 against 1,472 ms (0.29) / 96,809 against 92,412 ms (1.05) |
+| (3) `groupBy` and `countBy`, natively / `cresi` | 0.94 / 1.05 | 420 against 463 ms (0.91) / 27,252 against 26,653 ms (1.02) |
+| (4) `windowed` directly, natively / `cresi` | 1.75 / 1.21 | 234 against 191 ms (1.22) / 17,867 against 19,010 ms (0.94, met); alone in a small `main` 140 against 144 ms (0.97): in `p14` the generated loop equals the hand-written one except the range step, the rest is code placement in the large `main` |
+| (4) `chunked` directly (20 rounds), natively / `cresi` | 1.66 / – | 73 against 62 ms (1.18) / 5,407 against 5,852 ms (0.92, met) |
+| (4) with buffer, natively / `cresi` | 1.18 / 0.97 | 124 against 149 ms (0.83) / 12,295 against 12,062 ms (1.02) |
+| (5) `zip` (`p13`) | 1.24, 4.3 | unchanged (51 against 41 ms, 154 against 35 ms): the vector loop is already tight (one length check, one checked access and one checked addition per element); closing the gap needs an unchecked-access mark through the check and `CGen`, the map side a different call convention for cursor methods |
+| (7) `p10`, `p11`, other phases of `p13` | – | unchanged |
+| (9) `diagnose`, `c --release`, seed | 572 ms, 837 ms, 10,806,832 bytes | 534 against 537 ms of M45 (−0.6 %), 743 against 745 ms (−0.3 %); seed 10,819,598 bytes (+2.3 % against M45) |
+
+Checked again: fixpoint and `--check-seed`, 853 of 853 tests with `cresc test .`, `crescc test` and `crescc test --interp`, variants with parentheses, `cargo test`, grammar tests and `syntaxtest`, `compare.py --cresc` (1249 of 1249), `compare_c.py --interp` (791 of 791), `check.py cli`, `fmt`, `lsp`, `dap`, FCres model.

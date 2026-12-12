@@ -2921,6 +2921,28 @@ int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args) {
 }
 
 /* Eingebaute Methode nach Nummer (M7: der Generator setzt die Nummer ein, kein Namensvergleich) */
+int rt_vec_swap(rv recv, int64_t i, int64_t j) {
+    if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) {
+        RObj* o = (RObj*)recv.v.p;
+        int64_t len = o->len;
+        if (i < 0 || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
+        if (j < 0 || j >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)j, (long long)len);
+        if (o->ek) {
+            int64_t a = rt_ek_geti(o->slots, o->ek, i);
+            rt_ek_seti(o->slots, o->ek, i, rt_ek_geti(o->slots, o->ek, j));
+            rt_ek_seti(o->slots, o->ek, j, a);
+        } else {
+            rv a = o->slots[i];
+            o->slots[i] = o->slots[j];
+            o->slots[j] = a;
+        }
+        return ST_OK;
+    }
+    rv args[2] = { rn_box(i, RT_I64), rn_box(j, RT_I64) };
+    rv out;
+    return rt_bm(&out, recv, BM_swap, 2, args);
+}
+
 int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     const char* name = bm_names[id];
     if (recv.tag == RT_STR) {
