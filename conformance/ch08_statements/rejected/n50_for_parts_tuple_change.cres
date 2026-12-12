@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (während der Zerlegung über ts ist ts geliehen und nicht änderbar).
+i32 main(string[] args) {
+    (i64, string)[] ts = [(1, "x")];
+    for ((i64 k, string s) : ts) {
+        ts.push((k + 1, s)); // FEHLER
+    }
+    return 0;
+}

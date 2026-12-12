@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element des Tupels ist ein Borrow und lässt sich nicht herausverschieben).
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+i32 main(string[] args) {
+    (string, Box)[] ts = [];
+    ts.push(("a", new Box(1)));
+    Box[] keep = [];
+    for ((string k, Box b) : ts) {
+        keep.push(b); // FEHLER
+    }
+    return 0;
+}

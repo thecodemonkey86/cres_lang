@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.127, R-13.118
+// Erwartet: Ausgabe "a,b,ab,ba,bb,cc\nb,a,cc,bb,ba,ab\nab,ba,bb,cc,a,b\nqtpsru\nqsptur\nkbb tbb ka ta kcc tcc 3\nb4,a1,ba5,ab3,cc2\nend"; Exit-Code 0
+// M49: thenBy und thenByDescending gehören zur sortierenden Stufe davor: je Element alle
+// Schlüssel in der Reihenfolge der Kette, bevor das nächste Element gelesen wird; stabil mit drei
+// Schlüsseln, aufsteigend und absteigend gemischt, auch über mehrere Teile und nach filter.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+    void add(string s) mut {
+        text = text == "" ? s : text + " " + s;
+    }
+}
+
+class Item {
+public:
+    string name;
+    i64 a;
+    i64 b;
+    constructor(string name, i64 a, i64 b) {
+        this.name = name;
+        this.a = a;
+        this.b = b;
+    }
+}
+
+i32 main(string[] args) {
+    string[] ws = ["bb", "a", "cc", "ab", "b", "ba"];
+    print(ws.seq().sortedBy((string w) => w.length).thenBy((string w) => w).join(","));
+    print(ws.seq().sortedBy((string w) => w.length).thenByDescending((string w) => w).join(","));
+    print(ws.seq().sortedByDescending((string w) => w.length).thenBy((string w) => w).join(","));
+    // drei Schlüssel, gemischt; gleiche Schlüssel behalten ihre Reihenfolge
+    Item[] items = [new Item("p", 1, 2), new Item("q", 0, 2), new Item("r", 1, 1), new Item("s", 1, 2), new Item("t", 0, 1), new Item("u", 1, 1)];
+    print(items.seq().sortedBy((Item i) => i.a).thenByDescending((Item i) => i.b).thenBy((Item i) => 0).map((Item i) => i.name).join(""));
+    print(items.seq().sortedByDescending((Item i) => i.b).thenBy((Item i) => i.a).thenByDescending((Item i) => i.name).map((Item i) => i.name).join(""));
+    // die Schlüssel je Element nacheinander
+    Log log = new Log();
+    var n = ws.seq().take(3).sortedBy((string w) => { log.add("k" + w); return w.length; }).thenBy((string w) => { log.add("t" + w); return w; }).count();
+    print(log.text + " " + n.toString());
+    // mehrere Teile
+    print(ws.seq().enumerate().filter((i64 i, string w) => i > 0).sortedBy((i64 i, string w) => w.length).thenByDescending((i64 i, string w) => i).map((i64 i, string w) => w + i.toString()).join(","));
+    print("end");
+    return 0;
+}

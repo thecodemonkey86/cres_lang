@@ -128,8 +128,16 @@ fn is_stage(m: &str, n: usize) -> bool {
         "sorted" | "sortedDescending" | "reversed" => n == 0,
         "sortedBy" | "sortedByDescending" | "sortedWith" | "chunked" => n == 1,
         "windowed" => n == 1 || n == 2,
+        // M49: Teile eines Tupels oder Eintrags (R-13.126), weitere Schlüssel (R-13.127)
+        "unpack" => n == 0,
+        "thenBy" | "thenByDescending" => n == 1,
         _ => false,
     }
+}
+
+/// M49: weiterer Schlüssel der sortierenden Stufe davor (R-13.127)
+fn is_then(m: &str) -> bool {
+    matches!(m, "thenBy" | "thenByDescending")
 }
 
 /// M46: Stufe, die alle Elemente liest, bevor das erste weitergeht (R-13.118)
@@ -140,7 +148,9 @@ fn is_collecting(m: &str) -> bool {
 fn is_terminal(m: &str, n: usize) -> bool {
     match m {
         "count" | "sum" | "min" | "max" | "first" | "last" | "toVector" | "toSet" | "toSortedSet" => n == 0,
-        "any" | "all" | "none" | "forEach" | "find" | "join" | "groupBy" | "countBy" => n == 1,
+        "any" | "all" | "none" | "forEach" | "find" | "join" | "countBy" | "partition" | "minBy" | "maxBy" => n == 1,
+        // M49: groupBy(key, value)
+        "groupBy" => n == 1 || n == 2,
         "fold" => n == 2,
         "toMap" | "toSortedMap" => n == 0 || n == 2,
         _ => false,
@@ -260,10 +270,10 @@ fn is_for_chain(fb: &HashSet<String>, s: &Stmt) -> bool {
     }
 }
 
-/// M46 (R-8.23): Zerlegung mit zwei Namen über eine Quelle, die keine Kette ist (Einträge einer
-/// Map; die Prüfung meldet jede andere Quelle)
+/// M46 (R-8.23): Zerlegung über eine Quelle, die keine Kette ist: Einträge einer Map (zwei
+/// Namen) und, seit M49, Tupel; die Prüfung meldet jede andere Quelle
 fn is_entry_for(s: &Stmt) -> bool {
-    matches!(&s.kind, StmtKind::ForEachParts { parts, .. } if parts.len() == 2)
+    matches!(&s.kind, StmtKind::ForEachParts { parts, .. } if parts.len() >= 2)
 }
 
 fn term_is(fb: &HashSet<String>, e: &Expr, want_for_each: bool) -> bool {
@@ -738,11 +748,12 @@ impl Desugar {
         }
         self.start_chain(&mut c);
         let ps = self.elem_parts();
-        if ps.len() == 1 && vars.len() == 2 {
-            // M46 (R-8.23): Zerlegung eines Eintrags einer Map, über $seqm_Zeile_Spalte (die
-            // Prüfung meldet ein Element, das kein Entry ist)
+        if ps.len() == 1 && vars.len() >= 2 {
+            // M46 (R-8.23): Zerlegung eines Eintrags einer Map, seit M49 auch eines Tupels, über
+            // $seqm_Zeile_Spalte_Namen (die Prüfung meldet ein Element, das keines von beiden
+            // ist oder nicht so viele Teile hat)
             let r = at.real();
-            let e = format!("$seqm_{}_{}", r.line, r.col);
+            let e = format!("$seqm_{}_{}_{}", r.line, r.col, vars.len());
             let name = self.syn_ident(&e);
             let init = self.name(&ps[0].0.clone());
             let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init });
@@ -1054,6 +1065,18 @@ impl Desugar {
             self.pre.push(d);
             return;
         }
+        if is_then(m) {
+            // M49 (R-13.127): thenBy nicht direkt hinter sortedBy, sortedByDescending oder einem
+            // anderen thenBy; gemeldet an der Hilfsform $seqt_Zeile_Spalte_Stufe, die Stufe entfällt
+            let r = at.real();
+            let d = self.late(&format!("$seqt_{}_{}_{}", r.line, r.col, m));
+            self.pre.push(d);
+            return;
+        }
+        if m == "unpack" {
+            self.unpack_stage(at);
+            return;
+        }
         let fun = args.into_iter().next().unwrap_or_else(dummy);
         match m {
             "enumerate" => {
@@ -1324,9 +1347,11 @@ impl Desugar {
     fn terminal(&mut self, c: &mut Chain) -> String {
         let t = c.term.clone();
         let at = c.term_at;
+        let nargs = c.targs.len();
         let mut targs = std::mem::take(&mut c.targs).into_iter();
         // M45 (R-13.116): sum, min, max, join und toSet verlangen ein Element mit einem Teil
-        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet" | "toSortedSet" | "groupBy") {
+        // (M49: auch partition, groupBy nur mit einem Argument)
+        if matches!(t.as_str(), "sum" | "min" | "max" | "join" | "toSet" | "toSortedSet" | "partition") || (t == "groupBy" && nargs == 1) {
             if let Some(r) = self.need_parts(1, &t, at) {
                 return r;
             }
@@ -1581,6 +1606,11 @@ impl Desugar {
                 let fun = targs.next().unwrap();
                 let mut tb = Vec::new();
                 let k = self.value(fun, &mut tb, &t, at);
+                // M49: groupBy(key, value) legt value(element) ab, nach dem Schlüssel
+                let gv = match targs.next() {
+                    Some(vf) => self.value(vf, &mut tb, &t, at),
+                    None => String::new(),
+                };
                 self.body.append(&mut tb);
                 let r = self.fresh();
                 let rs = self.fresh();
@@ -1602,7 +1632,7 @@ impl Desugar {
                     o
                 };
                 let v = if group {
-                    let x = self.cur_expr();
+                    let x = if gv.is_empty() { self.cur_expr() } else { self.name(&gv) };
                     self.expr(ExprKind::Array(vec![x]))
                 } else {
                     self.name(&one)
@@ -1624,7 +1654,7 @@ impl Desugar {
                     let empty = self.expr(ExprKind::Array(Vec::new()));
                     let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Expr(Box::new(empty)) });
                     let g = self.method_call(sn, "getOrPut", vec![kn, lam]);
-                    let x = self.cur_expr();
+                    let x = if gv.is_empty() { self.cur_expr() } else { self.name(&gv) };
                     let push = self.method_call(g, "push", vec![x]);
                     let s = self.stmt(StmtKind::Expr(ExprStmt::Expr(push)));
                     self.block1(s)
@@ -1656,6 +1686,110 @@ impl Desugar {
                 let s = self.ifs(fnm, bl, None);
                 self.post.push(s);
                 rs
+            }
+            "partition" => {
+                // M49: zwei Vektoren wie toVector, nach p getrennt; das erste Element einer Seite
+                // legt ihren Vektor an, eine leere Seite nimmt den Weg über einen leeren Vektor
+                let fun = targs.next().unwrap();
+                let mut tb = Vec::new();
+                let b = self.test(fun, &mut tb, &t, at);
+                self.body.append(&mut tb);
+                let ra = self.fresh();
+                let rb = self.fresh();
+                let fa = self.fresh();
+                let fb = self.fresh();
+                for v in [&ra, &rb] {
+                    let d = self.late(v);
+                    self.pre.push(d);
+                }
+                for f in [&fa, &fb] {
+                    let tr = self.lit(Literal::Bool(true));
+                    let d = self.local_prim(Primitive::Bool, f, tr);
+                    self.pre.push(d);
+                }
+                let mut sides = Vec::new();
+                for (r, f) in [(&ra, &fa), (&rb, &fb)] {
+                    let (rn, cn) = (self.name(r), self.cur_expr());
+                    let arr = self.expr(ExprKind::Array(vec![cn]));
+                    let a1 = self.assign(rn, arr);
+                    let a2 = self.set_false(f);
+                    let first = self.block(vec![a1, a2]);
+                    let first = self.stmt(StmtKind::Block(first));
+                    let (rn, cn) = (self.name(r), self.cur_expr());
+                    let push = self.method_call(rn, "push", vec![cn]);
+                    let ps = self.stmt(StmtKind::Expr(ExprStmt::Expr(push)));
+                    let other = self.block1(ps);
+                    let fnm = self.name(f);
+                    let s = self.ifs(fnm, first, Some(other));
+                    sides.push(self.block1(s));
+                }
+                let no = sides.pop().unwrap();
+                let yes = sides.pop().unwrap();
+                let bn = self.name(&b);
+                let s = self.ifs(bn, yes, Some(no));
+                self.body.push(s);
+                for (r, f) in [(&ra, &fa), (&rb, &fb)] {
+                    let (rn, empty) = (self.name(r), self.expr(ExprKind::Array(Vec::new())));
+                    let a = self.assign(rn, empty);
+                    let bl = self.block1(a);
+                    let fnm = self.name(f);
+                    let s = self.ifs(fnm, bl, None);
+                    self.post.push(s);
+                }
+                let r = self.fresh();
+                let (an, bn) = (self.name(&ra), self.name(&rb));
+                let tup = self.expr(ExprKind::Tuple(vec![an, bn]));
+                let d = self.local_var(&r, tup);
+                self.post.push(d);
+                r
+            }
+            "minBy" | "maxBy" => {
+                // M49: wie min und max, verglichen werden die Schlüssel über
+                // cres.collections.Vectors::compare (wie sortedBy); ersetzt wird nur bei einem
+                // echt kleineren bzw. größeren Schlüssel (von gleichen bleibt das erste)
+                let fun = targs.next().unwrap();
+                let mut tb = Vec::new();
+                let k = self.value(fun, &mut tb, &t, at);
+                self.body.append(&mut tb);
+                let v = self.fresh();
+                let bk = self.fresh();
+                let f = self.fresh();
+                let d = self.late(&v);
+                self.pre.push(d);
+                let d = self.late(&bk);
+                self.pre.push(d);
+                let tr = self.lit(Literal::Bool(true));
+                let d = self.local_prim(Primitive::Bool, &f, tr);
+                self.pre.push(d);
+                let mut take = Vec::new();
+                for g in 0..2 {
+                    let (vn, cn) = (self.name(&v), self.cur_expr());
+                    let mut stmts = vec![self.assign(vn, cn)];
+                    let (bn, kn) = (self.name(&bk), self.name(&k));
+                    stmts.push(self.assign(bn, kn));
+                    if g == 0 {
+                        stmts.push(self.set_false(&f));
+                    }
+                    take.push(self.block(stmts));
+                }
+                let better = take.pop().unwrap();
+                let first = take.pop().unwrap();
+                let (kn, bn) = (self.name(&k), self.name(&bk));
+                let cmp = self.static_call("Vectors", "compare", vec![kn, bn]);
+                let z = self.lit(Literal::Int("0".into()));
+                let c = self.bin(if t == "minBy" { BinaryOp::Lt } else { BinaryOp::Gt }, cmp, z);
+                let better = self.stmt(StmtKind::Block(better));
+                let better = self.ifs(c, better, None);
+                let first = self.stmt(StmtKind::Block(first));
+                let fnm = self.name(&f);
+                let s = self.ifs(fnm, first, Some(better));
+                self.body.push(s);
+                let r = self.fresh();
+                let (fnm, nl, vn) = (self.name(&f), self.lit(Literal::Null), self.name(&v));
+                let cnd = self.expr(ExprKind::Conditional { cond: Box::new(fnm), then: Box::new(nl), otherwise: Box::new(vn) });
+                let d = self.local_var(&r, cnd);
+                self.post.push(d);
+                r
             }
             "toMap" | "toSortedMap" => {
                 // M47: toSortedMap über SortedMaps::from
@@ -2652,13 +2786,21 @@ impl Desugar {
         let mut out = Vec::new();
         let mut buf: Option<BufSrc> = None;
         let mut rest = Vec::new();
-        for s in stages {
+        let mut it = stages.into_iter().peekable();
+        while let Some(s) = it.next() {
             if !is_collecting(&s.name) {
                 rest.push(s);
                 continue;
             }
+            // M49 (R-13.127): thenBy direkt hinter sortedBy gehört zu dessen Stufe
+            let mut thens = Vec::new();
+            if s.name == "sortedBy" || s.name == "sortedByDescending" {
+                while it.peek().is_some_and(|x| is_then(&x.name)) {
+                    thens.push(it.next().unwrap());
+                }
+            }
             cur.stages = std::mem::take(&mut rest);
-            let (mut stmts, b) = self.section(cur, buf.take(), s);
+            let (mut stmts, b) = self.section(cur, buf.take(), s, thens);
             out.append(&mut stmts);
             cur = Chain::default();
             let (z, n) = (self.lit(Literal::Int("0".into())), self.name(&b.count));
@@ -2680,7 +2822,7 @@ impl Desugar {
     }
 
     /// Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren
-    fn section(&mut self, mut c: Chain, inbuf: Option<BufSrc>, st: Stage) -> (Vec<Stmt>, BufSrc) {
+    fn section(&mut self, mut c: Chain, inbuf: Option<BufSrc>, st: Stage, thens: Vec<Stage>) -> (Vec<Stmt>, BufSrc) {
         let op = st.name.clone();
         let at = st.at;
         let chunk = op == "chunked" || op == "windowed";
@@ -2719,6 +2861,8 @@ impl Desugar {
         // Argumente: Schlüssel, Vergleich, Größe und Schritt (in der Reihenfolge der Kette)
         let mut args = st.args.into_iter();
         let mut keyv = None;
+        // M49: weitere Schlüssel aus thenBy (Name, absteigend)
+        let mut more: Vec<(String, bool)> = Vec::new();
         let mut cmp = None;
         let mut sizes = None;
         match op.as_str() {
@@ -2733,6 +2877,22 @@ impl Desugar {
                 } else {
                     bad = true;
                 }
+                // je Element alle Schlüssel in der Reihenfolge der Kette (R-13.127)
+                for th in thens {
+                    let fun = th.args.into_iter().next().unwrap_or_else(dummy);
+                    if bad || !self.arity_ok(&fun, have, have > 1, &th.name, th.at) {
+                        bad = true;
+                        continue;
+                    }
+                    let mut tb = Vec::new();
+                    let k = self.value(fun, &mut tb, &th.name, th.at);
+                    self.body.append(&mut tb);
+                    more.push((k, th.name == "thenByDescending"));
+                }
+                if bad {
+                    keyv = None;
+                    more = Vec::new();
+                }
             }
             "sortedWith" => {
                 let fun = args.next().unwrap();
@@ -2743,7 +2903,10 @@ impl Desugar {
             }
             _ => {}
         }
-        let parts = self.store(&op, at, keyv.clone(), chunk);
+        let mut keys: Vec<String> = keyv.iter().cloned().collect();
+        keys.extend(more.iter().map(|m| m.0.clone()));
+        let nkeys = keys.len();
+        let parts = self.store(&op, at, keys, chunk);
         let lp = self.make_loop(&mut c);
         let mut out = std::mem::take(&mut self.pre);
         out.push(lp);
@@ -2755,7 +2918,50 @@ impl Desugar {
         }
         let desc = op == "sortedDescending" || op == "sortedByDescending";
         let mut perm = None;
-        if keyv.is_some() {
+        if keyv.is_some() && nkeys > 1 {
+            // M49: mehrere Schlüssel (thenBy): ein Vergleich über die Schlüsselpuffer, der erste
+            // Unterschied entscheidet; absteigende Schlüssel vergleichen vertauscht. Stabil wie
+            // sortOrder (Vectors::sortOrderWith aufsteigend).
+            let pa = self.fresh();
+            let pb = self.fresh();
+            let cv = self.fresh();
+            let mut dirs = vec![desc];
+            dirs.extend(more.iter().map(|m| m.1));
+            let first_key = parts.len() - nkeys;
+            let mut stmts = Vec::new();
+            for (j, d) in dirs.iter().enumerate() {
+                let kb = parts[first_key + j].buf.clone();
+                let (x, y) = if *d { (pb.clone(), pa.clone()) } else { (pa.clone(), pb.clone()) };
+                let (kn, xn) = (self.name(&kb), self.name(&x));
+                let ka = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(xn) });
+                let (kn, yn) = (self.name(&kb), self.name(&y));
+                let kb2 = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(yn) });
+                let call = self.static_call("Vectors", "compare", vec![ka, kb2]);
+                if j + 1 == dirs.len() {
+                    stmts.push(self.stmt(StmtKind::Return { borrow_mut: false, value: Some(call) }));
+                    break;
+                }
+                if j == 0 {
+                    let d = self.local_prim(Primitive::I32, &cv, call);
+                    stmts.push(d);
+                } else {
+                    let n = self.name(&cv);
+                    stmts.push(self.assign(n, call));
+                }
+                let (n, z) = (self.name(&cv), self.lit(Literal::Int("0".into())));
+                let c = self.bin(BinaryOp::Ne, n, z);
+                let n = self.name(&cv);
+                let ret = self.stmt(StmtKind::Return { borrow_mut: false, value: Some(n) });
+                let bl = self.block1(ret);
+                stmts.push(self.ifs(c, bl, None));
+            }
+            let params = vec![self.i64_param(&pa), self.i64_param(&pb)];
+            let body = self.block(stmts);
+            let lam = self.expr(ExprKind::Lambda { own: false, params, body: LambdaBody::Block(body) });
+            let n = self.length_of(&b0);
+            let d = self.lit(Literal::Bool(false));
+            perm = Some(self.static_call("Vectors", "sortOrderWith", vec![n, lam, d]));
+        } else if keyv.is_some() {
             // Reihenfolge nach den Schlüsseln (letzter Puffer)
             let (k, d) = (self.name(&parts[parts.len() - 1].buf.clone()), self.lit(Literal::Bool(desc)));
             perm = Some(self.static_call("Vectors", "sortOrder", vec![k, d]));
@@ -2804,7 +3010,7 @@ impl Desugar {
             let pm = self.fresh();
             let d = self.local_var(&pm, pe);
             out.push(d);
-            let n = if keyv.is_some() { parts.len() - 1 } else { parts.len() };
+            let n = parts.len() - nkeys;
             for p in &parts[..n] {
                 let (bn, pn) = (self.name(&p.buf.clone()), self.name(&pm));
                 let x = self.static_call_mut("Vectors", "permute", vec![(bn, true), (pn, false)]);
@@ -2816,9 +3022,7 @@ impl Desugar {
         let d = self.local_prim(Primitive::I64, &count, n);
         out.push(d);
         let mut parts = parts;
-        if keyv.is_some() {
-            parts.pop();
-        }
+        parts.truncate(parts.len() - nkeys);
         (out, BufSrc { count, parts, slices: None })
     }
 
@@ -2826,9 +3030,9 @@ impl Desugar {
     /// verschoben, ein Borrow auf ein Element der Quelle als Stelle abgelegt, jeder andere Borrow
     /// kopiert (Hilfsform `$seqb_Zeile_Spalte_Regel_Nummer`: die Prüfung meldet ein Element, das
     /// sich nicht kopieren lässt, an der Stufe). Mit key zuletzt der Schlüssel (value).
-    fn store(&mut self, op: &str, at: Span, key: Option<String>, chunk: bool) -> Vec<BufPart> {
+    fn store(&mut self, op: &str, at: Span, keys: Vec<String>, chunk: bool) -> Vec<BufPart> {
         let mut ps = self.elem_parts();
-        if let Some(k) = key {
+        for k in keys {
             ps.push((k, true));
         }
         let f = self.fresh();
@@ -3114,7 +3318,7 @@ impl Desugar {
         let StmtKind::ForEachParts { parts, iter, body } = f.kind else { unreachable!() };
         self.at = at;
         let r = at.real();
-        let e = format!("$seqm_{}_{}", r.line, r.col);
+        let e = format!("$seqm_{}_{}_{}", r.line, r.col, parts.len());
         self.body = Vec::new();
         self.entry_parts(parts, &e, false, at);
         let mut stmts = std::mem::take(&mut self.body);
@@ -3125,12 +3329,13 @@ impl Desugar {
         self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name, borrow_mut: false, iter, body })
     }
 
-    /// Bindet zwei Namen von for an key und value des Eintrags part (R-8.23)
+    /// Bindet die Namen von for an die Teile des Eintrags bzw. Tupels part (R-8.23): `part.$i`
+    /// ist das i-te Element eines Tupels bzw. bei einem Entry key und value (M49, R-4.35)
     fn entry_parts(&mut self, vars: Vec<(VarType, Ident)>, part: &str, owned: bool, at: Span) {
         let _ = at;
-        for ((ty, name), field) in vars.into_iter().zip(["key", "value"]) {
+        for (i, (ty, name)) in vars.into_iter().enumerate() {
             let pn = self.name(part);
-            let fi = self.syn_ident(field);
+            let fi = self.syn_ident(&format!("${i}"));
             let x = self.expr(ExprKind::Member { object: Box::new(pn), name: fi, safe: false, cont: false });
             let s = if owned {
                 self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(x), late: false }))
@@ -3141,6 +3346,45 @@ impl Desugar {
             };
             self.body.push(s);
         }
+    }
+
+    /// M49 (R-13.126): unpack() macht aus einem Element mit einem Teil vom Tupeltyp oder vom Typ
+    /// Entry<K, V> eines mit dessen Teilen. Wie viele es sind, weiß erst die Prüfung: ohne
+    /// Rückmeldung zwei, sonst die an der Stelle von unpack gemeldete Zahl (Ziffer als Art). Die
+    /// Hilfsform `$sequ_Zeile_Spalte_Zahl` bindet den Teil; die Prüfung meldet einen anderen Typ
+    /// oder eine andere Zahl. Die neuen Teile sind Borrows auf die Elemente (`$sequ.$i`); ein
+    /// eigener Wert bleibt dafür in der Hilfsform, bis der Durchlauf endet.
+    fn unpack_stage(&mut self, at: Span) {
+        self.info.zip = true;
+        let have = self.elem_parts().len();
+        if have != 1 {
+            self.marker_p('o', "unpack", 1, have, at);
+            return;
+        }
+        let n = (3..=9u32).find(|d| self.fb.contains(&key(char::from_digit(*d, 10).unwrap(), at))).unwrap_or(2);
+        let r = at.real();
+        let u = format!("$sequ_{}_{}_{}", r.line, r.col, n);
+        let (p, owned) = (self.cur.clone(), self.cur_owned);
+        let name = self.syn_ident(&u);
+        let init = self.name(&p);
+        let d = if owned {
+            self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(init), late: false }))
+        } else {
+            self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init })
+        };
+        self.body.push(d);
+        let mut ps = Vec::new();
+        for i in 0..n {
+            let q = self.fresh();
+            let un = self.name(&u);
+            let fi = self.syn_ident(&format!("${i}"));
+            let x = self.expr(ExprKind::Member { object: Box::new(un), name: fi, safe: false, cont: false });
+            let qn = self.syn_ident(&q);
+            let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name: qn, init: x });
+            self.body.push(d);
+            ps.push((q, false));
+        }
+        self.set_parts(ps);
     }
 
     // -------------------------------------------------------------- M45: zip

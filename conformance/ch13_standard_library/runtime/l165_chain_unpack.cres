@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126, R-13.111, R-13.116
+// Erwartet: Ausgabe "2 7\ncbda\n1b5\n3d2\n1 3\ny25,z26\nx1,z3\n3\n~p\n~q\n2 qq\nin p2\n~p2\n~q2\nend"; Exit-Code 0
+// M49: unpack über Einträge einer Map und einer SortedMap (Borrows), über einen Vektor aus Tupeln
+// mit drei Elementen und über eigene Tupel nach map; ein eigenes Tupel bleibt erhalten, bis das
+// Element die Kette durchlaufen hat (zählender Destruktor), auch bei take und break. Danach
+// filter, map, enumerate, sortedByDescending, toMap, groupBy, forEach und for.
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name); }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 5);
+    m.put("c", 7);
+    m.put("d", 2);
+    var big = m.seq().unpack().filter((string k, i64 v) => v > 3).toMap();
+    print(big.length().toString() + " " + (big.get("c") ?? 0).toString());
+    string line = "";
+    for ((string k, i64 v) : m.seq().unpack().sortedByDescending((string k, i64 v) => v)) {
+        line += k;
+    }
+    print(line);
+    m.seq().unpack().enumerate().filter((i64 i, string k, i64 v) => i % 2 == 1).forEach((i64 i, string k, i64 v) => print(i.toString() + k + v.toString()));
+    var parity = m.seq().unpack().groupBy((string k, i64 v) => v % 2 == 0, (string k, i64 v) => k);
+    print((parity.get(true) ?? []).length.toString() + " " + (parity.get(false) ?? []).length.toString());
+    SortedMap<string, i64> sm = new SortedMap<string, i64>();
+    sm.put("z", 26);
+    sm.put("y", 25);
+    print(sm.seq().unpack().map((string k, i64 v) => k + v.toString()).join(","));
+    // ein Vektor aus Tupeln mit drei Elementen
+    (i64, string, bool)[] ts = [(1, "x", true), (2, "y", false), (3, "z", true)];
+    print(ts.seq().unpack().filter((i64 n, string s, bool b) => b).map((i64 n, string s, bool b) => s + n.toString()).join(","));
+    print(ts.length.toString());
+    // eigene Tupel nach map: jedes wird nach seinem Durchlauf freigegeben
+    string[] names = ["p", "q", "r"];
+    var got = names.seq().map((string s) => (s, new Box(s))).unpack().take(2).map((string s, Box b) => b.name + s).toVector();
+    print(got.length.toString() + " " + got[1]);
+    for ((string s, Box b) : names.seq().map((string s) => (s, new Box(s + "2"))).unpack()) {
+        if (s == "q") {
+            break;
+        }
+        print("in " + b.name);
+    }
+    print("end");
+    return 0;
+}

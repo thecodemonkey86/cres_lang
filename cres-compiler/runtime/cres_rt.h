@@ -1485,6 +1485,8 @@ int rt_map_done(rv* out, rv self, rv* args);
 int rt_set_done(rv* out, rv self, rv* args);
 int rt_map_cursor(rv* out, rv self, rv* args);
 int rt_set_cursor(rv* out, rv self, rv* args);
+int rt_map_cursor_n(rv* out, RObj* o, int64_t i);
+int rt_set_cursor_n(rv* out, RObj* o, int64_t i);
 int rt_vec_drop_slot(rv* out, rv self, rv* args);
 int rt_vec_close_gap(rv* out, rv self, rv* args);
 int rt_sb_length(rv* out, rv self, rv* args);

@@ -1466,6 +1466,15 @@ i32 main(string[] args) {
     for ((var sk, var sv) : sm) {
         print(sv);
     }
+    (i64, string)[] ps = [(1, "a")];
+    for ((var pk, var pv) : ps) {
+        print(pv);
+    }
+    i64 up = tm.seq().unpack().filter((i64 uk, string uv) => uk > 0).count();
+    (i64[] pe, i64[] po) = xs.seq().partition((i64 x) => x > 1);
+    string mb = ys.seq().minBy((string w) => w.length) ?? "";
+    i64 tb = ys.seq().sortedBy((string w) => w.length).thenBy((string w) => w).count();
+    print(mb + up.toString() + pe.length.toString() + po.length.toString() + tb.toString());
     print(sf.toString() + s + n.toString() + m.toString() + f.toString() + g.toString() + h.toString() + e.toString() + z.toString() + d.toString() + b.toString() + tm.length().toString() + so.toString() + gb.length().toString() + wn.toString());
     return 0;
 }
@@ -1473,7 +1482,7 @@ i32 main(string[] args) {
 
 
 def check_lsp_chains(crescc):
-    """Chains (M41, M43, M45, M46, M47, R-13.109, R-13.110, R-13.116): no diagnostics for a program with chains and a class
+    """Chains (M41, M43, M45, M46, M47, M49, R-13.109, R-13.110, R-13.116): no diagnostics for a program with chains and a class
     with its own seq(); hover on the start, a stage and the terminal operation shows the element
     type or the result; completion after '.seq().' and after a stage offers stages and terminal
     operations."""
@@ -1512,7 +1521,13 @@ def check_lsp_chains(crescc):
                   ("print(w)", "w", "string"),
                   # M47: seqFrom und die Zerlegung über einer SortedMap
                   ("sm.seqFrom(1)", "seqFrom", "seqFrom: element Entry<i64, string>"),
-                  ("print(sv)", "sv", "string"))
+                  ("print(sv)", "sv", "string"),
+                  # M49: Zerlegung über Tupel, unpack, partition, minBy und thenBy
+                  ("print(pv)", "pv", "string"),
+                  (".unpack()", "unpack", "unpack: element (i64, string)"),
+                  (".partition(", "partition", "partition: (i64[], i64[])"),
+                  (".minBy(", "minBy", "minBy: string?"),
+                  (".thenBy(", "thenBy", "thenBy: element string"))
         for needle, word, want in checks:
             hover = client.request("textDocument/hover", dict(doc, position=at(needle, word)))["result"]
             if want not in json.dumps(hover):
@@ -1531,7 +1546,8 @@ def check_lsp_chains(crescc):
             missing = {"filter", "map", "take", "flatMap", "concat", "count", "fold", "toVector", "toSet",
                        "enumerate", "zip", "distinct", "distinctBy", "toMap",
                        "sorted", "sortedBy", "reversed", "chunked", "windowed", "groupBy", "countBy",
-                       "toSortedSet", "toSortedMap"} - labels
+                       "toSortedSet", "toSortedMap", "unpack", "thenBy", "thenByDescending", "partition", "minBy",
+                       "maxBy"} - labels
             if missing:
                 raise RuntimeError(f"completion after '{prefix}' lacks {sorted(missing)!r}: {sorted(labels)[:30]!r}")
         client.request("shutdown", None)

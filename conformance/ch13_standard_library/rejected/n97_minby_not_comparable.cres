@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Schlüssel von minBy braucht Comparable).
+class Tag {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [2, 1];
+    var m = xs.seq().minBy((i64 x) => new Tag(x)); // FEHLER
+    return 0;
+}

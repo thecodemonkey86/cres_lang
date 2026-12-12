@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.127
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (thenBy am Anfang einer Kette).
+i32 main(string[] args) {
+    i64[] xs = [2, 1];
+    var n = xs.seq().thenBy((i64 x) => x).count(); // FEHLER
+    return 0;
+}

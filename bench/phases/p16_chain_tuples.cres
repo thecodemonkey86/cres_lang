@@ -1,0 +1,164 @@
+// Phasen M49: Zerlegung über Tupel (R-8.23), unpack (R-13.126), minBy, partition (R-13.112) und
+// thenBy (R-13.127) gegen dieselbe Arbeit von Hand. Eigenes Programm wie p13_chain_pairs.
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.env.ElapsedTimer;
+
+class Rec {
+public:
+    i64 key;
+    i64 len;
+    constructor(i64 key, i64 len) {
+        this.key = key;
+        this.len = len;
+    }
+}
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 offset = 3;
+    // 1 Million Paare (i64, string) und dieselben Daten in zwei Vektoren
+    (i64, string)[] pairs = [];
+    Rec[] recs = [];
+    i64[] ks = [];
+    string[] ss = [];
+    string[] words = ["a", "bb", "ccc", "dddd", "eeeee"];
+    for (i64 i = 0; i < 1000000; i++) {
+        i64 k = i * 7919 % 1000003;
+        string w = words[i % 5];
+        pairs.push((k, w));
+        recs.push(new Rec(k, w.length));
+        ks.push(k);
+        ss.push(w);
+    }
+    // eine Map mit 100.000 Einträgen und 10 Millionen Zahlen
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 100000; i++) {
+        m.put(i * 3, i * 7 % 1000);
+    }
+    i64[] v = [];
+    for (i64 i = 0; i < 10000000; i++) {
+        v.push(i * 31 % 1000);
+    }
+    i64 setup = t.restart();
+
+    // for mit Zerlegung über einen Vektor aus Tupeln gegen zwei Vektoren mit Index
+    i64 s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for ((i64 k, string w) : pairs) {
+            if ((k + offset) % 3 != 0) {
+                s = s + k % 100 + w.length;
+            }
+        }
+    }
+    print("phase for_tuples " + t.restart().toString());
+    print("check for_tuples " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for (i64 i = 0; i < ks.length; i++) {
+            i64 k = ks[i];
+            if ((k + offset) % 3 != 0) {
+                s = s + k % 100 + ss[i].length;
+            }
+        }
+    }
+    print("phase hand_tuples " + t.restart().toString());
+    print("check hand_tuples " + s.toString());
+
+    // unpack über die Einträge einer Map gegen dieselbe Kette mit Entry
+    s = 0;
+    for (i64 round = 0; round < 30; round++) {
+        s = s + m.seq().unpack().filter((i64 k, i64 x) => (x + offset) % 3 == 0).map((i64 k, i64 x) => k + x).sum();
+    }
+    print("phase chain_unpack " + t.restart().toString());
+    print("check chain_unpack " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 30; round++) {
+        s = s + m.seq().filter((Entry<i64, i64> e) => (e.value + offset) % 3 == 0).map((Entry<i64, i64> e) => e.key + e.value).sum();
+    }
+    print("phase chain_entry " + t.restart().toString());
+    print("check chain_entry " + s.toString());
+
+    // minBy gegen die Schleife von Hand
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        s = s + (v.seq().minBy((i64 x) => (x * 7919 + offset) % 10007) ?? 0);
+    }
+    print("phase chain_minby " + t.restart().toString());
+    print("check chain_minby " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        bool first = true;
+        i64 best = 0;
+        i64 bestKey = 0;
+        for (i64 x : v) {
+            i64 key = (x * 7919 + offset) % 10007;
+            if (first || key < bestKey) {
+                best = x;
+                bestKey = key;
+                first = false;
+            }
+        }
+        s = s + best;
+    }
+    print("phase hand_minby " + t.restart().toString());
+    print("check hand_minby " + s.toString());
+
+    // partition gegen eine Schleife mit zwei Vektoren
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        (i64[] lo, i64[] hi) = v.seq().partition((i64 x) => (x + offset) % 3 == 0);
+        s = s + lo.length * 2 + hi.length;
+    }
+    print("phase chain_partition " + t.restart().toString());
+    print("check chain_partition " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64[] lo = [];
+        i64[] hi = [];
+        for (i64 x : v) {
+            if ((x + offset) % 3 == 0) {
+                lo.push(x);
+            } else {
+                hi.push(x);
+            }
+        }
+        s = s + lo.length * 2 + hi.length;
+    }
+    print("phase hand_partition " + t.restart().toString());
+    print("check hand_partition " + s.toString());
+
+    // sortedBy mit thenBy gegen sortedWith, das beide Schlüssel vergleicht
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64 k = 0;
+        for (Rec r : recs.seq().sortedBy((Rec r) => r.len).thenByDescending((Rec r) => r.key)) {
+            if (k < 1000) {
+                s = s + r.key;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase chain_thenby " + t.restart().toString());
+    print("check chain_thenby " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64 k = 0;
+        for (Rec r : recs.seq().sortedWith((Rec a, Rec b) => a.len != b.len ? (a.len < b.len ? -1 : 1) : (a.key > b.key ? -1 : (a.key < b.key ? 1 : 0)))) {
+            if (k < 1000) {
+                s = s + r.key;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase chain_sortedwith " + t.restart().toString());
+    print("check chain_sortedwith " + s.toString());
+    return 0;
+}

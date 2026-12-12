@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.23
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zerlegung gibt es nur über einer Kette).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zerlegung gibt es nur über einer Kette, über Einträgen und über Tupeln).
 i32 main(string[] args) {
-    (i64, string)[] ts = [(1, "x"), (2, "y")];
+    string[] ts = ["x", "y"];
     for ((i64 k, string s) : ts) { // FEHLER
         print(s);
     }

@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.116
+// Erwartet: Ausgabe "8 8 2 | 5 3 3 1\n0 7\n0 0\na eee\nnone\n4eee\n-1 NaN\n5 3 8 3 1 8 2 -> 8\n~10\n~20\nmax 30\n2 2 3\nBB,CC EEE,FFF\n1,3\nend\n~3\n~4\n~1\n~2\n~30"; Exit-Code 0
+// M49: partition, minBy, maxBy und groupBy(key, value): gleiche Schlüssel (das erste gewinnt),
+// NaN-Schlüssel wie bei sortedBy, eine leere Kette, mehrere Teile, eigene Werte, die verschoben
+// werden, und key je Element genau einmal.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+    void add(string s) mut {
+        text = text == "" ? s : text + " " + s;
+    }
+}
+
+class Box {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [5, 3, 8, 3, 1, 8, 2];
+    (i64[] ev, i64[] od) = xs.seq().partition((i64 x) => x % 2 == 0);
+    print(ev.seq().map((i64 x) => x.toString()).join(" ") + " | " + od.seq().map((i64 x) => x.toString()).join(" "));
+    (i64[] none, i64[] all) = xs.seq().partition((i64 x) => x > 100);
+    print(none.length.toString() + " " + all.length.toString());
+    (i64[] e1, i64[] e2) = xs.seq().filter((i64 x) => x > 100).partition((i64 x) => true);
+    print(e1.length.toString() + " " + e2.length.toString());
+    // minBy und maxBy: von gleichen Schlüsseln das erste
+    string[] ws = ["bb", "a", "cc", "d", "eee", "fff"];
+    print((ws.seq().minBy((string w) => w.length) ?? "-") + " " + (ws.seq().maxBy((string w) => w.length) ?? "-"));
+    print(ws.seq().filter((string w) => w.length > 5).minBy((string w) => w.length) ?? "none");
+    // mehrere Teile: ein Tupel
+    var best = ws.seq().enumerate().maxBy((i64 i, string w) => w.length);
+    if (best != null) {
+        (i64 i, string w) = best;
+        print(i.toString() + w);
+    }
+    // NaN hinter allen Zahlen, wie bei sortedBy
+    f64[] fs = [2.5, f64::NAN, -1.0, 7.0];
+    print((fs.seq().minBy((f64 x) => x) ?? 0.0).toString() + " " + (fs.seq().maxBy((f64 x) => x) ?? 0.0).toString());
+    // key je Element genau einmal
+    Log log = new Log();
+    var lo = xs.seq().minBy((i64 x) => { log.add(x.toString()); return -x; });
+    print(log.text + " -> " + (lo ?? 0).toString());
+    // eigene Werte werden verschoben; ein unterlegener Wert wird freigegeben
+    var big = Seq::range(1, 4).map((i64 i) => new Box(i * 10)).maxBy((Box b) => b.v);
+    print("max " + (big?.v ?? 0).toString());
+    (Box[] lowB, Box[] highB) = Seq::range(1, 5).map((i64 i) => new Box(i)).partition((Box b) => b.v < 3);
+    print(lowB.length.toString() + " " + highB.length.toString() + " " + highB[0].v.toString());
+    // groupBy mit Wert, auch über mehrere Teile
+    var g = ws.seq().groupBy((string w) => w.length, (string w) => w.toUpper());
+    print((g.get(2) ?? []).seq().join(",") + " " + (g.get(3) ?? []).seq().join(","));
+    var gi = ws.seq().enumerate().groupBy((i64 i, string w) => w.length, (i64 i, string w) => i);
+    print((gi.get(1) ?? []).seq().map((i64 i) => i.toString()).join(","));
+    print("end");
+    return 0;
+}

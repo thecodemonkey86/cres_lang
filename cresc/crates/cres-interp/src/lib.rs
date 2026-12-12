@@ -2170,6 +2170,12 @@ impl Interp {
 
     fn field_slot(&mut self, site: Key, o: ORef, name: &str) -> R<Slot> {
         let Some(d) = o.class else { return Err(self.internal("Feld eines Vektors")) };
+        // M49: $i (Umschreibung, Entry) ist das i-te Feld
+        if let Some(i) = name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
+            if i < o.slots.borrow().len() {
+                return Ok(Slot::Field(o, i));
+            }
+        }
         match self.field_index(site, d, name) {
             Some(i) => Ok(Slot::Field(o, i)),
             None => Err(self.internal(format!("Feld {name} fehlt"))),
@@ -2577,6 +2583,14 @@ impl Interp {
                     (Value::Str(s), "byteLength") => Ok(Value::I64(s.len() as i64)),
                     (Value::Obj(o, _), "length") if o.class.is_none() => Ok(Value::I64(o.slots.borrow().len() as i64)),
                     (Value::Slice(_, a, b), "length") => Ok(Value::I64((b - a) as i64)),
+                    // M49 (R-4.35): Element i eines Tupels als Sicht
+                    (Value::Tuple(vs), n) if n.starts_with('$') => {
+                        let i: usize = n[1..].parse().unwrap_or(usize::MAX);
+                        match vs.get(i) {
+                            Some(v) => Ok(v.view()),
+                            None => Err(self.internal(format!("Tupelelement {n}"))),
+                        }
+                    }
                     (Value::Obj(o, _), _) => {
                         let s = self.field_slot(self.key(e), o.clone(), &name.name)?;
                         Ok(s.read(Value::view))

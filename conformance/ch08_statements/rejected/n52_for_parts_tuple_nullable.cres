@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein nullbares Tupel wird nicht zerlegt).
+i32 main(string[] args) {
+    (i64, string)?[] ts = [];
+    ts.push(null);
+    for ((i64 k, string s) : ts) { // FEHLER
+        print(s);
+    }
+    return 0;
+}

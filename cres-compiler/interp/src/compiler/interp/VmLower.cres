@@ -474,10 +474,16 @@ private:
         }
         i64 n = 0;
         i64 found = -1;
+        // M49: $i aus der Umschreibung (Entry<K, V>) ist das i-te Feld
+        i64 want = -1;
+        if (name.startsWith("$")) {
+            i64? k = i64::tryParse(name.substring(1, name.length));
+            want = k ?? -1;
+        }
         for (i64 i = chain.length - 1; i >= 0; i--) {
             for (FieldInfo fi : c.p.defs[chain[i]].fields) {
                 if (!fi.isStatic) {
-                    if (fi.name == name) {
+                    if (fi.name == name || n == want) {
                         found = n;
                     }
                     n++;
@@ -3221,6 +3227,15 @@ private:
             discard emit(Vo::LEN, d, r, 2, 0);
             return d;
         }
+        if (fname.startsWith("$") && rt >= 0 && c.live.kind(c.live.core(rt)) == TK::Tuple) {
+            // M49 (R-4.35): Element i eines Tupels als Sicht
+            i64 item = reg(Vk::V, -1);
+            discard emit(Vo::ITEM, item, r, i64::parse(fname.substring(1, fname.length)), 1);
+            if (k != Vk::V) {
+                return coerce(item, k, tagOf(t));
+            }
+            return item;
+        }
         i64 fi = fieldIndex(classOf(rt), fname);
         if (fi >= 0) {
             i64 d = dest(k, tagOf(t), dst);
@@ -3438,6 +3453,37 @@ private:
 
     // ---------------------------------------------------------- Aufrufe
 
+    // M49: Vectors::compare(x, y) auf ganzen Zahlen desselben Typs (minBy, maxBy, thenBy): -1, 0
+    // oder 1 über zwei Vergleichssprünge statt des Aufrufs über Comparable; -1 ohne erzeugten Code
+    i64 intCompare(Node e, MethodInfo m, i64 dst) mut {
+        if (!m.isStatic || m.name != "compare" || e.kids[1].kids.length != 2) {
+            return -1;
+        }
+        if (c.p.defs[m.owner].pkg != "cres.collections" || c.p.defs[m.owner].name != "Vectors") {
+            return -1;
+        }
+        ref Node x = e.kids[1].kids[0].kids[0];
+        ref Node y = e.kids[1].kids[1].kids[0];
+        i64 tx = typeOf(x.id);
+        i64 ty = typeOf(y.id);
+        if (kindOf(tx) != Vk::I || kindOf(ty) != Vk::I || tagOf(tx) != tagOf(ty) || !Tag::isInt(tagOf(tx)) || tagOf(tx) == Tag::U64 || hasUpdate(y)) {
+            return -1;
+        }
+        i64 va = value(x, false, -1);
+        i64 a = sameI(va);
+        i64 vb = value(y, false, -1);
+        i64 b = sameI(vb);
+        i64 d = dest(Vk::I, Tag::I32, dst);
+        discard emit(Vo::KI, d, -1, 0, 0);
+        i64 j1 = emit(Vo::JCI, a, b, 0, Op::LT);
+        discard emit(Vo::KI, d, 1, 0, 0);
+        i64 j2 = emit(Vo::JCI, a, b, 0, Op::GT);
+        discard emit(Vo::KI, d, 0, 0, 0);
+        patch(j1, 3, here());
+        patch(j2, 3, here());
+        return d;
+    }
+
     shared VmSite newSite(i64 id, i64 kind) mut {
         shared VmSite s = new VmSite(id);
         s.kind = kind;
@@ -3475,6 +3521,10 @@ private:
                 i64 d = reg(rk1, rt1);
                 discard emit(Vo::PLACEGET, d, pv, rk1 * 64 + rt1 + 1, 0);
                 return d;
+            }
+            i64 ic = intCompare(e, mi, dst);
+            if (ic >= 0) {
+                return ic;
             }
             return methodCall(e, mi, k == TargetKind::Method, rty);
         }

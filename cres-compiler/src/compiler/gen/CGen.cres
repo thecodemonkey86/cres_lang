@@ -1107,6 +1107,14 @@ private:
         if (d < 0 || d >= layouts.length) {
             return -1;
         }
+        // M49: $i aus der Umschreibung (Entry<K, V>) ist das i-te Feld
+        if (name.startsWith("$")) {
+            i64? k = i64::tryParse(name.substring(1, name.length));
+            if (k != null && k >= 0 && k < layouts[d].names.length) {
+                return k;
+            }
+            return -1;
+        }
         for (i64 i = layouts[d].names.length - 1; i >= 0; i--) {
             if (layouts[d].names[i] == name) {
                 return i;
@@ -5046,7 +5054,7 @@ private:
             // Vektors stehen vor der Schleife fest (Länge -1: der allgemeine Weg je Element)
             string hp = "";
             string hn = "";
-            if (!CGen::hasCallOrNew(body)) {
+            if (!hasRealCall(body)) {
                 hp = ptrTmp();
                 hn = natTmp();
                 emit(hp + " = rn_span_base_k(" + coll + ", " + etag + "); " + hn + " = rn_span_len_k(" + coll + ", " + etag + ");");
@@ -5221,6 +5229,38 @@ private:
         string res = tmp();
         string a1 = tmp();
         string view = "rv_view(" + coll + ")";
+        // M49: for über Map und Set: der Cursor ist ein C-Wert, done und next sind C-Ausdrücke,
+        // at liest den Eintrag ohne Hülle und Argumentfeld
+        string bc = builtinCursor(d, cursorTy, mutable);
+        if (bc != "") {
+            string nc = natTmp();
+            emit(nc + " = 0;");
+            string bhead = newLabel();
+            emit(bhead + ":;");
+            string len = "rv_o(" + coll + ")->len";
+            if (bc == "Map") {
+                len = len + " / 2";
+            }
+            emit("if (" + nc + " >= " + len + ") goto " + end + ";");
+            string bitem = tmp();
+            if (bc == "Map") {
+                call("rt_map_cursor_n(&" + bitem + ", rv_o(" + coll + "), " + nc + ")");
+            } else {
+                call("rt_set_cursor_n(&" + bitem + ", rv_o(" + coll + "), " + nc + ")");
+            }
+            pushScope();
+            i64 bx = declare(name);
+            emit("V[" + bx.toString() + "] = " + bitem + ";");
+            stmt(body);
+            popScope();
+            emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
+            emit("if (st == ST_CONT) st = ST_OK;");
+            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            chk();
+            emit(nc + "++;");
+            emit("goto " + bhead + ";");
+            return;
+        }
         // M48: ein Cursor vom Typ i64 an einem Objekt, dessen Klasse feststeht: begin, done und
         // next in ihrer nativen Fassung, at in der Fassung zur Belegung der Typ-Parameter
         string nbegin = "";
@@ -5309,6 +5349,30 @@ private:
             call("rt_drop(" + a1 + ")");
         }
         emit("goto " + head + ";");
+    }
+
+    // M49: "Map" oder "Set", wenn for über die Klasse d die eingebauten Cursor-Methoden von Map
+    // oder Set ruft (ohne Überschreibung, Cursor i64, nicht for (mut …)); "" sonst
+    string builtinCursor(i64 d, i64 cursorTy, bool mutable) mut {
+        if (mutable || noCompact || d < 0 || c.p.defs[d].pkg != "cres.collections" || cursorTy < 0 || nkindOf(cursorTy) != "i" || c.types.rawPrim(cursorTy) != "i64") {
+            return "";
+        }
+        string cn = c.p.defs[d].name;
+        if (cn != "Map" && cn != "Set") {
+            return "";
+        }
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        string[] names = ["begin", "done", "next", "at"];
+        for (string nm : names) {
+            MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, nm);
+            for (i64 i = 0; i < ms.length; i++) {
+                if (!isNative(ms[i].owner, ms[i].member) || overridden(ms[i].owner, ms[i].member)) {
+                    return "";
+                }
+            }
+        }
+        return cn;
     }
 
     // M48: Cursor-Methode name der Klasse d am Empfänger mit dem Typ recvTy ohne Verteiler:
@@ -6771,6 +6835,9 @@ private:
         if (e.kind != "call" || e.kids.length < 2) {
             return "";
         }
+        if (e.kids[1].kids.length == 2 && vecCompare(e)) {
+            return "vcompare";
+        }
         ref Node callee = e.kids[0];
         if (callee.kind != "member" || callee.text == "safe" || callee.kids.length < 2) {
             return "";
@@ -6813,9 +6880,61 @@ private:
         return name;
     }
 
+    // M49: Vectors::compare(x, y) auf nativen Werten desselben Grundtyps (minBy, maxBy, thenBy):
+    // der Dreiwegevergleich in C wie bei compareTo
+    bool vecCompare(Node e) mut {
+        if (!pureCompare(e)) {
+            return false;
+        }
+        ref Node x = e.kids[1].kids[0].kids[0];
+        ref Node y = e.kids[1].kids[1].kids[0];
+        return !natHasCall(y) && natOk(x) && natOk(y);
+    }
+
+    // M49: e ist Vectors::compare(x, y) auf Grundwerten desselben Typs (ohne Wirkung auf Vektoren
+    // und Objekte, nach den Typen allein)
+    bool pureCompare(Node e) mut {
+        if (e.kind != "call" || e.kids.length < 2 || e.kids[1].kids.length != 2) {
+            return false;
+        }
+        Target? t = targetOf(e);
+        if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
+            return false;
+        }
+        ref MethodInfo? m = t.m;
+        if (m == null || !m.isStatic || m.name != "compare" || m.params.length != 2) {
+            return false;
+        }
+        if (c.p.defs[m.owner].pkg != "cres.collections" || c.p.defs[m.owner].name != "Vectors") {
+            return false;
+        }
+        ref Node x = e.kids[1].kids[0].kids[0];
+        ref Node y = e.kids[1].kids[1].kids[0];
+        string kx = nkind(x);
+        return kx != "" && kx != "b" && kx == nkind(y) && natPrim(x) == natPrim(y) && natPrim(e) == "i32";
+    }
+
+    // M49: wie hasCallOrNew; Vectors::compare auf Grundwerten (minBy, maxBy) zählt nicht als Aufruf
+    bool hasRealCall(Node n) mut {
+        if ((n.kind == "call" && !pureCompare(n)) || n.kind == "new" || n.kind == "lambda" || n.kind == "foreach") {
+            return true;
+        }
+        for (Node k : n.kids) {
+            if (hasRealCall(k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     string natPrimCmp(Node e, string name) mut {
-        ref Node x = e.kids[0].kids[0];
-        ref Node y = e.kids[1].kids[0].kids[0];
+        if (name == "vcompare") {
+            return natPrimCmpOf(e.kids[1].kids[0].kids[0], e.kids[1].kids[1].kids[0], "compareTo");
+        }
+        return natPrimCmpOf(e.kids[0].kids[0], e.kids[1].kids[0].kids[0], name);
+    }
+
+    string natPrimCmpOf(Node x, Node y, string name) mut {
         string kx = nkind(x);
         string a = nat(x);
         if (!a.startsWith("x")) {
@@ -8686,7 +8805,10 @@ private:
         if (d >= 0) {
             idx = fieldIndex(d, fname);
         }
-        if (idx >= 0) {
+        if (fname.startsWith("$") && ot >= 0 && c.types.kind(c.types.core(ot)) == TK::Tuple) {
+            // M49 (R-4.35): Element i eines Tupels als Sicht
+            emit(r + " = rv_view(((RAgg*)(" + ov + ").v.p)->items[" + fname.substring(1, fname.length) + "]);");
+        } else if (idx >= 0) {
             emit(r + " = " + CGen::rvOf(fieldRef(d, idx, ov), fieldTag(d, idx)) + ";");
         } else if (fname == "length" || fname == "byteLength") {
             string bytes = "0";
@@ -9174,8 +9296,70 @@ private:
         return true;
     }
 
+    // M49: begin, done, next und at(cursor) von Map und Set mit einem nativen Cursor (die
+    // Cursor-Schleifen der Ketten): C-Ausdrücke und at ohne Hülle und Argumentfeld
+    bool collCursorCall(string r, MethodInfo m, Node callee, Node argsNode) mut {
+        if (m.isStatic || m.mutThis || callee.kind != "member" || callee.text == "safe" || callee.kids[0].kind == "base") {
+            return false;
+        }
+        bool isBegin = m.name == "begin" && m.params.length == 0 && argsNode.kids.length == 0;
+        bool isStep = (m.name == "done" || m.name == "next" || m.name == "at") && m.params.length == 1 && argsNode.kids.length == 1 && primOf(m.params[0].ty) == "i64";
+        if ((!isBegin && !isStep) || !f.natVars) {
+            return false;
+        }
+        if (c.p.defs[m.owner].pkg != "cres.collections" || !isNative(m.owner, m.member) || overridden(m.owner, m.member)) {
+            return false;
+        }
+        string cn = c.p.defs[m.owner].name;
+        if (cn != "Map" && cn != "Set") {
+            return false;
+        }
+        ref Node o = callee.kids[0];
+        if (rootVar(o) != "") {
+            return false;
+        }
+        if (isBegin) {
+            string rv0 = eval(o);
+            tempEmit(rv0);
+            emit(r + " = rv_i64(0);");
+            markOwned(r);
+            return true;
+        }
+        ref Node a = argsNode.kids[0].kids[0];
+        i64 kt = substOf(m.params[0].ty);
+        if (rootVar(a) != "" || kt < 0 || !natOk(a) || CGen::natHasCall(a) || !natFits(a, kt)) {
+            return false;
+        }
+        string rv0 = eval(o);
+        tempEmit(rv0);
+        string x = nat(a);
+        string len = "rv_o(" + rv0 + ")->len";
+        if (cn == "Map") {
+            len = len + " / 2";
+        }
+        if (m.name == "done") {
+            emit(r + " = rv_bool(" + x + " >= " + len + ");");
+            markOwned(r);
+        } else if (m.name == "next") {
+            emit(r + " = rv_i64((int64_t)((uint64_t)(" + x + ") + 1));");
+            markOwned(r);
+        } else {
+            string fn = "rt_set_cursor_n";
+            if (cn == "Map") {
+                fn = "rt_map_cursor_n";
+            }
+            call(fn + "(&" + r + ", rv_o(" + rv0 + "), " + x + ")");
+            // eine Sicht ohne Besitz: als letzte Zeile entfällt rt_temp beim Empfänger (tempEmit)
+            emit(r + " = rv_view(" + r + ");");
+        }
+        return true;
+    }
+
     void methodCallFor(string r, Target t, MethodInfo mi, Node callee, Node argsNode) mut {
         if (collKeyCall(r, mi, callee, argsNode)) {
+            return;
+        }
+        if (collCursorCall(r, mi, callee, argsNode)) {
             return;
         }
         MethodInfo m = mi.copied();

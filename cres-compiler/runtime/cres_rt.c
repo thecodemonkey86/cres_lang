@@ -5363,6 +5363,20 @@ int rt_set_cursor(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     return coll_cursor(out, o, args, 0);
 }
+/* M49: at(cursor) von Map und Set mit dem Cursor als C-Wert, ohne Hülle und Argumentfeld; done,
+ * next und begin schreibt CGen als C-Ausdrücke */
+int rt_map_cursor_n(rv* out, RObj* o, int64_t i) {
+    *out = rv_void();
+    if (i < 0 || i >= o->len / 2) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)(o->len / 2));
+    *out = map_view(o, i);
+    return ST_OK;
+}
+int rt_set_cursor_n(rv* out, RObj* o, int64_t i) {
+    *out = rv_void();
+    if (i < 0 || i >= o->len) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)o->len);
+    *out = rv_view(o->slots[i]);
+    return ST_OK;
+}
 
 /* Die privaten Hilfen von Vectors::retain und Vectors::dedup (M33, R-13.27). dropSlot gibt das
  * Element i frei und lässt den Platz leer; closeGap entfernt die leeren Plätze aus [from, to),

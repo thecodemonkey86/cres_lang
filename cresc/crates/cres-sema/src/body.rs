@@ -521,6 +521,7 @@ impl<'p> Checker<'p> {
                 "l" => ("R-13.116", format!("{op} needs a lambda with {want} parameters, one for each part of the element, not {got}")),
                 "f" => ("R-13.116", format!("for needs {} for the parts of the element, not {got}", count_of(want, "name"))),
                 _ if op == "concat" => ("R-13.114", format!("concat needs the same number of parts on both sides, not {want} and {got}")),
+                _ if op == "unpack" => ("R-13.126", format!("unpack needs an element with one part, not {}", count_of(got, "part"))),
                 _ => ("R-13.116", format!("{op} needs an element with {}, not {}", count_of(want, "part"), count_of(got, "part"))),
             };
             self.err(span, rule, msg);
@@ -534,20 +535,73 @@ impl<'p> Checker<'p> {
             self.err(span, "R-13.118", format!("{} cannot stand in the lambda of flatMap or in the argument of concat", fs[3]));
             return true;
         }
-        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte ist ein Entry<K, V>
+        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte_Namen ist ein
+        // Entry<K, V>; M49: oder ein Tupel mit so vielen Elementen, wie es Namen gibt
         if name.starts_with("$seqm_") {
             if ty.is_error() {
                 return true;
             }
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            let n: usize = fs.get(3).and_then(|x| x.parse().ok()).unwrap_or(2);
             let entry = self.p.std_def("cres.collections.Entry");
-            if entry.is_some_and(|d| matches!(ty.unformed().core(), Ty::Named(x, _) if *x == d)) {
+            // ein nullbares Element zerlegt for nicht (R-8.23)
+            let core = if matches!(ty.unformed(), Ty::Nullable(_)) { Ty::Error } else { ty.unformed().core().clone() };
+            if entry.is_some_and(|d| matches!(&core, Ty::Named(x, _) if *x == d)) {
+                if n == 2 {
+                    return true;
+                }
+                self.err(span, "R-8.23", format!("A decomposition of entries (Entry<K, V>) needs two names, not {n}"));
+                return false;
+            }
+            if let Ty::Tuple(ts) = &core {
+                if ts.len() == n {
+                    return true;
+                }
+                let msg = format!("A decomposition of {} needs {} names, not {n}", self.show(ty), ts.len());
+                self.err(span, "R-8.23", msg);
+                return false;
+            }
+            let msg = format!("A decomposition in for is only allowed over a chain, over entries (Entry<K, V>) or over tuples, not over {}", self.show(ty));
+            self.err(span, "R-8.23", msg);
+            return false;
+        }
+        // M49 (R-13.126): unpack bindet den Teil als $sequ_Zeile_Spalte_Zahl; ein Tupel mit einer
+        // anderen Zahl von Elementen geht als Rückmeldung an den Abgleich (Ziffer als Art)
+        if name.starts_with("$sequ_") {
+            if ty.is_error() {
                 return true;
             }
             let fs: Vec<&str> = name.split('_').collect();
             let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
-            let msg = format!("A decomposition in for is only allowed over a chain or over entries (Entry<K, V>), not over {}", self.show(ty));
-            self.err(span, "R-8.23", msg);
+            let n: usize = fs.get(3).and_then(|x| x.parse().ok()).unwrap_or(2);
+            let entry = self.p.std_def("cres.collections.Entry");
+            let core = if matches!(ty.unformed(), Ty::Nullable(_)) { Ty::Error } else { ty.unformed().core().clone() };
+            if entry.is_some_and(|d| matches!(&core, Ty::Named(x, _) if *x == d)) && n == 2 {
+                return true;
+            }
+            if let Ty::Tuple(ts) = &core {
+                if ts.len() == n {
+                    return true;
+                }
+                if (3..=9).contains(&ts.len()) && self.p.chain_signals.is_some() {
+                    let d = char::from_digit(ts.len() as u32, 10).unwrap();
+                    self.chain_signal(d, span);
+                    return false;
+                }
+                self.err(span, "R-13.126", format!("unpack supports tuples with 2 to 9 elements, not {}", ts.len()));
+                return false;
+            }
+            let msg = format!("unpack needs an element of a tuple type or Entry<K, V>, not {}", self.show(ty));
+            self.err(span, "R-13.126", msg);
             return false;
+        }
+        // M49 (R-13.127): thenBy an einer anderen Stelle als direkt hinter sortedBy
+        if name.starts_with("$seqt_") {
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            self.err(span, "R-13.127", format!("{} must directly follow sortedBy, sortedByDescending or another thenBy", fs[3]));
+            return true;
         }
         if name.starts_with("$seqf_") {
             let fs: Vec<&str> = name.split('_').collect();
@@ -3159,6 +3213,19 @@ impl<'p> Checker<'p> {
             (Ty::Prim(P::String), "length" | "byteLength") => return Ty::Prim(P::I64),
             (Ty::Vector(_) | Ty::Array(..) | Ty::Slice(_), "length") => return Ty::Prim(P::I64),
             _ => {}
+        }
+        // M49 (R-4.35): $i (nur aus der Umschreibung) ist das i-te Element eines Tupels, bei einem
+        // Entry<K, V> key bzw. value
+        if let Some(i) = name.name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
+            match &core {
+                Ty::Tuple(ts) if i < ts.len() => return ts[i].clone(),
+                Ty::Named(d, _) if i < 2 && self.p.std_def("cres.collections.Entry") == Some(*d) => {
+                    if let Some((f, _)) = self.p.field_of(&core, if i == 0 { "key" } else { "value" }) {
+                        return f.ty;
+                    }
+                }
+                _ => {}
+            }
         }
         if let Ty::Named(..) = core {
             if let Some((f, owner)) = self.p.field_of(&core, &name.name) {

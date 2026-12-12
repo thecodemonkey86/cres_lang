@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.127
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwischen sortedBy und thenBy steht eine andere Stufe).
+i32 main(string[] args) {
+    string[] ws = ["b", "a"];
+    var s = ws.seq().sortedBy((string w) => w.length).filter((string w) => true).thenByDescending((string w) => w).join(","); // FEHLER
+    return 0;
+}

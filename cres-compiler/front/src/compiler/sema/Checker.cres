@@ -1588,6 +1588,8 @@ private:
                 err(l, c, "R-13.116", "for needs " + Checker::countOf(want, "name") + " for the parts of the element, not " + fs[6]);
             } else if (op == "concat") {
                 err(l, c, "R-13.114", "concat needs the same number of parts on both sides, not " + fs[5] + " and " + fs[6]);
+            } else if (op == "unpack") {
+                err(l, c, "R-13.126", "unpack needs an element with one part, not " + Checker::countOf(got, "part"));
             } else {
                 err(l, c, "R-13.116", op + " needs an element with " + Checker::countOf(want, "part") + ", not " + Checker::countOf(got, "part"));
             }
@@ -1600,19 +1602,78 @@ private:
             err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.118", fs[3] + " cannot stand in the lambda of flatMap or in the argument of concat");
             return true;
         }
-        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte ist ein Entry<K, V>
+        // M46 (R-8.23): Zerlegung über Einträge einer Map: $seqm_Zeile_Spalte_Namen ist ein
+        // Entry<K, V>; M49: oder ein Tupel mit so vielen Elementen, wie es Namen gibt
         if (name.startsWith("$seqm_")) {
             if (types.isError(ty)) {
                 return true;
             }
+            string[] fs = name.split("_");
+            i32 l = i32::parse(fs[1]);
+            i32 c = i32::parse(fs[2]);
+            i64 n = fs.length > 3 ? i64::parse(fs[3]) : 2;
             i64 u = types.unformed(types.core(ty));
+            if (types.kind(types.unformed(ty)) == TK::Nullable) {
+                // ein nullbares Element zerlegt for nicht (R-8.23)
+                u = types.error();
+            }
             i64 entry = p.lookupFull("cres.collections.Entry");
             if (entry >= 0 && types.kind(u) == TK::Named && types.idOf(u) == entry) {
+                if (n == 2) {
+                    return true;
+                }
+                err(l, c, "R-8.23", "A decomposition of entries (Entry<K, V>) needs two names, not " + n.toString());
+                return false;
+            }
+            if (types.kind(u) == TK::Tuple) {
+                if (types.nargs(u) == n) {
+                    return true;
+                }
+                string tn = types.nargs(u).toString();
+                err(l, c, "R-8.23", "A decomposition of " + show(ty) + " needs " + tn + " names, not " + n.toString());
+                return false;
+            }
+            err(l, c, "R-8.23", "A decomposition in for is only allowed over a chain, over entries (Entry<K, V>) or over tuples, not over " + show(ty));
+            return false;
+        }
+        // M49 (R-13.126): unpack bindet den Teil als $sequ_Zeile_Spalte_Zahl; ein Tupel mit einer
+        // anderen Zahl von Elementen geht als Rückmeldung an den Abgleich (Ziffer als Art)
+        if (name.startsWith("$sequ_")) {
+            if (types.isError(ty)) {
                 return true;
             }
             string[] fs = name.split("_");
-            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", "A decomposition in for is only allowed over a chain or over entries (Entry<K, V>), not over " + show(ty));
+            i32 l = i32::parse(fs[1]);
+            i32 c = i32::parse(fs[2]);
+            i64 n = fs.length > 3 ? i64::parse(fs[3]) : 2;
+            i64 u = types.unformed(types.core(ty));
+            if (types.kind(types.unformed(ty)) == TK::Nullable) {
+                u = types.error();
+            }
+            i64 entry = p.lookupFull("cres.collections.Entry");
+            if (entry >= 0 && types.kind(u) == TK::Named && types.idOf(u) == entry && n == 2) {
+                return true;
+            }
+            if (types.kind(u) == TK::Tuple) {
+                i64 k = types.nargs(u);
+                if (k == n) {
+                    return true;
+                }
+                if (k >= 3 && k <= 9 && collectChains) {
+                    chainSignal(k.toString(), new Node("id", "", l, c));
+                    return false;
+                }
+                err(l, c, "R-13.126", "unpack supports tuples with 2 to 9 elements, not " + k.toString());
+                return false;
+            }
+            err(l, c, "R-13.126", "unpack needs an element of a tuple type or Entry<K, V>, not " + show(ty));
             return false;
+        }
+        // M49 (R-13.127): thenBy an einer anderen Stelle als direkt hinter sortedBy
+        if (name.startsWith("$seqt_")) {
+            string[] fs = name.split("_");
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-13.127", fs[3] + " must directly follow sortedBy, sortedByDescending or another thenBy");
+            return true;
         }
         if (name.startsWith("$seqf_")) {
             string[] fs = name.split("_");
@@ -5109,6 +5170,21 @@ private:
         if ((types.kind(core) == TK::Vector || types.kind(core) == TK::Array || types.kind(core) == TK::Slice) && nm == "length") {
             return types.ofPrim("i64");
         }
+        // M49 (R-4.35): $i (nur aus der Umschreibung) ist das i-te Element eines Tupels, bei einem
+        // Entry<K, V> key bzw. value
+        if (nm.startsWith("$") && nm.length > 1) {
+            i64 i = Checker::tupleIndex(nm);
+            if (i >= 0 && types.kind(core) == TK::Tuple && i < types.nargs(core)) {
+                return types.arg(core, i);
+            }
+            i64 entry = p.lookupFull("cres.collections.Entry");
+            if (i >= 0 && i < 2 && entry >= 0 && types.kind(core) == TK::Named && types.idOf(core) == entry) {
+                FieldInfo? ef = p.fieldOf(mut types, core, i == 0 ? "key" : "value");
+                if (ef != null) {
+                    return ef.ty;
+                }
+            }
+        }
         if (types.kind(core) == TK::Named) {
             FieldInfo? f = p.fieldOf(mut types, core, nm);
             if (f != null) {
@@ -5124,6 +5200,18 @@ private:
         string msg = show(core) + " has no field " + nm;
         err(id.line, id.col, rule, msg);
         return types.error();
+    }
+
+    // M49: Stelle i aus dem Namen $i, sonst -1
+    static i64 tupleIndex(string nm) {
+        if (nm.length > 4) {
+            return -1;
+        }
+        i64? n = i64::tryParse(nm.substring(1, nm.length));
+        if (n == null || n < 0) {
+            return -1;
+        }
+        return n;
     }
 
     string unknownMemberRule(i64 t) {

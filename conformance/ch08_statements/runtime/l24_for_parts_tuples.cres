@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-4.35
+// Erwartet: Ausgabe "a1b2c3\nb2c3\n9 2\ns7true\nt8false\nx=tx\ny=ty\n3\n3\nstop ty\n3\na!1\nb!2\ndrop tx\ndrop ty\ndrop tz"; Exit-Code 0
+// M49: Die Zerlegung for ((T₁ x₁, …, Tₙ xₙ) : c) über Tupel bindet die Elemente als Borrow
+// (Grundtypen und string als Kopie); das Tupel bleibt in der Sammlung. Über Vektor, Slice, festes
+// Array, eine eigene Klasse mit Iterable und eine Kette mit einem Teil vom Tupeltyp; Objekte ohne
+// Kopie, var, break und eine Ausnahme im Rumpf mit einem zählenden Destruktor.
+using cres.core.Iterable;
+
+class Tracked {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("drop " + name); }
+}
+
+class Triples {
+    import Iterable<(i64, string, bool), i64>;
+private:
+    (i64, string, bool)[] items = [];
+public:
+    constructor() {
+        items.push((7, "s", true));
+        items.push((8, "t", false));
+    }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref (i64, string, bool) at(i64 c) { return this.items[c]; }
+}
+
+class Walk {
+public:
+    static i64 sumUntil((i64, string)[] ps, i64 stop) {
+        i64 s = 0;
+        for ((i64 k, string v) : ps) {
+            if (k == stop) {
+                return s;
+            }
+            s += k;
+        }
+        return s;
+    }
+
+    static void throwAt((string, Tracked)[] ts, string at) {
+        for ((string k, Tracked t) : ts) {
+            if (k == at) {
+                throw new Exception("stop " + t.name);
+            }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    (i64, string)[] ps = [(1, "a"), (2, "b"), (3, "c")];
+    string line = "";
+    for ((i64 k, string v) : ps) {
+        line += v + k.toString();
+    }
+    print(line);
+    // Slice und festes Array
+    line = "";
+    for ((var k, var v) : ps[1..3]) {
+        line += v + k.toString();
+    }
+    print(line);
+    (i64, f64)[2] fixed = [(4, 0.5), (5, 1.5)];
+    i64 ks = 0;
+    f64 total = 0.0;
+    for ((i64 k, f64 x) : fixed) {
+        ks += k;
+        total += x;
+    }
+    print(ks.toString() + " " + total.toString());
+    // eigene Klasse mit Iterable und drei Elementen
+    for ((i64 n, string s, bool b) : new Triples()) {
+        print(s + n.toString() + b.toString());
+    }
+    // Objekte ohne Kopie bleiben im Vektor
+    (string, Tracked)[] ts = [];
+    ts.push(("x", new Tracked("tx")));
+    ts.push(("y", new Tracked("ty")));
+    ts.push(("z", new Tracked("tz")));
+    for ((string k, Tracked t) : ts) {
+        if (k == "z") {
+            break;
+        }
+        print(k + "=" + t.name);
+    }
+    print(ts.length.toString());
+    print(Walk::sumUntil(ps, 3).toString());
+    try {
+        Walk::throwAt(ts, "y");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(ts.length.toString());
+    // Kette mit einem Teil vom Tupeltyp
+    for ((i64 k, string v) : ps.seq().filter(((i64, string) p) => true).take(2)) {
+        print(v + "!" + k.toString());
+    }
+    return 0;
+}

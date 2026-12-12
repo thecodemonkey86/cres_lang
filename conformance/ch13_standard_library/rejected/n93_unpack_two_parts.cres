@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.126
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (unpack verlangt ein Element mit einem Teil).
+i32 main(string[] args) {
+    (i64, string)[] ts = [(1, "x")];
+    var n = ts.seq().enumerate().unpack().count(); // FEHLER
+    return 0;
+}
