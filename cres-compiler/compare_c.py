@@ -1,7 +1,7 @@
 """Compare native programs with crescc run --interp in debug and release mode.
 
     python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [-j N] [--nospec]
-                                     [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
+                                     [--nocompact] [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
     python cres-compiler/compare_c.py --interp [--check-invariants] [-v] [--fr N] [--only-fr]
                                      [-j N] [--exe CRESCC] [PATTERN ...]
 
@@ -10,7 +10,9 @@ Rust implementation (cresc/target/debug/cresc), the independent cross-check; wit
 --check-invariants both check the invariants.
 
 With --nospec the C code is generated without versions of generic code per instantiation
-(CRES_GEN_NOSPEC=1, M34), the cross-check of the specialization.
+(CRES_GEN_NOSPEC=1, M34), the cross-check of the specialization. With --nocompact every field
+stays a tagged value in the object and loops call cursor methods the general way
+(CRES_GEN_NOCOMPACT=1, M48), the cross-check of the compact objects.
 
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time.
@@ -472,6 +474,10 @@ def main():
         global GEN_ENV
         GEN_ENV = dict(os.environ)
         GEN_ENV["CRES_GEN_NOSPEC"] = "1"
+    if "--nocompact" in argv:
+        if GEN_ENV is None:
+            GEN_ENV = dict(os.environ)
+        GEN_ENV["CRES_GEN_NOCOMPACT"] = "1"
     check = ["--check-invariants"] if "--check-invariants" in argv else []
     if check and not interp:
         raise SystemExit("--check-invariants needs --interp")

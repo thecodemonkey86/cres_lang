@@ -148,6 +148,12 @@ public:
     string[] hoistN = [];
     // M33: Art der Elemente des herausgezogenen Vektors (RT_…) oder ""
     string[] hoistK = [];
+    // M48: rv-Felder von this, die vor einer Schleife einmal geladen sind: Name, C-Variable;
+    // fcFrames: Zahl der Einträge je offener Schleife. roThis: Methode ohne mut auf this
+    string[] fcNames = [];
+    string[] fcVars = [];
+    i64[] fcFrames = [];
+    bool roThis = false;
     // M33: offene Kopien aus kompakten Vektoren (slot): Zeiger, Kopie, Vektor, Position
     string[] cellP = [];
     string[] cellC = [];
@@ -161,10 +167,18 @@ public:
 }
 
 // Felder einer Klasse in der Reihenfolge des Interpreters (geerbte zuerst)
+// M48: Felder mit nativem Typ liegen roh vor dem Kopf des Objekts (tags[i] ist dann die Art,
+// pos[i] die Stelle dort), alle anderen als rv in slots (tags[i] leer, pos[i] die Stelle)
 class Layout {
 public:
     string[] names = [];
+    string[] tags = [];
+    i64[] pos = [];
     i64 first = 0;
+    i64 nrv = 0;
+    i64 nraw = 0;
+    i64 rvFirst = 0;
+    i64 rawFirst = 0;
 }
 
 export class CGen {
@@ -206,6 +220,8 @@ private:
     Map<string, string> verSigs = new Map<string, string>();
     // CRES_GEN_NOSPEC=1: ohne Fassungen erzeugen (Gegenprobe)
     bool noSpec = false;
+    // CRES_GEN_NOCOMPACT=1: alle Felder als rv (Gegenprobe, M48)
+    bool noCompact = false;
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
@@ -763,6 +779,7 @@ private:
 
     void prepare(Workspace ws) mut {
         noSpec = Env::get("CRES_GEN_NOSPEC") != null;
+        noCompact = Env::get("CRES_GEN_NOCOMPACT") != null;
         for (i64 d = 0; d < c.p.defs.length; d++) {
             layouts.push(computeLayout(d));
             bool[] nat = [];
@@ -997,14 +1014,81 @@ private:
         for (i64 i = chain.length - 1; i >= 0; i--) {
             if (chain[i] == d) {
                 l.first = l.names.length;
+                l.rvFirst = l.nrv;
+                l.rawFirst = l.nraw;
             }
+            bool raw = rawClass(chain[i]);
             for (FieldInfo fi : c.p.defs[chain[i]].fields) {
                 if (!fi.isStatic) {
                     l.names.push(fi.name);
+                    if (raw && nkindOf(fi.ty) != "") {
+                        l.tags.push(CGen::ctag(c.types.rawPrim(fi.ty)));
+                        l.pos.push(l.nraw);
+                        l.nraw++;
+                    } else {
+                        l.tags.push("");
+                        l.pos.push(l.nrv);
+                        l.nrv++;
+                    }
                 }
             }
         }
         return l;
+    }
+
+    // M48: Dürfen die Felder der Klasse d mit nativem Typ roh liegen? Nicht in Klassen der
+    // Standardbibliothek, deren Felder die Laufzeit über feste Stellen in slots liest; dort nur
+    // die Sammlungen in reinem Cres-Quelltext.
+    bool rawClass(i64 d) {
+        if (noCompact) {
+            return false;
+        }
+        if (!c.p.projStd[c.p.defs[d].project]) {
+            return true;
+        }
+        string full = c.p.defs[d].fullName();
+        return full == "cres.collections.SortedMap" || full == "cres.collections.SortedSet" || full == "cres.collections.PriorityQueue" || full == "cres.collections.Deque";
+    }
+
+    // M48: C-Ort des Felds idx (Reihenfolge der Deklaration) der Klasse d am Objekt obj (rv):
+    // ein rv-Ort in slots oder ein roher Ort (FI, FF, FG) mit dem C-Typ der Art
+    string fieldRef(i64 d, i64 idx, string obj) {
+        if (d < 0 || d >= layouts.length || idx < 0 || idx >= layouts[d].pos.length) {
+            return "rv_o(" + obj + ")->slots[" + idx.toString() + "]";
+        }
+        string tag = layouts[d].tags[idx];
+        string p = layouts[d].pos[idx].toString();
+        if (tag == "") {
+            return "rv_o(" + obj + ")->slots[" + p + "]";
+        }
+        if (tag == "RT_F64") {
+            return "FF(rv_o(" + obj + "), " + p + ")";
+        }
+        if (tag == "RT_F32") {
+            return "FG(rv_o(" + obj + "), " + p + ")";
+        }
+        return "FI(rv_o(" + obj + "), " + p + ")";
+    }
+
+    // M48: Art eines rohen Felds, "" bei einem rv-Feld
+    string fieldTag(i64 d, i64 idx) {
+        if (d < 0 || d >= layouts.length || idx < 0 || idx >= layouts[d].tags.length) {
+            return "";
+        }
+        return layouts[d].tags[idx];
+    }
+
+    // M48: Ist der C-Ort ein rohes Feld (kein rv)?
+    static bool isRaw(string place) {
+        return place.startsWith("FI(") || place.startsWith("FF(") || place.startsWith("FG(");
+    }
+
+    // M48: Wert eines Orts als rv (Sicht); ein rohes Feld wird verpackt
+    static string rvOf(string place, string tag) {
+        if (CGen::isRaw(place)) {
+            return CGen::rnBox(place, tag);
+        }
+        return "rv_view(" + place + ")";
     }
 
     i64 baseOf(i64 d) {
@@ -1145,7 +1229,12 @@ private:
             string cc = f.cellC.pop();
             string cb = f.cellB.pop();
             string ci = f.cellI.pop();
-            emit("rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
+            if (cb == "") {
+                // M48: Zelle eines rohen Felds, ci ist die Anweisung, die zurückschreibt
+                emit(ci);
+            } else {
+                emit("rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
+            }
         }
     }
 
@@ -1630,7 +1719,7 @@ private:
             string cc = f.cellC.pop();
             string cb = f.cellB.pop();
             string ci = f.cellI.pop();
-            endCell = " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");";
+            endCell = cb == "" ? " " + ci : " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");";
         }
         if (endCell != "") {
             back.push("*" + s + " = " + at + ";" + endCell);
@@ -1825,7 +1914,7 @@ private:
 
     // rv-Wert v (Grundwert der Art tag) an einen C-Ort zuweisen
     string assignRv(string cv, string v, string tag) {
-        if (cv.startsWith("x")) {
+        if (cv.startsWith("x") || CGen::isRaw(cv)) {
             return cv + " = " + rnRead(v, tag) + ";";
         }
         return cv + " = " + v + ";";
@@ -1833,7 +1922,7 @@ private:
 
     // nativen Wert x an einen Ort zuweisen: C-Variable oder rv-Ort
     static string natSet(string place, string x, string tag) {
-        if (place.startsWith("x")) {
+        if (place.startsWith("x") || CGen::isRaw(place)) {
             return place + " = " + x + ";";
         }
         return place + " = " + rnBox(x, tag) + ";";
@@ -1841,7 +1930,7 @@ private:
 
     // nativer Wert eines Orts: C-Variable oder rv-Ort
     static string natGet(string place, string tag) {
-        if (place.startsWith("x")) {
+        if (place.startsWith("x") || CGen::isRaw(place)) {
             return place;
         }
         return rnRead(place, tag);
@@ -1860,6 +1949,10 @@ private:
 
     // Grundwert eines rv-Orts als nativer Wert (M17)
     static string rnRead(string place, string tag) {
+        if (CGen::isRaw(place)) {
+            // M48: ein rohes Feld hat schon den C-Typ seiner Art
+            return place;
+        }
         if (tag == "RT_F64") {
             return "RNF(" + place + ")";
         }
@@ -2249,6 +2342,7 @@ private:
     void genPlain(i64 d, MethodInfo m, Node body, string header, string label, string thisExpr, own Subst sub) mut {
         beginFn(d, thisExpr);
         f.sub = sub;
+        f.roThis = !m.isStatic && !m.mutThis;
         if (m.ret.kind == RetKind::Ref && m.ret.mutable) {
             f.placeRet = substOf(m.ret.ty);
         }
@@ -2526,11 +2620,30 @@ private:
         }
         // eine Klasse als Typargument nur, wenn der Typ-Parameter eine Schranke hat: nur dann
         // kann der Rumpf eine Methode auf einem Wert des Typs rufen
+        i64 rt = -1;
+        if (no > 0 && !m.isStatic) {
+            rt = recvTyOf(callee);
+        }
+        return versionDescsTy(m, rt);
+    }
+
+    // wie versionDescs, mit dem Typ des Empfängers (M48: for über Iterable)
+    string[] versionDescsTy(MethodInfo m, i64 rt) mut {
+        string[] descs = [];
+        if (noSpec || !m.hasBody) {
+            return descs;
+        }
+        i64 no = c.p.defs[m.owner].tparams.length;
+        if (no == 0 && m.targs.length == 0) {
+            return descs;
+        }
+        if (isNative(m.owner, m.member) || c.p.defs[m.owner].isExternClass() || c.p.defs[m.owner].isHandle() || lockBody(m.owner, m.name)) {
+            return descs;
+        }
         i64[] tps = versionParams(m.owner, m.member, 0);
         if (no > 0) {
             i64 inst = -1;
-            if (!m.isStatic) {
-                i64 rt = recvTyOf(callee);
+            if (!m.isStatic && rt >= 0) {
                 inst = instOf(rt, m.owner);
             }
             for (i64 i = 0; i < no; i++) {
@@ -2653,6 +2766,7 @@ private:
     // liefert C-Werte; M_… bleibt als Hülle für Verteiler, Funktionswerte und Threads.
     // sub und vkey: Ersetzung der Typen und Namensteil einer Fassung (M34), sonst leer.
     void genFastMethod(i64 d, MethodInfo m, Node body, string sig, string header, string label, string thisExpr, own Subst sub, string vkey) mut {
+        bool roThis = !m.isStatic && !m.mutThis;
         string suffix = d.toString() + "_" + m.member.toString() + vkey;
         string rk = sig.substring(sig.length - 1, sig.length);
         string retTag = "";
@@ -2669,6 +2783,7 @@ private:
         }
         string nheader = "int cres__N_" + suffix + "(" + string::join(", ", ps) + ")";
         beginFn(d, thisExpr);
+        f.roThis = roThis;
         f.sub = sub;
         f.fast = true;
         f.nretTag = retTag;
@@ -3363,6 +3478,17 @@ private:
         return e.kind == "int" || e.kind == "float" || e.kind == "bool" || e.kind == "char" || e.kind == "str";
     }
 
+    // M48: Anfangswert v (rv) an das Feld idx von self; ein rohes Feld bekommt den Wert in
+    // seiner Art
+    string fieldInitStmt(i64 d, i64 idx, string v) {
+        string place = fieldRef(d, idx, "self");
+        string tag = fieldTag(d, idx);
+        if (tag == "") {
+            return place + " = " + v + ";";
+        }
+        return "{ rv i_ = rt_conv_num(" + v + ", " + tag + "); " + place + " = " + CGen::rnRead("i_", tag) + "; }";
+    }
+
     // descs: Belegung einer Fassung (M34), leer für die allgemeine
     void genFieldInit(i64 d, Node members, string[] descs) mut {
         string dn = c.p.defs[d].name;
@@ -3382,14 +3508,14 @@ private:
             }
             if (m.kids.length > 2 && m.kids[2].kind == "null") {
                 // null als Anfangswert: direkt, ohne Rahmen (M24)
-                emit("rv_o(self)->slots[" + idx.toString() + "] = rv_null();");
+                emit(fieldRef(d, idx, "self") + " = rv_null();");
             } else if (m.kids.length > 2 && isPlainLiteral(m.kids[2])) {
                 // ein Literal kann nicht scheitern: ohne Rahmen für den Stapel (M24)
                 string lab = newLabel();
                 f.targets.push(lab);
                 string v = store(m.kids[2]);
                 discard f.targets.pop();
-                emit("rv_o(self)->slots[" + idx.toString() + "] = " + v + ";");
+                emit(fieldInitStmt(d, idx, v));
                 emit("if (0) { " + lab + ": return st; }");
             } else if (m.kids.length > 2) {
                 string lab = newLabel();
@@ -3401,7 +3527,7 @@ private:
                 string v = store(m.kids[2]);
                 discard f.targets.pop();
                 f.markDepth--;
-                emit("rv_o(self)->slots[" + idx.toString() + "] = " + v + ";");
+                emit(fieldInitStmt(d, idx, v));
                 if (f.tempUses != uses0) {
                     emit("st = rt_trelease(" + mk + ", st);");
                     emit("rt_leave();");
@@ -3419,7 +3545,7 @@ private:
                     }
                 }
                 if (isNullableTy(fty)) {
-                    emit("rv_o(self)->slots[" + idx.toString() + "] = rv_null();");
+                    emit(fieldRef(d, idx, "self") + " = rv_null();");
                 }
             }
         }
@@ -3613,7 +3739,7 @@ private:
         if (b >= 0) {
             emit("    if (base_done) { int d2 = rt_run_dtors(o, &cres__CL_" + b.toString() + "); if (d2) return d2; }");
         }
-        i64 nf = layouts[d].names.length;
+        i64 nf = layouts[d].nrv;
         emit("    { int d3 = rt_drop_fields(o, " + nf.toString() + "); if (d3) return d3; }");
         emit("    o->dying = 1;");
         emit("    return st0;");
@@ -4065,7 +4191,18 @@ private:
             if (full == "cres.text.StringBuilder") {
                 nat = "1";
             }
-            t.append("const RClass cres__CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].names.length.toString() + ", " + layouts[d].first.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", cres__I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", NULL, " + defaultCtor(d) + ", " + tmapFn(d) + " };\n");
+            // M48: Felder in der Reihenfolge der Deklaration, wenn rohe darunter sind
+            string fdRef = "NULL";
+            if (layouts[d].nraw > 0) {
+                string fd = "";
+                for (i64 fi = 0; fi < layouts[d].names.length; fi++) {
+                    string ftag = layouts[d].tags[fi];
+                    fd = fd + (ftag == "" ? "" : "(" + ftag + " << 16) | ") + layouts[d].pos[fi].toString() + ", ";
+                }
+                t.append("static const int32_t FD_" + d.toString() + "[] = { " + fd + "0 };\n");
+                fdRef = "FD_" + d.toString();
+            }
+            t.append("const RClass cres__CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].nrv.toString() + ", " + layouts[d].rvFirst.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", cres__I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", " + fdRef + ", " + defaultCtor(d) + ", " + tmapFn(d) + ", " + layouts[d].nraw.toString() + ", " + layouts[d].rawFirst.toString() + ", " + layouts[d].names.length.toString() + " };\n");
         }
         // Verzeichnisse
         t.append("const REnumDef* const rt_enums[] = {\n");
@@ -4672,6 +4809,7 @@ private:
     // stehen Elementzeiger und Länge vor der Schleife fest. Ohne Aufruf kann niemand die
     // Länge ändern; die Grenze prüft weiter jeder Zugriff. Liefert die Zahl der Einträge.
     i64 hoistBegin(Node loop) mut {
+        fieldCacheBegin(loop);
         if (!f.natVars || CGen::hasCallOrNew(loop)) {
             return 0;
         }
@@ -4704,7 +4842,82 @@ private:
         return count;
     }
 
+    // M48: rv-Felder von this, die die Schleife liest, einmal vor der Schleife laden. In einer
+    // Methode ohne mut ist this über die ganze Methode nur lesbar geliehen (kein Feld ändert
+    // sich); sonst nur in einer Schleife ohne Aufruf, die das Feld nicht neu belegt und this
+    // nicht nennt. Der Wert ist der Verweis im Feld, der Inhalt eines Vektors darf sich ändern.
+    void fieldCacheBegin(Node loop) mut {
+        f.fcFrames.push(0);
+        if (noCompact || f.cls < 0 || f.thisExpr == "") {
+            return;
+        }
+        bool free = f.roThis;
+        if (CGen::hasKind(loop, "lock")) {
+            return;
+        }
+        if (!free && (CGen::hasCallOrNew(loop) || CGen::hasKind(loop, "this"))) {
+            return;
+        }
+        string[] names = [];
+        CGen::usedNames(loop, mut names);
+        i64 fcls = f.cls;
+        string te = f.thisExpr;
+        for (string name : names) {
+            i64 idx = fieldIndex(fcls, name);
+            if (idx < 0 || fieldTag(fcls, idx) != "" || lookup(name) != "" || hasStr(f.fcNames, name)) {
+                continue;
+            }
+            if (!free && CGen::nameRebound(loop, name)) {
+                continue;
+            }
+            string v = "FC" + f.labels.toString();
+            f.labels++;
+            string place = fieldRef(fcls, idx, te);
+            emit("rv " + v + " = " + place + ";");
+            f.fcNames.push(name);
+            f.fcVars.push(v);
+            f.fcFrames[f.fcFrames.length - 1] = f.fcFrames[f.fcFrames.length - 1] + 1;
+        }
+    }
+
+    // M48: C-Variable mit dem vor der Schleife geladenen Feld name von this; "" sonst
+    string fieldCached(string name) {
+        for (i64 i = f.fcNames.length - 1; i >= 0; i--) {
+            if (f.fcNames[i] == name) {
+                return f.fcVars[i];
+            }
+        }
+        return "";
+    }
+
+    static bool hasKind(Node n, string kind) {
+        if (n.kind == kind) {
+            return true;
+        }
+        for (Node k : n.kids) {
+            if (CGen::hasKind(k, kind)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Namen, die in n vorkommen (höchstens acht)
+    static void usedNames(Node n, mut string[] out) {
+        if (n.kind == "name" && out.length < 8 && !CGen::hasStr(out, n.text)) {
+            out.push(n.text);
+        }
+        for (Node k : n.kids) {
+            CGen::usedNames(k, mut out);
+        }
+    }
+
     void hoistEnd(i64 count) mut {
+        i64 cached = f.fcFrames.pop();
+        for (i64 i = 0; i < cached; i++) {
+            discard f.fcNames.pop();
+            discard f.fcVars.pop();
+        }
         for (i64 i = 0; i < count; i++) {
             discard f.hoistNames.pop();
             discard f.hoistPlaces.pop();
@@ -4823,7 +5036,7 @@ private:
         }
         if (cd >= 0) {
             i64 elDecl = declOf(nameNode);
-            forIterable(cd, coll, nameNode.text, body, end, borrowMut, elDecl);
+            forIterable(cd, coll, nameNode.text, body, end, borrowMut, elDecl, it);
         } else if (etag != "" && it >= 0) {
             // M17: Elemente eines Vektors, Arrays oder Slices primitiver Art direkt in eine
             // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
@@ -4928,7 +5141,24 @@ private:
             } else {
                 x = declare(nameNode.text);
             }
-            emit("V[" + x.toString() + "] = " + item + ";");
+            // die Variable hat den deklarierten Typ: for (i64 x : [1, 2]) liest Elemente vom
+            // Typ i32 (R-4.22); ohne Umwandlung rechnete der Rumpf mit der Art der Elemente
+            string conv = "";
+            i64 dty = declOf(nameNode);
+            if (!borrowMut && dty >= 0 && it >= 0 && c.types.kind(dty) == TK::Prim && nkindOf(dty) != "") {
+                i64 itc = c.types.core(it);
+                if ((c.types.kind(itc) == TK::Vector || c.types.kind(itc) == TK::Array || c.types.kind(itc) == TK::Slice) && c.types.nargs(itc) > 0) {
+                    i64 ety = c.types.arg(itc, 0);
+                    if (c.types.kind(ety) == TK::Prim && nkindOf(ety) != "" && c.types.rawPrim(ety) != c.types.rawPrim(dty)) {
+                        conv = CGen::ctag(c.types.rawPrim(dty));
+                    }
+                }
+            }
+            if (conv != "") {
+                emit("V[" + x.toString() + "] = rt_conv_num(" + item + ", " + conv + ");");
+            } else {
+                emit("V[" + x.toString() + "] = " + item + ";");
+            }
             if (writeBack && seqCase && primElems(it)) {
                 scopeBack("if (" + i + " > 0) rt_for_back(" + coll + ", " + i + " - 1, &V[" + x.toString() + "]);");
             }
@@ -4981,7 +5211,7 @@ private:
 
     // R-13.10: for über eine Klasse mit Iterable (begin, done, at, next); for (mut …) liest die
     // Elemente mit atMut (MutIterable)
-    void forIterable(i64 d, string coll, string name, Node body, string end, bool mutable, i64 elemTy) mut {
+    void forIterable(i64 d, string coll, string name, Node body, string end, bool mutable, i64 elemTy, i64 recvTy) mut {
         i64 cursorTy = iterCursor(d);
         string begin = iterMethod(d, "begin", 0, -1);
         string done = iterMethod(d, "done", 1, cursorTy);
@@ -4991,6 +5221,50 @@ private:
         string res = tmp();
         string a1 = tmp();
         string view = "rv_view(" + coll + ")";
+        // M48: ein Cursor vom Typ i64 an einem Objekt, dessen Klasse feststeht: begin, done und
+        // next in ihrer nativen Fassung, at in der Fassung zur Belegung der Typ-Parameter
+        string nbegin = "";
+        string ndone = "";
+        string nnext = "";
+        if (!noCompact && recvTy >= 0 && c.types.kind(recvTy) == TK::Named && cursorTy >= 0 && nkindOf(cursorTy) == "i" && c.types.rawPrim(cursorTy) == "i64") {
+            nbegin = iterDirect(d, recvTy, "begin", 0, -1, "i");
+            ndone = iterDirect(d, recvTy, "done", 1, cursorTy, "ib");
+            nnext = iterDirect(d, recvTy, "next", 1, cursorTy, "ii");
+        }
+        if (nbegin != "" && ndone != "" && nnext != "") {
+            string atv = iterDirect(d, recvTy, mutable ? "atMut" : "at", 1, cursorTy, "");
+            if (atv != "") {
+                at = atv;
+            }
+            string nc = natTmp();
+            string nd = natTmp();
+            string nn = natTmp();
+            call(nbegin + "(&" + nc + ", " + view + ")");
+            string nhead = newLabel();
+            emit(nhead + ":;");
+            call(ndone + "(&" + nd + ", " + view + ", " + nc + ")");
+            emit("if (" + nd + ") goto " + end + ";");
+            string nitem = tmp();
+            emit(a1 + " = rn_box(" + nc + ", RT_I64);");
+            call(at + "(&" + nitem + ", " + view + ", &" + a1 + ")");
+            pushScope();
+            if (mutable && placeTy(elemTy)) {
+                bindPlace(name, nitem);
+            } else {
+                i64 nx = declare(name);
+                emit("V[" + nx.toString() + "] = " + nitem + ";");
+            }
+            stmt(body);
+            popScope();
+            emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
+            emit("if (st == ST_CONT) st = ST_OK;");
+            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            chk();
+            call(nnext + "(&" + nn + ", " + view + ", " + nc + ")");
+            emit(nc + " = " + nn + ";");
+            emit("goto " + nhead + ";");
+            return;
+        }
         call(begin + "(&" + cur + ", " + view + ", NULL)");
         string head = newLabel();
         emit(head + ":;");
@@ -5017,6 +5291,57 @@ private:
         emit(a1 + " = " + cur + ";");
         call(next + "(&" + cur + ", " + view + ", &" + a1 + ")");
         emit("goto " + head + ";");
+    }
+
+    // M48: Cursor-Methode name der Klasse d am Empfänger mit dem Typ recvTy ohne Verteiler:
+    // mit want die native Fassung (cres__N_…), wenn ihre Signatur want ist; mit want == "" die
+    // Fassung zur Belegung der Typ-Parameter (cres__M_…_S_…). "" ohne solche Fassung.
+    string iterDirect(i64 d, i64 recvTy, string name, i64 nparams, i64 cursorTy, string want) mut {
+        i64[] none = [];
+        var namedTy = c.types.named(d, none);
+        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
+        i64 pick = -1;
+        for (i64 i = 0; i < ms.length; i++) {
+            ref MethodInfo m = ms[i];
+            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
+                continue;
+            }
+            if (nparams == 0 || cursorTy < 0 || c.types.core(m.params[0].ty) == c.types.core(cursorTy)) {
+                pick = i;
+                break;
+            }
+            if (pick < 0) {
+                pick = i;
+            }
+        }
+        if (pick < 0) {
+            return "";
+        }
+        ref MethodInfo m = ms[pick];
+        if (!m.hasBody || m.isStatic || m.tparams.length > 0 || m.targs.length > 0 || overridden(m.owner, m.member) || isNative(m.owner, m.member)) {
+            return "";
+        }
+        string[] vd = versionDescsTy(m, recvTy);
+        string ver = "";
+        if (vd.length > 0) {
+            ver = versionFor(0, m.owner, m.member, vd);
+        }
+        if (want == "") {
+            return ver;
+        }
+        string sig = "";
+        if (ver != "") {
+            sig = versionSig(ver, m.owner, m.member, vd);
+        } else {
+            sig = fastSig(m.owner, m.member);
+        }
+        if (sig != want) {
+            return "";
+        }
+        if (ver != "") {
+            return "cres__N_" + ver.substring(8, ver.length);
+        }
+        return "cres__N_" + m.owner.toString() + "_" + m.member.toString();
     }
 
     // Cursortyp der Klasse d: Ergebnis von begin(); -1 ohne
@@ -5365,7 +5690,8 @@ private:
             // R-9.10: Eine neue Exception ersetzt die laufende, die in suppressed der neuen kommt;
             // R-9.14: verlässt sie finally beim Aufräumen nach einem Programmfehler, endet das
             // Programm sofort
-            string sup = fieldIndex(c.p.lookupFull("cres.core.Exception"), "suppressed").toString();
+            i64 exDef = c.p.lookupFull("cres.core.Exception");
+            string sup = layouts[exDef].pos[fieldIndex(exDef, "suppressed")].toString();
             emit("if (st != ST_OK) { if (" + saved + " == ST_THROW) { if (st == ST_THROW) st = rt_suppress(" + exc + ", " + sup + "); else { int d_ = rt_drop(" + exc + "); if (d_) st = d_; } } else if (" + saved + " == ST_FATAL) rt_cleanup_abort(st); }");
             emit("else { st = " + saved + "; rt_exc = " + exc + "; rt_exc_trace = " + tr + "; }");
         }
@@ -5507,6 +5833,25 @@ private:
         return "OP_SHR";
     }
 
+    // M48: Ort (rv*) des Felds idx an obj. Ein rohes Feld hat keinen rv-Ort: der Wert kommt
+    // in eine Zelle, die cellEnd zurückschreibt (wie bei einem kompakten Vektor)
+    string fieldSlot(i64 d, i64 idx, string obj) mut {
+        string place = fieldRef(d, idx, obj);
+        string tag = fieldTag(d, idx);
+        if (tag == "") {
+            return "(&" + place + ")";
+        }
+        string cell = tmp();
+        string p = ptrTmp();
+        emit(cell + " = " + CGen::rnBox(place, tag) + ";");
+        emit(p + " = &" + cell + ";");
+        f.cellP.push(p);
+        f.cellC.push(cell);
+        f.cellB.push("");
+        f.cellI.push(place + " = " + CGen::rnRead("(*" + p + ")", tag) + ";");
+        return p;
+    }
+
     // Ort eines Ausdrucks (slot); liefert einen C-Ausdruck vom Typ rv*
     string slot(Node e) mut {
         if (e.kind == "paren") {
@@ -5524,7 +5869,9 @@ private:
             }
             i64 idx = fieldIndex(f.cls, e.text);
             if (idx >= 0 && f.thisExpr != "") {
-                return "(&rv_o(" + f.thisExpr + ")->slots[" + idx.toString() + "])";
+                i64 fcls = f.cls;
+                string fthis = f.thisExpr;
+                return fieldSlot(fcls, idx, fthis);
             }
             emit("st = rt_internal(" + cstr(e.text + " ist unbekannt") + "); goto " + target() + ";");
             return "((rv*)NULL)";
@@ -5538,8 +5885,11 @@ private:
                 d = classOf(ot);
             }
             i64 idx = fieldIndex(d, e.kids[1].text);
+            if (fieldTag(d, idx) != "") {
+                return fieldSlot(d, idx, ov);
+            }
             string p = ptrTmp();
-            emit(p + " = &rv_o(" + ov + ")->slots[" + idx.toString() + "];");
+            emit(p + " = &" + fieldRef(d, idx, ov) + ";");
             return p;
         }
         if (e.kind == "index") {
@@ -5881,7 +6231,11 @@ private:
             }
             i64 idx = fieldIndex(f.cls, e.text);
             if (idx >= 0 && f.thisExpr != "") {
-                return "rv_o(" + f.thisExpr + ")->slots[" + idx.toString() + "]";
+                string fc = fieldCached(e.text);
+                if (fc != "") {
+                    return fc;
+                }
+                return fieldRef(f.cls, idx, f.thisExpr);
             }
             return "";
         }
@@ -5905,7 +6259,7 @@ private:
             if (o == "") {
                 return "";
             }
-            return "rv_o(" + o + ")->slots[" + idx.toString() + "]";
+            return fieldRef(c.types.idOf(ot), idx, o);
         }
         return "";
     }
@@ -5940,7 +6294,7 @@ private:
         if (idx < 0) {
             return "";
         }
-        return "rv_o(" + r + ")->slots[" + idx.toString() + "]";
+        return fieldRef(c.types.idOf(ot), idx, r);
     }
 
     // x == null oder x != null mit einem Ort x (M24): der Ort, sonst ""
@@ -6073,7 +6427,8 @@ private:
         if (ot >= 0) {
             idx = fieldIndex(c.types.idOf(ot), e.kids[1].text);
         }
-        return "rv_o(" + placeEx(object) + ")->slots[" + idx.toString() + "]";
+        string pobj = placeEx(object);
+        return fieldRef(ot >= 0 ? c.types.idOf(ot) : -1, idx, pobj);
     }
 
     // Enum, dessen Varianten keine Daten tragen: der Wert ist die Variante in v.i (M19)
@@ -6631,7 +6986,7 @@ private:
         if (a.kind == "this") {
             return "rv_view(" + f.thisExpr + ")";
         }
-        return "rv_view(" + rvPlace(a) + ")";
+        return CGen::rvOf(rvPlace(a), CGen::ctag(natPrim(a)));
     }
 
     static string natCType(string k) {
@@ -7521,7 +7876,7 @@ private:
                 string sv = rvPlace(x0.kids[0].kids[0]);
                 string si = nat(x0.kids[1].kids[0].kids[0]);
                 string sj = nat(x0.kids[1].kids[1].kids[0]);
-                call("rt_vec_swap(" + sv + ", " + si + ", " + sj + ")");
+                call("rn_vec_swap(" + sv + ", " + si + ", " + sj + ")");
                 return;
             }
             discard natCall(x0);
@@ -8020,7 +8375,10 @@ private:
         i64 idx = fieldIndex(f.cls, n.text);
         if (idx >= 0 && f.thisExpr != "") {
             string te = f.thisExpr;
-            emit(r + " = rv_view(rv_o(" + te + ")->slots[" + idx.toString() + "]);");
+            i64 fcls = f.cls;
+            string fc = fieldCached(n.text);
+            string fval = fc != "" ? "rv_view(" + fc + ")" : CGen::rvOf(fieldRef(fcls, idx, te), fieldTag(fcls, idx));
+            emit(r + " = " + fval + ";");
             return r;
         }
         if (f.cls >= 0) {
@@ -8290,7 +8648,8 @@ private:
             // M47: Feld eines Elements über einen Ort mit Index: Sicht ohne Temporäre
             string pe = placeEx(e);
             string rp = tmp();
-            emit(rp + " = rv_view(" + pe + ");");
+            string ptag = CGen::ctag(natPrim(e));
+            emit(rp + " = " + CGen::rvOf(pe, ptag) + ";");
             return rp;
         }
         checkPlace(object, false);
@@ -8310,7 +8669,7 @@ private:
             idx = fieldIndex(d, fname);
         }
         if (idx >= 0) {
-            emit(r + " = rv_view(rv_o(" + ov + ")->slots[" + idx.toString() + "]);");
+            emit(r + " = " + CGen::rvOf(fieldRef(d, idx, ov), fieldTag(d, idx)) + ";");
         } else if (fname == "length" || fname == "byteLength") {
             string bytes = "0";
             if (fname == "byteLength") {
@@ -8675,7 +9034,11 @@ private:
             }
             i64 idx = fieldIndex(d, e.kids[1].text);
             string r = tmp();
-            emit(r + " = " + mk + "(&rv_o(" + ov + ")->slots[" + idx.toString() + "]);");
+            if (fieldTag(d, idx) != "") {
+                emit(r + " = rt_place_raw(&" + fieldRef(d, idx, ov) + ", " + fieldTag(d, idx) + ");");
+            } else {
+                emit(r + " = " + mk + "(&" + fieldRef(d, idx, ov) + ");");
+            }
             return r;
         }
         if (e.kind == "name" && lookup(e.text) == "" && f.thisExpr != "") {
@@ -8683,7 +9046,14 @@ private:
             if (idx >= 0) {
                 string r = tmp();
                 string te = f.thisExpr;
-                emit(r + " = " + mk + "(&rv_o(" + te + ")->slots[" + idx.toString() + "]);");
+                i64 fcls = f.cls;
+                string fplace = fieldRef(fcls, idx, te);
+                string ftag = fieldTag(fcls, idx);
+                if (ftag != "") {
+                    emit(r + " = rt_place_raw(&" + fplace + ", " + ftag + ");");
+                } else {
+                    emit(r + " = " + mk + "(&" + fplace + ");");
+                }
                 return r;
             }
         }

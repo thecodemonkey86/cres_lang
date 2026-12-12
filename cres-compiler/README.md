@@ -82,7 +82,7 @@ Comparison: `python cres-compiler/compare_c.py [--fr N] [--only-fr] [--gcc] [--e
 
 Unicode tables (`runtime/cres_unicode.h`, `cres_unicode_ign.h`) are created with `runtime/gen_unicode.rs` from the standard library of Rust and with `gen_unicode_ignorable.py`; thus `char` and strings behave as in the interpreter. Texts of operating system errors in `IOException` come from the C library (not specified after V-13.12). Paths and command line arguments are UTF-8; under Windows, file accesses go through the `wchar_t` versions.
 
-Use `--exe` to select the compiler build. With `--cflags "-DCRES_NATCHECK"`, the runtime checks the value kind at each generated native read.
+Use `--exe` to select the compiler build. With `--cflags "-DCRES_NATCHECK"`, the runtime checks the value kind at each generated native read. With `--nocompact` the C code keeps every field of an object as a tagged value (`CRES_GEN_NOCOMPACT=1`); normally fields of a native primitive type are stored raw in front of the object header and `for` over a class with `Iterable` calls the cursor methods in their native versions (M48).
 
 Native base values (M7): Pure expressions above `i8`–`i64`, `char` and `bool` without invocations are evaluated directly by the generator in C as `int64_t`; the rapid case is in `cres_rt.h` (`rn_…`), all other cases go through the rv paths as in the interpreter. Local variables and parameters of these types are C variables (C)`int64_t x…`, except when it controls a lambda; or `take`/`replace` It needs a tuple assignment as a place. Small blocks manage the runtime themselves (free lists per size class), `xmalloc`/`xfree`).
 

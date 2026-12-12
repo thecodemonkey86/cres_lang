@@ -1336,6 +1336,9 @@ static int destruct(RObj* o);
 /* Felder im selben Block wie das Objekt (M7, rt_obj_new) */
 static int slots_inline(RObj* o) { return o->slots == (rv*)(o + 1); }
 
+/* M48: Anfang des Blocks eines Objekts (vor dem Kopf liegen die rohen Felder seiner Klasse) */
+static void* obj_block(RObj* o) { return (char*)o - (o->cls ? 8 * (size_t)o->cls->nraw : 0); }
+
 static void obj_free(RObj* o) {
     if (rt_nofree) return;
     if (!slots_inline(o)) xfree(o->slots);
@@ -1345,7 +1348,7 @@ static void obj_free(RObj* o) {
         xfree(o->native);
         o->native = NULL;
     }
-    if (o->weak == 0) xfree(o);
+    if (o->weak == 0) xfree(obj_block(o));
     else o->freed = 1;
 }
 
@@ -1373,7 +1376,7 @@ int rt_drop_slow(rv v) {
         }
         if (v.form == F_WEAK) {
             if (o->weak > 0) o->weak--;
-            if (o->weak == 0 && o->freed && !rt_nofree) xfree(o);
+            if (o->weak == 0 && o->freed && !rt_nofree) xfree(obj_block(o));
         }
         return ST_OK;
     }
@@ -1646,8 +1649,12 @@ RObj* rt_obj_new(const RClass* c, const RTy** targs, int32_t ntargs) {
     RObj* o;
     /* M7: Objekt und Felder in einem Block. Map, Set und Leser hängen Einträge an (rt_vec_push);
      * vec_reserve zieht dann in einen eigenen Block um, obj_free und clear achten darauf. */
-    o = (RObj*)xmalloc(sizeof(RObj) + sizeof(rv) * (size_t)c->nfields);
+    /* M48: rohe Felder (je 8 Byte, mit 0 belegt) liegen vor dem Kopf */
+    size_t pre = 8 * (size_t)c->nraw;
+    char* blk = (char*)xmalloc(pre + sizeof(RObj) + sizeof(rv) * (size_t)c->nfields);
+    o = (RObj*)(blk + pre);
     memset(o, 0, sizeof *o);
+    for (int32_t i = 0; i < c->nraw; i++) FI(o, i) = 0;
     o->slots = (rv*)(o + 1);
     o->cls = c;
     o->alive = 1;
@@ -1863,9 +1870,31 @@ int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
     return ST_OK;
 }
 
+/* M48: rohes Wort der Art tag als Wert und zurück */
+static rv raw_load(const void* p, uint8_t tag) {
+    if (tag == RT_F64) return rv_f64(*(const double*)p);
+    if (tag == RT_F32) return rv_f32(*(const float*)p);
+    return rv_mk(*(const int64_t*)p, 0, tag, F_OWN);
+}
+static void raw_store(void* p, uint8_t tag, rv v) {
+    if (v.tag != tag) v = rt_conv_num(v, tag);
+    if (tag == RT_F64) *(double*)p = v.v.f;
+    else if (tag == RT_F32) { *(int64_t*)p = 0; *(float*)p = v.v.f32; }
+    else *(int64_t*)p = v.v.i;
+}
+
+rv rt_fld_load(const RObj* o, int i) {
+    const int32_t* fd = o->cls->fdesc;
+    if (!fd) return rv_view(o->slots[i]);
+    int32_t d = fd[i];
+    if (!(d >> 16)) return rv_view(o->slots[d & 0xFFFF]);
+    return raw_load(&FI(o, d & 0xFFFF), (uint8_t)(d >> 16));
+}
+
 rv rt_place_get(rv pl) {
     if (pl.tag != RT_PLACE) return pl;
     if (pl.form == 0) return rv_view(*(rv*)pl.v.p);
+    if (pl.form == 2) return raw_load(pl.v.p, (uint8_t)pl.x);
     int64_t pos;
     RObj* o = place_vec(pl, &pos);
     return rt_vec_view(o, pos);
@@ -1873,6 +1902,10 @@ rv rt_place_get(rv pl) {
 
 int rt_place_set(rv pl, rv v) {
     if (pl.tag != RT_PLACE) return ST_OK;
+    if (pl.form == 2) {
+        if (v.tag > RT_UNINIT && v.tag < RT_STR) raw_store(pl.v.p, (uint8_t)pl.x, v);
+        return ST_OK;
+    }
     if (pl.form == 1) {
         int64_t pos;
         RObj* o = place_vec(pl, &pos);
@@ -1913,7 +1946,7 @@ rv* rt_place_bind(rv pl, rv* cell) {
 }
 
 void rt_place_end(rv pl, rv* cell, rv* bound) {
-    if (pl.tag == RT_PLACE && pl.form == 1 && bound == cell) (void)rt_place_set(pl, *cell);
+    if (pl.tag == RT_PLACE && pl.form != 0 && bound == cell) (void)rt_place_set(pl, *cell);
 }
 
 /* for über Grundwerte: der Vektor hat eine andere Art als die erwartete */
@@ -2126,9 +2159,15 @@ int rt_unpack(rv v, int n, rv* out) {
     if (v.tag == RT_OBJ && v.form == F_OWN && ((RObj*)v.v.p)->cls) {
         /* R-5.25: Zerlegen; das Objekt wird ohne Destruktor freigegeben */
         RObj* o = (RObj*)v.v.p;
+        const int32_t* fd = o->cls->fdesc;
         for (int i = 0; i < n; i++) {
-            out[i] = o->slots[i];
-            o->slots[i] = rv_moved();
+            if (fd && (fd[i] >> 16)) {
+                out[i] = rt_fld_load(o, i);
+                continue;
+            }
+            int k = fd ? (fd[i] & 0xFFFF) : i;
+            out[i] = o->slots[k];
+            o->slots[k] = rv_moved();
         }
         o->alive = 0;
         return ST_OK;
@@ -2226,6 +2265,7 @@ static int copy_levels(RObj* n, const RClass* c, rv src) {
     if (st) return st;
     if (c->copy) return c->copy(n, src);
     RObj* o = (RObj*)src.v.p;
+    for (int k = c->rfirst; k < c->nraw; k++) FI(n, k) = FI(o, k);
     for (int k = c->first; k < c->nfields; k++) {
         rv x = o->slots[k];
         if (x.tag == RT_OBJ && x.form == F_OWN) {
@@ -5615,9 +5655,10 @@ static int dyn_from(rv* out, rv v, int consume) {
         RObj* o = rv_o(v);
         kind = o->cls ? DY_OBJ : DY_VEC;
         if (o->cls) d->slots[3] = rt_str_c(o->cls->full);
-        for (int64_t i = 0; i < o->len; i++) {
+        int64_t nitems = o->cls && o->cls->fdesc ? o->cls->ntotal : o->len;
+        for (int64_t i = 0; i < nitems; i++) {
             rv item;
-            st = dyn_from(&item, rt_vec_view(o, i), 0);
+            st = dyn_from(&item, o->cls && o->cls->fdesc ? rt_fld_load(o, (int)i) : rt_vec_view(o, i), 0);
             if (st) return st;
             st = dyn_push(d, item);
             if (st) return st;
@@ -7299,10 +7340,52 @@ int rt_fatal_text(const char* name, rv msg) {
     return fatal_v(name, b.p);
 }
 
+/* M48: one array per distinct list of type arguments, shared by every object and call that
+   uses it and never released (before, each new of a generic class and each call of a generic
+   method allocated its own array, which nobody freed). The last lists of a thread are found
+   without the lock. */
+typedef struct TargsNode {
+    struct TargsNode* next;
+    int n;
+    const RTy* a[1];
+} TargsNode;
+
+#define TARGS_TAB 256
+#define TARGS_LAST 4
+static TargsNode* targs_tab[TARGS_TAB];
+static RT_TLS const TargsNode* targs_last[TARGS_LAST];
+static RT_TLS unsigned targs_turn = 0;
+
 const RTy** rt_targs_copy(const RTy** a, int n) {
-    const RTy** r = (const RTy**)xmalloc(sizeof(RTy*) * (size_t)(n + 1));
-    for (int i = 0; i < n; i++) r[i] = a[i];
-    return r;
+    for (int k = 0; k < TARGS_LAST; k++) {
+        const TargsNode* c = targs_last[k];
+        if (!c || c->n != n) continue;
+        int i = 0;
+        while (i < n && c->a[i] == a[i]) i++;
+        if (i == n) return (const RTy**)c->a;
+    }
+    uintptr_t h = (uintptr_t)n;
+    for (int i = 0; i < n; i++) h = h * 31 + ((uintptr_t)a[i] >> 4);
+    TargsNode** head = &targs_tab[h % TARGS_TAB];
+    if (rt_mt) mu_lock(&tab_mu);
+    TargsNode* p = *head;
+    for (; p; p = p->next) {
+        if (p->n != n) continue;
+        int i = 0;
+        while (i < n && p->a[i] == a[i]) i++;
+        if (i == n) break;
+    }
+    if (!p) {
+        p = (TargsNode*)xmalloc(sizeof(TargsNode) + sizeof(RTy*) * (size_t)n);
+        p->n = n;
+        for (int i = 0; i < n; i++) p->a[i] = a[i];
+        p->a[n] = NULL;
+        p->next = *head;
+        *head = p;
+    }
+    if (rt_mt) mu_unlock(&tab_mu);
+    targs_last[targs_turn++ % TARGS_LAST] = p;
+    return (const RTy**)p->a;
 }
 
 const RTy* rt_targ(rv self, int32_t cls, int idx) {

@@ -1,0 +1,204 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-7.3, R-8.23
+// Erwartet: Ausgabe "30 40 10 \n40 -1\nat 30\n30\n10 1\n11 51\nxx\nyy\n21 1\n720600 true 1500\n30 40 59942\n710\n12 30 15\n3 10 3 10\n2100 6\nt012"; Exit-Code 0
+// M48: for über eigene und eingebaute Klassen mit Iterable und einem Cursor vom Typ i64: break,
+// continue, return und eine Ausnahme im Rumpf, geschachtelte Schleifen über dieselbe Sammlung
+// und for (mut …). Schleifen in Methoden lesen Felder von this, die der Rumpf
+// oder ein Aufruf darin ändert.
+using cres.core.Iterable;
+using cres.core.MutIterable;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Deque;
+
+class Ring<T> {
+    import MutIterable<T, i64>;
+public:
+    T[] items = [];
+    i64 start = 0;
+    i64 steps = 0;
+    void add(own T x) mut { items.push(x); }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[(start + c) % items.length]; }
+    ref mut T atMut(i64 c) mut { return mut items[(start + c) % items.length]; }
+
+    i64 count(T x) where T : Equatable<T> {
+        i64 n = 0;
+        for (T y : this) {
+            if (y == x) { n++; }
+        }
+        return n;
+    }
+}
+
+class Num {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+class Table {
+public:
+    i64[] cells = [1, 2, 3, 4];
+    i64[] other = [10, 20, 30, 40];
+    Num[] nums = [new Num(1), new Num(2), new Num(3)];
+    string name = "t";
+    i64 total = 0;
+    f64 mean = 0.0;
+
+    // nur lesend: die Felder stehen über die ganze Schleife fest
+    i64 sum() {
+        i64 s = 0;
+        for (i64 i = 0; i < cells.length; i++) {
+            s += cells[i] + Table::weight(nums[i % nums.length]);
+        }
+        return s;
+    }
+
+    static i64 weight(Num n) { return n.v * 100; }
+
+    // ändert Elemente über das Feld und zählt in einem Feld mit
+    void scale(i64 k) mut {
+        for (i64 i = 0; i < cells.length; i++) {
+            cells[i] = cells[i] * k;
+            total += cells[i];
+            mean = cast<f64>(total) / 2.0;
+        }
+    }
+
+    // tauscht zwei Felder in der Schleife: jede Runde liest die neue Belegung
+    string flip(i64 rounds) mut {
+        string seen = "";
+        i64 r = 0;
+        while (r < rounds) {
+            seen = seen + cells[0].toString() + " ";
+            i64[] t = replace(mut cells, []);
+            cells = replace(mut other, t);
+            r++;
+        }
+        return seen;
+    }
+
+    // ein Aufruf im Rumpf vergrößert den Vektor im Feld
+    i64 growing() mut {
+        i64 n = 0;
+        for (i64 i = 0; i < cells.length && i < 6; i++) {
+            if (cells.length < 6) { extend(); }
+            n += cells[i];
+        }
+        return n;
+    }
+
+    void extend() mut { cells.push(1000); }
+
+    void rename() mut {
+        i64 i = 0;
+        while (i < 3) {
+            name = name + i.toString();
+            i++;
+        }
+    }
+}
+
+class Scan {
+public:
+    static i64 firstOver(Ring<i64> r, i64 limit) {
+        for (i64 x : r) {
+            if (x > limit) { return x; }
+        }
+        return -1;
+    }
+
+    static i64 failing(Ring<i64> r) {
+        i64 seen = 0;
+        try {
+            for (i64 x : r) {
+                seen += x;
+                if (x == 30) { throw new Exception("at 30"); }
+            }
+        } catch (Exception e) {
+            print(e.message);
+        }
+        return seen;
+    }
+}
+
+i32 main(string[] args) {
+    Ring<i64> r = new Ring<i64>();
+    for (i64 i = 1; i <= 5; i++) { r.add(i * 10); }
+    r.start = 2;
+    string line = "";
+    for (i64 x : r) {
+        if (x == 50) { continue; }
+        if (x == 20) { break; }
+        line = line + x.toString() + " ";
+    }
+    print(line);
+    print(Scan::firstOver(r, 35).toString() + " " + Scan::firstOver(r, 99).toString());
+    print(Scan::failing(r).toString());
+    i64 pairs = 0;
+    for (i64 x : r) {
+        for (i64 y : r) {
+            if (x < y) { pairs++; }
+        }
+    }
+    print(pairs.toString() + " " + r.count(30).toString());
+    for (mut i64 x : mut r) {
+        x = x + 1;
+    }
+    print(r.items[0].toString() + " " + r.items[4].toString());
+    Ring<string> words = new Ring<string>();
+    words.add("x");
+    words.add("y");
+    for (mut string w : mut words) {
+        w = w + w;
+    }
+    for (string w : words) { print(w); }
+    Ring<Num> nums = new Ring<Num>();
+    nums.add(new Num(1));
+    nums.add(new Num(2));
+    for (mut Num n : mut nums) { n.v = n.v * 7; }
+    i64 ns = 0;
+    for (Num n : nums) { ns += n.v; }
+    print(ns.toString() + " " + words.count("yy").toString());
+    SortedMap<i64, i64> m = new SortedMap<i64, i64>();
+    SortedSet<string> set = new SortedSet<string>();
+    Deque<i64> dq = new Deque<i64>();
+    for (i64 i = 0; i < 1500; i++) {
+        m.put((i * 7919) % 1500, i);
+        set.add("k" + (i % 40).toString());
+        dq.pushFront(i);
+    }
+    i64 keys = 0;
+    i64 last = -1;
+    bool sorted = true;
+    for (var e : m) {
+        if (e.key <= last) { sorted = false; }
+        last = e.key;
+        keys += e.key;
+        if (e.key == 1200) { break; }
+    }
+    print(keys.toString() + " " + sorted.toString() + " " + m.length().toString());
+    i64 words2 = 0;
+    for (string s : set) {
+        if (s.length == 2) { continue; }
+        words2++;
+    }
+    i64 front = 0;
+    for (i64 x : dq) {
+        front = front * 3 + x;
+        if (x < 1497) { break; }
+    }
+    print(words2.toString() + " " + set.length().toString() + " " + front.toString());
+    Table t = new Table();
+    print(t.sum().toString());
+    t.scale(3);
+    print(t.cells[3].toString() + " " + t.total.toString() + " " + t.mean.toString());
+    print(t.flip(3) + t.cells[0].toString());
+    print(t.growing().toString() + " " + t.cells.length.toString());
+    t.rename();
+    print(t.name);
+    return 0;
+}

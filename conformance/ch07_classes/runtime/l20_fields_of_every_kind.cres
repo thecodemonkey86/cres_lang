@@ -1,0 +1,152 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3, R-7.9, R-7.10, R-7.12
+// Erwartet: Ausgabe "-8 -16 -32 -64 8 16 32 64 200\ns t null x true 1.5 2.5 2\n-7 -17 -64 -63 9 32 31 1000000000064 201\ns! u -63 y false 3 3 3\n-62 -59 true 1.5 z\n39 6 false -10\n78 -20 true\n39 41 41\n-57 -28.5\n9000000008\n9000000009 derived true\n2 5 derived 9000000000\n~derived 4 true\nend\n~derived 3 true"; Exit-Code 0
+// M48: Felder jedes Grundtyps zwischen Feldern mit Objekten, Strings, Vektoren und nullbaren
+// Werten: lesen, schreiben, zusammengesetzt zuweisen, als mut-Argument und über ref mut. Eine
+// abgeleitete Klasse fügt Felder hinzu, eine Kopie nimmt alle mit, der Destruktor liest sie noch.
+class Tag {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+}
+
+class Mixed {
+public:
+    i8 a = -8;
+    string s = "s";
+    i16 b = -16;
+    i32 c = -32;
+    Tag tag = new Tag("t");
+    i64 d = -64;
+    ui8 e = 8;
+    ui16 g = 16;
+    i64? opt = null;
+    ui32 h = 32;
+    ui64 k = 64;
+    byte y = cast<byte>(cast<ui8>(200));
+    char ch = 'x';
+    bool on = true;
+    f64 x = 1.5;
+    f32 w = 2.5;
+    i64[] list = [1, 2];
+
+    string ints() {
+        return a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString() + " " + e.toString() + " " + g.toString() + " " + h.toString() + " " + k.toString() + " " + y.toString();
+    }
+
+    string rest() {
+        string o = "null";
+        i64? seen = opt;
+        if (seen != null) { o = seen.toString(); }
+        return s + " " + tag.name + " " + o + " " + ch.toString() + " " + on.toString() + " " + x.toString() + " " + w.toString() + " " + list.length.toString();
+    }
+
+    void grow() mut {
+        a += 1;
+        b -= 1;
+        c = c * 2;
+        d++;
+        e = e + 1;
+        g = g * 2;
+        h--;
+        k += 1000000000000;
+        y = cast<byte>(cast<ui8>(201));
+        ch = 'y';
+        on = !on;
+        x = x * 2.0;
+        w += 0.5;
+        opt = d;
+        s = s + "!";
+        list.push(3);
+        tag = new Tag("u");
+    }
+}
+
+class Ops {
+public:
+    static void bump(mut i64 v) { v = v + 1; }
+    static void bump32(mut i32 v) { v += 5; }
+    static void flip(mut bool v) { v = !v; }
+    static void half(mut f64 v) { v = v / 2.0; }
+    static void next(mut char v) { v = 'z'; }
+    static i64 twice(i64 v) { return v * 2; }
+}
+
+class Base {
+public:
+    i64 id;
+    string label = "base";
+    bool flag = false;
+    constructor(i64 id) { this.id = id; }
+    copy(Base other) { this.id = other.id; this.label = other.label; this.flag = other.flag; }
+    destructor() { print("~" + label + " " + id.toString() + " " + flag.toString()); }
+    virtual i64 sum() { return id; }
+}
+
+class Derived : Base {
+public:
+    f64 scale = 2.0;
+    i32 extra = 5;
+    string note = "derived";
+    i64 big = 9000000000;
+    constructor(i64 id) : base(id) { this.label = "derived"; }
+    copy(Derived other) { this.scale = other.scale; this.extra = other.extra; this.note = other.note; this.big = other.big; }
+    override i64 sum() { return id + extra + big; }
+}
+
+i32 main(string[] args) {
+    Mixed m = new Mixed();
+    print(m.ints());
+    print(m.rest());
+    m.grow();
+    print(m.ints());
+    print(m.rest());
+    Ops::bump(mut m.d);
+    Ops::bump32(mut m.c);
+    Ops::flip(mut m.on);
+    Ops::half(mut m.x);
+    Ops::next(mut m.ch);
+    print(m.d.toString() + " " + m.c.toString() + " " + m.on.toString() + " " + m.x.toString() + " " + m.ch.toString());
+    {
+        ref mut i64 r = mut m.d;
+        r = r + 100;
+        r++;
+    }
+    {
+        ref mut f32 r = mut m.w;
+        r = r * 2.0;
+    }
+    {
+        ref mut bool r = mut m.on;
+        r = false;
+    }
+    {
+        ref mut i8 r = mut m.a;
+        r -= 3;
+    }
+    print(m.d.toString() + " " + m.w.toString() + " " + m.on.toString() + " " + m.a.toString());
+    print(Ops::twice(m.d).toString() + " " + (m.d + m.c).toString() + " " + (m.x < 2.0).toString());
+    m.d = m.d > 0 ? m.d : -m.d;
+    i64 old = m.d++;
+    i64 now = ++m.d;
+    print(old.toString() + " " + now.toString() + " " + m.d.toString());
+    Mixed[] ms = [new Mixed(), new Mixed()];
+    ms[1].d = 7;
+    ms[0].d += ms[1].d;
+    ms[1].x = cast<f64>(ms[0].d) / 2.0;
+    print(ms[0].d.toString() + " " + ms[1].x.toString());
+    Base p = new Derived(3);
+    p.flag = true;
+    print(p.sum().toString());
+    {
+        Base q = copy(p);
+        q.id = 4;
+        print(q.sum().toString() + " " + q.label + " " + q.flag.toString());
+        Derived? dq = q as Derived;
+        if (dq != null) {
+            print(dq.scale.toString() + " " + dq.extra.toString() + " " + dq.note + " " + dq.big.toString());
+        }
+    }
+    print("end");
+    return 0;
+}

@@ -82,7 +82,7 @@ Vergleich: `python cres-compiler/compare_c.py [--fr N] [--only-fr] [--gcc] [--ex
 
 Unicode-Tabellen (`runtime/cres_unicode.h`, `cres_unicode_ign.h`) entstehen mit `runtime/gen_unicode.rs` aus der Standardbibliothek von Rust und mit `gen_unicode_ignorable.py`; damit verhalten sich `char` und Strings wie im Interpreter. Texte von Betriebssystemfehlern in `IOException` kommen aus der C-Bibliothek (nach V-13.12 nicht festgelegt). Pfade und Kommandozeilenargumente sind UTF-8; unter Windows gehen Dateizugriffe über die `wchar_t`-Fassungen.
 
-Mit `--exe` lässt sich der Compiler-Build auswählen. Bei `--cflags "-DCRES_NATCHECK"` prüft die Laufzeit die Art des Werts bei jedem erzeugten nativen Lesezugriff.
+Mit `--exe` lässt sich der Compiler-Build auswählen. Bei `--cflags "-DCRES_NATCHECK"` prüft die Laufzeit die Art des Werts bei jedem erzeugten nativen Lesezugriff. Mit `--nocompact` behält der C-Code jedes Feld eines Objekts als Wert mit Marke (`CRES_GEN_NOCOMPACT=1`); sonst liegen Felder eines nativen Grundtyps roh vor dem Objektkopf, und `for` über eine Klasse mit `Iterable` ruft die Cursor-Methoden in ihrer nativen Fassung (M48).
 
 Native Grundwerte (M7): Reine Ausdrücke über `i8`–`i64`, `char` und `bool` ohne Aufrufe wertet der Generator direkt in C als `int64_t` aus; der schnelle Fall steht in `cres_rt.h` (`rn_…`), alle anderen Fälle gehen über die rv-Pfade wie im Interpreter. Lokale Variablen und Parameter dieser Typen sind C-Variablen (`int64_t x…`), außer ein Lambda erfasst sie oder `take`/`replace` bzw. eine Tupelzuweisung braucht sie als Ort. Kleine Blöcke verwaltet die Laufzeit selbst (Freilisten je Größenklasse, `xmalloc`/`xfree`).
 

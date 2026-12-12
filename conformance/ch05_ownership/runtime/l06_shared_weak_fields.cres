@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.18, V-1
+// Erwartet: Ausgabe "9000000005 2 false\nann 9000000005 false\n~ann 9000000005 2\ngone"; Exit-Code 0
+// M48: Ein shared-Objekt mit Feldern von Grundtypen: Änderungen über einen Alias sieht der
+// andere, ein weak-Verweis liefert das Objekt, solange es lebt, und der Destruktor liest die
+// Felder noch.
+class Account {
+public:
+    i64 balance = 0;
+    string owner;
+    i32 moves = 0;
+    bool open = true;
+    constructor(string owner) { this.owner = owner; }
+    destructor() { print("~" + owner + " " + balance.toString() + " " + moves.toString()); }
+    void deposit(i64 n) mut {
+        balance += n;
+        moves++;
+    }
+}
+
+class Bank {
+public:
+    static void pay(shared Account a, i64 n) {
+        a.deposit(n);
+    }
+    static string look(weak Account w) {
+        shared Account? a = w.lock();
+        if (a != null) {
+            return a.owner + " " + a.balance.toString() + " " + a.open.toString();
+        }
+        return "gone";
+    }
+}
+
+i32 main(string[] args) {
+    weak Account? keep = null;
+    {
+        shared Account first = new Account("ann");
+        shared Account second = first;
+        Bank::pay(first, 9000000000);
+        Bank::pay(second, 5);
+        second.open = false;
+        print(first.balance.toString() + " " + first.moves.toString() + " " + first.open.toString());
+        weak Account w = first;
+        print(Bank::look(w));
+        keep = w;
+    }
+    weak Account? k = keep;
+    if (k != null) {
+        print(Bank::look(k));
+    }
+    return 0;
+}

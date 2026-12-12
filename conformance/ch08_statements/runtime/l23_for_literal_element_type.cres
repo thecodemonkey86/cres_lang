@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-4.22
+// Erwartet: Ausgabe "4000000000\n10\n6000000000\n21\n120000\n10000000031"; Exit-Code 0
+// Die Schleifenvariable hat ihren deklarierten Typ, auch wenn die Elemente einen schmaleren
+// Typ haben: Der Rumpf rechnet in i64 und f64, nicht in der Art der Elemente.
+class Sum {
+public:
+    i64 total = 0;
+    f64 scaled = 0.0;
+}
+
+i32 main(string[] args) {
+    Sum s = new Sum();
+    for (i64 x : [2000000000, 5]) {
+        i64? y = x;
+        i64 z = (y ?? 0) + (y ?? 0);
+        s.total += z;
+        print(z.toString());
+    }
+    i32[] small = [2000000000, 7];
+    for (i64 x : small) {
+        i64? y = x;
+        i64 z = (y ?? 0) * 3;
+        s.total += z;
+        print(z.toString());
+    }
+    i16[] tiny = [30000, 30000];
+    i32 acc = 0;
+    for (i32 x : tiny) {
+        i32? y = x;
+        acc += (y ?? 0) * 2;
+    }
+    print(acc.toString());
+    print(s.total.toString());
+    return 0;
+}

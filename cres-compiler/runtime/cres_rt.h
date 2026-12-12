@@ -162,10 +162,20 @@ typedef struct RClass {
     RCopy copy;                /* copy-Rumpf dieser Stufe oder NULL */
     RMethod equals, compare, hash, describe;
     int32_t native;            /* 1 StringBuilder, 2 Map, 3 Set, 4 File */
-    const uint8_t* fowned;     /* Feld ist ein own-Objekt (für copy ohne Rumpf) */
+    const int32_t* fdesc;      /* M48: je Feld in der Reihenfolge der Deklaration (Art << 16) | Stelle; Art 0: rv in slots, sonst roh vor dem Kopf; NULL: alle rv */
     int (*dflt)(RObj* o, rv* args);  /* parameterloser Konstruktor (new T()) */
     const struct RTy* (*tmap)(const struct RTy** targs, int n, int32_t c, int idx);  /* Typargumente der Obertypen */
+    int32_t nraw;              /* M48: rohe Felder (je 8 Byte vor dem Kopf) einschließlich der geerbten */
+    int32_t rfirst;            /* M48: erstes eigenes rohes Feld */
+    int32_t ntotal;            /* M48: alle Felder (Länge von fdesc) */
 } RClass;
+
+/* M48: rohe Felder eines Objekts. Felder mit nativem Typ liegen als Wörter von 8 Byte vor dem
+ * Kopf (Feld j bei -8 * (j + 1)); nfields, first und slots zählen nur die rv-Felder. Eine
+ * Unterklasse hängt ihre rohen Felder weiter vorn an, ihre rv-Felder hinten. */
+#define FI(o, j) (((int64_t*)(o))[-1 - (j)])
+#define FF(o, j) (((double*)(o))[-1 - (j)])
+#define FG(o, j) (*(float*)&((int64_t*)(o))[-1 - (j)])
 
 /* Typen: Enums (für Kopie oder Move und cast) */
 typedef struct REnumDef {
@@ -559,6 +569,12 @@ void rt_for_back(rv coll, int64_t i, rv* x);
 RV_INLINE rv rt_place_ptr(rv* p) {
     return rv_mk((int64_t)(intptr_t)p, 0, RT_PLACE, 0);
 }
+/* M48: Ort eines rohen Felds (Form 2): v.p ist die Adresse des Worts, x seine Art */
+RV_INLINE rv rt_place_raw(void* p, uint8_t tag) {
+    return rv_mk((int64_t)(intptr_t)p, (int32_t)tag, RT_PLACE, 2);
+}
+/* M48: Feld i (Reihenfolge der Deklaration) als Wert; rohe Felder werden verpackt */
+rv rt_fld_load(const RObj* o, int i);
 /* Ort für einen Platz, wenn dort ein Grundwert oder String steht (sonst eine Sicht darauf) */
 RV_INLINE rv rt_place_dyn(rv* p) {
     if (p->tag >= RT_BOOL && p->tag <= RT_STR) return rt_place_ptr(p);
@@ -1395,6 +1411,17 @@ RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
 int rn_push_slow(rv recv, rv x);
 /* M46: v.swap(i, j) ohne Verteiler; anderes als ein Vektor wie rt_bm */
 int rt_vec_swap(rv recv, int64_t i, int64_t j);
+/* M48: swap on a vector of rv or i64 elements without a call; everything else through rt_vec_swap */
+RV_INLINE int rn_vec_swap(rv recv, int64_t i, int64_t j) {
+    if (recv.tag == RT_OBJ) {
+        RObj* o = (RObj*)recv.v.p;
+        if (!o->cls && (uint64_t)i < (uint64_t)o->len && (uint64_t)j < (uint64_t)o->len) {
+            if (o->ek == RT_I64) { int64_t* p = (int64_t*)o->slots; int64_t a = p[i]; p[i] = p[j]; p[j] = a; return ST_OK; }
+            if (!o->ek) { rv a = o->slots[i]; o->slots[i] = o->slots[j]; o->slots[j] = a; return ST_OK; }
+        }
+    }
+    return rt_vec_swap(recv, i, j);
+}
 int rn_pop_slow(int64_t* out, rv recv);
 int rn_pop_f_slow(double* out, rv recv);
 RN_INLINE int rn_push_k(rv recv, rv x, uint8_t k) {
