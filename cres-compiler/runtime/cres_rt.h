@@ -40,12 +40,14 @@
  * Zeiger eines Literals, den ein Thread anlegt und andere danach lesen (Release/Acquire). Unter
  * MSVC auf x64 ist ein volatile-Zugriff atomar und hat diese Ordnung (/volatile:ms); gcc und
  * clang bekommen ihre Atomics, damit ThreadSanitizer sie versteht. Auf x86 ist jeder davon ein
- * gewöhnliches mov. */
+ * gewöhnliches mov. Die Zugriffe ohne Ordnung (RT_LD64 bis RT_ST32) nehmen unter MSVC
+ * __iso_volatile_*: Mit /volatile:ms wäre jeder auch eine Schranke für den Optimierer, und die
+ * Zähler liest rt_owning in fast jedem Weg über Werte (Phasen bis 12 % langsamer). */
 #if defined(_MSC_VER)
-#define RT_LD64(p) (*(volatile const int64_t*)(p))
-#define RT_ST64(p, x) (*(volatile int64_t*)(p) = (x))
-#define RT_LD32(p) (*(volatile const int*)(p))
-#define RT_ST32(p, x) (*(volatile int*)(p) = (x))
+#define RT_LD64(p) __iso_volatile_load64((const volatile __int64*)(p))
+#define RT_ST64(p, x) __iso_volatile_store64((volatile __int64*)(p), (x))
+#define RT_LD32(p) __iso_volatile_load32((const volatile __int32*)(p))
+#define RT_ST32(p, x) __iso_volatile_store32((volatile __int32*)(p), (x))
 #define RT_LDLIT(p) (*(struct RStr* volatile const*)(p))
 #define RT_STLIT(p, x) (*(struct RStr* volatile*)(p) = (x))
 #define RT_LDACQ32(p) (*(volatile const int*)(p))

@@ -21,7 +21,8 @@ i32 main(string[] args) {
     (Sender<ThreadPool> tx, Receiver<ThreadPool> rx) = Channel<ThreadPool>::open(1);
     ThreadPool pool = ThreadPool::open(1);
     pool.start(own () => { Inside::waitOwn(rx); });
-    discard tx.send(pool);
+    // vor dem Senden: Danach kann der Programmfehler der Aufgabe main jederzeit abbrechen
     print("sent");
+    discard tx.send(pool);
     return 0;
 }
