@@ -4780,7 +4780,9 @@ private:
         subStmt(body);
         emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
         emit("if (st == ST_CONT) st = ST_OK;");
-        emit("if (rt_cancel && !st) st = rt_cancel_point();");
+        // M52: rt_cancel atomar lesen; ein scheiternder Thread setzt ihn zugleich (sonst ein
+        // Datenrennen für ThreadSanitizer, l08_program_error_in_thread)
+        emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
         chk();
     }
 
@@ -5419,7 +5421,7 @@ private:
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
             emit("if (st == ST_CONT) st = ST_OK;");
-            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
             chk();
             emit("goto " + head + ";");
             hoistEnd(hoisted);
@@ -5492,7 +5494,7 @@ private:
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
             emit("if (st == ST_CONT) st = ST_OK;");
-            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
             chk();
             emit("goto " + head + ";");
         }
@@ -5573,7 +5575,7 @@ private:
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
             emit("if (st == ST_CONT) st = ST_OK;");
-            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
             chk();
             emit(nc + "++;");
             emit("goto " + bhead + ";");
@@ -5616,7 +5618,7 @@ private:
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
             emit("if (st == ST_CONT) st = ST_OK;");
-            emit("if (rt_cancel && !st) st = rt_cancel_point();");
+            emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
             chk();
             call(nnext + "(&" + nn + ", " + view + ", " + nc + ")");
             emit(nc + " = " + nn + ";");
@@ -5658,7 +5660,7 @@ private:
         popScope();
         emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
         emit("if (st == ST_CONT) st = ST_OK;");
-        emit("if (rt_cancel && !st) st = rt_cancel_point();");
+        emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
         chk();
         emit(a1 + " = " + arg + ";");
         call(next + "(&" + cur + ", " + view + ", &" + a1 + ")");

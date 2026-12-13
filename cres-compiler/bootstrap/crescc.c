@@ -4376,7 +4376,7 @@ int cres__N_0_5(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -4463,7 +4463,7 @@ int cres__N_0_6(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -4853,7 +4853,7 @@ int cres__N_0_18(rv self) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -5453,7 +5453,7 @@ int cres__N_3_18(int64_t* nret, rv self, rv a0) {
     st = rt_scope_drop(st, &V[0], 1);
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     n0++;
     goto L10;
@@ -5556,7 +5556,7 @@ int cres__M_3_19(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X5;
@@ -5639,7 +5639,7 @@ int cres__M_3_20(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X5;
@@ -5702,7 +5702,7 @@ int cres__M_3_20(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X15;
@@ -5809,7 +5809,7 @@ int cres__M_3_21(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X5;
@@ -5951,7 +5951,7 @@ int cres__M_4_1(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -6107,7 +6107,7 @@ int cres__M_5_10(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -6134,7 +6134,7 @@ int cres__M_5_10(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L11;
     L12:;
@@ -6261,7 +6261,7 @@ int cres__M_5_11(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L4;
     L5:;
@@ -6296,7 +6296,7 @@ int cres__M_5_11(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L21;
     L22:;
@@ -6321,7 +6321,7 @@ int cres__M_5_11(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L25;
     L26:;
@@ -6650,7 +6650,7 @@ int cres__M_6_1(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -6773,7 +6773,7 @@ int cres__M_7_6(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -6864,7 +6864,7 @@ int cres__M_7_7(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -7182,7 +7182,7 @@ int cres__M_7_11(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -7363,7 +7363,7 @@ int cres__M_7_12(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L16;
     L17:;
@@ -7437,7 +7437,7 @@ int cres__M_7_12(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L29;
     L30:;
@@ -9000,7 +9000,7 @@ int cres__M_8_1(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -9125,7 +9125,7 @@ int cres__M_9_6(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -9218,7 +9218,7 @@ int cres__M_9_7(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -9537,7 +9537,7 @@ int cres__M_9_11(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -9694,7 +9694,7 @@ int cres__M_9_12(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L15;
     L16:;
@@ -9765,7 +9765,7 @@ int cres__M_9_12(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L27;
     L28:;
@@ -10921,7 +10921,7 @@ int cres__N_9_34(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -11050,7 +11050,7 @@ int cres__M_9_35(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -11248,7 +11248,7 @@ int cres__M_9_36(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -11401,7 +11401,7 @@ int cres__M_9_37(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -11605,7 +11605,7 @@ int cres__M_10_1(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -11730,7 +11730,7 @@ int cres__M_11_1(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -11826,7 +11826,7 @@ int cres__M_11_2(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -11915,7 +11915,7 @@ int cres__M_11_3(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -11986,7 +11986,7 @@ int cres__M_11_4(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -12073,7 +12073,7 @@ int cres__M_11_5(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -12150,7 +12150,7 @@ int cres__M_11_6(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X3;
@@ -12224,7 +12224,7 @@ int cres__M_11_7(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -12298,7 +12298,7 @@ int cres__M_11_8(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -12371,7 +12371,7 @@ int cres__M_11_9(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -12463,7 +12463,7 @@ int cres__M_11_10(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n3, x0, 1, RT_I64);
     if (st) goto X5;
@@ -12519,7 +12519,7 @@ int cres__M_11_11(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -12704,7 +12704,7 @@ int cres__M_11_14(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X4;
@@ -12792,7 +12792,7 @@ int cres__M_11_15(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X4;
@@ -12841,7 +12841,7 @@ int cres__M_11_15(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L17;
     L18:;
@@ -12850,7 +12850,7 @@ int cres__M_11_15(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X10;
@@ -12946,7 +12946,7 @@ int cres__M_11_16(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -13049,7 +13049,7 @@ int cres__M_11_17(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -13107,7 +13107,7 @@ int cres__M_11_18(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X3;
@@ -13161,7 +13161,7 @@ int cres__M_11_19(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X3;
@@ -13257,7 +13257,7 @@ int cres__M_11_20(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L5;
     L6:;
@@ -13401,7 +13401,7 @@ int cres__M_11_21(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L7;
     L8:;
@@ -13578,7 +13578,7 @@ int cres__M_12_6(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -14018,7 +14018,7 @@ int cres__N_20_4(int64_t* nret, rv self, rv a0) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[0]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -14099,7 +14099,7 @@ int cres__N_20_5(int64_t* nret, rv self, rv a0) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[0]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -14178,7 +14178,7 @@ int cres__M_20_6(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[2]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -14275,7 +14275,7 @@ int cres__M_20_7(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     t3 = rt_iter_arg(V[2]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -14396,7 +14396,7 @@ int cres__M_20_8(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     t3 = rt_iter_arg(V[2]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -14603,7 +14603,7 @@ int cres__M_25_3(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -14763,7 +14763,7 @@ int cres__M_26_3(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -15113,7 +15113,7 @@ int cres__M_26_5(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X5;
@@ -15184,7 +15184,7 @@ int cres__M_26_5(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X21;
@@ -15355,7 +15355,7 @@ int cres__M_26_5(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L40;
     L41:;
@@ -15843,7 +15843,7 @@ int cres__M_27_3(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X6;
@@ -15933,7 +15933,7 @@ int cres__M_27_4(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -16012,7 +16012,7 @@ int cres__M_27_4(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_arith_rel(&n1, OP_ADD, x1, ((int64_t)2ULL), RT_I64);
     if (st) goto X18;
@@ -16236,7 +16236,7 @@ int cres__M_28_3(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -16485,7 +16485,7 @@ int cres__M_28_4(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -16580,7 +16580,7 @@ int cres__M_28_5(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -16746,7 +16746,7 @@ int cres__M_28_6(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -16994,7 +16994,7 @@ int cres__M_30_10(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -17033,7 +17033,7 @@ int cres__M_30_10(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -17088,7 +17088,7 @@ int cres__M_30_10(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X19;
@@ -17342,7 +17342,7 @@ int cres__M_30_11(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -17928,7 +17928,7 @@ int cres__M_33_8(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L8;
     L7:;
@@ -18342,7 +18342,7 @@ int cres__M_34_11(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X5;
@@ -18470,7 +18470,7 @@ int cres__M_35_9(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -18528,7 +18528,7 @@ int cres__M_35_9(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X10;
@@ -18620,7 +18620,7 @@ int cres__M_35_9(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n0, x16, 1, RT_I64);
     if (st) goto X16;
@@ -18799,7 +18799,7 @@ int cres__M_35_13(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -18825,7 +18825,7 @@ int cres__M_35_13(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L9;
     L10:;
@@ -18843,7 +18843,7 @@ int cres__M_35_13(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L15;
     L16:;
@@ -18906,7 +18906,7 @@ int cres__N_35_14(rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X6;
@@ -19002,7 +19002,7 @@ int cres__M_35_15(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -19022,7 +19022,7 @@ int cres__M_35_15(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_arith_rel(&n0, OP_SUB, x1, ((int64_t)8ULL), RT_I32);
     if (st) goto X10;
@@ -19139,7 +19139,7 @@ int cres__M_35_15(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_arith_rel(&n3, OP_SUB, x3, ((int64_t)4ULL), RT_I32);
     if (st) goto X24;
@@ -19155,7 +19155,7 @@ int cres__M_35_15(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -19414,7 +19414,7 @@ int cres__K_35_12(RObj* o, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X5;
@@ -20636,7 +20636,7 @@ int cres__M_47_12(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -20808,7 +20808,7 @@ int cres__M_47_13(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -21232,7 +21232,7 @@ int cres__M_47_15(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -21433,7 +21433,7 @@ int cres__M_47_16(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X23;
@@ -21552,7 +21552,7 @@ int cres__M_47_16(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X43;
@@ -22539,7 +22539,7 @@ int cres__N_48_3(int64_t* nret, rv self) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x1, 1, RT_I32);
     if (st) goto X3;
@@ -22904,7 +22904,7 @@ int cres__N_48_6(rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -23187,7 +23187,7 @@ int cres__N_48_17(rv self) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -23246,7 +23246,7 @@ int cres__N_48_18(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -23377,7 +23377,7 @@ int cres__M_48_19(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -23556,7 +23556,7 @@ int cres__M_48_21(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X20;
@@ -23642,7 +23642,7 @@ int cres__K_48_10(RObj* o, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -23988,7 +23988,7 @@ int cres__N_49_9(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -24033,7 +24033,7 @@ int cres__N_49_10(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -25036,7 +25036,7 @@ int cres__N_56_3(int64_t* nret, rv self, rv a0, int64_t a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -25122,7 +25122,7 @@ int cres__N_56_4(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -25217,7 +25217,7 @@ int cres__M_56_5(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -25495,7 +25495,7 @@ int cres__M_57_6(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -25675,7 +25675,7 @@ int cres__M_57_7(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -25923,7 +25923,7 @@ int cres__M_57_8(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X29;
@@ -25953,7 +25953,7 @@ int cres__M_57_8(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -26151,7 +26151,7 @@ int cres__N_57_12(int64_t* nret, rv self) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X5;
@@ -26244,7 +26244,7 @@ int cres__M_57_13(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X6;
@@ -26297,7 +26297,7 @@ int cres__M_57_13(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L27;
     L28:;
@@ -26332,7 +26332,7 @@ int cres__M_57_13(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L20;
     L21:;
@@ -26408,7 +26408,7 @@ int cres__M_57_13(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L35;
     L36:;
@@ -26473,7 +26473,7 @@ int cres__N_57_14(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -26544,7 +26544,7 @@ int cres__N_57_15(int64_t* nret, rv self) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -27238,7 +27238,7 @@ int cres__M_59_1(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -29979,7 +29979,7 @@ int cres__M_70_14(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -30097,7 +30097,7 @@ int cres__M_70_15(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X4;
@@ -30171,7 +30171,7 @@ int cres__M_70_15(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L16;
     L17:;
@@ -31371,7 +31371,7 @@ int cres__N_82_16(rv self, rv a0, rv a1) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L7;
     L8:;
@@ -31467,7 +31467,7 @@ int cres__M_82_17(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L7;
     L8:;
@@ -31620,7 +31620,7 @@ int cres__N_82_18(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L11;
     L12:;
@@ -31791,7 +31791,7 @@ int cres__M_82_19(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L12;
     L13:;
@@ -32271,7 +32271,7 @@ int cres__N_84_9(int64_t* nret, rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -32938,7 +32938,7 @@ int cres__M_87_21(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -33136,7 +33136,7 @@ int cres__M_88_1(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X8;
@@ -33348,7 +33348,7 @@ int cres__M_88_4(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X7;
@@ -33480,7 +33480,7 @@ int cres__M_88_5(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X14;
@@ -34424,7 +34424,7 @@ int cres__M_90_9(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X4;
@@ -34512,7 +34512,7 @@ int cres__M_90_10(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -36706,7 +36706,7 @@ int cres__N_94_13(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -36921,7 +36921,7 @@ int cres__M_94_18(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -37049,7 +37049,7 @@ int cres__M_94_18(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L14;
     L15:;
@@ -37080,7 +37080,7 @@ int cres__M_94_18(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X26;
@@ -39160,7 +39160,7 @@ int cres__M_102_9(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L12;
     L13:;
@@ -40230,7 +40230,7 @@ int cres__M_102_18(rv* ret, rv self, rv* args) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L41;
     L42:;
@@ -40436,7 +40436,7 @@ int cres__N_103_3(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -40581,7 +40581,7 @@ int cres__N_103_8(rv self, rv a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -40724,7 +40724,7 @@ int cres__M_103_10(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -41850,7 +41850,7 @@ int cres__M_106_9(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L12;
     L13:;
@@ -42557,7 +42557,7 @@ int cres__N_108_16(rv self, int64_t a0, rv a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -42965,7 +42965,7 @@ int cres__N_109_2(int64_t* nret, rv self, rv a0, int64_t a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -43140,7 +43140,7 @@ int cres__N_110_2(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -43240,7 +43240,7 @@ int cres__N_110_3(rv self, rv a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -43301,7 +43301,7 @@ int cres__N_110_4(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -43547,7 +43547,7 @@ int cres__M_110_5(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L11;
     L12:;
@@ -44120,7 +44120,7 @@ int cres__N_110_7(int64_t* nret, rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -44484,7 +44484,7 @@ int cres__M_111_4(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -44595,7 +44595,7 @@ int cres__M_111_5(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -44614,7 +44614,7 @@ int cres__M_111_5(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -44709,7 +44709,7 @@ int cres__M_111_6(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -44746,7 +44746,7 @@ int cres__M_111_6(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -44901,7 +44901,7 @@ int cres__M_111_7(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -45023,7 +45023,7 @@ int cres__M_111_7(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -45583,7 +45583,7 @@ int cres__M_111_10(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L23;
     L24:;
@@ -45955,7 +45955,7 @@ int cres__M_111_10(rv* ret, rv self, rv* args) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L54;
     L55:;
@@ -46068,7 +46068,7 @@ int cres__N_111_11(rv self, rv a0, rv a1, int64_t a2) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -46806,7 +46806,7 @@ int cres__M_112_13(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -46994,7 +46994,7 @@ int cres__M_112_17(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L17;
     L18:;
@@ -47070,7 +47070,7 @@ int cres__M_112_17(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L25;
     L26:;
@@ -47104,7 +47104,7 @@ int cres__M_112_17(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -47189,7 +47189,7 @@ int cres__N_112_18(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -47625,7 +47625,7 @@ int cres__N_112_21(int64_t* nret, rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L8;
     L9:;
@@ -47898,7 +47898,7 @@ int cres__M_112_23(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -48029,7 +48029,7 @@ int cres__N_112_24(int64_t* nret, rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -48199,7 +48199,7 @@ int cres__N_112_25(int64_t* nret, rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -48390,7 +48390,7 @@ int cres__N_112_26(int64_t* nret, rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -48701,7 +48701,7 @@ int cres__M_112_30(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L4;
     L5:;
@@ -49129,7 +49129,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L7;
     L8:;
@@ -49224,7 +49224,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L24:;
@@ -49299,7 +49299,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L31;
     L32:;
@@ -49415,7 +49415,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L45;
     L46:;
@@ -49477,7 +49477,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X54;
@@ -49515,7 +49515,7 @@ int cres__M_112_36(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -49655,7 +49655,7 @@ int cres__M_112_37(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -49835,7 +49835,7 @@ int cres__M_112_38(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L25;
     L26:;
@@ -49876,7 +49876,7 @@ int cres__M_112_38(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -49986,7 +49986,7 @@ int cres__K_112_32(RObj* o, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -50058,7 +50058,7 @@ int cres__K_112_32(RObj* o, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X10;
@@ -51330,7 +51330,7 @@ int cres__N_120_9(int64_t* nret, rv self, rv a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -51375,7 +51375,7 @@ int cres__N_120_10(int64_t* nret, rv self, rv a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -51842,7 +51842,7 @@ int cres__M_121_2(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L34;
     L35:;
@@ -51911,7 +51911,7 @@ int cres__M_121_2(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -52071,7 +52071,7 @@ int cres__N_121_5(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -52254,7 +52254,7 @@ int cres__M_121_7(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L21;
     L22:;
@@ -52687,7 +52687,7 @@ int cres__M_121_7(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -52876,7 +52876,7 @@ int cres__N_122_1(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n5, x0, 1, RT_I64);
     if (st) goto X5;
@@ -53195,7 +53195,7 @@ int cres__M_122_5(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L9;
     L10:;
@@ -53221,7 +53221,7 @@ int cres__M_122_5(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n4, x2, -1, RT_I64);
     if (st) goto X16;
@@ -53239,7 +53239,7 @@ int cres__M_122_5(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -53340,7 +53340,7 @@ int cres__M_122_5(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     goto L38;
     L37:;
@@ -53430,7 +53430,7 @@ int cres__M_122_5(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -53758,7 +53758,7 @@ int cres__M_124_4(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L15;
     L16:;
@@ -54156,7 +54156,7 @@ int cres__N_127_2(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -54674,7 +54674,7 @@ int cres__M_127_3(rv* ret, rv self, rv* args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     goto L56;
     L55:;
@@ -54794,7 +54794,7 @@ int cres__M_127_3(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n2, x0, 1, RT_I64);
     if (st) goto X13;
@@ -55152,7 +55152,7 @@ int cres__N_127_6(int64_t* nret, rv self, rv a0) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L28;
     L27:;
@@ -55300,7 +55300,7 @@ int cres__N_127_6(int64_t* nret, rv self, rv a0) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L60;
     L59:;
@@ -55444,7 +55444,7 @@ int cres__N_127_6(int64_t* nret, rv self, rv a0) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X50;
     goto L53;
     L52:;
@@ -55458,7 +55458,7 @@ int cres__N_127_6(int64_t* nret, rv self, rv a0) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -56110,7 +56110,7 @@ int cres__N_129_10(int64_t* nret, rv self, rv a0) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -56123,7 +56123,7 @@ int cres__N_129_10(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -56211,7 +56211,7 @@ int cres__M_129_11(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X4;
@@ -56583,7 +56583,7 @@ int cres__N_129_12(rv self, rv a0, rv a1, rv a2, rv a3) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X15;
@@ -56723,7 +56723,7 @@ int cres__N_129_12(rv self, rv a0, rv a1, rv a2, rv a3) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X42;
@@ -56834,7 +56834,7 @@ int cres__N_129_12(rv self, rv a0, rv a1, rv a2, rv a3) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X63;
@@ -57239,7 +57239,7 @@ int cres__M_129_15(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L32;
     L33:;
@@ -57534,7 +57534,7 @@ int cres__M_129_17(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -58295,7 +58295,7 @@ int cres__M_129_21(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -58408,7 +58408,7 @@ int cres__N_129_22(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -58565,7 +58565,7 @@ int cres__M_129_23(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -59263,7 +59263,7 @@ int cres__M_131_2(rv* ret, rv self, rv* args) {
     X62:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L61;
     L60:;
@@ -59547,7 +59547,7 @@ int cres__M_131_2(rv* ret, rv self, rv* args) {
     X94:;
     if (st == ST_BRK) { st = ST_OK; goto L92; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X91;
     goto L93;
     L92:;
@@ -59634,7 +59634,7 @@ int cres__M_131_3(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -59752,7 +59752,7 @@ int cres__N_133_12(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -59879,7 +59879,7 @@ int cres__M_133_13(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L10;
     L9:;
@@ -59988,7 +59988,7 @@ int cres__M_133_14(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -60029,7 +60029,7 @@ int cres__M_133_14(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -60067,7 +60067,7 @@ int cres__M_133_14(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -60144,7 +60144,7 @@ int cres__M_133_14(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L40;
     L39:;
@@ -60792,7 +60792,7 @@ int cres__M_135_11(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -61715,7 +61715,7 @@ int cres__M_141_15(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[5], 1);
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     n0++;
     goto L7;
@@ -61799,7 +61799,7 @@ int cres__M_141_16(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[4], 1);
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     n0++;
     goto L6;
@@ -62905,7 +62905,7 @@ int cres__M_141_40(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -62918,7 +62918,7 @@ int cres__M_141_40(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -63458,7 +63458,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -63500,7 +63500,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X35;
@@ -63548,7 +63548,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     goto L57;
     L56:;
@@ -63738,7 +63738,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X74:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X71;
     goto L73;
     L72:;
@@ -63851,7 +63851,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X102:;
     if (st == ST_BRK) { st = ST_OK; goto L100; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X99;
     goto L101;
     L100:;
@@ -64154,7 +64154,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X148:;
     if (st == ST_BRK) { st = ST_OK; goto L146; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X145;
     goto L147;
     L146:;
@@ -64179,7 +64179,7 @@ int cres__M_141_42(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -64320,7 +64320,7 @@ int cres__N_141_44(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -65024,7 +65024,7 @@ int cres__M_141_49(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     goto L34;
     L33:;
@@ -65200,7 +65200,7 @@ int cres__M_141_49(rv* ret, rv self, rv* args) {
     X67:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X64;
     goto L66;
     L65:;
@@ -65499,7 +65499,7 @@ int cres__M_141_50(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X23;
@@ -65607,7 +65607,7 @@ int cres__M_141_51(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -65683,7 +65683,7 @@ int cres__M_141_51(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X18;
@@ -65770,7 +65770,7 @@ int cres__M_141_51(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X31;
@@ -65931,7 +65931,7 @@ int cres__M_141_52(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -66019,7 +66019,7 @@ int cres__M_141_52(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L36;
     L35:;
@@ -66068,7 +66068,7 @@ int cres__M_141_52(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -66101,7 +66101,7 @@ int cres__M_141_52(rv* ret, rv self, rv* args) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X46;
@@ -66313,7 +66313,7 @@ int cres__M_141_53(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -66481,7 +66481,7 @@ int cres__N_141_54(rv self, rv a0, int64_t a1, rv a2) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X8;
@@ -66852,7 +66852,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X5;
@@ -67105,7 +67105,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X49;
@@ -67180,7 +67180,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X65:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X62;
     goto L64;
     L63:;
@@ -67425,7 +67425,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X109:;
     if (st == ST_BRK) { st = ST_OK; goto L107; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X106;
     goto L108;
     L107:;
@@ -67945,7 +67945,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X192:;
     if (st == ST_BRK) { st = ST_OK; goto L190; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X189;
     goto L191;
     L190:;
@@ -68267,7 +68267,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X246:;
     if (st == ST_BRK) { st = ST_OK; goto L245; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X243;
     st = rn_incdec_rel(&n2, x12, 1, RT_I64);
     if (st) goto X243;
@@ -68810,7 +68810,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X238:;
     if (st == ST_BRK) { st = ST_OK; goto L236; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X235;
     goto L237;
     L236:;
@@ -69098,7 +69098,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X366:;
     if (st == ST_BRK) { st = ST_OK; goto L365; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X363;
     st = rn_incdec_rel(&n1, x19, 1, RT_I64);
     if (st) goto X363;
@@ -69274,7 +69274,7 @@ int cres__M_141_55(rv* ret, rv self, rv* args) {
     X402:;
     if (st == ST_BRK) { st = ST_OK; goto L400; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X399;
     goto L401;
     L400:;
@@ -69952,7 +69952,7 @@ int cres__N_141_57(rv self) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L35;
     L34:;
@@ -70480,7 +70480,7 @@ int cres__N_141_57(rv self) {
     X127:;
     if (st == ST_BRK) { st = ST_OK; goto L126; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X124;
     st = rn_incdec_rel(&n3, x8, 1, RT_I64);
     if (st) goto X124;
@@ -70805,7 +70805,7 @@ int cres__N_141_57(rv self) {
     X184:;
     if (st == ST_BRK) { st = ST_OK; goto L182; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X181;
     goto L183;
     L182:;
@@ -70927,7 +70927,7 @@ int cres__N_141_57(rv self) {
     X204:;
     if (st == ST_BRK) { st = ST_OK; goto L202; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X200;
     goto L203;
     L202:;
@@ -71653,7 +71653,7 @@ int cres__N_141_57(rv self) {
     X311:;
     if (st == ST_BRK) { st = ST_OK; goto L309; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X308;
     goto L310;
     L309:;
@@ -71684,7 +71684,7 @@ int cres__N_141_57(rv self) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L62; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L61;
     L62:;
@@ -71748,7 +71748,7 @@ int cres__N_141_57(rv self) {
     X347:;
     if (st == ST_BRK) { st = ST_OK; goto L345; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X344;
     goto L346;
     L345:;
@@ -72124,7 +72124,7 @@ int cres__N_141_57(rv self) {
     X403:;
     if (st == ST_BRK) { st = ST_OK; goto L401; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X400;
     goto L402;
     L401:;
@@ -72214,7 +72214,7 @@ int cres__N_141_57(rv self) {
     X368:;
     if (st == ST_BRK) { st = ST_OK; goto L366; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X365;
     goto L367;
     L366:;
@@ -72305,7 +72305,7 @@ int cres__N_141_57(rv self) {
     X432:;
     if (st == ST_BRK) { st = ST_OK; goto L430; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X429;
     goto L431;
     L430:;
@@ -72415,7 +72415,7 @@ int cres__N_141_57(rv self) {
     X446:;
     if (st == ST_BRK) { st = ST_OK; goto L444; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X443;
     goto L445;
     L444:;
@@ -72485,7 +72485,7 @@ int cres__N_141_57(rv self) {
     X463:;
     if (st == ST_BRK) { st = ST_OK; goto L461; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X460;
     goto L462;
     L461:;
@@ -72688,7 +72688,7 @@ int cres__M_141_58(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -72742,7 +72742,7 @@ int cres__M_141_58(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X8;
@@ -72892,7 +72892,7 @@ int cres__N_141_59(rv self) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X13;
@@ -72944,7 +72944,7 @@ int cres__N_141_59(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -73018,7 +73018,7 @@ int cres__N_141_60(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X4;
@@ -73092,7 +73092,7 @@ int cres__N_141_60(rv self) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -73105,7 +73105,7 @@ int cres__N_141_60(rv self) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X14;
@@ -73121,7 +73121,7 @@ int cres__N_141_60(rv self) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L9;
     L10:;
@@ -73150,7 +73150,7 @@ int cres__N_141_60(rv self) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X30;
@@ -73343,7 +73343,7 @@ int cres__N_141_60(rv self) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X46;
@@ -73360,7 +73360,7 @@ int cres__N_141_60(rv self) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X37;
@@ -73836,7 +73836,7 @@ int cres__M_144_1(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -73857,7 +73857,7 @@ int cres__M_144_1(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -73883,7 +73883,7 @@ int cres__M_144_1(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L26;
     L27:;
@@ -74120,7 +74120,7 @@ int cres__M_144_3(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -74275,7 +74275,7 @@ int cres__M_144_4(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -74421,7 +74421,7 @@ int cres__M_144_5(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -74778,7 +74778,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     st = rn_incdec_rel(&n2, x3, 1, RT_I64);
     if (st) goto X53;
@@ -74844,7 +74844,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     goto L65;
     L64:;
@@ -74910,7 +74910,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -75007,7 +75007,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X86:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X83;
     goto L85;
     L84:;
@@ -75026,7 +75026,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L32;
     L31:;
@@ -75103,7 +75103,7 @@ int cres__M_144_7(rv* ret, rv self, rv* args) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X98;
     goto L100;
     L99:;
@@ -75259,7 +75259,7 @@ int cres__N_144_10(int64_t* nret, rv self, rv a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -75343,7 +75343,7 @@ int cres__N_144_12(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -75468,7 +75468,7 @@ int cres__N_144_13(int64_t* nret, rv self, rv a0) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X15;
@@ -75484,7 +75484,7 @@ int cres__N_144_13(int64_t* nret, rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -75646,7 +75646,7 @@ int cres__M_144_14(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -75862,7 +75862,7 @@ int cres__M_144_17(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -75890,7 +75890,7 @@ int cres__M_144_17(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L9;
     L8:;
@@ -76001,7 +76001,7 @@ int cres__M_144_17(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X39;
@@ -76040,7 +76040,7 @@ int cres__M_144_17(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L29;
     L28:;
@@ -76224,7 +76224,7 @@ int cres__M_144_18(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X13;
@@ -76410,7 +76410,7 @@ int cres__M_144_18(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X42;
@@ -76646,7 +76646,7 @@ int cres__M_144_18(rv* ret, rv self, rv* args) {
     X84:;
     if (st == ST_BRK) { st = ST_OK; goto L82; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X81;
     goto L83;
     L82:;
@@ -76704,7 +76704,7 @@ int cres__M_144_18(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L35;
     L34:;
@@ -76857,7 +76857,7 @@ int cres__M_144_19(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n5, x0, 1, RT_I64);
     if (st) goto X8;
@@ -77128,7 +77128,7 @@ int cres__N_147_12(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -77583,7 +77583,7 @@ int cres__N_149_3(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X9;
@@ -77657,7 +77657,7 @@ int cres__N_149_4(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -77966,7 +77966,7 @@ int cres__M_149_6(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L17;
     L16:;
@@ -78737,7 +78737,7 @@ int cres__M_149_9(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L50;
     L51:;
@@ -78790,7 +78790,7 @@ int cres__M_149_9(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L11:;
@@ -78935,7 +78935,7 @@ int cres__M_149_9(rv* ret, rv self, rv* args) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L75;
     L76:;
@@ -79226,7 +79226,7 @@ int cres__M_149_12(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L8;
     L7:;
@@ -80208,7 +80208,7 @@ int cres__N_159_63(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -80288,7 +80288,7 @@ int cres__N_159_63(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, r
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n3, x5, 1, RT_I64);
     if (st) goto X14;
@@ -80929,7 +80929,7 @@ int cres__M_159_74(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X6;
@@ -81223,7 +81223,7 @@ int cres__N_159_77(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, rv a
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -81318,7 +81318,7 @@ int cres__M_159_78(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -81508,7 +81508,7 @@ int cres__M_159_78(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     goto L48;
     L49:;
@@ -81571,7 +81571,7 @@ int cres__M_159_78(rv* ret, rv self, rv* args) {
     X65:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X62;
     st = rn_incdec_rel(&n6, x8, 1, RT_I64);
     if (st) goto X62;
@@ -81640,7 +81640,7 @@ int cres__M_159_78(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L14;
     L15:;
@@ -81822,7 +81822,7 @@ int cres__M_159_80(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -81973,7 +81973,7 @@ int cres__M_159_82(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -82069,7 +82069,7 @@ int cres__M_159_82(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X31;
@@ -82085,7 +82085,7 @@ int cres__M_159_82(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X22;
@@ -82174,7 +82174,7 @@ int cres__N_159_83(rv self, rv a0, rv a1, int64_t a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X5;
@@ -82276,7 +82276,7 @@ int cres__N_159_83(rv self, rv a0, rv a1, int64_t a2) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X17;
@@ -82480,7 +82480,7 @@ static int Ld159g29_0(rv* ret, RFun* C, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -82598,7 +82598,7 @@ int cres__M_159_84(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X10;
@@ -82809,7 +82809,7 @@ int cres__M_159_86(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X12;
@@ -82864,7 +82864,7 @@ int cres__M_159_86(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X22;
@@ -82962,7 +82962,7 @@ int cres__M_159_87(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -83051,7 +83051,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X7;
@@ -83135,7 +83135,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X24;
@@ -83197,7 +83197,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L32;
     L33:;
@@ -83207,7 +83207,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X14;
@@ -83604,7 +83604,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     st = rn_incdec_rel(&n2, x8, 1, RT_I64);
     if (st) goto X55;
@@ -83647,7 +83647,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X98;
     goto L100;
     L99:;
@@ -83705,7 +83705,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X109:;
     if (st == ST_BRK) { st = ST_OK; goto L108; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X106;
     st = rn_incdec_rel(&n2, x11, 1, RT_I64);
     if (st) goto X106;
@@ -83725,7 +83725,7 @@ int cres__M_159_88(rv* ret, rv self, rv* args) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X41;
@@ -83811,7 +83811,7 @@ int cres__N_159_90(rv self, rv a0, rv a1, rv a2) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -83917,7 +83917,7 @@ int cres__N_159_90(rv self, rv a0, rv a1, rv a2) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -83931,7 +83931,7 @@ int cres__N_159_90(rv self, rv a0, rv a1, rv a2) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X12;
@@ -84275,7 +84275,7 @@ int cres__M_159_91(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X3;
@@ -84345,7 +84345,7 @@ int cres__N_159_92(int64_t* nret, rv self, rv a0, int64_t a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -84386,7 +84386,7 @@ int cres__N_159_92(int64_t* nret, rv self, rv a0, int64_t a1) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -84509,7 +84509,7 @@ int cres__N_159_94(int64_t* nret, rv self, rv a0, int64_t a1) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -84757,7 +84757,7 @@ int cres__M_159_99(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -84823,7 +84823,7 @@ int cres__M_159_99(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X13;
@@ -84942,7 +84942,7 @@ int cres__M_159_100(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[5], 1);
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -85119,7 +85119,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -85208,7 +85208,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -85236,7 +85236,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -85273,7 +85273,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n3, x7, 1, RT_I64);
     if (st) goto X46;
@@ -85346,7 +85346,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X17;
@@ -85502,7 +85502,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X58;
@@ -85743,7 +85743,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X112:;
     if (st == ST_BRK) { st = ST_OK; goto L110; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X109;
     goto L111;
     L110:;
@@ -85863,7 +85863,7 @@ int cres__N_159_106(rv self, rv a0, int64_t a1, int64_t a2) {
     X82:;
     if (st == ST_BRK) { st = ST_OK; goto L81; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X79;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X79;
@@ -85948,7 +85948,7 @@ int cres__M_159_107(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -86083,7 +86083,7 @@ int cres__N_159_109(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -86371,7 +86371,7 @@ int cres__M_159_113(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -86968,7 +86968,7 @@ int cres__M_159_123(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -87184,7 +87184,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -87220,7 +87220,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L11;
     L12:;
@@ -87256,7 +87256,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L16;
     L17:;
@@ -87291,7 +87291,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L21;
     L22:;
@@ -87326,7 +87326,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L26;
     L27:;
@@ -87361,7 +87361,7 @@ int cres__M_159_125(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L31;
     L32:;
@@ -87599,7 +87599,7 @@ int cres__N_159_129(int64_t* nret, rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -87722,7 +87722,7 @@ int cres__N_159_130(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -87870,7 +87870,7 @@ int cres__N_159_131(int64_t* nret, rv self) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -87964,7 +87964,7 @@ int cres__N_159_133(int64_t* nret, rv self) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -88182,7 +88182,7 @@ int cres__N_159_136(rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -88619,7 +88619,7 @@ int cres__N_159_139(rv self, rv a0, int64_t a1, rv a2, rv a3, int64_t a4, int64_
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -88969,7 +88969,7 @@ int cres__N_159_141(rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -89069,7 +89069,7 @@ int cres__N_159_141(rv self, rv a0) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -89170,7 +89170,7 @@ int cres__N_159_143(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -89205,7 +89205,7 @@ int cres__N_159_143(rv self) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L14;
     L15:;
@@ -89267,7 +89267,7 @@ int cres__N_159_144(int64_t* nret, rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -89335,7 +89335,7 @@ int cres__N_159_145(int64_t* nret, rv self, int64_t a0) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -91167,7 +91167,7 @@ int cres__N_159_151(int64_t* nret, rv self, int64_t a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -91334,7 +91334,7 @@ int cres__N_159_151(int64_t* nret, rv self, int64_t a0) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L37;
     L36:;
@@ -92265,7 +92265,7 @@ int cres__M_159_155(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -92977,7 +92977,7 @@ int cres__M_159_157(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -93101,7 +93101,7 @@ int cres__N_159_159(int64_t* nret, rv self, int64_t a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X3;
@@ -93306,7 +93306,7 @@ int cres__N_159_160(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X5;
@@ -93354,7 +93354,7 @@ int cres__N_159_160(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n2, x8, -1, RT_I64);
     if (st) goto X27;
@@ -93653,7 +93653,7 @@ int cres__N_159_162(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, rv a3
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -94396,7 +94396,7 @@ int cres__N_159_164(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -94585,7 +94585,7 @@ int cres__N_159_164(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -94700,7 +94700,7 @@ int cres__N_159_164(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     X88:;
     if (st == ST_BRK) { st = ST_OK; goto L86; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X84;
     st = rn_incdec_rel(&n0, x9, 1, RT_I64);
     if (st) goto X84;
@@ -95027,7 +95027,7 @@ int cres__N_159_164(rv self, rv a0, int64_t a1, int64_t a2, rv a3, rv a4) {
     X126:;
     if (st == ST_BRK) { st = ST_OK; goto L124; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X123;
     goto L125;
     L124:;
@@ -95202,7 +95202,7 @@ int cres__N_159_165(rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -95433,7 +95433,7 @@ int cres__N_159_166(rv self, rv a0) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     st = rn_incdec_rel(&n0, x1, 1, RT_I32);
     if (st) goto X21;
@@ -95591,7 +95591,7 @@ int cres__M_159_167(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -95634,7 +95634,7 @@ int cres__M_159_167(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -95742,7 +95742,7 @@ int cres__N_159_168(rv self) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -95798,7 +95798,7 @@ int cres__N_159_168(rv self) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -96461,7 +96461,7 @@ int cres__N_159_169(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L78; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     st = rn_incdec_rel(&n1, x12, 1, RT_I64);
     if (st) goto X76;
@@ -97708,7 +97708,7 @@ int cres__N_159_174(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -97919,7 +97919,7 @@ int cres__N_159_177(int64_t* nret, rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -98633,7 +98633,7 @@ int cres__N_159_178(int64_t* nret, rv self, rv a0) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -98790,7 +98790,7 @@ int cres__N_159_178(int64_t* nret, rv self, rv a0) {
     X116:;
     if (st == ST_BRK) { st = ST_OK; goto L115; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X113;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X113;
@@ -99345,7 +99345,7 @@ int cres__M_159_179(rv* ret, rv self, rv* args) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     goto L68;
     L67:;
@@ -100746,7 +100746,7 @@ int cres__N_159_182(rv self, rv a0, int64_t a1) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n2, x3, -1, RT_I64);
     if (st) goto X28;
@@ -101064,7 +101064,7 @@ int cres__M_159_184(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -101126,7 +101126,7 @@ int cres__M_159_184(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X19;
@@ -101380,7 +101380,7 @@ int cres__N_159_185(int64_t* nret, rv self, rv a0) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X33;
@@ -101494,7 +101494,7 @@ int cres__N_159_185(int64_t* nret, rv self, rv a0) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -101658,7 +101658,7 @@ int cres__N_159_185(int64_t* nret, rv self, rv a0) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -102163,7 +102163,7 @@ int cres__N_159_189(rv self, int64_t a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -102328,7 +102328,7 @@ int cres__N_159_191(rv self, int64_t a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -103871,7 +103871,7 @@ int cres__N_159_197(int64_t* nret, rv self, int64_t a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -103966,7 +103966,7 @@ int cres__N_159_198(rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -104117,7 +104117,7 @@ int cres__N_159_198(rv self, rv a0) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X24;
@@ -104375,7 +104375,7 @@ int cres__N_159_199(rv self, rv a0, rv a1, int64_t a2) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L15;
     L16:;
@@ -104509,7 +104509,7 @@ int cres__N_159_199(rv self, rv a0, rv a1, int64_t a2) {
     X51:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X48;
     goto L50;
     L49:;
@@ -104523,7 +104523,7 @@ int cres__N_159_199(rv self, rv a0, rv a1, int64_t a2) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n2, x8, -1, RT_I64);
     if (st) goto X34;
@@ -104700,7 +104700,7 @@ int cres__N_159_199(rv self, rv a0, rv a1, int64_t a2) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X67;
@@ -104793,7 +104793,7 @@ int cres__N_159_199(rv self, rv a0, rv a1, int64_t a2) {
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L88; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     st = rn_incdec_rel(&n1, x12, 1, RT_I64);
     if (st) goto X86;
@@ -105114,7 +105114,7 @@ int cres__N_159_201(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -105536,7 +105536,7 @@ int cres__N_159_203(rv self, rv a0, rv a1, rv a2) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -105678,7 +105678,7 @@ int cres__N_159_203(rv self, rv a0, rv a1, rv a2) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -105794,7 +105794,7 @@ int cres__N_159_203(rv self, rv a0, rv a1, rv a2) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X52;
@@ -107618,7 +107618,7 @@ int cres__N_159_207(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     goto L42;
     L41:;
@@ -107683,7 +107683,7 @@ int cres__N_159_207(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2, 
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L48;
     L47:;
@@ -108274,7 +108274,7 @@ int cres__N_159_208(int64_t* nret, rv self, rv a0) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L50; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     goto L51;
     L50:;
@@ -108358,7 +108358,7 @@ int cres__N_159_208(int64_t* nret, rv self, rv a0) {
     X84:;
     if (st == ST_BRK) { st = ST_OK; goto L82; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X81;
     goto L83;
     L82:;
@@ -108438,7 +108438,7 @@ int cres__N_159_208(int64_t* nret, rv self, rv a0) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -108456,7 +108456,7 @@ int cres__N_159_208(int64_t* nret, rv self, rv a0) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X30;
@@ -108511,7 +108511,7 @@ int cres__N_159_208(int64_t* nret, rv self, rv a0) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L105; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     goto L106;
     L105:;
@@ -109196,7 +109196,7 @@ int cres__M_159_209(rv* ret, rv self, rv* args) {
     X84:;
     if (st == ST_BRK) { st = ST_OK; goto L82; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X80;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X80;
@@ -109378,7 +109378,7 @@ int cres__M_159_209(rv* ret, rv self, rv* args) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L106; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     st = rn_incdec_rel(&n4, x11, 1, RT_I64);
     if (st) goto X104;
@@ -110845,7 +110845,7 @@ int cres__N_159_215(rv self, rv a0, rv a1) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L27;
     L26:;
@@ -111528,7 +111528,7 @@ int cres__N_159_219(int64_t* nret, rv self, rv a0, int64_t a1) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X38;
@@ -111817,7 +111817,7 @@ int cres__N_159_219(int64_t* nret, rv self, rv a0, int64_t a1) {
     X91:;
     if (st == ST_BRK) { st = ST_OK; goto L89; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X88;
     goto L90;
     L89:;
@@ -113049,7 +113049,7 @@ int cres__N_159_222(int64_t* nret, rv self, rv a0) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L21;
     L22:;
@@ -114289,7 +114289,7 @@ int cres__N_159_226(int64_t* nret, rv self, rv a0) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X13;
@@ -115244,7 +115244,7 @@ int cres__N_159_228(int64_t* nret, rv self, rv a0, int64_t a1) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L35;
     L34:;
@@ -115409,7 +115409,7 @@ int cres__N_159_228(int64_t* nret, rv self, rv a0, int64_t a1) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X54;
@@ -115653,7 +115653,7 @@ int cres__N_159_229(int64_t* nret, rv self, rv a0) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -115841,7 +115841,7 @@ int cres__N_159_229(int64_t* nret, rv self, rv a0) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     st = rn_incdec_rel(&n0, x10, 1, RT_I64);
     if (st) goto X51;
@@ -116516,7 +116516,7 @@ int cres__N_159_233(int64_t* nret, rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -117910,7 +117910,7 @@ int cres__N_159_238(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -118135,7 +118135,7 @@ int cres__N_159_239(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L18;
     L17:;
@@ -118716,7 +118716,7 @@ int cres__N_159_242(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L32;
     L31:;
@@ -120678,7 +120678,7 @@ int cres__N_159_244(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     X111:;
     if (st == ST_BRK) { st = ST_OK; goto L109; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     goto L110;
     L109:;
@@ -120778,7 +120778,7 @@ int cres__N_159_244(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     X125:;
     if (st == ST_BRK) { st = ST_OK; goto L123; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X122;
     goto L124;
     L123:;
@@ -120792,7 +120792,7 @@ int cres__N_159_244(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     X117:;
     if (st == ST_BRK) { st = ST_OK; goto L115; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X114;
     goto L116;
     L115:;
@@ -122354,7 +122354,7 @@ int cres__N_159_253(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L4;
     L5:;
@@ -122426,7 +122426,7 @@ int cres__N_159_254(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -123184,7 +123184,7 @@ int cres__N_159_255(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L87; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     goto L88;
     L87:;
@@ -123270,7 +123270,7 @@ int cres__N_159_255(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L96; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     st = rn_incdec_rel(&n3, x24, 1, RT_I64);
     if (st) goto X94;
@@ -123369,7 +123369,7 @@ int cres__N_159_255(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L117; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X116;
     goto L118;
     L117:;
@@ -123430,7 +123430,7 @@ int cres__N_159_255(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X130:;
     if (st == ST_BRK) { st = ST_OK; goto L128; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X127;
     goto L129;
     L128:;
@@ -123567,7 +123567,7 @@ int cres__N_159_256(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -123706,7 +123706,7 @@ int cres__N_159_256(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X24;
@@ -124050,7 +124050,7 @@ int cres__N_159_258(int64_t* nret, rv self, int64_t a0) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L25;
     L24:;
@@ -124063,7 +124063,7 @@ int cres__N_159_258(int64_t* nret, rv self, int64_t a0) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L18;
     L17:;
@@ -124109,7 +124109,7 @@ int cres__N_159_258(int64_t* nret, rv self, int64_t a0) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -124491,7 +124491,7 @@ int cres__N_159_260(int64_t* nret, rv self, rv a0, int64_t a1) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L30;
     L29:;
@@ -124553,7 +124553,7 @@ int cres__N_159_260(int64_t* nret, rv self, rv a0, int64_t a1) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L36;
     L35:;
@@ -124809,7 +124809,7 @@ int cres__N_159_261(int64_t* nret, rv self, rv a0, int64_t a1) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L32;
     L31:;
@@ -124822,7 +124822,7 @@ int cres__N_159_261(int64_t* nret, rv self, rv a0, int64_t a1) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L25;
     L24:;
@@ -124863,7 +124863,7 @@ int cres__N_159_261(int64_t* nret, rv self, rv a0, int64_t a1) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L41;
     L40:;
@@ -124924,7 +124924,7 @@ int cres__N_159_261(int64_t* nret, rv self, rv a0, int64_t a1) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L47;
     L46:;
@@ -125125,7 +125125,7 @@ int cres__N_159_262(int64_t* nret, rv self, int64_t a0) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L25;
     L24:;
@@ -125138,7 +125138,7 @@ int cres__N_159_262(int64_t* nret, rv self, int64_t a0) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L18;
     L17:;
@@ -125184,7 +125184,7 @@ int cres__N_159_262(int64_t* nret, rv self, int64_t a0) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -125667,7 +125667,7 @@ int cres__N_159_264(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     goto L55;
     L54:;
@@ -125680,7 +125680,7 @@ int cres__N_159_264(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L48;
     L47:;
@@ -126009,7 +126009,7 @@ int cres__N_159_265(rv self, rv a0, int64_t a1, int64_t a2) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X6;
@@ -126414,7 +126414,7 @@ int cres__N_159_266(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X38;
@@ -126599,7 +126599,7 @@ int cres__N_159_266(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n5, x9, 1, RT_I64);
     if (st) goto X56;
@@ -126734,7 +126734,7 @@ int cres__N_159_266(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X84:;
     if (st == ST_BRK) { st = ST_OK; goto L82; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X80;
     goto L83;
     L82:;
@@ -126828,7 +126828,7 @@ int cres__N_159_266(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X96;
     goto L99;
     L98:;
@@ -126915,7 +126915,7 @@ int cres__N_159_266(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X113:;
     if (st == ST_BRK) { st = ST_OK; goto L111; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X109;
     goto L112;
     L111:;
@@ -127294,7 +127294,7 @@ int cres__N_159_267(int64_t* nret, rv self, rv a0) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X28;
@@ -128147,7 +128147,7 @@ int cres__M_159_272(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -128837,7 +128837,7 @@ int cres__N_159_275(int64_t* nret, rv self, rv a0, int64_t a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X6;
@@ -129371,7 +129371,7 @@ int cres__N_159_276(int64_t* nret, rv self, rv a0, int64_t a1) {
     X72:;
     if (st == ST_BRK) { st = ST_OK; goto L71; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X69;
     st = rn_incdec_rel(&n2, x8, 1, RT_I64);
     if (st) goto X69;
@@ -129883,7 +129883,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -129923,7 +129923,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -129995,7 +129995,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -130106,7 +130106,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     goto L49;
     L48:;
@@ -130204,7 +130204,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X39;
@@ -130322,7 +130322,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X92:;
     if (st == ST_BRK) { st = ST_OK; goto L91; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X89;
     st = rn_incdec_rel(&n0, x10, 1, RT_I64);
     if (st) goto X89;
@@ -130374,7 +130374,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L77; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     goto L78;
     L77:;
@@ -130414,7 +130414,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L105; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     goto L106;
     L105:;
@@ -130484,7 +130484,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X130:;
     if (st == ST_BRK) { st = ST_OK; goto L128; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X127;
     goto L129;
     L128:;
@@ -130512,7 +130512,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L118; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X116;
     st = rn_incdec_rel(&n1, x14, 1, RT_I64);
     if (st) goto X116;
@@ -130578,7 +130578,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X141:;
     if (st == ST_BRK) { st = ST_OK; goto L140; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X138;
     st = rn_incdec_rel(&n3, x19, 1, RT_I64);
     if (st) goto X138;
@@ -130750,7 +130750,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X159:;
     if (st == ST_BRK) { st = ST_OK; goto L158; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X156;
     st = rn_incdec_rel(&n1, x21, 1, RT_I64);
     if (st) goto X156;
@@ -130932,7 +130932,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X193:;
     if (st == ST_BRK) { st = ST_OK; goto L191; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X190;
     goto L192;
     L191:;
@@ -131446,7 +131446,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X286:;
     if (st == ST_BRK) { st = ST_OK; goto L284; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X282;
     goto L285;
     L284:;
@@ -131525,7 +131525,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X292:;
     if (st == ST_BRK) { st = ST_OK; goto L290; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X289;
     goto L291;
     L290:;
@@ -131539,7 +131539,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X249:;
     if (st == ST_BRK) { st = ST_OK; goto L247; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X246;
     goto L248;
     L247:;
@@ -131554,7 +131554,7 @@ int cres__N_159_277(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X238:;
     if (st == ST_BRK) { st = ST_OK; goto L236; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X235;
     goto L237;
     L236:;
@@ -131958,7 +131958,7 @@ int cres__N_159_281(rv self, int64_t a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -132363,7 +132363,7 @@ int cres__N_159_282(rv self, rv a0, rv a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n3, x3, 1, RT_I64);
     if (st) goto X3;
@@ -132607,7 +132607,7 @@ int cres__M_159_283(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n4, x5, 1, RT_I64);
     if (st) goto X33;
@@ -132740,7 +132740,7 @@ int cres__M_159_283(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n3, x2, 1, RT_I64);
     if (st) goto X12;
@@ -132756,7 +132756,7 @@ int cres__M_159_283(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I32);
     if (st) goto X4;
@@ -132913,7 +132913,7 @@ int cres__N_159_284(int64_t* nret, rv self, rv a0, rv a1) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L25;
     L24:;
@@ -132965,7 +132965,7 @@ int cres__N_159_284(int64_t* nret, rv self, rv a0, rv a1) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L31;
     L30:;
@@ -132979,7 +132979,7 @@ int cres__N_159_284(int64_t* nret, rv self, rv a0, rv a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -133109,7 +133109,7 @@ int cres__M_159_285(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -133171,7 +133171,7 @@ int cres__M_159_285(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -133229,7 +133229,7 @@ int cres__M_159_285(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -133326,7 +133326,7 @@ int cres__N_159_286(int64_t* nret, rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -133442,7 +133442,7 @@ int cres__N_159_287(int64_t* nret, rv self, int64_t a0, rv a1) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L12;
     L11:;
@@ -133842,7 +133842,7 @@ int cres__N_159_289(rv self, int64_t a0, rv a1, int64_t a2) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n2, x5, -1, RT_I64);
     if (st) goto X24;
@@ -134054,7 +134054,7 @@ int cres__N_159_290(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -134172,7 +134172,7 @@ int cres__N_159_290(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -134213,7 +134213,7 @@ int cres__N_159_290(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -134250,7 +134250,7 @@ int cres__N_159_290(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L50; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     goto L51;
     L50:;
@@ -134551,7 +134551,7 @@ int cres__N_159_290(rv self, int64_t a0, int64_t a1, rv a2, int64_t a3, int64_t 
     X60:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X57;
     goto L59;
     L58:;
@@ -134971,7 +134971,7 @@ int cres__M_159_291(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n4, x11, 1, RT_I64);
     if (st) goto X43;
@@ -135061,7 +135061,7 @@ int cres__M_159_291(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n4, x14, 1, RT_I64);
     if (st) goto X56;
@@ -135145,7 +135145,7 @@ int cres__M_159_291(rv* ret, rv self, rv* args) {
     X74:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X70;
     goto L73;
     L72:;
@@ -135228,7 +135228,7 @@ int cres__M_159_291(rv* ret, rv self, rv* args) {
     X90:;
     if (st == ST_BRK) { st = ST_OK; goto L89; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X87;
     st = rn_incdec_rel(&n6, x19, 1, RT_I64);
     if (st) goto X87;
@@ -135251,7 +135251,7 @@ int cres__M_159_291(rv* ret, rv self, rv* args) {
     X80:;
     if (st == ST_BRK) { st = ST_OK; goto L78; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X77;
     goto L79;
     L78:;
@@ -135400,7 +135400,7 @@ int cres__N_159_292(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -135483,7 +135483,7 @@ int cres__N_159_293(int64_t* nret, rv self, rv a0, rv a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X9;
@@ -135508,7 +135508,7 @@ int cres__N_159_293(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -136188,7 +136188,7 @@ int cres__N_159_294(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L83; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X82;
     goto L84;
     L83:;
@@ -136222,7 +136222,7 @@ int cres__N_159_294(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64
     X78:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X75;
     goto L77;
     L76:;
@@ -136409,7 +136409,7 @@ int cres__N_159_295(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -136579,7 +136579,7 @@ int cres__N_159_295(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n2, x7, 1, RT_I64);
     if (st) goto X22;
@@ -136861,7 +136861,7 @@ int cres__N_159_295(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     goto L68;
     L67:;
@@ -137032,7 +137032,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -137283,7 +137283,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -137739,7 +137739,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X96;
     st = rn_incdec_rel(&n3, x18, 1, RT_I64);
     if (st) goto X96;
@@ -137901,7 +137901,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X140:;
     if (st == ST_BRK) { st = ST_OK; goto L138; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X137;
     goto L139;
     L138:;
@@ -137974,7 +137974,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X149:;
     if (st == ST_BRK) { st = ST_OK; goto L147; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X146;
     goto L148;
     L147:;
@@ -138118,7 +138118,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X178:;
     if (st == ST_BRK) { st = ST_OK; goto L177; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X175;
     st = rn_incdec_rel(&n3, x32, -1, RT_I64);
     if (st) goto X175;
@@ -138208,7 +138208,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X167:;
     if (st == ST_BRK) { st = ST_OK; goto L166; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X164;
     st = rn_incdec_rel(&n1, x27, 1, RT_I64);
     if (st) goto X164;
@@ -138301,7 +138301,7 @@ int cres__M_159_296(rv* ret, rv self, rv* args) {
     X200:;
     if (st == ST_BRK) { st = ST_OK; goto L198; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X197;
     goto L199;
     L198:;
@@ -138457,7 +138457,7 @@ int cres__M_159_297(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X8;
@@ -142328,7 +142328,7 @@ int cres__N_159_302(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, rv 
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -142863,7 +142863,7 @@ int cres__N_159_302(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, rv 
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X97;
     goto L99;
     L98:;
@@ -143554,7 +143554,7 @@ int cres__N_159_308(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -143690,7 +143690,7 @@ int cres__N_159_308(int64_t* nret, rv self, rv a0) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     goto L38;
     L37:;
@@ -143744,7 +143744,7 @@ int cres__N_159_308(int64_t* nret, rv self, rv a0) {
     X51:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X48;
     goto L50;
     L49:;
@@ -143786,7 +143786,7 @@ int cres__N_159_308(int64_t* nret, rv self, rv a0) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L60;
     L59:;
@@ -143808,7 +143808,7 @@ int cres__N_159_308(int64_t* nret, rv self, rv a0) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -143897,7 +143897,7 @@ int cres__M_159_309(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -144211,7 +144211,7 @@ int cres__M_159_312(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L24;
     L23:;
@@ -144325,7 +144325,7 @@ int cres__M_159_312(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -144377,7 +144377,7 @@ int cres__M_159_312(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     goto L58;
     L57:;
@@ -144426,7 +144426,7 @@ int cres__M_159_312(rv* ret, rv self, rv* args) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     goto L68;
     L67:;
@@ -145519,7 +145519,7 @@ int cres__M_168_19(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -145546,7 +145546,7 @@ int cres__M_168_19(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -145573,7 +145573,7 @@ int cres__M_168_19(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -145659,7 +145659,7 @@ int cres__N_168_20(rv self, rv a0) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X8;
@@ -145807,7 +145807,7 @@ int cres__M_168_21(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -145834,7 +145834,7 @@ int cres__M_168_21(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L17:;
@@ -145870,7 +145870,7 @@ int cres__M_168_21(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -145957,7 +145957,7 @@ int cres__M_168_21(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X34;
@@ -146761,7 +146761,7 @@ int cres__N_174_2(int64_t* nret, rv self, rv a0, int64_t a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -146997,7 +146997,7 @@ int cres__N_174_7(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -147085,7 +147085,7 @@ int cres__N_174_8(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -147221,7 +147221,7 @@ int cres__M_174_9(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -148029,7 +148029,7 @@ int cres__M_175_8(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L17;
     L18:;
@@ -148104,7 +148104,7 @@ int cres__M_175_9(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -148211,7 +148211,7 @@ int cres__N_175_10(int64_t* nret, rv self, rv a0, int64_t a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n3, x1, 1, RT_I64);
     if (st) goto X7;
@@ -148283,7 +148283,7 @@ int cres__N_175_11(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -149101,7 +149101,7 @@ int cres__N_176_11(rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -149897,7 +149897,7 @@ int cres__M_177_4(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -149977,7 +149977,7 @@ int cres__M_177_5(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -150062,7 +150062,7 @@ int cres__N_177_6(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -150413,7 +150413,7 @@ int cres__N_180_18(rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X7;
@@ -150482,7 +150482,7 @@ int cres__N_180_19(rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -150529,7 +150529,7 @@ int cres__N_180_20(rv self, int64_t a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X3;
@@ -150595,7 +150595,7 @@ int cres__N_180_21(rv self, int64_t a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -150762,7 +150762,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X19;
@@ -150807,7 +150807,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L29;
     L28:;
@@ -150849,7 +150849,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = rt_scope_drop(st, &V[2], 1);
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -150891,7 +150891,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -150937,7 +150937,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = rt_scope_drop(st, &V[4], 1);
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -150951,7 +150951,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     st = rt_scope_drop(st, &V[0], 1);
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -150997,7 +150997,7 @@ int cres__N_180_23(rv self, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     X62:;
     if (st == ST_BRK) { st = ST_OK; goto L61; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X59;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X59;
@@ -151304,7 +151304,7 @@ int cres__M_180_26(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -151317,7 +151317,7 @@ int cres__M_180_26(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L15;
     L13:;
@@ -151552,7 +151552,7 @@ int cres__M_180_27(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L36;
     L37:;
@@ -151568,7 +151568,7 @@ int cres__M_180_27(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -151581,7 +151581,7 @@ int cres__M_180_27(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L15;
     L13:;
@@ -151698,7 +151698,7 @@ int cres__N_180_28(rv self, rv a0, int64_t a1) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X7;
@@ -151788,7 +151788,7 @@ int cres__N_180_29(rv self, int64_t a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -152032,7 +152032,7 @@ int cres__M_180_31(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -152328,7 +152328,7 @@ int cres__M_180_33(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X8;
@@ -152682,7 +152682,7 @@ int cres__M_180_42(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -152705,7 +152705,7 @@ int cres__M_180_42(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -152757,7 +152757,7 @@ int cres__M_180_42(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -152780,7 +152780,7 @@ int cres__M_180_42(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     goto L38;
     L37:;
@@ -152832,7 +152832,7 @@ int cres__M_180_42(rv* ret, rv self, rv* args) {
     X53:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X50;
     goto L52;
     L51:;
@@ -153563,7 +153563,7 @@ int cres__M_180_44(rv* ret, rv self, rv* args) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X74;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X74;
@@ -153780,7 +153780,7 @@ int cres__M_180_45(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X4;
@@ -153989,7 +153989,7 @@ int cres__N_180_48(rv self, int64_t a0, int64_t a1, int64_t a2, rv a3, rv a4, rv
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -154181,7 +154181,7 @@ int cres__M_180_49(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -154250,7 +154250,7 @@ int cres__N_180_50(rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -154489,7 +154489,7 @@ int cres__M_180_51(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X33;
@@ -154625,7 +154625,7 @@ int cres__M_180_51(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L19;
     L16:;
@@ -154733,7 +154733,7 @@ int cres__M_180_52(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -154779,7 +154779,7 @@ int cres__M_180_52(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L18;
     L17:;
@@ -154845,7 +154845,7 @@ int cres__N_180_53(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -155119,7 +155119,7 @@ int cres__N_180_55(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -155184,7 +155184,7 @@ int cres__N_180_56(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -155259,7 +155259,7 @@ int cres__M_180_57(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -155335,7 +155335,7 @@ int cres__N_180_58(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -155420,7 +155420,7 @@ int cres__N_180_60(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X3;
@@ -155490,7 +155490,7 @@ int cres__N_180_61(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -155687,7 +155687,7 @@ int cres__N_180_62(int64_t* nret0, int64_t* nret1, rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X10;
@@ -155831,7 +155831,7 @@ int cres__N_180_64(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -156022,7 +156022,7 @@ int cres__N_180_66(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -156110,7 +156110,7 @@ int cres__M_180_67(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n5, x0, 1, RT_I64);
     if (st) goto X6;
@@ -156198,7 +156198,7 @@ int cres__N_180_68(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n3, x0, 1, RT_I64);
     if (st) goto X5;
@@ -156309,7 +156309,7 @@ int cres__M_180_69(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L11;
     L10:;
@@ -156536,7 +156536,7 @@ int cres__N_180_74(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -156927,7 +156927,7 @@ int cres__N_180_76(rv self, rv a0) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -157040,7 +157040,7 @@ int cres__N_180_76(rv self, rv a0) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X12;
@@ -157058,7 +157058,7 @@ int cres__N_180_76(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -157334,7 +157334,7 @@ int cres__N_180_78(int64_t* nret, rv self, int64_t a0, rv a1, int64_t a2, int64_
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X6;
@@ -157518,7 +157518,7 @@ int cres__N_180_79(int64_t* nret, rv self, int64_t a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X5;
@@ -157690,7 +157690,7 @@ int cres__N_180_80(int64_t* nret, rv self, int64_t a0, rv a1) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X16;
@@ -157834,7 +157834,7 @@ int cres__M_180_82(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -158003,7 +158003,7 @@ int cres__M_180_82(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X33;
@@ -158228,7 +158228,7 @@ int cres__N_180_83(rv self, rv a0, int64_t a1, int64_t a2, int64_t a3, int64_t a
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -158827,7 +158827,7 @@ int cres__M_180_86(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n3, x3, -1, RT_I64);
     if (st) goto X9;
@@ -159077,7 +159077,7 @@ int cres__M_180_86(rv* ret, rv self, rv* args) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L48;
     L47:;
@@ -159206,7 +159206,7 @@ int cres__M_180_86(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     goto L65;
     L64:;
@@ -159305,7 +159305,7 @@ int cres__M_180_86(rv* ret, rv self, rv* args) {
     X82:;
     if (st == ST_BRK) { st = ST_OK; goto L80; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X79;
     goto L81;
     L80:;
@@ -159605,7 +159605,7 @@ int cres__M_180_87(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X5;
@@ -159817,7 +159817,7 @@ int cres__M_180_88(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L20;
     L18:;
@@ -159943,7 +159943,7 @@ int cres__M_180_88(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X32;
@@ -159960,7 +159960,7 @@ int cres__M_180_88(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -160219,7 +160219,7 @@ int cres__M_180_90(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n2, x3, 1, RT_I64);
     if (st) goto X10;
@@ -160236,7 +160236,7 @@ int cres__M_180_90(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -160932,7 +160932,7 @@ int cres__N_180_92(rv self, rv a0) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -160947,7 +160947,7 @@ int cres__N_180_92(rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X7;
@@ -160963,7 +160963,7 @@ int cres__N_180_92(rv self, rv a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -161511,7 +161511,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -162105,7 +162105,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X57;
     goto L60;
     L59:;
@@ -162120,7 +162120,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -162197,7 +162197,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X110:;
     if (st == ST_BRK) { st = ST_OK; goto L109; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     st = rn_incdec_rel(&n3, x12, 1, RT_I64);
     if (st) goto X107;
@@ -162267,7 +162267,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X96;
     goto L98;
     L99:;
@@ -162277,7 +162277,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X95:;
     if (st == ST_BRK) { st = ST_OK; goto L94; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X92;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X92;
@@ -162348,7 +162348,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X128:;
     if (st == ST_BRK) { st = ST_OK; goto L127; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X124;
     goto L126;
     L127:;
@@ -162358,7 +162358,7 @@ int cres__M_180_94(rv* ret, rv self, rv* args) {
     X123:;
     if (st == ST_BRK) { st = ST_OK; goto L122; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X120;
     st = rn_incdec_rel(&n1, x16, 1, RT_I64);
     if (st) goto X120;
@@ -162521,7 +162521,7 @@ int cres__M_180_95(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -162769,7 +162769,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -163196,7 +163196,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L83; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X82;
     goto L84;
     L83:;
@@ -163245,7 +163245,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X92:;
     if (st == ST_BRK) { st = ST_OK; goto L90; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X89;
     goto L91;
     L90:;
@@ -163324,7 +163324,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X103:;
     if (st == ST_BRK) { st = ST_OK; goto L101; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X100;
     goto L102;
     L101:;
@@ -163430,7 +163430,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X121:;
     if (st == ST_BRK) { st = ST_OK; goto L120; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X118;
     st = rn_incdec_rel(&n4, x9, 1, RT_I64);
     if (st) goto X118;
@@ -163924,7 +163924,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X31;
@@ -163944,7 +163944,7 @@ int cres__M_180_97(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -164144,7 +164144,7 @@ int cres__N_180_98(rv self, rv a0) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -164183,7 +164183,7 @@ int cres__N_180_98(rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -164248,7 +164248,7 @@ int cres__N_180_98(rv self, rv a0) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     st = rn_incdec_rel(&n5, x4, 1, RT_I64);
     if (st) goto X31;
@@ -164264,7 +164264,7 @@ int cres__N_180_98(rv self, rv a0) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L26;
     L27:;
@@ -164436,7 +164436,7 @@ int cres__N_180_99(int64_t* nret, rv self, rv a0, rv a1) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n3, x0, -1, RT_I64);
     if (st) goto X11;
@@ -164513,7 +164513,7 @@ int cres__M_180_100(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -164603,7 +164603,7 @@ int cres__M_180_100(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -164622,7 +164622,7 @@ int cres__M_180_100(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -164795,7 +164795,7 @@ int cres__M_180_100(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n5, x5, 1, RT_I64);
     if (st) goto X46;
@@ -164857,7 +164857,7 @@ int cres__M_180_100(rv* ret, rv self, rv* args) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L61; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X60;
     goto L62;
     L61:;
@@ -164966,7 +164966,7 @@ int cres__M_180_101(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -165166,7 +165166,7 @@ int cres__M_180_101(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L46:;
@@ -165397,7 +165397,7 @@ int cres__M_180_101(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L17:;
@@ -165718,7 +165718,7 @@ int cres__M_180_103(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -165845,7 +165845,7 @@ int cres__M_180_103(rv* ret, rv self, rv* args) {
     X53:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X50;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X50;
@@ -165926,7 +165926,7 @@ int cres__M_180_103(rv* ret, rv self, rv* args) {
     X71:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L70;
     L69:;
@@ -166148,7 +166148,7 @@ int cres__M_180_106(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -166188,7 +166188,7 @@ int cres__M_180_106(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X10;
@@ -166318,7 +166318,7 @@ int cres__N_180_109(int64_t* nret, rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -166410,7 +166410,7 @@ int cres__N_180_110(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -166483,7 +166483,7 @@ int cres__N_180_110(int64_t* nret, rv self, rv a0, int64_t a1) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X13;
@@ -166616,7 +166616,7 @@ int cres__N_180_111(int64_t* nret, rv self, rv a0, int64_t a1) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L16;
     L15:;
@@ -166712,7 +166712,7 @@ int cres__N_180_111(int64_t* nret, rv self, rv a0, int64_t a1) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L31;
     L30:;
@@ -167287,7 +167287,7 @@ int cres__M_180_116(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -167612,7 +167612,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L32;
     L31:;
@@ -167702,7 +167702,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L47;
     L46:;
@@ -167953,7 +167953,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X78:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X75;
     goto L77;
     L76:;
@@ -167966,7 +167966,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X72:;
     if (st == ST_BRK) { st = ST_OK; goto L70; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X69;
     goto L71;
     L70:;
@@ -168088,7 +168088,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X95:;
     if (st == ST_BRK) { st = ST_OK; goto L93; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X91;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X91;
@@ -168190,7 +168190,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X123:;
     if (st == ST_BRK) { st = ST_OK; goto L121; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X119;
     goto L122;
     L121:;
@@ -168231,7 +168231,7 @@ int cres__M_180_117(rv* ret, rv self, rv* args) {
     X112:;
     if (st == ST_BRK) { st = ST_OK; goto L110; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X108;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X108;
@@ -168404,7 +168404,7 @@ int cres__M_180_118(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n6, x3, 1, RT_I64);
     if (st) goto X19;
@@ -168429,7 +168429,7 @@ int cres__M_180_118(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -168601,7 +168601,7 @@ int cres__M_180_119(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X10;
@@ -168753,7 +168753,7 @@ int cres__M_180_120(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -168886,7 +168886,7 @@ int cres__M_180_121(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -168966,7 +168966,7 @@ int cres__M_180_122(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n3, x1, 1, RT_I64);
     if (st) goto X4;
@@ -169149,7 +169149,7 @@ int cres__M_180_123(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -169163,7 +169163,7 @@ int cres__M_180_123(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -169303,7 +169303,7 @@ int cres__N_180_125(int64_t* nret, rv self, rv a0, int64_t a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -169350,7 +169350,7 @@ int cres__N_180_125(int64_t* nret, rv self, rv a0, int64_t a1) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -169485,7 +169485,7 @@ int cres__N_180_126(int64_t* nret, rv self, rv a0, int64_t a1) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -170030,7 +170030,7 @@ int cres__M_180_127(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -170043,7 +170043,7 @@ int cres__M_180_127(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X20;
@@ -170061,7 +170061,7 @@ int cres__M_180_127(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -170507,7 +170507,7 @@ int cres__N_180_129(rv self, rv a0) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X47;
@@ -170786,7 +170786,7 @@ int cres__N_180_129(rv self, rv a0) {
     X98:;
     if (st == ST_BRK) { st = ST_OK; goto L96; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X95;
     goto L97;
     L96:;
@@ -170838,7 +170838,7 @@ int cres__N_180_129(rv self, rv a0) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L66; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     goto L67;
     L66:;
@@ -170856,7 +170856,7 @@ int cres__N_180_129(rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X7;
@@ -171033,7 +171033,7 @@ int cres__N_180_129(rv self, rv a0) {
     X118:;
     if (st == ST_BRK) { st = ST_OK; goto L117; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X115;
     st = rn_incdec_rel(&n2, x14, 1, RT_I64);
     if (st) goto X115;
@@ -171091,7 +171091,7 @@ int cres__N_180_129(rv self, rv a0) {
     X111:;
     if (st == ST_BRK) { st = ST_OK; goto L110; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X108;
     st = rn_incdec_rel(&n1, x12, 1, RT_I64);
     if (st) goto X108;
@@ -171516,7 +171516,7 @@ int cres__M_180_132(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X56;
@@ -171595,7 +171595,7 @@ int cres__M_180_132(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     M[21] = rt_tmark();
     st = cres__N_191_18(&n1, rv_view(V[0]), x3);
@@ -171626,7 +171626,7 @@ int cres__M_180_132(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L20;
     L17:;
@@ -171723,7 +171723,7 @@ int cres__N_180_133(int64_t* nret, rv self, int64_t a0, int64_t a1, rv a2, int64
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -171791,7 +171791,7 @@ int cres__M_180_134(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -171882,7 +171882,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X13;
@@ -171949,7 +171949,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n2, x3, -1, RT_I64);
     if (st) goto X19;
@@ -171988,7 +171988,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     st = rn_incdec_rel(&n3, x4, -1, RT_I64);
     if (st) goto X32;
@@ -172032,7 +172032,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -172132,7 +172132,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     goto L57;
     L56:;
@@ -172169,7 +172169,7 @@ int cres__M_180_135(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X43;
@@ -172244,7 +172244,7 @@ int cres__M_180_136(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -172283,7 +172283,7 @@ int cres__M_180_136(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -172473,7 +172473,7 @@ int cres__M_180_138(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -172567,7 +172567,7 @@ int cres__M_180_138(rv* ret, rv self, rv* args) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     st = rn_incdec_rel(&n3, x4, 1, RT_I64);
     if (st) goto X51;
@@ -172626,7 +172626,7 @@ int cres__M_180_138(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X44;
@@ -172643,7 +172643,7 @@ int cres__M_180_138(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X35;
@@ -172814,7 +172814,7 @@ int cres__M_180_139(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -173174,7 +173174,7 @@ int cres__M_180_139(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L40;
     L39:;
@@ -173351,7 +173351,7 @@ int cres__M_180_139(rv* ret, rv self, rv* args) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X97;
     st = rn_incdec_rel(&n1, x17, 1, RT_I64);
     if (st) goto X97;
@@ -173548,7 +173548,7 @@ int cres__M_180_139(rv* ret, rv self, rv* args) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X74;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X74;
@@ -173677,7 +173677,7 @@ int cres__M_180_140(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -174180,7 +174180,7 @@ int cres__M_180_142(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -174495,7 +174495,7 @@ int cres__M_180_142(rv* ret, rv self, rv* args) {
     X86:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X83;
     goto L85;
     L84:;
@@ -174793,7 +174793,7 @@ int cres__M_180_143(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X3;
@@ -175049,7 +175049,7 @@ int cres__M_180_144(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -175121,7 +175121,7 @@ int cres__M_180_145(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -175283,7 +175283,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -175399,7 +175399,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L32;
     L31:;
@@ -175462,7 +175462,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     goto L43;
     L42:;
@@ -175481,7 +175481,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L22;
     L20:;
@@ -175560,7 +175560,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     goto L54;
     L53:;
@@ -175633,7 +175633,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X67:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X64;
     goto L66;
     L65:;
@@ -175720,7 +175720,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L77; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     goto L78;
     L77:;
@@ -175816,7 +175816,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X97;
     goto L99;
     L98:;
@@ -175829,7 +175829,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X94:;
     if (st == ST_BRK) { st = ST_OK; goto L92; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X91;
     goto L93;
     L92:;
@@ -175929,7 +175929,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L117; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X116;
     goto L118;
     L117:;
@@ -176001,7 +176001,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X131:;
     if (st == ST_BRK) { st = ST_OK; goto L129; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X128;
     goto L130;
     L129:;
@@ -176176,7 +176176,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X148:;
     if (st == ST_BRK) { st = ST_OK; goto L147; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X145;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X145;
@@ -176193,7 +176193,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X141:;
     if (st == ST_BRK) { st = ST_OK; goto L140; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X138;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X138;
@@ -176268,7 +176268,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X179:;
     if (st == ST_BRK) { st = ST_OK; goto L178; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X176;
     st = rn_incdec_rel(&n1, x12, 1, RT_I64);
     if (st) goto X176;
@@ -176284,7 +176284,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X173:;
     if (st == ST_BRK) { st = ST_OK; goto L172; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X170;
     st = rn_incdec_rel(&n1, x11, 1, RT_I64);
     if (st) goto X170;
@@ -176359,7 +176359,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X201:;
     if (st == ST_BRK) { st = ST_OK; goto L199; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X197;
     goto L200;
     L199:;
@@ -176372,7 +176372,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X194:;
     if (st == ST_BRK) { st = ST_OK; goto L192; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X191;
     goto L193;
     L192:;
@@ -176500,7 +176500,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X231:;
     if (st == ST_BRK) { st = ST_OK; goto L229; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X228;
     goto L230;
     L229:;
@@ -176520,7 +176520,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X218:;
     if (st == ST_BRK) { st = ST_OK; goto L216; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X214;
     goto L217;
     L216:;
@@ -176533,7 +176533,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X211:;
     if (st == ST_BRK) { st = ST_OK; goto L208; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X207;
     goto L210;
     L208:;
@@ -176647,7 +176647,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X247:;
     if (st == ST_BRK) { st = ST_OK; goto L246; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X244;
     st = rn_incdec_rel(&n1, x16, 1, RT_I64);
     if (st) goto X244;
@@ -176725,7 +176725,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X262:;
     if (st == ST_BRK) { st = ST_OK; goto L261; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X259;
     st = rn_incdec_rel(&n1, x18, 1, RT_I64);
     if (st) goto X259;
@@ -177139,7 +177139,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X239:;
     if (st == ST_BRK) { st = ST_OK; goto L237; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X236;
     goto L238;
     L237:;
@@ -177341,7 +177341,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X361:;
     if (st == ST_BRK) { st = ST_OK; goto L360; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X358;
     st = rn_incdec_rel(&n4, x24, 1, RT_I64);
     if (st) goto X358;
@@ -177416,7 +177416,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X376:;
     if (st == ST_BRK) { st = ST_OK; goto L374; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X373;
     goto L375;
     L374:;
@@ -177483,7 +177483,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X351:;
     if (st == ST_BRK) { st = ST_OK; goto L349; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X348;
     goto L350;
     L349:;
@@ -177497,7 +177497,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X338:;
     if (st == ST_BRK) { st = ST_OK; goto L336; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X334;
     goto L337;
     L336:;
@@ -177510,7 +177510,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X331:;
     if (st == ST_BRK) { st = ST_OK; goto L329; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X327;
     st = rn_incdec_rel(&n1, x20, 1, RT_I64);
     if (st) goto X327;
@@ -177581,7 +177581,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X403:;
     if (st == ST_BRK) { st = ST_OK; goto L401; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X399;
     goto L402;
     L401:;
@@ -177594,7 +177594,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X396:;
     if (st == ST_BRK) { st = ST_OK; goto L395; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X393;
     st = rn_incdec_rel(&n1, x26, 1, RT_I64);
     if (st) goto X393;
@@ -177682,7 +177682,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X413:;
     if (st == ST_BRK) { st = ST_OK; goto L410; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X408;
     goto L412;
     L410:;
@@ -177827,7 +177827,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X448:;
     if (st == ST_BRK) { st = ST_OK; goto L446; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X444;
     goto L447;
     L446:;
@@ -177888,7 +177888,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X437:;
     if (st == ST_BRK) { st = ST_OK; goto L435; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X434;
     goto L436;
     L435:;
@@ -177902,7 +177902,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X424:;
     if (st == ST_BRK) { st = ST_OK; goto L422; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X420;
     st = rn_incdec_rel(&n1, x29, 1, RT_I64);
     if (st) goto X420;
@@ -177950,7 +177950,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X462:;
     if (st == ST_BRK) { st = ST_OK; goto L461; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X459;
     st = rn_incdec_rel(&n1, x33, 1, RT_I64);
     if (st) goto X459;
@@ -178091,7 +178091,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X491:;
     if (st == ST_BRK) { st = ST_OK; goto L489; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X488;
     goto L490;
     L489:;
@@ -178110,7 +178110,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X481:;
     if (st == ST_BRK) { st = ST_OK; goto L478; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X476;
     goto L480;
     L478:;
@@ -178167,7 +178167,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X508:;
     if (st == ST_BRK) { st = ST_OK; goto L506; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X504;
     goto L507;
     L506:;
@@ -178214,7 +178214,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X501:;
     if (st == ST_BRK) { st = ST_OK; goto L499; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X498;
     goto L500;
     L499:;
@@ -178284,7 +178284,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X521:;
     if (st == ST_BRK) { st = ST_OK; goto L519; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L518;
     L519:;
@@ -178418,7 +178418,7 @@ int cres__M_180_146(rv* ret, rv self, rv* args) {
     X541:;
     if (st == ST_BRK) { st = ST_OK; goto L539; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X538;
     goto L540;
     L539:;
@@ -178586,7 +178586,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X10;
@@ -178636,7 +178636,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -178649,7 +178649,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L19;
     L17:;
@@ -178689,7 +178689,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L31;
     L30:;
@@ -178743,7 +178743,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L47;
     L46:;
@@ -178790,7 +178790,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L60;
     L59:;
@@ -178803,7 +178803,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L54;
     L52:;
@@ -178849,7 +178849,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -178875,7 +178875,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -178923,7 +178923,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X86:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X83;
     goto L85;
     L84:;
@@ -178942,7 +178942,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X78:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X75;
     goto L77;
     L76:;
@@ -178989,7 +178989,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X98:;
     if (st == ST_BRK) { st = ST_OK; goto L96; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X95;
     goto L97;
     L96:;
@@ -179002,7 +179002,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X92:;
     if (st == ST_BRK) { st = ST_OK; goto L90; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X89;
     goto L91;
     L90:;
@@ -179143,7 +179143,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X115:;
     if (st == ST_BRK) { st = ST_OK; goto L113; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X112;
     goto L114;
     L113:;
@@ -179157,7 +179157,7 @@ int cres__M_180_147(rv* ret, rv self, rv* args) {
     X106:;
     if (st == ST_BRK) { st = ST_OK; goto L104; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X102;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X102;
@@ -179776,7 +179776,7 @@ int cres__M_185_12(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -180025,7 +180025,7 @@ int cres__N_187_10(rv self, int64_t a0, int64_t a1) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X3;
@@ -180179,7 +180179,7 @@ int cres__M_187_11(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -180274,7 +180274,7 @@ int cres__M_187_11(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X4;
@@ -180360,7 +180360,7 @@ int cres__N_187_12(rv self, int64_t a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -180539,7 +180539,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -180610,7 +180610,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -180674,7 +180674,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     st = rn_incdec_rel(&n2, x5, 1, RT_I64);
     if (st) goto X32;
@@ -180784,7 +180784,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L40;
     L39:;
@@ -180825,7 +180825,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X53;
@@ -180845,7 +180845,7 @@ int cres__M_188_1(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L21;
     L22:;
@@ -181020,7 +181020,7 @@ int cres__N_188_3(int64_t* nret0, int64_t* nret1, rv self, rv a0) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -181033,7 +181033,7 @@ int cres__N_188_3(int64_t* nret0, int64_t* nret1, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -181196,7 +181196,7 @@ int cres__N_188_4(int64_t* nret, rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -181470,7 +181470,7 @@ int cres__M_191_22(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X4;
@@ -181605,7 +181605,7 @@ int cres__M_191_25(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X4;
@@ -181750,7 +181750,7 @@ int cres__N_191_28(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X4;
@@ -181793,7 +181793,7 @@ int cres__N_191_28(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -181835,7 +181835,7 @@ int cres__N_191_28(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -181960,7 +181960,7 @@ int cres__N_191_29(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3,
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X6;
@@ -182002,7 +182002,7 @@ int cres__N_191_29(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, int64_t a3,
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X15;
@@ -182084,7 +182084,7 @@ int cres__N_191_30(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -182138,7 +182138,7 @@ int cres__N_191_30(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -182180,7 +182180,7 @@ int cres__N_191_30(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3,
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -182299,7 +182299,7 @@ int cres__N_191_31(int64_t* nret, rv self, rv a0, int64_t a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X5;
@@ -182375,7 +182375,7 @@ int cres__N_191_32(int64_t* nret, rv self, rv a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -182472,7 +182472,7 @@ int cres__N_191_34(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X4;
@@ -182510,7 +182510,7 @@ int cres__N_191_34(rv self) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L18;
     L19:;
@@ -182521,7 +182521,7 @@ int cres__N_191_34(rv self) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X10;
@@ -183038,7 +183038,7 @@ int cres__N_191_44(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -183173,7 +183173,7 @@ int cres__N_191_46(int64_t* nret, rv self, int64_t a0) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -183239,7 +183239,7 @@ int cres__N_191_47(int64_t* nret, rv self, int64_t a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -183320,7 +183320,7 @@ int cres__N_191_48(int64_t* nret, rv self, int64_t a0, rv a1) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X7;
@@ -183410,7 +183410,7 @@ int cres__N_191_48(int64_t* nret, rv self, int64_t a0, rv a1) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X23;
@@ -183518,7 +183518,7 @@ int cres__N_191_49(int64_t* nret, rv self, int64_t a0) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -184167,7 +184167,7 @@ int cres__K_191_13(RObj* o, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -185059,7 +185059,7 @@ int cres__N_193_5(int64_t* nret, rv self, rv a0, rv a1) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L40;
     L39:;
@@ -185253,7 +185253,7 @@ int cres__M_193_7(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -185303,7 +185303,7 @@ int cres__M_193_7(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -185329,7 +185329,7 @@ int cres__M_193_7(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -185548,7 +185548,7 @@ int cres__N_193_8(int64_t* nret0, int64_t* nret1, rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X10;
@@ -185660,7 +185660,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -185712,7 +185712,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L16;
     L17:;
@@ -185841,7 +185841,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     st = rn_incdec_rel(&n3, x4, 1, RT_I64);
     if (st) goto X45;
@@ -185866,7 +185866,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L50;
     L51:;
@@ -185875,7 +185875,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X25;
@@ -185924,7 +185924,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L57;
     L58:;
@@ -185964,7 +185964,7 @@ int cres__M_193_9(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     st = rn_incdec_rel(&n0, x7, -1, RT_I64);
     if (st) goto X63;
@@ -187990,7 +187990,7 @@ int cres__M_208_2(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     n0++;
     goto L7;
@@ -188038,7 +188038,7 @@ int cres__M_208_2(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[4], 1);
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     n0++;
     goto L19;
@@ -188099,7 +188099,7 @@ int cres__M_208_2(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[6], 1);
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     n0++;
     goto L31;
@@ -188335,7 +188335,7 @@ int cres__M_208_4(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -188438,7 +188438,7 @@ int cres__N_208_5(int64_t* nret, rv self, rv a0, rv a1) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -189283,7 +189283,7 @@ int cres__N_208_10(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -190171,7 +190171,7 @@ int cres__M_208_59(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X8;
@@ -190466,7 +190466,7 @@ int cres__M_208_61(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L5;
     L6:;
@@ -190536,7 +190536,7 @@ int cres__M_208_61(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L17;
     L18:;
@@ -190622,7 +190622,7 @@ int cres__M_208_61(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L30;
     L31:;
@@ -191018,7 +191018,7 @@ int cres__M_208_65(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -191971,7 +191971,7 @@ int cres__M_208_70(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[5], 1);
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -192372,7 +192372,7 @@ int cres__M_208_70(rv* ret, rv self, rv* args) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X74;
     st = rn_incdec_rel(&n6, x0, 1, RT_I64);
     if (st) goto X74;
@@ -192517,7 +192517,7 @@ int cres__M_208_70(rv* ret, rv self, rv* args) {
     X95:;
     if (st == ST_BRK) { st = ST_OK; goto L94; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X92;
     st = rn_incdec_rel(&n6, x1, 1, RT_I64);
     if (st) goto X92;
@@ -192969,7 +192969,7 @@ int cres__N_208_72(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -193168,7 +193168,7 @@ int cres__M_208_73(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -193276,7 +193276,7 @@ int cres__M_208_74(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -193740,7 +193740,7 @@ int cres__M_208_75(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X11;
@@ -193992,7 +193992,7 @@ int cres__M_208_75(rv* ret, rv self, rv* args) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X37;
@@ -194217,7 +194217,7 @@ int cres__M_208_76(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -194595,7 +194595,7 @@ int cres__M_208_76(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[7], 1);
     if (st == ST_BRK) { st = ST_OK; goto L77; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     goto L78;
     L77:;
@@ -195403,7 +195403,7 @@ int cres__M_208_78(rv* ret, rv self, rv* args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     goto L56;
     L55:;
@@ -195433,7 +195433,7 @@ int cres__M_208_78(rv* ret, rv self, rv* args) {
     X65:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     goto L64;
     L63:;
@@ -198540,7 +198540,7 @@ int cres__M_208_80(rv* ret, rv self, rv* args) {
     X131:;
     if (st == ST_BRK) { st = ST_OK; goto L130; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X128;
     st = rn_incdec_rel(&n6, x2, 1, RT_I64);
     if (st) goto X128;
@@ -198738,7 +198738,7 @@ int cres__M_208_80(rv* ret, rv self, rv* args) {
     X162:;
     if (st == ST_BRK) { st = ST_OK; goto L160; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X159;
     goto L161;
     L160:;
@@ -201335,7 +201335,7 @@ int cres__M_208_80(rv* ret, rv self, rv* args) {
     X611:;
     if (st == ST_BRK) { st = ST_OK; goto L610; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X608;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X608;
@@ -201452,7 +201452,7 @@ int cres__M_208_80(rv* ret, rv self, rv* args) {
     X652:;
     if (st == ST_BRK) { st = ST_OK; goto L651; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X649;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X649;
@@ -203953,7 +203953,7 @@ int cres__N_208_84(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -204040,7 +204040,7 @@ int cres__M_208_85(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -204640,7 +204640,7 @@ int cres__N_208_87(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -204953,7 +204953,7 @@ int cres__M_208_89(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -205545,7 +205545,7 @@ int cres__M_208_92(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n6, x2, 1, RT_I64);
     if (st) goto X25;
@@ -206003,7 +206003,7 @@ int cres__M_208_93(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     st = rn_incdec_rel(&n3, x4, 1, RT_I64);
     if (st) goto X32;
@@ -206136,7 +206136,7 @@ int cres__M_208_93(rv* ret, rv self, rv* args) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n3, x5, 1, RT_I64);
     if (st) goto X46;
@@ -206226,7 +206226,7 @@ int cres__M_208_94(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -206390,7 +206390,7 @@ int cres__N_208_95(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -206425,7 +206425,7 @@ int cres__N_208_95(rv self) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -206647,7 +206647,7 @@ int cres__N_208_99(rv self, rv a0, rv a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X7;
@@ -206703,7 +206703,7 @@ int cres__N_208_99(rv self, rv a0, rv a1) {
     st = rt_scope_drop(st, &V[0], 1);
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -206755,7 +206755,7 @@ int cres__N_208_99(rv self, rv a0, rv a1) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X25;
@@ -206966,7 +206966,7 @@ int cres__M_208_100(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X10;
@@ -207082,7 +207082,7 @@ int cres__M_208_101(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -207372,7 +207372,7 @@ int cres__M_208_103(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -207420,7 +207420,7 @@ int cres__M_208_103(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -207527,7 +207527,7 @@ int cres__N_208_104(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n3, x0, 1, RT_I64);
     if (st) goto X5;
@@ -207619,7 +207619,7 @@ int cres__M_208_105(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -207811,7 +207811,7 @@ int cres__M_208_107(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -208100,7 +208100,7 @@ int cres__N_208_109(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -208524,7 +208524,7 @@ int cres__M_208_110(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -208595,7 +208595,7 @@ int cres__M_208_110(rv* ret, rv self, rv* args) {
     X62:;
     if (st == ST_BRK) { st = ST_OK; goto L61; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X59;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X59;
@@ -208755,7 +208755,7 @@ int cres__N_208_111(int64_t* nret, rv self, int64_t a0) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -208848,7 +208848,7 @@ int cres__M_208_112(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -208888,7 +208888,7 @@ int cres__M_208_112(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -209085,7 +209085,7 @@ int cres__M_208_113(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -210705,7 +210705,7 @@ int cres__N_208_120(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X5;
@@ -210834,7 +210834,7 @@ int cres__N_208_121(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -211117,7 +211117,7 @@ int cres__M_208_123(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n5, x2, 1, RT_I64);
     if (st) goto X19;
@@ -211349,7 +211349,7 @@ int cres__M_208_124(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n5, x2, 1, RT_I64);
     if (st) goto X17;
@@ -211620,7 +211620,7 @@ int cres__M_208_125(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X17;
@@ -211811,7 +211811,7 @@ int cres__M_208_126(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -211889,7 +211889,7 @@ int cres__M_208_127(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -211994,7 +211994,7 @@ int cres__N_208_128(rv self, rv a0, rv a1) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n2, x0, 1, RT_I64);
     if (st) goto X10;
@@ -212107,7 +212107,7 @@ int cres__M_208_130(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -212219,7 +212219,7 @@ int cres__M_208_131(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -212845,7 +212845,7 @@ int cres__N_208_138(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -213248,7 +213248,7 @@ int cres__M_208_140(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L28;
     L29:;
@@ -213398,7 +213398,7 @@ int cres__M_208_140(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X13;
@@ -214152,7 +214152,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[18], 1);
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X59;
     goto L61;
     L60:;
@@ -214325,7 +214325,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L105; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     goto L106;
     L105:;
@@ -214555,7 +214555,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X144:;
     if (st == ST_BRK) { st = ST_OK; goto L142; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X141;
     goto L143;
     L142:;
@@ -214883,7 +214883,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X152:;
     if (st == ST_BRK) { st = ST_OK; goto L151; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X149;
     st = rn_incdec_rel(&n1, x13, 1, RT_I64);
     if (st) goto X149;
@@ -215638,7 +215638,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X335:;
     if (st == ST_BRK) { st = ST_OK; goto L334; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X332;
     st = rn_incdec_rel(&n0, x15, 1, RT_I64);
     if (st) goto X332;
@@ -215738,7 +215738,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X359:;
     if (st == ST_BRK) { st = ST_OK; goto L358; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X356;
     st = rn_incdec_rel(&n0, x17, 1, RT_I64);
     if (st) goto X356;
@@ -215799,7 +215799,7 @@ int cres__M_208_141(rv* ret, rv self, rv* args) {
     X367:;
     if (st == ST_BRK) { st = ST_OK; goto L365; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X364;
     goto L366;
     L365:;
@@ -215932,7 +215932,7 @@ int cres__M_208_142(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -216420,7 +216420,7 @@ int cres__M_208_142(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X34;
@@ -216566,7 +216566,7 @@ int cres__N_208_143(int64_t* nret, rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -218051,7 +218051,7 @@ int cres__N_208_149(rv self) {
     X71:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X68;
     goto L70;
     L69:;
@@ -218122,7 +218122,7 @@ int cres__N_208_149(rv self) {
     X118:;
     if (st == ST_BRK) { st = ST_OK; goto L116; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X115;
     goto L117;
     L116:;
@@ -219263,7 +219263,7 @@ int cres__M_208_156(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[5], 1);
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -219579,7 +219579,7 @@ int cres__M_208_157(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -219714,7 +219714,7 @@ int cres__N_208_158(rv self, int64_t a0, int64_t a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X9;
@@ -219965,7 +219965,7 @@ int cres__N_208_158(rv self, int64_t a0, int64_t a1) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X36;
@@ -220145,7 +220145,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -220369,7 +220369,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -220448,7 +220448,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -221627,7 +221627,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[32], 1);
     if (st == ST_BRK) { st = ST_OK; goto L248; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X247;
     goto L249;
     L248:;
@@ -221763,7 +221763,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X270:;
     if (st == ST_BRK) { st = ST_OK; goto L269; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X267;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X267;
@@ -221945,7 +221945,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X313:;
     if (st == ST_BRK) { st = ST_OK; goto L312; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X310;
     st = rn_incdec_rel(&n3, x11, 1, RT_I64);
     if (st) goto X310;
@@ -222265,7 +222265,7 @@ int cres__M_208_159(rv* ret, rv self, rv* args) {
     X365:;
     if (st == ST_BRK) { st = ST_OK; goto L364; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X362;
     st = rn_incdec_rel(&n1, x13, 1, RT_I64);
     if (st) goto X362;
@@ -224627,7 +224627,7 @@ int cres__M_208_184(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -224820,7 +224820,7 @@ int cres__M_208_186(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -225181,7 +225181,7 @@ int cres__M_209_13(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -225295,7 +225295,7 @@ int cres__K_209_12(RObj* o, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -225382,7 +225382,7 @@ int cres__K_209_12(RObj* o, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L15;
     L16:;
@@ -225435,7 +225435,7 @@ int cres__K_209_12(RObj* o, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L22;
     L23:;
@@ -225696,7 +225696,7 @@ int cres__M_210_13(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -225781,7 +225781,7 @@ int cres__M_210_15(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x1, 1, RT_I32);
     if (st) goto X3;
@@ -225896,7 +225896,7 @@ int cres__M_210_15(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L27;
     L26:;
@@ -226106,7 +226106,7 @@ int cres__N_212_6(int64_t* nret, rv self, int64_t a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -227234,7 +227234,7 @@ int cres__N_213_41(rv self, int64_t a0) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -227894,7 +227894,7 @@ int cres__N_213_46(rv self, int64_t a0, int64_t a1, int64_t a2) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L8;
     L9:;
@@ -228364,7 +228364,7 @@ int cres__M_213_52(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -229026,7 +229026,7 @@ int cres__M_213_55(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L50;
     L51:;
@@ -229189,7 +229189,7 @@ int cres__M_213_55(rv* ret, rv self, rv* args) {
     X88:;
     if (st == ST_BRK) { st = ST_OK; goto L87; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X75;
     goto L86;
     L87:;
@@ -229319,7 +229319,7 @@ int cres__M_213_55(rv* ret, rv self, rv* args) {
     X120:;
     if (st == ST_BRK) { st = ST_OK; goto L119; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     goto L118;
     L119:;
@@ -229655,7 +229655,7 @@ int cres__M_213_57(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -229807,7 +229807,7 @@ int cres__M_213_59(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -229922,7 +229922,7 @@ int cres__M_213_60(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L6;
     L7:;
@@ -231263,7 +231263,7 @@ int cres__M_213_66(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -231768,7 +231768,7 @@ int cres__M_213_70(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L17;
     L18:;
@@ -232110,7 +232110,7 @@ int cres__M_213_72(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -232279,7 +232279,7 @@ int cres__M_213_73(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -232706,7 +232706,7 @@ int cres__M_213_76(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -233498,7 +233498,7 @@ int cres__N_213_78(int64_t* nret, rv self) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L4;
     L5:;
@@ -234058,7 +234058,7 @@ int cres__M_213_82(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -234675,7 +234675,7 @@ int cres__M_213_86(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L10;
     L11:;
@@ -235353,7 +235353,7 @@ int cres__M_213_89(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -235510,7 +235510,7 @@ int cres__M_213_90(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L21;
     L22:;
@@ -235581,7 +235581,7 @@ int cres__M_213_90(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L30;
     L31:;
@@ -235620,7 +235620,7 @@ int cres__M_213_90(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -236058,7 +236058,7 @@ int cres__M_213_92(rv* ret, rv self, rv* args) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L41;
     L42:;
@@ -236219,7 +236219,7 @@ int cres__M_213_93(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -236710,7 +236710,7 @@ int cres__M_213_96(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L22;
     L23:;
@@ -236776,7 +236776,7 @@ int cres__M_213_96(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -236952,7 +236952,7 @@ int cres__M_213_97(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -237160,7 +237160,7 @@ int cres__M_213_97(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X39;
@@ -237447,7 +237447,7 @@ int cres__M_213_97(rv* ret, rv self, rv* args) {
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X61;
@@ -237663,7 +237663,7 @@ int cres__M_213_99(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -238206,7 +238206,7 @@ int cres__M_213_103(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X13;
@@ -238334,7 +238334,7 @@ int cres__M_213_103(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -239016,7 +239016,7 @@ int cres__M_213_105(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -239137,7 +239137,7 @@ int cres__M_213_106(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -239484,7 +239484,7 @@ int cres__M_213_109(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -239637,7 +239637,7 @@ int cres__M_213_109(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L19:;
@@ -239763,7 +239763,7 @@ int cres__M_213_109(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L13;
     L14:;
@@ -239965,7 +239965,7 @@ int cres__M_213_111(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -240152,7 +240152,7 @@ int cres__M_213_111(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X18;
@@ -240265,7 +240265,7 @@ int cres__M_213_111(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n0, x8, 1, RT_I64);
     if (st) goto X47;
@@ -241670,7 +241670,7 @@ int cres__M_213_118(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L30;
     L31:;
@@ -241779,7 +241779,7 @@ int cres__M_213_118(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L50;
     L51:;
@@ -241989,7 +241989,7 @@ int cres__M_213_118(rv* ret, rv self, rv* args) {
     X90:;
     if (st == ST_BRK) { st = ST_OK; goto L89; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X87;
     goto L88;
     L89:;
@@ -242654,7 +242654,7 @@ int cres__M_213_125(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L15;
     L16:;
@@ -242690,7 +242690,7 @@ int cres__M_213_125(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L33;
     L34:;
@@ -242737,7 +242737,7 @@ int cres__M_213_125(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L40;
     L41:;
@@ -243285,7 +243285,7 @@ int cres__N_213_132(int64_t* nret, rv self, rv a0, int64_t a1) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -243451,7 +243451,7 @@ int cres__K_213_120(RObj* o, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -243542,7 +243542,7 @@ int cres__K_213_120(RObj* o, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -243988,7 +243988,7 @@ int cres__M_215_2(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X34;
@@ -244018,7 +244018,7 @@ int cres__M_215_2(rv* ret, rv self, rv* args) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X41;
@@ -244181,7 +244181,7 @@ int cres__M_215_3(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -244700,7 +244700,7 @@ int cres__M_216_1(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L11:;
@@ -244719,7 +244719,7 @@ int cres__M_216_1(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -246777,7 +246777,7 @@ int cres__M_218_15(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L28;
     L27:;
@@ -246790,7 +246790,7 @@ int cres__M_218_15(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L19;
     L18:;
@@ -246804,7 +246804,7 @@ int cres__M_218_15(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -246868,7 +246868,7 @@ int cres__N_218_16(int64_t* nret0, int64_t* nret1, rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -246995,7 +246995,7 @@ int cres__N_218_17(rv self) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -247116,7 +247116,7 @@ int cres__N_218_17(rv self) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -247864,7 +247864,7 @@ int cres__N_223_16(int64_t* nret, rv self, rv a0) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X25;
@@ -247978,7 +247978,7 @@ int cres__N_223_16(int64_t* nret, rv self, rv a0) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X46;
@@ -248059,7 +248059,7 @@ int cres__N_223_16(int64_t* nret, rv self, rv a0) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     st = rn_incdec_rel(&n3, x5, 1, RT_I64);
     if (st) goto X66;
@@ -248190,7 +248190,7 @@ int cres__N_223_16(int64_t* nret, rv self, rv a0) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X56;
@@ -248363,7 +248363,7 @@ int cres__N_223_16(int64_t* nret, rv self, rv a0) {
     X114:;
     if (st == ST_BRK) { st = ST_OK; goto L113; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X111;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X111;
@@ -248628,7 +248628,7 @@ int cres__N_223_19(int64_t* nret, rv self, rv a0) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -248642,7 +248642,7 @@ int cres__N_223_19(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -248792,7 +248792,7 @@ int cres__N_223_20(int64_t* nret, rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_arith_rel(&n1, OP_ADD, x0, FI(rv_o(self), 5), RT_I64);
     if (st) goto X9;
@@ -249080,7 +249080,7 @@ int cres__N_223_21(rv self, rv a0, int64_t a1) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L32;
     L31:;
@@ -249117,7 +249117,7 @@ int cres__N_223_21(rv self, rv a0, int64_t a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X9;
@@ -249379,7 +249379,7 @@ int cres__M_223_22(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X11;
@@ -249647,7 +249647,7 @@ int cres__M_223_22(rv* ret, rv self, rv* args) {
     X65:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     goto L64;
     L63:;
@@ -249663,7 +249663,7 @@ int cres__M_223_22(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X36;
@@ -249994,7 +249994,7 @@ int cres__N_223_25(rv self, rv a0) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L19;
     L18:;
@@ -250008,7 +250008,7 @@ int cres__N_223_25(rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L6;
     L5:;
@@ -250096,7 +250096,7 @@ int cres__M_223_26(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L6;
     L5:;
@@ -250341,7 +250341,7 @@ int cres__N_223_30(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n5, x0, 1, RT_I64);
     if (st) goto X5;
@@ -250496,7 +250496,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -250574,7 +250574,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     goto L38;
     L37:;
@@ -250638,7 +250638,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -250728,7 +250728,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L62; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     goto L63;
     L62:;
@@ -250750,7 +250750,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -250803,7 +250803,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L78; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X76;
@@ -250832,7 +250832,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     X73:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L71;
     L72:;
@@ -251081,7 +251081,7 @@ int cres__M_223_34(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X12;
@@ -251098,7 +251098,7 @@ int cres__M_223_34(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -251190,7 +251190,7 @@ int cres__M_223_35(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -251399,7 +251399,7 @@ int cres__M_223_36(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -251485,7 +251485,7 @@ int cres__M_223_37(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -251606,7 +251606,7 @@ int cres__N_223_38(int64_t* nret, rv self, rv a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -251770,7 +251770,7 @@ int cres__M_223_39(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -251914,7 +251914,7 @@ int cres__M_223_39(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L31;
     L30:;
@@ -252015,7 +252015,7 @@ int cres__M_223_39(rv* ret, rv self, rv* args) {
     X53:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X50;
     goto L52;
     L51:;
@@ -252058,7 +252058,7 @@ int cres__M_223_39(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L46;
     L45:;
@@ -252233,7 +252233,7 @@ int cres__M_223_39(rv* ret, rv self, rv* args) {
     X74:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X71;
     goto L73;
     L72:;
@@ -252507,7 +252507,7 @@ int cres__M_223_40(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L8;
     L9:;
@@ -252732,7 +252732,7 @@ int cres__M_223_41(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -252809,7 +252809,7 @@ int cres__M_223_42(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -252845,7 +252845,7 @@ int cres__M_223_42(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L9;
     L10:;
@@ -253208,7 +253208,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     goto L41;
     L40:;
@@ -253368,7 +253368,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X8;
@@ -253434,7 +253434,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -253618,7 +253618,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X103:;
     if (st == ST_BRK) { st = ST_OK; goto L101; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X100;
     goto L102;
     L101:;
@@ -253782,7 +253782,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X137:;
     if (st == ST_BRK) { st = ST_OK; goto L135; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X134;
     goto L136;
     L135:;
@@ -254289,7 +254289,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X212:;
     if (st == ST_BRK) { st = ST_OK; goto L210; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X209;
     goto L211;
     L210:;
@@ -254348,7 +254348,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X228:;
     if (st == ST_BRK) { st = ST_OK; goto L227; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X225;
     st = rn_incdec_rel(&n3, x8, 1, RT_I64);
     if (st) goto X225;
@@ -254518,7 +254518,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X174:;
     if (st == ST_BRK) { st = ST_OK; goto L173; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X171;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X171;
@@ -254538,7 +254538,7 @@ int cres__M_223_43(rv* ret, rv self, rv* args) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L80; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X78;
@@ -254813,7 +254813,7 @@ int cres__M_223_47(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X17;
@@ -255020,7 +255020,7 @@ int cres__M_223_47(rv* ret, rv self, rv* args) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L48;
     L47:;
@@ -255116,7 +255116,7 @@ int cres__M_223_47(rv* ret, rv self, rv* args) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X66;
@@ -255739,7 +255739,7 @@ int cres__M_226_18(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -256075,7 +256075,7 @@ int cres__M_226_20(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X15;
@@ -256158,7 +256158,7 @@ int cres__N_226_21(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -256601,7 +256601,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -256754,7 +256754,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L36;
     L35:;
@@ -256797,7 +256797,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -256930,7 +256930,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -256967,7 +256967,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L77; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X76;
     goto L78;
     L77:;
@@ -257047,7 +257047,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X87:;
     if (st == ST_BRK) { st = ST_OK; goto L85; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X84;
     goto L86;
     L85:;
@@ -257080,7 +257080,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -257093,7 +257093,7 @@ int cres__M_226_25(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X14;
@@ -257602,7 +257602,7 @@ int cres__M_226_29(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -257798,7 +257798,7 @@ int cres__M_226_30(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -257858,7 +257858,7 @@ int cres__M_226_30(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X24;
@@ -258118,7 +258118,7 @@ int cres__N_226_31(rv self, rv a0, rv a1, rv a2) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X8;
@@ -258395,7 +258395,7 @@ int cres__M_226_33(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -258408,7 +258408,7 @@ int cres__M_226_33(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -259060,7 +259060,7 @@ int cres__M_226_35(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -259321,7 +259321,7 @@ int cres__M_226_37(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -259896,7 +259896,7 @@ int cres__M_226_39(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -259909,7 +259909,7 @@ int cres__M_226_39(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -259975,7 +259975,7 @@ int cres__M_226_39(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L46;
     L45:;
@@ -260516,7 +260516,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X18;
@@ -260603,7 +260603,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     goto L69;
     L68:;
@@ -260693,7 +260693,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X82;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X82;
@@ -261104,7 +261104,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X129:;
     if (st == ST_BRK) { st = ST_OK; goto L127; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X126;
     goto L128;
     L127:;
@@ -261212,7 +261212,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X151:;
     if (st == ST_BRK) { st = ST_OK; goto L150; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X148;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X148;
@@ -261266,7 +261266,7 @@ int cres__M_226_40(rv* ret, rv self, rv* args) {
     X163:;
     if (st == ST_BRK) { st = ST_OK; goto L161; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X160;
     goto L162;
     L161:;
@@ -261495,7 +261495,7 @@ static int NLd226g25_1(RFun* C) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -261553,7 +261553,7 @@ static int Ld226g25_0(rv* ret, RFun* C, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -261617,7 +261617,7 @@ int cres__M_226_41(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X4;
@@ -261803,7 +261803,7 @@ int cres__M_226_41(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X35;
@@ -261926,7 +261926,7 @@ int cres__N_226_42(rv self, rv a0, rv a1, rv a2, int64_t a3, rv a4, rv a5) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -262229,7 +262229,7 @@ int cres__M_226_43(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -262268,7 +262268,7 @@ int cres__M_226_43(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L17:;
@@ -262361,7 +262361,7 @@ int cres__M_226_43(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L35;
     L34:;
@@ -262400,7 +262400,7 @@ int cres__M_226_43(rv* ret, rv self, rv* args) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     goto L43;
     L42:;
@@ -262647,7 +262647,7 @@ int cres__M_226_45(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -262720,7 +262720,7 @@ int cres__M_226_45(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L13;
     L12:;
@@ -263110,7 +263110,7 @@ int cres__M_226_46(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X9;
@@ -263204,7 +263204,7 @@ int cres__M_226_46(rv* ret, rv self, rv* args) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X58;
@@ -263258,7 +263258,7 @@ int cres__M_226_46(rv* ret, rv self, rv* args) {
     X72:;
     if (st == ST_BRK) { st = ST_OK; goto L70; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X69;
     goto L71;
     L70:;
@@ -263548,7 +263548,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     goto L41;
     L40:;
@@ -263618,7 +263618,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     goto L54;
     L53:;
@@ -263727,7 +263727,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X71:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X68;
     goto L70;
     L69:;
@@ -263777,7 +263777,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     goto L80;
     L79:;
@@ -263833,7 +263833,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X90:;
     if (st == ST_BRK) { st = ST_OK; goto L88; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X87;
     goto L89;
     L88:;
@@ -264074,7 +264074,7 @@ int cres__N_226_47(rv self, rv a0, rv a1, rv a2, rv a3) {
     X115:;
     if (st == ST_BRK) { st = ST_OK; goto L113; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X112;
     goto L114;
     L113:;
@@ -264404,7 +264404,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L46;
     L45:;
@@ -264417,7 +264417,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -264479,7 +264479,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L61; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X60;
     goto L62;
     L61:;
@@ -264507,7 +264507,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     goto L56;
     L55:;
@@ -264522,7 +264522,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -264535,7 +264535,7 @@ int cres__M_226_48(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -264811,7 +264811,7 @@ int cres__M_226_49(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -264934,7 +264934,7 @@ int cres__M_226_49(rv* ret, rv self, rv* args) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L60;
     L59:;
@@ -264979,7 +264979,7 @@ int cres__M_226_49(rv* ret, rv self, rv* args) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     goto L68;
     L67:;
@@ -265003,7 +265003,7 @@ int cres__M_226_49(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -265016,7 +265016,7 @@ int cres__M_226_49(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -265681,7 +265681,7 @@ int cres__M_226_56(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -266981,7 +266981,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L13;
     L14:;
@@ -267047,7 +267047,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X24;
@@ -267133,7 +267133,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L40;
     L41:;
@@ -267144,7 +267144,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[6], 1);
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -267249,7 +267249,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X55;
@@ -267322,7 +267322,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X73:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L71;
     L72:;
@@ -267362,7 +267362,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X79:;
     if (st == ST_BRK) { st = ST_OK; goto L78; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L77;
     L78:;
@@ -267402,7 +267402,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L83;
     L84:;
@@ -267467,7 +267467,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -267716,7 +267716,7 @@ int cres__M_230_61(rv* ret, rv self, rv* args) {
     X140:;
     if (st == ST_BRK) { st = ST_OK; goto L138; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X137;
     goto L139;
     L138:;
@@ -267956,7 +267956,7 @@ int cres__M_230_62(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -268024,7 +268024,7 @@ int cres__N_230_64(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X5;
@@ -268340,7 +268340,7 @@ static int Ld230g5_0(rv* ret, RFun* C, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -268464,7 +268464,7 @@ int cres__M_230_65(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X10;
@@ -268578,7 +268578,7 @@ int cres__M_230_66(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -268658,7 +268658,7 @@ int cres__M_230_66(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n2, x3, 1, RT_I64);
     if (st) goto X25;
@@ -268674,7 +268674,7 @@ int cres__M_230_66(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X16;
@@ -269143,7 +269143,7 @@ int cres__N_230_73(rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -269700,7 +269700,7 @@ int cres__N_230_75(rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X9;
@@ -269761,7 +269761,7 @@ int cres__N_230_75(rv self, rv a0) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -269844,7 +269844,7 @@ int cres__N_230_75(rv self, rv a0) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X29;
@@ -269974,7 +269974,7 @@ int cres__N_230_75(rv self, rv a0) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X58;
@@ -269990,7 +269990,7 @@ int cres__N_230_75(rv self, rv a0) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X43;
@@ -270041,7 +270041,7 @@ int cres__N_230_75(rv self, rv a0) {
     X76:;
     if (st == ST_BRK) { st = ST_OK; goto L73; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X71;
     st = rn_incdec_rel(&n2, x7, 1, RT_I64);
     if (st) goto X71;
@@ -270072,7 +270072,7 @@ int cres__N_230_75(rv self, rv a0) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X65;
@@ -270123,7 +270123,7 @@ int cres__N_230_75(rv self, rv a0) {
     X94:;
     if (st == ST_BRK) { st = ST_OK; goto L91; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X89;
     st = rn_incdec_rel(&n2, x10, 1, RT_I64);
     if (st) goto X89;
@@ -270154,7 +270154,7 @@ int cres__N_230_75(rv self, rv a0) {
     X86:;
     if (st == ST_BRK) { st = ST_OK; goto L85; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X83;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X83;
@@ -270448,7 +270448,7 @@ int cres__M_230_77(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X10;
@@ -271322,7 +271322,7 @@ int cres__N_230_78(rv self, rv a0) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -271354,7 +271354,7 @@ int cres__N_230_78(rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X7;
@@ -271436,7 +271436,7 @@ int cres__N_230_79(rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X5;
@@ -271519,7 +271519,7 @@ int cres__N_230_79(rv self, rv a0) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X15;
@@ -271566,7 +271566,7 @@ int cres__N_230_79(rv self, rv a0) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -271585,7 +271585,7 @@ int cres__N_230_79(rv self, rv a0) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X29;
@@ -271642,7 +271642,7 @@ int cres__N_230_79(rv self, rv a0) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X45;
@@ -271691,7 +271691,7 @@ int cres__N_230_79(rv self, rv a0) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     st = rn_incdec_rel(&n0, x7, 1, RT_I64);
     if (st) goto X58;
@@ -271758,7 +271758,7 @@ int cres__N_230_79(rv self, rv a0) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     goto L80;
     L79:;
@@ -271778,7 +271778,7 @@ int cres__N_230_79(rv self, rv a0) {
     X73:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X70;
     st = rn_incdec_rel(&n0, x9, 1, RT_I64);
     if (st) goto X70;
@@ -271842,7 +271842,7 @@ int cres__N_230_79(rv self, rv a0) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -271855,7 +271855,7 @@ int cres__N_230_79(rv self, rv a0) {
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L88; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     st = rn_incdec_rel(&n0, x10, 1, RT_I64);
     if (st) goto X86;
@@ -271871,7 +271871,7 @@ int cres__N_230_79(rv self, rv a0) {
     X67:;
     if (st == ST_BRK) { st = ST_OK; goto L66; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L65;
     L66:;
@@ -271903,7 +271903,7 @@ int cres__N_230_79(rv self, rv a0) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L106; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     st = rn_incdec_rel(&n1, x11, 1, RT_I64);
     if (st) goto X104;
@@ -271988,7 +271988,7 @@ static int NLd230g29_1(RFun* C) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -272044,7 +272044,7 @@ static int Ld230g29_0(rv* ret, RFun* C, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X3;
@@ -272113,7 +272113,7 @@ int cres__M_230_80(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X4;
@@ -272153,7 +272153,7 @@ int cres__M_230_80(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X14;
@@ -272259,7 +272259,7 @@ int cres__M_230_80(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X29;
@@ -272362,7 +272362,7 @@ int cres__M_230_81(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[5], 1);
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     n0++;
     goto L12;
@@ -272467,7 +272467,7 @@ int cres__M_230_82(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -272586,7 +272586,7 @@ int cres__M_230_82(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -272673,7 +272673,7 @@ int cres__M_230_82(rv* ret, rv self, rv* args) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L48;
     L47:;
@@ -272757,7 +272757,7 @@ int cres__M_230_83(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -272901,7 +272901,7 @@ int cres__M_230_83(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -272914,7 +272914,7 @@ int cres__M_230_83(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n2, x2, -1, RT_I64);
     if (st) goto X12;
@@ -273660,7 +273660,7 @@ int cres__N_230_90(int64_t* nret, rv self, int64_t a0, rv a1) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n2, x1, -1, RT_I64);
     if (st) goto X11;
@@ -274685,7 +274685,7 @@ int cres__N_230_99(int64_t* nret, rv self, int64_t a0) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X11;
@@ -274805,7 +274805,7 @@ int cres__N_230_100(int64_t* nret, rv self, int64_t a0) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n1, x4, -1, RT_I64);
     if (st) goto X11;
@@ -274914,7 +274914,7 @@ int cres__N_230_101(int64_t* nret, rv self, int64_t a0) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X7;
@@ -274974,7 +274974,7 @@ int cres__N_230_102(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X3;
@@ -275258,7 +275258,7 @@ int cres__M_230_104(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X12;
@@ -275700,7 +275700,7 @@ int cres__N_230_107(rv self) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -276216,7 +276216,7 @@ int cres__N_230_110(int64_t* nret, rv self, int64_t a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -276736,7 +276736,7 @@ int cres__M_230_118(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -277064,7 +277064,7 @@ int cres__M_230_119(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -277260,7 +277260,7 @@ int cres__M_230_120(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -277398,7 +277398,7 @@ int cres__M_230_120(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -278876,7 +278876,7 @@ int cres__N_230_142(rv self) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -278904,7 +278904,7 @@ int cres__N_230_142(rv self) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X12;
@@ -278941,7 +278941,7 @@ int cres__N_230_142(rv self) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L18;
     L19:;
@@ -278981,7 +278981,7 @@ int cres__N_230_142(rv self) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -279009,7 +279009,7 @@ int cres__N_230_142(rv self) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -279096,7 +279096,7 @@ int cres__N_230_142(rv self) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X41;
@@ -279138,7 +279138,7 @@ int cres__N_230_142(rv self) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     st = rn_incdec_rel(&n2, x3, -1, RT_I64);
     if (st) goto X54;
@@ -279185,7 +279185,7 @@ int cres__N_230_142(rv self) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L62; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L61;
     L62:;
@@ -280315,7 +280315,7 @@ int cres__N_230_147(rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -280350,7 +280350,7 @@ int cres__N_230_147(rv self, rv a0) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -280893,7 +280893,7 @@ int cres__N_230_151(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -281007,7 +281007,7 @@ int cres__M_230_152(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -281095,7 +281095,7 @@ int cres__M_230_153(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -281290,7 +281290,7 @@ int cres__N_230_155(rv self, rv a0) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -281468,7 +281468,7 @@ int cres__N_230_155(rv self, rv a0) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -281503,7 +281503,7 @@ int cres__N_230_155(rv self, rv a0) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -282272,7 +282272,7 @@ int cres__M_230_164(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -282478,7 +282478,7 @@ int cres__N_230_166(rv self, rv a0) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n0, x0, 1, RT_I64);
     if (st) goto X12;
@@ -282539,7 +282539,7 @@ int cres__N_230_166(rv self, rv a0) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X22;
@@ -282837,7 +282837,7 @@ int cres__N_230_166(rv self, rv a0) {
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X61;
@@ -282970,7 +282970,7 @@ int cres__N_230_166(rv self, rv a0) {
     X98:;
     if (st == ST_BRK) { st = ST_OK; goto L97; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X95;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X95;
@@ -283031,7 +283031,7 @@ int cres__N_230_166(rv self, rv a0) {
     X112:;
     if (st == ST_BRK) { st = ST_OK; goto L111; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X109;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X109;
@@ -283092,7 +283092,7 @@ int cres__N_230_166(rv self, rv a0) {
     X126:;
     if (st == ST_BRK) { st = ST_OK; goto L125; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X123;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X123;
@@ -283547,7 +283547,7 @@ int cres__N_230_168(rv self, rv a0, int64_t a1) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X17;
@@ -283660,7 +283660,7 @@ int cres__N_230_168(rv self, rv a0, int64_t a1) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X29;
@@ -283727,7 +283727,7 @@ int cres__N_230_168(rv self, rv a0, int64_t a1) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X46;
@@ -284088,7 +284088,7 @@ int cres__N_230_168(rv self, rv a0, int64_t a1) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X56;
@@ -285860,7 +285860,7 @@ int cres__M_230_171(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -286000,7 +286000,7 @@ int cres__M_230_171(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X24;
@@ -286500,7 +286500,7 @@ int cres__M_230_174(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -286601,7 +286601,7 @@ int cres__M_230_175(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -286620,7 +286620,7 @@ int cres__M_230_175(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -286743,7 +286743,7 @@ int cres__M_230_176(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n3, x3, 1, RT_I64);
     if (st) goto X6;
@@ -286810,7 +286810,7 @@ int cres__M_230_177(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -286838,7 +286838,7 @@ int cres__M_230_177(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -287091,7 +287091,7 @@ int cres__M_230_178(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     goto L35;
     L34:;
@@ -287182,7 +287182,7 @@ int cres__M_230_179(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X6;
@@ -287283,7 +287283,7 @@ int cres__M_230_180(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -287440,7 +287440,7 @@ int cres__M_230_181(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X13;
@@ -287644,7 +287644,7 @@ int cres__N_230_183(int64_t* nret, rv self) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -287795,7 +287795,7 @@ int cres__N_230_184(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -288179,7 +288179,7 @@ int cres__M_230_186(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X23;
@@ -288243,7 +288243,7 @@ int cres__M_230_186(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X35;
@@ -288543,7 +288543,7 @@ int cres__M_230_187(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L27;
     L26:;
@@ -288673,7 +288673,7 @@ int cres__M_230_188(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X9;
@@ -289426,7 +289426,7 @@ int cres__M_230_190(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X23;
@@ -289527,7 +289527,7 @@ int cres__M_230_190(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X38;
@@ -289831,7 +289831,7 @@ int cres__M_230_190(rv* ret, rv self, rv* args) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X53;
@@ -289967,7 +289967,7 @@ int cres__M_230_190(rv* ret, rv self, rv* args) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L96; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X94;
@@ -290243,7 +290243,7 @@ int cres__M_230_190(rv* ret, rv self, rv* args) {
     X141:;
     if (st == ST_BRK) { st = ST_OK; goto L140; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X138;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X138;
@@ -290777,7 +290777,7 @@ int cres__N_230_191(int64_t* nret, rv self, rv a0, rv a1) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -290972,7 +290972,7 @@ int cres__N_230_192(int64_t* nret, rv self, rv a0, rv a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -291013,7 +291013,7 @@ int cres__N_230_192(int64_t* nret, rv self, rv a0, rv a1) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n3, x1, 1, RT_I64);
     if (st) goto X16;
@@ -291258,7 +291258,7 @@ int cres__N_230_192(int64_t* nret, rv self, rv a0, rv a1) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -292019,7 +292019,7 @@ int cres__M_230_195(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -292286,7 +292286,7 @@ int cres__M_230_197(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n3, x2, 1, RT_I64);
     if (st) goto X5;
@@ -292786,7 +292786,7 @@ int cres__N_230_198(rv self, rv a0, int64_t a1) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X49;
@@ -293217,7 +293217,7 @@ int cres__N_230_198(rv self, rv a0, int64_t a1) {
     X80:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X77;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X77;
@@ -293283,7 +293283,7 @@ int cres__N_230_198(rv self, rv a0, int64_t a1) {
     X135:;
     if (st == ST_BRK) { st = ST_OK; goto L134; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X132;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X132;
@@ -294217,7 +294217,7 @@ int cres__N_230_201(rv self, int64_t a0, rv a1) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X25;
@@ -294748,7 +294748,7 @@ int cres__N_230_201(rv self, int64_t a0, rv a1) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X43;
@@ -294875,7 +294875,7 @@ int cres__N_230_201(rv self, int64_t a0, rv a1) {
     X137:;
     if (st == ST_BRK) { st = ST_OK; goto L135; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X134;
     goto L136;
     L135:;
@@ -295035,7 +295035,7 @@ int cres__N_230_201(rv self, int64_t a0, rv a1) {
     X145:;
     if (st == ST_BRK) { st = ST_OK; goto L144; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X142;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X142;
@@ -295463,7 +295463,7 @@ int cres__N_230_201(rv self, int64_t a0, rv a1) {
     X231:;
     if (st == ST_BRK) { st = ST_OK; goto L230; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X228;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X228;
@@ -295859,7 +295859,7 @@ int cres__M_230_207(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -295986,7 +295986,7 @@ int cres__N_230_208(int64_t* nret, rv self, int64_t a0) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L19;
     L18:;
@@ -295999,7 +295999,7 @@ int cres__N_230_208(int64_t* nret, rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -296115,7 +296115,7 @@ int cres__M_230_209(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -296246,7 +296246,7 @@ int cres__N_230_210(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -296414,7 +296414,7 @@ int cres__N_230_210(rv self, rv a0) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n3, x7, 1, RT_I64);
     if (st) goto X33;
@@ -296511,7 +296511,7 @@ int cres__N_230_210(rv self, rv a0) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     goto L54;
     L53:;
@@ -296557,7 +296557,7 @@ int cres__N_230_210(rv self, rv a0) {
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L62; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     goto L63;
     L62:;
@@ -296607,7 +296607,7 @@ int cres__N_230_210(rv self, rv a0) {
     X74:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X71;
     goto L73;
     L72:;
@@ -296674,7 +296674,7 @@ int cres__N_230_210(rv self, rv a0) {
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L87; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     goto L88;
     L87:;
@@ -297001,7 +297001,7 @@ int cres__N_230_210(rv self, rv a0) {
     X131:;
     if (st == ST_BRK) { st = ST_OK; goto L130; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X128;
     st = rn_incdec_rel(&n3, x9, 1, RT_I64);
     if (st) goto X128;
@@ -297220,7 +297220,7 @@ int cres__N_230_210(rv self, rv a0) {
     X157:;
     if (st == ST_BRK) { st = ST_OK; goto L155; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X154;
     goto L156;
     L155:;
@@ -297241,7 +297241,7 @@ int cres__N_230_210(rv self, rv a0) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X22;
@@ -297319,7 +297319,7 @@ int cres__N_230_210(rv self, rv a0) {
     X185:;
     if (st == ST_BRK) { st = ST_OK; goto L184; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X182;
     st = rn_incdec_rel(&n4, x12, 1, RT_I64);
     if (st) goto X182;
@@ -297462,7 +297462,7 @@ int cres__N_230_210(rv self, rv a0) {
     X177:;
     if (st == ST_BRK) { st = ST_OK; goto L176; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X174;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X174;
@@ -298234,7 +298234,7 @@ int cres__N_230_213(rv self, int64_t a0, rv a1, rv a2) {
     X86:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X83;
     goto L85;
     L84:;
@@ -298289,7 +298289,7 @@ int cres__N_230_213(rv self, int64_t a0, rv a1, rv a2) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -298915,7 +298915,7 @@ int cres__N_230_215(rv self, int64_t a0, rv a1, int64_t a2, rv a3) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X30;
@@ -299306,7 +299306,7 @@ int cres__N_230_215(rv self, int64_t a0, rv a1, int64_t a2, rv a3) {
     X121:;
     if (st == ST_BRK) { st = ST_OK; goto L120; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X118;
     st = rn_incdec_rel(&n1, x11, 1, RT_I64);
     if (st) goto X118;
@@ -299576,7 +299576,7 @@ int cres__M_230_216(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     st = rn_incdec_rel(&n2, x3, 1, RT_I64);
     if (st) goto X20;
@@ -299592,7 +299592,7 @@ int cres__M_230_216(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X12;
@@ -299675,7 +299675,7 @@ int cres__N_230_217(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) 
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -299820,7 +299820,7 @@ int cres__N_230_219(int64_t* nret, rv self, int64_t a0, int64_t a1, int64_t a2) 
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -299934,7 +299934,7 @@ int cres__M_230_220(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -300176,7 +300176,7 @@ int cres__M_230_222(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -300944,7 +300944,7 @@ int cres__M_230_226(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -301138,7 +301138,7 @@ int cres__N_230_227(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, int
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X22;
@@ -301171,7 +301171,7 @@ int cres__N_230_227(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, int
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -301184,7 +301184,7 @@ int cres__N_230_227(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, int
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n0, x2, 1, RT_I32);
     if (st) goto X6;
@@ -301451,7 +301451,7 @@ int cres__N_230_230(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -301604,7 +301604,7 @@ int cres__N_230_230(rv self) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L23;
     L22:;
@@ -301617,7 +301617,7 @@ int cres__N_230_230(rv self) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X12;
@@ -301699,7 +301699,7 @@ int cres__N_230_231(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -301806,7 +301806,7 @@ int cres__N_230_231(int64_t* nret, rv self, int64_t a0, int64_t a1) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X25;
@@ -301913,7 +301913,7 @@ int cres__N_230_232(rv self, int64_t a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -302090,7 +302090,7 @@ int cres__N_230_232(rv self, int64_t a0, int64_t a1) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L37;
     L36:;
@@ -302153,7 +302153,7 @@ int cres__N_230_232(rv self, int64_t a0, int64_t a1) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X26;
@@ -302336,7 +302336,7 @@ int cres__M_230_233(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -302451,7 +302451,7 @@ int cres__N_230_234(rv self, int64_t a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -302601,7 +302601,7 @@ int cres__N_230_234(rv self, int64_t a0, int64_t a1) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X27;
@@ -302756,7 +302756,7 @@ int cres__N_230_234(rv self, int64_t a0, int64_t a1) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X50;
     goto L53;
     L52:;
@@ -302822,7 +302822,7 @@ int cres__N_230_234(rv self, int64_t a0, int64_t a1) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X42;
@@ -303107,7 +303107,7 @@ int cres__M_230_235(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X14;
@@ -303273,7 +303273,7 @@ int cres__M_230_235(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X27;
@@ -303547,7 +303547,7 @@ int cres__M_230_236(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -303844,7 +303844,7 @@ int cres__N_230_237(rv self) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X16;
@@ -304069,7 +304069,7 @@ int cres__N_230_237(rv self) {
     X49:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L48;
     L47:;
@@ -304338,7 +304338,7 @@ int cres__N_230_237(rv self) {
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L88; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X86;
@@ -304562,7 +304562,7 @@ int cres__N_230_237(rv self) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X4;
@@ -304629,7 +304629,7 @@ int cres__N_230_237(rv self) {
     X113:;
     if (st == ST_BRK) { st = ST_OK; goto L112; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X110;
     st = rn_incdec_rel(&n0, x11, 1, RT_I64);
     if (st) goto X110;
@@ -304711,7 +304711,7 @@ int cres__N_230_237(rv self) {
     X131:;
     if (st == ST_BRK) { st = ST_OK; goto L130; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X128;
     st = rn_incdec_rel(&n0, x12, 1, RT_I64);
     if (st) goto X128;
@@ -305067,7 +305067,7 @@ int cres__N_230_237(rv self) {
     X194:;
     if (st == ST_BRK) { st = ST_OK; goto L192; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X191;
     goto L193;
     L192:;
@@ -305081,7 +305081,7 @@ int cres__N_230_237(rv self) {
     X184:;
     if (st == ST_BRK) { st = ST_OK; goto L183; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X181;
     st = rn_incdec_rel(&n0, x20, 1, RT_I64);
     if (st) goto X181;
@@ -305261,7 +305261,7 @@ int cres__M_230_238(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -305391,7 +305391,7 @@ int cres__M_230_238(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X25;
@@ -305416,7 +305416,7 @@ int cres__M_230_238(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L15;
     L14:;
@@ -305601,7 +305601,7 @@ int cres__M_230_239(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X7;
@@ -305691,7 +305691,7 @@ int cres__M_230_239(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L27;
     L26:;
@@ -305832,7 +305832,7 @@ int cres__N_230_241(rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -307617,7 +307617,7 @@ int cres__N_230_247(rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X6;
@@ -307801,7 +307801,7 @@ int cres__N_230_247(rv self, rv a0) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X20;
@@ -307843,7 +307843,7 @@ int cres__N_230_247(rv self, rv a0) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     st = rn_incdec_rel(&n0, x7, 1, RT_I64);
     if (st) goto X52;
@@ -307976,7 +307976,7 @@ int cres__N_230_247(rv self, rv a0) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     st = rn_incdec_rel(&n0, x8, 1, RT_I64);
     if (st) goto X66;
@@ -308039,7 +308039,7 @@ int cres__N_230_248(rv self, rv a0, rv a1) {
     L4:;
     if (st) goto X1;
     M[2] = rt_tmark();
-    t1 = rt_lit(&Sd230g283_3, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t1 = rt_lit(&Sd230g283_3, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t1;
     st = cres__M_230_123(&t0, rv_view(self), A0);
     L7:;
@@ -309885,7 +309885,7 @@ int cres__M_230_258(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -310031,7 +310031,7 @@ int cres__N_230_259(rv self, rv a0) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -310133,7 +310133,7 @@ int cres__N_230_259(rv self, rv a0) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n3, x0, 1, RT_I64);
     if (st) goto X22;
@@ -310336,7 +310336,7 @@ int cres__N_230_260(int64_t* nret, rv self, rv a0, rv a1) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X10;
@@ -310454,7 +310454,7 @@ int cres__N_230_260(int64_t* nret, rv self, rv a0, rv a1) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X28;
@@ -310641,7 +310641,7 @@ int cres__N_230_261(rv self, rv a0, rv a1) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X7;
@@ -310844,7 +310844,7 @@ int cres__N_230_263(rv self, rv a0) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -311062,7 +311062,7 @@ int cres__N_230_263(rv self, rv a0) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -311410,7 +311410,7 @@ int cres__N_230_264(int64_t* nret, rv self, rv a0) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -311729,7 +311729,7 @@ int cres__N_230_265(rv self, rv a0) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -311811,7 +311811,7 @@ int cres__M_230_266(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -311898,7 +311898,7 @@ int cres__N_230_267(int64_t* nret, rv self, rv a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -312014,7 +312014,7 @@ int cres__M_230_268(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -312070,7 +312070,7 @@ int cres__N_230_269(rv self, int64_t a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X3;
@@ -312135,7 +312135,7 @@ int cres__N_230_269(rv self, int64_t a0) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X11;
@@ -312309,7 +312309,7 @@ int cres__M_230_270(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -312438,7 +312438,7 @@ int cres__N_230_271(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X6;
@@ -312668,7 +312668,7 @@ int cres__N_230_272(int64_t* nret, rv self, rv a0, rv a1) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -312785,7 +312785,7 @@ int cres__N_230_273(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -312963,7 +312963,7 @@ int cres__M_230_274(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -313939,7 +313939,7 @@ int cres__N_230_276(rv self, rv a0) {
     L109:;
     if (st) goto X30;
     M[48] = rt_tmark();
-    t6 = rt_lit(&Sd230g329_80, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t6 = rt_lit(&Sd230g329_80, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t6;
     st = cres__M_230_123(&t5, rv_view(self), A0);
     L112:;
@@ -314713,7 +314713,7 @@ int cres__N_230_276(rv self, rv a0) {
     L219:;
     if (st) goto X116;
     M[85] = rt_tmark();
-    t6 = rt_lit(&Sd230g329_143, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t6 = rt_lit(&Sd230g329_143, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t6;
     st = cres__M_230_123(&t5, rv_view(self), A0);
     L222:;
@@ -315652,7 +315652,7 @@ int cres__N_230_279(rv self, int64_t a0, rv a1, rv a2, rv a3, rv a4, int64_t a5,
     L52:;
     if (st) goto X21;
     M[25] = rt_tmark();
-    t4 = rt_lit(&Sd230g334_33, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t4 = rt_lit(&Sd230g334_33, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t4;
     st = cres__M_230_123(&t3, rv_view(self), A0);
     L55:;
@@ -316115,7 +316115,7 @@ int cres__N_230_279(rv self, int64_t a0, rv a1, rv a2, rv a3, rv a4, int64_t a5,
     L114:;
     if (st) goto X77;
     M[53] = rt_tmark();
-    t12 = rt_lit(&Sd230g334_78, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t12 = rt_lit(&Sd230g334_78, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t12;
     st = cres__M_230_123(&t11, rv_view(self), A0);
     L117:;
@@ -316466,7 +316466,7 @@ int cres__N_230_279(rv self, int64_t a0, rv a1, rv a2, rv a3, rv a4, int64_t a5,
     L164:;
     if (st) goto X1;
     M[76] = rt_tmark();
-    t1 = rt_lit(&Sd230g334_121, "if (rt_cancel && !st) st = rt_cancel_point();", 45);
+    t1 = rt_lit(&Sd230g334_121, "if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();", 55);
     (A0)[0] = t1;
     st = cres__M_230_123(&t0, rv_view(self), A0);
     L167:;
@@ -316823,7 +316823,7 @@ int cres__M_230_280(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X24;
@@ -316840,7 +316840,7 @@ int cres__M_230_280(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L17:;
@@ -317002,7 +317002,7 @@ int cres__M_230_281(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X6;
@@ -317369,7 +317369,7 @@ int cres__N_230_282(int64_t* nret, rv self, int64_t a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -317521,7 +317521,7 @@ int cres__M_230_283(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X6;
@@ -317841,7 +317841,7 @@ int cres__N_230_284(rv self, rv a0) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -317855,7 +317855,7 @@ int cres__N_230_284(rv self, rv a0) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X18;
@@ -318052,7 +318052,7 @@ int cres__N_230_284(rv self, rv a0) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L76; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X74;
     st = rn_incdec_rel(&n6, x7, 1, RT_I64);
     if (st) goto X74;
@@ -318091,7 +318091,7 @@ int cres__N_230_284(rv self, rv a0) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     st = rn_incdec_rel(&n3, x5, 1, RT_I64);
     if (st) goto X67;
@@ -318158,7 +318158,7 @@ int cres__N_230_284(rv self, rv a0) {
     X91:;
     if (st == ST_BRK) { st = ST_OK; goto L90; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X88;
     st = rn_incdec_rel(&n3, x8, 1, RT_I64);
     if (st) goto X88;
@@ -318191,7 +318191,7 @@ int cres__N_230_284(rv self, rv a0) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     goto L57;
     L56:;
@@ -318221,7 +318221,7 @@ int cres__N_230_284(rv self, rv a0) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X98;
     goto L100;
     L99:;
@@ -318270,7 +318270,7 @@ int cres__N_230_284(rv self, rv a0) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X44;
@@ -318542,7 +318542,7 @@ int cres__M_230_285(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     goto L34;
     L33:;
@@ -318690,7 +318690,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -318703,7 +318703,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X7;
@@ -318759,7 +318759,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X28;
@@ -318906,7 +318906,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X62:;
     if (st == ST_BRK) { st = ST_OK; goto L60; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X59;
     goto L61;
     L60:;
@@ -318956,7 +318956,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -318970,7 +318970,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X40;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X40;
@@ -319065,7 +319065,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X91:;
     if (st == ST_BRK) { st = ST_OK; goto L89; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X88;
     goto L90;
     L89:;
@@ -319112,7 +319112,7 @@ int cres__N_230_286(int64_t* nret, rv self, rv a0) {
     X80:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X77;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X77;
@@ -319262,7 +319262,7 @@ int cres__N_230_287(int64_t* nret, rv self, rv a0, int64_t a1) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X11;
@@ -319690,7 +319690,7 @@ int cres__M_230_289(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -320107,7 +320107,7 @@ int cres__N_230_290(rv self, rv a0) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X13;
@@ -320681,7 +320681,7 @@ int cres__N_230_292(rv self, rv a0, rv a1, rv a2) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -320884,7 +320884,7 @@ int cres__N_230_292(rv self, rv a0, rv a1, rv a2) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X29;
@@ -323135,7 +323135,7 @@ int cres__N_230_301(rv self, int64_t a0, rv a1, rv a2) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -324875,7 +324875,7 @@ int cres__N_230_313(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X5;
@@ -328355,7 +328355,7 @@ int cres__N_230_329(int64_t* nret, rv self, int64_t a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -332666,7 +332666,7 @@ int cres__N_230_345(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -333348,7 +333348,7 @@ int cres__N_230_349(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -333905,7 +333905,7 @@ int cres__M_230_353(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -334120,7 +334120,7 @@ int cres__M_230_354(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -335608,7 +335608,7 @@ int cres__N_230_360(int64_t* nret, rv self, rv a0, int64_t a1, rv a2, rv a3) {
     X99:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X96;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X96;
@@ -336240,7 +336240,7 @@ int cres__N_230_364(int64_t* nret, rv self, rv a0, int64_t a1) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X30;
@@ -336499,7 +336499,7 @@ int cres__M_230_365(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X14;
@@ -336706,7 +336706,7 @@ int cres__M_230_365(rv* ret, rv self, rv* args) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X51;
@@ -337460,7 +337460,7 @@ int cres__M_230_367(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X42;
@@ -337669,7 +337669,7 @@ int cres__M_230_367(rv* ret, rv self, rv* args) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L62; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X60;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X60;
@@ -337789,7 +337789,7 @@ int cres__M_230_367(rv* ret, rv self, rv* args) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -337927,7 +337927,7 @@ int cres__M_230_367(rv* ret, rv self, rv* args) {
     X116:;
     if (st == ST_BRK) { st = ST_OK; goto L115; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X113;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X113;
@@ -339091,7 +339091,7 @@ int cres__M_230_373(rv* ret, rv self, rv* args) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     goto L39;
     L38:;
@@ -346060,7 +346060,7 @@ int cres__M_230_386(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     goto L65;
     L64:;
@@ -346161,7 +346161,7 @@ int cres__M_230_386(rv* ret, rv self, rv* args) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L80; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X78;
@@ -346226,7 +346226,7 @@ int cres__M_230_386(rv* ret, rv self, rv* args) {
     X96:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X93;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X93;
@@ -348444,7 +348444,7 @@ int cres__M_230_387(rv* ret, rv self, rv* args) {
     X76:;
     if (st == ST_BRK) { st = ST_OK; goto L74; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X73;
     goto L75;
     L74:;
@@ -351526,7 +351526,7 @@ int cres__N_230_398(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n3, x2, 1, RT_I64);
     if (st) goto X3;
@@ -351843,7 +351843,7 @@ int cres__N_230_400(int64_t* nret, rv self, rv a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -353000,7 +353000,7 @@ int cres__M_230_403(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X5;
@@ -353053,7 +353053,7 @@ int cres__M_230_403(rv* ret, rv self, rv* args) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L53; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X51;
@@ -353258,7 +353258,7 @@ int cres__M_230_404(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X17;
@@ -353309,7 +353309,7 @@ int cres__M_230_404(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X29;
@@ -353362,7 +353362,7 @@ int cres__M_230_404(rv* ret, rv self, rv* args) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X40;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X40;
@@ -353645,7 +353645,7 @@ int cres__M_230_405(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -353855,7 +353855,7 @@ int cres__M_230_405(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X47;
@@ -354191,7 +354191,7 @@ int cres__N_230_406(int64_t* nret, rv self, int64_t a0, rv a1, rv a2, rv a3) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X8;
@@ -354333,7 +354333,7 @@ int cres__M_230_407(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L12;
     L11:;
@@ -354410,7 +354410,7 @@ int cres__M_230_407(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X21;
@@ -354571,7 +354571,7 @@ int cres__M_230_408(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X7;
@@ -354796,7 +354796,7 @@ int cres__M_230_408(rv* ret, rv self, rv* args) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X37;
@@ -354914,7 +354914,7 @@ int cres__N_230_409(int64_t* nret, rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -355188,7 +355188,7 @@ int cres__M_230_410(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -355238,7 +355238,7 @@ int cres__M_230_410(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X38;
@@ -355579,7 +355579,7 @@ int cres__M_230_410(rv* ret, rv self, rv* args) {
     X92:;
     if (st == ST_BRK) { st = ST_OK; goto L91; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X89;
     st = rn_incdec_rel(&n2, x7, 1, RT_I64);
     if (st) goto X89;
@@ -355632,7 +355632,7 @@ int cres__M_230_410(rv* ret, rv self, rv* args) {
     X103:;
     if (st == ST_BRK) { st = ST_OK; goto L102; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X100;
     st = rn_incdec_rel(&n2, x9, 1, RT_I64);
     if (st) goto X100;
@@ -356822,7 +356822,7 @@ int cres__N_230_413(rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x0, -1, RT_I64);
     if (st) goto X3;
@@ -357974,7 +357974,7 @@ int cres__M_230_417(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X36;
@@ -359214,7 +359214,7 @@ int cres__N_230_419(rv self, rv a0, rv a1, rv a2, rv a3, rv a4) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     st = rn_incdec_rel(&n3, x3, 1, RT_I64);
     if (st) goto X53;
@@ -359526,7 +359526,7 @@ int cres__N_230_419(rv self, rv a0, rv a1, rv a2, rv a3, rv a4) {
     X123:;
     if (st == ST_BRK) { st = ST_OK; goto L121; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X120;
     goto L122;
     L121:;
@@ -359605,7 +359605,7 @@ int cres__N_230_419(rv self, rv a0, rv a1, rv a2, rv a3, rv a4) {
     X134:;
     if (st == ST_BRK) { st = ST_OK; goto L133; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X131;
     st = rn_incdec_rel(&n7, x7, 1, RT_I64);
     if (st) goto X131;
@@ -359757,7 +359757,7 @@ int cres__N_230_419(rv self, rv a0, rv a1, rv a2, rv a3, rv a4) {
     X149:;
     if (st == ST_BRK) { st = ST_OK; goto L148; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X146;
     st = rn_incdec_rel(&n2, x8, -1, RT_I64);
     if (st) goto X146;
@@ -359926,7 +359926,7 @@ int cres__N_230_420(rv self, rv a0, rv a1, rv a2, rv a3) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L13;
     L12:;
@@ -360180,7 +360180,7 @@ int cres__N_230_420(rv self, rv a0, rv a1, rv a2, rv a3) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X20;
@@ -360233,7 +360233,7 @@ int cres__N_230_420(rv self, rv a0, rv a1, rv a2, rv a3) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     st = rn_incdec_rel(&n0, x7, 1, RT_I64);
     if (st) goto X52;
@@ -360962,7 +360962,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -361019,7 +361019,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -361268,7 +361268,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X55:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X52;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X52;
@@ -361430,7 +361430,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X93:;
     if (st == ST_BRK) { st = ST_OK; goto L91; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X90;
     goto L92;
     L91:;
@@ -361497,7 +361497,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L100; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X98;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X98;
@@ -361713,7 +361713,7 @@ int cres__M_230_422(rv* ret, rv self, rv* args) {
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L118; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X116;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X116;
@@ -362047,7 +362047,7 @@ int cres__M_230_423(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X15;
@@ -362309,7 +362309,7 @@ int cres__M_230_424(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X13;
@@ -362632,7 +362632,7 @@ int cres__M_230_428(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X7;
@@ -362821,7 +362821,7 @@ int cres__M_230_430(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -363216,7 +363216,7 @@ int cres__N_230_433(rv self, rv a0, rv a1) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X22;
@@ -363411,7 +363411,7 @@ int cres__N_230_433(rv self, rv a0, rv a1) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X40;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X40;
@@ -363663,7 +363663,7 @@ int cres__N_230_433(rv self, rv a0, rv a1) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L96; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X94;
@@ -364596,7 +364596,7 @@ int cres__N_231_12(rv self, int64_t a0) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X5;
@@ -364634,7 +364634,7 @@ int cres__N_231_12(rv self, int64_t a0) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X19;
@@ -364691,7 +364691,7 @@ int cres__N_231_12(rv self, int64_t a0) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X25;
@@ -364887,7 +364887,7 @@ int cres__N_231_12(rv self, int64_t a0) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L42; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X40;
     st = rn_incdec_rel(&n0, x10, 1, RT_I64);
     if (st) goto X40;
@@ -364978,7 +364978,7 @@ int cres__N_231_13(rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -365055,7 +365055,7 @@ int cres__N_231_13(rv self) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X18;
@@ -365241,7 +365241,7 @@ int cres__M_231_14(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -365365,7 +365365,7 @@ int cres__N_231_16(int64_t* nret, rv self, int64_t a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -365479,7 +365479,7 @@ int cres__M_231_17(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X10;
@@ -365633,7 +365633,7 @@ int cres__M_231_18(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L15:;
@@ -365666,7 +365666,7 @@ int cres__M_231_18(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X3;
@@ -365799,7 +365799,7 @@ int cres__M_231_19(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X8;
@@ -365872,7 +365872,7 @@ int cres__N_231_20(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X3;
@@ -366602,7 +366602,7 @@ int cres__N_238_7(rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -366691,7 +366691,7 @@ int cres__M_238_8(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -367192,7 +367192,7 @@ int cres__N_240_8(int64_t* nret, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -367262,7 +367262,7 @@ int cres__N_240_9(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -367397,7 +367397,7 @@ int cres__M_240_10(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -367873,7 +367873,7 @@ int cres__N_240_13(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n1, x1, -1, RT_I64);
     if (st) goto X9;
@@ -368366,7 +368366,7 @@ int cres__M_240_15(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n3, x11, -1, RT_I64);
     if (st) goto X36;
@@ -368397,7 +368397,7 @@ int cres__M_240_15(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L45;
     L46:;
@@ -368434,7 +368434,7 @@ int cres__M_240_15(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X12;
@@ -368505,7 +368505,7 @@ int cres__M_240_16(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -368536,7 +368536,7 @@ int cres__M_240_16(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L8;
     L9:;
@@ -368789,7 +368789,7 @@ int cres__N_240_18(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X3;
@@ -368847,7 +368847,7 @@ int cres__N_240_19(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X3;
@@ -368913,7 +368913,7 @@ int cres__M_240_20(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I32);
     if (st) goto X4;
@@ -369004,7 +369004,7 @@ int cres__M_240_21(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -369241,7 +369241,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X9;
@@ -369481,7 +369481,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     st = rn_incdec_rel(&n5, x10, 1, RT_I64);
     if (st) goto X43;
@@ -369559,7 +369559,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X69:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X66;
     st = rn_incdec_rel(&n3, x13, 1, RT_I32);
     if (st) goto X66;
@@ -369658,7 +369658,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X93:;
     if (st == ST_BRK) { st = ST_OK; goto L92; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X90;
     st = rn_incdec_rel(&n2, x16, 1, RT_I64);
     if (st) goto X90;
@@ -369722,7 +369722,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L80; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     st = rn_incdec_rel(&n2, x14, 1, RT_I64);
     if (st) goto X78;
@@ -369780,7 +369780,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X22;
@@ -369923,7 +369923,7 @@ int cres__M_240_24(rv* ret, rv self, rv* args) {
     X128:;
     if (st == ST_BRK) { st = ST_OK; goto L127; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X125;
     st = rn_incdec_rel(&n4, x18, 1, RT_I64);
     if (st) goto X125;
@@ -370068,7 +370068,7 @@ int cres__N_241_10(rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -370182,7 +370182,7 @@ int cres__N_241_12(int64_t* nret, rv self, rv a0) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X3;
@@ -370567,7 +370567,7 @@ int cres__M_243_19(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -370651,7 +370651,7 @@ int cres__M_243_20(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -371760,7 +371760,7 @@ int cres__M_243_34(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -371776,7 +371776,7 @@ int cres__M_243_34(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L5;
     L6:;
@@ -372045,7 +372045,7 @@ int cres__M_243_36(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -372166,7 +372166,7 @@ int cres__N_243_38(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -372250,7 +372250,7 @@ int cres__N_243_39(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -372609,7 +372609,7 @@ int cres__M_243_45(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L4;
     L5:;
@@ -372815,7 +372815,7 @@ int cres__M_243_47(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -372948,7 +372948,7 @@ int cres__N_243_49(rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -373041,7 +373041,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X5;
@@ -373173,7 +373173,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     n0++;
     goto L13;
@@ -373411,7 +373411,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L56; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X54;
@@ -373482,7 +373482,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X87:;
     if (st == ST_BRK) { st = ST_OK; goto L86; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L85;
     L86:;
@@ -373523,7 +373523,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X91:;
     if (st == ST_BRK) { st = ST_OK; goto L90; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L89;
     L90:;
@@ -373833,7 +373833,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X151:;
     if (st == ST_BRK) { st = ST_OK; goto L150; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X148;
     st = rn_incdec_rel(&n3, x19, 1, RT_I64);
     if (st) goto X148;
@@ -373961,7 +373961,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X175:;
     if (st == ST_BRK) { st = ST_OK; goto L174; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X172;
     st = rn_incdec_rel(&n3, x23, 1, RT_I64);
     if (st) goto X172;
@@ -374125,7 +374125,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X113:;
     if (st == ST_BRK) { st = ST_OK; goto L112; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X110;
     st = rn_incdec_rel(&n2, x11, 1, RT_I64);
     if (st) goto X110;
@@ -374143,7 +374143,7 @@ int cres__M_243_50(rv* ret, rv self, rv* args) {
     X100:;
     if (st == ST_BRK) { st = ST_OK; goto L99; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X97;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X97;
@@ -374327,7 +374327,7 @@ int cres__M_243_52(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -374423,7 +374423,7 @@ int cres__M_243_52(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L50; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     goto L51;
     L50:;
@@ -374523,7 +374523,7 @@ int cres__M_243_52(rv* ret, rv self, rv* args) {
     X71:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L70;
     L69:;
@@ -374538,7 +374538,7 @@ int cres__M_243_52(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     goto L38;
     L37:;
@@ -374824,7 +374824,7 @@ int cres__M_243_55(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X12;
@@ -375066,7 +375066,7 @@ int cres__M_243_56(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -375119,7 +375119,7 @@ int cres__M_243_56(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X14;
@@ -375182,7 +375182,7 @@ int cres__M_243_57(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -375268,7 +375268,7 @@ int cres__N_243_58(int64_t* nret, rv self, rv a0) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -375337,7 +375337,7 @@ int cres__M_243_59(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -375457,7 +375457,7 @@ int cres__N_243_61(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -375528,7 +375528,7 @@ int cres__N_243_62(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L6;
     L7:;
@@ -375564,7 +375564,7 @@ int cres__N_243_62(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n3, x5, 1, RT_I64);
     if (st) goto X11;
@@ -375613,7 +375613,7 @@ int cres__N_243_62(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L18;
     L19:;
@@ -375645,7 +375645,7 @@ int cres__N_243_62(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -375762,7 +375762,7 @@ int cres__N_243_63(int64_t* nret, rv self, rv a0, rv a1, rv a2) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n0, x5, 1, RT_I64);
     if (st) goto X6;
@@ -375861,7 +375861,7 @@ int cres__N_243_64(int64_t* nret0, int64_t* nret1, rv self, rv a0) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -375925,7 +375925,7 @@ int cres__N_243_65(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x2, -1, RT_I64);
     if (st) goto X3;
@@ -375985,7 +375985,7 @@ int cres__N_243_66(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -376251,7 +376251,7 @@ int cres__N_243_68(int64_t* nret, rv self, rv a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X6;
@@ -376365,7 +376365,7 @@ int cres__N_243_69(int64_t* nret, rv self, rv a0, rv a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X6;
@@ -376662,7 +376662,7 @@ int cres__M_243_71(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[2], 1);
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -376740,7 +376740,7 @@ int cres__M_243_72(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -376807,7 +376807,7 @@ int cres__N_243_73(rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -377165,7 +377165,7 @@ int cres__N_243_74(rv self, rv a0) {
     st = rt_scope_drop(st, &V[4], 1);
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L36;
     L35:;
@@ -377314,7 +377314,7 @@ int cres__N_243_74(rv self, rv a0) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X65;
@@ -377460,7 +377460,7 @@ int cres__N_243_74(rv self, rv a0) {
     X76:;
     if (st == ST_BRK) { st = ST_OK; goto L75; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X73;
     st = rn_incdec_rel(&n1, x11, 1, RT_I64);
     if (st) goto X73;
@@ -377570,7 +377570,7 @@ int cres__N_243_74(rv self, rv a0) {
     st = rt_scope_drop(st, &V[18], 1);
     if (st == ST_BRK) { st = ST_OK; goto L116; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X115;
     n1++;
     goto L117;
@@ -377584,7 +377584,7 @@ int cres__N_243_74(rv self, rv a0) {
     X110:;
     if (st == ST_BRK) { st = ST_OK; goto L109; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     st = rn_incdec_rel(&n1, x12, 1, RT_I64);
     if (st) goto X107;
@@ -377727,7 +377727,7 @@ int cres__N_243_74(rv self, rv a0) {
     X140:;
     if (st == ST_BRK) { st = ST_OK; goto L138; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X137;
     goto L139;
     L138:;
@@ -377776,7 +377776,7 @@ int cres__N_243_74(rv self, rv a0) {
     X150:;
     if (st == ST_BRK) { st = ST_OK; goto L149; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X147;
     st = rn_incdec_rel(&n1, x15, 1, RT_I64);
     if (st) goto X147;
@@ -377827,7 +377827,7 @@ int cres__N_243_74(rv self, rv a0) {
     X160:;
     if (st == ST_BRK) { st = ST_OK; goto L158; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X157;
     goto L159;
     L158:;
@@ -377867,7 +377867,7 @@ int cres__N_243_74(rv self, rv a0) {
     X169:;
     if (st == ST_BRK) { st = ST_OK; goto L167; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X166;
     goto L168;
     L167:;
@@ -377963,7 +377963,7 @@ int cres__N_243_74(rv self, rv a0) {
     X192:;
     if (st == ST_BRK) { st = ST_OK; goto L190; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X189;
     goto L191;
     L190:;
@@ -377994,7 +377994,7 @@ int cres__N_243_74(rv self, rv a0) {
     X179:;
     if (st == ST_BRK) { st = ST_OK; goto L178; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X176;
     st = rn_incdec_rel(&n1, x18, 1, RT_I64);
     if (st) goto X176;
@@ -378541,7 +378541,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X33;
@@ -378653,7 +378653,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X61;
     st = rn_incdec_rel(&n2, x3, 1, RT_I64);
     if (st) goto X61;
@@ -378720,7 +378720,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L69; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     st = rn_incdec_rel(&n3, x4, -1, RT_I64);
     if (st) goto X67;
@@ -378836,7 +378836,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X80:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X77;
     st = rn_incdec_rel(&n2, x5, 1, RT_I64);
     if (st) goto X77;
@@ -378892,7 +378892,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X99:;
     if (st == ST_BRK) { st = ST_OK; goto L98; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X96;
     st = rn_incdec_rel(&n2, x7, 1, RT_I64);
     if (st) goto X96;
@@ -378916,7 +378916,7 @@ int cres__M_243_76(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -379033,7 +379033,7 @@ int cres__M_243_77(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -379384,7 +379384,7 @@ int cres__M_243_80(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -379505,7 +379505,7 @@ int cres__M_243_81(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_incdec_rel(&n3, x0, 1, RT_I64);
     if (st) goto X7;
@@ -379601,7 +379601,7 @@ int cres__M_243_82(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -379707,7 +379707,7 @@ int cres__M_243_82(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -379906,7 +379906,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X12;
@@ -380160,7 +380160,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -380255,7 +380255,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     st = rt_scope_drop(st, &V[17], 1);
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     n0++;
     goto L69;
@@ -380339,7 +380339,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     st = rt_scope_drop(st, &V[18], 1);
     if (st == ST_BRK) { st = ST_OK; goto L81; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X80;
     n0++;
     goto L82;
@@ -380425,7 +380425,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     X96:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X93;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X93;
@@ -380537,7 +380537,7 @@ int cres__N_243_83(rv self, rv a0, rv a1, rv a2) {
     X114:;
     if (st == ST_BRK) { st = ST_OK; goto L113; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X111;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X111;
@@ -380742,7 +380742,7 @@ int cres__M_243_85(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -380857,7 +380857,7 @@ int cres__N_243_86(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L12;
     L13:;
@@ -380960,7 +380960,7 @@ int cres__N_243_86(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X23;
     goto L25;
     L24:;
@@ -381008,7 +381008,7 @@ int cres__N_243_86(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -381056,7 +381056,7 @@ int cres__N_243_86(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3)
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     goto L41;
     L40:;
@@ -381622,7 +381622,7 @@ int cres__M_243_88(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L14;
     L13:;
@@ -381830,7 +381830,7 @@ int cres__M_243_89(rv* ret, rv self, rv* args) {
     X5:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -381967,7 +381967,7 @@ int cres__N_243_90(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -382425,7 +382425,7 @@ int cres__M_243_92(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -382536,7 +382536,7 @@ int cres__M_243_92(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X17;
@@ -382683,7 +382683,7 @@ int cres__N_243_93(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int6
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -382798,7 +382798,7 @@ int cres__N_243_93(int64_t* nret, rv self, rv a0, rv a1, rv a2, int64_t a3, int6
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -382910,7 +382910,7 @@ int cres__M_243_94(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -383008,7 +383008,7 @@ int cres__M_243_95(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -383094,7 +383094,7 @@ int cres__N_243_96(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -383570,7 +383570,7 @@ int cres__N_243_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L11;
     L12:;
@@ -383632,7 +383632,7 @@ int cres__N_243_100(int64_t* nret, rv self, rv a0, int64_t a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -383837,7 +383837,7 @@ int cres__M_243_101(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -383935,7 +383935,7 @@ int cres__N_243_103(int64_t* nret, rv self, rv a0, int64_t a1, rv a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X5;
@@ -384083,7 +384083,7 @@ int cres__N_243_104(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X4;
@@ -384131,7 +384131,7 @@ int cres__N_243_104(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, int64_t a3
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X19;
@@ -384594,7 +384594,7 @@ int cres__M_243_108(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -384775,7 +384775,7 @@ int cres__M_243_108(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L31;
     L30:;
@@ -384929,7 +384929,7 @@ int cres__M_243_110(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L6;
     L5:;
@@ -385041,7 +385041,7 @@ int cres__M_243_110(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L25;
     L24:;
@@ -385170,7 +385170,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L10;
     L11:;
@@ -385448,7 +385448,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X32:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X29;
@@ -385654,7 +385654,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L66; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     goto L67;
     L66:;
@@ -385720,7 +385720,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L84; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X82;
     goto L83;
     L84:;
@@ -385825,7 +385825,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X97:;
     if (st == ST_BRK) { st = ST_OK; goto L95; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X94;
     goto L96;
     L95:;
@@ -386013,7 +386013,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X110:;
     if (st == ST_BRK) { st = ST_OK; goto L109; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     st = rn_incdec_rel(&n2, x17, -1, RT_I64);
     if (st) goto X107;
@@ -386060,7 +386060,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X135:;
     if (st == ST_BRK) { st = ST_OK; goto L133; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X132;
     goto L134;
     L133:;
@@ -386227,7 +386227,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X146:;
     if (st == ST_BRK) { st = ST_OK; goto L145; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X143;
     st = rn_incdec_rel(&n1, x21, 1, RT_I64);
     if (st) goto X143;
@@ -386442,7 +386442,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X167:;
     if (st == ST_BRK) { st = ST_OK; goto L166; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X164;
     st = rn_incdec_rel(&n2, x24, 1, RT_I64);
     if (st) goto X164;
@@ -386497,7 +386497,7 @@ int cres__M_243_111(rv* ret, rv self, rv* args) {
     X194:;
     if (st == ST_BRK) { st = ST_OK; goto L192; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X191;
     goto L193;
     L192:;
@@ -386686,7 +386686,7 @@ int cres__N_243_113(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -386739,7 +386739,7 @@ int cres__N_243_113(int64_t* nret, rv self, rv a0) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L20;
     L21:;
@@ -386765,7 +386765,7 @@ int cres__N_243_113(int64_t* nret, rv self, rv a0) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L24;
     L25:;
@@ -386822,7 +386822,7 @@ int cres__N_243_113(int64_t* nret, rv self, rv a0) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L31;
     L32:;
@@ -387228,7 +387228,7 @@ int cres__M_243_114(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -387271,7 +387271,7 @@ int cres__M_243_114(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -387496,7 +387496,7 @@ int cres__M_243_115(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X19;
@@ -387595,7 +387595,7 @@ int cres__M_243_115(rv* ret, rv self, rv* args) {
     X46:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L45;
     L44:;
@@ -387609,7 +387609,7 @@ int cres__M_243_115(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L37;
     L36:;
@@ -387798,7 +387798,7 @@ int cres__M_243_116(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -388119,7 +388119,7 @@ int cres__N_243_118(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, rv 
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L9;
     L10:;
@@ -388150,7 +388150,7 @@ int cres__N_243_118(int64_t* nret0, int64_t* nret1, int64_t* nret2, rv self, rv 
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -388243,7 +388243,7 @@ int cres__M_243_119(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -388392,7 +388392,7 @@ int cres__M_243_120(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -388699,7 +388699,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L19;
     L20:;
@@ -388725,7 +388725,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L23;
     L24:;
@@ -388923,7 +388923,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X51:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X48;
     goto L50;
     L49:;
@@ -389053,7 +389053,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X77:;
     if (st == ST_BRK) { st = ST_OK; goto L75; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X74;
     goto L76;
     L75:;
@@ -389075,7 +389075,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L66; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     goto L67;
     L66:;
@@ -389212,7 +389212,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X95:;
     if (st == ST_BRK) { st = ST_OK; goto L93; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X92;
     goto L94;
     L93:;
@@ -389274,7 +389274,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X108:;
     if (st == ST_BRK) { st = ST_OK; goto L107; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X105;
     goto L106;
     L107:;
@@ -389373,7 +389373,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X125:;
     if (st == ST_BRK) { st = ST_OK; goto L123; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X122;
     goto L124;
     L123:;
@@ -389445,7 +389445,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X136:;
     if (st == ST_BRK) { st = ST_OK; goto L134; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X133;
     goto L135;
     L134:;
@@ -389530,7 +389530,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X153:;
     if (st == ST_BRK) { st = ST_OK; goto L151; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X150;
     goto L152;
     L151:;
@@ -389552,7 +389552,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X144:;
     if (st == ST_BRK) { st = ST_OK; goto L142; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X141;
     goto L143;
     L142:;
@@ -389617,7 +389617,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X165:;
     if (st == ST_BRK) { st = ST_OK; goto L164; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X162;
     st = rn_incdec_rel(&n2, x19, 1, RT_I64);
     if (st) goto X162;
@@ -389696,7 +389696,7 @@ int cres__M_243_122(rv* ret, rv self, rv* args) {
     X177:;
     if (st == ST_BRK) { st = ST_OK; goto L176; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X174;
     st = rn_incdec_rel(&n1, x20, 1, RT_I64);
     if (st) goto X174;
@@ -389941,7 +389941,7 @@ int cres__M_243_124(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -390418,7 +390418,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     goto L65;
     L64:;
@@ -390431,7 +390431,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X55;
     st = rn_incdec_rel(&n2, x5, 1, RT_I64);
     if (st) goto X55;
@@ -390487,7 +390487,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X83:;
     if (st == ST_BRK) { st = ST_OK; goto L82; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X80;
     st = rn_incdec_rel(&n2, x6, 1, RT_I64);
     if (st) goto X80;
@@ -390564,7 +390564,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X101:;
     if (st == ST_BRK) { st = ST_OK; goto L100; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X98;
     st = rn_incdec_rel(&n3, x10, 1, RT_I64);
     if (st) goto X98;
@@ -390626,7 +390626,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X93:;
     if (st == ST_BRK) { st = ST_OK; goto L92; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X90;
     st = rn_incdec_rel(&n2, x8, 1, RT_I64);
     if (st) goto X90;
@@ -390642,7 +390642,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X87:;
     if (st == ST_BRK) { st = ST_OK; goto L86; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X46;
     goto L85;
     L86:;
@@ -390663,7 +390663,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X42;
     goto L44;
     L43:;
@@ -390676,7 +390676,7 @@ int cres__M_243_125(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X36;
@@ -390806,7 +390806,7 @@ int cres__M_243_127(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L7;
     L6:;
@@ -391017,7 +391017,7 @@ int cres__M_243_130(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     goto L10;
     L9:;
@@ -391232,7 +391232,7 @@ int cres__M_243_131(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -391386,7 +391386,7 @@ int cres__M_243_132(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -391605,7 +391605,7 @@ int cres__M_243_132(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -391684,7 +391684,7 @@ int cres__M_243_132(rv* ret, rv self, rv* args) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L54; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     goto L55;
     L54:;
@@ -391764,7 +391764,7 @@ int cres__M_243_132(rv* ret, rv self, rv* args) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X44;
@@ -391893,7 +391893,7 @@ int cres__M_243_132(rv* ret, rv self, rv* args) {
     X78:;
     if (st == ST_BRK) { st = ST_OK; goto L77; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X75;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X75;
@@ -392441,7 +392441,7 @@ int cres__M_243_134(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X34;
@@ -392674,7 +392674,7 @@ int cres__M_243_135(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -392770,7 +392770,7 @@ int cres__N_243_136(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -392816,7 +392816,7 @@ int cres__N_243_136(int64_t* nret, rv self, rv a0) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -393018,7 +393018,7 @@ int cres__M_243_137(rv* ret, rv self, rv* args) {
     X26:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L24;
     L25:;
@@ -393044,7 +393044,7 @@ int cres__M_243_137(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L28;
     L29:;
@@ -393214,7 +393214,7 @@ int cres__M_243_138(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X5;
@@ -393295,7 +393295,7 @@ int cres__M_243_138(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X17;
@@ -393401,7 +393401,7 @@ int cres__M_243_138(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X11;
@@ -393515,7 +393515,7 @@ int cres__M_243_139(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -393710,7 +393710,7 @@ int cres__M_243_140(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L7;
     L8:;
@@ -394001,7 +394001,7 @@ int cres__M_243_141(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[11], 1);
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     n2++;
     goto L40;
@@ -394084,7 +394084,7 @@ int cres__M_243_141(rv* ret, rv self, rv* args) {
     X51:;
     if (st == ST_BRK) { st = ST_OK; goto L50; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X48;
     st = rn_incdec_rel(&n3, x2, 1, RT_I64);
     if (st) goto X48;
@@ -394176,7 +394176,7 @@ int cres__M_243_141(rv* ret, rv self, rv* args) {
     X73:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X70;
     st = rn_incdec_rel(&n4, x4, 1, RT_I64);
     if (st) goto X70;
@@ -394394,7 +394394,7 @@ int cres__M_243_141(rv* ret, rv self, rv* args) {
     X98:;
     if (st == ST_BRK) { st = ST_OK; goto L97; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X95;
     st = rn_incdec_rel(&n5, x7, 1, RT_I64);
     if (st) goto X95;
@@ -394434,7 +394434,7 @@ int cres__M_243_141(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     st = rn_incdec_rel(&n3, x3, 1, RT_I64);
     if (st) goto X63;
@@ -394702,7 +394702,7 @@ int cres__N_243_142(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1, 
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -394799,7 +394799,7 @@ int cres__N_243_142(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1, 
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -395701,7 +395701,7 @@ int cres__M_243_144(rv* ret, rv self, rv* args) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -395714,7 +395714,7 @@ int cres__M_243_144(rv* ret, rv self, rv* args) {
     X61:;
     if (st == ST_BRK) { st = ST_OK; goto L59; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X58;
     goto L60;
     L59:;
@@ -395751,7 +395751,7 @@ int cres__M_243_144(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -397053,7 +397053,7 @@ int cres__N_243_152(int64_t* nret, rv self, rv a0, rv a1) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X15;
@@ -397303,7 +397303,7 @@ int cres__M_243_153(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X34;
@@ -397908,7 +397908,7 @@ int cres__M_243_156(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L24; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X22;
@@ -398073,7 +398073,7 @@ int cres__M_243_156(rv* ret, rv self, rv* args) {
     X52:;
     if (st == ST_BRK) { st = ST_OK; goto L51; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X49;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X49;
@@ -401352,7 +401352,7 @@ int cres__N_243_171(int64_t* nret, rv self) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L14;
     L15:;
@@ -401411,7 +401411,7 @@ int cres__N_243_171(int64_t* nret, rv self) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L6;
     L7:;
@@ -402185,7 +402185,7 @@ int cres__M_248_23(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -402597,7 +402597,7 @@ int cres__N_248_28(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -402678,7 +402678,7 @@ int cres__N_248_28(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L26; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L27;
     L26:;
@@ -403016,7 +403016,7 @@ int cres__M_248_30(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -403070,7 +403070,7 @@ int cres__M_248_30(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     goto L32;
     L31:;
@@ -403124,7 +403124,7 @@ int cres__M_248_30(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L40;
     L39:;
@@ -403138,7 +403138,7 @@ int cres__M_248_30(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X5;
@@ -403258,7 +403258,7 @@ int cres__N_248_31(int64_t* nret, rv self, rv a0, int64_t a1) {
     X12:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X9;
     goto L11;
     L10:;
@@ -403532,7 +403532,7 @@ int cres__N_248_33(int64_t* nret, rv self, rv a0) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -404041,7 +404041,7 @@ int cres__M_248_35(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X30;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X30;
@@ -404310,7 +404310,7 @@ int cres__M_248_36(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -404323,7 +404323,7 @@ int cres__M_248_36(rv* ret, rv self, rv* args) {
     X15:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X12;
     goto L14;
     L13:;
@@ -404414,7 +404414,7 @@ int cres__M_248_36(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n5, x4, -1, RT_I64);
     if (st) goto X35;
@@ -404499,7 +404499,7 @@ int cres__M_248_36(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X47;
@@ -404531,7 +404531,7 @@ int cres__M_248_36(rv* ret, rv self, rv* args) {
     X58:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L56;
     L57:;
@@ -405378,7 +405378,7 @@ int cres__M_248_39(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L57; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     goto L58;
     L57:;
@@ -405561,7 +405561,7 @@ int cres__M_248_39(rv* ret, rv self, rv* args) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L105; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X104;
     goto L106;
     L105:;
@@ -405650,7 +405650,7 @@ int cres__M_248_39(rv* ret, rv self, rv* args) {
     X90:;
     if (st == ST_BRK) { st = ST_OK; goto L89; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X87;
     st = rn_incdec_rel(&n4, x8, 1, RT_I64);
     if (st) goto X87;
@@ -405666,7 +405666,7 @@ int cres__M_248_39(rv* ret, rv self, rv* args) {
     X81:;
     if (st == ST_BRK) { st = ST_OK; goto L79; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X78;
     goto L80;
     L79:;
@@ -405947,7 +405947,7 @@ int cres__M_248_39(rv* ret, rv self, rv* args) {
     X139:;
     if (st == ST_BRK) { st = ST_OK; goto L138; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X136;
     st = rn_incdec_rel(&n1, x13, 1, RT_I64);
     if (st) goto X136;
@@ -406277,7 +406277,7 @@ int cres__M_248_40(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -406654,7 +406654,7 @@ int cres__M_248_40(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L47;
     L46:;
@@ -406804,7 +406804,7 @@ int cres__M_248_41(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -406852,7 +406852,7 @@ int cres__M_248_41(rv* ret, rv self, rv* args) {
     X19:;
     if (st == ST_BRK) { st = ST_OK; goto L17; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X16;
     goto L18;
     L17:;
@@ -407259,7 +407259,7 @@ int cres__M_248_44(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -407315,7 +407315,7 @@ int cres__M_248_44(rv* ret, rv self, rv* args) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X17;
     goto L19;
     L18:;
@@ -407813,7 +407813,7 @@ int cres__M_248_45(rv* ret, rv self, rv* args) {
     X39:;
     if (st == ST_BRK) { st = ST_OK; goto L38; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X36;
     st = rn_incdec_rel(&n6, x8, 1, RT_I64);
     if (st) goto X36;
@@ -408028,7 +408028,7 @@ int cres__M_248_45(rv* ret, rv self, rv* args) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     st = rn_incdec_rel(&n1, x10, 1, RT_I64);
     if (st) goto X65;
@@ -408284,7 +408284,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -408315,7 +408315,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -408348,7 +408348,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X21;
@@ -408452,7 +408452,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n8, x6, 1, RT_I64);
     if (st) goto X33;
@@ -408489,7 +408489,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n6, x9, 1, RT_I64);
     if (st) goto X47;
@@ -408505,7 +408505,7 @@ int cres__N_248_47(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n4, x4, 1, RT_I64);
     if (st) goto X27;
@@ -408644,7 +408644,7 @@ int cres__M_248_48(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -408700,7 +408700,7 @@ int cres__M_248_48(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X25;
@@ -408752,7 +408752,7 @@ int cres__M_248_48(rv* ret, rv self, rv* args) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L36; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     goto L37;
     L36:;
@@ -408766,7 +408766,7 @@ int cres__M_248_48(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X18;
@@ -408928,7 +408928,7 @@ int cres__M_248_49(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L19; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     goto L20;
     L19:;
@@ -408950,7 +408950,7 @@ int cres__M_248_49(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -409010,7 +409010,7 @@ int cres__M_248_49(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X28;
@@ -409072,7 +409072,7 @@ int cres__M_248_49(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     st = rn_incdec_rel(&n3, x4, -1, RT_I64);
     if (st) goto X39;
@@ -409290,7 +409290,7 @@ int cres__M_248_50(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X4;
@@ -409555,7 +409555,7 @@ int cres__M_248_53(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X4;
@@ -409598,7 +409598,7 @@ int cres__M_248_53(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -409653,7 +409653,7 @@ int cres__M_248_53(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -409766,7 +409766,7 @@ int cres__M_248_53(rv* ret, rv self, rv* args) {
     X35:;
     if (st == ST_BRK) { st = ST_OK; goto L34; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X32;
     st = rn_incdec_rel(&n0, x6, 1, RT_I64);
     if (st) goto X32;
@@ -409952,7 +409952,7 @@ int cres__M_248_53(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     st = rn_incdec_rel(&n0, x3, 1, RT_I64);
     if (st) goto X26;
@@ -410276,7 +410276,7 @@ int cres__M_248_55(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X3;
@@ -410441,7 +410441,7 @@ int cres__M_248_56(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -410497,7 +410497,7 @@ int cres__M_248_56(rv* ret, rv self, rv* args) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -410781,7 +410781,7 @@ int cres__M_248_57(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -410837,7 +410837,7 @@ int cres__M_248_57(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L29;
     L28:;
@@ -410994,7 +410994,7 @@ int cres__N_248_58(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L22; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L23;
     L22:;
@@ -411009,7 +411009,7 @@ int cres__N_248_58(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     st = rn_arith_rel(&n1, OP_ADD, x3, ((int64_t)3ULL), RT_I64);
     if (st) goto X7;
@@ -411078,7 +411078,7 @@ int cres__N_248_59(int64_t* nret, rv self, rv a0, int64_t a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n2, x1, 1, RT_I64);
     if (st) goto X3;
@@ -411239,7 +411239,7 @@ int cres__M_248_60(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -411371,7 +411371,7 @@ int cres__M_248_61(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -411418,7 +411418,7 @@ int cres__M_248_61(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     goto L24;
     L23:;
@@ -411462,7 +411462,7 @@ int cres__M_248_61(rv* ret, rv self, rv* args) {
     X33:;
     if (st == ST_BRK) { st = ST_OK; goto L31; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X29;
     goto L32;
     L31:;
@@ -411525,7 +411525,7 @@ int cres__M_248_61(rv* ret, rv self, rv* args) {
     X40:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X37;
     st = rn_incdec_rel(&n1, x6, 1, RT_I64);
     if (st) goto X37;
@@ -411627,7 +411627,7 @@ int cres__M_248_62(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -412202,7 +412202,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     goto L30;
     L29:;
@@ -412314,7 +412314,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X43;
     goto L47;
     L46:;
@@ -412507,7 +412507,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X82:;
     if (st == ST_BRK) { st = ST_OK; goto L80; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X79;
     goto L81;
     L80:;
@@ -412703,7 +412703,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X111:;
     if (st == ST_BRK) { st = ST_OK; goto L109; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X107;
     goto L110;
     L109:;
@@ -412751,7 +412751,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L117; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X115;
     goto L118;
     L117:;
@@ -412893,7 +412893,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X141:;
     if (st == ST_BRK) { st = ST_OK; goto L139; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X137;
     goto L140;
     L139:;
@@ -412919,7 +412919,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X102:;
     if (st == ST_BRK) { st = ST_OK; goto L100; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X99;
     goto L101;
     L100:;
@@ -413135,7 +413135,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X161:;
     if (st == ST_BRK) { st = ST_OK; goto L159; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X157;
     goto L160;
     L159:;
@@ -413571,7 +413571,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X224:;
     if (st == ST_BRK) { st = ST_OK; goto L223; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X221;
     st = rn_incdec_rel(&n3, x24, 1, RT_I64);
     if (st) goto X221;
@@ -413625,7 +413625,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X234:;
     if (st == ST_BRK) { st = ST_OK; goto L233; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X230;
     goto L232;
     L233:;
@@ -413873,7 +413873,7 @@ int cres__M_248_64(rv* ret, rv self, rv* args) {
     X253:;
     if (st == ST_BRK) { st = ST_OK; goto L252; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X250;
     st = rn_incdec_rel(&n1, x29, 1, RT_I64);
     if (st) goto X250;
@@ -414073,7 +414073,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -414222,7 +414222,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X28:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     st = rn_incdec_rel(&n0, x2, 1, RT_I64);
     if (st) goto X25;
@@ -414305,7 +414305,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L46; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L47;
     L46:;
@@ -414384,7 +414384,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X59:;
     if (st == ST_BRK) { st = ST_OK; goto L58; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X56;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X56;
@@ -414431,7 +414431,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X73:;
     if (st == ST_BRK) { st = ST_OK; goto L72; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X70;
     st = rn_incdec_rel(&n0, x4, 1, RT_I64);
     if (st) goto X70;
@@ -414519,7 +414519,7 @@ int cres__M_248_65(rv* ret, rv self, rv* args) {
     X85:;
     if (st == ST_BRK) { st = ST_OK; goto L83; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X82;
     goto L84;
     L83:;
@@ -414775,7 +414775,7 @@ int cres__N_248_66(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -415067,7 +415067,7 @@ int cres__M_248_69(rv* ret, rv self, rv* args) {
     X10:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X7;
     goto L9;
     L8:;
@@ -415153,7 +415153,7 @@ int cres__M_248_69(rv* ret, rv self, rv* args) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -415459,7 +415459,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     goto L29;
     L28:;
@@ -415538,7 +415538,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X42:;
     if (st == ST_BRK) { st = ST_OK; goto L40; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X39;
     goto L41;
     L40:;
@@ -415617,7 +415617,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X54:;
     if (st == ST_BRK) { st = ST_OK; goto L52; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X51;
     goto L53;
     L52:;
@@ -415632,7 +415632,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X10;
@@ -415755,7 +415755,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X76:;
     if (st == ST_BRK) { st = ST_OK; goto L75; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X73;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X73;
@@ -415826,7 +415826,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X89:;
     if (st == ST_BRK) { st = ST_OK; goto L87; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X86;
     goto L88;
     L87:;
@@ -415841,7 +415841,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X65;
@@ -416007,7 +416007,7 @@ int cres__M_248_71(rv* ret, rv self, rv* args) {
     X102:;
     if (st == ST_BRK) { st = ST_OK; goto L100; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X99;
     goto L101;
     L100:;
@@ -416106,7 +416106,7 @@ int cres__M_248_72(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -416273,7 +416273,7 @@ int cres__M_248_73(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -416345,7 +416345,7 @@ int cres__N_248_74(int64_t* nret, rv self, rv a0, int64_t a1, int64_t a2, int64_
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -416440,7 +416440,7 @@ int cres__N_248_75(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1, i
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L13; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     st = rn_incdec_rel(&n2, x4, 1, RT_I64);
     if (st) goto X11;
@@ -416456,7 +416456,7 @@ int cres__N_248_75(int64_t* nret0, int64_t* nret1, rv self, rv a0, int64_t a1, i
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X3;
@@ -417112,7 +417112,7 @@ int cres__M_248_78(rv* ret, rv self, rv* args) {
     X14:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L13;
     L12:;
@@ -417850,7 +417850,7 @@ int cres__M_248_83(rv* ret, rv self, rv* args) {
     X29:;
     if (st == ST_BRK) { st = ST_OK; goto L27; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X26;
     goto L28;
     L27:;
@@ -418126,7 +418126,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X13;
     goto L15;
     L14:;
@@ -418205,7 +418205,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X24;
     goto L26;
     L25:;
@@ -418381,7 +418381,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L48; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     goto L49;
     L48:;
@@ -418394,7 +418394,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X41:;
     if (st == ST_BRK) { st = ST_OK; goto L39; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X38;
     goto L40;
     L39:;
@@ -418415,7 +418415,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L8; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X6;
@@ -418508,7 +418508,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X72:;
     if (st == ST_BRK) { st = ST_OK; goto L70; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X69;
     goto L71;
     L70:;
@@ -418521,7 +418521,7 @@ int cres__M_248_85(rv* ret, rv self, rv* args) {
     X66:;
     if (st == ST_BRK) { st = ST_OK; goto L65; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X63;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X63;
@@ -419170,7 +419170,7 @@ int cres__M_248_89(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X4;
@@ -419330,7 +419330,7 @@ int cres__M_248_91(rv* ret, rv self, rv* args) {
     X21:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X18;
     st = rn_incdec_rel(&n4, x7, 1, RT_I64);
     if (st) goto X18;
@@ -419405,7 +419405,7 @@ int cres__M_248_91(rv* ret, rv self, rv* args) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L12; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     st = rn_arith_rel(&n2, OP_ADD, x2, ((int64_t)3ULL), RT_I64);
     if (st) goto X10;
@@ -419450,7 +419450,7 @@ int cres__M_248_91(rv* ret, rv self, rv* args) {
     X37:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X34;
     goto L36;
     L35:;
@@ -419649,7 +419649,7 @@ int cres__M_248_91(rv* ret, rv self, rv* args) {
     X65:;
     if (st == ST_BRK) { st = ST_OK; goto L64; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X62;
     st = rn_arith_rel(&n3, OP_ADD, x11, ((int64_t)2ULL), RT_I64);
     if (st) goto X62;
@@ -419714,7 +419714,7 @@ int cres__M_248_91(rv* ret, rv self, rv* args) {
     X50:;
     if (st == ST_BRK) { st = ST_OK; goto L49; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X47;
     st = rn_incdec_rel(&n1, x9, 1, RT_I64);
     if (st) goto X47;
@@ -419813,7 +419813,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L3;
     L4:;
@@ -419868,7 +419868,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L9; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L8;
     L9:;
@@ -419950,7 +419950,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X24:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X21;
     st = rn_incdec_rel(&n2, x7, 1, RT_I64);
     if (st) goto X21;
@@ -420062,7 +420062,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X36:;
     if (st == ST_BRK) { st = ST_OK; goto L35; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X33;
     st = rn_incdec_rel(&n8, x9, -1, RT_I64);
     if (st) goto X33;
@@ -420078,7 +420078,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n4, x8, -1, RT_I64);
     if (st) goto X27;
@@ -420215,7 +420215,7 @@ int cres__M_248_92(rv* ret, rv self, rv* args) {
     X45:;
     if (st == ST_BRK) { st = ST_OK; goto L44; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L43;
     L44:;
@@ -420310,7 +420310,7 @@ int cres__M_248_93(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -420407,7 +420407,7 @@ int cres__M_248_94(rv* ret, rv self, rv* args) {
     X9:;
     if (st == ST_BRK) { st = ST_OK; goto L7; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X6;
     goto L8;
     L7:;
@@ -420914,7 +420914,7 @@ int cres__M_248_97(rv* ret, rv self, rv* args) {
     X25:;
     if (st == ST_BRK) { st = ST_OK; goto L23; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L24;
     L23:;
@@ -420958,7 +420958,7 @@ int cres__M_248_97(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L32; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     goto L33;
     L32:;
@@ -421084,7 +421084,7 @@ int cres__M_248_97(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     goto L46;
     L47:;
@@ -421192,7 +421192,7 @@ int cres__M_248_97(rv* ret, rv self, rv* args) {
     X72:;
     if (st == ST_BRK) { st = ST_OK; goto L71; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X69;
     st = rn_incdec_rel(&n2, x12, 1, RT_I64);
     if (st) goto X69;
@@ -421234,7 +421234,7 @@ int cres__M_248_97(rv* ret, rv self, rv* args) {
     X44:;
     if (st == ST_BRK) { st = ST_OK; goto L43; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X41;
     st = rn_arith_rel(&n2, OP_ADD, x4, ((int64_t)4ULL), RT_I64);
     if (st) goto X41;
@@ -421823,7 +421823,7 @@ int cres__N_249_1(int64_t* nret, rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -421915,7 +421915,7 @@ int cres__N_249_2(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -422198,7 +422198,7 @@ int cres__M_249_4(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -422352,7 +422352,7 @@ int cres__M_249_5(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -422508,7 +422508,7 @@ int cres__N_249_7(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L17;
     L16:;
@@ -422521,7 +422521,7 @@ int cres__N_249_7(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X11:;
     if (st == ST_BRK) { st = ST_OK; goto L10; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X8;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X8;
@@ -422569,7 +422569,7 @@ int cres__N_249_7(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X27:;
     if (st == ST_BRK) { st = ST_OK; goto L25; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X22;
     goto L26;
     L25:;
@@ -422889,7 +422889,7 @@ int cres__M_249_8(rv* ret, rv self, rv* args) {
     X34:;
     if (st == ST_BRK) { st = ST_OK; goto L33; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X31;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X31;
@@ -423024,7 +423024,7 @@ int cres__M_249_8(rv* ret, rv self, rv* args) {
     X43:;
     if (st == ST_BRK) { st = ST_OK; goto L41; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X40;
     goto L42;
     L41:;
@@ -423306,7 +423306,7 @@ int cres__M_249_8(rv* ret, rv self, rv* args) {
     X63:;
     if (st == ST_BRK) { st = ST_OK; goto L61; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X60;
     goto L62;
     L61:;
@@ -423397,7 +423397,7 @@ int cres__M_249_8(rv* ret, rv self, rv* args) {
     X105:;
     if (st == ST_BRK) { st = ST_OK; goto L103; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X102;
     goto L104;
     L103:;
@@ -423525,7 +423525,7 @@ int cres__M_249_8(rv* ret, rv self, rv* args) {
     X126:;
     if (st == ST_BRK) { st = ST_OK; goto L124; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X123;
     goto L125;
     L124:;
@@ -423769,7 +423769,7 @@ int cres__N_249_9(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L29;
     L28:;
@@ -424167,7 +424167,7 @@ int cres__M_249_12(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X15;
     goto L17;
     L16:;
@@ -424214,7 +424214,7 @@ int cres__M_249_12(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L28; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X25;
     goto L29;
     L28:;
@@ -424459,7 +424459,7 @@ int cres__M_249_12(rv* ret, rv self, rv* args) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L67; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     st = rn_incdec_rel(&n1, x7, 1, RT_I64);
     if (st) goto X65;
@@ -424841,7 +424841,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X47:;
     if (st == ST_BRK) { st = ST_OK; goto L45; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X44;
     goto L46;
     L45:;
@@ -424916,7 +424916,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X56:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X53;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X53;
@@ -424991,7 +424991,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X68:;
     if (st == ST_BRK) { st = ST_OK; goto L66; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X65;
     goto L67;
     L66:;
@@ -425082,7 +425082,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X76:;
     if (st == ST_BRK) { st = ST_OK; goto L75; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X73;
     st = rn_incdec_rel(&n1, x4, 1, RT_I64);
     if (st) goto X73;
@@ -425106,7 +425106,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -425269,7 +425269,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X93:;
     if (st == ST_BRK) { st = ST_OK; goto L91; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X90;
     goto L92;
     L91:;
@@ -425326,7 +425326,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X119:;
     if (st == ST_BRK) { st = ST_OK; goto L118; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X116;
     st = rn_incdec_rel(&n1, x5, 1, RT_I64);
     if (st) goto X116;
@@ -425400,7 +425400,7 @@ int cres__N_249_13(int64_t* nret, rv self, rv a0, rv a1, int64_t a2) {
     X128:;
     if (st == ST_BRK) { st = ST_OK; goto L126; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X125;
     goto L127;
     L126:;
@@ -425499,7 +425499,7 @@ int cres__N_249_14(int64_t* nret, rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -425629,7 +425629,7 @@ int cres__N_249_14(int64_t* nret, rv self, rv a0, rv a1) {
     X38:;
     if (st == ST_BRK) { st = ST_OK; goto L37; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X35;
     st = rn_incdec_rel(&n1, x0, 1, RT_I64);
     if (st) goto X35;
@@ -425828,7 +425828,7 @@ int cres__N_249_15(int64_t* nret, rv self, rv a0, rv a1) {
     X6:;
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L5;
     L4:;
@@ -425872,7 +425872,7 @@ int cres__N_249_15(int64_t* nret, rv self, rv a0, rv a1) {
     X16:;
     if (st == ST_BRK) { st = ST_OK; goto L14; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X11;
     goto L15;
     L14:;
@@ -426512,7 +426512,7 @@ int cres__M_249_18(rv* ret, rv self, rv* args) {
     X30:;
     if (st == ST_BRK) { st = ST_OK; goto L29; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X27;
     st = rn_incdec_rel(&n2, x2, 1, RT_I64);
     if (st) goto X27;
@@ -426649,7 +426649,7 @@ int cres__M_249_18(rv* ret, rv self, rv* args) {
     X18:;
     if (st == ST_BRK) { st = ST_OK; goto L16; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L17;
     L16:;
@@ -426663,7 +426663,7 @@ int cres__M_249_18(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     st = rn_incdec_rel(&n1, x1, 1, RT_I64);
     if (st) goto X4;
@@ -426741,7 +426741,7 @@ int cres__M_249_19(rv* ret, rv self, rv* args) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -426799,7 +426799,7 @@ int cres__M_249_19(rv* ret, rv self, rv* args) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -426890,7 +426890,7 @@ int cres__N_249_20(rv self, rv a0, rv a1) {
     X8:;
     if (st == ST_BRK) { st = ST_OK; goto L6; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X5;
     goto L7;
     L6:;
@@ -427371,7 +427371,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X70:;
     if (st == ST_BRK) { st = ST_OK; goto L68; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X67;
     goto L69;
     L68:;
@@ -427560,7 +427560,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X107:;
     if (st == ST_BRK) { st = ST_OK; goto L105; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X103;
     goto L106;
     L105:;
@@ -427849,7 +427849,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X142:;
     if (st == ST_BRK) { st = ST_OK; goto L140; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X139;
     goto L141;
     L140:;
@@ -427918,7 +427918,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X165:;
     if (st == ST_BRK) { st = ST_OK; goto L163; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X162;
     goto L164;
     L163:;
@@ -427946,7 +427946,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X159:;
     if (st == ST_BRK) { st = ST_OK; goto L157; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X155;
     goto L158;
     L157:;
@@ -428044,7 +428044,7 @@ int cres__N_249_21(int64_t* nret, rv self, rv a0, rv a1) {
     X182:;
     if (st == ST_BRK) { st = ST_OK; goto L180; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X179;
     goto L181;
     L180:;
@@ -428521,7 +428521,7 @@ int cres__N_249_23(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, rv a3, rv a
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     st = rn_incdec_rel(&n0, x1, 1, RT_I64);
     if (st) goto X45;
@@ -428664,7 +428664,7 @@ int cres__N_249_23(int64_t* nret, rv self, rv a0, rv a1, int64_t a2, rv a3, rv a
     X64:;
     if (st == ST_BRK) { st = ST_OK; goto L63; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L62;
     L63:;
@@ -428820,7 +428820,7 @@ int cres__N_249_25(rv self, rv a0, rv a1) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -429450,7 +429450,7 @@ int cres__M_249_28(rv* ret, rv self, rv* args) {
     X48:;
     if (st == ST_BRK) { st = ST_OK; goto L47; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X45;
     st = rn_incdec_rel(&n1, x3, 1, RT_I64);
     if (st) goto X45;
@@ -429769,7 +429769,7 @@ int cres__M_249_29(rv* ret, rv self, rv* args) {
     X31:;
     if (st == ST_BRK) { st = ST_OK; goto L30; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X28;
     st = rn_incdec_rel(&n1, x2, 1, RT_I64);
     if (st) goto X28;
@@ -430220,7 +430220,7 @@ int cres__N_249_32(int64_t* nret, rv self, rv a0, int64_t a1) {
     X23:;
     if (st == ST_BRK) { st = ST_OK; goto L21; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X20;
     goto L22;
     L21:;
@@ -430233,7 +430233,7 @@ int cres__N_249_32(int64_t* nret, rv self, rv a0, int64_t a1) {
     X17:;
     if (st == ST_BRK) { st = ST_OK; goto L15; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L16;
     L15:;
@@ -430508,7 +430508,7 @@ int cres__N_249_34(int64_t* nret, rv self, rv a0) {
     X13:;
     if (st == ST_BRK) { st = ST_OK; goto L11; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X10;
     goto L12;
     L11:;
@@ -430643,7 +430643,7 @@ int cres__M_249_35(rv* ret, rv self, rv* args) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     goto L6;
     L5:;
@@ -430741,7 +430741,7 @@ int cres__N_249_36(int64_t* nret, rv self, rv a0, int64_t a1) {
     X7:;
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     goto L6;
     L5:;
@@ -430929,7 +430929,7 @@ int cres__N_249_36(int64_t* nret, rv self, rv a0, int64_t a1) {
     X22:;
     if (st == ST_BRK) { st = ST_OK; goto L20; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X19;
     goto L21;
     L20:;
@@ -431080,7 +431080,7 @@ int cres__N_249_37(int64_t* nret, rv self) {
     X20:;
     if (st == ST_BRK) { st = ST_OK; goto L18; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X14;
     goto L19;
     L18:;
@@ -431938,7 +431938,7 @@ int cres__MAIN(rv* ret, rv args) {
     X57:;
     if (st == ST_BRK) { st = ST_OK; goto L55; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X54;
     goto L56;
     L55:;
@@ -432493,7 +432493,7 @@ int cres__MAIN(rv* ret, rv args) {
     X98:;
     if (st == ST_BRK) { st = ST_OK; goto L97; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X95;
     st = rn_incdec_rel(&n1, x8, 1, RT_I64);
     if (st) goto X95;
@@ -432978,7 +432978,7 @@ int cres__MAIN(rv* ret, rv args) {
     X171:;
     if (st == ST_BRK) { st = ST_OK; goto L170; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X165;
     goto L169;
     L170:;
@@ -433070,7 +433070,7 @@ int cres__MAIN(rv* ret, rv args) {
     X226:;
     if (st == ST_BRK) { st = ST_OK; goto L225; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X223;
     goto L224;
     L225:;
@@ -433202,7 +433202,7 @@ int cres__MAIN(rv* ret, rv args) {
     X241:;
     if (st == ST_BRK) { st = ST_OK; goto L240; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X237;
     goto L239;
     L240:;
@@ -433410,7 +433410,7 @@ int cres__MAIN(rv* ret, rv args) {
     X276:;
     if (st == ST_BRK) { st = ST_OK; goto L274; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X273;
     goto L275;
     L274:;
@@ -433668,7 +433668,7 @@ int cres__MAIN(rv* ret, rv args) {
     X308:;
     if (st == ST_BRK) { st = ST_OK; goto L307; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X305;
     st = rn_incdec_rel(&n1, x20, 1, RT_I64);
     if (st) goto X305;
@@ -434156,7 +434156,7 @@ int cres__MAIN(rv* ret, rv args) {
     X361:;
     if (st == ST_BRK) { st = ST_OK; goto L360; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X358;
     st = rn_incdec_rel(&n2, x23, 1, RT_I64);
     if (st) goto X358;
@@ -434648,7 +434648,7 @@ int cres__M_11_11_S_i64(rv* ret, rv self, rv* args) {
     X4:;
     if (st == ST_BRK) { st = ST_OK; goto L3; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X1;
     goto L2;
     L3:;
@@ -434746,7 +434746,7 @@ int cres__M_20_7_S_0_i64_0(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L5; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X4;
     t3 = rt_iter_arg(V[2]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -434827,7 +434827,7 @@ int cres__N_20_4_S_0_i64(int64_t* nret, rv self, rv a0) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[0]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -434908,7 +434908,7 @@ int cres__N_20_5_S_0_i64(int64_t* nret, rv self, rv a0) {
     st = rt_scope_drop(st, &V[1], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[0]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
@@ -434987,7 +434987,7 @@ int cres__M_20_6_S_0_i64_0(rv* ret, rv self, rv* args) {
     st = rt_scope_drop(st, &V[3], 1);
     if (st == ST_BRK) { st = ST_OK; goto L4; }
     if (st == ST_CONT) st = ST_OK;
-    if (rt_cancel && !st) st = rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
     if (st) goto X3;
     t3 = rt_iter_arg(V[2]);
     st = cres__D_20_2(&t1, rv_view(t0), &t3);
