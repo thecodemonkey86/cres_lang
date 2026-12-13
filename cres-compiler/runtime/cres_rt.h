@@ -40,14 +40,16 @@
  * Zeiger eines Literals, den ein Thread anlegt und andere danach lesen (Release/Acquire). Unter
  * MSVC auf x64 ist ein volatile-Zugriff atomar und hat diese Ordnung (/volatile:ms); gcc und
  * clang bekommen ihre Atomics, damit ThreadSanitizer sie versteht. Auf x86 ist jeder davon ein
- * gewöhnliches mov. Die Zugriffe ohne Ordnung (RT_LD64 bis RT_ST32) nehmen unter MSVC
- * __iso_volatile_*: Mit /volatile:ms wäre jeder auch eine Schranke für den Optimierer, und die
- * Zähler liest rt_owning in fast jedem Weg über Werte (Phasen bis 12 % langsamer). */
+ * gewöhnliches mov. Unter MSVC sind die Zugriffe ohne Ordnung (RT_LD64 bis RT_ST32) gewöhnliche
+ * Zugriffe wie vor M52: Ausgerichtet sind sie auf x64 atomar, und als volatile (auch als
+ * __iso_volatile_*) hinderten sie den Optimierer in heißen Wegen; rt_owning liest den Zähler in
+ * fast jedem Weg über Werte (chain_partition 5 %, sorted_tuples 3 % langsamer, über 8 Lagen).
+ * rt_cancel ist selbst volatile und wird so weiter jedes Mal gelesen. */
 #if defined(_MSC_VER)
-#define RT_LD64(p) __iso_volatile_load64((const volatile __int64*)(p))
-#define RT_ST64(p, x) __iso_volatile_store64((volatile __int64*)(p), (x))
-#define RT_LD32(p) __iso_volatile_load32((const volatile __int32*)(p))
-#define RT_ST32(p, x) __iso_volatile_store32((volatile __int32*)(p), (x))
+#define RT_LD64(p) (*(p))
+#define RT_ST64(p, x) (*(p) = (x))
+#define RT_LD32(p) (*(p))
+#define RT_ST32(p, x) (*(p) = (x))
 #define RT_LDLIT(p) (*(struct RStr* volatile const*)(p))
 #define RT_STLIT(p, x) (*(struct RStr* volatile*)(p) = (x))
 #define RT_LDACQ32(p) (*(volatile const int*)(p))

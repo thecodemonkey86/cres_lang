@@ -164,10 +164,10 @@ static RtMutex env_mu = RT_MUTEX_INIT;   /* M36: Env::get, set, unset, varNames 
 static MemFree* mem_depot[MEM_CLASSES + 1];
 
 /* Den Vorrat liest xmalloc ohne Sperre, um sie bei leerem Vorrat zu sparen; atomar gelesen,
- * damit das kein Wettlauf nach C11 ist (M52). */
+ * damit das kein Wettlauf nach C11 ist (M52; unter MSVC gewöhnlich wie RT_LD64). */
 #if defined(_MSC_VER)
-#define MEM_DEPOT_PEEK(k) (*(MemFree* volatile*)&mem_depot[k])
-#define MEM_DEPOT_SET(k, v) (*(MemFree* volatile*)&mem_depot[k] = (v))
+#define MEM_DEPOT_PEEK(k) (mem_depot[k])
+#define MEM_DEPOT_SET(k, v) (mem_depot[k] = (v))
 #else
 #define MEM_DEPOT_PEEK(k) __atomic_load_n(&mem_depot[k], __ATOMIC_RELAXED)
 #define MEM_DEPOT_SET(k, v) __atomic_store_n(&mem_depot[k], (v), __ATOMIC_RELAXED)
