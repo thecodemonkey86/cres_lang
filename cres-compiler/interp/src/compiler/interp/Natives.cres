@@ -1855,7 +1855,14 @@ public:
             // R-13.33: Wert zum Schlüssel, sonst factory() einsetzen
             shared Val key = args[0];
             shared Val factory = args[1];
-            i64 f = find(mut it, o, key, true);
+            shared Val nothing = it.vVoid;
+            // M52: wirft hash, equals oder die Fabrik, wird der eigene Schlüssel freigegeben (wie put)
+            i64 f = -1;
+            try {
+                f = find(mut it, o, key, true);
+            } catch (Unwind u) {
+                throw dropTaken(mut it, u, key, nothing);
+            }
             if (f >= 0) {
                 it.dropValue(key);
             } else {
@@ -1864,9 +1871,18 @@ public:
                     throw it.internal("getOrPut ohne Factory");
                 }
                 shared Val[] none = [];
-                shared Val value = it.callClosure(fc, none);
+                shared Val value = it.vVoid;
+                try {
+                    value = it.callClosure(fc, none);
+                } catch (Unwind u) {
+                    throw dropTaken(mut it, u, key, nothing);
+                }
                 f = o.slots.length;
-                addToIndex(mut it, o, key, f);
+                try {
+                    addToIndex(mut it, o, key, f);
+                } catch (Unwind u) {
+                    throw dropTaken(mut it, u, key, value);
+                }
                 shared Val[] fields = [key, value];
                 if (it.entryCls < 0) {
                     it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");

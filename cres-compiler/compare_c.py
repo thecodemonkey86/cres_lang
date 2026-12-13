@@ -1,7 +1,8 @@
 """Compare native programs with crescc run --interp in debug and release mode.
 
     python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [-j N] [--nospec]
-                                     [--nocompact] [--exe CRESCC] [--cflags FLAGS] [PATTERN ...]
+                                     [--nocompact] [--exe CRESCC] [--cflags FLAGS]
+                                     [--sanitize KIND] [--skip PATTERN] [PATTERN ...]
     python cres-compiler/compare_c.py --interp [--check-invariants] [-v] [--fr N] [--only-fr]
                                      [-j N] [--exe CRESCC] [PATTERN ...]
 
@@ -14,8 +15,17 @@ With --nospec the C code is generated without versions of generic code per insta
 stays a tagged value in the object and loops call cursor methods the general way
 (CRES_GEN_NOCOMPACT=1, M48), the cross-check of the compact objects.
 
+With --sanitize KIND (M52, T-8.7) the program and the runtime are built with the sanitizers KIND
+(address, undefined, address,undefined or thread; with cl only address), as with
+CRES_SANITIZE=KIND. A sanitizer stops the program with exit code 99; its report is shown. FCres
+programs run without the leak check (they may build cycles of shared, which leak by R-12.11), and
+the warning of AddressSanitizer about a program error ending the program deep in the stack is
+removed from stderr. Under
+Windows the native programs are built with cl (or with MinGW gcc after --gcc), elsewhere with cc.
+
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
-depends on time run afterwards one at a time.
+depends on time run afterwards one at a time. --skip PATTERN (also several times) leaves out the
+runtime tests whose path contains PATTERN, such as a known difference in the CI.
 
 FCres programs (--fr N: the handwritten ones in fr-model/tests and N random programs; only
 those crescc accepts) are first run in the FCres model (fr-model/fcres/interp.py) and put in a
@@ -46,6 +56,7 @@ with native libraries, run crescc test first to build the libraries.
 
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -62,7 +73,21 @@ RUNTIME = HERE / "runtime"
 # Umgebung für das Erzeugen des C-Codes; --nospec setzt darin CRES_GEN_NOSPEC
 GEN_ENV = None
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
-GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe"
+WIN = sys.platform == "win32"
+GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe" if WIN else "cc"
+# M52: --sanitize KIND; die Schalter wie in Toolchain.cres (T-8.7)
+SANITIZE = ""
+
+
+def sanitize_flags(msvc):
+    if not SANITIZE:
+        return []
+    if msvc:
+        return ["/fsanitize=address", "/Z7", "/DCRES_SANITIZE"]
+    flags = [f"-fsanitize={SANITIZE}", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g", "-DCRES_SANITIZE"]
+    if "address" in SANITIZE:
+        flags.append("-fno-sanitize-address-use-after-scope")
+    return flags
 
 
 def header_of(path):
@@ -126,10 +151,10 @@ def native_libs(path):
     return build, names
 
 
-def run_in_fresh_dir(cmd, stdin):
+def run_in_fresh_dir(cmd, stdin, env=None):
     work = tempfile.mkdtemp(prefix="cresc-c-")
     try:
-        p = subprocess.run(cmd, cwd=work, input=stdin.encode("utf-8"), capture_output=True, timeout=120)
+        p = subprocess.run(cmd, cwd=work, input=stdin.encode("utf-8"), capture_output=True, timeout=120, env=env)
         return p.stdout.decode("utf-8", errors="replace"), p.stderr.decode("utf-8", errors="replace"), p.returncode
     except subprocess.TimeoutExpired:
         return "", "Zeitüberschreitung (120 s)", -1
@@ -144,25 +169,47 @@ class Compiler:
         self.build = build
         self.rt_obj = None
 
+    def gcc_flags(self):
+        if WIN:
+            return ["-std=c17", "-O1", "-w", *self.cflags.split(), *sanitize_flags(False), "-I", str(RUNTIME)]
+        return ["-std=c17", "-O1", "-w", "-D_POSIX_C_SOURCE=200809L", "-pthread", *self.cflags.split(),
+                *sanitize_flags(False), "-I", str(RUNTIME)]
+
     def prepare(self):
-        """Übersetzt die C-Laufzeit einmal für alle Fälle (nur MSVC)."""
-        if self.gcc or self.rt_obj is not None:
+        """Übersetzt die C-Laufzeit einmal für alle Fälle."""
+        if self.rt_obj is not None:
+            return
+        if self.gcc:
+            rt_obj = self.build / "cres_rt.o"
+            p = subprocess.run([GCC, *self.gcc_flags(), "-c", str(RUNTIME / "cres_rt.c"), "-o", str(rt_obj)], capture_output=True)
+            if p.returncode != 0:
+                raise SystemExit("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("utf-8", errors="replace"))
+            self.rt_obj = rt_obj
             return
         rt_obj = self.build / "cres_rt.obj"
         bat = self.build / "rt.bat"
-        bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O2 /W3 {self.cflags} /c /I "{RUNTIME}" "{RUNTIME / "cres_rt.c"}" /Fo:"{rt_obj}"\n', encoding="cp1252")
+        san = " ".join(sanitize_flags(True))
+        bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O2 /W3 {self.cflags} {san} /c /I "{RUNTIME}" "{RUNTIME / "cres_rt.c"}" /Fo:"{rt_obj}"\n', encoding="cp1252")
         p = subprocess.run(["cmd", "/c", str(bat)], capture_output=True)
         if p.returncode != 0:
             raise SystemExit("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("cp1252", errors="replace"))
         self.rt_obj = rt_obj
 
     def compile(self, c_file, exe, lib_dir=None, libs=()):
-        if lib_dir is not None:
+        if lib_dir is not None and WIN:
             for name in libs:
                 shutil.copyfile(lib_dir / (name + ".dll"), exe.parent / (name + ".dll"))
         if self.gcc:
+            # die Laufzeit einmal übersetzt (prepare), hier nur gebunden
+            self.prepare()
             linked = [f"-L{lib_dir}"] + [f"-l{n}" for n in libs] if lib_dir is not None else []
-            cmd = [GCC, "-std=c17", "-O1", "-w", *self.cflags.split(), "-I", str(RUNTIME), str(c_file), str(RUNTIME / "cres_rt.c"), "-o", str(exe), *linked, "-lm", "-lwinmm", "-lws2_32", "-lsecur32", "-lcrypt32", "-lncrypt", "-Wl,--stack,16777216"]
+            if WIN:
+                system = ["-lm", "-lwinmm", "-lws2_32", "-lsecur32", "-lcrypt32", "-lncrypt", "-Wl,--stack,16777216"]
+            else:
+                if lib_dir is not None:
+                    linked.append(f"-Wl,-rpath,{lib_dir}")
+                system = ["-lm", "-ldl"]
+            cmd = [GCC, *self.gcc_flags(), str(c_file), str(self.rt_obj), "-o", str(exe), *linked, *system]
             p = subprocess.run(cmd, capture_output=True)
             return p.returncode == 0, (p.stdout + p.stderr).decode("utf-8", errors="replace")
         self.prepare()
@@ -171,7 +218,9 @@ class Compiler:
         if lib_dir is not None:
             linked = f' /LIBPATH:"{lib_dir}"' + linked
         bat = exe.parent / "cc.bat"
-        bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O1 /W1 /wd4101 /wd4102 {self.cflags} /I "{RUNTIME}" "{c_file}" "{self.rt_obj}" /Fo:"{obj}" /Fe:"{exe}" /link /STACK:16777216{linked}\n', encoding="cp1252")
+        san = " ".join(sanitize_flags(True))
+        dbg = " /DEBUG" if SANITIZE else ""
+        bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O1 /W1 /wd4101 /wd4102 {self.cflags} {san} /I "{RUNTIME}" "{c_file}" "{self.rt_obj}" /Fo:"{obj}" /Fe:"{exe}" /link /STACK:16777216{dbg}{linked}\n', encoding="cp1252")
         p = subprocess.run(["cmd", "/c", str(bat)], capture_output=True)
         return p.returncode == 0, (p.stdout + p.stderr).decode("cp1252", errors="replace")
 
@@ -345,6 +394,23 @@ def alone(path):
 ALONE_WORDS = ("Duration", "sleep", "Within", "Instant", "timeout", "Höchstdauer")
 
 
+# M52: Beendet ein Programmfehler das Programm tief im Stapel (abort_now, _exit), meldet
+# AddressSanitizer nur, dass er den Stapel nicht abräumt; kein Befund
+ASAN_NO_RETURN = re.compile(r"==\d+==WARNING: ASan is ignoring requested __asan_handle_no_return[^\n]*\n"
+                            r"False positive error reports may follow\n"
+                            r"For details see https://github.com/google/sanitizers/issues/189\n")
+
+
+def sanitizer_env(fr):
+    """Umgebung des nativen Programms: FCres-Programme dürfen Zyklen aus shared anlegen, die nach
+    R-12.11 lecken; für sie prüft LeakSanitizer nicht (die Konformitätstests prüfen Lecks)."""
+    if not SANITIZE or fr is None:
+        return None
+    env = dict(os.environ)
+    env["ASAN_OPTIONS"] = (env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+    return env
+
+
 def stack_overflow_text(stderr):
     """Die Meldung eines Stapelüberlaufs ohne ihren Text: Der Interpreter und der Debugmodus
     zählen Aufrufe, der erzeugte Code im Releasemodus misst den Stapel (M31); R-12.10 legt nur
@@ -414,7 +480,13 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
         if not ok:
             lines.append(f"MISMATCH {rel} ({mode}): C compilation failed\n{msg[:3000]}")
             return False, lines
-        got = run_in_fresh_dir([str(exe)] + args, stdin)
+        got = run_in_fresh_dir([str(exe)] + args, stdin, sanitizer_env(fr))
+        if SANITIZE:
+            got = (got[0], ASAN_NO_RETURN.sub("", got[1].replace("\r\n", "\n")), got[2])
+        if SANITIZE and got[2] == 99:
+            lines.append(f"MISMATCH {rel} ({mode}): sanitizer report")
+            lines += ["    " + line for line in got[1].replace("\r\n", "\n").splitlines()[:60]]
+            return False, lines
         want = run_in_fresh_dir([compiler, "run", "--interp"] + flag + [str(path.resolve()), "--"] + args, stdin)
         if fr is not None and mode == "release" and (fr[0] == "deep" or fr[0] == "borrow" and "StackOverflowError" in want[1]):
             # jenseits der Garantie aus R-12.10 (auch beim Aufräumen nach einem BorrowError):
@@ -447,7 +519,7 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
 
 def main():
     verbose = "-v" in sys.argv
-    use_gcc = "--gcc" in sys.argv
+    use_gcc = "--gcc" in sys.argv or not WIN
     fr_count = 0
     argv = sys.argv[1:]
     if "--fr" in argv:
@@ -464,6 +536,24 @@ def main():
         k = argv.index("--cflags")
         cflags = argv[k + 1]
         del argv[k:k + 2]
+    if "--sanitize" in argv:
+        k = argv.index("--sanitize")
+        global SANITIZE, GEN_ENV
+        SANITIZE = argv[k + 1]
+        del argv[k:k + 2]
+        if SANITIZE not in ("address", "undefined", "address,undefined", "thread"):
+            raise SystemExit("--sanitize: address, undefined, address,undefined or thread")
+        if not use_gcc and SANITIZE != "address":
+            raise SystemExit("--sanitize: with cl only address")
+        # crescc build (Tests mit C-Quellen) baut mit denselben Sanitizern
+        GEN_ENV = dict(os.environ)
+        GEN_ENV["CRES_SANITIZE"] = SANITIZE
+    # M52: --skip PATTERN (auch mehrfach) lässt Fälle aus, etwa einen bekannten Unterschied in der CI
+    skip = []
+    while "--skip" in argv:
+        k = argv.index("--skip")
+        skip.append(argv[k + 1])
+        del argv[k:k + 2]
     jobs = min(os.cpu_count() or 4, 16)
     if "-j" in argv:
         k = argv.index("-j")
@@ -471,8 +561,8 @@ def main():
         del argv[k:k + 2]
     interp = "--interp" in argv
     if "--nospec" in argv:
-        global GEN_ENV
-        GEN_ENV = dict(os.environ)
+        if GEN_ENV is None:
+            GEN_ENV = dict(os.environ)
         GEN_ENV["CRES_GEN_NOSPEC"] = "1"
     if "--nocompact" in argv:
         if GEN_ENV is None:
@@ -491,6 +581,7 @@ def main():
     same = diff = 0
     only_fr = "--only-fr" in argv or "--nur-fr" in argv
     todo = [] if only_fr else cases(patterns)
+    todo = [p for p in todo if not any(m in str(p).replace("\\", "/") for m in skip)]
     fr_classes = {}
     if fr_count or only_fr:
         frdir = build / "fr"

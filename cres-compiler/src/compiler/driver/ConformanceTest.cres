@@ -18,6 +18,7 @@ using cres.io.FileType;
 using cres.io.Path;
 using cres.fmt.Fmt;
 using cres.text.Text;
+using cres.text.StringBuilder;
 using cres.process.Process;
 using cres.process.ProcessResult;
 using cres.process.Child;
@@ -802,6 +803,15 @@ private:
                     if (!o.errorOutput.contains(c)) {
                         problems = problems + "; stderr does not contain " + quote(c);
                     }
+                }
+                // M52: ein Sanitizer hat das Programm angehalten (Exit-Code 99, T-8.7): sein Bericht
+                if (!interp && tc.sanitize.length > 0 && o.exitCode == 99) {
+                    string[] report = Text::lines(o.errorOutput);
+                    StringBuilder rb = new StringBuilder();
+                    for (i64 i = 0; i < report.length && i < 40; i++) {
+                        rb.append("\n         " + report[i]);
+                    }
+                    return new Outcome(1, name + ": sanitizer report:" + rb.toString());
                 }
                 if (problems.length > 0 && o.errorOutput.contains("FailError: eingebaut")) {
                     return new Outcome(2, name + ": requires standard library built-ins that are not available yet");

@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-12.11, R-13.17, R-13.18
+// Erwartet: Ausgabe "drop 2\nhash\ndrop 3\nequals\n1\ndrop 4\nfactory\n1\n9\n2\ndrop 5\ndrop 1"; Exit-Code 0
+// Wirft hash() oder equals() des Schlüssels, den getOrPut übernimmt, oder die Fabrik, gehört er
+// niemandem mehr: Sein Destruktor läuft genau einmal, bevor der catch die Exception erhält (M52).
+using cres.collections.Map;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i32 id;
+    constructor(i32 id) {
+        this.id = id;
+    }
+    destructor() {
+        print("drop " + id.toString());
+    }
+    i64 hash() {
+        if (id == 2) {
+            throw new Exception("hash");
+        }
+        return 7;
+    }
+    bool equals(Key other) {
+        if (id == 3 || other.id == 3) {
+            throw new Exception("equals");
+        }
+        return id == other.id;
+    }
+}
+
+class Fail {
+public:
+    static i64 make() {
+        throw new Exception("factory");
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, i64> m = new Map<Key, i64>();
+    m.put(new Key(1), 1);
+    try {
+        print(m.getOrPut(new Key(2), () => 5).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        print(m.getOrPut(new Key(3), () => 6).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(m.length().toString());
+    try {
+        print(m.getOrPut(new Key(4), () => Fail::make()).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(m.length().toString());
+    print(m.getOrPut(new Key(5), () => 9).toString());
+    print(m.length().toString());
+    return 0;
+}

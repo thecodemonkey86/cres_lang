@@ -202,6 +202,62 @@ jobs:
           python .github/scripts/check.py debug
           exit $LASTEXITCODE
 
+  sanitizers:
+    name: Sanitizers (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare, fuzz-1, fuzz-2, compiler, tsan]
+    env:
+      CRES_BUILD_CACHE: off
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Allow the sanitizers to map their shadow memory
+        # ThreadSanitizer and AddressSanitizer of gcc 13 do not support 32 bits of mmap randomness
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Bootstrap crescc from the C seed and build cresi
+        run: sh cres-compiler/bootstrap/bootstrap.sh
+      - name: Run the conformance tests natively under AddressSanitizer and UndefinedBehaviorSanitizer, with leaks (chapters 4 to 11, 12 and 16, or 13 and 15)
+        if: startsWith(matrix.part, 'tests-')
+        run: sh .github/scripts/sanitized-compiler.sh ${{ matrix.part }}
+      - name: Run the conformance tests in cresi built under AddressSanitizer and UndefinedBehaviorSanitizer (chapters 4 to 11, 12 and 16, or 13 and 15)
+        if: startsWith(matrix.part, 'interp-')
+        run: sh .github/scripts/sanitized-compiler.sh build-asan-cresi ${{ matrix.part }}
+      - name: Check CRES_SANITIZE (wrong values, a finding in a C source, a leak of a shared cycle)
+        if: matrix.part == 'threads'
+        run: python3 .github/scripts/check.py sanitize
+      - name: Check the depth limit and the stack of very large functions under the sanitizers
+        if: matrix.part == 'threads'
+        env:
+          CRES_SANITIZE: address,undefined
+        run: python3 .github/scripts/check.py stack
+      - name: Run chapter 16 and the tests of processes and network under ThreadSanitizer
+        if: matrix.part == 'threads'
+        run: sh .github/scripts/sanitized-compiler.sh threads
+      - name: Compare native programs under the sanitizers with the interpreter (runtime tests and 50 FCres programs)
+        if: matrix.part == 'compare'
+        # l30_pool_wait_in_own_task: known difference in the message after the program error
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined --fr 50 --skip l30_pool_wait_in_own_task
+      - name: Fuzz the collections (seeds 0 to 99, native under the sanitizers against cresi)
+        if: matrix.part == 'fuzz-1'
+        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 100 --first 0 --sanitize address,undefined --variants sanitize --no-cresc
+      - name: Fuzz the collections (seeds 100 to 199, native under the sanitizers against cresi)
+        if: matrix.part == 'fuzz-2'
+        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 100 --first 100 --sanitize address,undefined --variants sanitize --no-cresc
+      - name: Build crescc under AddressSanitizer and UndefinedBehaviorSanitizer
+        if: matrix.part == 'compiler'
+        run: sh .github/scripts/sanitized-compiler.sh build-asan
+      - name: Run crescc under the sanitizers over the compiler and the conformance tests (diagnose, c --release, test --check-only)
+        if: matrix.part == 'compiler'
+        run: sh .github/scripts/sanitized-compiler.sh check-asan
+      - name: Build crescc under ThreadSanitizer and run it with CRES_JOBS=8
+        if: matrix.part == 'tsan'
+        run: sh .github/scripts/sanitized-compiler.sh build-tsan check-tsan
+
   vscode:
     name: VS Code extension package
     runs-on: ubuntu-24.04

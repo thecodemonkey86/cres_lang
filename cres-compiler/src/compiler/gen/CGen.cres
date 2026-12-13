@@ -3237,7 +3237,18 @@ private:
                 }
             }
         }
-        b.append("        if (st == ST_OK) st = rt_call_value(&r_, cb->f, a_);\n");
+        // M52: Das Lambda leiht seine Parameter (R-15.24: kein own); die Hülle behält die
+        // Kopien und gibt sie danach frei. Übergeben werden deshalb Sichten, sonst gäbe das
+        // Lambda sie am Ende seines Rumpfs frei und die Hülle ein zweites Mal.
+        if (drops != "") {
+            b.append("        rv v_[" + n + "];\n");
+            for (i64 i = 0; i < np; i++) {
+                b.append("        v_[" + i.toString() + "] = rv_view(a_[" + i.toString() + "]);\n");
+            }
+            b.append("        if (st == ST_OK) st = rt_call_value(&r_, cb->f, v_);\n");
+        } else {
+            b.append("        if (st == ST_OK) st = rt_call_value(&r_, cb->f, a_);\n");
+        }
         if (drops != "") {
             b.append("       " + drops + "\n");
         }
@@ -3300,7 +3311,8 @@ private:
             // R-15.22: der erste Aufruf lädt die optionale Bibliothek
             string lv = CGen::libVar(c.p.defs[d].extLib);
             data.append("static RtNativeLib " + lv + ";\n");
-            b.append("    if (" + lv + ".state != 1 && (st = rt_native_lazy(&" + lv + ", " + sym + ")) != ST_OK) goto XD;\n");
+            // M52: state mit Acquire gelesen, damit die geladenen Adressen sichtbar sind
+            b.append("    if (RT_LDACQ32(&" + lv + ".state) != 1 && (st = rt_native_lazy(&" + lv + ", " + sym + ")) != ST_OK) goto XD;\n");
         }
         string[] cargs = [];
         string[] lent = [];
@@ -6068,7 +6080,9 @@ private:
             string tr = "TR" + f.labels.toString();
             f.labels++;
             emit(saved + " = st; " + exc + " = rt_exc;");
-            emit("RTrace " + tr + " = rt_exc_trace;");
+            // M52: finally nimmt die Spur der laufenden Exception heraus (ein Wurf im Rumpf gäbe
+            // sie sonst frei) und setzt sie danach wieder ein oder gibt sie frei
+            emit("RTrace " + tr + " = rt_trace_take();");
             emit("st = ST_OK;");
             string afterFin = newLabel();
             f.targets.push(afterFin);
@@ -6080,8 +6094,8 @@ private:
             // Programm sofort
             i64 exDef = c.p.lookupFull("cres.core.Exception");
             string sup = layouts[exDef].pos[fieldIndex(exDef, "suppressed")].toString();
-            emit("if (st != ST_OK) { if (" + saved + " == ST_THROW) { if (st == ST_THROW) st = rt_suppress(" + exc + ", " + sup + "); else { int d_ = rt_drop(" + exc + "); if (d_) st = d_; } } else if (" + saved + " == ST_FATAL) rt_cleanup_abort(st); }");
-            emit("else { st = " + saved + "; rt_exc = " + exc + "; rt_exc_trace = " + tr + "; }");
+            emit("if (st != ST_OK) { rt_trace_free(" + tr + "); if (" + saved + " == ST_THROW) { if (st == ST_THROW) st = rt_suppress(" + exc + ", " + sup + "); else { int d_ = rt_drop(" + exc + "); if (d_) st = d_; } } else if (" + saved + " == ST_FATAL) rt_cleanup_abort(st); }");
+            emit("else { st = " + saved + "; rt_exc = " + exc + "; rt_trace_put(" + tr + "); }");
         }
         chk();
     }
@@ -6167,6 +6181,8 @@ private:
         string cur = tmp();
         emit(cur + " = rv_view(*" + s + ");");
         string rhs = eval(value);
+        // M52: ein eigener Wert rechts (s += a + b) ist ein Zwischenwert; rt_arith liest ihn nur
+        tempEmit(rhs);
         string res = tmp();
         call("rt_arith(&" + res + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
         if (tt >= 0) {
@@ -9476,7 +9492,9 @@ private:
         i64 n = parts.length;
         string arr = "TA" + f.labels.toString();
         f.labels++;
-        emit("static const RTy* " + arr + "[" + n.toString() + "];");
+        // M52: ein lokales Feld (rt_targs_copy kopiert es); ein static-Feld beschrieben Threads,
+        // die dasselbe new ausführen, zugleich (ThreadSanitizer)
+        emit("const RTy* " + arr + "[" + n.toString() + "];");
         for (i64 i = 0; i < n; i++) {
             emit(arr + "[" + i.toString() + "] = " + parts[i] + ";");
         }
@@ -9540,8 +9558,9 @@ private:
         Target? t = targetOf(e);
         string r = tmp();
         if (t == null) {
-            // direkt aufgerufenes Lambda
+            // direkt aufgerufenes Lambda; M52: der Funktionswert ist ein Zwischenwert
             string fv = eval(callee);
+            tempEmit(fv);
             callValue(r, fv, callee, argsNode);
             return r;
         }
@@ -9551,7 +9570,9 @@ private:
             return r;
         }
         if (k == TargetKind::FuncValue) {
+            // M52: ein Funktionswert aus einem Aufruf (f()(x)) ist ein Zwischenwert
             string fv = eval(callee);
+            tempEmit(fv);
             callValue(r, fv, callee, argsNode);
             return r;
         }
@@ -9574,6 +9595,10 @@ private:
         }
         if (k == TargetKind::Lock) {
             string w = eval(callee.kids[0]);
+            // M52: ein weak aus einem Aufruf (etwa get() einer generischen Zelle) ist ein eigener
+            // Wert; rt_lock_weak liest ihn nur, also wird er als Zwischenwert freigegeben
+            // (sonst bliebe der schwache Zähler stehen und der Block des Objekts liegen)
+            tempEmit(w);
             if (callee.text == "safe") {
                 emit("if (rv_isnull(" + w + ")) " + r + " = rv_null(); else");
             }

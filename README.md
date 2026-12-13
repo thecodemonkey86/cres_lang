@@ -300,6 +300,17 @@ python -X utf8 cres-compiler/compare_c.py --interp --fr 200
 
 `compare.py --cresc` compares tokens, syntax trees, projects, lock files, declaration tables and diagnostics of both; `compare_c.py --interp` compares `cresc run` with `crescc run --interp` on the runtime tests and random FCres programs. `compare.py --baseline EXE` compares two builds of `crescc` instead. The standard library in `cresc/std` is shared by both implementations.
 
+### Sanitizers and the collection fuzzer
+
+With `CRES_SANITIZE` set to `address`, `undefined`, `address,undefined` or `thread`, `crescc build`, `run` and `test` build the program, the runtime and the C sources of `nativeLibraries` with the sanitizers of gcc or clang; with `cl` only `address` exists. A report ends the program with exit code 99. [T-8.7 in the tool chapter](Cres%20Tools.md) The CI job `sanitizers` runs the conformance tests, chapter 16, `compare_c.py --sanitize`, the collection fuzzer and `crescc` and `cresi` themselves under the sanitizers on Linux.
+
+```sh
+CRES_SANITIZE=address,undefined cres-compiler/build/crescc test
+python -X utf8 cres-compiler/fuzz_coll.py --seeds 200 --sanitize address,undefined
+```
+
+`fuzz_coll.py` generates random programs from operations on vectors, slices, `Map`, `Set`, the sorted collections, `Deque` and `PriorityQueue` and compares the interpreter with native programs in both modes, with `CRES_GEN_NOCOMPACT`, with `CRES_GEN_NOSPEC` and with `cresc` if it is built. It shrinks a program that shows a difference and writes it to `cres-compiler/build/fuzz_coll`. `bench/bench.py` and `bench/phases.py` take `--baseline EXE` to measure a second compiler in turn and `--layouts K` to link each program in K layouts of its functions and report the median over the layouts.
+
 The interpreter `cresi` (a program of its own since M32, in `cres-compiler/interp`) supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
 
 | Where to look | What you will find |

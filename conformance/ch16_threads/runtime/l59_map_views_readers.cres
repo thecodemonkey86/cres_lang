@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.11, R-13.17, R-13.105
+// Erwartet: Ausgabe "same 8\n401 true"; Exit-Code 0
+// M52: Acht Threads lesen zugleich eine Map mit Tupelschlüsseln aus Grundwerten (die Schlüssel
+// sind Sichten in den Index, M51) und eine mit Tupelschlüsseln mit string: get, at mit Cursor
+// (die Laufzeit legt die Sichten Entry beim ersten Gebrauch an, unter einer Sperre) und
+// Durchläufe mit Zerlegung. Der Test läuft auch unter ThreadSanitizer (T-8.7).
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Reader {
+public:
+    static i64 read(Map<(i64, i64), i64> m, Map<(i64, string), i64> n, i64 rounds) {
+        i64 sum = 0;
+        for (i64 r = 0; r < rounds; r++) {
+            i64 c = m.begin();
+            while (!m.done(c)) {
+                ref Entry<(i64, i64), i64> e = m.at(c);
+                sum = (sum + e.value * 3 + e.key.0 + e.key.1) % 1000000007;
+                c = m.next(c);
+            }
+            for (((i64, string) k, i64 v) : n) {
+                sum = (sum + v + k.0 + k.1.length) % 1000000007;
+            }
+            for (i64 i = 0; i < 40; i++) {
+                sum = (sum + (m.get((i % 20, i / 2)) ?? 7)) % 1000000007;
+                sum = (sum + (n.get((i, "n" + i.toString())) ?? 11)) % 1000000007;
+            }
+        }
+        return sum;
+    }
+}
+
+i32 main(string[] args) {
+    Map<(i64, i64), i64> m = new Map<(i64, i64), i64>();
+    Map<(i64, string), i64> n = new Map<(i64, string), i64>();
+    for (i64 x = 0; x < 20; x++) {
+        for (i64 y = 0; y < 20; y++) {
+            m.put((x, y), x * 100 + y);
+        }
+        n.put((x, "n" + x.toString()), x * x);
+    }
+    i64 expected = Reader::read(m, n, 10);
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(16);
+    Thread::scope((mut Scope sc) => {
+        for (i64 t = 0; t < 8; t++) {
+            sc.spawn(() => { discard tx.send(Reader::read(m, n, 10)); });
+        }
+    });
+    i64 same = 0;
+    for (i64 t = 0; t < 8; t++) {
+        i64? got = rx.receive();
+        if (got != null && got == expected) { same++; }
+    }
+    print("same " + same.toString());
+    m.put((99, 99), 1);
+    print(m.length().toString() + " " + (Reader::read(m, n, 1) > 0).toString());
+    return 0;
+}

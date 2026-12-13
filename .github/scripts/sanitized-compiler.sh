@@ -1,0 +1,123 @@
+#!/bin/sh
+# M52: crescc und cresi unter Sanitizern (T-8.7), nach dem Bootstrap. Befehle, auch mehrere:
+#
+#   build-asan   baut cres-compiler/build/asan/crescc mit address,undefined
+#   build-asan-cresi  baut cres-compiler/build/asani/cresi mit address,undefined, daneben eine
+#                Kopie von build/crescc (crescc test --interp nimmt den cresi neben crescc)
+#   build-tsan   baut cres-compiler/build/tsan/crescc mit thread
+#   check-asan   asan/crescc über den Compiler (diagnose, c --release, test --check-only)
+#   check-tools  check.py lsp, dap, fmt, jobs und cache mit asan/crescc; nur lokal, nicht in der
+#                CI (lsp und jobs in WSL mit 24 Kernen je fast 20 Minuten)
+#   check-tsan   tsan/crescc mit CRES_JOBS=8: diagnose, c --release, build
+#   check-tsan-lsp  check.py lsp mit tsan/crescc und CRES_JOBS=8; nur lokal, nicht in der CI
+#                (in WSL mit 24 Kernen über eine halbe Stunde)
+#   threads      Kapitel 16 und die Tests zu Prozessen und Netz unter thread (mit build/crescc)
+#   tests-1      Konformitätstests der Kapitel 4 bis 11 unter address,undefined (mit Lecks)
+#   tests-2      ebenso die Kapitel 12 und 16
+#   tests-3      ebenso die Kapitel 13 und 15 (die CI teilt die Tests auf drei Jobs)
+#   interp-1, interp-2, interp-3  dieselben Kapitel mit asani/cresi (test --interp, ohne
+#                Leckprüfung)
+#
+# Die gebauten Programme finden Standardbibliothek und Laufzeit über ihren Ort. Ein Befund
+# beendet ein Programm mit Exit-Code 99.
+set -eu
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+build="$root/cres-compiler/build"
+std="$root/cresc/std"
+compiler="$root/cres-compiler"
+
+step() {
+    echo "== $*"
+    start=$(date +%s)
+    "$@"
+    echo "   $(( $(date +%s) - start )) s"
+}
+
+# Kopien der Kapitel von Teil $1 nach $2/conformance; crescc test folgt keinen symbolischen Links
+copy_part() {
+    mkdir -p "$2/conformance"
+    for chapter in "$root"/conformance/ch*; do
+        case "$(basename "$chapter")" in
+        ch12_*|ch16_*) part=2 ;;
+        ch13_*|ch15_*) part=3 ;;
+        *) part=1 ;;
+        esac
+        if [ "$1" = "$part" ]; then
+            cp -r "$chapter" "$2/conformance/"
+        fi
+    done
+}
+
+for cmd in "$@"; do
+    case "$cmd" in
+    build-asan)
+        mkdir -p "$build/asan"
+        step env CRES_SANITIZE=address,undefined "$build/crescc" build --release -o "$build/asan/crescc" "$compiler"
+        ;;
+    build-asan-cresi)
+        mkdir -p "$build/asani"
+        cp "$build/crescc" "$build/asani/crescc"
+        step env CRES_SANITIZE=address,undefined "$build/crescc" build --release -o "$build/asani/cresi" "$compiler/interp"
+        ;;
+    build-tsan)
+        mkdir -p "$build/tsan"
+        step env CRES_SANITIZE=thread "$build/crescc" build --release -o "$build/tsan/crescc" "$compiler"
+        ;;
+    check-asan)
+        out=$(mktemp -d)
+        step "$build/asan/crescc" diagnose "$std" "$compiler"
+        step "$build/asan/crescc" c --release "$std" "$compiler" "$out/gen.c"
+        cmp "$out/gen.c" "$build/gen1.c"
+        step "$build/asan/crescc" test --check-only "$root"
+        rm -rf "$out"
+        ;;
+    check-tools)
+        for check in lsp dap fmt jobs cache; do
+            step python3 "$root/.github/scripts/check.py" "$check" --compiler "$build/asan/crescc"
+        done
+        ;;
+    check-tsan)
+        out=$(mktemp -d)
+        step env CRES_JOBS=8 "$build/tsan/crescc" diagnose "$std" "$compiler"
+        step env CRES_JOBS=8 "$build/tsan/crescc" c --release "$std" "$compiler" "$out/gen.c"
+        cmp "$out/gen.c" "$build/gen1.c"
+        step env CRES_JOBS=8 CRES_BUILD_CACHE=off "$build/tsan/crescc" build --release -o "$out/cresi" "$compiler/interp"
+        rm -rf "$out"
+        ;;
+    check-tsan-lsp)
+        # der Sprachserver unter ThreadSanitizer braucht für Antworten und Beenden ein Vielfaches
+        step env CRES_JOBS=8 CRES_CHECK_TIME_SCALE=20 python3 "$root/.github/scripts/check.py" lsp --compiler "$build/tsan/crescc"
+        ;;
+    threads)
+        # Kopien: crescc test folgt keinen symbolischen Links
+        t=$(mktemp -d)
+        mkdir -p "$t/conformance/ch13_standard_library/runtime"
+        cp -r "$root/conformance/ch16_threads" "$t/conformance/ch16_threads"
+        cp "$root"/conformance/ch13_standard_library/runtime/l*_process*.cres \
+           "$root"/conformance/ch13_standard_library/runtime/l*_net_*.cres \
+           "$t/conformance/ch13_standard_library/runtime/"
+        step env CRES_SANITIZE=thread "$build/crescc" test "$t"
+        rm -rf "$t"
+        ;;
+    tests-1|tests-2|tests-3)
+        t=$(mktemp -d)
+        copy_part "${cmd#tests-}" "$t"
+        step env CRES_SANITIZE=address,undefined "$build/crescc" test "$t"
+        rm -rf "$t"
+        ;;
+    interp-1|interp-2|interp-3)
+        # cresi hält in einigen Tests Zyklen aus shared (Objekte des Interpreters, R-12.11), die
+        # LeakSanitizer als indirekte Lecks meldet; geprüft werden hier Zugriffe und UB
+        t=$(mktemp -d)
+        copy_part "${cmd#interp-}" "$t"
+        step env ASAN_OPTIONS=detect_leaks=0 "$build/asani/crescc" test --interp "$t"
+        rm -rf "$t"
+        ;;
+    *)
+        echo "usage: $0 build-asan|build-asan-cresi|build-tsan|check-asan|check-tools|check-tsan|check-tsan-lsp|threads|tests-N|interp-N..." >&2
+        exit 2
+        ;;
+    esac
+done
+echo "sanitized-compiler.sh $*: no report"

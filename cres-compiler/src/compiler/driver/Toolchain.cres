@@ -71,6 +71,10 @@ public:
     // ohne Cache: zuletzt übersetzte Laufzeit und ihr Verzeichnis und Modus
     string localRt = "";
     string localRtMode = "";
+    // M52: CRES_SANITIZE (T-8.7): die Sanitizer ("address", "undefined", "address,undefined",
+    // "thread"; "" ohne) und die Meldung bei einem Wert, den es nicht gibt
+    string sanitize = "";
+    string sanitizeError = "";
 
     constructor(string home) {
         this.home = home;
@@ -87,9 +91,16 @@ public:
         }
         string name = Path::fileName(cc).toLower();
         msvc = name == "cl" || name == "cl.exe";
+        string? san = Env::get("CRES_SANITIZE");
+        if (san != null) {
+            (string kinds, string error) = Toolchain::parseSanitize(san.trim(), msvc);
+            sanitize = kinds;
+            sanitizeError = error;
+        }
     }
 
     // Wurzel suchen (Home, gemeinsam mit cresi); wirft ToolchainError, wenn es keine gibt
+    // oder CRES_SANITIZE einen falschen Wert hat
     static own Toolchain locate() {
         string home = "";
         try {
@@ -97,7 +108,51 @@ public:
         } catch (HomeError e) {
             throw new ToolchainError(e.message);
         }
-        return new Toolchain(home);
+        Toolchain tc = new Toolchain(home);
+        if (tc.sanitizeError.length > 0) {
+            throw new ToolchainError(tc.sanitizeError);
+        }
+        return tc;
+    }
+
+    // Wert von CRES_SANITIZE (T-8.7): die Sanitizer in fester Reihenfolge und eine Meldung
+    // ("" bei Erfolg); leer und "off" heißen ohne
+    static (string, string) parseSanitize(string value, bool msvc) {
+        if (value.length == 0 || value == "off") {
+            return ("", "");
+        }
+        bool address = false;
+        bool undefined = false;
+        bool thread = false;
+        for (string part : value.split(",")) {
+            string k = part.trim();
+            if (k == "address") {
+                address = true;
+            } else if (k == "undefined") {
+                undefined = true;
+            } else if (k == "thread") {
+                thread = true;
+            } else {
+                return ("", "CRES_SANITIZE: unknown sanitizer \"" + k + "\"; use address, undefined, address,undefined or thread");
+            }
+        }
+        if (thread && address) {
+            return ("", "CRES_SANITIZE: thread cannot be combined with address");
+        }
+        if (msvc && (undefined || thread)) {
+            return ("", "CRES_SANITIZE: with cl only address is available");
+        }
+        string[] kinds = [];
+        if (address) {
+            kinds.push("address");
+        }
+        if (undefined) {
+            kinds.push("undefined");
+        }
+        if (thread) {
+            kinds.push("thread");
+        }
+        return (string::join(",", kinds), "");
     }
 
     // Dateiname eines Programms auf dieser Plattform
@@ -154,6 +209,7 @@ public:
             if (debugInfo) {
                 args.push("/Zi");
             }
+            addMsvcSanitize(mut args);
         } else {
             obj = Path::join(dir, "cres_rt.o");
             args = gccFlags(optimize);
@@ -265,9 +321,10 @@ public:
                 args.push("/Zi");
                 args.push("/Fd" + native(dir) + "\\");
             }
+            addMsvcSanitize(mut args);
             args.push("/link");
             args.push("/STACK:16777216");
-            if (debugInfo) {
+            if (debugInfo || sanitize.length > 0) {
                 args.push("/DEBUG");
             }
             addMsvcLibs(mut args, libs, libDirs);
@@ -472,7 +529,9 @@ public:
     // Schalter beim Übersetzen eines Teils (ohne Quelldatei und Ziel)
     string[] partFlags(bool optimize) {
         if (msvc) {
-            return ["/nologo", "/c", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir)];
+            string[] m = ["/nologo", "/c", "/std:c17", "/utf-8", msvcOpt(optimize), "/I", native(runtimeDir)];
+            addMsvcSanitize(mut m);
+            return m;
         }
         string[] args = gccFlags(optimize);
         args.push("-c");
@@ -613,6 +672,9 @@ public:
             args.push("/Fe" + native(exe));
             args.push("/link");
             args.push("/STACK:16777216");
+            if (sanitize.length > 0) {
+                args.push("/DEBUG");
+            }
             addMsvcLibs(mut args, libs, libDirs);
             ProcessResult r = startCompiler(args, dir);
             if (r.exitCode != 0) {
@@ -732,7 +794,13 @@ public:
         File::writeText(rspFile, rsp.toString());
         string[] args = [];
         if (msvc) {
-            args = ["/nologo", "@" + native(rspFile), "/Fe" + native(exe), "/link", "/STACK:16777216"];
+            args = ["/nologo", "@" + native(rspFile), "/Fe" + native(exe)];
+            addMsvcSanitize(mut args);
+            args.push("/link");
+            args.push("/STACK:16777216");
+            if (sanitize.length > 0) {
+                args.push("/DEBUG");
+            }
             addMsvcLibs(mut args, libs, libDirs);
         } else {
             args = gccFlags(optimize);
@@ -759,6 +827,11 @@ public:
             for (string x : n.defines) {
                 a.push("/D" + x);
             }
+            // M52: ins Programm gebundene Quellen mit den Sanitizern des Programms; eine
+            // gemeinsam genutzte Bibliothek lädt auch der Interpreter, sie bleibt ohne
+            if (!pic) {
+                addMsvcSanitize(mut a);
+            }
         } else {
             a = ["-std=gnu17", "-O2"];
             if (pic && !windows) {
@@ -770,6 +843,9 @@ public:
             }
             for (string x : n.defines) {
                 a.push("-D" + x);
+            }
+            if (!pic) {
+                addGccSanitize(mut a);
             }
         }
         return a;
@@ -785,7 +861,7 @@ public:
     // der Inhalt aller Dateien nach R-15.20; mit withSources auch der der Quellen
     string nativeKey(NativeLib n, string projectDir, BuildCache cache, bool withSources) mut {
         StringBuilder b = new StringBuilder();
-        b.append(BuildCache::FORMAT + "|native|os " + cast<i64>(Env::os()).toString() + "|cc " + compilerIdentity(cache));
+        b.append(BuildCache::FORMAT + "|native|os " + cast<i64>(Env::os()).toString() + "|cc " + compilerIdentity(cache) + "|sanitize " + sanitize);
         b.append("|defines " + string::join(" ", n.defines) + "|libs " + string::join(" ", n.libs));
         for (string f : n.coveredFiles()) {
             bool isSource = false;
@@ -1070,7 +1146,38 @@ private:
             args.push("-D_POSIX_C_SOURCE=200809L");
             args.push("-pthread");
         }
+        addGccSanitize(mut args);
         return args;
+    }
+
+    // M52: Schalter der Sanitizer aus CRES_SANITIZE für gcc und clang (Übersetzen und Binden)
+    void addGccSanitize(mut string[] args) {
+        if (sanitize.length == 0) {
+            return;
+        }
+        args.push("-fsanitize=" + sanitize);
+        args.push("-fno-sanitize-recover=all");
+        args.push("-fno-omit-frame-pointer");
+        if (sanitize.contains("address")) {
+            // Mit der Prüfung der Gültigkeitsbereiche braucht gcc 13 für eine erzeugte Funktion
+            // mit vielen Variablen Minuten statt Sekunden (check.py stack: 297 statt 3 s)
+            args.push("-fno-sanitize-address-use-after-scope");
+        }
+        if (!debugInfo) {
+            args.push("-g");
+        }
+        args.push("-DCRES_SANITIZE");
+    }
+
+    // M52: mit cl nur AddressSanitizer; /Z7 legt die Debuginformation in die Objektdatei, damit
+    // parallel übersetzte Teile keine gemeinsame PDB-Datei schreiben
+    void addMsvcSanitize(mut string[] args) {
+        if (sanitize.length == 0) {
+            return;
+        }
+        args.push("/fsanitize=address");
+        args.push("/Z7");
+        args.push("/DCRES_SANITIZE");
     }
 
     // Zwei Bibliotheken mit sources bringen dasselbe C-Symbol mit: Hinweis auf shared: true

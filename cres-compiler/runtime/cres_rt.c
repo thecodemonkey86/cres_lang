@@ -163,11 +163,21 @@ static RtMutex mem_mu = RT_MUTEX_INIT;
 static RtMutex env_mu = RT_MUTEX_INIT;   /* M36: Env::get, set, unset, varNames */
 static MemFree* mem_depot[MEM_CLASSES + 1];
 
+/* Den Vorrat liest xmalloc ohne Sperre, um sie bei leerem Vorrat zu sparen; atomar gelesen,
+ * damit das kein Wettlauf nach C11 ist (M52). */
+#if defined(_MSC_VER)
+#define MEM_DEPOT_PEEK(k) (*(MemFree* volatile*)&mem_depot[k])
+#define MEM_DEPOT_SET(k, v) (*(MemFree* volatile*)&mem_depot[k] = (v))
+#else
+#define MEM_DEPOT_PEEK(k) __atomic_load_n(&mem_depot[k], __ATOMIC_RELAXED)
+#define MEM_DEPOT_SET(k, v) __atomic_store_n(&mem_depot[k], (v), __ATOMIC_RELAXED)
+#endif
+
 /* Einen Stapel aus dem Vorrat in die leere Liste der Klasse k; 0, wenn der Vorrat leer ist */
 static int mem_refill(size_t k) {
     mu_lock(&mem_mu);
     MemFree* b = mem_depot[k];
-    if (b) mem_depot[k] = b->batch;
+    if (b) MEM_DEPOT_SET(k, b->batch);
     mu_unlock(&mem_mu);
     if (!b) return 0;
     mem_free_list[k] = b;
@@ -185,7 +195,7 @@ static void mem_spill(size_t k) {
     tail->next = NULL;
     mu_lock(&mem_mu);
     head->batch = mem_depot[k];
-    mem_depot[k] = head;
+    MEM_DEPOT_SET(k, head);
     mu_unlock(&mem_mu);
 }
 
@@ -206,13 +216,23 @@ static void* mem_carve(size_t total) {
     return p;
 }
 
+/* M52: Mit CRES_SANITIZE (T-8.7) geht jeder Block einzeln an malloc und free: ohne Freilisten,
+ * Stücke und Vorrat sieht AddressSanitizer jeden Block mit seinen Grenzen und jede Freigabe, und
+ * ThreadSanitizer deutet die Wiederverwendung eines Blocks in einem anderen Thread nicht als
+ * Wettlauf. Der Kopf bleibt (MEM_LARGE), damit xfree und xrealloc unverändert lesen. */
+#ifdef CRES_SANITIZE
+#define MEM_POOLED 0
+#else
+#define MEM_POOLED 1
+#endif
+
 static void* xmalloc(size_t n) {
     if (n == 0) n = 1;
-    if (n <= MEM_SMALL) {
+    if (MEM_POOLED && n <= MEM_SMALL) {
         size_t k = (n + 15) >> 4;   /* 1..64 */
         MemFree* f = mem_free_list[k];
         char* h;
-        if (!f && mem_depot[k] && mem_refill(k)) f = mem_free_list[k];
+        if (!f && MEM_DEPOT_PEEK(k) && mem_refill(k)) f = mem_free_list[k];
         if (f) {
             mem_free_list[k] = f->next;
             mem_free_count[k]--;
@@ -271,7 +291,7 @@ static void* xrealloc(void* p, size_t n) {
     char* h = (char*)p - MEM_HDR;
     uint32_t k = *(uint32_t*)h;
     if (k == MEM_LARGE) {
-        if (n > MEM_SMALL) {
+        if (!MEM_POOLED || n > MEM_SMALL) {
             char* q = (char*)realloc(h, MEM_HDR + n);
             if (!q) mem_oom();
             return q + MEM_HDR;
@@ -895,9 +915,28 @@ int rt_combine(int st, int d) {
     return d;
 }
 
+/* M52: Die Stapelspur der laufenden Exception gehört rt_exc_trace. Ein neuer Wurf gibt die alte
+ * frei; wer die Spur aufbewahrt (finally, Threads, Sammlungen), nimmt sie mit rt_trace_take
+ * heraus und setzt sie mit rt_trace_put wieder ein oder gibt sie mit rt_trace_free frei. */
+void rt_trace_free(RTrace t) {
+    xfree(t.labels);
+}
+
+RTrace rt_trace_take(void) {
+    RTrace t = rt_exc_trace;
+    rt_exc_trace.labels = NULL;
+    rt_exc_trace.n = 0;
+    return t;
+}
+
+void rt_trace_put(RTrace t) {
+    xfree(rt_exc_trace.labels);
+    rt_exc_trace = t;
+}
+
 int rt_throw(rv ex) {
     rt_exc = ex;
-    rt_exc_trace = rt_trace();
+    rt_trace_put(rt_trace());
     return ST_THROW;
 }
 
@@ -998,7 +1037,7 @@ int rt_enter_stack_slow(uintptr_t sp) {
         }
         return rt_fatal("StackOverflowError", "The call stack is larger than %d MB", mb);
     }
-    if (rt_cancel) return rt_cancel_point();
+    if (RT_LD32(&rt_cancel)) return rt_cancel_point();
     return ST_OK;
 }
 
@@ -1079,8 +1118,11 @@ static RStr* lit_intern_locked(const char* p, int64_t len) {
 }
 
 rv rt_lit_new(RStr** cache, const char* p, int64_t len) {
-    if (!*cache) *cache = lit_intern(p, len);
-    return rv_str(*cache, F_OWN);
+    /* M52: Zwei Threads können dasselbe Literal zugleich anlegen; beide schreiben denselben
+     * Zeiger, mit Release, damit ein Leser in rt_lit auch den Text sieht */
+    RStr* s = lit_intern(p, len);
+    RT_STLIT(cache, s);
+    return rv_str(s, F_OWN);
 }
 
 RStr* rt_s(rv v) {
@@ -1100,7 +1142,8 @@ int rt_str_concat(rv* out, int n, const rv* parts) {
     for (int i = 0; i < n; i++) {
         RStr* x = rt_s(parts[i]);
         len += x->len;
-        chars = chars >= 0 && x->chars >= 0 ? chars + x->chars : -1;
+        int64_t xc = RT_LD64(&x->chars);   /* M52: ein anderer Thread darf ihn zugleich setzen */
+        chars = chars >= 0 && xc >= 0 ? chars + xc : -1;
     }
     RStr* s = str_alloc(len);
     char* d = s->data;
@@ -1161,13 +1204,16 @@ static int utf8_valid(const unsigned char* s, int64_t n) {
 }
 
 int64_t rt_str_chars(RStr* s) {
-    if (s->chars < 0) {
-        int64_t n = 0;
+    /* M52: Ein geteilter String darf in mehreren Threads zugleich gezählt werden; alle schreiben
+     * denselben Wert */
+    int64_t c = RT_LD64(&s->chars);
+    if (c < 0) {
+        c = 0;
         for (int64_t i = 0; i < s->len; i++)
-            if (((unsigned char)s->data[i] & 0xc0) != 0x80) n++;
-        s->chars = n;
+            if (((unsigned char)s->data[i] & 0xc0) != 0x80) c++;
+        RT_ST64(&s->chars, c);
     }
-    return s->chars;
+    return c;
 }
 
 /* Byteposition des Zeichens k */
@@ -1383,7 +1429,7 @@ int rt_drop_slow(rv v) {
     case RT_STR:
         if (v.form == F_OWN) {
             RStr* s = (RStr*)v.v.p;
-            if (s->rc > 0 && RT_RC_DEC(&s->rc) == 0 && !rt_nofree) xfree(s);
+            if (RT_LD64(&s->rc) > 0 && RT_RC_DEC(&s->rc) == 0 && !rt_nofree) xfree(s);
         }
         return ST_OK;
     case RT_TUP:
@@ -1674,6 +1720,8 @@ RObj* rt_obj_new(const RClass* c, const RTy** targs, int32_t ntargs) {
 
 void rt_obj_fail(RObj* o) {
     o->alive = 0;
+    /* M52: Die Felder hat der Konstruktor schon freigegeben; der Block blieb bisher liegen. */
+    obj_free(o);
 }
 
 /* Breite eines Elements in Bytes (M33: kompakte Vektoren in der Breite ihrer Art) */
@@ -2425,6 +2473,8 @@ int rt_unpack(rv v, int n, rv* out) {
             o->slots[k] = rv_moved();
         }
         o->alive = 0;
+        /* M52: der Block des Objekts (bisher blieb er liegen) */
+        obj_free(o);
         return ST_OK;
     }
     return rt_internal("Tupel oder own-Objekt erwartet");
@@ -2766,7 +2816,8 @@ int rt_arith_slow(rv* out, int op, rv a, rv b) {
         RStr* s = str_alloc(x->len + y->len);
         memcpy(s->data, x->data, (size_t)x->len);
         memcpy(s->data + x->len, y->data, (size_t)y->len);
-        if (x->chars >= 0 && y->chars >= 0) s->chars = x->chars + y->chars;
+        int64_t xc = RT_LD64(&x->chars), yc = RT_LD64(&y->chars);   /* M52, wie rt_str_concat */
+        if (xc >= 0 && yc >= 0) s->chars = xc + yc;
         *out = rv_str(s, F_OWN);
         return ST_OK;
     }
@@ -4212,8 +4263,24 @@ static void hidx_free_views(HIdx* h) {
 }
 
 /* Vor obj_free: die Blöcke des Index; den Kopf gibt obj_free frei */
+static int is_string_builder(const RClass* c) {
+    for (; c; c = c->base) {
+        if (!strcmp(c->full, "cres.text.StringBuilder")) return 1;
+    }
+    return 0;
+}
+
 static int native_drop(RObj* o) {
-    if (rt_nofree || !is_collection(o->cls)) return ST_OK;
+    if (rt_nofree) return ST_OK;
+    /* M52: der Puffer eines StringBuilder (obj_free gibt danach nur die Struktur SB frei) */
+    if (is_string_builder(o->cls)) {
+        SB* s = (SB*)o->native;
+        xfree(s->b.p);
+        s->b.p = NULL;
+        s->b.n = s->b.cap = 0;
+        return ST_OK;
+    }
+    if (!is_collection(o->cls)) return ST_OK;
     HIdx* h = (HIdx*)o->native;
     if (h->tab != h->first) xfree(h->tab);
     xfree(h->hs);
@@ -4422,7 +4489,7 @@ static int tup_eq_plain(rv a, rv b) {
         } else if (xi.tag == RT_STR) {
             RStr* s = (RStr*)xi.v.p;
             RStr* t = (RStr*)yi.v.p;
-            if (!(s == t || (s->len == t->len && !(s->rc == RT_INTERNED && t->rc == RT_INTERNED)
+            if (!(s == t || (s->len == t->len && !(RT_LD64(&s->rc) == RT_INTERNED && RT_LD64(&t->rc) == RT_INTERNED)
                              && memcmp(s->data, t->data, (size_t)s->len) == 0))) eq = 0;
         } else {
             return -1;
@@ -4534,7 +4601,7 @@ static int find_key_hv(int64_t* pos, int64_t* hvo, RObj* o, rv key, int map) {
             if ((uint32_t)(e >> 32) != frag) continue;
             int64_t p = (int64_t)(uint32_t)e - 1;
             RStr* x = (RStr*)slots[p * stride].v.p;
-            if (x == y || (x->len == y->len && !(x->rc == RT_INTERNED && y->rc == RT_INTERNED)
+            if (x == y || (x->len == y->len && !(RT_LD64(&x->rc) == RT_INTERNED && RT_LD64(&y->rc) == RT_INTERNED)
                            && memcmp(x->data, y->data, (size_t)x->len) == 0)) {
                 *pos = p;
                 return ST_OK;
@@ -5588,12 +5655,12 @@ static int map_append(RObj* o, rv key, rv value, int64_t hv) {
  * niemandem mehr und werden freigegeben (R-12.11); eine laufende Exception bleibt erhalten. */
 static int coll_drop_args(int st, rv a, rv b) {
     rv e = rt_exc;
-    RTrace t = rt_exc_trace;
+    RTrace t = rt_trace_take();
     rt_exc = rv_null();
     int d = rt_drop(a);
     d = rt_combine(d, rt_drop(b));
     rt_exc = e;
-    rt_exc_trace = t;
+    rt_trace_put(t);
     return rt_combine(st, d);
 }
 
@@ -5681,17 +5748,18 @@ static int coll_get_or_put(rv* out, RObj* o, rv* args) {
     rv key = args[0];
     int64_t pos;
     int st = find_key(&pos, o, key, 1);
-    if (st) return st;
+    /* M52: wirft hash oder equals, gibt getOrPut den eigenen Schlüssel frei (wie put) */
+    if (st) return coll_drop_args(st, key, rv_void());
     if (pos >= 0) {
         st = rt_drop(key);
         if (st) return st;
     } else {
         rv value;
         st = rt_call_value(&value, args[1], NULL);
-        if (st) { rt_drop(key); return st; }
+        if (st) return coll_drop_args(st, key, rv_void());
         int64_t hv;
         st = rt_hash(&hv, key);
-        if (st) return st;
+        if (st) return coll_drop_args(st, key, value);
         pos = o->len / 2;
         st = map_append(o, key, value, hv);
         if (st) return st;
@@ -7642,7 +7710,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (d < RT_MAX_DEPTH) d = RT_MAX_DEPTH;
         if (d > 2000000000) d = 2000000000;
         rt_max_depth = (int)d;
-        if (rt_release && rt_depth_limit != 0) rt_depth_limit = rt_max_depth;
+        if (rt_release && RT_LD32(&rt_depth_limit) != 0) RT_ST32(&rt_depth_limit, rt_max_depth);
         /* M31: die Grenze über die Stapeladresse gibt den ganzen Stapel frei */
         stack_wide = 1;
         rt_slimit = UINTPTR_MAX;
@@ -8183,8 +8251,8 @@ static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
         if (ff_msg) memcpy(ff_msg, msg, n + 1);
         ff_trace = trace;
     }
-    rt_depth_limit = 0;
-    rt_cancel = 1;
+    RT_ST32(&rt_depth_limit, 0);
+    RT_ST32(&rt_cancel, 1);
     sync_bump();
     mu_unlock(&sync_mu);
 }
@@ -8192,7 +8260,7 @@ static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
 /* Abbruchstelle (R-16.6): Nach einem Programmfehler in einem anderen Thread wird dieser Thread
  * abgewickelt wie bei einem eigenen Programmfehler. */
 int rt_cancel_point(void) {
-    if (!rt_cancel || fatal_pending) return ST_OK;
+    if (!RT_LD32(&rt_cancel) || fatal_pending) return ST_OK;
     rt_fatals++;
     fatal_pending = 1;
     fatal_name = "Cancelled";
@@ -8214,7 +8282,7 @@ static void sync_input(int entering) {
 /* mit gehaltener Sperre: wartet auf eine Änderung. ST_FATAL, wenn dieser Thread abgebrochen
  * wird oder alle Threads warten (R-16.19); ein Thread, der schon abgewickelt wird, wartet weiter. */
 static int sync_wait_change(void) {
-    if (rt_cancel) {
+    if (RT_LD32(&rt_cancel)) {
         if (!fatal_pending) return rt_cancel_point();
         cv_wait(&sync_cv, &sync_mu, -1);
         return ST_OK;
@@ -8276,6 +8344,7 @@ static void sync_remove_thread(SyncThread* t) {
             break;
         }
     }
+    xfree(t->trace.labels);     /* M52: eine Spur, die niemand übernommen hat */
     free(t);
 }
 
@@ -8367,7 +8436,7 @@ static SyncThread* sync_run(SyncThread* t) {
     trace.labels = NULL;
     if (st == ST_THROW) {
         exc = rt_take_exc();
-        trace = rt_exc_trace;
+        trace = rt_trace_take();
     }
     int d = rt_drop(rv_fun(t->body, F_OWN));
     if (d == ST_FATAL) {
@@ -8439,7 +8508,9 @@ static void* sync_entry(void* p) {
  * einer vollen Gruppe, wartet er dort (R-16.25, R-16.28); sonst läuft er auf einem untätigen
  * oder einem neuen Thread des Betriebssystems. */
 static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t gid) {
-    rt_mt = 1;
+    /* M52: nur das erste Mal schreiben, also bevor es einen zweiten Thread gibt; andere Threads
+     * lesen rt_mt ohne Sperre (ThreadSanitizer meldete das wiederholte Schreiben als Rennen) */
+    if (!rt_mt) rt_mt = 1;
     SyncThread* t = (SyncThread*)calloc(1, sizeof(SyncThread));
     if (!t) mem_oom();
     t->body = body;
@@ -8540,18 +8611,22 @@ static int sync_join(rv* out, int64_t id) {
     int st = t->st;
     rv r = t->result;
     RTrace trace = t->trace;
+    t->trace.labels = NULL;
+    t->trace.n = 0;
     t->result = rv_void();
     mu_unlock(&sync_mu);
     if (st == ST_OK) {
+        rt_trace_free(trace);
         *out = r;
         return ST_OK;
     }
     if (st == ST_THROW) {
         /* R-16.5: dieselbe Exception, mit dem Stacktrace des beendeten Threads */
         rt_exc = r;
-        rt_exc_trace = trace;
+        rt_trace_put(trace);
         return ST_THROW;
     }
+    rt_trace_free(trace);
     st = rt_cancel_point();
     return st ? st : ST_FATAL;
 }
@@ -8639,6 +8714,8 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
         if (t->st == ST_THROW && !have && st == ST_OK && !failed) {
             first = t->result;
             first_trace = t->trace;
+            t->trace.labels = NULL;
+            t->trace.n = 0;
             have = 1;
         } else if (t->st != ST_FATAL && rest) {
             rest[nrest++] = t->result;
@@ -8653,6 +8730,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     free(rest);
     int d = (so.tag == RT_OBJ) ? rt_drop(so) : ST_OK;
     *out = rv_void();
+    if (st == ST_FATAL || failed || st) rt_trace_free(first_trace);
     if (st == ST_FATAL) return st;
     if (failed) {
         if (st == ST_THROW) rt_drop(rt_take_exc());
@@ -8661,7 +8739,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     if (st) return st;
     if (have) {
         rt_exc = first;
-        rt_exc_trace = first_trace;
+        rt_trace_put(first_trace);
         return ST_THROW;
     }
     return d;
@@ -8693,7 +8771,7 @@ static int sync_pool_wait(int64_t gid, int releasing) {
         }
     }
     /* Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6). */
-    if (!failed && rt_cancel && !fatal_pending) {
+    if (!failed && RT_LD32(&rt_cancel) && !fatal_pending) {
         failed = rt_cancel_point();
         if (!releasing) {
             mu_unlock(&sync_mu);
@@ -8718,6 +8796,8 @@ static int sync_pool_wait(int64_t gid, int releasing) {
         if (t->st == ST_THROW && !have) {
             first = t->result;
             first_trace = t->trace;
+            t->trace.labels = NULL;
+            t->trace.n = 0;
             have = 1;
         } else if (t->st != ST_FATAL) {
             rest[nrest++] = t->result;
@@ -8735,18 +8815,21 @@ static int sync_pool_wait(int64_t gid, int releasing) {
     free(rest);
     if (failed) {
         if (have) rt_drop(first);
+        rt_trace_free(first_trace);
         return failed;
     }
     if (!have) return st;
     if (fatal_pending) {
         rt_drop(first);
+        rt_trace_free(first_trace);
         return st;
     }
     if (!releasing) {
         rt_exc = first;
-        rt_exc_trace = first_trace;
+        rt_trace_put(first_trace);
         return ST_THROW;
     }
+    rt_trace_free(first_trace);
     rv msg;
     rt_describe(&msg, first);
     const char* name = (first.tag == RT_OBJ && ((RObj*)first.v.p)->cls) ? ((RObj*)first.v.p)->cls->name : "";
@@ -8795,7 +8878,7 @@ static int sync_sleep(int64_t ms) {
     int64_t end = now_ms() + ms;
     mu_lock(&sync_mu);
     for (;;) {
-        if (rt_cancel && !fatal_pending) {
+        if (RT_LD32(&rt_cancel) && !fatal_pending) {
             mu_unlock(&sync_mu);
             return rt_cancel_point();
         }
@@ -8916,7 +8999,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         rv f = args[0];
         if (f.tag != RT_FUNC) return rt_internal("Thread ohne Rumpf");
         RFun* body = (RFun*)f.v.p;
-        rt_mt = 1;
+        if (!rt_mt) rt_mt = 1;
         RT_RC_INC(&body->rc);      /* der Thread hält einen eigenen Verweis auf den Rumpf */
         int64_t tid;
         int st = sync_start(&tid, body, rv_void(), 0, id);
@@ -9022,7 +9105,7 @@ static int64_t sync_deadline(int64_t nanos) {
 /* mit gehaltener Sperre: wartet höchstens bis end auf eine Änderung; *expired nach Ablauf.
  * Eine Abbruchstelle (R-16.6), aber kein Warten im Sinne von R-16.19. */
 static int sync_wait_timed(int64_t end, int* expired) {
-    if (rt_cancel && !fatal_pending) return rt_cancel_point();
+    if (RT_LD32(&rt_cancel) && !fatal_pending) return rt_cancel_point();
     int64_t rest = end - mono_nanos();
     if (rest <= 0) {
         *expired = 1;
@@ -9368,9 +9451,10 @@ static void lock_yield(void) {
 #endif
 }
 
-/* mit gehaltener Sperre: R-16.43 */
+/* mit gehaltener Sperre: R-16.43. holder atomar gelesen (M52): Der schnelle Weg in lock_acquire
+ * und lock_release ändert ihn ohne sync_mu. */
 static int lock_reentry(SyncLock* l) {
-    if (l->holder == sync_tid || lock_reading(l, sync_tid)) {
+    if (RT_ALOAD(&l->holder) == sync_tid || lock_reading(l, sync_tid)) {
         mu_unlock(&sync_mu);
         return rt_fatal("ThreadError", "A thread requested a lock that it already holds");
     }
@@ -9405,7 +9489,7 @@ static int lock_acquire(SyncLock* l, int timed, int64_t nanos, int* got) {
      * Rechenzeit abgeben, bevor der Thread schläft. Schlafen und Wecken an sync_cv weckt alle
      * Wartenden und kostet unter Wettbewerb ein Vielfaches. */
     for (int spin = 0; spin < 256 && !lock_take(l); spin++) {
-        if (rt_cancel) break;
+        if (RT_LD32(&rt_cancel)) break;
         mu_unlock(&sync_mu);
         lock_yield();
         mu_lock(&sync_mu);
@@ -10048,8 +10132,8 @@ static int proc_wait(RtProc* p, int64_t nanos, int cancellable, int* timeout) {
     for (;;) {
         if (proc_poll(p, 0)) return ST_OK;
         if (cancellable) {
-            if (rt_cancel && !fatal_pending) return rt_cancel_point();
-        } else if (rt_cancel || fatal_pending) {
+            if (RT_LD32(&rt_cancel) && !fatal_pending) return rt_cancel_point();
+        } else if (RT_LD32(&rt_cancel) || fatal_pending) {
             proc_kill(p);
         }
         int64_t rest = end - mono_nanos();
@@ -11160,7 +11244,7 @@ static int sync_end_main(int st) {
     mu_lock(&sync_mu);
     /* Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet oder in
      * C-Code steckt (R-16.6); sonst wartet main auf alle (R-16.20). */
-    while (sync_alive - (rt_cancel ? sync_external : 0) > 1) cv_wait(&sync_cv, &sync_mu, 200);
+    while (sync_alive - (RT_LD32(&rt_cancel) ? sync_external : 0) > 1) cv_wait(&sync_cv, &sync_mu, 200);
     int other = ff_set && !(ff_tid == 0 && st == ST_FATAL);
     mu_unlock(&sync_mu);
     if (!other) return 0;
@@ -11170,7 +11254,45 @@ static int sync_end_main(int st) {
     return 1;
 }
 
+/* M52: Unter CRES_SANITIZE (T-8.7) gibt der Thread von main am Ende seine threadlokalen Puffer
+ * frei. Er endet vor dem Programm; was nur er erreicht, meldete LeakSanitizer sonst als Leck. */
+#ifdef CRES_SANITIZE
+static void tls_release(void) {
+    rt_trace_free(rt_trace_take());
+    xfree(temps);
+    temps = NULL;
+    captemps = 0;
+    ntemps = 0;
+}
+
+/* Voreinstellungen der Sanitizer (die Umgebungsvariablen ASAN_OPTIONS usw. gehen vor): ein
+ * Befund beendet das Programm mit Exit-Code 99, damit die Werkzeuge ihn von einem Programmfehler
+ * (2) unterscheiden. Der falsche Stapel für Rücksprünge bleibt aus: Die Tiefenprüfung des
+ * Releasemodus misst die Adressen des echten Stapels (M31). */
+const char* __asan_default_options(void) {
+    return "exitcode=99:detect_stack_use_after_return=0";
+}
+const char* __lsan_default_options(void) {
+    return "exitcode=99";
+}
+const char* __ubsan_default_options(void) {
+    return "exitcode=99:print_stacktrace=1";
+}
+const char* __tsan_default_options(void) {
+    return "exitcode=99:halt_on_error=1";
+}
+#endif
+
+static void run_main_body(MainArgs* m);
+
 static void run_main(MainArgs* m) {
+    run_main_body(m);
+#ifdef CRES_SANITIZE
+    tls_release();
+#endif
+}
+
+static void run_main_body(MainArgs* m) {
     /* R-15.12: im Debugmodus alle C-Bibliotheken vor main laden */
     if (rt_native_load && rt_native_load() != ST_OK) {
         fprintf(stderr, "%s: %s\n", fatal_name ? fatal_name : "?", fatal_msg ? fatal_msg : "");
@@ -11210,7 +11332,8 @@ static void run_main(MainArgs* m) {
         m->exit = rt_is_int_tag(ret.tag) ? (int32_t)w_of(ret).lo : 0;
     } else if (st == ST_THROW) {
         rv ex = rt_take_exc();
-        RTrace t = rt_exc_trace;
+        /* M52: genommen, denn describe() darf selbst werfen und ersetzt dann rt_exc_trace */
+        RTrace t = rt_trace_take();
         rv msg;
         rt_describe(&msg, ex);
         const char* name = (ex.tag == RT_OBJ && ((RObj*)ex.v.p)->cls) ? ((RObj*)ex.v.p)->cls->name : "";
@@ -11219,6 +11342,7 @@ static void run_main(MainArgs* m) {
         fwrite(ms->data, 1, (size_t)ms->len, stderr);
         fputc('\n', stderr);
         print_trace(t);
+        rt_trace_free(t);
         rt_drop(ex);
         m->exit = 1;
     } else if (st == ST_FATAL) {
@@ -11293,6 +11417,19 @@ static void* main_thread(void* p) {
 }
 #endif
 
+/* M52: Nach einem Programmfehler (Exit-Code 1 oder 2) prüft LeakSanitizer nicht; ob dann noch
+ * aufgeräumt wird, legt M52 nicht fest. _exit überspringt die Prüfung am Ende (atexit). */
+static int main_end(int code) {
+#ifdef CRES_SANITIZE
+    if (code != 0) {
+        fflush(stdout);
+        fflush(stderr);
+        _exit(code);
+    }
+#endif
+    return code;
+}
+
 int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     rt_release = release;
     rt_exc = rv_null();
@@ -11312,7 +11449,7 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     /* CRES_MAINTHREAD: ohne eigenen Stack laufen (für Profiler, die nur den Hauptthread sehen) */
     if (getenv("CRES_MAINTHREAD")) {
         run_main(&m);
-        return m.exit;
+        return main_end(m.exit);
     }
 #ifdef _WIN32
     HANDLE h = CreateThread(NULL, (SIZE_T)1 << 31, main_thread, &m, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
@@ -11340,7 +11477,7 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     if (pthread_create(&t, &a, main_thread, &m) != 0) run_main(&m);
     else pthread_join(t, NULL);
 #endif
-    return m.exit;
+    return main_end(m.exit);
 }
 
 /* ================================================================ C-Anbindung (Kapitel 15)
@@ -11475,7 +11612,7 @@ static void* native_open_any(RtNativeLib* l, char** problem) {
 /* Lädt die Bibliothek und löst alle Symbole auf; state wird 1 oder 2 (mit problem) */
 static void native_lib_load(RtNativeLib* l) {
     mu_lock(&native_mu);
-    if (l->state == 0) {
+    if (RT_LDACQ32(&l->state) == 0) {
         char* problem = NULL;
         void* h = native_open_any(l, &problem);
         for (int i = 0; h && i < l->nsyms && !problem; i++) {
@@ -11494,7 +11631,8 @@ static void native_lib_load(RtNativeLib* l) {
         }
         l->handle = h;
         l->problem = problem;
-        l->state = problem ? 2 : 1;
+        /* M52: mit Release, denn rt_native_lazy liest state ohne native_mu */
+        RT_STREL32(&l->state, problem ? 2 : 1);
     }
     mu_unlock(&native_mu);
 }
@@ -11502,7 +11640,7 @@ static void native_lib_load(RtNativeLib* l) {
 /* Bibliothek mit files, die nicht optional ist: vor main laden (R-15.12); Programmfehler sonst */
 int rt_native_load_lib(RtNativeLib* l) {
     native_lib_load(l);
-    if (l->state != 1) return rt_fatal("NativeError", "%s", l->problem);
+    if (RT_LDACQ32(&l->state) != 1) return rt_fatal("NativeError", "%s", l->problem);
     return ST_OK;
 }
 
@@ -11513,8 +11651,12 @@ void rt_native_register(RtNativeLib* l) {
 
 /* Vor dem Aufruf von fn in einer optionalen Bibliothek: beim ersten Mal laden */
 int rt_native_lazy(RtNativeLib* l, const char* fn) {
-    if (l->state == 0) native_lib_load(l);
-    if (l->state == 1) return ST_OK;
+    int state = RT_LDACQ32(&l->state);
+    if (state == 0) {
+        native_lib_load(l);
+        state = RT_LDACQ32(&l->state);
+    }
+    if (state == 1) return ST_OK;
     return rt_fatal("NativeError", "%s cannot be called: the optional C library \"%s\" is not available (%s)", fn, l->name, l->problem);
 }
 
@@ -11524,10 +11666,11 @@ static int native_lib_query(rv* out, rv* args, int what) {
     RtNativeLib* l = native_optional;
     while (l && strcmp(l->name, name)) l = l->next;
     if (!l) return rt_fatal("NativeError", "\"%s\" is not an optional C library of this program", name);
-    if (l->state == 0) native_lib_load(l);
-    if (what == 0) *out = rv_bool(l->state == 1);
-    else if (what == 1) *out = l->state == 1 ? rv_null() : rt_str_from(l->problem, (int64_t)strlen(l->problem));
-    else *out = l->state == 1 && l->file ? rt_str_from(l->file, (int64_t)strlen(l->file)) : rv_null();
+    if (RT_LDACQ32(&l->state) == 0) native_lib_load(l);
+    int ok = RT_LDACQ32(&l->state) == 1;
+    if (what == 0) *out = rv_bool(ok);
+    else if (what == 1) *out = ok ? rv_null() : rt_str_from(l->problem, (int64_t)strlen(l->problem));
+    else *out = ok && l->file ? rt_str_from(l->file, (int64_t)strlen(l->file)) : rv_null();
     return ST_OK;
 }
 
@@ -11621,8 +11764,13 @@ void rt_native_cb_release(void* ctx) {
     if (rt_mt) sync_input(0);
     int st = rt_drop(cb->f);
     rt_native_cb_leave(st);
-    /* im Debugmodus bleibt der Kontext stehen, damit ein später Aufruf auffällt */
+    /* im Debugmodus bleibt der Kontext stehen, damit ein später Aufruf auffällt; unter einem
+     * Sanitizer wird er freigegeben (M52), AddressSanitizer meldet einen späten Aufruf selbst */
+#ifdef CRES_SANITIZE
+    xfree(cb);
+#else
     if (rt_release) xfree(cb);
+#endif
 }
 
 /* const char* aus C als string (kopiert); NULL nur bei string? */

@@ -10,11 +10,17 @@ Phasen, die als Paar NAME_generic und NAME_hand vorliegen (M34: eine generische 
 dieselbe von Hand für den Typ), zeigt eine zweite Tabelle das Verhältnis generic/hand.
 
     python bench/phases.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug]
-                           [--only p01,p04] [--json DATEI]
+                           [--only p01,p04] [--layouts K [--layout-first S]] [--json DATEI]
 
 Mit --baseline EXE wird ein zweiter Compiler gemessen, abwechselnd mit dem ersten, und das
 Verhältnis neu/alt je Phase gezeigt. Unter Windows in einer Entwicklerumgebung starten
 (vcvars64.bat), wie bench.py.
+
+Mit --layouts K (M52) wird jedes Programm in K Lagen der Funktionen gebunden (layouts.py), beide
+Compiler mit denselben Lagen; je Lauf kommt jede Lage einmal dran. Gemeldet wird je Phase der
+Median über die Mediane der Lagen, dazu eine Tabelle mit der Streuung über die Lagen. Eine
+Phase gilt nur dann als langsamer, wenn sie es über die Lagen ist. --layout-first S nimmt die Lagen
+S bis S+K-1 (zwei Läufe mit verschiedenen Lagen zeigen, wie gut die Lage herausgemittelt ist).
 """
 import argparse
 import json
@@ -22,6 +28,8 @@ import os
 import statistics
 import subprocess
 import sys
+
+import layouts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -75,7 +83,10 @@ def main():
     ap.add_argument("--modes", default="release")
     ap.add_argument("--only", default="")
     ap.add_argument("--json", default="")
+    ap.add_argument("--layouts", type=int, default=0, help="K Lagen der Funktionen je Programm (M52)")
+    ap.add_argument("--layout-first", type=int, default=0, help="Seed der ersten Lage (M52)")
     args = ap.parse_args()
+    nlay = max(1, args.layouts)
 
     modes = [m for m in args.modes.split(",") if m]
     # ein Programm ist eine Datei pNN_*.cres oder ein Projektordner pNN_* mit cres.yaml (M35)
@@ -91,6 +102,7 @@ def main():
     cols = ["c"] + modes + (["base_" + m for m in modes] if args.baseline else [])
     order = []
     results = {}
+    spreads = {}
     for name in names:
         exes = {}
         source = os.path.join(PHASES, name)
@@ -98,32 +110,39 @@ def main():
             source += ".cres"
         csrc = os.path.join(PHASES, "c", name + ".c")
         if os.path.exists(csrc):
-            exes["c"] = os.path.join(out, name + "_c" + EXE)
-            build_c(csrc, exes["c"])
+            exes["c"] = [os.path.join(out, name + "_c" + EXE)]
+            build_c(csrc, exes["c"][0])
+            exes["c"] = exes["c"] * nlay
         for mode in modes:
-            exes[mode] = os.path.join(out, name + "_" + mode + EXE)
-            build_cres(args.crescc, source, exes[mode], mode)
-            if args.baseline:
-                exes["base_" + mode] = os.path.join(out, name + "_base_" + mode + EXE)
-                build_cres(args.baseline, source, exes["base_" + mode], mode)
+            for col, compiler in [(mode, args.crescc)] + ([("base_" + mode, args.baseline)] if args.baseline else []):
+                target = os.path.join(out, name + "_" + col)
+                if args.layouts:
+                    exes[col] = layouts.build(compiler, source, target, mode, nlay, args.layout_first)
+                else:
+                    build_cres(compiler, source, target + EXE, mode)
+                    exes[col] = [target + EXE]
         mine = [c for c in cols if c in exes]
-        samples = {c: {} for c in mine}
+        samples = {c: [{} for _ in range(nlay)] for c in mine}
         expected = None
         for _ in range(args.runs):
-            for c in mine:      # abwechselnd, damit Schwankungen alle Spalten gleich treffen
-                times, checks = once(exes[c])
-                if expected is None:
-                    expected = checks
-                elif checks != expected:
-                    sys.exit(name + " (" + c + ") liefert andere Kontrollwerte:\n" + str(checks) + "\nerwartet:\n" + str(expected))
-                for ph, ms in times.items():
-                    samples[c].setdefault(ph, []).append(ms)
-                    if ph not in results:
-                        results[ph] = {}
-                        order.append(ph)
+            for lay in range(nlay):
+                for c in mine:      # abwechselnd, damit Schwankungen alle Spalten gleich treffen
+                    times, checks = once(exes[c][lay])
+                    if expected is None:
+                        expected = checks
+                    elif checks != expected:
+                        sys.exit(name + " (" + c + ") liefert andere Kontrollwerte:\n" + str(checks) + "\nerwartet:\n" + str(expected))
+                    for ph, ms in times.items():
+                        samples[c][lay].setdefault(ph, []).append(ms)
+                        if ph not in results:
+                            results[ph] = {}
+                            spreads[ph] = {}
+                            order.append(ph)
         for c in mine:
-            for ph, xs in samples[c].items():
-                results[ph][c] = statistics.median(xs)
+            for ph in samples[c][0]:
+                per_layout = [statistics.median(samples[c][lay][ph]) for lay in range(nlay)]
+                results[ph][c] = statistics.median(per_layout)
+                spreads[ph][c] = layouts.spread(per_layout)
         print(name + " gemessen", flush=True)
 
     def cell(row, c):
@@ -150,6 +169,14 @@ def main():
         if args.baseline:
             cells += [ratio(row, m, "base_" + m) for m in modes]
         print("| " + ph + " | " + " | ".join(cells) + " |")
+
+    if args.layouts:
+        scols = [c for c in cols if c != "c"]
+        print()
+        print("| Streuung über " + str(nlay) + " Lagen | " + " | ".join(scols) + " |")
+        print("|---" * (1 + len(scols)) + "|")
+        for ph in order:
+            print("| " + ph + " | " + " | ".join(format(spreads[ph][c] * 100, ".1f") + " %" if c in spreads[ph] else "–" for c in scols) + " |")
 
     # Paare NAME_generic / NAME_hand: Verhältnis je Spalte
     pairs = [ph[:-8] for ph in order if ph.endswith("_generic") and ph[:-8] + "_hand" in results]

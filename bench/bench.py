@@ -5,8 +5,13 @@ Baut jedes Programm bench/bNN_*.cres mit crescc im Release- und im Debugmodus un
 Vergleichsprogramm bench/c/bNN_*.c mit dem C-Compiler, prüft, dass alle dieselbe Ausgabe
 liefern, und misst den Median der Laufzeit aus mehreren Läufen.
 
-    python bench/bench.py [--crescc EXE] [--runs N] [--modes release,debug] [--only b01,b04]
-                          [--interp] [--json DATEI]
+    python bench/bench.py [--crescc EXE] [--baseline EXE] [--runs N] [--modes release,debug]
+                          [--only b01,b04] [--layouts K [--layout-first S]] [--interp] [--json DATEI]
+
+Mit --baseline EXE (M52) wird ein zweiter Compiler gemessen, abwechselnd mit dem ersten, und das
+Verhältnis neu/alt gezeigt. Mit --layouts K wird jedes Programm in K Lagen der Funktionen
+gebunden (layouts.py, beide Compiler mit denselben Lagen); gemeldet wird der Median über die
+Mediane der Lagen und die Streuung über die Lagen.
 
 Unter Windows müssen cl und crescc in einer Entwicklerumgebung laufen (vcvars64.bat), wie bei
 crescc build. Unter Linux wird gcc verwendet (oder CC).
@@ -20,6 +25,8 @@ import statistics
 import subprocess
 import sys
 import time
+
+import layouts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -48,6 +55,19 @@ def build_cres(crescc, src, out, mode):
     r = run(cmd)
     if r.returncode != 0:
         sys.exit("crescc build fehlgeschlagen (" + mode + "): " + src + "\n" + r.stdout + r.stderr)
+
+
+def once(cmd, timeout):
+    """Ein Lauf: (Sekunden, Ausgabe) oder (None, None) bei Zeitüberschreitung."""
+    t0 = time.perf_counter()
+    try:
+        r = run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, None
+    dt = time.perf_counter() - t0
+    if r.returncode != 0:
+        sys.exit("Lauf fehlgeschlagen: " + " ".join(cmd) + "\n" + r.stdout + r.stderr)
+    return dt, r.stdout
 
 
 def measure(cmd, runs, timeout):
@@ -96,7 +116,12 @@ def main():
     ap.add_argument("--interp", action="store_true", help="zusätzlich den Bytecode-Interpreter messen (ein Lauf)")
     ap.add_argument("--json", default="")
     ap.add_argument("--timeout", type=float, default=120.0, help="Zeitgrenze je Lauf in Sekunden")
+    ap.add_argument("--baseline", default="", help="zweiter Compiler zum Vergleich (abwechselnd gemessen)")
+    ap.add_argument("--layouts", type=int, default=0, help="K Lagen der Funktionen je Programm (M52)")
+    ap.add_argument("--layout-first", type=int, default=0, help="Seed der ersten Lage (M52)")
     args = ap.parse_args()
+    if args.baseline or args.layouts:
+        return compare(args)
 
     TIMEOUT[0] = args.timeout
     modes = [m for m in args.modes.split(",") if m]
@@ -152,6 +177,93 @@ def main():
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=1)
+
+
+def compare(args):
+    """--baseline und --layouts: alle Spalten abwechselnd, je Lauf jede Lage einmal."""
+    TIMEOUT[0] = args.timeout
+    modes = [m for m in args.modes.split(",") if m]
+    nlay = max(1, args.layouts)
+    names = sorted(f[:-5] for f in os.listdir(HERE) if f.startswith("b") and f.endswith(".cres"))
+    if args.only:
+        wanted = args.only.split(",")
+        names = [n for n in names if any(n.startswith(w) for w in wanted)]
+    out = os.path.join(HERE, "out")
+    os.makedirs(out, exist_ok=True)
+    cols = ["c"] + modes + (["base_" + m for m in modes] if args.baseline else [])
+    results = {}
+    spreads = {}
+    for name in names:
+        src = os.path.join(HERE, name + ".cres")
+        exes = {}
+        cexe = os.path.join(out, name + "_c" + EXE)
+        build_c(os.path.join(HERE, "c", name + ".c"), cexe)
+        exes["c"] = [cexe] * nlay
+        for mode in modes:
+            for col, compiler in [(mode, args.crescc)] + ([("base_" + mode, args.baseline)] if args.baseline else []):
+                target = os.path.join(out, name + "_" + col)
+                if args.layouts:
+                    exes[col] = layouts.build(compiler, src, target, mode, nlay, args.layout_first)
+                else:
+                    build_cres(compiler, src, target + EXE, mode)
+                    exes[col] = [target + EXE]
+        samples = {c: [[] for _ in range(nlay)] for c in cols}
+        expected = None
+        timed_out = set()
+        for _ in range(args.runs):
+            for lay in range(nlay):
+                for c in cols:
+                    if c in timed_out:
+                        continue
+                    dt, got = once([exes[c][lay]], args.timeout)
+                    if dt is None:
+                        timed_out.add(c)
+                        continue
+                    if expected is None:
+                        expected = got
+                    elif got != expected:
+                        sys.exit(name + " (" + c + ") liefert eine andere Ausgabe:\n" + got + "\nerwartet:\n" + expected)
+                    samples[c][lay].append(dt)
+        row = {}
+        srow = {}
+        for c in cols:
+            if c in timed_out:
+                row[c] = None
+                continue
+            per_layout = [statistics.median(xs) for xs in samples[c]]
+            row[c] = statistics.median(per_layout)
+            srow[c] = layouts.spread(per_layout)
+        results[name] = row
+        spreads[name] = srow
+        print(name + "  " + "  ".join(k + " " + fmt(v) + " s" for k, v in row.items()), flush=True)
+    head = ["Programm"] + cols + (["release/C"] if "release" in modes else []) + (["neu/alt " + m for m in modes] if args.baseline else [])
+    print()
+    print("| " + " | ".join(head) + " |")
+    print("|---" * len(head) + "|")
+    for name, row in results.items():
+        cells = [fmt(row[c]) for c in cols]
+        if "release" in modes:
+            r = ratio(row["release"], row["c"])
+            cells.append(format(r, ".2f") if r is not None else "–")
+        if args.baseline:
+            for m in modes:
+                r = ratio(row[m], row["base_" + m])
+                cells.append(format(r, ".3f") if r is not None else "–")
+        print("| " + name + " | " + " | ".join(cells) + " |")
+    if "release" in modes:
+        print("\nGeometrisches Mittel release/C: " + format(geomean([ratio(r["release"], r["c"]) for r in results.values()]), ".2f"))
+        if args.baseline:
+            print("Geometrisches Mittel base_release/C: " + format(geomean([ratio(r["base_release"], r["c"]) for r in results.values()]), ".2f"))
+    if args.layouts:
+        scols = [c for c in cols if c != "c"]
+        print()
+        print("| Streuung über " + str(nlay) + " Lagen | " + " | ".join(scols) + " |")
+        print("|---" * (1 + len(scols)) + "|")
+        for name in results:
+            print("| " + name + " | " + " | ".join(format(spreads[name][c] * 100, ".1f") + " %" if c in spreads[name] else "–" for c in scols) + " |")
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump({"results": results, "spreads": spreads}, f, indent=1)
 
 
 if __name__ == "__main__":

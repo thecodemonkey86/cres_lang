@@ -35,6 +35,31 @@
 #define RT_AINC(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)
 #define RT_ADEC(p) __atomic_sub_fetch((p), 1, __ATOMIC_SEQ_CST)
 #endif
+/* M52: Lesen und Schreiben einer Stelle, die ein anderer Thread zugleich lesen oder ändern darf
+ * (Zähler geteilter Strings, der Merker von rt_str_chars, rt_cancel, rt_depth_limit), und der
+ * Zeiger eines Literals, den ein Thread anlegt und andere danach lesen (Release/Acquire). Unter
+ * MSVC auf x64 ist ein volatile-Zugriff atomar und hat diese Ordnung (/volatile:ms); gcc und
+ * clang bekommen ihre Atomics, damit ThreadSanitizer sie versteht. Auf x86 ist jeder davon ein
+ * gewöhnliches mov. */
+#if defined(_MSC_VER)
+#define RT_LD64(p) (*(volatile const int64_t*)(p))
+#define RT_ST64(p, x) (*(volatile int64_t*)(p) = (x))
+#define RT_LD32(p) (*(volatile const int*)(p))
+#define RT_ST32(p, x) (*(volatile int*)(p) = (x))
+#define RT_LDLIT(p) (*(struct RStr* volatile const*)(p))
+#define RT_STLIT(p, x) (*(struct RStr* volatile*)(p) = (x))
+#define RT_LDACQ32(p) (*(volatile const int*)(p))
+#define RT_STREL32(p, x) (*(volatile int*)(p) = (x))
+#else
+#define RT_LD64(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+#define RT_ST64(p, x) __atomic_store_n((p), (x), __ATOMIC_RELAXED)
+#define RT_LD32(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+#define RT_ST32(p, x) __atomic_store_n((p), (x), __ATOMIC_RELAXED)
+#define RT_LDLIT(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define RT_STLIT(p, x) __atomic_store_n((p), (x), __ATOMIC_RELEASE)
+#define RT_LDACQ32(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define RT_STREL32(p, x) __atomic_store_n((p), (x), __ATOMIC_RELEASE)
+#endif
 extern int rt_mt;                   /* es gab je mehr als einen Thread */
 extern volatile int rt_cancel;      /* ein Programmfehler bricht alle Threads ab (R-16.6) */
 extern int rt_max_depth;
@@ -334,8 +359,9 @@ char* rt_tupp_check(rv t, int k, int off);
 rv rt_lit_new(RStr** cache, const char* s, int64_t len);
 /* Literal: angelegt beim ersten Gebrauch, danach inline (M7) */
 static inline rv rt_lit(RStr** cache, const char* s, int64_t len) {
-    if (*cache) {
-        return rv_mk((int64_t)(intptr_t)*cache, 0, RT_STR, F_OWN);
+    RStr* c = RT_LDLIT(cache);
+    if (c) {
+        return rv_mk((int64_t)(intptr_t)c, 0, RT_STR, F_OWN);
     }
     return rt_lit_new(cache, s, len);
 }
@@ -349,9 +375,10 @@ rv rt_text(rv v);                               /* to_text: Text eines Werts (ow
 /* Die häufigen Fälle (Grundwerte, nichts freizugeben) stehen inline hier; der Rest in cres_rt.c. */
 extern RT_TLS int64_t rt_ntemps;
 int rt_drop_slow(rv v);
-/* weiterer Verweis auf einen String (unvergängliche zählen nicht) */
+/* weiterer Verweis auf einen String (unvergängliche zählen nicht); den Zähler eines geteilten
+ * Strings darf ein anderer Thread zugleich ändern (M52) */
 static inline void rt_str_ref(RStr* s) {
-    if (s->rc >= 0) RT_RC_INC(&s->rc);
+    if (RT_LD64(&s->rc) >= 0) RT_RC_INC(&s->rc);
 }
 rv rt_temp_push(rv v);
 int rt_trelease_slow(int64_t mark, int st);
@@ -386,12 +413,13 @@ static inline rv rt_tup_peek(rv t, int i) {
  * andere Zahlenart hat) */
 int64_t rt_raw_bits(rv x, uint8_t k);
 
-/* Besitzt der Wert etwas, das freigegeben werden muss? (owning; dazu Strings und Lambdas) */
+/* Besitzt der Wert etwas, das freigegeben werden muss? (owning; dazu Strings und Lambdas; M52:
+ * auch eine Kopie eines weak, die einen Zähler hält) */
 RV_INLINE int rt_owning(rv v) {
     if (v.tag < RT_STR) return 0;
     switch (v.tag) {
-    case RT_OBJ: return v.form == F_OWN || v.form == F_SHARED;
-    case RT_STR: return v.form == F_OWN && ((RStr*)v.v.p)->rc >= 0;
+    case RT_OBJ: return v.form == F_OWN || v.form == F_SHARED || v.form == F_WEAK;
+    case RT_STR: return v.form == F_OWN && RT_LD64(&((RStr*)v.v.p)->rc) >= 0;
     case RT_TUP: case RT_ENUMD: case RT_FUNC: return v.form == F_OWN;
     default: return 0;
     }
@@ -407,7 +435,7 @@ static inline int rt_drop(rv v) {
             if (s->rc > 1) { s->rc--; return ST_OK; }
             if (s->rc <= 0) return ST_OK;
         } else {
-            if (s->rc < 0) return ST_OK;
+            if (RT_LD64(&s->rc) < 0) return ST_OK;
             if (RT_ADEC(&s->rc) > 0) return ST_OK;
             s->rc = 1;      /* der letzte Verweis: rt_drop_slow gibt frei */
         }
@@ -795,7 +823,7 @@ extern RT_TLS int rt_fdepth;
 int rt_enter_slow(const char* label);
 /* Jeder Aufruf ist auch eine Abbruchstelle (R-16.6): rt_depth_limit ist dann 0. */
 static inline int rt_enter(const char* label) {
-    if (rt_fdepth >= rt_depth_limit) return rt_enter_slow(label);
+    if (rt_fdepth >= RT_LD32(&rt_depth_limit)) return rt_enter_slow(label);
     rt_frames[rt_fdepth++] = label;
     return ST_OK;
 }
@@ -808,7 +836,7 @@ static inline int rt_enter(const char* label) {
 #include <stdlib.h>
 static RT_TLS int64_t rt_tcheck[RT_MAX_DEPTH + 16];
 static inline int rt_enter_tc(const char* label) {
-    if (rt_fdepth >= rt_depth_limit || rt_fdepth >= RT_MAX_DEPTH) {
+    if (rt_fdepth >= RT_LD32(&rt_depth_limit) || rt_fdepth >= RT_MAX_DEPTH) {
         int st = rt_enter_slow(label);
         if (st) return st;
         if (rt_fdepth - 1 < RT_MAX_DEPTH) rt_tcheck[rt_fdepth - 1] = rt_ntemps;
@@ -845,14 +873,14 @@ int rt_enter_stack_slow(uintptr_t sp);
 #endif
 static inline int rt_enter_rel(void) {
     uintptr_t sp = RT_SP();
-    if (sp < rt_slimit || rt_cancel) return rt_enter_stack_slow(sp);
+    if (sp < rt_slimit || RT_LD32(&rt_cancel)) return rt_enter_stack_slow(sp);
     return ST_OK;
 }
 static inline void rt_leave(void) {}
 #else
 /* Releasemodus (M17): nur die Tiefe; den Stacktrace überlässt R-9.16 der Implementierung */
 static inline int rt_enter_rel(void) {
-    if (rt_fdepth >= rt_depth_limit) return rt_enter_slow("");
+    if (rt_fdepth >= RT_LD32(&rt_depth_limit)) return rt_enter_slow("");
     rt_fdepth++;
     return ST_OK;
 }
@@ -862,6 +890,9 @@ static inline void rt_leave(void) {
 #endif
 int rt_depth(void);
 RTrace rt_trace(void);
+RTrace rt_trace_take(void);         /* M52: Spur der laufenden Exception herausnehmen */
+void rt_trace_put(RTrace t);        /* M52: wieder einsetzen (die vorhandene wird freigegeben) */
+void rt_trace_free(RTrace t);
 
 /* Fehler */
 int rt_throw(rv ex);                            /* throw mit Stacktrace */
@@ -916,7 +947,7 @@ static inline int rt_equal(int* out, rv a, rv b) {
         RStr* x = (RStr*)a.v.p;
         RStr* y = (RStr*)b.v.p;
         /* zwei verschiedene Literale haben verschiedenen Text (rt_lit_new) */
-        *out = x == y || (x->len == y->len && !(x->rc == RT_INTERNED && y->rc == RT_INTERNED)
+        *out = x == y || (x->len == y->len && !(RT_LD64(&x->rc) == RT_INTERNED && RT_LD64(&y->rc) == RT_INTERNED)
                           && memcmp(x->data, y->data, (size_t)x->len) == 0);
         return ST_OK;
     }
@@ -1705,7 +1736,8 @@ typedef struct RtNativeLib {
     const char* const* syms;    /* deklarierte Symbole */
     void** const* slots;        /* je Symbol der Zeiger, in den seine Adresse kommt */
     int nsyms;
-    volatile int state;         /* 0 noch nicht versucht, 1 geladen, 2 nicht verfügbar */
+    volatile int state;         /* 0 noch nicht versucht, 1 geladen, 2 nicht verfügbar; außerhalb
+                                 * von native_mu nur mit RT_LDACQ32 gelesen (M52) */
     void* handle;
     char* problem;
     char* file;

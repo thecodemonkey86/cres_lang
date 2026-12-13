@@ -15,6 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
 EXE_SUFFIX = ".exe" if WINDOWS else ""
+# M52: Faktor für die Wartezeiten des Sprachservers (Antworten, Beenden), etwa für einen crescc
+# unter ThreadSanitizer, der ein Vielfaches braucht
+TIME_SCALE = float(os.environ.get("CRES_CHECK_TIME_SCALE") or 1)
 COMPILER = ROOT / "cres-compiler"
 RUNTIME = COMPILER / "runtime"
 STD = ROOT / "cresc" / "std"
@@ -233,15 +236,22 @@ def generate_c(compiler, source, output, *, release=False):
 
 
 def build_native(source, executable):
+    # M52: CRES_SANITIZE gilt auch für die hier von Hand gebauten Programme (mit cl nur address)
+    sanitize = os.environ.get("CRES_SANITIZE", "")
     if WINDOWS:
+        san = ["/fsanitize=address", "/Z7", "/DCRES_SANITIZE"] if sanitize else []
         command = [
-            "cl.exe", "/nologo", "/std:c17", "/utf-8", "/O1", "/I", RUNTIME,
+            "cl.exe", "/nologo", "/std:c17", "/utf-8", "/O1", *san, "/I", RUNTIME,
             source, RUNTIME / "cres_rt.c", f"/Fe:{executable}",
-            "/link", "/STACK:16777216",
+            "/link", "/STACK:16777216", *(["/DEBUG"] if sanitize else []),
         ]
     else:
+        san = [f"-fsanitize={sanitize}", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g",
+               "-DCRES_SANITIZE"] if sanitize else []
+        if "address" in sanitize:
+            san.append("-fno-sanitize-address-use-after-scope")    # wie crescc (Toolchain)
         command = [
-            "gcc", "-std=c17", "-D_POSIX_C_SOURCE=200809L", "-O1", "-pthread",
+            "gcc", "-std=c17", "-D_POSIX_C_SOURCE=200809L", "-O1", "-pthread", *san,
             "-I", RUNTIME, source, RUNTIME / "cres_rt.c", "-lm", "-ldl", "-o", executable,
         ]
     subprocess.run(command, cwd=source.parent, check=True, timeout=1200)
@@ -741,7 +751,7 @@ class LspClient:
     def wait(self, accept, timeout=60):
         """Next message that accept() takes; the ones before are dropped."""
         import time
-        end = time.monotonic() + timeout
+        end = time.monotonic() + timeout * TIME_SCALE
         while True:
             left = end - time.monotonic()
             if left <= 0:
@@ -921,7 +931,7 @@ def check_lsp(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        code = client.process.wait(timeout=10)
+        code = client.process.wait(timeout=10 * TIME_SCALE)
         if code != 0:
             raise RuntimeError(f"crescc lsp exited with {code}")
     print(f"crescc lsp: diagnostics as diagnose, definition, hover, symbols, formatting, bad input; "
@@ -1251,13 +1261,13 @@ def check_lsp_tools(crescc):
         fast.request("shutdown", None)
         fast.notify("exit", None)
         fast.process.stdin.close()
-        if fast.process.wait(timeout=10) != 0:
+        if fast.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
         for c in (client, full):
             c.request("shutdown", None)
             c.notify("exit", None)
             c.process.stdin.close()
-            if c.process.wait(timeout=10) != 0:
+            if c.process.wait(timeout=10 * TIME_SCALE) != 0:
                 raise RuntimeError("crescc lsp did not exit cleanly")
     body_times.sort()
     print(f"crescc lsp tools: completion {times['completion']*1000:.0f} ms, signature help {times['signature']*1000:.0f} ms, "
@@ -1347,7 +1357,7 @@ def check_lsp_builtins(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp built-ins: completion offers {count} methods of M36 and M37 on {len(BUILTIN_MEMBERS)} receivers, "
           f"signature help in {len(BUILTIN_MEMBERS)} calls")
@@ -1423,7 +1433,7 @@ def check_lsp_where(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp where: R-7.26 at the call, hover, signature help and completion for {checked} methods with where")
 
@@ -1554,7 +1564,7 @@ def check_lsp_chains(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp chains: no diagnostics, hover on {len(checks)} places of chains, completion after a chain")
 
@@ -1622,7 +1632,7 @@ def check_lsp_tuples(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp tuples: no diagnostics, hover on {len(checks)} places, completion after 't.', inlay hint from t.1.0")
 
@@ -1680,7 +1690,7 @@ def check_lsp_interp(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp interpolation: no diagnostics, hover on {len(checks)} places, semantic tokens only on names")
 
@@ -2061,7 +2071,7 @@ def check_lsp_comfort(crescc):
             c.request("shutdown", None)
             c.notify("exit", None)
             c.process.stdin.close()
-            c.process.wait(timeout=10)
+            c.process.wait(timeout=10 * TIME_SCALE)
         client = LspClient(crescc)
         client.request("initialize", {"processId": None, "rootUri": file_uri(work), "capabilities": {}})
         client.notify("initialized", {})
@@ -2252,7 +2262,7 @@ def check_lsp_comfort(crescc):
         client.request("shutdown", None)
         client.notify("exit", None)
         client.process.stdin.close()
-        if client.process.wait(timeout=10) != 0:
+        if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     # Grenzen mit Spielraum für langsamere Rechner; die Ziele aus dem Plan gelten für die
     # Referenzmaschine (Windows, MSVC)
@@ -3036,6 +3046,191 @@ def check_stack(crescc):
             print(f"stack: {name} behaves as expected in debug and release mode")
 
 
+SAN_PROGRAM = """using cres.collections.Map;
+using cres.sync.Thread;
+
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class Cell<T : Copyable> {
+public:
+    T value;
+    constructor(T value) { this.value = value; }
+    T get() { return value; }
+}
+
+i32 main(string[] args) {
+    // M52: lock() auf einem weak aus einem Aufruf gab die Kopie nie frei (Leck des Objekts)
+    shared Box held = new Box(100);
+    {
+        weak Box wk = held;
+        Cell<weak Box> wc = new Cell<weak Box>(wk);
+        shared Box? back = wc.get().lock();
+        print("lock " + (back != null ? back.id.toString() : "gone"));
+    }
+    Map<(i64, string), Box> m = new Map<(i64, string), Box>();
+    for (i64 i = 0; i < 50; i++) {
+        m.put((i % 7, "k" + (i % 3).toString()), new Box(i));
+    }
+    (i64, i64)[] ts = [];
+    for (i64 i = 0; i < 1000; i++) {
+        ts.push((i, i * i));
+    }
+    i64 sum = 0;
+    for ((i64 a, i64 b) : ts) {
+        sum = sum + a + b % 7;
+    }
+    i64 t = Thread::spawn(own () => {
+        i64 s = 0;
+        for (i64 i = 0; i < 1000; i++) {
+            s = s + i;
+        }
+        return s;
+    }).join();
+    print(m.length().toString() + " " + sum.toString() + " " + t.toString());
+    return 0;
+}
+"""
+
+SAN_CYCLE = """class Node {
+public:
+    string name;
+    shared Node? next = null;
+    constructor(string name) { this.name = name; }
+}
+
+i32 main(string[] args) {
+    shared Node a = new Node("a");
+    shared Node b = new Node("b");
+    a.next = b;
+    b.next = a;
+    print("cycle " + a.name + b.name);
+    return 0;
+}
+"""
+
+SAN_NATIVE_YAML = """name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tsan_probe
+    sources: [native/probe.c]
+"""
+
+SAN_NATIVE_MAIN = """extern("tsan_probe") class Probe {
+public:
+    static i64 probe_read(i64 index);
+    static i64 probe_shift(i64 by);
+}
+
+i32 main(string[] args) {
+    i64 which = args.length > 0 ? 1 : 0;
+    if (which == 0) {
+        print(Probe::probe_read(4).toString());
+    } else {
+        print(Probe::probe_shift(40).toString());
+    }
+    return 0;
+}
+"""
+
+SAN_NATIVE_C = """#include <stdint.h>
+#include <stdlib.h>
+
+/* M52: liest hinter einen Block von vier Werten (index 4) */
+int64_t probe_read(int64_t index) {
+    int64_t* p = (int64_t*)malloc(4 * sizeof(int64_t));
+    for (int i = 0; i < 4; i++) p[i] = i;
+    volatile int64_t r = p[index];
+    free(p);
+    return r & 0;
+}
+
+/* M52: schiebt eine int um mehr als ihre Breite */
+int64_t probe_shift(int64_t by) {
+    volatile int x = 1;
+    volatile int s = (int)by;
+    return (int64_t)((x << s) & 0);
+}
+"""
+
+
+def check_sanitize(crescc):
+    """CRES_SANITIZE (M52, T-8.7): wrong values are refused; a program with collections, tuples
+    and a thread runs without a report under the sanitizers; a read past a block in a C source
+    of nativeLibraries is reported with exit code 99 (the sources are built with the switch); a
+    cycle of shared objects is reported as a leak (R-12.11) and nothing else is; with gcc or
+    clang also UndefinedBehaviorSanitizer and ThreadSanitizer."""
+    msvc = WINDOWS and not os.environ.get("CRES_CC")
+    with tempfile.TemporaryDirectory(prefix="cres-sanitize-") as tmp:
+        work = Path(tmp)
+        program = work / "san.cres"
+        write(program, SAN_PROGRAM)
+        for value, message in (("bogus", "unknown sanitizer \"bogus\""),
+                               ("address,thread", "thread cannot be combined with address")):
+            code, out, err = run([str(crescc), "build", str(program)], cwd=work, env={"CRES_SANITIZE": value})
+            if code != 1 or message not in err:
+                raise RuntimeError(f"sanitize: CRES_SANITIZE={value} returned {(code, out, err)!r}, expected {message!r}")
+        if msvc:
+            code, out, err = run([str(crescc), "build", str(program)], cwd=work, env={"CRES_SANITIZE": "undefined"})
+            if code != 1 or "with cl only address is available" not in err:
+                raise RuntimeError(f"sanitize: CRES_SANITIZE=undefined with cl returned {(code, out, err)!r}")
+        kinds = ["address"] if msvc else ["address,undefined", "thread"]
+        for kind in kinds:
+            for mode in ("debug", "release"):
+                exe = work / f"san-{mode}{EXE_SUFFIX}"
+                flags = ["--release"] if mode == "release" else []
+                code, out, err = run([str(crescc), "build", *flags, "-o", str(exe), str(program)], cwd=work,
+                                     env={"CRES_SANITIZE": kind})
+                if code != 0:
+                    raise RuntimeError(f"sanitize: building with {kind} ({mode}) failed: {out}{err}")
+                code, out, err = run([str(exe)], cwd=work)
+                if code != 0 or err or "\n21 501501 499500\n" not in out or "free 49\n" not in out or not out.startswith("lock 100\n") or not out.endswith("free 100\n"):
+                    raise RuntimeError(f"sanitize: {kind} ({mode}) returned {(code, out[-500:], err[-3000:])!r}")
+            print(f"sanitize: a program with collections and a thread runs under {kind} without a report")
+        # Quellen aus nativeLibraries werden mit dem Schalter übersetzt
+        project = work / "native"
+        write(project / "cres.yaml", SAN_NATIVE_YAML)
+        write(project / "src" / "main.cres", SAN_NATIVE_MAIN)
+        write(project / "native" / "probe.c", SAN_NATIVE_C)
+        for kind, args, report in [("address", [], "heap-buffer-overflow")] + \
+                ([] if msvc else [("undefined", ["shift"], "shift exponent")]):
+            exe = work / f"native-{kind}{EXE_SUFFIX}"
+            code, out, err = run([str(crescc), "build", "--release", "-o", str(exe), str(project)], cwd=work,
+                                 env={"CRES_SANITIZE": kind, "CRES_BUILD_CACHE": str(work / "cache")})
+            if code != 0:
+                raise RuntimeError(f"sanitize: building the C source with {kind} failed: {out}{err}")
+            code, out, err = run([str(exe), *args], cwd=work)
+            if code != 99 or report not in err:
+                raise RuntimeError(f"sanitize: the C source under {kind} returned {(code, out, err[-2000:])!r}, "
+                                   f"expected exit 99 and {report!r}")
+            print(f"sanitize: {kind} reports {report!r} in a C source of nativeLibraries with exit code 99")
+        if not msvc:
+            # LeakSanitizer: nur der Zyklus aus shared ist ein Leck (R-12.11)
+            cycle = work / "cycle.cres"
+            write(cycle, SAN_CYCLE)
+            exe = work / f"cycle{EXE_SUFFIX}"
+            code, out, err = run([str(crescc), "build", "-o", str(exe), str(cycle)], cwd=work,
+                                 env={"CRES_SANITIZE": "address"})
+            if code != 0:
+                raise RuntimeError(f"sanitize: building the cycle failed: {out}{err}")
+            code, out, err = run([str(exe)], cwd=work)
+            if code != 99 or "LeakSanitizer" not in err or out != "cycle ab\n":
+                raise RuntimeError(f"sanitize: the cycle returned {(code, out, err[-2000:])!r}, expected a leak")
+            code, out, err = run([str(exe)], cwd=work, env={"ASAN_OPTIONS": "detect_leaks=0"})
+            if code != 0 or err:
+                raise RuntimeError(f"sanitize: the cycle without leak detection returned {(code, out, err[-2000:])!r}")
+            print("sanitize: LeakSanitizer reports a cycle of shared objects and nothing else")
+
+
 def expect_any(command, exit_code, message):
     """Exit code and a message on stdout or stderr."""
     code, out, err = run([str(c) for c in command])
@@ -3048,7 +3243,7 @@ if __name__ == "__main__":
         "cli": check_cli, "native": check_native, "registry": check_registry,
         "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
         "debug": check_debug, "dap": check_dap, "jobs": check_jobs, "cache": check_cache,
-        "stack": check_stack,
+        "stack": check_stack, "sanitize": check_sanitize,
     }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
