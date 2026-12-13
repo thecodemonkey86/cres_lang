@@ -933,15 +933,10 @@ public:
             string progKey = "";
             if (whole) {
                 progKey = tc.programKey(ws, release, cache);
-                string? hit = cache.find("p", progKey, tc.exeName(""));
-                if (hit != null) {
+                if (cache.fetch("p", progKey, tc.exeName(""), exe)) {
                     if (cache.trace) {
                         Console::error("build cache: program hit");
                     }
-                    if (File::exists(exe)) {
-                        File::delete(exe);
-                    }
-                    discard File::copyFile(hit, exe);
                     return 0;
                 }
             }

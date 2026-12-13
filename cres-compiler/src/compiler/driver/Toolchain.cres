@@ -562,12 +562,12 @@ public:
             return localRt;
         }
         string key = Sha256::hexText(keyBase(cache, optimize) + "|runtime " + runtimeFiles(true));
-        string? hit = cache.find("o", key, objExt());
-        if (hit != null) {
+        string local = Path::join(dir, "cres_rt" + objExt());
+        if (cache.fetch("o", key, objExt(), local)) {
             if (cache.trace) {
                 Console::error("build cache: runtime hit");
             }
-            return hit;
+            return local;
         }
         if (cache.trace) {
             Console::error("build cache: runtime compiled");
@@ -629,9 +629,9 @@ public:
             keys.push(key);
             sources.push(source);
             sizes.push(t.cost(k));
-            string? hit = cache.find("o", key, objExt());
-            if (hit != null) {
-                objs.push(hit);
+            string local = Path::join(dir, name + objExt());
+            if (cache.fetch("o", key, objExt(), local)) {
+                objs.push(local);
                 if (cache.trace) {
                     Console::error("build cache: part " + k.toString() + " (" + t.firstName(k) + ") hit");
                 }
@@ -641,7 +641,7 @@ public:
                 Console::error("build cache: part " + k.toString() + " (" + t.firstName(k) + ") compiled");
             }
             File::writeText(source, text);
-            objs.push(Path::join(dir, name + objExt()));
+            objs.push(local);
             todo.push(k);
         }
         // die aufwendigsten Teile zuerst, damit am Ende kein großer Teil allein läuft
@@ -891,9 +891,9 @@ public:
             string src = n.sources[k];
             string key = Sha256::hexText(start + "|source " + Toolchain::fileSum(src));
             keys.push(key);
-            string? hit = cache.find("o", key, objExt());
-            if (hit != null) {
-                objs.push(hit);
+            string obj = Path::join(dir, "native_" + n.name + "_" + k.toString() + objExt());
+            if (cache.fetch("o", key, objExt(), obj)) {
+                objs.push(obj);
                 if (cache.trace) {
                     Console::error("build cache: C source " + Path::fileName(src) + " of \"" + n.name + "\" hit");
                 }
@@ -902,7 +902,6 @@ public:
             if (cache.trace) {
                 Console::error("build cache: C source " + Path::fileName(src) + " of \"" + n.name + "\" compiled");
             }
-            string obj = Path::join(dir, "native_" + n.name + "_" + k.toString() + objExt());
             string[] args = nativeFlags(n, false);
             if (msvc) {
                 args.push("/c");

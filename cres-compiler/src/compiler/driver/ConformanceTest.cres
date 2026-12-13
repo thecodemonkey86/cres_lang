@@ -856,12 +856,7 @@ private:
         string progKey = "";
         if (cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");
-            string? hit = cache.find("p", progKey, tc.exeName(""));
-            if (hit != null) {
-                if (File::exists(exe)) {
-                    File::delete(exe);
-                }
-                discard File::copyFile(hit, exe);
+            if (cache.fetch("p", progKey, tc.exeName(""), exe)) {
                 return exe;
             }
         }

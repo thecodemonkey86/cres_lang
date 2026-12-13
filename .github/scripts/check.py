@@ -2757,7 +2757,8 @@ def cache_program(params):
 
 def check_cache(crescc):
     """Builds with the build cache give the same programs as builds without it (chapter Tools,
-    section 8, M30): changes, damaged entries, concurrent builds, the size limit, small parts."""
+    section 8, M30): changes, damaged entries, concurrent builds, builds while entries disappear,
+    the size limit, small parts."""
     import copy
     import random
     rng = random.Random(30)
@@ -2864,6 +2865,40 @@ def check_cache(crescc):
         if "program hit" not in trace:
             raise RuntimeError(f"cache: after concurrent builds the program was not in the cache: {trace}")
         print("cache: 8 concurrent builds with one cache are correct")
+
+        # 4b. builds while entries disappear, as when another run cleans up or stores the same
+        #     entry: a hit is copied and checked, and the copy is linked (before, the linker
+        #     could miss an entry it had found; LNK1181 under load)
+        import random
+        import threading
+        import time
+        stop = threading.Event()
+        removed = [0]
+
+        def remover():
+            rng = random.Random(4)
+            while not stop.is_set():
+                files = [f for f in (cache / "o").rglob("*") if f.is_file() and f.suffix != ".sum"]
+                if files:
+                    try:
+                        rng.choice(files).unlink()
+                        removed[0] += 1
+                    except OSError:
+                        pass    # open at this moment (Windows)
+                time.sleep(0.005)
+
+        thread = threading.Thread(target=remover)
+        thread.start()
+        try:
+            for _ in range(3):
+                with ThreadPoolExecutor(8) as pool:
+                    list(pool.map(lambda job: build(job[0], job[1] + "x", part_size=2048), jobs))
+        finally:
+            stop.set()
+            thread.join()
+        if removed[0] == 0:
+            raise RuntimeError("cache: no entry was deleted during the builds")
+        print(f"cache: 24 builds while {removed[0]} entries were deleted are correct")
 
         # 5. size limit: after a build that stores something the cache shrinks to the limit
         code, out, err = run([str(crescc), "cache", "info"], env=base_env)

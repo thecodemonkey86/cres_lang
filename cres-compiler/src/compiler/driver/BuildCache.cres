@@ -2,7 +2,8 @@
 // Abschnitt 8). Ein Eintrag ist eine Datei unter ihrem Schlüssel (SHA-256 aller Eingaben)
 // mit einer Prüfsummendatei daneben (Größe und SHA-256 des Inhalts). Geschrieben wird über
 // eine temporäre Datei und Umbenennen (SaveFile), damit gleichzeitige Läufe nie halbe Dateien
-// sehen; ein Eintrag, dessen Inhalt nicht zur Prüfsumme passt, gilt als fehlend.
+// sehen; ein Eintrag, dessen Inhalt nicht zur Prüfsumme passt, gilt als fehlend. Ein Treffer
+// wird in das Arbeitsverzeichnis des Laufs kopiert und dort geprüft (fetch).
 package compiler.driver;
 
 using cres.core.Exception;
@@ -105,31 +106,38 @@ public:
         return Path::join(Path::join(Path::join(dir, kind), key.substring(0, 2)), key + ext);
     }
 
-    // Pfad eines gültigen Eintrags oder null; ein Treffer zählt als Benutzung
-    string? find(string kind, string key, string ext) {
+    // Kopiert den Eintrag key nach dest, wenn er gültig ist; ein Treffer zählt als Benutzung.
+    // Geprüft wird die Kopie, nicht der Eintrag: Ein anderer Lauf kann den Eintrag zugleich neu
+    // ablegen oder beim Aufräumen löschen; gebunden wird deshalb nur die eigene Kopie (unter
+    // Windows fand der Linker sonst den Eintrag mitten im Ersetzen nicht, LNK1181)
+    bool fetch(string kind, string key, string ext, string dest) {
         if (!on()) {
-            return null;
+            return false;
         }
         string p = entryPath(kind, key, ext);
         string s = p + ".sum";
         try {
             if (!File::exists(p) || !File::exists(s)) {
-                return null;
+                return false;
             }
-            File sf = File::open(s);
-            string sum = sf.readAllText();
+            string sum = File::readText(s);
             string[] parts = sum.trim().split(" ");
             if (parts.length != 2) {
-                return null;
+                return false;
             }
             i64? size = i64::tryParse(parts[0]);
-            if (size == null || File::size(p) != size) {
-                return null;
+            if (size == null) {
+                return false;
             }
-            File f = File::open(p);
-            byte[] bytes = f.readAllBytes();
-            if (Sha256::hex(bytes) != parts[1]) {
-                return null;
+            if (File::exists(dest)) {
+                File::delete(dest);
+            }
+            // kopieren statt lesen und schreiben: copyFile nimmt die Rechte mit (Programme)
+            discard File::copyFile(p, dest);
+            byte[] bytes = File::readBytes(dest);
+            if (bytes.length != size || Sha256::hex(bytes) != parts[1]) {
+                BuildCache::removeQuietly(dest);
+                return false;
             }
             // Benutzung festhalten: die Prüfsummendatei neu schreiben, höchstens einmal je Stunde
             i64 now = SystemTime::now().epochNanos();
@@ -138,9 +146,42 @@ public:
                 w.writeText(sum);
                 w.commit();
             }
-            return p;
+            return true;
         } catch (Exception e) {
-            return null;
+            BuildCache::removeQuietly(dest);
+            return false;
+        }
+    }
+
+    // Löscht path, wenn es die Datei gibt; ein Fehler dabei wird übergangen
+    static void removeQuietly(string path) {
+        try {
+            if (File::exists(path)) {
+                File::delete(path);
+            }
+        } catch (Exception e) {
+            // die Datei bleibt; ein späterer Lauf überschreibt sie
+        }
+    }
+
+    // Ist der Eintrag unter p vorhanden und passt zu seiner Prüfsumme?
+    static bool valid(string p) {
+        try {
+            string s = p + ".sum";
+            if (!File::exists(p) || !File::exists(s)) {
+                return false;
+            }
+            string[] parts = File::readText(s).trim().split(" ");
+            if (parts.length != 2) {
+                return false;
+            }
+            i64? size = i64::tryParse(parts[0]);
+            if (size == null || File::size(p) != size) {
+                return false;
+            }
+            return Sha256::hex(File::readBytes(p)) == parts[1];
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -151,6 +192,11 @@ public:
         }
         try {
             string p = entryPath(kind, key, ext);
+            // Hat ein anderer Lauf denselben Eintrag schon abgelegt, bleibt er: Ersetzen könnte
+            // einen Lauf stören, der ihn gerade kopiert. Ein beschädigter Eintrag wird ersetzt.
+            if (BuildCache::valid(p)) {
+                return;
+            }
             Dir::create(Path::parent(p));
             File f = File::open(file);
             byte[] bytes = f.readAllBytes();
