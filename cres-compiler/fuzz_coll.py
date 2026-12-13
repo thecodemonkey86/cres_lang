@@ -3,7 +3,7 @@ SortedSet, Deque, PriorityQueue and chains, compared across the implementations.
 
     python cres-compiler/fuzz_coll.py [--seeds N] [--first S] [-j N] [--exe CRESCC]
                                       [--sanitize KIND] [--variants LIST] [--no-cresc]
-                                      [--keep DIR] [-v]
+                                      [--max-time SECONDS] [--keep DIR] [-v]
     python cres-compiler/fuzz_coll.py --show SEED
 
 Each program draws element types for its collections (every native kind, string, `own` objects
@@ -26,8 +26,9 @@ same kind of difference and written to --keep (default cres-compiler/build/fuzz_
 --variants native,sanitize builds only these native variants. Every build runs with
 CRES_JOBS=1 (the seeds already run in parallel, -j defaults to half the processors); a timeout
 (120 s per run, 900 s per build) is reported, not taken for a difference, and a difference is
-reduced only if it shows again. --show SEED prints the program of a seed. Exit code 0 if no
-difference and no timeout was found.
+reduced only if it shows again. --max-time starts no seed after so many seconds (the CI checks
+as many seeds as fit into its time); every 25 seeds a line reports the progress. --show SEED
+prints the program of a seed. Exit code 0 if no difference and no timeout was found.
 """
 
 import os
@@ -36,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -625,6 +627,8 @@ def main():
     exe = Path(opt("--exe", str(DEFAULT_EXE))).resolve()
     sanitize = opt("--sanitize", "")
     keep = Path(opt("--keep", str(HERE / "build" / "fuzz_coll"))).resolve()
+    max_time = float(opt("--max-time", "0"))
+    deadline = time.monotonic() + max_time if max_time > 0 else None
     verbose = "-v" in argv
     runner = Runner(exe, sanitize, "--no-cresc" not in argv, verbose)
     # --variants native,sanitize: nur diese nativen Varianten (die CI baut nur unter dem Sanitizer)
@@ -634,9 +638,22 @@ def main():
     found = 0
     slow = 0
     done = 0
+    skipped = 0
+    started = time.monotonic()
+
+    def one(s):
+        if deadline is not None and time.monotonic() > deadline:
+            return s, "skipped"
+        return check_seed(runner, s, keep)
+
     with ThreadPoolExecutor(jobs) as pool:
-        for seed, problem in pool.map(lambda s: check_seed(runner, s, keep), range(first, first + seeds)):
+        for seed, problem in pool.map(one, range(first, first + seeds)):
+            if problem == "skipped":
+                skipped += 1
+                continue
             done += 1
+            if done % 25 == 0:
+                print(f"{done} seeds checked ({time.monotonic() - started:.0f} s)", flush=True)
             if problem and problem.startswith("timeout"):
                 slow += 1
                 print(f"seed {seed}: {problem}", flush=True)
@@ -646,7 +663,8 @@ def main():
             elif verbose:
                 print(f"seed {seed}: ok", flush=True)
     names = ["interp"] + [n if n != "sanitize" else "sanitize " + sanitize for n, _ in runner.variants()] + (["cresc"] if runner.use_cresc else [])
-    print(f"{done} seeds ({', '.join(names)}; debug and release): {found} with a difference, {slow} with a timeout")
+    rest = f"; {skipped} not started (--max-time {max_time:g} s)" if skipped else ""
+    print(f"{done} seeds ({', '.join(names)}; debug and release): {found} with a difference, {slow} with a timeout{rest}")
     return 1 if found or slow else 0
 
 

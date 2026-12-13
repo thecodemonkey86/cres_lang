@@ -138,17 +138,37 @@ def runtime_header(path):
 
 
 def native_libs(path):
-    """C-Bibliotheken eines Tests aus Kapitel 15: (Ordner, Namen) aus KAPITEL/native/build,
-    gebaut von `crescc test`. Gebunden wird nur im Releasemodus (R-15.12)."""
+    """C-Bibliotheken eines Tests aus Kapitel 15: (Ordner, Namen) aus KAPITEL/native/build.
+    `crescc test` baut sie; fehlt der Ordner, baut dieses Skript sie wie Toolchain.sharedLib.
+    Gebunden wird nur im Releasemodus (R-15.12)."""
     if not path.is_dir():
         return None, []
-    build = path.parent.parent / "native" / "build"
-    if not (path.parent.parent / "native").is_dir():
+    native = path.parent.parent / "native"
+    build = native / "build"
+    if not native.is_dir():
         return None, []
+    sources = sorted(native.glob("*.c"))
     if not build.is_dir():
-        raise SystemExit(f"{build} fehlt: zuerst `crescc test` laufen lassen")
-    names = sorted(f.stem for f in (path.parent.parent / "native").glob("*.c"))
-    return build, names
+        build_native_libs(sources, build)
+    return build, [f.stem for f in sources]
+
+
+def build_native_libs(sources, build):
+    """Wie Toolchain.sharedLib in crescc: NAME.dll mit NAME.lib unter Windows (cl), sonst
+    libNAME.so (cc); ohne Sanitizer, wie unter crescc test"""
+    build = build.resolve()
+    build.mkdir(parents=True, exist_ok=True)
+    for src in (s.resolve() for s in sources):
+        if WIN:
+            cmd = ["cl", "/nologo", "/LD", "/O2", "/std:c17", "/utf-8", str(src),
+                   "/Fe" + str(build / (src.stem + ".dll")), "/Fo" + str(build) + "\\"]
+        else:
+            cmd = [os.environ.get("CC") or "cc", "-std=c17", "-O2", "-shared", "-fPIC", "-pthread", str(src),
+                   "-o", str(build / ("lib" + src.stem + (".dylib" if sys.platform == "darwin" else ".so")))]
+        p = subprocess.run(cmd, cwd=build, capture_output=True, text=True)
+        if p.returncode != 0:
+            shutil.rmtree(build, ignore_errors=True)
+            raise SystemExit(f"C-Testbibliothek {src.name} nicht gebaut: {p.stdout}{p.stderr}")
 
 
 def run_in_fresh_dir(cmd, stdin, env=None):
@@ -599,6 +619,7 @@ def main():
         parallel = []
         serial = []
         for path in todo:
+            native_libs(path)    # fehlende C-Testbibliotheken einmal vorab bauen, nicht im Pool
             modes = runtime_header(path)[0] or ["debug", "release"]
             for mode in modes:
                 (serial if alone(path) else parallel).append((path, mode))

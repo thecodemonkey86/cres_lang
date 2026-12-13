@@ -242,12 +242,18 @@ jobs:
         if: matrix.part == 'compare'
         # l30_pool_wait_in_own_task: known difference in the message after the program error
         run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined --fr 50 --skip l30_pool_wait_in_own_task
-      - name: Fuzz the collections (seeds 0 to 99, native under the sanitizers against cresi)
+      # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
+      # the runtime is compiled once per mode instead of twice per seed
+      - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)
         if: matrix.part == 'fuzz-1'
-        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 100 --first 0 --sanitize address,undefined --variants sanitize --no-cresc
-      - name: Fuzz the collections (seeds 100 to 199, native under the sanitizers against cresi)
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 500 --first 0 -j 4 --max-time 1500 --sanitize address,undefined --variants sanitize --no-cresc
+      - name: Fuzz the collections (seeds from 500, native under the sanitizers against cresi)
         if: matrix.part == 'fuzz-2'
-        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 100 --first 100 --sanitize address,undefined --variants sanitize --no-cresc
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_coll.py --seeds 500 --first 500 -j 4 --max-time 1500 --sanitize address,undefined --variants sanitize --no-cresc
       - name: Build crescc under AddressSanitizer and UndefinedBehaviorSanitizer
         if: matrix.part == 'compiler'
         run: sh .github/scripts/sanitized-compiler.sh build-asan
