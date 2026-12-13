@@ -107,10 +107,12 @@ typedef struct RObj {
     uint8_t ek;                 /* M33: kompakter Vektor, Art der Elemente (RT_BOOL..RT_F64); 0: rv;
                                  * M50: RT_TUP: die Elemente von Tupeln mit je tn Elementen hintereinander */
     uint8_t tn;                 /* M50: Zahl der Elemente je Tupel (ek == RT_TUP) */
+    uint16_t tstep;             /* M51: Plätze eines Tupels in Byte (ek == RT_TUP) */
     int64_t len, cap;
     rv* slots;                  /* Felder (geerbte zuerst) bzw. Elemente (kompakt: in der Breite der Art) */
     const struct RTy** targs;   /* Typargumente der Klasse (R-7.26) */
     int32_t ntargs;
+    uint32_t tsc;               /* M51: Gestalt der Tupel (ek == RT_TUP), siehe RT_SHP_K */
     void* native;               /* eingebaute Inhalte (StringBuilder, Hash-Index) */
 } RObj;
 
@@ -233,6 +235,18 @@ RV_INLINE rv rv_mk(int64_t v, int32_t x, uint8_t tag, uint8_t form) {
     r.meta = (uint64_t)tag | ((uint64_t)form << 8);
     return r;
 }
+/* M51: dasselbe mit y (in einem Schreibvorgang, damit ein folgendes Lesen des ganzen rv nicht
+ * auf zwei Schreibvorgänge warten muss) */
+RV_INLINE rv rv_mk_xy(int64_t v, int32_t x, int32_t y, uint8_t tag, uint8_t form) {
+    rv r;
+#ifdef CRES_SSE2
+    _mm_storeu_si128((__m128i*)&r, _mm_set_epi64x((int64_t)(((uint64_t)(uint32_t)y << 32) | (uint32_t)x), v));
+#else
+    r.v.i = v; r.x = x; r.y = y;
+#endif
+    r.meta = (uint64_t)tag | ((uint64_t)form << 8);
+    return r;
+}
 RV_INLINE rv rv_with_form(rv v, uint8_t form) {
     v.meta = (uint64_t)v.tag | ((uint64_t)form << 8);
     return v;
@@ -286,6 +300,35 @@ static inline int rt_is_prim(rv v) { return v.tag >= RT_BOOL && v.tag <= RT_STR;
 static inline rv* rt_tup_items(rv t) { return (rv*)t.v.p; }
 static inline int32_t rt_tup_n(rv t) { return t.x; }
 #define RT_TUP_AGG(p) ((RAgg*)((char*)(p) - offsetof(RAgg, items)))
+/* M51: Gestalt eines Tupels, in y des Tupelwerts und in tsc eines Vektors aus Tupeln: je
+ * Element 4 Bit, 0 für einen Platz aus rv (24 Byte), sonst ein roher Platz von 8 Byte mit den
+ * Bits von v eines rv der Art (Wert + 3, RT_BOOL..RT_F64). Höchstens 8 Elemente; 0 heißt „alle
+ * rv“ (die Form aus M50, auch jedes eigene Tupel). Ein roher Platz ist das Wertfeld eines rv, das
+ * am Anfang des rv liegt: Ein Zeiger auf den Wert eines Elements ist in beiden Formen der Anfang
+ * des Platzes. */
+#define RT_SHP_K(code, k) ((int)(((uint32_t)(code) >> (4 * (k))) & 15u))
+static inline int rt_shp_off(uint32_t code, int k) {
+    int off = 0;
+    for (int j = 0; j < k; j++) off += RT_SHP_K(code, j) ? 8 : (int)sizeof(rv);
+    return off;
+}
+/* Plätze eines Tupels mit n Elementen in Byte */
+static inline int rt_shp_size(uint32_t code, int n) { return rt_shp_off(code, n); }
+/* Adresse des Werts von Element k (Versatz off nach der Gestalt) eines Tupelwerts mit der
+ * Gestalt 0 oder einer anderen: für Elemente nativen Typs im erzeugten Code */
+#ifdef CRES_NATCHECK
+/* M51: unter CRES_NATCHECK prüft jeder getypte Zugriff, dass die Gestalt des Werts zur statischen
+ * passt (rt_tupp_check in cres_rt.c bricht sonst ab) */
+char* rt_tupp_check(rv t, int k, int off);
+#define RT_TUPP(t, k, off) rt_tupp_check((t), (k), (off))
+#else
+#define RT_TUPP(t, k, off) ((char*)(t).v.p + ((t).y ? (off) : (k) * (int)sizeof(rv)))
+#endif
+/* Wert eines Elements nativen Typs an der Adresse p (RT_TUPP, rn_tup_index_ref): Ganzzahlen,
+ * bool, char und byte als int64_t, f64 als double, f32 als float (wie FI, FF, FG) */
+#define TI(p) (*(int64_t*)(p))
+#define TF(p) (*(double*)(p))
+#define TG(p) (*(float*)(p))
 
 /* Strings */
 rv rt_lit_new(RStr** cache, const char* s, int64_t len);
@@ -326,6 +369,22 @@ RV_INLINE rv rv_view(rv v) {
     }
     return v;
 }
+
+/* M51: Element i eines Tupelwerts als Sicht; ein rohes Element wird verpackt */
+rv rt_tup_item_s(rv t, int i);
+static inline rv rt_tup_item(rv t, int i) {
+    if (!t.y) return rv_view(((rv*)t.v.p)[i]);
+    return rt_tup_item_s(t, i);
+}
+/* M51: dasselbe nur zum Lesen (Gleichheit, Vergleich, Hash): das rv des Platzes, wie es ist */
+rv rt_tup_peek_s(rv t, int i);
+static inline rv rt_tup_peek(rv t, int i) {
+    if (!t.y) return ((rv*)t.v.p)[i];
+    return rt_tup_peek_s(t, i);
+}
+/* M51: die Bits eines Grundwerts x für einen rohen Platz der Art k (umgewandelt, wenn x eine
+ * andere Zahlenart hat) */
+int64_t rt_raw_bits(rv x, uint8_t k);
 
 /* Besitzt der Wert etwas, das freigegeben werden muss? (owning; dazu Strings und Lambdas) */
 RV_INLINE int rt_owning(rv v) {
@@ -465,10 +524,12 @@ rv rt_vec_from(int n, rv* items);               /* Array-Literal */
  * und schreibt über rt_vec_put; ein Wert anderer Art macht den Vektor wieder zu einem aus rv
  * (rt_vec_widen, nur dort, wo der Vektor ohnehin geändert wird). M50: Ein Vektor aus Tupeln
  * (ek RT_TUP) legt die Elemente aller Tupel ohne Kopf hintereinander in seine Plätze, je tn;
- * rt_vec_view liefert eine Sicht auf die Plätze eines Tupels. */
+ * rt_vec_view liefert eine Sicht auf die Plätze eines Tupels. M51: Die Plätze eines Tupels folgen
+ * der Gestalt tsc (Elemente nativen Typs roh in 8 Byte), tstep ist ihre Größe in Byte. */
 RObj* rt_vec_new_k(int64_t cap, uint8_t ek);
 rv rt_vec_from_k(int n, rv* items, uint8_t ek);     /* Array-Literal mit bekannter Art */
 rv rt_vec_from_t(int n, rv* items, int tn);         /* M50: Array-Literal aus Tupeln mit tn Elementen */
+rv rt_vec_from_ts(int n, rv* items, int tn, uint32_t code); /* M51: dasselbe mit der Gestalt code */
 /* M50: push eines Tupel-Literals mit den eigenen Elementen items: in einen Vektor aus Tupeln
  * direkt in die Plätze, sonst als Tupel */
 int rt_vec_push_items(rv* out, rv recv, int n, rv* items);
@@ -518,9 +579,14 @@ RV_INLINE double rt_ek_getf(const void* b, uint8_t k, int64_t i) {
 RV_INLINE rv rt_ek_load(const RObj* o, int64_t i) {
     return rv_mk(rt_ek_geti(o->slots, o->ek, i), 0, o->ek, F_OWN);
 }
-/* M50: Sicht auf das Tupel i eines Vektors aus Tupeln: sie zeigt auf seine Plätze */
+/* M51: Plätze des Tupels i eines Vektors aus Tupeln (Schrittweite tstep in Byte) */
+RV_INLINE char* rt_tup_blk(const RObj* o, int64_t i) {
+    return (char*)o->slots + (size_t)i * o->tstep;
+}
+/* M50: Sicht auf das Tupel i eines Vektors aus Tupeln: sie zeigt auf seine Plätze; M51: mit
+ * der Gestalt des Vektors */
 RV_INLINE rv rt_tup_at(const RObj* o, int64_t i) {
-    return rv_mk((int64_t)(intptr_t)(o->slots + i * o->tn), o->tn, RT_TUP, F_BORROW);
+    return rv_mk_xy((int64_t)(intptr_t)rt_tup_blk(o, i), o->tn, (int32_t)o->tsc, RT_TUP, F_BORROW);
 }
 /* Sicht auf das Element i eines Vektors gleich welcher Art */
 RV_INLINE rv rt_vec_view(const RObj* o, int64_t i) {
@@ -652,6 +718,7 @@ static inline void rt_cell_end(rv* p, rv* cell, rv* base, int64_t pos) {
  * Vergleichen des Elements (M19); die Grenze wird geprüft wie bei rt_index */
 #ifdef CRES_NATCHECK
 void rn_check_live(const RObj* o);
+void rn_check_shape(const RObj* o, int k, int off);   /* M51: CRES_NATCHECK */
 #endif
 static inline int rn_index_ref(rv** out, rv obj, int64_t i) {
     if (obj.tag == RT_OBJ) {
@@ -668,7 +735,9 @@ static inline int rn_index_ref(rv** out, rv obj, int64_t i) {
 }
 
 /* M50: Element k von v[i] eines Vektors aus Tupeln als Ort, kompakt (Schrittweite tn) oder in
- * einem rv-Platz; die Grenze wird geprüft wie bei rt_index */
+ * einem rv-Platz; die Grenze wird geprüft wie bei rt_index. M51: Ist das Element roh (Gestalt
+ * des Vektors), zeigt *out auf den rohen Platz; der erzeugte Code liest dort nur den Wert eines
+ * Elements nativen Typs, der in beiden Formen am Anfang des Platzes steht. */
 int rn_tup_index_slow(rv** out, rv obj, int64_t i, int k);
 static inline int rn_tup_index_ref(rv** out, rv obj, int64_t i, int k) {
     if (obj.tag == RT_OBJ) {
@@ -677,7 +746,24 @@ static inline int rn_tup_index_ref(rv** out, rv obj, int64_t i, int k) {
         rn_check_live(o);
 #endif
         if (!o->cls && o->ek == RT_TUP && i >= 0 && i < o->len) {
-            *out = &o->slots[i * o->tn + k];
+            *out = (rv*)(rt_tup_blk(o, i) + (o->tsc ? rt_shp_off(o->tsc, k) : k * (int)sizeof(rv)));
+            return ST_OK;
+        }
+    }
+    return rn_tup_index_slow(out, obj, i, k);
+}
+
+/* M51: dasselbe mit dem Versatz off des Elements k in der Gestalt des statischen Typs (die
+ * Gestalt eines Vektors ist entweder diese oder 0) */
+static inline int rn_tup_ref_o(rv** out, rv obj, int64_t i, int k, int off) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+#ifdef CRES_NATCHECK
+        rn_check_live(o);
+        rn_check_shape(o, k, off);
+#endif
+        if (!o->cls && o->ek == RT_TUP && i >= 0 && i < o->len) {
+            *out = (rv*)(rt_tup_blk(o, i) + (o->tsc ? off : k * (int)sizeof(rv)));
             return ST_OK;
         }
     }
@@ -903,6 +989,10 @@ int rn_len_slow(int64_t* out, rv obj, int bytes);
 RN_INLINE rv rn_box(int64_t v, uint8_t tag) {
     return rv_mk(v, 0, tag, F_OWN);
 }
+/* M51: einen nativen Wert an einen rv-Ort schreiben; hält der Ort schon einen Wert dieser Art,
+ * nur den Wert (8 Byte statt eines ganzen rv; ein Grundwert besitzt nichts) */
+#define RN_SET(place, x, tg) do { rv* rn_p_ = &(place); int64_t rn_x_ = (x); if (rn_p_->tag == (tg)) rn_p_->v.i = rn_x_; else *rn_p_ = rn_box(rn_x_, (tg)); } while (0)
+#define RN_SETF(place, x) do { rv* rn_p_ = &(place); double rn_x_ = (x); if (rn_p_->tag == RT_F64) rn_p_->v.f = rn_x_; else *rn_p_ = rv_f64(rn_x_); } while (0)
 RN_INLINE int rn_fits(int64_t r, uint8_t tag) {
     switch (tag) {
     case RT_I8: return r >= -128 && r <= 127;
@@ -1515,6 +1605,9 @@ int rt_map_put(rv* out, rv self, rv* args);
 int rt_set_length(rv* out, rv self, rv* args);
 int rt_set_contains(rv* out, rv self, rv* args);
 int rt_set_add(rv* out, rv self, rv* args);
+/* M51: dasselbe mit einem geliehenen Tupel-Literal als Schlüssel (args[0]) */
+int rt_map_put_b(rv* out, rv self, rv* args);
+int rt_set_add_b(rv* out, rv self, rv* args);
 int rt_map_getOrPut(rv* out, rv self, rv* args);
 int rt_map_remove(rv* out, rv self, rv* args);
 int rt_set_remove(rv* out, rv self, rv* args);

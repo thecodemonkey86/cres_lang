@@ -121,6 +121,8 @@ public:
     // M34: der gerade erzeugte Wert ownedTmp ist null oder ein Grundwert genau dieser Art
     string exactTag = "";
     i64 exactAt = -1;
+    // M51: das erste Argument (Schlüssel von Map.put, Set.add) darf als geliehene Sicht gehen
+    bool keyView = false;
     GScope[] scopes = [];
     string[] targets = [];
     // C-Ausdruck für this; leer: kein this
@@ -1085,7 +1087,7 @@ private:
 
     // M48: Ist der C-Ort ein rohes Feld (kein rv)?
     static bool isRaw(string place) {
-        return place.startsWith("FI(") || place.startsWith("FF(") || place.startsWith("FG(");
+        return place.startsWith("FI(") || place.startsWith("FF(") || place.startsWith("FG(") || place.startsWith("TI(") || place.startsWith("TF(") || place.startsWith("TG(");
     }
 
     // M48: Wert eines Orts als rv (Sicht); ein rohes Feld wird verpackt
@@ -1225,6 +1227,83 @@ private:
             return 0;
         }
         return n;
+    }
+
+    // M51: Nummer der Art eines Grundwerts für einen rohen Platz (Wert des RT_…-Tags minus 3,
+    // RT_SHP_K in cres_rt.h); 0, wenn ein Element dieses Typs ein rv-Platz ist
+    i64 rawKindNum(i64 t) {
+        if (nkindOf(t) == "") {
+            return 0;
+        }
+        string[] tags = ["RT_BOOL", "RT_CHAR", "RT_BYTE", "RT_I8", "RT_I16", "RT_I32", "RT_I64", "RT_U8", "RT_U16", "RT_U32", "RT_U64", "RT_F32", "RT_F64"];
+        string g = CGen::ctag(c.types.rawPrim(t));
+        for (i64 i = 0; i < tags.length; i++) {
+            if (tags[i] == g) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    // M51: Gestalt eines Tupeltyps: je Element 4 Bit (rawKindNum), Element 0 in den unteren Bits;
+    // 0, wenn kein Element roh liegt, bei mehr als 8 Elementen und mit CRES_GEN_NOCOMPACT
+    i64 tupShape(i64 tt) {
+        if (tt < 0 || noCompact) {
+            return 0;
+        }
+        i64 t = c.types.core(tt);
+        if (c.types.kind(t) != TK::Tuple || tupHasParam(t)) {
+            return 0;
+        }
+        i64 n = c.types.nargs(t);
+        if (n > 8) {
+            return 0;
+        }
+        i64 code = 0;
+        for (i64 i = n - 1; i >= 0; i--) {
+            code = code * 16 + rawKindNum(c.types.arg(t, i));
+        }
+        return code;
+    }
+
+    // M51: Hat der Tupeltyp ein Element vom Typ eines Typ-Parameters? Dann steht seine Gestalt
+    // nicht fest (eine Belegung mit einer nativen Art legt das Element roh ab): Code mit diesem
+    // Typ legt Tupel der Gestalt 0 an und liest Elemente über rt_tup_item
+    bool tupHasParam(i64 tt) {
+        i64 t = c.types.core(tt);
+        if (c.types.kind(t) != TK::Tuple) {
+            return false;
+        }
+        for (i64 i = 0; i < c.types.nargs(t); i++) {
+            if (c.types.kind(c.types.core(c.types.arg(t, i))) == TK::Param) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // M51: Versatz des Elements k in den Plätzen eines Tupels der Gestalt code (RT_TUPP)
+    static i64 shapeOff(i64 code, i64 k) {
+        i64 off = 0;
+        i64 c0 = code;
+        for (i64 j = 0; j < k; j++) {
+            off = off + (c0 % 16 != 0 ? 8 : 24);
+            c0 = c0 / 16;
+        }
+        return off;
+    }
+
+    // M51: C-Ort des Werts von Element k eines Tupelwerts tv (Ort oder Zwischenwert) mit einem
+    // Element nativen Typs der Art tag: TI, TF oder TG über RT_TUPP, in beiden Formen
+    static string tupRawRef(string tv, i64 k, i64 off, string tag) {
+        string p = "RT_TUPP(" + tv + ", " + k.toString() + ", " + off.toString() + ")";
+        if (tag == "RT_F64") {
+            return "TF(" + p + ")";
+        }
+        if (tag == "RT_F32") {
+            return "TG(" + p + ")";
+        }
+        return "TI(" + p + ")";
     }
 
     // M50: Arten der Elemente eines Tupels aus Grundwerten (2 bis 8), das als Ergebnis einer
@@ -1980,6 +2059,13 @@ private:
     static string natSet(string place, string x, string tag) {
         if (place.startsWith("x") || CGen::isRaw(place)) {
             return place + " = " + x + ";";
+        }
+        // M51: hält der Ort schon einen Wert der Art, wird nur der Wert geschrieben
+        if (tag == "RT_F64") {
+            return "RN_SETF(" + place + ", " + x + ");";
+        }
+        if (tag != "RT_F32" && tag != "0" && tag != "") {
+            return "RN_SET(" + place + ", " + x + ", " + tag + ");";
         }
         return place + " = " + rnBox(x, tag) + ";";
     }
@@ -4699,6 +4785,12 @@ private:
             }
             string xv = declareTyped(nameNode.text, dt);
             emit(natSet(xv, x, tag));
+        } else if (strViewOk(d)) {
+            // M51: ein String-Element eines zerlegten Tupels als Sicht, ohne Zählen
+            string v = eval(d.kids[2]);
+            i64 sdt = declOf(nameNode);
+            string x = declareTyped(nameNode.text, sdt);
+            emit(x + " = " + v + ";");
         } else if (d.kids.length > 2) {
             string v = store(d.kids[2]);
             i64 dt = declOf(nameNode);
@@ -4720,6 +4812,25 @@ private:
                 emit(x + " = rv_uninit();");
             }
         }
+    }
+
+    // M51: const string s = $seqm_….$k aus der Zerlegung in for (R-8.23): Das Tupel bleibt in der
+    // verborgenen Variable bis zum Ende des Durchlaufs, niemand kann es ändern; s darf deshalb eine
+    // Sicht auf das Element sein (ein String wird bei jeder Weitergabe geteilt, share)
+    bool strViewOk(Node d) mut {
+        if (noCompact || d.text != "const" || d.kids.length < 3) {
+            return false;
+        }
+        i64 dt = declOf(d.kids[1]);
+        if (dt < 0 || c.types.kind(dt) != TK::Prim || c.types.rawPrim(dt) != "string") {
+            return false;
+        }
+        ref Node init = d.kids[2];
+        if (init.kind != "member" || init.kids[0].kind != "name" || !init.kids[0].text.startsWith("$seqm_") || !init.kids[1].text.startsWith("$")) {
+            return false;
+        }
+        i64 ot = typeOf(init.kids[0]);
+        return ot >= 0 && c.types.kind(ot) == TK::Tuple && typeOf(init) == dt;
     }
 
     // ref T x = e: Sperre bis zum Blockende (R-5.24), Sicht auf den Wert
@@ -6539,6 +6650,9 @@ private:
             if (ot < 0) {
                 return "";
             }
+            if (c.types.kind(ot) == TK::Tuple && e.kids[1].text.startsWith("$")) {
+                return tupElemPlace(object, ot, e.kids[1].text);
+            }
             if (c.types.kind(ot) != TK::Named || rootVar(object) != "") {
                 return "";
             }
@@ -6553,6 +6667,33 @@ private:
             return fieldRef(c.types.idOf(ot), idx, o);
         }
         return "";
+    }
+
+    // M51: Element $k eines Tupels über einen Ort (Variable, Feld, Element eines Tupels): bei
+    // einem Element nativen Typs ein roher Ort (TI, TF, TG), sonst der rv-Platz, in beiden Formen
+    // des Tupels (Gestalt 0 oder die des Typs); "" ohne Ort oder mit CRES_GEN_NOCOMPACT
+    string tupElemPlace(Node object, i64 ot, string fname) mut {
+        if (noCompact || rootVar(object) != "") {
+            return "";
+        }
+        i64? kk = i64::tryParse(fname.substring(1, fname.length));
+        if (kk == null || kk < 0 || kk >= c.types.nargs(ot)) {
+            return "";
+        }
+        i64 k = kk ?? 0;
+        if (tupHasParam(ot)) {
+            return "";
+        }
+        string o = rvPlace(object);
+        if (o == "" || CGen::isRaw(o)) {
+            return "";
+        }
+        i64 off = CGen::shapeOff(tupShape(ot), k);
+        i64 et = c.types.arg(ot, k);
+        if (nkindOf(et) != "") {
+            return CGen::tupRawRef(o, k, off, CGen::ctag(c.types.rawPrim(et)));
+        }
+        return "(*(rv*)RT_TUPP(" + o + ", " + k.toString() + ", " + off.toString() + "))";
     }
 
     // Feld über eine lokale Variable, deren Objekt shared sein kann (M24): der Ort des Felds;
@@ -6690,6 +6831,10 @@ private:
             if (tt < 0 || c.types.kind(tt) != TK::Tuple || tobj.kind != "index") {
                 return false;
             }
+            if (!noCompact && tupHasParam(tt)) {
+                // M51: das Element kann roh liegen, ohne dass der Typ es sagt
+                return false;
+            }
             ref Node seq = tobj.kids[0];
             ref Node tix = tobj.kids[1];
             i64 st = typeOf(seq);
@@ -6735,7 +6880,29 @@ private:
             string tobj = placeEx(tix.kids[0]);
             string tiv = nat(tix.kids[1]);
             string tpt = ptrTmp();
-            call("rn_tup_index_ref(&" + tpt + ", " + tobj + ", " + tiv + ", " + tname.substring(1, tname.length) + ")");
+            i64 tk = i64::tryParse(tname.substring(1, tname.length)) ?? 0;
+            if (noCompact) {
+                call("rn_tup_index_ref(&" + tpt + ", " + tobj + ", " + tiv + ", " + tk.toString() + ")");
+            } else {
+                // M51: mit dem Versatz in der Gestalt des statischen Typs
+                i64 tixTy = typeOf(tix);
+                i64 tcode = tupShape(tixTy);
+                i64 toff = CGen::shapeOff(tcode, tk);
+                call("rn_tup_ref_o(&" + tpt + ", " + tobj + ", " + tiv + ", " + tk.toString() + ", " + toff.toString() + ")");
+            }
+            // M51: Ein Element nativen Typs kann roh liegen; der Zeiger zeigt in beiden Formen auf
+            // seinen Wert
+            i64 elt = typeOf(e);
+            if (!noCompact && nkindOf(elt) != "") {
+                string etag = CGen::ctag(c.types.rawPrim(elt));
+                if (etag == "RT_F64") {
+                    return "TF(" + tpt + ")";
+                }
+                if (etag == "RT_F32") {
+                    return "TG(" + tpt + ")";
+                }
+                return "TI(" + tpt + ")";
+            }
             return "(*" + tpt + ")";
         }
         ref Node object = e.kids[0];
@@ -8492,6 +8659,19 @@ private:
             for (Node x : e.kids) {
                 vs.push(store(x));
             }
+            if (k == "tuple") {
+                // M51: Zahlen in der Art ihres Elementtyps (R-4.35), damit ein getypter Zugriff
+                // das Element roh lesen kann (ein f32 in einem f64-Element)
+                i64 lt = typeOf(e);
+                if (lt >= 0 && c.types.kind(lt) == TK::Tuple && c.types.nargs(lt) == n) {
+                    for (i64 i = 0; i < n; i++) {
+                        i64 ety = c.types.arg(lt, i);
+                        if (Num::isNumeric(primOf(ety))) {
+                            convertFrom(vs[i], ety, e.kids[i]);
+                        }
+                    }
+                }
+            }
             string arr = tmpArray(n);
             for (i64 i = 0; i < n; i++) {
                 emit("(" + arr + ")[" + i.toString() + "] = " + vs[i] + ";");
@@ -8506,7 +8686,12 @@ private:
                 if (ek != "") {
                     emit(r + " = rt_vec_from_k(" + n.toString() + ", " + arr + ", " + ek + ");");
                 } else if (tk > 0) {
-                    emit(r + " = rt_vec_from_t(" + n.toString() + ", " + arr + ", " + tk.toString() + ");");
+                    i64 code = tupShape(c.types.arg(c.types.core(litTy), 0));
+                    if (code != 0) {
+                        emit(r + " = rt_vec_from_ts(" + n.toString() + ", " + arr + ", " + tk.toString() + ", " + code.toString() + "u);");
+                    } else {
+                        emit(r + " = rt_vec_from_t(" + n.toString() + ", " + arr + ", " + tk.toString() + ");");
+                    }
                 } else {
                     emit(r + " = rt_vec_from(" + n.toString() + ", " + arr + ");");
                 }
@@ -9075,7 +9260,19 @@ private:
         if (fname.startsWith("$") && ot >= 0 && c.types.kind(c.types.core(ot)) == TK::Tuple) {
             // M49 (R-4.35), M50 (R-4.49): Element i eines Tupels als Sicht; der Tupelwert zeigt
             // auf seine Elemente
-            emit(r + " = rv_view(((rv*)(" + ov + ").v.p)[" + fname.substring(1, fname.length) + "]);");
+            // M51: über RT_TUPP inline in beiden Formen (rohe Elemente verpackt)
+            i64 k = i64::tryParse(fname.substring(1, fname.length)) ?? 0;
+            i64 tt = c.types.core(ot);
+            i64 off = CGen::shapeOff(tupShape(tt), k);
+            i64 et = c.types.arg(tt, k);
+            if (noCompact || tupHasParam(tt)) {
+                emit(r + " = rt_tup_item(" + ov + ", " + k.toString() + ");");
+            } else if (nkindOf(et) != "") {
+                string etag = CGen::ctag(c.types.rawPrim(et));
+                emit(r + " = " + CGen::rnBox(CGen::tupRawRef(ov, k, off, etag), etag) + ";");
+            } else {
+                emit(r + " = rv_view(*(rv*)RT_TUPP(" + ov + ", " + k.toString() + ", " + off.toString() + "));");
+            }
         } else if (idx >= 0) {
             emit(r + " = " + CGen::rvOf(fieldRef(d, idx, ov), fieldTag(d, idx)) + ";");
         } else if (fname == "length" || fname == "byteLength") {
@@ -9117,7 +9314,7 @@ private:
                 continue;
             }
             string v = "";
-            string view = takes ? "" : tupleView(a);
+            string view = takes && !(f.keyView && i == 0) ? "" : tupleView(a);
             if (view != "") {
                 v = view;
             } else if (takes || consumes(a)) {
@@ -9626,6 +9823,43 @@ private:
         return true;
     }
 
+    // M51: Map.put(k, v) und Set.add(k) mit einem Tupel-Literal aus Grundwerten als Schlüssel:
+    // der Schlüssel geht als Sicht auf ein Feld der Anweisung an rt_map_put_b bzw. rt_set_add_b,
+    // die nur dann ein Tupel anlegen, wenn der Schlüssel nicht im Index der Sammlung steht; der
+    // Name des Einstiegs oder "" (CRES_GEN_NOCOMPACT: nie)
+    string collPutB(MethodInfo m, Node callee, Node argsNode) mut {
+        if (noCompact || m.isStatic || callee.kind != "member" || callee.kids[0].kind == "base") {
+            return "";
+        }
+        if (c.p.defs[m.owner].pkg != "cres.collections" || !isNative(m.owner, m.member)) {
+            return "";
+        }
+        string cn = c.p.defs[m.owner].name;
+        string fn = "";
+        if (cn == "Map" && m.name == "put" && argsNode.kids.length == 2) {
+            fn = "rt_map_put_b";
+        } else if (cn == "Set" && m.name == "add" && argsNode.kids.length == 1) {
+            fn = "rt_set_add_b";
+        } else {
+            return "";
+        }
+        Node lit = CGen::unparen(argsNode.kids[0].kids[0]);
+        if (lit.kind != "tuple") {
+            return "";
+        }
+        i64 tt = typeOf(lit);
+        if (tt < 0 || c.types.kind(tt) != TK::Tuple || c.types.nargs(tt) != lit.kids.length) {
+            return "";
+        }
+        for (i64 i = 0; i < lit.kids.length; i++) {
+            string k = nkindOf(c.types.arg(tt, i));
+            if (k == "" || CGen::isFloatKind(k)) {
+                return "";
+            }
+        }
+        return fn;
+    }
+
     // M49: begin, done, next und at(cursor) von Map und Set mit einem nativen Cursor (die
     // Cursor-Schleifen der Ketten): C-Ausdrücke und at ohne Hülle und Argumentfeld
     bool collCursorCall(string r, MethodInfo m, Node callee, Node argsNode) mut {
@@ -9753,7 +9987,10 @@ private:
                 }
             }
         }
+        string putB = collPutB(m, callee, argsNode);
+        f.keyView = putB != "";
         string arr = args(argsNode, m.params, locked);
+        f.keyView = false;
         string fn = "cres__M_" + m.owner.toString() + "_" + m.member.toString();
         if (!exact && !m.isStatic && !(recvIsClass(callee) && !overridden(m.owner, m.member))) {
             fn = dispatchName(m);
@@ -9768,6 +10005,9 @@ private:
                     fn = sp;
                 }
             }
+        }
+        if (putB != "") {
+            fn = putB;
         }
         string rview = recv;
         if (recv != "rv_null()") {

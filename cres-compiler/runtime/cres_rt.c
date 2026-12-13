@@ -1501,10 +1501,9 @@ rv rt_promote_slow(rv v) {
         return v;
     case RT_TUP:
         if (v.form == F_BORROW) {
-            rv* it = rt_tup_items(v);
             int32_t k = rt_tup_n(v);
             RAgg* n = agg_new(k);
-            for (int i = 0; i < k; i++) n->items[i] = rt_promote(rv_view(it[i]));
+            for (int i = 0; i < k; i++) n->items[i] = rt_promote(rt_tup_item(v, i));
             return tup_of(n);
         }
         return v;
@@ -1532,7 +1531,7 @@ rv rt_own_copy(rv v) {
         rv* it = rt_tup_items(v);
         int32_t k = rt_tup_n(v);
         RAgg* n = agg_new(k);
-        for (int i = 0; i < k; i++) n->items[i] = rt_own_copy(v.form == F_BORROW ? rv_view(it[i]) : it[i]);
+        for (int i = 0; i < k; i++) n->items[i] = rt_own_copy(v.form == F_BORROW ? rt_tup_item(v, i) : it[i]);
         return tup_of(n);
     }
     case RT_FUNC: {
@@ -1558,9 +1557,8 @@ int rt_plain(rv v) {
     case RT_ENUM: return rt_enums[v.x]->plain;
     case RT_ENUMD: return rt_enums[((RAgg*)v.v.p)->def]->plain;
     case RT_TUP: {
-        rv* it = rt_tup_items(v);
         for (int i = 0; i < rt_tup_n(v); i++)
-            if (!rt_plain(it[i])) return 0;
+            if (!rt_plain(rt_tup_item(v, i))) return 0;
         return 1;
     }
     default: return 1;
@@ -1680,7 +1678,7 @@ void rt_obj_fail(RObj* o) {
 
 /* Breite eines Elements in Bytes (M33: kompakte Vektoren in der Breite ihrer Art) */
 static size_t vec_esize(const RObj* o) {
-    if (o->ek == RT_TUP) return sizeof(rv) * (size_t)o->tn;
+    if (o->ek == RT_TUP) return (size_t)o->tstep;
     return o->ek ? (size_t)rt_ek_width(o->ek) : sizeof(rv);
 }
 
@@ -1699,12 +1697,76 @@ RObj* rt_vec_new_k(int64_t cap, uint8_t ek) {
 
 RObj* rt_vec_new(int64_t cap) { return rt_vec_new_k(cap, 0); }
 
-/* M50: ein Vektor aus Tupeln mit je n Elementen, die Elemente hintereinander in den Plätzen */
-static RObj* vec_new_t(int64_t cap, int n) {
+/* M51: Element i eines Tupelwerts mit Gestalt (Sicht auf rohe Plätze); ein rohes Element als
+ * Grundwert seiner Art */
+rv rt_tup_item_s(rv t, int i) {
+    uint32_t code = (uint32_t)t.y;
+    char* p = (char*)t.v.p + rt_shp_off(code, i);
+    int k = RT_SHP_K(code, i);
+    if (!k) return rv_view(*(rv*)p);
+    rv r = rv_mk(*(int64_t*)p, 0, (uint8_t)(k + 3), F_OWN);
+    return r;
+}
+
+static int is_num_tag(uint8_t t);
+
+rv rt_tup_peek_s(rv t, int i) {
+    uint32_t code = (uint32_t)t.y;
+    char* p = (char*)t.v.p + rt_shp_off(code, i);
+    int k = RT_SHP_K(code, i);
+    if (!k) return *(rv*)p;
+    return rv_mk(*(int64_t*)p, 0, (uint8_t)(k + 3), F_OWN);
+}
+
+/* M51: Element i eines Tupelwerts zum Lesen, wenn *off der Versatz des Elements in der Gestalt
+ * von t ist; *off rückt zum nächsten Element (Schleifen über alle Elemente) */
+static inline rv tup_peek_next(rv t, int i, int* off) {
+    if (!t.y) return ((rv*)t.v.p)[i];
+    int k = RT_SHP_K((uint32_t)t.y, i);
+    const char* p = (const char*)t.v.p + *off;
+    *off += k ? 8 : (int)sizeof(rv);
+    if (!k) return *(const rv*)p;
+    return rv_mk(*(const int64_t*)p, 0, (uint8_t)(k + 3), F_OWN);
+}
+
+#ifdef CRES_NATCHECK
+char* rt_tupp_check(rv t, int k, int off) {
+    if (t.tag != RT_TUP || k < 0 || k >= t.x || (t.y && rt_shp_off((uint32_t)t.y, k) != off)) {
+        fprintf(stderr, "CRES_NATCHECK: Element %d eines Tupels (Art %d, Gestalt %u) erwartet an %d\n", k, (int)t.tag, (unsigned)t.y, off);
+        abort();
+    }
+    return (char*)t.v.p + (t.y ? off : k * (int)sizeof(rv));
+}
+#endif
+
+/* M51 (CRES_NATCHECK): Der Generator erwartet Element k eines Vektors aus Tupeln am Versatz off
+ * seiner statischen Gestalt; ein Vektor mit Gestalt muss dieselbe haben. */
+void rn_check_shape(const RObj* o, int k, int off) {
+    if (o->ek != RT_TUP || !o->tsc || rt_shp_off(o->tsc, k) == off) return;
+    fprintf(stderr, "CRES_NATCHECK: Element %d eines Tupels der Gestalt %u erwartet an %d\n", k, (unsigned)o->tsc, off);
+    abort();
+}
+
+/* M51: Bits eines Grundwerts für einen rohen Platz der Art k */
+int64_t rt_raw_bits(rv x, uint8_t k) {
+    if (x.tag == k) return x.v.i;
+    if (is_num_tag(x.tag) && is_num_tag(k)) return rt_conv_num(x, k).v.i;
+#ifdef CRES_NATCHECK
+    fprintf(stderr, "CRES_NATCHECK: Wert der Art %d an einem rohen Platz der Art %d\n", (int)x.tag, (int)k);
+    abort();
+#endif
+    return x.v.i;
+}
+
+/* M50: ein Vektor aus Tupeln mit je n Elementen, die Elemente hintereinander in den Plätzen;
+ * M51: nach der Gestalt code (0: alle Plätze rv) */
+static RObj* vec_new_t(int64_t cap, int n, uint32_t code) {
     RObj* o = rt_vec_new_k(0, 0);
     if (n < 1 || n > 255) return o;
     o->ek = RT_TUP;
     o->tn = (uint8_t)n;
+    o->tsc = n <= 8 ? code : 0;
+    o->tstep = (uint16_t)rt_shp_size(o->tsc, n);
     if (cap > 0) {
         o->cap = cap < 4 ? 4 : cap;
         o->slots = (rv*)xmalloc(vec_esize(o) * (size_t)o->cap);
@@ -1713,38 +1775,71 @@ static RObj* vec_new_t(int64_t cap, int n) {
 }
 
 /* M50: das Tupel x in die n Plätze ab dst, ohne deren alten Inhalt freizugeben. Ein eigenes
- * Tupel gibt seine Elemente ab (allein gehalten) oder teilt sie, eine Sicht wird kopiert. */
-static void tup_store(rv* dst, int n, rv x) {
+ * Tupel gibt seine Elemente ab (allein gehalten) oder teilt sie, eine Sicht wird kopiert.
+ * M51: Plätze nach der Gestalt code; ein roher Platz bekommt die Bits des Grundwerts. */
+static void tup_store(char* dst, int n, uint32_t code, rv x) {
     rv* it = rt_tup_items(x);
     if (x.form != F_OWN) {
-        for (int i = 0; i < n; i++) dst[i] = rt_own_copy(rv_view(it[i]));
+        for (int i = 0; i < n; i++) {
+            rv e = rt_tup_item(x, i);
+            int k = RT_SHP_K(code, i);
+            char* p = dst + rt_shp_off(code, i);
+            if (k) *(int64_t*)p = rt_raw_bits(e, (uint8_t)(k + 3));
+            else *(rv*)p = rt_own_copy(e);
+        }
         return;
     }
     RAgg* a = RT_TUP_AGG(it);
     if (a->rc == 1) {
-        memcpy(dst, it, sizeof(rv) * (size_t)n);
+        if (!code) {
+            memcpy(dst, it, sizeof(rv) * (size_t)n);
+        } else {
+            /* Grundwerte besitzen nichts: die Bits gehen in den rohen Platz */
+            for (int i = 0; i < n; i++) {
+                int k = RT_SHP_K(code, i);
+                char* p = dst + rt_shp_off(code, i);
+                if (k) *(int64_t*)p = rt_raw_bits(it[i], (uint8_t)(k + 3));
+                else *(rv*)p = it[i];
+            }
+        }
         if (!rt_nofree) xfree(a);
         return;
     }
-    for (int i = 0; i < n; i++) dst[i] = share(it[i]);
+    for (int i = 0; i < n; i++) {
+        int k = RT_SHP_K(code, i);
+        char* p = dst + rt_shp_off(code, i);
+        if (k) *(int64_t*)p = rt_raw_bits(it[i], (uint8_t)(k + 3));
+        else *(rv*)p = share(it[i]);
+    }
     if (RT_RC_DEC(&a->rc) == 0) {
         for (int i = a->n - 1; i >= 0; i--) rt_drop(a->items[i]);
         if (!rt_nofree) xfree(a);
     }
 }
 
-/* M50: die n Plätze ab src als eigenes Tupel; die Elemente gehen über */
-static rv tup_take(const rv* src, int n) {
+/* M50: die n Plätze ab src als eigenes Tupel; die Elemente gehen über. M51: rohe Plätze
+ * werden zu Grundwerten. */
+static rv tup_take(const char* src, int n, uint32_t code) {
     RAgg* a = agg_new(n);
-    memcpy(a->items, src, sizeof(rv) * (size_t)n);
+    if (!code) {
+        memcpy(a->items, src, sizeof(rv) * (size_t)n);
+    } else {
+        for (int i = 0; i < n; i++) {
+            int k = RT_SHP_K(code, i);
+            const char* p = src + rt_shp_off(code, i);
+            a->items[i] = k ? rv_mk(*(const int64_t*)p, 0, (uint8_t)(k + 3), F_OWN) : *(const rv*)p;
+        }
+    }
     return tup_of(a);
 }
 
-/* M50: die Elemente der n Plätze ab p freigeben, wie drop_agg von hinten */
-static int tup_drop_at(rv* p, int n) {
+/* M50: die Elemente der n Plätze ab p freigeben, wie drop_agg von hinten; M51: rohe Plätze
+ * besitzen nichts */
+static int tup_drop_at(char* p, int n, uint32_t code) {
     int st = ST_OK;
     for (int i = n - 1; i >= 0; i--) {
-        int d = rt_drop(p[i]);
+        if (RT_SHP_K(code, i)) continue;
+        int d = rt_drop(*(rv*)(p + rt_shp_off(code, i)));
         if (d && !st) st = d;
     }
     return st;
@@ -1752,7 +1847,7 @@ static int tup_drop_at(rv* p, int n) {
 
 /* Element i eines Vektors gleich welcher Art als eigener Wert; der Platz gilt danach als leer */
 static rv vec_take_at(RObj* o, int64_t i) {
-    if (o->ek == RT_TUP) return tup_take(o->slots + i * o->tn, o->tn);
+    if (o->ek == RT_TUP) return tup_take(rt_tup_blk(o, i), o->tn, o->tsc);
     if (o->ek) return rt_ek_load(o, i);
     return o->slots[i];
 }
@@ -1760,10 +1855,11 @@ static rv vec_take_at(RObj* o, int64_t i) {
 /* zwei Elemente eines Vektors gleich welcher Art tauschen */
 static void vec_swap_at(RObj* o, int64_t i, int64_t j) {
     if (o->ek == RT_TUP) {
-        rv* a = o->slots + i * o->tn;
-        rv* b = o->slots + j * o->tn;
-        for (int k = 0; k < o->tn; k++) {
-            rv t = a[k];
+        /* M51: die Plätze eines Tupels sind ein Vielfaches von 8 Byte */
+        int64_t* a = (int64_t*)rt_tup_blk(o, i);
+        int64_t* b = (int64_t*)rt_tup_blk(o, j);
+        for (int k = 0; k < o->tstep / 8; k++) {
+            int64_t t = a[k];
             a[k] = b[k];
             b[k] = t;
         }
@@ -1805,7 +1901,7 @@ void rt_vec_widen(RObj* o) {
         w = (rv*)xmalloc(sizeof(rv) * (size_t)o->cap);
         if (k == RT_TUP) {
             /* M50: jedes Tupel bekommt seinen Kopf, die Elemente gehen über */
-            for (int64_t i = 0; i < o->len; i++) w[i] = tup_take((rv*)old + i * o->tn, o->tn);
+            for (int64_t i = 0; i < o->len; i++) w[i] = tup_take((char*)old + (size_t)i * o->tstep, o->tn, o->tsc);
         } else {
             for (int64_t i = 0; i < o->len; i++) w[i] = rv_mk(rt_ek_geti(old, k, i), 0, k, F_OWN);
         }
@@ -1814,6 +1910,8 @@ void rt_vec_widen(RObj* o) {
     o->slots = w;
     o->ek = 0;
     o->tn = 0;
+    o->tsc = 0;
+    o->tstep = 0;
 }
 
 static int is_num_tag(uint8_t t) { return t == RT_BYTE || (t >= RT_I8 && t <= RT_F64); }
@@ -1833,7 +1931,7 @@ static int vec_fit(const RObj* o, rv x, int64_t* bits) {
 
 void rt_vec_put(RObj* o, int64_t i, rv x) {
     if (o->ek == RT_TUP) {
-        if (x.tag == RT_TUP && x.x == o->tn) { tup_store(o->slots + i * o->tn, o->tn, x); return; }
+        if (x.tag == RT_TUP && x.x == o->tn) { tup_store(rt_tup_blk(o, i), o->tn, o->tsc, x); return; }
         rt_vec_widen(o);
     }
     if (o->ek) {
@@ -1847,7 +1945,7 @@ void rt_vec_put(RObj* o, int64_t i, rv x) {
 void rt_vec_push(RObj* v, rv x) {
     vec_reserve(v, v->len + 1);
     if (v->ek == RT_TUP) {
-        if (x.tag == RT_TUP && x.x == v->tn) { tup_store(v->slots + v->len * v->tn, v->tn, x); v->len++; return; }
+        if (x.tag == RT_TUP && x.x == v->tn) { tup_store(rt_tup_blk(v, v->len), v->tn, v->tsc, x); v->len++; return; }
         rt_vec_widen(v);
     }
     if (v->ek) {
@@ -1902,7 +2000,7 @@ int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv ov, rv id
     if (o->ek == RT_TUP) {
         /* M50: Die Zelle leiht sich das Tupel als eigenes; rt_cell_store legt zurück, was am
          * Ende darin steht (dasselbe Tupel oder ein neues; das alte hat dann das Programm). */
-        *cell = tup_take(o->slots + i * o->tn, o->tn);
+        *cell = tup_take(rt_tup_blk(o, i), o->tn, o->tsc);
         *out = cell;
     } else if (o->ek) {
         *cell = rt_ek_load(o, i);
@@ -2081,7 +2179,18 @@ int rt_vec_push_items(rv* out, rv recv, int n, rv* items) {
         RObj* o = (RObj*)recv.v.p;
         if (o->ek == RT_TUP && o->tn == n) {
             vec_reserve(o, o->len + 1);
-            memcpy(o->slots + o->len * n, items, sizeof(rv) * (size_t)n);
+            char* dst = rt_tup_blk(o, o->len);
+            if (!o->tsc) {
+                memcpy(dst, items, sizeof(rv) * (size_t)n);
+            } else {
+                /* M51: Grundwerte roh, die übrigen Elemente gehen über */
+                for (int i = 0; i < n; i++) {
+                    int k = RT_SHP_K(o->tsc, i);
+                    char* p = dst + rt_shp_off(o->tsc, i);
+                    if (k) *(int64_t*)p = rt_raw_bits(items[i], (uint8_t)(k + 3));
+                    else *(rv*)p = items[i];
+                }
+            }
             o->len++;
             return ST_OK;
         }
@@ -2093,7 +2202,11 @@ int rt_vec_push_items(rv* out, rv recv, int n, rv* items) {
 }
 
 rv rt_vec_from_t(int n, rv* items, int tn) {
-    RObj* v = vec_new_t(n, tn);
+    return rt_vec_from_ts(n, items, tn, 0);
+}
+
+rv rt_vec_from_ts(int n, rv* items, int tn, uint32_t code) {
+    RObj* v = vec_new_t(n, tn, code);
     for (int i = 0; i < n; i++) rt_vec_push(v, items[i]);
     return rv_obj(v, F_OWN);
 }
@@ -2250,7 +2363,7 @@ static int destruct(RObj* o) {
         }
         /* M50: Tupel eines Vektors aus Tupeln in derselben Folge wie Tupel mit Kopf */
         for (int64_t i = 0; i < n && o->ek == RT_TUP; i++) {
-            int d = tup_drop_at(elems + i * o->tn, o->tn);
+            int d = tup_drop_at((char*)elems + (size_t)i * o->tstep, o->tn, o->tsc);
             if (d) st = d;
         }
         xfree(elems);
@@ -2280,7 +2393,7 @@ int rt_unpack(rv v, int n, rv* out) {
     if (v.tag == RT_TUP) {
         rv* it = rt_tup_items(v);
         if (v.form == F_BORROW) {
-            for (int i = 0; i < n && i < rt_tup_n(v); i++) out[i] = rv_view(it[i]);
+            for (int i = 0; i < n && i < rt_tup_n(v); i++) out[i] = rt_tup_item(v, i);
             return ST_OK;
         }
         RAgg* a = RT_TUP_AGG(it);
@@ -2340,7 +2453,7 @@ int rn_tup_index_slow(rv** out, rv ov, int64_t i, int k) {
     int st = vec_locate(&o, &j, ov, rv_mk(i, 0, RT_I64, F_OWN));
     if (st) return st;
     if (o->ek == RT_TUP) {
-        *out = &o->slots[j * o->tn + k];
+        *out = (rv*)(rt_tup_blk(o, j) + rt_shp_off(o->tsc, k));
         return ST_OK;
     }
     if (o->ek) rt_vec_widen(o);
@@ -2440,12 +2553,20 @@ int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
         if (!o->cls && o->ek == RT_TUP) {
-            /* M50: Vektor aus Tupeln, jedes Element einzeln */
-            RObj* n = vec_new_t(o->len, o->tn);
-            int64_t m = o->len * o->tn;
-            for (int64_t i = 0; i < m; i++) {
-                int st = rt_deep_copy(&n->slots[i], o->slots[i]);
-                if (st) return st;
+            /* M50: Vektor aus Tupeln, jedes Element einzeln; M51: rohe Plätze als Bits */
+            RObj* n = vec_new_t(o->len, o->tn, o->tsc);
+            for (int64_t i = 0; i < o->len; i++) {
+                char* src = rt_tup_blk(o, i);
+                char* dst = rt_tup_blk(n, i);
+                for (int k = 0; k < o->tn; k++) {
+                    int off = rt_shp_off(o->tsc, k);
+                    if (RT_SHP_K(o->tsc, k)) {
+                        *(int64_t*)(dst + off) = *(int64_t*)(src + off);
+                        continue;
+                    }
+                    int st = rt_deep_copy((rv*)(dst + off), *(rv*)(src + off));
+                    if (st) return st;
+                }
             }
             n->len = o->len;
             *out = rv_obj(n, F_OWN);
@@ -2494,11 +2615,10 @@ int rt_deep_copy(rv* out, rv v) {
         return ST_OK;
     }
     if (v.tag == RT_TUP) {
-        rv* it = rt_tup_items(v);
         int32_t k = rt_tup_n(v);
         RAgg* n = agg_new(k);
         for (int i = 0; i < k; i++) {
-            int st = rt_deep_copy(&n->items[i], it[i]);
+            int st = rt_deep_copy(&n->items[i], v.y ? rt_tup_item(v, i) : rt_tup_items(v)[i]);
             if (st) return st;
         }
         *out = tup_of(n);
@@ -2797,11 +2917,11 @@ int rt_equal_slow(int* out, rv a, rv b) {
     }
     if (a.tag == RT_TUP && b.tag == RT_TUP) {
         /* M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied */
-        rv* x = rt_tup_items(a);
-        rv* y = rt_tup_items(b);
         int32_t n = rt_tup_n(a);
+        int oa = 0, ob = 0;
         for (int32_t i = 0; i < n; i++) {
-            int st = rt_equal(out, x[i], y[i]);
+            rv x = tup_peek_next(a, i, &oa), y = tup_peek_next(b, i, &ob);
+            int st = rt_equal(out, x, y);
             if (st || !*out) return st;
         }
         *out = 1;
@@ -2848,11 +2968,30 @@ int rt_compare_slow(int* out, rv a, rv b) {
     }
     if (a.tag == RT_TUP && b.tag == RT_TUP) {
         /* M50 (R-4.50): lexikographisch nach compareTo der Elemente (Gleitkomma nach R-13.7) */
-        rv* x = rt_tup_items(a);
-        rv* y = rt_tup_items(b);
         int32_t n = rt_tup_n(a);
-        for (int32_t i = 0; i < n; i++) {
-            int st = sort_compare(out, x[i], y[i]);
+        int oa = 0, ob = 0;
+        int32_t i = 0;
+        if (a.y && a.y == b.y) {
+            /* M51: gleiche Gestalt: rohe ganzzahlige Elemente (auch char und byte) direkt
+             * vergleichen, wie rt_compare es für zwei Werte derselben Art täte */
+            uint32_t code = (uint32_t)a.y;
+            const char* pa = (const char*)a.v.p;
+            const char* pb = (const char*)b.v.p;
+            for (; i < n; i++) {
+                int k = RT_SHP_K(code, i);
+                if (!k || k + 3 == RT_BOOL || k + 3 == RT_F32 || k + 3 == RT_F64) break;
+                int64_t x = *(const int64_t*)(pa + oa), y = *(const int64_t*)(pb + oa);
+                oa += 8;
+                if (x == y) continue;
+                if (k + 3 >= RT_I8 && k + 3 <= RT_I64) *out = x < y ? -1 : 1;
+                else *out = (uint64_t)x < (uint64_t)y ? -1 : 1;
+                return ST_OK;
+            }
+            ob = oa;
+        }
+        for (; i < n; i++) {
+            rv x = tup_peek_next(a, i, &oa), y = tup_peek_next(b, i, &ob);
+            int st = sort_compare(out, x, y);
             if (st || *out) return st;
         }
         *out = 0;
@@ -3572,7 +3711,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
             if (args[1].tag == RT_TUP && args[1].x == o->tn) {
                 size_t es = vec_esize(o);
                 memmove((char*)o->slots + es * (size_t)(i + 1), (char*)o->slots + es * (size_t)i, es * (size_t)(len - i));
-                tup_store(o->slots + i * o->tn, o->tn, args[1]);
+                tup_store(rt_tup_blk(o, i), o->tn, o->tsc, args[1]);
                 o->len++;
                 return ST_OK;
             }
@@ -3630,7 +3769,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         o->len = 0;
         o->cap = 4;
         for (int64_t i = 0; i < m && tn; i++) {
-            int st = tup_drop_at(elems + i * tn, tn);
+            int st = tup_drop_at((char*)elems + (size_t)i * o->tstep, tn, o->tsc);
             if (st) { xfree(elems); return st; }
         }
         xfree(elems);
@@ -3954,13 +4093,19 @@ int rt_hash(int64_t* out, rv v) {
     if (v.tag == RT_TUP) {
         /* M50 (R-4.50): aus den Hashwerten der Elemente, gemischt (h * 31 + e ließe kleine
          * Paare wie (x, y) und (x - 1, y + 31) zusammenfallen) */
-        rv* x = rt_tup_items(v);
         int32_t n = rt_tup_n(v);
         uint64_t h = 0x9E3779B97F4A7C15ull;
+        int ov = 0;
         for (int32_t i = 0; i < n; i++) {
             int64_t e;
-            int st = rt_hash(&e, x[i]);
-            if (st) return st;
+            rv it = tup_peek_next(v, i, &ov);
+            if (it.tag >= RT_BOOL && it.tag <= RT_U64) {
+                /* M51: wie rt_hash eines Grundwerts ohne Gleitkomma, ohne Aufruf */
+                e = it.v.i;
+            } else {
+                int st = rt_hash(&e, it);
+                if (st) return st;
+            }
             h ^= (uint64_t)e;
             h *= 0xBF58476D1CE4E5B9ull;
             h ^= h >> 31;
@@ -4030,13 +4175,20 @@ typedef struct HIdx {
     int64_t size;       /* Plätze des Index (Zweierpotenz) */
     int64_t used;       /* Anzahl der Elemente im Index */
     uint64_t* tab;      /* first oder ein eigener Block */
-    int64_t* hs;        /* voller Hash je Position; NULL, solange alle Schlüssel Grundwerte sind */
+    int64_t* hs;        /* voller Hash je Position; NULL, solange alle Schlüssel Grundwerte sind;
+                         * M51: bei kn > 0 statt des Hashs je Position die kn Elemente des
+                         * Schlüssels (der Hash folgt aus ihnen, hs_hash) */
     int64_t hcap;
     RObj** views;       /* Map: Sicht Entry<K, V> je Position für at(cursor), bei Bedarf angelegt */
     int64_t vcap;
     int32_t shift;      /* 64 - log2(size) */
     uint8_t ktag;       /* Laufzeitart des ersten Schlüssels */
     uint8_t mixed;      /* es gibt Schlüssel einer anderen Art als ktag */
+    /* M51: hinter den Feldern der Suche (sie bleiben in den ersten 64 Byte; davor kostete eine
+     * Suche in einer großen Map<i64, i64> eine zweite Cache-Zeile) */
+    int32_t kn;         /* Zahl der Elemente, wenn alle Schlüssel Tupel aus Grundwerten (ohne
+                         * Gleitkomma) mit den Arten ktags sind; 0 sonst */
+    uint8_t ktags[8];
     uint64_t first[8];
 } HIdx;
 #define HS_PHI 0x9E3779B97F4A7C15ull
@@ -4093,13 +4245,70 @@ static void hidx_set(HIdx* h, int64_t hv, int64_t p) {
     h->used++;
 }
 
+/* M51: Hash eines Tupels aus Grundwerten ohne Gleitkomma aus seinen Elementen (wie rt_hash) */
+static inline int64_t hash_words(const int64_t* w, int n) {
+    uint64_t h = 0x9E3779B97F4A7C15ull;
+    for (int i = 0; i < n; i++) {
+        h ^= (uint64_t)w[i];
+        h *= 0xBF58476D1CE4E5B9ull;
+        h ^= h >> 31;
+    }
+    return (int64_t)h;
+}
+
+/* M51: Hash an der Position p (hs ist angelegt) */
+static inline int64_t hs_hash(const HIdx* h, int64_t p) {
+    return h->kn ? hash_words(h->hs + p * h->kn, h->kn) : h->hs[p];
+}
+
 /* Der Index (leer, groß genug) erhält die Positionen 0 bis n - 1 */
 static void hidx_fill(RObj* o, HIdx* h, int stride, int64_t n) {
     if (h->hs) {
-        for (int64_t p = 0; p < n; p++) hidx_set(h, h->hs[p], p);
+        for (int64_t p = 0; p < n; p++) hidx_set(h, hs_hash(h, p), p);
     } else {
         for (int64_t p = 0; p < n; p++) hidx_set(h, o->slots[p * stride].v.i, p);
     }
+}
+
+/* M51: die Elemente eines Tupelschlüssels aus Grundwerten (ohne Gleitkomma) als Wörter und ihre
+ * Arten; ihre Zahl oder 0, wenn der Schlüssel kein solches Tupel ist. Gleiche Wörter bei
+ * gleichen Arten heißen gleiche Schlüssel (wie tup_eq_plain). */
+static int tup_key_words(rv key, int64_t* w, uint8_t* tags) {
+    if (key.tag != RT_TUP) return 0;
+    int n = rt_tup_n(key);
+    if (n < 1 || n > 8) return 0;
+    int ok = 0;
+    for (int i = 0; i < n; i++) {
+        rv e = tup_peek_next(key, i, &ok);
+        if (e.tag < RT_BOOL || e.tag > RT_U64) return 0;
+        w[i] = e.v.i;
+        tags[i] = e.tag;
+    }
+    return n;
+}
+
+/* M51: Bei kn > 0 sind die Schlüssel in slots Sichten auf ihre Elemente in hs (mit der Gestalt
+ * aus ktags, alle Plätze roh): ein Tupelschlüssel braucht kein eigenes Objekt. Die Sicht der
+ * Position p; hs_views stellt die Sichten ab der Position from neu, wenn hs gewandert ist. */
+static rv key_view(const HIdx* h, int64_t p) {
+    uint32_t code = 0;
+    for (int i = h->kn - 1; i >= 0; i--) code = (code << 4) | (uint32_t)(h->ktags[i] - 3);
+    return rv_mk_xy((int64_t)(intptr_t)(h->hs + p * h->kn), h->kn, (int32_t)code, RT_TUP, F_BORROW);
+}
+
+static void hs_views(RObj* o, const HIdx* h, int stride, int64_t from, int64_t n) {
+    for (int64_t p = from; p < n; p++) o->slots[p * stride].v.p = h->hs + p * h->kn;
+}
+
+/* M51: ab jetzt nur noch den Hash je Position (ein Schlüssel anderer Gestalt kam hinzu); die
+ * Schlüssel 0 bis n - 1 werden wieder eigene Tupel */
+static void hidx_narrow(RObj* o, HIdx* h, int stride, int64_t n) {
+    for (int64_t p = 0; p < n; p++) o->slots[p * stride] = rt_own_copy(o->slots[p * stride]);
+    for (int64_t p = 0; p < n; p++) {
+        int64_t hv = hash_words(h->hs + p * h->kn, h->kn);
+        h->hs[p] = hv;
+    }
+    h->kn = 0;
 }
 
 /* Das Element an der Position pos (schon in slots) eintragen. Das Feld wächst bei einer
@@ -4120,18 +4329,36 @@ static void hidx_add(RObj* o, int stride, int64_t hv, int64_t pos, uint8_t tag) 
         h->mixed = 1;
     }
     int plain = tag >= RT_BOOL && tag <= RT_U64;
+    int64_t kw[8];
+    uint8_t kt[8];
+    int kn = plain ? 0 : tup_key_words(o->slots[pos * stride], kw, kt);
     if (!plain && !h->hs) {
-        /* erster Schlüssel, der kein Grundwert ist: ab jetzt steht der Hash in hs */
+        /* erster Schlüssel, der kein Grundwert ist: ab jetzt steht der Hash in hs; M51: ist es
+         * der erste Schlüssel und ein Tupel aus Grundwerten, dahinter seine Elemente */
+        h->kn = pos == 0 ? kn : 0;
+        if (h->kn) memcpy(h->ktags, kt, (size_t)kn);
         h->hcap = o->cap / stride > pos + 1 ? o->cap / stride : pos + 1;
-        h->hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)h->hcap);
+        h->hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)(h->kn ? h->kn : 1) * (size_t)h->hcap);
         for (int64_t p = 0; p < pos; p++) h->hs[p] = o->slots[p * stride].v.i;
     }
     if (h->hs) {
+        if (h->kn && (kn != h->kn || memcmp(kt, h->ktags, (size_t)kn) != 0)) hidx_narrow(o, h, stride, pos);
+        int hw = h->kn ? h->kn : 1;
         if (pos >= h->hcap) {
+            int64_t* old = h->hs;
             while (h->hcap <= pos) h->hcap *= 2;
-            h->hs = (int64_t*)xrealloc(h->hs, sizeof(int64_t) * (size_t)h->hcap);
+            h->hs = (int64_t*)xrealloc(h->hs, sizeof(int64_t) * (size_t)hw * (size_t)h->hcap);
+            if (h->kn && h->hs != old) hs_views(o, h, stride, 0, pos);
         }
-        h->hs[pos] = hv;
+        if (h->kn) {
+            memcpy(&h->hs[pos * hw], kw, sizeof(int64_t) * (size_t)h->kn);
+            /* der eigene Schlüssel wird zur Sicht auf seine Elemente (er besitzt nichts) */
+            rv own = o->slots[pos * stride];
+            o->slots[pos * stride] = key_view(h, pos);
+            rt_drop(own);
+        } else {
+            h->hs[pos] = hv;
+        }
     }
     if ((pos + 1) * 4 > h->size * 3) {
         hidx_size(h, h->size * 2);
@@ -4158,8 +4385,11 @@ static int reindex(RObj* o, int map, int64_t pos) {
     int64_t n = o->len / stride;
     int st = ST_OK;
     if (h->hs) {
-        memmove(h->hs + pos, h->hs + pos + 1, sizeof(int64_t) * (size_t)(n - pos));
-        if (!hidx_quiet(h) && n > 0) {
+        int hw = h->kn ? h->kn : 1;
+        memmove(h->hs + pos * hw, h->hs + (pos + 1) * hw, sizeof(int64_t) * (size_t)hw * (size_t)(n - pos));
+        if (h->kn) hs_views(o, h, stride, pos, n);
+        if (!hidx_quiet(h) && !h->kn && n > 0) {
+            /* M51: Tupel aus Grundwerten (kn > 0) haben keinen eigenen hash */
             int64_t* hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n);
             for (int64_t i = 0; i < n && !st; i++) st = rt_hash(&hs[i], key_at(o, i, map));
             if (!st) memcpy(h->hs, hs, sizeof(int64_t) * (size_t)n);
@@ -4182,16 +4412,16 @@ static int cmp_i64(const void* a, const void* b) {
 static int tup_eq_plain(rv a, rv b) {
     int32_t n = rt_tup_n(a);
     if (rt_tup_n(b) != n) return -1;
-    const rv* x = rt_tup_items(a);
-    const rv* y = rt_tup_items(b);
     int eq = 1;
+    int oa = 0, ob = 0;
     for (int32_t i = 0; i < n; i++) {
-        if (x[i].tag != y[i].tag) return -1;
-        if (x[i].tag >= RT_BOOL && x[i].tag <= RT_U64) {
-            if (x[i].v.i != y[i].v.i) eq = 0;
-        } else if (x[i].tag == RT_STR) {
-            RStr* s = (RStr*)x[i].v.p;
-            RStr* t = (RStr*)y[i].v.p;
+        rv xi = tup_peek_next(a, i, &oa), yi = tup_peek_next(b, i, &ob);
+        if (xi.tag != yi.tag) return -1;
+        if (xi.tag >= RT_BOOL && xi.tag <= RT_U64) {
+            if (xi.v.i != yi.v.i) eq = 0;
+        } else if (xi.tag == RT_STR) {
+            RStr* s = (RStr*)xi.v.p;
+            RStr* t = (RStr*)yi.v.p;
             if (!(s == t || (s->len == t->len && !(s->rc == RT_INTERNED && t->rc == RT_INTERNED)
                              && memcmp(s->data, t->data, (size_t)s->len) == 0))) eq = 0;
         } else {
@@ -4202,8 +4432,61 @@ static int tup_eq_plain(rv a, rv b) {
 }
 
 /* Position des Schlüssels (Nummer des Elements, nicht der Platz in slots) oder -1. Der Hash
- * wird immer zuerst berechnet, auch bei leerer Sammlung (wie im Interpreter). */
+ * wird immer zuerst berechnet, auch bei leerer Sammlung (wie im Interpreter). M51: *hvo erhält
+ * ihn (für put und add). */
+static int find_key_hv(int64_t* pos, int64_t* hvo, RObj* o, rv key, int map);
 static int find_key(int64_t* pos, RObj* o, rv key, int map) {
+    int64_t hv;
+    return find_key_hv(pos, &hv, o, key, map);
+}
+
+/* M51: Der Hash des Schlüssels ruft keinen Code des Programms auf (Grundwerte, Strings und Tupel
+ * daraus); put und add dürfen ihn dann aus der Suche übernehmen, statt ihn noch einmal zu
+ * berechnen (sonst bleibt es wie im Interpreter bei zwei Aufrufen). */
+#if defined(_MSC_VER)
+#define RT_NOINL __declspec(noinline)
+#else
+#define RT_NOINL __attribute__((noinline))
+#endif
+/* über einen Zeiger und nicht eingebettet: MSVC zerlegte den Schlüssel sonst in coll_put in
+ * einzelne Bytes und schrieb ihn vor find_key_hv stückweise zurück (Store-Forwarding-Stau,
+ * map_put_existing 34 -> 47 ms) */
+static RT_NOINL int key_hash_quiet(const rv* kp) {
+    rv key = *kp;
+    if (key.tag >= RT_BOOL && key.tag <= RT_STR) return 1;
+    if (key.tag != RT_TUP) return 0;
+    int ok = 0;
+    for (int32_t i = 0; i < rt_tup_n(key); i++) {
+        uint8_t t = tup_peek_next(key, i, &ok).tag;
+        if (t < RT_BOOL || t > RT_STR) return 0;
+    }
+    return 1;
+}
+
+/* M51: alle Schlüssel sind Tupel aus Grundwerten mit denselben Arten: Vergleich mit den Elementen
+ * im Index, ohne den Schlüssel in slots zu lesen; 1, wenn entschieden (*pos gesetzt oder -1),
+ * 0, wenn der Schlüssel andere Arten hat. Eigene Funktion, damit Rahmen und Register der Suche
+ * nach anderen Schlüsseln so klein bleiben wie vor M51 (map_put_existing). */
+static RT_NOINL int find_key_words(int64_t* pos, const HIdx* h, const rv* key, int64_t i, uint32_t frag) {
+    int64_t kw[8];
+    uint8_t kt[8];
+    int kn = tup_key_words(*key, kw, kt);
+    if (kn != h->kn || memcmp(kt, h->ktags, (size_t)kn) != 0) return 0;
+    const uint64_t* tab = h->tab;
+    int64_t mask = h->size - 1;
+    for (;; i = (i + 1) & mask) {
+        uint64_t e = tab[i];
+        if (!e) return 1;
+        if ((uint32_t)(e >> 32) != frag) continue;
+        int64_t p = (int64_t)(uint32_t)e - 1;
+        const int64_t* r = h->hs + p * kn;
+        int k = 0;
+        while (k < kn && r[k] == kw[k]) k++;
+        if (k == kn) { *pos = p; return 1; }
+    }
+}
+
+static int find_key_hv(int64_t* pos, int64_t* hvo, RObj* o, rv key, int map) {
     int64_t hv;
     if (key.tag == RT_I64) {
         hv = key.v.i;
@@ -4211,6 +4494,7 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
         int st = rt_hash(&hv, key);
         if (st) return st;
     }
+    *hvo = hv;
     *pos = -1;
     HIdx* h = (HIdx*)o->native;
     if (!h || h->used == 0) return ST_OK;
@@ -4258,6 +4542,7 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
         }
     }
     int stride = map ? 2 : 1;
+    if (key.tag == RT_TUP && h->hs && h->kn && find_key_words(pos, h, &key, i, frag)) return ST_OK;
     if (key.tag == RT_TUP && h->hs) {
         /* M50: Tupel aus Ganzzahlen und Strings sind gleich nur bei gleichen Elementen; es gibt
          * höchstens einen gleichen Schlüssel */
@@ -4267,7 +4552,7 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
             if (!e) return ST_OK;
             if ((uint32_t)(e >> 32) != frag) continue;
             int64_t p = (int64_t)(uint32_t)e - 1;
-            if (h->hs[p] != hv) continue;
+            if (hs_hash(h, p) != hv) continue;
             rv stored = slots[p * stride];
             if (stored.tag != RT_TUP) break;
             int eq = tup_eq_plain(stored, key);
@@ -4287,7 +4572,7 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
         if (!e) break;
         if ((uint32_t)(e >> 32) != frag) continue;
         int64_t p = (int64_t)(uint32_t)e - 1;
-        if ((h->hs ? h->hs[p] : slots[p * stride].v.i) != hv) continue;
+        if ((h->hs ? hs_hash(h, p) : slots[p * stride].v.i) != hv) continue;
         if (nc == cap) {
             int64_t* more = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)cap * 2);
             memcpy(more, cands, sizeof(int64_t) * (size_t)nc);
@@ -5315,8 +5600,8 @@ static int coll_drop_args(int st, rv a, rv b) {
 /* Map.put und Set.add: auch die direkten Einstiege rt_map_put und rt_set_add (M31) */
 static int coll_put(RObj* o, rv* args) {
     rv key = args[0], value = args[1];
-    int64_t pos;
-    int st = find_key(&pos, o, key, 1);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, key, 1);
     if (st) return coll_drop_args(st, key, value);
     if (pos >= 0) {
         rv* slot = &o->slots[2 * pos + 1];
@@ -5326,21 +5611,23 @@ static int coll_put(RObj* o, rv* args) {
         if (st) return st;
         return rt_drop(key);
     }
-    int64_t hv;
-    st = rt_hash(&hv, key);
-    if (st) return coll_drop_args(st, key, value);
+    if (!key_hash_quiet(&key)) {
+        st = rt_hash(&hv, key);
+        if (st) return coll_drop_args(st, key, value);
+    }
     return map_append(o, key, value, hv);
 }
 
 static int coll_add(RObj* o, rv* args) {
     rv x = args[0];
-    int64_t pos;
-    int st = find_key(&pos, o, x, 0);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, x, 0);
     if (st) return coll_drop_args(st, x, rv_null());
     if (pos >= 0) return rt_drop(x);
-    int64_t hv;
-    st = rt_hash(&hv, x);
-    if (st) return coll_drop_args(st, x, rv_null());
+    if (!key_hash_quiet(&x)) {
+        st = rt_hash(&hv, x);
+        if (st) return coll_drop_args(st, x, rv_null());
+    }
     if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
     rt_vec_push(o, x);
     hidx_add(o, 1, hv, o->len - 1, x.tag);
@@ -5448,6 +5735,7 @@ static int coll_clear(RObj* o, int map) {
         xfree(h->hs);
         h->hs = NULL;
         h->hcap = 0;
+        h->kn = 0;
         hidx_free_views(h);
     }
     /* die Einträge einer noch leeren Map liegen im Block des Objekts (rt_obj_new) */
@@ -5575,6 +5863,54 @@ int rt_set_add(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     return coll_add(o, args);
 }
+
+/* M51: Wird der Tupelschlüssel key beim Einfügen zur Sicht auf seine Elemente im Index (wie in
+ * hidx_add)? */
+static int key_goes_to_index(RObj* o, rv key, int map) {
+    int64_t kw[8];
+    uint8_t kt[8];
+    int kn = tup_key_words(key, kw, kt);
+    if (!kn) return 0;
+    HIdx* h = (HIdx*)o->native;
+    int64_t n = map ? o->len / 2 : o->len;
+    if (!h || !h->hs) return n == 0;
+    return h->kn == kn && memcmp(kt, h->ktags, (size_t)kn) == 0;
+}
+
+/* M51: Map.put und Set.add mit einem geliehenen Tupel-Literal aus Grundwerten als Schlüssel
+ * (CGen, collPutB): der Schlüssel wird nur kopiert, wenn er als eigenes Tupel in slots bleibt;
+ * sein Hash ruft keinen Code des Programms auf */
+int rt_map_put_b(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    rv key = args[0], value = args[1];
+    if (key.tag != RT_TUP || key.form != F_BORROW) return coll_put(o, args);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, key, 1);
+    if (st) return coll_drop_args(st, rv_null(), value);
+    if (pos >= 0) {
+        rv* slot = &o->slots[2 * pos + 1];
+        rv old = *slot;
+        *slot = value;
+        return rt_drop(old);
+    }
+    if (!key_goes_to_index(o, key, 1)) key = rt_own_copy(key);
+    return map_append(o, key, value, hv);
+}
+
+int rt_set_add_b(rv* out, rv self, rv* args) {
+    COLL_SELF(o);
+    rv x = args[0];
+    if (x.tag != RT_TUP || x.form != F_BORROW) return coll_add(o, args);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, x, 0);
+    if (st) return st;
+    if (pos >= 0) return ST_OK;
+    if (!key_goes_to_index(o, x, 0)) x = rt_own_copy(x);
+    if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
+    rt_vec_push(o, x);
+    hidx_add(o, 1, hv, o->len - 1, x.tag);
+    return ST_OK;
+}
 int rt_map_getOrPut(rv* out, rv self, rv* args) {
     COLL_SELF(o);
     return coll_get_or_put(out, o, args);
@@ -5651,7 +5987,7 @@ int rt_vec_drop_slot(rv* out, rv self, rv* args) {
             memset(v->native, 0, (size_t)(v->len / 8 + 1));
         }
         ((uint8_t*)v->native)[i >> 3] |= (uint8_t)(1u << (i & 7));
-        if (v->ek == RT_TUP) return tup_drop_at(v->slots + i * v->tn, v->tn);
+        if (v->ek == RT_TUP) return tup_drop_at(rt_tup_blk(v, i), v->tn, v->tsc);
         return ST_OK;
     }
     rv x = v->slots[i];
@@ -5971,11 +6307,10 @@ static int dyn_from(rv* out, rv v, int consume) {
         break;
     }
     case RT_TUP: {
-        rv* it = rt_tup_items(v);
         kind = DY_TUPLE;
         for (int i = 0; i < rt_tup_n(v); i++) {
             rv item;
-            st = dyn_from(&item, rv_view(it[i]), 0);
+            st = dyn_from(&item, rt_tup_item(v, i), 0);
             if (st) return st;
             st = dyn_push(d, item);
             if (st) return st;

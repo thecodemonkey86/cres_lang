@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.35, R-4.49, R-4.50, R-8.23
+// Erwartet: Ausgabe "true x 200 -5 -300 70000 1099511627776 s\nfalse y 7 100 12345 -1 -7 tt\n69993 xtt\n255 65535 4000000000 18446744073709551615\n1 -2.25\n4 18446744073709551615 false true\n2bb2.5 9nine9.5 1a1.5 c true false\n2 bb 1\ntrue true true\n12=ab\n34=bb\n56=-b\ntrue false\n11fivesix\nqp10.25\nweg r\n2 bbnine a 0\n-7 1.5 3\nfrei r\nfrei q\nfrei p"; Exit-Code 0
+// Vektoren aus Tupeln mit Elementen jeder nativen Art neben string und Objekten (nativ liegen sie
+// roh, M51): Zugriff über v[i].k, über eine Sicht und über eine Kopie, Zerlegung, Methoden von
+// Vektoren, Gleichheit und Hash zwischen Element und Kopie, Schlüssel einer Map und eines Set aus
+// Elementen, Vektoren aus generischem Code und Elemente, die generischer Code verschiebt, Strings
+// aus der Zerlegung, die nach dem Vektor weiterleben, und schmalere Zahlen in einem Literal.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Vectors;
+
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("frei " + name); }
+}
+
+class Gen {
+public:
+    static (A, B)[] pairs<A, B>(own A a, own B b) {
+        (A, B)[] r = [];
+        r.push((a, b));
+        return r;
+    }
+    static void rotate<T>(mut T[] v) {
+        if (v.length > 1) {
+            T x = v.remove(0);
+            v.push(x);
+        }
+    }
+    static i64 h<T : Hashable>(T x) { return x.hash(); }
+}
+
+i32 main(string[] args) {
+    (bool, char, byte, i8, i16, i32, i64, string)[] a = [];
+    a.push((true, 'x', cast<byte>(cast<ui8>(200)), cast<i8>(-5), cast<i16>(-300), cast<i32>(70000), 1099511627776, "s"));
+    a.push((false, 'y', cast<byte>(cast<ui8>(7)), cast<i8>(100), cast<i16>(12345), cast<i32>(-1), -7, "tt"));
+    for ((bool b, char c, byte y, i8 p, i16 q, i32 r, i64 s, string t) : a) {
+        print(b.toString() + " " + c.toString() + " " + y.toString() + " " + p.toString() + " " + q.toString() + " " + r.toString() + " " + s.toString() + " " + t);
+    }
+    print((a[1].6 + a[0].5).toString() + " " + a[0].1.toString() + a[1].7);
+
+    (ui8, ui16, ui32, ui64, f32, f64)[] u = [(cast<ui8>(255), cast<ui16>(65535), cast<ui32>(4000000000), ui64::MAX, cast<f32>(1.5), 2.25)];
+    u.push((cast<ui8>(1), cast<ui16>(2), cast<ui32>(3), cast<ui64>(4), cast<f32>(-0.5), -1.0));
+    print(u[0].0.toString() + " " + u[0].1.toString() + " " + u[0].2.toString() + " " + u[0].3.toString());
+    print((u[0].4 + u[1].4).toString() + " " + (u[0].5 * u[1].5).toString());
+    ref (ui8, ui16, ui32, ui64, f32, f64) ru = u[1];
+    (ui8, ui16, ui32, ui64, f32, f64) cu = u[0];
+    print(ru.3.toString() + " " + cu.3.toString() + " " + (ru == cu).toString() + " " + (cu == u[0]).toString());
+
+    (i64, string, f64)[] v = [(3, "c", 0.5), (1, "a", 1.5), (2, "bb", 2.5)];
+    v.sortBy(((i64, string, f64) x, (i64, string, f64) y) => x.0 < y.0 ? -1 : (x.0 > y.0 ? 1 : 0));
+    v.insert(1, (9, "nine", 9.5));
+    (i64, string, f64) last = v.pop();
+    Vectors::reverse(mut v);
+    string line = "";
+    for ((i64 k, string s, f64 f) : v) {
+        line = line + k.toString() + s + f.toString() + " ";
+    }
+    print(line + last.1 + " " + v.contains((9, "nine", 9.5)).toString() + " " + v.contains((9, "nine", 9.25)).toString());
+    print((v.indexOf((1, "a", 1.5)) ?? -1).toString() + " " + (v.first()?.1 ?? "-") + " " + (v.last()?.0 ?? 0).toString());
+    (i64, string, f64) cp = v[0];
+    print((Gen::h(cp) == Gen::h(v[0])).toString() + " " + (cp == v[0]).toString() + " " + (cp < v[1]).toString());
+
+    (i64, i64)[] ks = [(1, 2), (3, 4), (5, 6)];
+    Map<(i64, i64), string> m = new Map<(i64, i64), string>();
+    m.put(ks[0], "a");
+    m.put((3, 4), "b");
+    for ((i64 x, i64 y) : ks) {
+        print(x.toString() + y.toString() + "=" + (m.get((x, y)) ?? "-") + (m.get(ks[1]) ?? "-"));
+    }
+    Set<(i32, char)> st = new Set<(i32, char)>();
+    (i32, char)[] sv = [(cast<i32>(1), 'a'), (cast<i32>(2), 'b')];
+    st.add(sv[1]);
+    print(st.contains((cast<i32>(2), 'b')).toString() + " " + st.contains(sv[0]).toString());
+
+    (i64, string)[] g = Gen::pairs(cast<i64>(5), "five");
+    g.push((6, "six"));
+    print((g[0].0 + g[1].0).toString() + g[0].1 + g[1].1);
+    (i64, Box, f64)[] bx = [(1, new Box("p"), 0.25), (2, new Box("q"), 0.5), (3, new Box("r"), 0.75)];
+    Gen::rotate(mut bx);
+    print(bx[0].1.name + bx[2].1.name + (bx[2].0.toString()) + bx[2].2.toString());
+    (i64, Box, f64) gone = bx.remove(1);
+    print("weg " + gone.1.name);
+
+    string[] kept = [];
+    string after = "";
+    for ((i64 k, string s, f64 f) : v) {
+        if (k > 1) {
+            kept.push(s);
+        }
+        after = s;
+    }
+    v.clear();
+    a.clear();
+    print(kept.length.toString() + " " + kept[0] + kept[kept.length - 1] + " " + after + " " + v.length.toString());
+
+    // schmalere Zahlen in einem Literal nehmen die Art ihres Elements an (R-4.35)
+    f32 nh = 1.5;
+    i32 nm = -7;
+    (i64, f64) w = (nm, nh);
+    (i64, f64) w2 = w;
+    f64 ws = w.1 + w2.1;
+    print(w.0.toString() + " " + w.1.toString() + " " + ws.toString());
+    return 0;
+}

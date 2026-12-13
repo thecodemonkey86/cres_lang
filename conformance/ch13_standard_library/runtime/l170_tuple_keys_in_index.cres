@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.33, R-13.105, R-4.50, R-8.23
+// Erwartet: Ausgabe "900 -1 2929 0\n0 1515 2929 -9 897\nfalse true 2928\n941340 57\n897 01 2928\n0,1 1\n77 77 77 898\njJjJnJ\nabcd-\na bd 3\n13 true false true\n13 1 false\nxy\n1 55 0"; Exit-Code 0
+// Map und Set mit Tupelschlüsseln aus Grundwerten (nativ stehen die Elemente im Index, der
+// Schlüssel ist eine Sicht darauf, M51): viele Einträge (der Index wächst), Entfernen vorn, in der
+// Mitte und hinten, Zugriff nach dem Entfernen, keys, Zerlegung in for, at mit Cursor, getOrPut,
+// Schlüssel mit string (sie bleiben eigene Tupel),
+// Schlüssel als Elemente eines Vektors aus Tupeln, aus generischem Code und clear.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Gen {
+public:
+    static void putAll<K : Hashable & Equatable<K>, V>(mut Map<K, V> m, own K k, own V v) {
+        m.put(k, v);
+    }
+    static bool has<T : Hashable & Equatable<T>>(Set<T> s, T x) {
+        return s.contains(x);
+    }
+}
+
+i32 main(string[] args) {
+    Map<(i64, i64), i64> m = new Map<(i64, i64), i64>();
+    for (i64 x = 0; x < 30; x++) {
+        for (i64 y = 0; y < 30; y++) {
+            m.put((x, y), x * 100 + y);
+        }
+    }
+    m.put((3, 4), -1);
+    print(m.length().toString() + " " + (m.get((3, 4)) ?? 0).toString() + " " + (m.get((29, 29)) ?? 0).toString() + " " + (m.get((30, 0)) ?? 0).toString());
+    i64? r0 = m.remove((0, 0));
+    i64? r1 = m.remove((15, 15));
+    i64? r2 = m.remove((29, 29));
+    i64? r3 = m.remove((15, 15));
+    print((r0 ?? -9).toString() + " " + (r1 ?? -9).toString() + " " + (r2 ?? -9).toString() + " " + (r3 ?? -9).toString() + " " + m.length().toString());
+    print(m.contains((15, 15)).toString() + " " + m.contains((15, 16)).toString() + " " + (m.get((29, 28)) ?? 0).toString());
+    i64 sum = 0;
+    i64 cnt = 0;
+    for (((i64, i64) k, i64 v) : m) {
+        if (k.0 == 15 || k.1 == 0) {
+            sum = sum + k.0 * 1000 + k.1 + v;
+            cnt++;
+        }
+    }
+    print(sum.toString() + " " + cnt.toString());
+    (i64, i64)[] ks = m.keys();
+    print(ks.length.toString() + " " + ks[0].0.toString() + ks[0].1.toString() + " " + ks[ks.length - 1].0.toString() + ks[ks.length - 1].1.toString());
+    i64 c0 = m.begin();
+    (i64, i64) firstKey = m.at(c0).key;
+    print(firstKey.0.toString() + "," + firstKey.1.toString() + " " + m.at(c0).value.toString());
+    i64 got = m.getOrPut((40, 1), () => 77);
+    i64 again = m.getOrPut((40, 1), () => 88);
+    print(got.toString() + " " + again.toString() + " " + (m.get((40, 1)) ?? 0).toString() + " " + m.length().toString());
+    (i64, i64)[] probe = [(1, 1), (40, 1), (0, 0)];
+    string found = "";
+    for ((i64 a, i64 b) : probe) {
+        found = found + (m.contains((a, b)) ? "j" : "n") + (m.contains(probe[1]) ? "J" : "N");
+    }
+    print(found);
+
+    Map<(i64, string), string> o = new Map<(i64, string), string>();
+    o.put((1, "a"), "a");
+    o.put((2, "b"), "b");
+    o.put((3, "c"), "c");
+    o.put((1, "b"), "d");
+    print((o.get((1, "a")) ?? "-") + (o.get((2, "b")) ?? "-") + (o.get((3, "c")) ?? "-") + (o.get((1, "b")) ?? "-") + (o.get((2, "a")) ?? "-"));
+    string? gone = o.remove((1, "a"));
+    print((gone ?? "-") + " " + (o.get((2, "b")) ?? "-") + (o.get((1, "b")) ?? "-") + " " + o.length().toString());
+
+    Set<(bool, char, i32)> s = new Set<(bool, char, i32)>();
+    for (i32 i = 0; i < 20; i++) {
+        s.add((i % 2 == 0, 'a', i % 7));
+    }
+    s.remove((true, 'a', cast<i32>(0)));
+    print(s.length().toString() + " " + s.contains((false, 'a', cast<i32>(1))).toString() + " " + s.contains((true, 'a', cast<i32>(0))).toString() + " " + Gen::has(s, (true, 'a', cast<i32>(2))).toString());
+    (bool, char, i32)[] sv = s.toVector();
+    print(sv.length.toString() + " " + sv[0].2.toString() + " " + sv[0].0.toString());
+
+    Map<(i32, i32), string> g = new Map<(i32, i32), string>();
+    Gen::putAll(mut g, (cast<i32>(1), cast<i32>(2)), "x");
+    g.put((cast<i32>(2), cast<i32>(1)), "y");
+    print((g.get((cast<i32>(1), cast<i32>(2))) ?? "-") + (g.get((cast<i32>(2), cast<i32>(1))) ?? "-"));
+    m.clear();
+    m.put((5, 5), 55);
+    print(m.length().toString() + " " + (m.get((5, 5)) ?? 0).toString() + " " + (m.get((3, 4)) ?? 0).toString());
+    return 0;
+}

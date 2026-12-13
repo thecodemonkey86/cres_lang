@@ -1,0 +1,125 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.1, R-4.7, R-5.24
+// Erwartet: Ausgabe "243\n9223372036854775807\n-2\n-3\ntrue\nz\n255\nxy\n9 2\n2.5 2\n-1\n7\n8\n30 4.5 8"; Exit-Code 0
+// Felder vom Typ eines Typ-Parameters, mit nativen Arten belegt, in spezialisierten und
+// unspezialisierten Rümpfen gelesen und geschrieben (nativ schreibt ein Rumpf, der die Art kennt,
+// nur den Wert, wenn das Feld schon einen Wert dieser Art hält, M51): dasselbe Objekt geht an
+// beide Rümpfe, die Felder werden über Zuweisung, zusammengesetzte Zuweisung und ref mut
+// geändert, auch Grenzwerte und Gleitkommazahlen; ein Objekt mit einem Feld T? wechselt zwischen
+// null und Werten.
+class Cell<T> {
+private:
+    T value;
+public:
+    constructor(own T v) { value = v; }
+    ref T get() { return value; }
+    void set(own T v) mut { value = v; }
+}
+
+class Best<T : Comparable<T>> {
+private:
+    T best;
+    i64 changes = 0;
+public:
+    constructor(own T first) { best = first; }
+    void offer(own T x) mut {
+        if (x.compareTo(best) > 0) {
+            best = x;
+            changes += 1;
+        }
+    }
+    ref T get() { return best; }
+    i64 count() { return changes; }
+}
+
+class Maybe<T> {
+public:
+    T? item = null;
+    void put(own T x) mut { item = x; }
+    void clear() mut { item = null; }
+}
+
+class Counter {
+public:
+    i64 n = 0;
+    f64 f = 0.0;
+    i32 small = 0;
+}
+
+class Gen {
+public:
+    static void copyInto<T>(mut Cell<T> c, own T v) {
+        c.set(v);
+    }
+    static void bump(mut i64 x) {
+        x += 5;
+    }
+}
+
+i32 main(string[] args) {
+    Cell<i64> c = new Cell<i64>(1);
+    for (i64 i = 0; i < 5; i++) {
+        i64 cv = c.get() * 3;
+        c.set(cv);
+    }
+    print(c.get().toString());
+    Gen::copyInto(mut c, i64::MAX);
+    print(c.get().toString());
+    c.set(-2);
+    print(c.get().toString());
+
+    Cell<f64> d = new Cell<f64>(0.5);
+    f64 dv = d.get() + 0.25;
+    d.set(dv);
+    Gen::copyInto(mut d, -1.5);
+    dv = d.get() * 2.0;
+    d.set(dv);
+    print(d.get().toString());
+
+    Cell<bool> b = new Cell<bool>(false);
+    bool bv = !b.get();
+    b.set(bv);
+    print(b.get().toString());
+    Cell<char> ch = new Cell<char>('a');
+    ch.set('z');
+    print(ch.get().toString());
+    Cell<ui8> u = new Cell<ui8>(cast<ui8>(250));
+    ui8 uv = cast<ui8>(u.get() + cast<ui8>(5));
+    u.set(uv);
+    print(u.get().toString());
+    Cell<string> s = new Cell<string>("x");
+    string sv = s.get() + "y";
+    s.set(sv);
+    print(s.get());
+
+    Best<i64> best = new Best<i64>(3);
+    for (i64 x : [1, 5, 4, 9, 2, 9]) {
+        best.offer(x);
+    }
+    print(best.get().toString() + " " + best.count().toString());
+    Best<f64> bf = new Best<f64>(-1.0);
+    for (f64 x : [0.5, -3.0, 2.5]) {
+        bf.offer(x);
+    }
+    print(bf.get().toString() + " " + bf.count().toString());
+
+    Maybe<i64> m = new Maybe<i64>();
+    print((m.item ?? -1).toString());
+    m.put(7);
+    print((m.item ?? -1).toString());
+    m.clear();
+    m.put(8);
+    print((m.item ?? -1).toString());
+
+    Counter k = new Counter();
+    k.n = 2;
+    k.n += 3;
+    k.n = k.n * k.n;
+    Gen::bump(mut k.n);
+    k.f = 1.5;
+    k.f *= 3.0;
+    k.small = cast<i32>(7);
+    k.small += cast<i32>(1);
+    print(k.n.toString() + " " + k.f.toString() + " " + k.small.toString());
+    return 0;
+}
