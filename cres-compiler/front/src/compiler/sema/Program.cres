@@ -1806,6 +1806,26 @@ public:
             }
             return plain && selfArg && eqOrHash;
         }
+        if (T.kind(u) == TK::Tuple) {
+            // M50 (R-4.50): ein Tupel erfüllt Equatable, Hashable und Comparable, wenn jedes
+            // Element sie erfüllt
+            if (!selfArg || !(eqOrHash || mname == "cres.core.Comparable")) {
+                return false;
+            }
+            for (i64 i = 0; i < T.nargs(u); i++) {
+                i64 e = T.unformed(T.arg(u, i));
+                i64 em = m;
+                if (T.nargs(m) > 0) {
+                    i64[] eargs = [e];
+                    i64 mid = T.idOf(m);
+                    em = T.named(mid, eargs);
+                }
+                if (!satisfies(mut T, e, em)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (T.kind(u) == TK::Param) {
             for (i64 c : constraintsOf(T.idOf(u))) {
                 if (mixinIncludes(mut T, c, m)) {

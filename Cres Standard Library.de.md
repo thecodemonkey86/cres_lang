@@ -62,7 +62,7 @@ export mixin Equatable<T> {
 }
 ```
 
-`a == b` und `a != b` rufen `equals` auf (Kapitel 4, R-4.24). Primitive Typen, `string` und Enums ohne Daten erfüllen `Equatable` von selbst.
+`a == b` und `a != b` rufen `equals` auf (Kapitel 4, R-4.24). Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Equatable` erfüllen (Kapitel 4, R-4.50), erfüllen `Equatable` von selbst.
 
 **R-13.7 (Comparable).**
 
@@ -74,7 +74,7 @@ export mixin Comparable<T> {
 }
 ```
 
-Für Typen mit `Comparable` sind `<`, `<=`, `>`, `>=` erlaubt und rufen `compareTo` auf (V-13.7). Zahltypen, `char`, `string` und `byte` erfüllen `Comparable` von selbst. Für `f32` und `f64` folgt `compareTo` (und `less`) der Ordnung von `sort` (R-13.16): NaN hinter allen Zahlen, zwei NaN gleich, `-0.0` gleich `0.0`; die Operatoren `<`, `<=`, `>`, `>=` behalten den IEEE-Vergleich (falsch mit NaN). Die sortierenden Stufen einer Kette (R-13.118) nutzen `compareTo`.
+Für Typen mit `Comparable` sind `<`, `<=`, `>`, `>=` erlaubt und rufen `compareTo` auf (V-13.7). Zahltypen, `char`, `string`, `byte` und Tupel, deren Elemente `Comparable` erfüllen (lexikographisch, Kapitel 4, R-4.50), erfüllen `Comparable` von selbst. Für `f32` und `f64` folgt `compareTo` (und `less`) der Ordnung von `sort` (R-13.16): NaN hinter allen Zahlen, zwei NaN gleich, `-0.0` gleich `0.0`; die Operatoren `<`, `<=`, `>`, `>=` behalten den IEEE-Vergleich (falsch mit NaN). Die sortierenden Stufen einer Kette (R-13.118) nutzen `compareTo`.
 
 **R-13.8 (Hashable).**
 
@@ -84,7 +84,7 @@ export mixin Hashable {
 }
 ```
 
-Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `string` und Enums ohne Daten erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
+Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Hashable` erfüllen (Kapitel 4, R-4.50), erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
 
 `cres.core` deklariert außerdem `Copyable`, die eingebaute Schranke für kopierbare Typen (R-5.26, R-7.29). Sie hat keine Methoden; erfüllt wird sie nicht durch `import`, sondern durch die Form des Typs.
 

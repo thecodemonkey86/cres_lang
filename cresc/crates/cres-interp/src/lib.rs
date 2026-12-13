@@ -1735,7 +1735,7 @@ impl Interp {
                 r.and(d)
             }
             S::Switch { subject, cases } => self.switch(subject, cases),
-            S::Return { value, borrow_mut } => {
+            S::Return { value, borrow_mut, .. } => {
                 let v = match value {
                     // M40: return mut liefert den Ort eines Grundwerts oder Strings
                     Some(v) if *borrow_mut => {
@@ -2847,6 +2847,15 @@ impl Interp {
             (Value::Byte(x), Value::Byte(y)) => x == y,
             (Value::Str(x), Value::Str(y)) => x == y,
             (Value::Enum(d1, i1, _), Value::Enum(d2, i2, _)) => d1 == d2 && i1 == i2,
+            (Value::Tuple(xs), Value::Tuple(ys)) => {
+                // M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied
+                for (x, y) in xs.iter().zip(ys) {
+                    if !self.equal(x, y)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
             (Value::Obj(o, _), Value::Obj(q, _)) => {
                 let Some(d) = o.class else { return Ok(Rc::ptr_eq(o, q)) };
                 let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "equals").into_iter().find(|m| m.params.len() == 1 && m.has_body);
@@ -2875,6 +2884,16 @@ impl Interp {
             (Value::Char(x), Value::Char(y)) => x.cmp(y),
             (Value::Byte(x), Value::Byte(y)) => x.cmp(y),
             (Value::Str(x), Value::Str(y)) => x.cmp(y),
+            (Value::Tuple(xs), Value::Tuple(ys)) => {
+                // M50 (R-4.50): lexikographisch nach compareTo der Elemente (R-13.7)
+                for (x, y) in xs.iter().zip(ys) {
+                    let o = self.order(x, y)?;
+                    if o != Ordering::Equal {
+                        return Ok(o);
+                    }
+                }
+                Ordering::Equal
+            }
             (Value::Obj(o, _), _) => {
                 let Some(d) = o.class else { return Err(self.internal("Vergleich von Vektoren")) };
                 let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "compareTo").into_iter().find(|m| m.params.len() == 1 && m.has_body);
@@ -3440,7 +3459,7 @@ impl Interp {
         if m.owner != usize::MAX && self.p.defs[m.owner].is_extern_class() {
             return self.call_c(m, args);
         }
-        if let Some(v) = this.as_ref().filter(|v| prim_of_value(v).is_some()) {
+        if let Some(v) = this.as_ref().filter(|v| prim_of_value(v).is_some() || matches!(v, Value::Tuple(_))) {
             if let Some(r) = self.prim_mixin(&m.name, v, args) {
                 return r;
             }

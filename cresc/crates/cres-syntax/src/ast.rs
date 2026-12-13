@@ -377,7 +377,9 @@ pub enum StmtKind {
     /// (R-13.113); bleibt sie nach der Umschreibung stehen, ist es ein Fehler (R-8.23)
     ForEachParts { parts: Vec<(VarType, Ident)>, iter: Expr, body: Box<Stmt> },
     Switch { subject: Expr, cases: Vec<CaseClause> },
-    Return { borrow_mut: bool, value: Option<Expr> },
+    /// `lam` (M50): erzeugter Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern; bei
+    /// einem `void`-Lambda ein Ausdruck ohne Wert (R-10.19)
+    Return { borrow_mut: bool, lam: bool, value: Option<Expr> },
     Break,
     Continue,
     Throw(Expr),

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.49
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Elementnummer hat eine führende Null).
+i32 main(string[] args) {
+    (i64, string) t = (1, "a");
+    i64 x = t.00; // FEHLER
+    return 0;
+}

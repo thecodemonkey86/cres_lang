@@ -736,12 +736,6 @@ public:
                 }
                 break;
             }
-            case 135: {
-                shared Val v = it.rv[fb + b];
-                shared Val item = v.item(c);
-                it.rv[fb + a] = x != 0 ? Val::view(item) : item;
-                break;
-            }
             case 136: {
                 { shared Val nv = slice(mut it, fb, b, c, x); it.rv[fb + a] = nv; }
                 break;
@@ -1768,6 +1762,56 @@ public:
                         break;
                     }
                     case 172: break;
+                    case 135: {
+                        // ITEM (M49); M50: ein Element ohne Besitz ist seine eigene Sicht, über
+                        // Borrows gelesen
+                        shared Val? pick = null;
+                        {
+                            ref Val t0 = it.rv[fb + b];
+                            ref Items? ti = t0.items;
+                            if (ti != null && c < ti.list.length) {
+                                ref Val e0 = ti.list[c];
+                                if (e0.k < Tag::OBJ || x == 0) {
+                                    pick = ti.list[c];
+                                }
+                            }
+                        }
+                        if (pick != null) {
+                            it.rv[fb + a] = pick;
+                            break;
+                        }
+                        shared Val v = it.rv[fb + b];
+                        shared Val item = v.item(c);
+                        it.rv[fb + a] = x != 0 ? Val::view(item) : item;
+                        break;
+                    }
+                    case 188: {
+                        // ITEMI (M50): Element eines Tupels ohne Sicht in ein Ganzzahlregister
+                        i64 ek = -1;
+                        i64 ex = 0;
+                        {
+                            ref Val t0 = it.rv[fb + b];
+                            ref Items? ti = t0.items;
+                            if (ti != null && c < ti.list.length) {
+                                ref Val e0 = ti.list[c];
+                                ek = e0.k;
+                                ex = e0.x;
+                            }
+                        }
+                        if (ek >= 4 && ek <= 14) {
+                            it.ri[fb + a] = ex;
+                            break;
+                        }
+                        shared Val e = it.rv[fb + b].item(c);
+                        store(mut it, fb + a, Vk::I, -1, e);
+                        break;
+                    }
+                    case 189: {
+                        // ITEMF (M50)
+                        shared Val e = it.rv[fb + b].item(c);
+                        store(mut it, fb + a, Vk::F, x, e);
+                        break;
+                    }
                     case 187: {
                         // STRCAT (M44)
                         shared Val cat = catVal(mut it, fb, cb + (cur + 1) * 5, b);
@@ -2053,7 +2097,8 @@ public:
                                             fst = 1;
                                         } else if (idx >= 0) {
                                             ref Val re = ro.slots[idx];
-                                            if (re.k < Tag::OBJ || (re.k == Tag::OBJ && re.y == Tag::BORROW)) {
+                                            // M50: ein Tupel, das nichts besitzt, ist seine eigene Sicht
+                                            if (re.k < Tag::OBJ || (re.k == Tag::OBJ && re.y == Tag::BORROW) || (re.k == Tag::TUPLE && !re.owning())) {
                                                 pick = ro.slots[idx];
                                             } else if (re.k == Tag::OBJ && (re.y == Tag::OWN || re.y == Tag::SHARED)) {
                                                 ref Obj? eo = re.o;
@@ -2726,7 +2771,7 @@ public:
     static shared VmFunc? enterMethod(mut ByteRuntime it, shared VmFunc fn, i64 fb, i64 fr, shared VmSite site, MethodInfo m, bool useStatic, MethodInfo m0, shared Val? self, bool isVirt) {
         shared Checker c = it.c;
         i64 d = m.owner;
-        bool plain = !c.p.defs[d].isExternClass() && !(self != null && self.k < Tag::OBJ);
+        bool plain = !c.p.defs[d].isExternClass() && !(self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE));
         shared VmFunc? tf = null;
         if (plain) {
             if (isVirt) {

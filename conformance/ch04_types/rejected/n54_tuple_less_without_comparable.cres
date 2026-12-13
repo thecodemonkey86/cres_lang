@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.50
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (bool erfüllt Comparable nicht, also auch das Tupel nicht).
+i32 main(string[] args) {
+    (i64, bool) a = (1, true);
+    (i64, bool) b = (1, false);
+    bool eq = a == b;
+    bool lt = a < b; // FEHLER
+    return 0;
+}

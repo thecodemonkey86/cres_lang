@@ -51,6 +51,26 @@ enum TypeCtx {
     AfterAs,
 }
 
+/// M50: der Rumpf eines Lambdas mit zerlegenden Parametern: die Bindungen `pro`, dann der Block
+/// bzw. `return` des Ausdrucks (mit der Marke `lam`: bei `void` ein Ausdruck, R-10.3). Das Ende
+/// ist das des Blocks bzw. das Token hinter dem Ausdruck (`end`).
+fn parts_body(mut pro: Vec<Stmt>, body: LambdaBody, span: Span, end: Span) -> Block {
+    let end = match body {
+        LambdaBody::Block(b) => {
+            let e = b.end;
+            let sp = b.span;
+            pro.push(Stmt { kind: StmtKind::Block(b), span: sp });
+            e
+        }
+        LambdaBody::Expr(x) => {
+            let sp = x.span;
+            pro.push(Stmt { kind: StmtKind::Return { borrow_mut: false, lam: true, value: Some(*x) }, span: sp });
+            end
+        }
+    };
+    Block { stmts: pro, span, end }
+}
+
 impl Parser {
     pub(crate) fn new(toks: Vec<Token>) -> Parser {
         Parser { toks, pos: 0, furthest: None, next_id: 0, literals: Vec::new(), sub: None }
@@ -712,12 +732,12 @@ impl Parser {
             T::Keyword(K::Return) => {
                 self.bump();
                 if self.eat_p(P::Semi) {
-                    return Ok(StmtKind::Return { borrow_mut: false, value: None });
+                    return Ok(StmtKind::Return { borrow_mut: false, lam: false, value: None });
                 }
                 let borrow_mut = self.eat_k(K::Mut);
                 let value = Some(self.expression()?);
                 self.expect_p(P::Semi)?;
-                return Ok(StmtKind::Return { borrow_mut, value });
+                return Ok(StmtKind::Return { borrow_mut, lam: false, value });
             }
             T::Keyword(K::Break) => {
                 self.bump();
@@ -1020,12 +1040,17 @@ impl Parser {
     pub(crate) fn expression(&mut self) -> PResult<Expr> {
         if self.is_k(K::Own) || self.is_p(P::LParen) {
             let span = self.span();
-            if let Some((own, params)) = self.attempt(|p| p.lambda_head()) {
-                let body = if self.is_p(P::LBrace) {
+            if let Some((own, params, pro)) = self.attempt(|p| p.lambda_head()) {
+                let mut body = if self.is_p(P::LBrace) {
                     LambdaBody::Block(self.block()?)
                 } else {
                     LambdaBody::Expr(Box::new(self.expression()?))
                 };
+                if !pro.is_empty() {
+                    // M50 (R-10.19): zerlegende Parameter; die Bindungen stehen vor dem Rumpf
+                    let end = self.span();
+                    body = LambdaBody::Block(parts_body(pro, body, span, end));
+                }
                 return Ok(Expr { kind: ExprKind::Lambda { own, params, body }, span, id: self.expr_id() });
             }
         }
@@ -1033,11 +1058,94 @@ impl Parser {
     }
 
     /// OWN? '(' paramList? ')' '=>'
-    fn lambda_head(&mut self) -> PResult<(bool, Vec<Param>)> {
+    fn lambda_head(&mut self) -> PResult<(bool, Vec<Param>, Vec<Stmt>)> {
         let own = self.eat_k(K::Own);
-        let params = self.params()?;
+        let mut pro = Vec::new();
+        let params = self.lambda_params(&mut pro)?;
         self.expect_p(P::Arrow)?;
-        Ok((own, params))
+        Ok((own, params, pro))
+    }
+
+    /// M50 (R-10.19): Parameterliste eines Lambdas; ein Parameter darf ein Tupel zerlegen
+    /// (OWN? '(' type identifier (',' type identifier)+ ')'). Er wird ein Parameter
+    /// `$lp_Zeile_Spalte` vom Tupeltyp, und `pro` erhält die Bindungen: ohne Markierung lesende
+    /// Borrows bzw. Kopien über `$lp.$i` wie die Zerlegung in `for` (M49), mit `own` eine
+    /// Zerlegung. Mit `mut` heißt der Parameter `$lpm_…`, den die Prüfung als Fehler meldet.
+    fn lambda_params(&mut self, pro: &mut Vec<Stmt>) -> PResult<Vec<Param>> {
+        self.expect_p(P::LParen)?;
+        let mut list = Vec::new();
+        if self.eat_p(P::RParen) {
+            return Ok(list);
+        }
+        loop {
+            let marked = self.is_k(K::Own) || self.is_k(K::Mut);
+            let mut parts = None;
+            if self.is_p_at(usize::from(marked), P::LParen) {
+                parts = self.attempt(|q| q.parts_param());
+            }
+            match parts {
+                Some((p, stmts)) => {
+                    list.push(p);
+                    pro.extend(stmts);
+                }
+                None => list.push(self.param()?),
+            }
+            if !self.eat_p(P::Comma) {
+                break;
+            }
+        }
+        self.expect_p(P::RParen)?;
+        Ok(list)
+    }
+
+    fn parts_param(&mut self) -> PResult<(Param, Vec<Stmt>)> {
+        let span = self.span();
+        let own = self.eat_k(K::Own);
+        let mutable = !own && self.eat_k(K::Mut);
+        self.expect_p(P::LParen)?;
+        let mut vars = Vec::new();
+        loop {
+            let ty = self.ty(TypeCtx::Plain)?;
+            let name = self.ident()?;
+            vars.push((ty, name));
+            if !self.eat_p(P::Comma) {
+                break;
+            }
+        }
+        if vars.len() < 2 {
+            return self.fail("','");
+        }
+        self.expect_p(P::RParen)?;
+        let pn = format!("{}_{}_{}", if mutable { "$lpm" } else { "$lp" }, span.line, span.col);
+        let tuple = Type {
+            ownership: if own { Some(Ownership::Own) } else { None },
+            base: BaseType::Tuple(vars.iter().map(|(t, _)| t.clone()).collect()),
+            suffixes: Vec::new(),
+            span,
+        };
+        // mut steht nur im Namen: die Prüfung meldet R-10.19 statt eines unpassenden Typs
+        let param = Param { ty: tuple, mutable: false, name: Ident { name: pn.clone(), span } };
+        let mut stmts = Vec::new();
+        if own {
+            let init = Expr { kind: ExprKind::Name(Ident { name: pn, span }), span, id: self.expr_id() };
+            stmts.push(Stmt { kind: StmtKind::Tuple(TupleDecl { vars, init }), span });
+            return Ok((param, stmts));
+        }
+        for (i, (ty, name)) in vars.into_iter().enumerate() {
+            let prim = ty.ownership.is_none() && ty.suffixes.is_empty() && matches!(ty.base, BaseType::Primitive(_));
+            let at = name.span;
+            let obj = Expr { kind: ExprKind::Name(Ident { name: pn.clone(), span: at }), span: at, id: self.expr_id() };
+            let member = ExprKind::Member { object: Box::new(obj), name: Ident { name: format!("${i}"), span: at }, safe: false, cont: false };
+            let mem = Expr { kind: member, span: at, id: self.expr_id() };
+            let tspan = ty.span;
+            if prim {
+                let d = LocalVarDecl { is_const: true, ty: VarType::Type(ty), name, init: Some(mem), late: false };
+                stmts.push(Stmt { kind: StmtKind::LocalVar(d), span: tspan });
+            } else {
+                stmts.push(Stmt { kind: StmtKind::Ref { ty: VarType::Type(ty), mutable: false, name, init: mem }, span: tspan });
+            }
+        }
+        Ok((param, stmts))
     }
 
     fn conditional(&mut self) -> PResult<Expr> {
@@ -1147,7 +1255,14 @@ impl Parser {
             if self.is_p(P::Dot) || self.is_p(P::QuestionDot) {
                 let safe = self.is_p(P::QuestionDot);
                 self.bump();
-                let name = self.ident()?;
+                let name = if let T::Int(n) = self.kind(0) {
+                    // M50 (R-4.49): Elementzugriff t.0 als Member $0 wie die Umschreibung (M49)
+                    let id = Ident { name: format!("${n}"), span: self.span() };
+                    self.bump();
+                    id
+                } else {
+                    self.ident()?
+                };
                 let cont = chain && !safe;
                 chain = chain || safe;
                 e = Expr { kind: ExprKind::Member { object: Box::new(e), name, safe: safe || cont, cont }, span, id: self.expr_id() };

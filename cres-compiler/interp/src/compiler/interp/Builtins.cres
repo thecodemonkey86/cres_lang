@@ -732,6 +732,16 @@ public:
         return Ops::make(w, p);
     }
 
+    // M50: zwei Hashwerte mischen, ohne Überlauf: beide Hälften zu 31 Bit mit je einer
+    // Konstante unter 2³¹ multipliziert (h * 31 + e ließe kleine Paare zusammenfallen)
+    static i64 mixHash(i64 h, i64 e) {
+        i64 x = h ^ e;
+        i64 lo = x & 0x7FFFFFFF;
+        i64 hi = (x >> 31) & 0x7FFFFFFF;
+        i64 r = lo * 0x5BD1E995 + hi * 0x1B873593 + ((x >> 62) & 3);
+        return r ^ (r >> 29);
+    }
+
     static i64 hashOf<T : Hashable>(T x) {
         return x.hash();
     }
@@ -748,6 +758,9 @@ public:
                 h = hashOf(cast<f32>(v.f));
             } else if (Tag::isInt(v.k) || v.k == Tag::BOOL || v.k == Tag::CHAR || v.k == Tag::BYTE) {
                 h = v.x;
+            } else if (v.k == Tag::TUPLE) {
+                // M50 (R-4.50): aus den Hashwerten der Elemente (Collections.tupleHash)
+                h = Collections::tupleHash(mut it, v);
             }
             return Val::ofInt(Tag::I64, h);
         }

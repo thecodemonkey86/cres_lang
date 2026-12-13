@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49, R-8.5
+// Erwartet: Ausgabe "4 vier\n40 vier vier\nsieben 7\neins 1.5\n4\nzwei\n-\n<a> a\na\nb\nc\n5\nd\n4\na 1\nende\nfrei a\nfrei b\nfrei c\nfrei d"; Exit-Code 0
+// Elementzugriff t.i an Variable, Parameter, Feld, Ergebnis, Vektorelement und mit ?.; verschachtelt
+// (t.0.1); ein Objekt im Tupel wird nur geliehen, nicht kopiert und nicht verschoben.
+class Box {
+public:
+    string name;
+    i64 reads = 0;
+    constructor(string name) { this.name = name; }
+    destructor() { print("frei " + name); }
+    string label() { return "<" + name + ">"; }
+}
+
+class Holder {
+public:
+    (i64, string) pair = (7, "sieben");
+    (Box, i64)? opt = null;
+    i64 sum((i64, i64) p) { return p.0 + p.1; }
+}
+
+class Make {
+public:
+    static (i64, (string, f64)) nested() { return (1, ("eins", 1.5)); }
+    static (i64, string)? maybe(bool b) {
+        if (b) {
+            return (2, "zwei");
+        }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    (i64, string) t = (4, "vier");
+    print(t.0.toString() + " " + t.1);
+    i64 x = t.0 * 10;
+    string s = t.1;
+    print(x.toString() + " " + s + " " + t.1);
+    Holder h = new Holder();
+    print(h.pair.1 + " " + h.sum((3, 4)).toString());
+    print(Make::nested().1.0 + " " + Make::nested().1.1.toString());
+    (i64, (string, f64)) n = Make::nested();
+    print(n.1.0.length.toString());
+    print(Make::maybe(true)?.1 ?? "-");
+    print(Make::maybe(false)?.1 ?? "-");
+    (Box, i64) b = (new Box("a"), 1);
+    print(b.0.label() + " " + b.0.name);
+    {
+        ref Box r = b.0;
+        print(r.name);
+    }
+    (Box, i64)[] v = [(new Box("b"), 2), (new Box("c"), 3)];
+    i64 total = 0;
+    for (i64 i = 0; i < v.length; i++) {
+        total += v[i].1;
+        print(v[i].0.name);
+    }
+    print(total.toString());
+    h.opt = (new Box("d"), 4);
+    print(h.opt?.0.name ?? "-");
+    print((h.opt?.1 ?? 0).toString());
+    (Box b2, i64 k) = b;
+    print(b2.name + " " + k.toString());
+    print("ende");
+    return 0;
+}

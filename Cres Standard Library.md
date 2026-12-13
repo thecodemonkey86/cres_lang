@@ -62,7 +62,7 @@ export mixin Equatable<T> {
 }
 ```
 
-`a == b` and `a != b` call `equals` (Chapter 4, R-4.24). Primitive types, `string` and enums without data fulfill `Equatable` by themselves.
+`a == b` and `a != b` call `equals` (Chapter 4, R-4.24). Primitive types, `string`, enums without data and tuples whose elements satisfy `Equatable` (Chapter 4, R-4.50) fulfill `Equatable` by themselves.
 
 **R-13.7 (Comparable).**
 
@@ -74,7 +74,7 @@ export mixin Comparable<T> {
 }
 ```
 
-For types with `Comparable` are: `<`, `<=`, `>`, `>=` Allowed and Called `compareTo` on ()V-13.7Number types, `char`, `string` and `byte` Requirements `Comparable` by itself. For `f32` and `f64`, `compareTo` (and `less`) follows the order of `sort` (R-13.16): NaN after all numbers, two NaN equal, `-0.0` equal to `0.0`; the operators `<`, `<=`, `>`, `>=` keep the IEEE comparison (false with NaN). The sorting stages of a chain (R-13.118) use `compareTo`.
+For types with `Comparable` are: `<`, `<=`, `>`, `>=` Allowed and Called `compareTo` on ()V-13.7Number types, `char`, `string`, `byte` and tuples whose elements satisfy `Comparable` (lexicographically, Chapter 4, R-4.50) fulfill `Comparable` by themselves. For `f32` and `f64`, `compareTo` (and `less`) follows the order of `sort` (R-13.16): NaN after all numbers, two NaN equal, `-0.0` equal to `0.0`; the operators `<`, `<=`, `>`, `>=` keep the IEEE comparison (false with NaN). The sorting stages of a chain (R-13.118) use `compareTo`.
 
 **R-13.8 (Hashable).**
 
@@ -84,7 +84,7 @@ export mixin Hashable {
 }
 ```
 
-Same objects (`equals`) must have the same hash values. Primitive types, `string` and enums without data fulfill `Hashable` by themselves. Hash values are stable within a program run; whether they are the same between runs remains open.
+Same objects (`equals`) must have the same hash values. Primitive types, `string`, enums without data and tuples whose elements satisfy `Hashable` (Chapter 4, R-4.50) fulfill `Hashable` by themselves. Hash values are stable within a program run; whether they are the same between runs remains open.
 
 `cres.core` also declares `Copyable`, the built-in constraint for copyable types (R-5.26, R-7.29). It has no methods; it is not satisfied by `import` but by the form of the type.
 

@@ -303,7 +303,7 @@ When Chapter 4 (“Cres Types”) was formulated, minor points had to be defined
 - [E] V-4.5: Equality over the generic mixin `Equatable<T>` with `bool equals(T other)`; primitive types, `string` and enums without data are self-evident `Equatable`.
 - [E] V-4.6: `as` requires a real subtype; result is a Borrow `C?` or `shared`-target `shared C?`; no downcast with transfer of ownership.
 - [E] V-4.7: Enum variants without value: previous value + 1, the first 0.
-- [E] V-4.8: Tuples, arrays and function types do not have `==`; Tuple literals take element types from context.
+- [E] V-4.8: Tuples, arrays and function types do not have `==`; Tuple literals take element types from context. Changed on 12.12.2026 (M50): tuples have `==`, `<` and `hash` when their elements allow it (R-4.50), an element access `t.0` as a read place (R-4.49) and destructuring lambda parameters (R-10.19).
 - [E] V-4.9: No automatic conversion between `T[N]` and `T[]`; array size ≥ 0.
 - [E] V-4.10: Conversion to floating point rounds to the next value and never throws.
 - [E] V-4.11: `null` needs a nullable context (`var x = null;` is an error); no `T??`, no `void?`.

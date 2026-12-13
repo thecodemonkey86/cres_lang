@@ -28,7 +28,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 ## 3. Ausdrücke
 
-**R-8.5 (Arten).** Ausdrücke sind Literale, Namen, Feldzugriffe, Methodenaufrufe, statische Zugriffe mit `::`, Indexzugriffe, Operatoren nach Kapitel 4, `? :`, `??`, `?.`, `as`, `cast`, `copy`, `new`, Array- und Tupel-Literale und Lambdas. Zuweisungen sind **keine** Ausdrücke (R-8.19).
+**R-8.5 (Arten).** Ausdrücke sind Literale, Namen, Feldzugriffe, Elementzugriffe auf Tupel (`t.0`, Kapitel 4, R-4.49), Methodenaufrufe, statische Zugriffe mit `::`, Indexzugriffe, Operatoren nach Kapitel 4, `? :`, `??`, `?.`, `as`, `cast`, `copy`, `new`, Array- und Tupel-Literale und Lambdas. Zuweisungen sind **keine** Ausdrücke (R-8.19).
 
 **R-8.6 (Vorrang).** Vorrang und Assoziativität der Operatoren stehen in der Tabelle des Gerüsts (Abschnitt 3.2). Klammern ändern nur die Gruppierung, nicht die Reihenfolge aus R-8.2.
 

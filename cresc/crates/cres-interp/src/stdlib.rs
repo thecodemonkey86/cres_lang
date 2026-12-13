@@ -276,7 +276,7 @@ impl Interp {
 
     /// Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst `hash()` (R-13.8).
     fn hash_value(&mut self, v: &Value) -> R<i64> {
-        if prim_of_value(v).is_some() {
+        if prim_of_value(v).is_some() || matches!(v, Value::Tuple(_)) {
             return Ok(self.prim_mixin("hash", v, &[]).and_then(|r| r.ok()).and_then(|x| x.as_i128()).unwrap_or(0) as i64);
         }
         let Some(d) = v.obj().and_then(|o| o.class) else { return Ok(0) };
@@ -1099,6 +1099,15 @@ impl Interp {
         }
     }
 
+    /// Ordnung von `compareTo` (R-13.7): bei Gleitkommazahlen die von `sort` (R-13.16), NaN hinter
+    /// allen Zahlen und zwei NaN gleich (M46); Tupel lexikographisch (M50, R-4.50)
+    pub(crate) fn order(&mut self, v: &Value, w: &Value) -> R<Ordering> {
+        match (super::float_of(v), super::float_of(w)) {
+            (Some(x), Some(y)) if x.is_nan() || y.is_nan() => Ok(x.is_nan().cmp(&y.is_nan())),
+            _ => self.compare(v, w),
+        }
+    }
+
     /// `hash`, `equals`, `compareTo` und `less` für primitive Werte und Strings (R-13.6 bis R-13.8).
     pub(crate) fn prim_mixin(&mut self, name: &str, v: &Value, args: &[Value]) -> Option<R<Value>> {
         Some(match name {
@@ -1118,16 +1127,20 @@ impl Interp {
                 // +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert
                 Value::F32(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
                 Value::F64(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
+                Value::Tuple(xs) => {
+                    // M50 (R-4.50): aus den Hashwerten der Elemente
+                    let mut h: i64 = 17;
+                    for x in xs {
+                        h = h.wrapping_mul(31).wrapping_add(self.hash_value(x).unwrap_or(0));
+                    }
+                    h
+                }
                 other => other.as_i128().unwrap_or(0) as i64,
             })),
             "equals" => self.equal(v, args.first()?).map(Value::Bool),
             // M46 (R-13.7): compareTo auf Gleitkommazahlen folgt der Ordnung von sort (R-13.16):
             // NaN hinter allen Zahlen, zwei NaN gleich
-            "compareTo" | "less" => match (super::float_of(v), args.first().and_then(super::float_of)) {
-                (Some(x), Some(y)) if x.is_nan() || y.is_nan() => Ok(x.is_nan().cmp(&y.is_nan())),
-                _ => self.compare(v, args.first()?),
-            }
-            .map(|o| {
+            "compareTo" | "less" => self.order(v, args.first()?).map(|o| {
                 if name == "less" {
                     Value::Bool(o == Ordering::Less)
                 } else {

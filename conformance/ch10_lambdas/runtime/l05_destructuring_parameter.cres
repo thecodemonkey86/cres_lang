@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.19, R-10.1, R-10.3
+// Erwartet: Ausgabe "12\n4\nb2\nb\nfrei o\no9\n18\na1\nb2\n7\n5\nende\nfrei b"; Exit-Code 0
+// Ein Lambda zerlegt ein Tupel im Parameter: geliehen (Grundwerte und string als Kopie, Objekte als
+// Borrow), mit own übernommen, gemischt mit gewöhnlichen Parametern, mit Block- und Ausdrucksrumpf,
+// mit void-Rumpf und in einer Kette.
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("frei " + name); }
+}
+
+class Run {
+public:
+    static i64 pair(Func<(i64, string), i64> f, (i64, string) t) { return f(t); }
+    static string boxed(Func<(Box, i64), string> f, (Box, i64) t) { return f(t); }
+    static string own1(Func<own (Box, i64), string> f) { return f((new Box("o"), 9)); }
+    static i64 mixed(Func<i64, (string, i64), i64> f) { return f(10, ("abc", 5)); }
+    static void each(Func<(i64, string), void> f, (i64, string)[] v) {
+        for (i64 i = 0; i < v.length; i++) {
+            f(v[i]);
+        }
+    }
+    static i64 nested(Func<((i64, i64), string), i64> f) { return f(((1, 2), "drei")); }
+}
+
+i32 main(string[] args) {
+    print(Run::pair(((i64 k, string w)) => k * 2 + w.length, (4, "vier")).toString());
+    print(Run::pair(((i64 k, string w)) => {
+        i64 r = k;
+        for (i64 i = 0; i < w.length; i++) {
+            r += 1;
+        }
+        return r;
+    }, (1, "abc")).toString());
+    (Box, i64) b = (new Box("b"), 2);
+    print(Run::boxed(((Box x, i64 n)) => x.name + n.toString(), b));
+    print(b.0.name);
+    print(Run::own1((own (Box x, i64 n)) => {
+        Box mine = x;
+        return mine.name + n.toString();
+    }));
+    print(Run::mixed((i64 i, (string s, i64 v)) => i + s.length + v).toString());
+    Run::each(((i64 k, string w)) => print(w + k.toString()), [(1, "a"), (2, "b")]);
+    print(Run::nested((((i64, i64) p, string s)) => p.0 + p.1 + s.length).toString());
+    (i64, string)[] ps = [(3, "c"), (1, "a"), (2, "b")];
+    i64 n = ps.seq().filter(((i64 k, string w)) => k > 1).map(((i64 k, string w)) => k).sum();
+    print(n.toString());
+    print("ende");
+    return 0;
+}

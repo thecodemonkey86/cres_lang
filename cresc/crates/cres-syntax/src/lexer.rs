@@ -132,12 +132,15 @@ struct Lexer<'a> {
     line: u32,
     col: u32,
     _src: &'a str,
+    /// M50 (R-4.49): das letzte Token war `.` oder `?.`; dann sind Ziffern eine Ganzzahl ohne
+    /// Nachkommastellen (`t.0.1` ist Element 1 von Element 0)
+    after_dot: bool,
 }
 
 /// Zerlegt den (vorverarbeiteten) Quelltext in Tokens. Ein Zeichen, das kein Token
 /// beginnt, wird zu einem `Error`-Token; danach endet die Zerlegung.
 pub fn lex(source: &str) -> Vec<Token> {
-    let mut lx = Lexer { chars: source.chars().collect(), pos: 0, line: 1, col: 0, _src: source };
+    let mut lx = Lexer { chars: source.chars().collect(), pos: 0, line: 1, col: 0, _src: source, after_dot: false };
     let mut tokens = Vec::new();
     loop {
         lx.skip_trivia_or_error(&mut tokens);
@@ -150,6 +153,7 @@ pub fn lex(source: &str) -> Vec<Token> {
             break;
         }
         let kind = lx.next_token();
+        lx.after_dot = matches!(kind, TokenKind::Punct(Punct::Dot | Punct::QuestionDot));
         let stop = matches!(kind, TokenKind::Error(_));
         tokens.push(Token { kind, span });
         if stop {
@@ -416,7 +420,7 @@ impl Lexer<'_> {
         }
         let int = self.digits_len(0, false);
         // FloatLiteral : Digits '.' Digits ([eE] [+-]? Digits)?
-        if self.peek(int) == Some('.') {
+        if self.peek(int) == Some('.') && !self.after_dot {
             let frac = self.digits_len(int + 1, false);
             if frac > 0 {
                 let mut n = int + 1 + frac;

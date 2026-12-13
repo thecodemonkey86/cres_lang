@@ -1,0 +1,17 @@
+// Elementzugriff, zerlegende Lambda-Parameter (M50, R-4.49, R-10.19)
+class Tuples {
+    void m((i64, (string, f64)) t, (i64, string)? o, (i64, string)[] ps) {
+        print(t.0);
+        print(t.1.0 + t.1.1);
+        print(o?.1);
+        print(ps[0].1.length);
+        print(f((1, 2)).0);
+        apply(((i64 k, string w)) => k + w.length, ps[0]);
+        apply(own ((Box a, i64 b)) => a.v + b);
+        apply((own (Box a, i64 b)) => a.v + b);
+        apply((i64 i, (string k, i64 v)) => { return i + v; });
+        apply(((i64, string) p) => p.0);
+        apply((mut (i64 x, i64 y)) => x);
+        print((1, 2) == (1, 2) && (1, "a") < (2, "b"));
+    }
+}

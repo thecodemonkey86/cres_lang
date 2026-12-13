@@ -1039,6 +1039,19 @@ impl Program {
             }
             Ty::Param(p) => self.constraints_of(*p).iter().any(|c| self.mixin_includes(c, m)),
             Ty::Named(..) => self.upcasts(t, m),
+            Ty::Tuple(ts) => {
+                // M50 (R-4.50): ein Tupel erfüllt Equatable, Hashable und Comparable, wenn jedes
+                // Element sie erfüllt
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || a.unformed() == t.unformed());
+                let known = matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable");
+                self_arg
+                    && known
+                    && ts.iter().all(|e| {
+                        let e = e.unformed().clone();
+                        let em = Ty::Named(*md, if margs.is_empty() { vec![] } else { vec![e.clone()] });
+                        self.satisfies(&e, &em)
+                    })
+            }
             _ => false,
         }
     }

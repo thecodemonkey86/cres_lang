@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.14, R-10.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (drei Namen für ein Paar).
+class Run {
+public:
+    static i64 pair(Func<(i64, i64), i64> f) { return f((1, 2)); }
+}
+
+i32 main(string[] args) {
+    i64 b = Run::pair(((i64 x, i64 y, i64 z)) => x + y + z); // FEHLER
+    return 0;
+}

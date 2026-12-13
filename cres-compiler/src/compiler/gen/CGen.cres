@@ -220,8 +220,13 @@ private:
     Map<string, string> verSigs = new Map<string, string>();
     // CRES_GEN_NOSPEC=1: ohne Fassungen erzeugen (Gegenprobe)
     bool noSpec = false;
-    // CRES_GEN_NOCOMPACT=1: alle Felder als rv (Gegenprobe, M48)
+    // CRES_GEN_NOCOMPACT=1: alle Felder als rv (Gegenprobe, M48); M50: auch Vektoren aus
+    // Tupeln, Tupel-Ergebnisse über Ausgabezeiger und Literale ohne Tupel
     bool noCompact = false;
+    // M50: natCallOk nimmt einmal einen Aufruf mit Tupel-Ergebnis (Art T) an; natCall legt die
+    // Namen der Ausgabewerte in natTupleOuts
+    bool natTupleCall = false;
+    string[] natTupleOuts = [];
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
     // Ergebnisse von overridden (Schlüssel owner * 1000000 + member)
@@ -1201,8 +1206,51 @@ private:
         return k;
     }
 
+    // M50: Zahl der Elemente, wenn die Elemente der Folge nach dem statischen Typ Tupel sind und
+    // die Folge deshalb als Vektor aus Tupeln angelegt wird (CRES_GEN_NOCOMPACT: nie); 0 sonst
+    i64 tupKindOf(i64 t0) {
+        if (t0 < 0 || noCompact) {
+            return 0;
+        }
+        i64 t = c.types.core(t0);
+        if ((c.types.kind(t) != TK::Vector && c.types.kind(t) != TK::Array) || c.types.nargs(t) == 0) {
+            return 0;
+        }
+        i64 et = c.types.arg(t, 0);
+        if (c.types.kind(et) != TK::Tuple) {
+            return 0;
+        }
+        i64 n = c.types.nargs(et);
+        if (n < 2 || n > 255) {
+            return 0;
+        }
+        return n;
+    }
+
+    // M50: Arten der Elemente eines Tupels aus Grundwerten (2 bis 8), das als Ergebnis einer
+    // nativen Fassung über Ausgabezeiger zurückgeht; "" sonst (auch mit CRES_GEN_NOCOMPACT)
+    string tupKinds(i64 t) {
+        if (t < 0 || noCompact || c.types.kind(t) != TK::Tuple) {
+            return "";
+        }
+        i64 n = c.types.nargs(t);
+        if (n < 2 || n > 8) {
+            return "";
+        }
+        string r = "";
+        for (i64 i = 0; i < n; i++) {
+            string k = nkindOf(c.types.arg(t, i));
+            if (k == "") {
+                return "";
+            }
+            r = r + k;
+        }
+        return r;
+    }
+
     // M33: Kann die Folge zur Laufzeit kompakt sein? Nein nur, wenn der Elementtyp bekannt und
-    // kein Grundtyp ist (Klasse, Enum, string, nullbar, Tupel, Funktion, wieder eine Folge).
+    // kein Grundtyp ist (Klasse, Enum, string, nullbar, Funktion, wieder eine Folge); M50: Tupel
+    // sind es (Vektor aus Tupeln).
     bool mayCompact(i64 t0) {
         if (t0 < 0) {
             return true;
@@ -1215,7 +1263,7 @@ private:
         if (c.types.kind(et) == TK::Prim) {
             return c.types.rawPrim(et) != "string";
         }
-        return c.types.kind(et) == TK::Param || c.types.kind(et) == TK::Error;
+        return c.types.kind(et) == TK::Param || c.types.kind(et) == TK::Error || c.types.kind(et) == TK::Tuple;
     }
 
     // M33: Element idx (in den Grenzen) der Folge coll mit Grundwerten der Art etag als C-Wert
@@ -2778,11 +2826,20 @@ private:
         string suffix = d.toString() + "_" + m.member.toString() + vkey;
         string rk = sig.substring(sig.length - 1, sig.length);
         string retTag = "";
-        if (rk != "v") {
+        // M50: Tupel-Ergebnis über je einen Ausgabezeiger nret0, nret1, … je Element
+        string tk = "";
+        if (rk == "T") {
+            tk = sig.substring(m.params.length, sig.length - 1);
+            retTag = "T";
+        } else if (rk != "v") {
             retTag = ctag(primOf(m.ret.ty));
         }
         string[] ps = [];
-        if (rk != "v") {
+        if (rk == "T") {
+            for (i64 i = 0; i < tk.length; i++) {
+                ps.push(natCType(tk.substring(i, i + 1)) + "* nret" + i.toString());
+            }
+        } else if (rk != "v") {
             ps.push(natCType(rk) + "* nret");
         }
         ps.push("rv self");
@@ -2847,6 +2904,22 @@ private:
         if (rk == "v") {
             w.append("    *ret = rv_void();\n");
             w.append("    return cres__N_" + suffix + "(" + list + ");\n");
+        } else if (rk == "T") {
+            string outs = "";
+            string boxed = "";
+            for (i64 i = 0; i < tk.length; i++) {
+                string ri = "r" + i.toString();
+                w.append("    " + natCType(tk.substring(i, i + 1)) + " " + ri + " = 0;\n");
+                outs = outs + "&" + ri + ", ";
+                if (i > 0) {
+                    boxed = boxed + ", ";
+                }
+                boxed = boxed + rnBox(ri, ctag(primOf(c.types.arg(m.ret.ty, i))));
+            }
+            string nt = tk.length.toString();
+            w.append("    int st = cres__N_" + suffix + "(" + outs + list + ");\n");
+            w.append("    if (st == ST_OK) { rv it_[" + nt + "] = {" + boxed + "}; *ret = rt_tuple(" + nt + ", it_); } else *ret = rv_void();\n");
+            w.append("    return st;\n");
         } else {
             w.append("    " + natCType(rk) + " r = 0;\n");
             w.append("    int st = cres__N_" + suffix + "(&r, " + list + ");\n");
@@ -3976,7 +4049,8 @@ private:
         string header = "int cres__D_" + owner.toString() + "_" + member.toString() + "(rv* ret, rv self, rv* args)";
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
-        b.append("    if (rt_is_prim(self)) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
+        // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte
+        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
         i64[] none = [];
         i64 ownerTy = c.types.named(owner, none);
@@ -4528,6 +4602,10 @@ private:
             call("rt_drop(" + v + ")");
             return;
         }
+        if (f.nretTag == "T") {
+            returnTuple(rv0);
+            return;
+        }
         if (natReturnOk(s)) {
             string x = nat(rv0);
             string tp = ctag(natTargetPrim(rv0));
@@ -4546,6 +4624,57 @@ private:
         string rtag = f.nretTag;
         convert("RV", rty);
         emit("*nret = " + rnRead("RV", rtag) + ";");
+    }
+
+    // M50: return e mit einem Tupel aus Grundwerten in einer nativen Fassung: die Elemente gehen
+    // nach *nret0, *nret1, …; ein Literal ohne Tupel, sonst über rt_unpack
+    void returnTuple(Node rv0) mut {
+        i64 rty = f.nretTy;
+        i64 n = c.types.nargs(rty);
+        Node lit = CGen::unparen(rv0);
+        bool direct = lit.kind == "tuple" && lit.kids.length == n;
+        for (i64 i = 0; i < n && direct; i++) {
+            i64 ety = c.types.arg(rty, i);
+            if (!natOk(lit.kids[i]) || !natFits(lit.kids[i], ety)) {
+                direct = false;
+            }
+        }
+        if (direct) {
+            string[] xs = [];
+            for (i64 i = 0; i < n; i++) {
+                ref Node a = lit.kids[i];
+                string x = nat(a);
+                string et = ctag(primOf(c.types.arg(rty, i)));
+                string tp = ctag(natTargetPrim(a));
+                if (tp != et) {
+                    string bx = tmp();
+                    emit(bx + " = " + rnBox(x, tp) + ";");
+                    i64 ety = c.types.arg(rty, i);
+                    convert(bx, ety);
+                    x = rnRead(bx, et);
+                }
+                // in der Reihenfolge der Elemente festhalten (R-8.2)
+                string nk = nkindOf(c.types.arg(rty, i));
+                string h = natTmpOf(nk);
+                emit(h + " = " + x + ";");
+                xs.push(h);
+            }
+            for (i64 i = 0; i < n; i++) {
+                emit("*nret" + i.toString() + " = " + xs[i] + ";");
+            }
+            return;
+        }
+        string v = store(rv0);
+        string arr = tmpArray(n);
+        call("rt_unpack(" + v + ", " + n.toString() + ", " + arr + ")");
+        for (i64 i = 0; i < n; i++) {
+            string xv = tmp();
+            emit(xv + " = (" + arr + ")[" + i.toString() + "];");
+            i64 ety = c.types.arg(rty, i);
+            convert(xv, ety);
+            string out = "*nret" + i.toString() + " = " + rnRead(xv, ctag(primOf(ety))) + ";";
+            emit(out);
+        }
     }
 
     // Schleifenrumpf (sub_stmt) mit break und continue
@@ -4715,6 +4844,14 @@ private:
         return copyNode(e);
     }
 
+    // M50: Kopie eines Knotens ohne umgebende Klammern
+    static Node unparen(Node e) {
+        if (e.kind == "paren") {
+            return unparen(e.kids[0]);
+        }
+        return copyNode(e);
+    }
+
     // flache Kopie eines Knotens mit Kindern (für unwrap, das einen Wert liefert)
     static Node copyNode(Node e) {
         Node n = new Node(e.kind, e.text, e.line, e.col);
@@ -4727,8 +4864,66 @@ private:
 
     void tupleDecl(Node d) mut {
         ref Node vars = d.kids[0];
+        if (natTupleDecl(vars, d.kids[1])) {
+            return;
+        }
+        Node lit = CGen::unparen(d.kids[1]);
+        if (!noCompact && lit.kind == "tuple" && lit.kids.length == vars.kids.length) {
+            // M50: ein Literal, das sofort zerlegt wird, entsteht nicht als Tupel; die Elemente
+            // werden der Reihe nach ausgewertet und dann gebunden wie nach rt_unpack
+            string[] vs = [];
+            for (Node x : lit.kids) {
+                vs.push(store(x));
+            }
+            for (i64 i = 0; i < vars.kids.length; i++) {
+                ref Node tv = vars.kids[i];
+                string xv = tmp();
+                emit(xv + " = " + vs[i] + ";");
+                i64 dt = declOf(tv.kids[1]);
+                if (dt >= 0) {
+                    convert(xv, dt);
+                }
+                i64 k = declare(tv.kids[1].text);
+                emit("V[" + k.toString() + "] = " + xv + ";");
+            }
+            return;
+        }
         string v = store(d.kids[1]);
         bindTuple(vars, v);
+    }
+
+    // M50: (T₁ a, …) = f(…) mit einem Tupel-Ergebnis aus Grundwerten (native Fassung mit
+    // Ausgabezeigern): die Elemente gehen direkt in die Variablen, es entsteht kein Tupel
+    bool natTupleDecl(Node vars, Node e) mut {
+        if (noCompact || e.kind != "call") {
+            return false;
+        }
+        i64 et = typeOf(e);
+        if (et < 0 || c.types.kind(et) != TK::Tuple || c.types.nargs(et) != vars.kids.length) {
+            return false;
+        }
+        for (i64 i = 0; i < vars.kids.length; i++) {
+            i64 dt = declOf(vars.kids[i].kids[1]);
+            if (dt < 0 || nkindOf(dt) == "" || nkindOf(dt) != nkindOf(c.types.arg(et, i))) {
+                return false;
+            }
+        }
+        natTupleCall = true;
+        bool ok = natCallOk(e, false);
+        natTupleCall = false;
+        if (!ok) {
+            return false;
+        }
+        discard natCall(e);
+        for (i64 i = 0; i < vars.kids.length; i++) {
+            ref Node tv = vars.kids[i];
+            i64 dt = declOf(tv.kids[1]);
+            string xv = declareTyped(tv.kids[1].text, dt);
+            string o = natTupleOuts[i];
+            string set = CGen::natSet(xv, o, ctag(c.types.rawPrim(dt)));
+            emit(set);
+        }
+        return true;
     }
 
     void bindTuple(Node vars, string v) mut {
@@ -5802,15 +5997,29 @@ private:
 
     void assign(Node target, string op, Node value) mut {
         if (target.kind == "tuple") {
-            string v = store(value);
             i64 n = target.kids.length;
-            string arr = tmpArray(n);
-            call("rt_unpack(" + v + ", " + n.toString() + ", " + arr + ")");
+            // M50: (a, b) = (x, y) ohne Tupel: erst alle Werte der Reihe nach, dann die Ziele
+            Node lit = CGen::unparen(value);
+            string[] vs = [];
+            string arr = "";
+            if (!noCompact && lit.kind == "tuple" && lit.kids.length == n) {
+                for (Node x : lit.kids) {
+                    vs.push(store(x));
+                }
+            } else {
+                string v = store(value);
+                arr = tmpArray(n);
+                call("rt_unpack(" + v + ", " + n.toString() + ", " + arr + ")");
+            }
             for (i64 i = 0; i < n; i++) {
                 ref Node t = target.kids[i];
                 string s = slot(t);
                 string x = tmp();
-                emit(x + " = (" + arr + ")[" + i.toString() + "];");
+                if (arr == "") {
+                    emit(x + " = " + vs[i] + ";");
+                } else {
+                    emit(x + " = (" + arr + ")[" + i.toString() + "];");
+                }
                 i64 tt = typeOf(t);
                 if (tt >= 0) {
                     convert(x, tt);
@@ -6473,6 +6682,22 @@ private:
             ref Node ix = e.kids[1];
             return refSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natHasCall(ix);
         }
+        if (e.kind == "member" && e.text != "safe" && e.kids[1].text.startsWith("$")) {
+            // M50 (R-4.49): Element eines Tupels in einem Vektor über einen Ort mit Index,
+            // ohne Sicht auf das Tupel (rn_tup_index_ref)
+            ref Node tobj = e.kids[0];
+            i64 tt = typeOf(tobj);
+            if (tt < 0 || c.types.kind(tt) != TK::Tuple || tobj.kind != "index") {
+                return false;
+            }
+            ref Node seq = tobj.kids[0];
+            ref Node tix = tobj.kids[1];
+            i64 st = typeOf(seq);
+            if (st < 0 || (c.types.kind(st) != TK::Vector && c.types.kind(st) != TK::Array)) {
+                return false;
+            }
+            return rootVar(seq) == "" && (rvPlace(seq) != "" || idxPlaceOk(seq)) && natIdx(tix) && natOk(tix) && !natHasCall(tix);
+        }
         if (e.kind == "member" && e.text != "safe") {
             ref Node object = e.kids[0];
             i64 ot = typeOf(object);
@@ -6502,6 +6727,16 @@ private:
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
             return "(*" + pt + ")";
+        }
+        string tname = e.kids[1].text;
+        if (tname.startsWith("$")) {
+            // M50: Element eines Tupels in einem Vektor (idxPlaceOk)
+            ref Node tix = e.kids[0];
+            string tobj = placeEx(tix.kids[0]);
+            string tiv = nat(tix.kids[1]);
+            string tpt = ptrTmp();
+            call("rn_tup_index_ref(&" + tpt + ", " + tobj + ", " + tiv + ", " + tname.substring(1, tname.length) + ")");
+            return "(*" + tpt + ")";
         }
         ref Node object = e.kids[0];
         i64 ot = typeOf(object);
@@ -7079,6 +7314,14 @@ private:
         if (found.ret.kind == RetKind::Void) {
             return sig + "v";
         }
+        // M50: ein Tupel aus Grundwerten geht über Ausgabezeiger zurück; die Arten seiner
+        // Elemente stehen vor dem T
+        if (found.ret.kind == RetKind::Val) {
+            string tk = tupKinds(found.ret.ty);
+            if (tk != "") {
+                return sig + tk + "T";
+            }
+        }
         // M34: ein geliehener Grundwert (ref T mit T als Grundtyp, nicht mut) kommt als Wert zurück
         if (found.ret.kind != RetKind::Val && (found.ret.kind != RetKind::Ref || found.ret.mutable)) {
             return "";
@@ -7217,7 +7460,15 @@ private:
             return false;
         }
         string rk = sig.substring(sig.length - 1, sig.length);
-        if (asStmt) {
+        // M50: ein Tupel-Ergebnis (T) nur, wenn der Aufrufer es verlangt (Zerlegung), und nicht
+        // über den Verteiler
+        bool wantT = natTupleCall;
+        natTupleCall = false;
+        if (rk == "T") {
+            if (!wantT || asStmt || virt) {
+                return false;
+            }
+        } else if (asStmt) {
             if (rk != "v") {
                 return false;
             }
@@ -7477,6 +7728,19 @@ private:
         }
         if (rk == "v") {
             call(fn + "(" + list + ")");
+            return r;
+        }
+        if (rk == "T") {
+            // M50: die Elemente des Ergebnisses über Ausgabezeiger
+            string tk = sig.substring(argsNode.kids.length, sig.length - 1);
+            string outs = "";
+            natTupleOuts = [];
+            for (i64 i = 0; i < tk.length; i++) {
+                string o = natTmpOf(tk.substring(i, i + 1));
+                natTupleOuts.push(o);
+                outs = outs + "&" + o + ", ";
+            }
+            call(fn + "(" + outs + list + ")");
             return r;
         }
         r = natTmpOf(rk);
@@ -8238,8 +8502,11 @@ private:
             } else {
                 i64 litTy = typeOf(e);
                 string ek = ekOf(litTy);
+                i64 tk = tupKindOf(litTy);
                 if (ek != "") {
                     emit(r + " = rt_vec_from_k(" + n.toString() + ", " + arr + ", " + ek + ");");
+                } else if (tk > 0) {
+                    emit(r + " = rt_vec_from_t(" + n.toString() + ", " + arr + ", " + tk.toString() + ");");
                 } else {
                     emit(r + " = rt_vec_from(" + n.toString() + ", " + arr + ");");
                 }
@@ -8806,8 +9073,9 @@ private:
             idx = fieldIndex(d, fname);
         }
         if (fname.startsWith("$") && ot >= 0 && c.types.kind(c.types.core(ot)) == TK::Tuple) {
-            // M49 (R-4.35): Element i eines Tupels als Sicht
-            emit(r + " = rv_view(((RAgg*)(" + ov + ").v.p)->items[" + fname.substring(1, fname.length) + "]);");
+            // M49 (R-4.35), M50 (R-4.49): Element i eines Tupels als Sicht; der Tupelwert zeigt
+            // auf seine Elemente
+            emit(r + " = rv_view(((rv*)(" + ov + ").v.p)[" + fname.substring(1, fname.length) + "]);");
         } else if (idx >= 0) {
             emit(r + " = " + CGen::rvOf(fieldRef(d, idx, ov), fieldTag(d, idx)) + ";");
         } else if (fname == "length" || fname == "byteLength") {
@@ -8849,7 +9117,10 @@ private:
                 continue;
             }
             string v = "";
-            if (takes || consumes(a)) {
+            string view = takes ? "" : tupleView(a);
+            if (view != "") {
+                v = view;
+            } else if (takes || consumes(a)) {
                 v = store(a);
             } else {
                 bool saved = f.binding;
@@ -8873,6 +9144,42 @@ private:
         }
         f.pendBack = back;
         return arr;
+    }
+
+    // M50: ein Tupel-Literal aus Grundwerten als geliehenes Argument: eine Sicht auf ein Feld
+    // der Anweisung, ohne Tupel (die Elemente brauchen keine Freigabe); "" sonst
+    string tupleView(Node a) mut {
+        if (noCompact) {
+            return "";
+        }
+        Node lit = CGen::unparen(a);
+        if (lit.kind != "tuple") {
+            return "";
+        }
+        i64 tt = typeOf(lit);
+        if (tt < 0 || c.types.kind(tt) != TK::Tuple || c.types.nargs(tt) != lit.kids.length) {
+            return "";
+        }
+        i64 n = lit.kids.length;
+        for (i64 i = 0; i < n; i++) {
+            if (nkindOf(c.types.arg(tt, i)) == "") {
+                return "";
+            }
+        }
+        string[] vs = [];
+        for (i64 i = 0; i < n; i++) {
+            string v = store(lit.kids[i]);
+            i64 ety = c.types.arg(tt, i);
+            convert(v, ety);
+            vs.push(v);
+        }
+        string items = tmpArray(n);
+        for (i64 i = 0; i < n; i++) {
+            emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
+        }
+        string r = tmp();
+        emit(r + " = rv_mk((int64_t)(intptr_t)" + items + ", " + n.toString() + ", RT_TUP, F_BORROW);");
+        return r;
     }
 
     string newExpr(Node e) mut {
@@ -9083,9 +9390,32 @@ private:
                 emit("if (rv_isnull(" + recv + ")) " + r + " = rv_null(); else {");
             }
             tempEmit(recv);
+            string bid = builtinMethodId(t.name);
+            // M50: push eines Tupel-Literals auf einen Vektor aus Tupeln: die Elemente gehen
+            // direkt in seine Plätze, es entsteht kein Tupel
+            if (bid == "BM_push" && argsNode.kids.length == 1 && !safe) {
+                i64 vt = typeOf(callee.kids[0]);
+                i64 tn = tupKindOf(vt);
+                Node lit = CGen::unparen(argsNode.kids[0].kids[0]);
+                if (tn > 0 && lit.kind == "tuple" && lit.kids.length == tn) {
+                    i64 tupTy = c.types.arg(c.types.core(vt), 0);
+                    string[] vs = [];
+                    for (i64 i = 0; i < tn; i++) {
+                        string v = store(lit.kids[i]);
+                        i64 ety = c.types.arg(tupTy, i);
+                        convert(v, ety);
+                        vs.push(v);
+                    }
+                    string items = tmpArray(tn);
+                    for (i64 i = 0; i < tn; i++) {
+                        emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
+                    }
+                    call("rt_vec_push_items(&" + r + ", " + recv + ", " + tn.toString() + ", " + items + ")");
+                    return r;
+                }
+            }
             i64[] none = [];
             string arr = args(argsNode, t.params, none);
-            string bid = builtinMethodId(t.name);
             if (bid == "BM_push" && argsNode.kids.length == 1) {
                 // Vektor: inline ohne Verteiler (M7)
                 call("rt_bm_push(&" + r + ", " + recv + ", (" + arr + ")[0])");

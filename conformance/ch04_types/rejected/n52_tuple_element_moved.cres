@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.3, R-4.49
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (aus t.0 wird nicht verschoben, auch nicht aus einem eigenen Tupel).
+class Box {
+public:
+    i64 v = 1;
+}
+
+i32 main(string[] args) {
+    (Box, i64) t = (new Box(), 1);
+    ref Box r = t.0;
+    i64 v = r.v;
+    Box b = t.0; // FEHLER
+    return 0;
+}

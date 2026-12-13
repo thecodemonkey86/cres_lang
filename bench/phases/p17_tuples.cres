@@ -1,0 +1,211 @@
+// Phasen M50: Tupel als Werte (R-4.49, R-4.50) gegen dieselbe Arbeit ohne Tupel: push von
+// Literalen, Elementzugriff, sorted(), Tupel als Schlüssel von Map und Set, Tupel-Ergebnis.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.env.ElapsedTimer;
+
+class Arith {
+public:
+    static (i64, i64) divmod(i64 a, i64 b) {
+        return (a / b, a % b);
+    }
+
+    static i64 quot(i64 a, i64 b) {
+        return a / b;
+    }
+
+    static i64 rest(i64 a, i64 b) {
+        return a % b;
+    }
+}
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    i64 n = 1000000;
+    string[] words = ["a", "bb", "ccc", "dddd", "eeeee"];
+
+    // push von 1 Million Tupel-Literalen gegen push in zwei Vektoren
+    i64 s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        (i64, string)[] pairs = [];
+        for (i64 i = 0; i < n; i++) {
+            pairs.push((i * 7 % 1000, words[i % 5]));
+        }
+        s = s + pairs.length + pairs[round].0;
+    }
+    print("phase push_tuples " + t.restart().toString());
+    print("check push_tuples " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 5; round++) {
+        i64[] ks = [];
+        string[] ss = [];
+        for (i64 i = 0; i < n; i++) {
+            ks.push(i * 7 % 1000);
+            ss.push(words[i % 5]);
+        }
+        s = s + ks.length + ks[round];
+    }
+    print("phase push_hand " + t.restart().toString());
+    print("check push_hand " + s.toString());
+
+    // t.0 und t.1 in einer Schleife gegen Zerlegen
+    (i64, string)[] pairs = [];
+    for (i64 i = 0; i < n; i++) {
+        pairs.push((i * 7 % 1000, words[i % 5]));
+    }
+    i64 warm = t.restart();
+    s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for (i64 i = 0; i < pairs.length; i++) {
+            if (pairs[i].0 % 3 != 0) {
+                s = s + pairs[i].0 + pairs[i].1.length;
+            }
+        }
+    }
+    print("phase elem_access " + t.restart().toString());
+    print("check elem_access " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for ((i64 k, string w) : pairs) {
+            if (k % 3 != 0) {
+                s = s + k + w.length;
+            }
+        }
+    }
+    print("phase elem_destructure " + t.restart().toString());
+    print("check elem_destructure " + s.toString());
+
+    // sorted() über (i64, i64) gegen sortedBy mit thenBy
+    (i64, i64)[] ps = [];
+    for (i64 i = 0; i < 200000; i++) {
+        ps.push((i * 7919 % 1000, i * 104729 % 100003));
+    }
+    warm = t.restart();
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64 k = 0;
+        for ((i64 a, i64 b) : ps.seq().sorted()) {
+            if (k < 1000) {
+                s = s + a * 3 + b;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase sorted_tuples " + t.restart().toString());
+    print("check sorted_tuples " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        i64 k = 0;
+        for ((i64 a, i64 b) : ps.seq().sortedBy(((i64 a, i64 b)) => a).thenBy(((i64 a, i64 b)) => b)) {
+            if (k < 1000) {
+                s = s + a * 3 + b;
+            }
+            k++;
+        }
+        s = s + k;
+    }
+    print("phase sorted_hand " + t.restart().toString());
+    print("check sorted_hand " + s.toString());
+
+    // Map<(i64, i64), i64> mit put und get gegen einen gepackten Schlüssel
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        Map<(i64, i64), i64> grid = new Map<(i64, i64), i64>();
+        for (i64 x = 0; x < 500; x++) {
+            for (i64 y = 0; y < 400; y++) {
+                grid.put((x, y), x * y);
+            }
+        }
+        for (i64 x = 0; x < 500; x++) {
+            for (i64 y = 0; y < 400; y++) {
+                i64? v = grid.get((y, x));
+                if (v != null) {
+                    s = s + v;
+                }
+            }
+        }
+    }
+    print("phase map_tuples " + t.restart().toString());
+    print("check map_tuples " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 3; round++) {
+        Map<i64, i64> grid = new Map<i64, i64>();
+        for (i64 x = 0; x < 500; x++) {
+            for (i64 y = 0; y < 400; y++) {
+                grid.put(x * 1000000 + y, x * y);
+            }
+        }
+        for (i64 x = 0; x < 500; x++) {
+            for (i64 y = 0; y < 400; y++) {
+                i64? v = grid.get(y * 1000000 + x);
+                if (v != null) {
+                    s = s + v;
+                }
+            }
+        }
+    }
+    print("phase map_hand " + t.restart().toString());
+    print("check map_hand " + s.toString());
+
+    // Set<(i32, i32)>.contains gegen einen gepackten Schlüssel
+    Set<(i32, i32)> seen = new Set<(i32, i32)>();
+    Set<i64> packed = new Set<i64>();
+    for (i32 x = 0; x < 300; x++) {
+        for (i32 y = 0; y < 300; y += 2) {
+            i64 key = x;
+            seen.add((x, y));
+            packed.add(key * 1000000 + y);
+        }
+    }
+    warm = t.restart();
+    s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for (i32 x = 0; x < 300; x++) {
+            for (i32 y = 0; y < 300; y++) {
+                if (seen.contains((x, y))) {
+                    s++;
+                }
+            }
+        }
+    }
+    print("phase set_tuples " + t.restart().toString());
+    print("check set_tuples " + s.toString());
+
+    s = 0;
+    for (i64 round = 0; round < 10; round++) {
+        for (i32 x = 0; x < 300; x++) {
+            for (i32 y = 0; y < 300; y++) {
+                i64 key = x;
+                if (packed.contains(key * 1000000 + y)) {
+                    s++;
+                }
+            }
+        }
+    }
+    print("phase set_hand " + t.restart().toString());
+    print("check set_hand " + s.toString());
+
+    // (q, r) = divmod(a, b) in einer heißen Schleife gegen zwei Methoden
+    s = 0;
+    for (i64 i = 1; i < 10000000; i++) {
+        (i64 q, i64 r) = Arith::divmod(i * 31, 7 + i % 5);
+        s = s + q + r;
+    }
+    print("phase divmod_tuples " + t.restart().toString());
+    print("check divmod_tuples " + s.toString());
+
+    s = 0;
+    for (i64 i = 1; i < 10000000; i++) {
+        i64 q = Arith::quot(i * 31, 7 + i % 5);
+        i64 r = Arith::rest(i * 31, 7 + i % 5);
+        s = s + q + r;
+    }
+    print("phase divmod_hand " + t.restart().toString());
+    print("check divmod_hand " + s.toString());
+    return 0;
+}

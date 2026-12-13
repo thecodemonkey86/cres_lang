@@ -1386,7 +1386,10 @@ int rt_drop_slow(rv v) {
             if (s->rc > 0 && RT_RC_DEC(&s->rc) == 0 && !rt_nofree) xfree(s);
         }
         return ST_OK;
-    case RT_TUP: case RT_ENUMD:
+    case RT_TUP:
+        if (v.form == F_OWN) return drop_agg(RT_TUP_AGG(v.v.p), v.tag);
+        return ST_OK;
+    case RT_ENUMD:
         if (v.form == F_OWN) return drop_agg((RAgg*)v.v.p, v.tag);
         return ST_OK;
     case RT_FUNC:
@@ -1469,6 +1472,14 @@ static RAgg* agg_new(int n) {
     return a;
 }
 
+/* M50: ein eigener Tupelwert zu einem Kopf; er zeigt auf die Elemente */
+static rv tup_of(RAgg* a) {
+    rv r = rv_make(RT_TUP);
+    r.v.p = a->items;
+    r.x = a->n;
+    return r;
+}
+
 rv rt_promote_slow(rv v) {
     switch (v.tag) {
     case RT_OBJ: {
@@ -1490,12 +1501,11 @@ rv rt_promote_slow(rv v) {
         return v;
     case RT_TUP:
         if (v.form == F_BORROW) {
-            RAgg* a = (RAgg*)v.v.p;
-            RAgg* n = agg_new(a->n);
-            for (int i = 0; i < a->n; i++) n->items[i] = rt_promote(rv_view(a->items[i]));
-            rv r = rv_make(RT_TUP);
-            r.v.p = n;
-            return r;
+            rv* it = rt_tup_items(v);
+            int32_t k = rt_tup_n(v);
+            RAgg* n = agg_new(k);
+            for (int i = 0; i < k; i++) n->items[i] = rt_promote(rv_view(it[i]));
+            return tup_of(n);
         }
         return v;
     default:
@@ -1519,12 +1529,11 @@ rv rt_own_copy(rv v) {
     case RT_STR:
         return rt_promote(v);
     case RT_TUP: {
-        RAgg* a = (RAgg*)v.v.p;
-        RAgg* n = agg_new(a->n);
-        for (int i = 0; i < a->n; i++) n->items[i] = rt_own_copy(v.form == F_BORROW ? rv_view(a->items[i]) : a->items[i]);
-        rv r = rv_make(RT_TUP);
-        r.v.p = n;
-        return r;
+        rv* it = rt_tup_items(v);
+        int32_t k = rt_tup_n(v);
+        RAgg* n = agg_new(k);
+        for (int i = 0; i < k; i++) n->items[i] = rt_own_copy(v.form == F_BORROW ? rv_view(it[i]) : it[i]);
+        return tup_of(n);
     }
     case RT_FUNC: {
         RFun* f = (RFun*)v.v.p;
@@ -1549,9 +1558,9 @@ int rt_plain(rv v) {
     case RT_ENUM: return rt_enums[v.x]->plain;
     case RT_ENUMD: return rt_enums[((RAgg*)v.v.p)->def]->plain;
     case RT_TUP: {
-        RAgg* a = (RAgg*)v.v.p;
-        for (int i = 0; i < a->n; i++)
-            if (!rt_plain(a->items[i])) return 0;
+        rv* it = rt_tup_items(v);
+        for (int i = 0; i < rt_tup_n(v); i++)
+            if (!rt_plain(it[i])) return 0;
         return 1;
     }
     default: return 1;
@@ -1562,7 +1571,7 @@ int rt_plain(rv v) {
 static rv share(rv v) {
     if (v.tag == RT_TUP || v.tag == RT_ENUMD) {
         if (v.form == F_BORROW) return rt_own_copy(v);
-        RT_RC_INC(&((RAgg*)v.v.p)->rc);
+        RT_RC_INC(v.tag == RT_TUP ? &RT_TUP_AGG(v.v.p)->rc : &((RAgg*)v.v.p)->rc);
         v.form = F_OWN;
         return v;
     }
@@ -1670,7 +1679,10 @@ void rt_obj_fail(RObj* o) {
 }
 
 /* Breite eines Elements in Bytes (M33: kompakte Vektoren in der Breite ihrer Art) */
-static size_t vec_esize(const RObj* o) { return o->ek ? (size_t)rt_ek_width(o->ek) : sizeof(rv); }
+static size_t vec_esize(const RObj* o) {
+    if (o->ek == RT_TUP) return sizeof(rv) * (size_t)o->tn;
+    return o->ek ? (size_t)rt_ek_width(o->ek) : sizeof(rv);
+}
 
 RObj* rt_vec_new_k(int64_t cap, uint8_t ek) {
     RObj* o = (RObj*)xmalloc(sizeof(RObj));
@@ -1686,6 +1698,85 @@ RObj* rt_vec_new_k(int64_t cap, uint8_t ek) {
 }
 
 RObj* rt_vec_new(int64_t cap) { return rt_vec_new_k(cap, 0); }
+
+/* M50: ein Vektor aus Tupeln mit je n Elementen, die Elemente hintereinander in den Plätzen */
+static RObj* vec_new_t(int64_t cap, int n) {
+    RObj* o = rt_vec_new_k(0, 0);
+    if (n < 1 || n > 255) return o;
+    o->ek = RT_TUP;
+    o->tn = (uint8_t)n;
+    if (cap > 0) {
+        o->cap = cap < 4 ? 4 : cap;
+        o->slots = (rv*)xmalloc(vec_esize(o) * (size_t)o->cap);
+    }
+    return o;
+}
+
+/* M50: das Tupel x in die n Plätze ab dst, ohne deren alten Inhalt freizugeben. Ein eigenes
+ * Tupel gibt seine Elemente ab (allein gehalten) oder teilt sie, eine Sicht wird kopiert. */
+static void tup_store(rv* dst, int n, rv x) {
+    rv* it = rt_tup_items(x);
+    if (x.form != F_OWN) {
+        for (int i = 0; i < n; i++) dst[i] = rt_own_copy(rv_view(it[i]));
+        return;
+    }
+    RAgg* a = RT_TUP_AGG(it);
+    if (a->rc == 1) {
+        memcpy(dst, it, sizeof(rv) * (size_t)n);
+        if (!rt_nofree) xfree(a);
+        return;
+    }
+    for (int i = 0; i < n; i++) dst[i] = share(it[i]);
+    if (RT_RC_DEC(&a->rc) == 0) {
+        for (int i = a->n - 1; i >= 0; i--) rt_drop(a->items[i]);
+        if (!rt_nofree) xfree(a);
+    }
+}
+
+/* M50: die n Plätze ab src als eigenes Tupel; die Elemente gehen über */
+static rv tup_take(const rv* src, int n) {
+    RAgg* a = agg_new(n);
+    memcpy(a->items, src, sizeof(rv) * (size_t)n);
+    return tup_of(a);
+}
+
+/* M50: die Elemente der n Plätze ab p freigeben, wie drop_agg von hinten */
+static int tup_drop_at(rv* p, int n) {
+    int st = ST_OK;
+    for (int i = n - 1; i >= 0; i--) {
+        int d = rt_drop(p[i]);
+        if (d && !st) st = d;
+    }
+    return st;
+}
+
+/* Element i eines Vektors gleich welcher Art als eigener Wert; der Platz gilt danach als leer */
+static rv vec_take_at(RObj* o, int64_t i) {
+    if (o->ek == RT_TUP) return tup_take(o->slots + i * o->tn, o->tn);
+    if (o->ek) return rt_ek_load(o, i);
+    return o->slots[i];
+}
+
+/* zwei Elemente eines Vektors gleich welcher Art tauschen */
+static void vec_swap_at(RObj* o, int64_t i, int64_t j) {
+    if (o->ek == RT_TUP) {
+        rv* a = o->slots + i * o->tn;
+        rv* b = o->slots + j * o->tn;
+        for (int k = 0; k < o->tn; k++) {
+            rv t = a[k];
+            a[k] = b[k];
+            b[k] = t;
+        }
+    } else if (o->ek) {
+        int64_t a = rt_ek_geti(o->slots, o->ek, i);
+        rt_ek_seti(o->slots, o->ek, i, rt_ek_geti(o->slots, o->ek, j));
+        rt_ek_seti(o->slots, o->ek, j, a);
+    } else {
+        rv a = o->slots[i];
+        o->slots[i] = o->slots[j];
+        o->slots[j] = a;
+    }
+}
 
 static void vec_reserve(RObj* v, int64_t n) {
     if (n <= v->cap) return;
@@ -1712,11 +1803,17 @@ void rt_vec_widen(RObj* o) {
     rv* w = NULL;
     if (o->cap > 0) {
         w = (rv*)xmalloc(sizeof(rv) * (size_t)o->cap);
-        for (int64_t i = 0; i < o->len; i++) w[i] = rv_mk(rt_ek_geti(old, k, i), 0, k, F_OWN);
+        if (k == RT_TUP) {
+            /* M50: jedes Tupel bekommt seinen Kopf, die Elemente gehen über */
+            for (int64_t i = 0; i < o->len; i++) w[i] = tup_take((rv*)old + i * o->tn, o->tn);
+        } else {
+            for (int64_t i = 0; i < o->len; i++) w[i] = rv_mk(rt_ek_geti(old, k, i), 0, k, F_OWN);
+        }
     }
     xfree(old);
     o->slots = w;
     o->ek = 0;
+    o->tn = 0;
 }
 
 static int is_num_tag(uint8_t t) { return t == RT_BYTE || (t >= RT_I8 && t <= RT_F64); }
@@ -1735,6 +1832,10 @@ static int vec_fit(const RObj* o, rv x, int64_t* bits) {
 }
 
 void rt_vec_put(RObj* o, int64_t i, rv x) {
+    if (o->ek == RT_TUP) {
+        if (x.tag == RT_TUP && x.x == o->tn) { tup_store(o->slots + i * o->tn, o->tn, x); return; }
+        rt_vec_widen(o);
+    }
     if (o->ek) {
         int64_t bits;
         if (vec_fit(o, x, &bits)) { rt_ek_seti(o->slots, o->ek, i, bits); return; }
@@ -1745,6 +1846,10 @@ void rt_vec_put(RObj* o, int64_t i, rv x) {
 
 void rt_vec_push(RObj* v, rv x) {
     vec_reserve(v, v->len + 1);
+    if (v->ek == RT_TUP) {
+        if (x.tag == RT_TUP && x.x == v->tn) { tup_store(v->slots + v->len * v->tn, v->tn, x); v->len++; return; }
+        rt_vec_widen(v);
+    }
     if (v->ek) {
         int64_t bits;
         if (vec_fit(v, x, &bits)) { rt_ek_seti(v->slots, v->ek, v->len++, bits); return; }
@@ -1794,7 +1899,12 @@ int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv ov, rv id
     if (st) return st;
     *base = (rv*)o;
     *pos = i;
-    if (o->ek) {
+    if (o->ek == RT_TUP) {
+        /* M50: Die Zelle leiht sich das Tupel als eigenes; rt_cell_store legt zurück, was am
+         * Ende darin steht (dasselbe Tupel oder ein neues; das alte hat dann das Programm). */
+        *cell = tup_take(o->slots + i * o->tn, o->tn);
+        *out = cell;
+    } else if (o->ek) {
         *cell = rt_ek_load(o, i);
         *out = cell;
     } else {
@@ -1859,6 +1969,7 @@ int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
     } else {
         return rt_internal("Ort in diesem Wert");
     }
+    if (o->ek == RT_TUP) rt_vec_widen(o);   /* M50: ein Ort hält einen Platz aus rv */
     if (o->ek) {
         rv r = rv_mk((int64_t)(intptr_t)o, 0, RT_PLACE, 1);
         r.x = (int32_t)(uint32_t)(uint64_t)i;
@@ -1964,6 +2075,29 @@ rv rt_vec_from(int n, rv* items) {
 }
 
 /* Array-Literal, dessen Elemente nach dem statischen Typ Grundwerte der Art ek sind (M33) */
+int rt_vec_push_items(rv* out, rv recv, int n, rv* items) {
+    *out = rv_void();
+    if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) {
+        RObj* o = (RObj*)recv.v.p;
+        if (o->ek == RT_TUP && o->tn == n) {
+            vec_reserve(o, o->len + 1);
+            memcpy(o->slots + o->len * n, items, sizeof(rv) * (size_t)n);
+            o->len++;
+            return ST_OK;
+        }
+        rt_vec_push(o, rt_tuple(n, items));
+        return ST_OK;
+    }
+    rv t = rt_tuple(n, items);
+    return rt_bm(out, recv, BM_push, 1, &t);
+}
+
+rv rt_vec_from_t(int n, rv* items, int tn) {
+    RObj* v = vec_new_t(n, tn);
+    for (int i = 0; i < n; i++) rt_vec_push(v, items[i]);
+    return rv_obj(v, F_OWN);
+}
+
 rv rt_vec_from_k(int n, rv* items, uint8_t ek) {
     for (int i = 0; i < n; i++) {
         if (items[i].tag != ek) return rt_vec_from(n, items);
@@ -1977,9 +2111,7 @@ rv rt_vec_from_k(int n, rv* items, uint8_t ek) {
 rv rt_tuple(int n, rv* items) {
     RAgg* a = agg_new(n);
     for (int i = 0; i < n; i++) a->items[i] = items[i];
-    rv r = rv_make(RT_TUP);
-    r.v.p = a;
-    return r;
+    return tup_of(a);
 }
 
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items) {
@@ -2116,6 +2248,11 @@ static int destruct(RObj* o) {
             int d = rt_drop(elems[i]);
             if (d) st = d;
         }
+        /* M50: Tupel eines Vektors aus Tupeln in derselben Folge wie Tupel mit Kopf */
+        for (int64_t i = 0; i < n && o->ek == RT_TUP; i++) {
+            int d = tup_drop_at(elems + i * o->tn, o->tn);
+            if (d) st = d;
+        }
         xfree(elems);
     } else {
         /* wie rt_run_dtors und rt_drop_fields, ohne Aufruf je Stufe und je Feld (M7) */
@@ -2141,10 +2278,15 @@ static int destruct(RObj* o) {
 
 int rt_unpack(rv v, int n, rv* out) {
     if (v.tag == RT_TUP) {
-        RAgg* a = (RAgg*)v.v.p;
+        rv* it = rt_tup_items(v);
+        if (v.form == F_BORROW) {
+            for (int i = 0; i < n && i < rt_tup_n(v); i++) out[i] = rv_view(it[i]);
+            return ST_OK;
+        }
+        RAgg* a = RT_TUP_AGG(it);
         /* einziger Verweis: Die Elemente gehen über; sonst werden sie geteilt */
         int single = a->rc == 1;
-        for (int i = 0; i < n && i < a->n; i++) out[i] = (v.form == F_BORROW) ? rv_view(a->items[i]) : (single ? a->items[i] : share(a->items[i]));
+        for (int i = 0; i < n && i < a->n; i++) out[i] = single ? a->items[i] : share(a->items[i]);
         if (v.form == F_OWN) {
             if (single) {
                 if (!rt_nofree) xfree(a);
@@ -2189,6 +2331,20 @@ int rt_index_slot_slow(rv** out, rv ov, rv idx) {
         rt_vec_widen(o);
     }
     *out = &o->slots[i];
+    return ST_OK;
+}
+
+int rn_tup_index_slow(rv** out, rv ov, int64_t i, int k) {
+    RObj* o;
+    int64_t j;
+    int st = vec_locate(&o, &j, ov, rv_mk(i, 0, RT_I64, F_OWN));
+    if (st) return st;
+    if (o->ek == RT_TUP) {
+        *out = &o->slots[j * o->tn + k];
+        return ST_OK;
+    }
+    if (o->ek) rt_vec_widen(o);
+    *out = &rt_tup_items(o->slots[j])[k];
     return ST_OK;
 }
 
@@ -2283,6 +2439,18 @@ static int copy_levels(RObj* n, const RClass* c, rv src) {
 int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
+        if (!o->cls && o->ek == RT_TUP) {
+            /* M50: Vektor aus Tupeln, jedes Element einzeln */
+            RObj* n = vec_new_t(o->len, o->tn);
+            int64_t m = o->len * o->tn;
+            for (int64_t i = 0; i < m; i++) {
+                int st = rt_deep_copy(&n->slots[i], o->slots[i]);
+                if (st) return st;
+            }
+            n->len = o->len;
+            *out = rv_obj(n, F_OWN);
+            return ST_OK;
+        }
         if (!o->cls && o->ek) {
             /* M33: kompakter Vektor, die Elemente sind Grundwerte */
             RObj* n = rt_vec_new_k(o->len, o->ek);
@@ -2326,15 +2494,14 @@ int rt_deep_copy(rv* out, rv v) {
         return ST_OK;
     }
     if (v.tag == RT_TUP) {
-        RAgg* a = (RAgg*)v.v.p;
-        RAgg* n = agg_new(a->n);
-        for (int i = 0; i < a->n; i++) {
-            int st = rt_deep_copy(&n->items[i], a->items[i]);
+        rv* it = rt_tup_items(v);
+        int32_t k = rt_tup_n(v);
+        RAgg* n = agg_new(k);
+        for (int i = 0; i < k; i++) {
+            int st = rt_deep_copy(&n->items[i], it[i]);
             if (st) return st;
         }
-        rv r = rv_make(RT_TUP);
-        r.v.p = n;
-        *out = r;
+        *out = tup_of(n);
         return ST_OK;
     }
     *out = share(v);
@@ -2601,6 +2768,8 @@ int rt_incdec_slow(rv* out, rv cur, int d) {
     return int_result(out, w_add(w, w_from_i(d)), p);
 }
 
+static int sort_compare(int* out, rv a, rv b);
+
 int rt_equal_slow(int* out, rv a, rv b) {
     if (a.tag == b.tag && ((a.tag >= RT_I8 && a.tag <= RT_I64) || a.tag == RT_CHAR || a.tag == RT_BOOL || a.tag == RT_BYTE || (a.tag >= RT_U8 && a.tag <= RT_U64))) {
         *out = a.v.i == b.v.i;
@@ -2624,6 +2793,18 @@ int rt_equal_slow(int* out, rv a, rv b) {
         int32_t da = a.tag == RT_ENUM ? a.x : ((RAgg*)a.v.p)->def, db = b.tag == RT_ENUM ? b.x : ((RAgg*)b.v.p)->def;
         int64_t ia = a.tag == RT_ENUM ? a.v.i : ((RAgg*)a.v.p)->idx, ib = b.tag == RT_ENUM ? b.v.i : ((RAgg*)b.v.p)->idx;
         *out = da == db && ia == ib;
+        return ST_OK;
+    }
+    if (a.tag == RT_TUP && b.tag == RT_TUP) {
+        /* M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied */
+        rv* x = rt_tup_items(a);
+        rv* y = rt_tup_items(b);
+        int32_t n = rt_tup_n(a);
+        for (int32_t i = 0; i < n; i++) {
+            int st = rt_equal(out, x[i], y[i]);
+            if (st || !*out) return st;
+        }
+        *out = 1;
         return ST_OK;
     }
     if (a.tag == RT_OBJ && b.tag == RT_OBJ) {
@@ -2663,6 +2844,18 @@ int rt_compare_slow(int* out, rv a, rv b) {
         int c = memcmp(x->data, y->data, (size_t)n);
         if (c == 0) c = x->len < y->len ? -1 : x->len > y->len;
         *out = c < 0 ? -1 : c > 0;
+        return ST_OK;
+    }
+    if (a.tag == RT_TUP && b.tag == RT_TUP) {
+        /* M50 (R-4.50): lexikographisch nach compareTo der Elemente (Gleitkomma nach R-13.7) */
+        rv* x = rt_tup_items(a);
+        rv* y = rt_tup_items(b);
+        int32_t n = rt_tup_n(a);
+        for (int32_t i = 0; i < n; i++) {
+            int st = sort_compare(out, x[i], y[i]);
+            if (st || *out) return st;
+        }
+        *out = 0;
         return ST_OK;
     }
     if (a.tag == RT_OBJ) {
@@ -2967,15 +3160,7 @@ int rt_vec_swap(rv recv, int64_t i, int64_t j) {
         int64_t len = o->len;
         if (i < 0 || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
         if (j < 0 || j >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)j, (long long)len);
-        if (o->ek) {
-            int64_t a = rt_ek_geti(o->slots, o->ek, i);
-            rt_ek_seti(o->slots, o->ek, i, rt_ek_geti(o->slots, o->ek, j));
-            rt_ek_seti(o->slots, o->ek, j, a);
-        } else {
-            rv a = o->slots[i];
-            o->slots[i] = o->slots[j];
-            o->slots[j] = a;
-        }
+        vec_swap_at(o, i, j);
         return ST_OK;
     }
     rv args[2] = { rn_box(i, RT_I64), rn_box(j, RT_I64) };
@@ -3383,6 +3568,16 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         int64_t i = (int64_t)w.lo;
         if (w_neg_p(w) || i > len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(len + 1));
         vec_reserve(o, len + 1);
+        if (o->ek == RT_TUP) {
+            if (args[1].tag == RT_TUP && args[1].x == o->tn) {
+                size_t es = vec_esize(o);
+                memmove((char*)o->slots + es * (size_t)(i + 1), (char*)o->slots + es * (size_t)i, es * (size_t)(len - i));
+                tup_store(o->slots + i * o->tn, o->tn, args[1]);
+                o->len++;
+                return ST_OK;
+            }
+            rt_vec_widen(o);
+        }
         if (o->ek) {
             int64_t bits;
             if (vec_fit(o, args[1], &bits)) {
@@ -3403,7 +3598,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         if (len == 0) return rt_fatal("IndexError", "Cannot pop from an empty vector");
         if (o->ek) {
             o->len--;
-            *out = rt_ek_load(o, o->len);
+            *out = vec_take_at(o, o->len);
             return ST_OK;
         }
         *out = o->slots[--o->len];
@@ -3415,7 +3610,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         if (w_neg_p(w) || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
         if (o->ek) {
             size_t es = vec_esize(o);
-            *out = rt_ek_load(o, i);
+            *out = vec_take_at(o, i);
             memmove((char*)o->slots + es * (size_t)i, (char*)o->slots + es * (size_t)(i + 1), es * (size_t)(len - i - 1));
             o->len--;
             return ST_OK;
@@ -3426,11 +3621,19 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         return ST_OK;
     }
     if ((id == BM_clear) && o->ek) {
-        /* M33: nichts freizugeben; der Platz bleibt wie bei einem Vektor aus rv klein */
-        xfree(o->slots);
+        /* M33: nichts freizugeben; der Platz bleibt wie bei einem Vektor aus rv klein.
+         * M50: die Tupel eines Vektors aus Tupeln nach dem Leeren, wie bei rv */
+        rv* elems = o->slots;
+        int64_t m = o->len;
+        int tn = o->ek == RT_TUP ? o->tn : 0;
         o->slots = (rv*)xmalloc(vec_esize(o) * 4);
         o->len = 0;
         o->cap = 4;
+        for (int64_t i = 0; i < m && tn; i++) {
+            int st = tup_drop_at(elems + i * tn, tn);
+            if (st) { xfree(elems); return st; }
+        }
+        xfree(elems);
         return ST_OK;
     }
     if ((id == BM_clear)) {
@@ -3489,15 +3692,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         int64_t i = (int64_t)wi.lo, j = (int64_t)wj.lo;
         if (w_neg_p(wi) || i >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)len);
         if (w_neg_p(wj) || j >= len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)j, (long long)len);
-        if (o->ek) {
-            int64_t a = rt_ek_geti(o->slots, o->ek, i);
-            rt_ek_seti(o->slots, o->ek, i, rt_ek_geti(o->slots, o->ek, j));
-            rt_ek_seti(o->slots, o->ek, j, a);
-        } else {
-            rv a = o->slots[i];
-            o->slots[i] = o->slots[j];
-            o->slots[j] = a;
-        }
+        vec_swap_at(o, i, j);
         return ST_OK;
     }
     if ((id == BM_append)) {
@@ -3505,7 +3700,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         RObj* src = (RObj*)args[0].v.p;
         int64_t m = src->len;
         vec_reserve(o, len + m);
-        for (int64_t i = 0; i < m; i++) rt_vec_push(o, src->ek ? rt_ek_load(src, i) : src->slots[i]);
+        for (int64_t i = 0; i < m; i++) rt_vec_push(o, vec_take_at(src, i));
         src->len = 0;
         return rt_drop(args[0]);
     }
@@ -3756,6 +3951,23 @@ int rt_hash(int64_t* out, rv v) {
         default: *out = (int64_t)w_of(v).lo; return ST_OK;
         }
     }
+    if (v.tag == RT_TUP) {
+        /* M50 (R-4.50): aus den Hashwerten der Elemente, gemischt (h * 31 + e ließe kleine
+         * Paare wie (x, y) und (x - 1, y + 31) zusammenfallen) */
+        rv* x = rt_tup_items(v);
+        int32_t n = rt_tup_n(v);
+        uint64_t h = 0x9E3779B97F4A7C15ull;
+        for (int32_t i = 0; i < n; i++) {
+            int64_t e;
+            int st = rt_hash(&e, x[i]);
+            if (st) return st;
+            h ^= (uint64_t)e;
+            h *= 0xBF58476D1CE4E5B9ull;
+            h ^= h >> 31;
+        }
+        *out = (int64_t)h;
+        return ST_OK;
+    }
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
         if (o->cls && o->cls->hash) {
@@ -3965,6 +4177,30 @@ static int cmp_i64(const void* a, const void* b) {
     return x < y ? -1 : x > y;
 }
 
+/* M50: Gleichheit zweier Tupel aus Ganzzahlen, bool, char, byte und string wie rt_equal, ohne
+ * Aufruf; -1, wenn ein Element eine andere Art hat (dann gilt rt_equal) */
+static int tup_eq_plain(rv a, rv b) {
+    int32_t n = rt_tup_n(a);
+    if (rt_tup_n(b) != n) return -1;
+    const rv* x = rt_tup_items(a);
+    const rv* y = rt_tup_items(b);
+    int eq = 1;
+    for (int32_t i = 0; i < n; i++) {
+        if (x[i].tag != y[i].tag) return -1;
+        if (x[i].tag >= RT_BOOL && x[i].tag <= RT_U64) {
+            if (x[i].v.i != y[i].v.i) eq = 0;
+        } else if (x[i].tag == RT_STR) {
+            RStr* s = (RStr*)x[i].v.p;
+            RStr* t = (RStr*)y[i].v.p;
+            if (!(s == t || (s->len == t->len && !(s->rc == RT_INTERNED && t->rc == RT_INTERNED)
+                             && memcmp(s->data, t->data, (size_t)s->len) == 0))) eq = 0;
+        } else {
+            return -1;
+        }
+    }
+    return eq;
+}
+
 /* Position des Schlüssels (Nummer des Elements, nicht der Platz in slots) oder -1. Der Hash
  * wird immer zuerst berechnet, auch bei leerer Sammlung (wie im Interpreter). */
 static int find_key(int64_t* pos, RObj* o, rv key, int map) {
@@ -4021,9 +4257,27 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
             }
         }
     }
+    int stride = map ? 2 : 1;
+    if (key.tag == RT_TUP && h->hs) {
+        /* M50: Tupel aus Ganzzahlen und Strings sind gleich nur bei gleichen Elementen; es gibt
+         * höchstens einen gleichen Schlüssel */
+        int64_t i0 = i;
+        for (;; i = (i + 1) & mask) {
+            uint64_t e = tab[i];
+            if (!e) return ST_OK;
+            if ((uint32_t)(e >> 32) != frag) continue;
+            int64_t p = (int64_t)(uint32_t)e - 1;
+            if (h->hs[p] != hv) continue;
+            rv stored = slots[p * stride];
+            if (stored.tag != RT_TUP) break;
+            int eq = tup_eq_plain(stored, key);
+            if (eq < 0) break;
+            if (eq) { *pos = p; return ST_OK; }
+        }
+        i = i0;
+    }
     /* Allgemein (Objekte mit eigener Gleichheit, gemischte Arten): alle Kandidaten mit gleichem
      * Hash sammeln und in aufsteigender Position prüfen, wie der Interpreter. */
-    int stride = map ? 2 : 1;
     int64_t few[16];
     int64_t* cands = few;
     int64_t nc = 0, cap = 16;
@@ -5390,12 +5644,14 @@ int rt_vec_drop_slot(rv* out, rv self, rv* args) {
     if (!v || v->cls || i < 0 || i >= v->len) return rt_internal("dropSlot außerhalb des Vektors");
     if (v->ek) {
         /* M33: Ein Grundwert braucht keine Freigabe; der leere Platz steht in einer Bitmenge
-         * an native, bis closeGap sie auswertet und freigibt. */
+         * an native, bis closeGap sie auswertet und freigibt. M50: Die Elemente eines Tupels
+         * werden freigegeben, der Platz bleibt mit ihren alten Bits stehen. */
         if (!v->native) {
             v->native = xmalloc((size_t)(v->len / 8 + 1));
             memset(v->native, 0, (size_t)(v->len / 8 + 1));
         }
         ((uint8_t*)v->native)[i >> 3] |= (uint8_t)(1u << (i & 7));
+        if (v->ek == RT_TUP) return tup_drop_at(v->slots + i * v->tn, v->tn);
         return ST_OK;
     }
     rv x = v->slots[i];
@@ -5418,11 +5674,20 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
         /* ohne Verzweigung: jedes Element wird auf den nächsten freien Platz kopiert, und der
          * rückt nur weiter, wenn das Element bleibt (ein Prädikat ist selten vorhersagbar) */
 #define CLOSE_GAP(T)         do {             T* a = (T*)base;             for (int64_t r = from; r < to; r++) {                 a[w] = a[r];                 w += !((gone[r >> 3] >> (r & 7)) & 1);             }         } while (0)
-        switch (es) {
-        case 1: CLOSE_GAP(uint8_t); break;
-        case 2: CLOSE_GAP(uint16_t); break;
-        case 4: CLOSE_GAP(uint32_t); break;
-        default: CLOSE_GAP(int64_t); break;
+        if (v->ek == RT_TUP) {
+            /* M50: ganze Tupel von es Bytes */
+            for (int64_t r = from; r < to; r++) {
+                if ((gone[r >> 3] >> (r & 7)) & 1) continue;
+                if (w != r) memcpy(base + es * (size_t)w, base + es * (size_t)r, es);
+                w++;
+            }
+        } else {
+            switch (es) {
+            case 1: CLOSE_GAP(uint8_t); break;
+            case 2: CLOSE_GAP(uint16_t); break;
+            case 4: CLOSE_GAP(uint32_t); break;
+            default: CLOSE_GAP(int64_t); break;
+            }
         }
 #undef CLOSE_GAP
         xfree(gone);
@@ -5706,11 +5971,11 @@ static int dyn_from(rv* out, rv v, int consume) {
         break;
     }
     case RT_TUP: {
-        RAgg* a = (RAgg*)v.v.p;
+        rv* it = rt_tup_items(v);
         kind = DY_TUPLE;
-        for (int i = 0; i < a->n; i++) {
+        for (int i = 0; i < rt_tup_n(v); i++) {
             rv item;
-            st = dyn_from(&item, rv_view(a->items[i]), 0);
+            st = dyn_from(&item, rv_view(it[i]), 0);
             if (st) return st;
             st = dyn_push(d, item);
             if (st) return st;

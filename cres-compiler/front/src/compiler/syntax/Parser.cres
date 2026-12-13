@@ -1572,11 +1572,13 @@ private:
         if (isK(Sym::Own) || isP(Sym::LParen)) {
             Node? lambda = lambdaHead(line(), col());
             if (lambda != null) {
-                if (isP(Sym::LBrace)) {
-                    lambda.add(block());
-                } else {
-                    lambda.add(expression());
+                Node body = isP(Sym::LBrace) ? block() : expression();
+                if (lambda.kids.length > 1) {
+                    // M50 (R-10.19): zerlegende Parameter; die Bindungen stehen vor dem Rumpf
+                    string end = "end=" + line().toString() + ":" + col().toString();
+                    body = Parser::partsBody(lambda.kids.pop(), body, end);
                 }
+                lambda.add(body);
                 return lambda;
             }
         }
@@ -1589,16 +1591,145 @@ private:
         i64 m = mark();
         try {
             bool isOwn = eatK(Sym::Own);
-            Node ps = params();
+            Node pro = new Node("block", "", l, c);
+            Node ps = lambdaParams(mut pro);
             expectP(Sym::Arrow);
             Node n = new Node("lambda", flag("", isOwn, "own"), l, c);
             n.add(ps);
+            if (pro.kids.length > 0) {
+                n.add(pro);
+            }
             return n;
         } catch (ParseFail e) {
             rollback(m);
             pos = save;
             return null;
         }
+    }
+
+    // M50 (R-10.19): Parameterliste eines Lambdas; ein Parameter darf ein Tupel zerlegen
+    // (OWN? '(' type identifier (',' type identifier)+ ')'). Er wird ein Parameter $lp_Zeile_Spalte
+    // vom Tupeltyp, und pro erhält die Bindungen: ohne Markierung lesende Borrows bzw. Kopien
+    // über $lp.$i wie die Zerlegung in for (M49), mit own eine Zerlegung. Mit mut heißt der
+    // Parameter $lpm_…, den die Prüfung als Fehler meldet.
+    Node lambdaParams(mut Node pro) mut {
+        expectP(Sym::LParen);
+        Node ps = node("params", "");
+        if (eatP(Sym::RParen)) {
+            return ps;
+        }
+        while (true) {
+            bool marked = isK(Sym::Own) || isK(Sym::Mut);
+            Node? p = null;
+            if (isPAt(marked ? 1 : 0, Sym::LParen)) {
+                i64 save = pos;
+                i64 m = mark();
+                i64 before = pro.kids.length;
+                try {
+                    p = partsParam(mut pro);
+                } catch (ParseFail e) {
+                    rollback(m);
+                    pos = save;
+                    while (pro.kids.length > before) {
+                        discard pro.kids.pop();
+                    }
+                }
+            }
+            if (p != null) {
+                ps.add(p);
+            } else {
+                ps.add(param());
+            }
+            if (!eatP(Sym::Comma)) {
+                break;
+            }
+        }
+        expectP(Sym::RParen);
+        return ps;
+    }
+
+    Node partsParam(mut Node pro) mut {
+        i32 l = line();
+        i32 c = col();
+        bool isOwn = eatK(Sym::Own);
+        bool isMut = !isOwn && eatK(Sym::Mut);
+        expectP(Sym::LParen);
+        Node[] tys = [];
+        Node[] ids = [];
+        Node tu = node("tuple", "");
+        while (true) {
+            Node t = ty(false);
+            tu.add(Parser::dupNode(t));
+            tys.push(t);
+            ids.push(ident());
+            if (!eatP(Sym::Comma)) {
+                break;
+            }
+        }
+        if (ids.length < 2) {
+            throw failure("','");
+        }
+        expectP(Sym::RParen);
+        string pn = (isMut ? "$lpm_" : "$lp_") + l.toString() + "_" + c.toString();
+        Node pty = new Node("type", isOwn ? "own" : "", l, c);
+        pty.add(tu);
+        // mut steht nur im Namen: die Prüfung meldet R-10.19 statt eines unpassenden Typs
+        Node p = node("param", "");
+        p.add(pty);
+        p.add(new Node("id", pn, l, c));
+        if (isOwn) {
+            Node vars = node("vars", "");
+            for (i64 i = 0; i < ids.length; i++) {
+                Node v = node("tvar", "");
+                v.add(replace(mut tys[i], new Node("null", "", 0, 0)));
+                v.add(replace(mut ids[i], new Node("null", "", 0, 0)));
+                vars.add(v);
+            }
+            Node d = new Node("tupledecl", "", l, c);
+            d.add(vars);
+            d.add(new Node("name", pn, l, c));
+            pro.add(d);
+            return p;
+        }
+        for (i64 i = 0; i < ids.length; i++) {
+            Node t = replace(mut tys[i], new Node("null", "", 0, 0));
+            Node idn = replace(mut ids[i], new Node("null", "", 0, 0));
+            bool prim = t.text == "" && t.kids.length == 1 && t.kids[0].kind == "prim";
+            Node d = new Node(prim ? "local" : "ref", prim ? "const" : "", t.line, t.col);
+            Node mem = new Node("member", "", idn.line, idn.col);
+            mem.add(new Node("name", pn, idn.line, idn.col));
+            mem.add(new Node("id", "$" + i.toString(), idn.line, idn.col));
+            d.add(t);
+            d.add(idn);
+            d.add(mem);
+            pro.add(d);
+        }
+        return p;
+    }
+
+    // M50: der Rumpf eines Lambdas mit zerlegenden Parametern: die Bindungen pro, dann der
+    // Block bzw. return des Ausdrucks (mit der Marke lam: bei void ein Ausdruck, R-10.3). Das
+    // Ende ist das des Blocks bzw. das Token hinter dem Ausdruck (end).
+    static Node partsBody(own Node pro, own Node body, string end) {
+        if (body.kind == "block") {
+            pro.text = body.text;
+            pro.add(body);
+        } else {
+            pro.text = end;
+            Node r = new Node("return", "lam", body.line, body.col);
+            r.add(body);
+            pro.add(r);
+        }
+        return pro;
+    }
+
+    // tiefe Kopie eines Typknotens
+    static Node dupNode(Node e) {
+        Node n = new Node(e.kind, e.text, e.line, e.col);
+        for (Node k : e.kids) {
+            n.add(Parser::dupNode(k));
+        }
+        return n;
     }
 
     Node conditional() mut {
@@ -1719,7 +1850,13 @@ private:
                 bump();
                 Node n = new Node("member", flag("", safe || chain, "safe"), l, c);
                 n.add(e);
-                n.add(ident());
+                if (toks[pos].kind == Kind::Int) {
+                    // M50 (R-4.49): Elementzugriff t.0 als Member $0 wie die Umschreibung (M49)
+                    n.add(new Node("id", "$" + toks[pos].text, toks[pos].line, toks[pos].col));
+                    bump();
+                } else {
+                    n.add(ident());
+                }
                 if (chain && !safe) {
                     n.add(new Node("cont", "", 0, 0));
                 }

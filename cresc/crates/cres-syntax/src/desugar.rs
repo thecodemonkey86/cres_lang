@@ -283,7 +283,7 @@ fn term_is(fb: &HashSet<String>, e: &Expr, want_for_each: bool) -> bool {
 fn hoistable(fb: &HashSet<String>, s: &Stmt) -> bool {
     match &s.kind {
         StmtKind::LocalVar(d) => d.init.as_ref().is_some_and(|e| term_is(fb, e, false)),
-        StmtKind::Return { borrow_mut: false, value: Some(v) } => term_is(fb, v, false),
+        StmtKind::Return { borrow_mut: false, lam: false, value: Some(v) } => term_is(fb, v, false),
         StmtKind::Expr(ExprStmt::Assign { target, op: AssignOp::Assign, value }) if matches!(target.kind, ExprKind::Name(_)) => term_is(fb, value, false),
         StmtKind::Expr(ExprStmt::Expr(e)) => term_is(fb, e, true),
         _ => false,
@@ -720,7 +720,7 @@ impl Desugar {
         self.at = at;
         if !r.is_empty() {
             let n = self.name(&r);
-            inner.push(self.stmt(StmtKind::Return { borrow_mut: false, value: Some(n) }));
+            inner.push(self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(n) }));
         }
         let b = self.block(inner);
         let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Block(b) });
@@ -2938,7 +2938,7 @@ impl Desugar {
                 let kb2 = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(yn) });
                 let call = self.static_call("Vectors", "compare", vec![ka, kb2]);
                 if j + 1 == dirs.len() {
-                    stmts.push(self.stmt(StmtKind::Return { borrow_mut: false, value: Some(call) }));
+                    stmts.push(self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(call) }));
                     break;
                 }
                 if j == 0 {
@@ -2951,7 +2951,7 @@ impl Desugar {
                 let (n, z) = (self.name(&cv), self.lit(Literal::Int("0".into())));
                 let c = self.bin(BinaryOp::Ne, n, z);
                 let n = self.name(&cv);
-                let ret = self.stmt(StmtKind::Return { borrow_mut: false, value: Some(n) });
+                let ret = self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(n) });
                 let bl = self.block1(ret);
                 stmts.push(self.ifs(c, bl, None));
             }

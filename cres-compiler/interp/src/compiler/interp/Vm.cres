@@ -213,6 +213,10 @@ public:
     // M44: R[a] = Verkettung von b Strings; die Register stehen in den folgenden ARGS-Befehlen,
     // je vier (ARGS r0, r1, r2, r3; -1 für keins)
     static const i64 STRCAT = 187;
+    // M50: I[a] bzw. F[a] = Element c des Tupels R[b] (Grundwert), ohne Sicht; ITEMF mit dem
+    // Grundtyp in x
+    static const i64 ITEMI = 188;
+    static const i64 ITEMF = 189;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des

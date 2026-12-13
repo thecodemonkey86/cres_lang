@@ -18,7 +18,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 ## 2. Lambdas
 
-**R-10.1 (Schreibweise).** Ein Lambda besteht aus einer Parameterliste mit Typen, `=>` und einem Rumpf: einem Ausdruck oder einem Block. Ein vorangestelltes `own` macht es zu einem `own`-Lambda. Parameter tragen dieselben Markierungen wie Methodenparameter: ohne Markierung lesend geliehen, `mut` veränderbar geliehen, `own` übernommen. Eine Capture-Liste gibt es nicht.
+**R-10.1 (Schreibweise).** Ein Lambda besteht aus einer Parameterliste mit Typen, `=>` und einem Rumpf: einem Ausdruck oder einem Block. Ein vorangestelltes `own` macht es zu einem `own`-Lambda. Parameter tragen dieselben Markierungen wie Methodenparameter: ohne Markierung lesend geliehen, `mut` veränderbar geliehen, `own` übernommen. Ein Parameter darf ein Tupel zerlegen (R-10.19). Eine Capture-Liste gibt es nicht.
 
 **R-10.2 (Ausdrucksebene).** Ein Lambda steht auf Ausdrucksebene; sein Rumpf reicht bis zum Ende des umgebenden Ausdrucks. Als Operand oder für einen direkten Aufruf wird es geklammert: `((i32 a) => a)(3)` (Gerüst, Abschnitt 3.1).
 
@@ -67,6 +67,8 @@ Spätere Änderungen an der Variable sieht das Lambda nicht.
 
 **R-10.18 (Überladen).** Ein Lambda-Argument passt bei der Auflösung überladener Methoden mit Rang „genau“, wenn es nach R-10.14 zum Parametertyp passt; sonst kommt die Variante nicht in Frage (Kapitel 7, R-7.17). Leitet eine Variante einen Typ-Parameter aus dem Rückgabetyp des Lambdas ab (R-7.28), passt ein Lambda mit Rückgabewert nicht zu einem Funktionstyp mit `void` und umgekehrt.
 
+**R-10.19 (Zerlegender Parameter).** Ein Parameter eines Lambdas darf ein Tupel zerlegen: `((T₁ a, …, Tₙ z)) => …` hat einen Parameter vom Typ `(T₁, …, Tₙ)`. Ohne Markierung sind die Namen lesende Borrows auf die Elemente nach R-4.49 (bei Grundtypen und `string` Kopien); mit `own` vor der Klammer wird das übernommene Tupel nach R-4.36 zerlegt, und die Namen besitzen ihre Elemente. `mut` vor einem zerlegenden Parameter ist ein Fehler. Die Zahl der Namen muss der Zahl der Elemente entsprechen, die Typen müssen ohne Umwandlung passen (R-4.34). Gemischt mit gewöhnlichen Parametern ist erlaubt: `(i64 i, (string k, i64 v)) => …`. Die Namen gelten im ganzen Rumpf; ein Ausdrucksrumpf eines Lambdas mit `void` darf wie sonst einen Ausdruck ohne Wert haben (R-10.3).
+
 ## 5. Beispiel
 
 ```
@@ -113,3 +115,4 @@ Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit
 | R-10.8 – R-10.11 `own`-Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
 | R-10.13, R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
 | R-10.15 – R-10.17 Funktionswerte | `a03_function_types.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |
+| R-10.1, R-10.19 zerlegender Parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

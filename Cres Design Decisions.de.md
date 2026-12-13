@@ -303,7 +303,7 @@ Beim Ausformulieren von Kapitel 4 („Cres Typen“) mussten kleinere Punkte zus
 - [E] V-4.5: Gleichheit über das generische Mixin `Equatable<T>` mit `bool equals(T other)`; primitive Typen, `string` und Enums ohne Daten sind von selbst `Equatable`.
 - [E] V-4.6: `as` verlangt einen echten Untertyp; Ergebnis ist ein Borrow `C?` oder bei `shared`-Ziel `shared C?`; kein Downcast mit Besitzübergabe.
 - [E] V-4.7: Enum-Varianten ohne Wert: vorheriger Wert + 1, die erste 0.
-- [E] V-4.8: Tupel, Arrays und Funktionstypen haben kein `==`; Tupel-Literale übernehmen Elementtypen aus dem Kontext.
+- [E] V-4.8: Tupel, Arrays und Funktionstypen haben kein `==`; Tupel-Literale übernehmen Elementtypen aus dem Kontext. Geändert am 12.12.2026 (M50): Tupel haben `==`, `<` und `hash`, wenn ihre Elemente es erlauben (R-4.50), einen Elementzugriff `t.0` als lesenden Ort (R-4.49) und zerlegende Lambda-Parameter (R-10.19).
 - [E] V-4.9: Keine automatische Umwandlung zwischen `T[N]` und `T[]`; Arraygröße ≥ 0.
 - [E] V-4.10: Umwandlung zu Gleitkomma rundet zum nächsten Wert und wirft nie.
 - [E] V-4.11: `null` braucht einen nullbaren Kontext (`var x = null;` ist ein Fehler); kein `T??`, kein `void?`.

@@ -376,6 +376,15 @@ public:
             if (a.k == Tag::ENUM) {
                 return a.x == b.x && a.y == b.y;
             }
+            if (a.k == Tag::TUPLE) {
+                // M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied
+                for (i64 i = 0; i < a.count(); i++) {
+                    if (!equal(mut it, a.item(i), b.item(i))) {
+                        return false;
+                    }
+                }
+                return true;
+            }
             if (a.k == Tag::OBJ) {
                 shared Obj? o = a.o;
                 shared Obj? q = b.o;
@@ -437,6 +446,16 @@ public:
                     return -1;
                 }
                 return a.s == b.s ? 0 : 1;
+            }
+            if (a.k == Tag::TUPLE) {
+                // M50 (R-4.50): lexikographisch nach compareTo der Elemente (R-13.7)
+                for (i64 i = 0; i < a.count(); i++) {
+                    i64 c = Builtins::sortOrder(mut it, a.item(i), b.item(i));
+                    if (c != 0) {
+                        return c;
+                    }
+                }
+                return 0;
             }
         }
         if (a.k == Tag::OBJ) {

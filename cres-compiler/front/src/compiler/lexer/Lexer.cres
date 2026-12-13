@@ -14,6 +14,9 @@ private:
     i64 pos = 0;
     i32 line = 1;
     i32 col = 0;
+    // M50 (R-4.49): das letzte Token aus next war . oder ?.; dann sind Ziffern eine Ganzzahl
+    // ohne Nachkommastellen (t.0.1 ist Element 1 von Element 0)
+    bool afterDot = false;
     // Reservierte Wörter und Satzzeichen, jeweils auf ihr Sym; Tokens dieser Arten tragen das
     // Sym und als Text das Literal aus texts (die Laufzeit hält je Literaltext genau ein Objekt).
     Map<string, Sym> keywords = new Map<string, Sym>();
@@ -148,7 +151,7 @@ private:
         }
         i64 n = digitsLen(0, false);
         // FloatLiteral : Digits '.' Digits ([eE] [+-]? Digits)?
-        if (at(n) == '.') {
+        if (at(n) == '.' && !afterDot) {
             i64 frac = digitsLen(n + 1, false);
             if (frac > 0) {
                 i64 m = n + 1 + frac;
@@ -401,6 +404,12 @@ private:
     }
 
     Token next(i32 l, i32 k) mut {
+        Token t = nextToken(l, k);
+        afterDot = t.sym == Sym::Dot || t.sym == Sym::SafeDot;
+        return t;
+    }
+
+    Token nextToken(i32 l, i32 k) mut {
         char c = at(0);
         if (identStart(c)) {
             i64 end = pos + 1;

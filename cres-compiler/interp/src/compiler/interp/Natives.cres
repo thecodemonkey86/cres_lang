@@ -1444,6 +1444,17 @@ public:
     }
 
     // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
+    // M50 (R-4.50): Hash eines Tupels aus den Hashwerten der Elemente, gemischt und ohne
+    // Überlauf; Elemente mit eigenem hash (Klassen) über ihre Methode
+    static i64 tupleHash(mut ByteRuntime it, shared Val v) {
+        i64 h = 17;
+        i64 n = v.count();
+        for (i64 i = 0; i < n; i++) {
+            h = Builtins::mixHash(h, hashValue(mut it, v.item(i)));
+        }
+        return h;
+    }
+
     static i64 hashValue(mut ByteRuntime it, shared Val v) {
         if (v.k >= Tag::BOOL && v.k <= Tag::U64) {
             // Ganzzahlen, bool, char, byte: der Wert selbst (wie Builtins.primMixin)
@@ -1452,7 +1463,10 @@ public:
         if (v.k == Tag::STR) {
             return Builtins::hashOf(v.s);
         }
-        if (v.k < Tag::OBJ) {
+        if (v.k == Tag::TUPLE) {
+            return tupleHash(mut it, v);
+        }
+        if (v.k < Tag::OBJ || v.k == Tag::TUPLE) {
             shared Val[] none = [];
             shared Val? r = Builtins::primMixin(mut it, "hash", v, none);
             if (r != null) {

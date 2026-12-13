@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.35, R-4.49, R-8.2
+// Erwartet: Ausgabe "21\ny!x\n2010\nfrei p\nnach\n12\n33\n22\n3n\ngleich\na-\ntruefalse\n(7, 3)\nfrei q"; Exit-Code 0
+// Wege, auf denen nativ kein Tupel entsteht (M50): Zuweisung aus einem Literal (erst alle Werte,
+// dann die Ziele), Element über v[i] eines Vektors aus Tupeln (kompakt, aus generischem Code und
+// verschachtelt), ein Literal als geliehenes Argument und ein Tupel-Ergebnis, das direkt zerlegt
+// wird. Die Ergebnisse sind dieselben wie mit Tupeln.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("frei " + name); }
+}
+
+class Gen {
+public:
+    static T[] two<T>(own T a, own T b) {
+        T[] r = [];
+        r.push(a);
+        r.push(b);
+        return r;
+    }
+    static i64 sum((i64, string)[] v) {
+        i64 s = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            s = s + v[i].0 + v[i].1.length;
+        }
+        return s;
+    }
+    static (i64, i64) divmod(i64 a, i64 b) {
+        return (a / b, a % b);
+    }
+}
+
+i32 main(string[] args) {
+    i64 a = 1;
+    i64 b = 2;
+    (a, b) = (b, a);
+    print(a.toString() + b.toString());
+    string s = "x";
+    string u = "y";
+    (s, u) = (u + "!", s);
+    print(s + u);
+    i64[] w = [10, 20];
+    (w[0], w[1]) = (w[1], w[0]);
+    print(w[0].toString() + w[1].toString());
+    Box? p = new Box("p");
+    Box? q = new Box("q");
+    (p, q) = (q, null);
+    print("nach");
+
+    (i64, string)[] v = [(1, "a"), (2, "bb"), (3, "ccc")];
+    print(Gen::sum(v).toString());
+    (i64, string) ga = (10, "x");
+    (i64, string) gb = (20, "yy");
+    (i64, string)[] g = Gen::two(ga, gb);
+    print(Gen::sum(g).toString());
+    (i64, string)[][] vv = [[(5, "e")], [(6, "ff"), (7, "g")]];
+    i64 t = 0;
+    for (i64 i = 0; i < vv.length; i++) {
+        for (i64 j = 0; j < vv[i].length; j++) {
+            t = t + vv[i][j].0;
+            string e = vv[i][j].1;
+            t = t + e.length;
+        }
+    }
+    print(t.toString());
+    ((i64, i64), string)[] nest = [((1, 2), "n")];
+    print((nest[0].0.1 + nest[0].0.0).toString() + nest[0].1);
+    if (v[1].0 == 2 && v[2].1 == "ccc") {
+        print("gleich");
+    }
+
+    Map<(i64, i64), string> m = new Map<(i64, i64), string>();
+    m.put((1, 2), "a");
+    print((m.get((1, 2)) ?? "-") + (m.get((2, 1)) ?? "-"));
+    Set<(i32, char)> st = new Set<(i32, char)>();
+    st.add((3, 'c'));
+    print(st.contains((3, 'c')).toString() + st.contains((3, 'd')).toString());
+    (i64 dq, i64 dr) = Gen::divmod(52, 7);
+    print("(" + dq.toString() + ", " + dr.toString() + ")");
+    return 0;
+}

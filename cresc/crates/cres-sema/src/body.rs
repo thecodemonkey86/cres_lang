@@ -794,8 +794,9 @@ impl<'p> Checker<'p> {
             if f == "[]" {
                 s.push_str("[…]");
             } else {
+                // M50: ein Tupelelement heißt wie geschrieben (t.0, R-4.49)
                 s.push('.');
-                s.push_str(f);
+                s.push_str(f.strip_prefix('$').filter(|x| x.starts_with(|c: char| c.is_ascii_digit())).unwrap_or(f));
             }
         }
         s
@@ -842,6 +843,11 @@ impl<'p> Checker<'p> {
 
     /// Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     fn writable(&mut self, p: &Place, span: Span, rule: &'static str) -> bool {
+        if let Some(seg) = p.path.iter().find(|s| s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()) {
+            // M50 (R-4.49): ein Element eines Tupels ist ein lesender Ort
+            self.err(span, "R-4.49", format!("The tuple element .{} is read-only", &seg[1..]));
+            return false;
+        }
         if p.root == THIS {
             if !self.this_mut {
                 self.err(span, rule, "this is borrowed read-only in a method without mut");
@@ -1345,12 +1351,20 @@ impl<'p> Checker<'p> {
                 true
             }
             S::Switch { subject, cases } => self.switch(subject, cases, s.span),
-            S::Return { value, borrow_mut } => {
+            S::Return { value, borrow_mut, lam } => {
                 if self.frame().in_finally > 0 {
                     self.err(s.span, "R-9.10", "return would exit a finally block");
                 }
                 let ret = self.frame().ret.clone();
                 match (ret, value) {
+                    (Some(Ret::Void), Some(v)) if *lam => {
+                        // M50 (R-10.19): der Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern
+                        let t = self.expr(v, None);
+                        if !matches!(t, Ty::Void | Ty::Error) {
+                            let msg = format!("The lambda returns {}, expected void", self.show(&t));
+                            self.err(v.span, "R-10.14", msg);
+                        }
+                    }
                     (Some(Ret::Void), Some(v)) => {
                         self.expr(v, None);
                         self.err(v.span, "R-8.26", "A void method cannot return a value");
@@ -2348,7 +2362,8 @@ impl<'p> Checker<'p> {
                 self.expr(x, expected)
             }
             E::Tuple(items) => {
-                let exp: Vec<Option<Ty>> = match expected.map(|t| t.unformed()) {
+                // M50: auch aus einem nullbaren Ziel (T₁, …)?
+                let exp: Vec<Option<Ty>> = match expected.map(|t| t.core()) {
                     Some(Ty::Tuple(ts)) if ts.len() == items.len() => ts.iter().cloned().map(Some).collect(),
                     _ => vec![None; items.len()],
                 };
@@ -2949,15 +2964,20 @@ impl<'p> Checker<'p> {
     }
 
     fn operands_raw(&mut self, l: &ast::Expr, r: &ast::Expr) -> (Ty, Ty) {
-        match (is_literal(l), is_literal(r)) {
+        // M50 (R-4.50): ein Tupel-Literal übernimmt die Elementtypen von der anderen Seite
+        let lt_lit = matches!(l.kind, E::Tuple(_));
+        let rt_lit = matches!(r.kind, E::Tuple(_));
+        let ll = is_literal(l) || (lt_lit && !rt_lit);
+        let rl = is_literal(r) || (rt_lit && !lt_lit);
+        match (ll, rl) {
             (true, false) => {
                 let rt = self.expr(r, None);
-                let ctx = if rt.is_numeric() { Some(rt.clone()) } else { None };
+                let ctx = if rt.is_numeric() || (lt_lit && matches!(rt.core(), Ty::Tuple(_))) { Some(rt.clone()) } else { None };
                 (self.expr(l, ctx.as_ref()), rt)
             }
             (false, true) => {
                 let lt = self.expr(l, None);
-                let ctx = if lt.is_numeric() { Some(lt.clone()) } else { None };
+                let ctx = if lt.is_numeric() || (rt_lit && matches!(lt.core(), Ty::Tuple(_))) { Some(lt.clone()) } else { None };
                 let rt = self.expr(r, ctx.as_ref());
                 (lt, rt)
             }
@@ -3081,7 +3101,14 @@ impl<'p> Checker<'p> {
                 return;
             }
         }
-        let rule = if matches!(a.unformed(), Ty::Param(_)) { "R-4.42" } else { "R-4.17" };
+        let rule = if matches!(a.unformed(), Ty::Param(_)) {
+            "R-4.42"
+        } else if matches!(a.core(), Ty::Tuple(_)) || matches!(b.core(), Ty::Tuple(_)) {
+            // M50 (R-4.50): < an Tupeln, deren Elemente Comparable erfüllen
+            "R-4.50"
+        } else {
+            "R-4.17"
+        };
         let msg = format!("{} and {} cannot be compared with <", self.show(a), self.show(b));
         self.err(span, rule, msg);
     }
@@ -3103,7 +3130,18 @@ impl<'p> Checker<'p> {
                 }
             }
             (Ty::Prim(p), Ty::Prim(q)) if p == q => None,
-            (Ty::Tuple(_), _) | (_, Ty::Tuple(_)) => Some(("R-4.35", "Tuples do not support ==".into())),
+            (Ty::Tuple(_), _) | (_, Ty::Tuple(_)) => {
+                // M50 (R-4.50): == an Tupeln desselben Typs, deren Elemente es erlauben
+                let ok = matches!(x, Ty::Tuple(_))
+                    && x.unformed() == y.unformed()
+                    && self.p.std_def("cres.core.Equatable").is_some_and(|eq| self.p.satisfies(x.unformed(), &Ty::Named(eq, vec![y.unformed().clone()])));
+                if ok {
+                    None
+                } else {
+                    let msg = format!("{} and {} cannot be compared with == (each element must satisfy Equatable)", self.show(a), self.show(b));
+                    Some(("R-4.50", msg))
+                }
+            }
             (Ty::Func(..), _) | (_, Ty::Func(..)) => Some(("R-4.38", "Function types do not support ==".into())),
             (Ty::Vector(_) | Ty::Array(..) | Ty::Slice(_), _) => Some(("R-4.33", "Arrays do not support ==".into())),
             (Ty::Named(d, _), _) if self.p.defs[*d].kind == DefKind::Enum => {
@@ -3180,7 +3218,9 @@ impl<'p> Checker<'p> {
         self.place_quiet -= 1;
         self.chain_link(object, cont);
         let ot = self.receiver(ot, object, safe, span);
-        let t = self.field_type(&ot, name, span);
+        // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
+        let gen = matches!(&object.kind, E::Name(n) if n.name.starts_with('$'));
+        let t = self.field_type(&ot, name, gen, span);
         if safe {
             self.safe_inner = Some(t.clone());
             t.nullable()
@@ -3200,7 +3240,7 @@ impl<'p> Checker<'p> {
         self.err_also(object.span, "R-6.2", vec!["R-6.17"], msg);
     }
 
-    fn field_type(&mut self, ot: &Ty, name: &ast::Ident, span: Span) -> Ty {
+    fn field_type(&mut self, ot: &Ty, name: &ast::Ident, gen: bool, span: Span) -> Ty {
         let core = ot.unformed().core().clone();
         if ot.is_error() {
             return Ty::Error;
@@ -3214,18 +3254,28 @@ impl<'p> Checker<'p> {
             (Ty::Vector(_) | Ty::Array(..) | Ty::Slice(_), "length") => return Ty::Prim(P::I64),
             _ => {}
         }
-        // M49 (R-4.35): $i (nur aus der Umschreibung) ist das i-te Element eines Tupels, bei einem
-        // Entry<K, V> key bzw. value
-        if let Some(i) = name.name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
-            match &core {
-                Ty::Tuple(ts) if i < ts.len() => return ts[i].clone(),
-                Ty::Named(d, _) if i < 2 && self.p.std_def("cres.collections.Entry") == Some(*d) => {
-                    if let Some((f, _)) = self.p.field_of(&core, if i == 0 { "key" } else { "value" }) {
-                        return f.ty;
+        // M49 (R-4.35): $i ist das i-te Element eines Tupels, aus der Umschreibung bei einem
+        // Entry<K, V> auch key bzw. value; M50 (R-4.49): geschrieben als t.i
+        if let Some(num) = name.name.strip_prefix('$').filter(|x| !x.is_empty()) {
+            let idx = num.parse::<usize>().ok().filter(|i| name.name.len() <= 4 && i.to_string() == num);
+            if let Some(i) = idx {
+                match &core {
+                    Ty::Tuple(ts) if i < ts.len() => return ts[i].clone(),
+                    Ty::Named(d, _) if gen && i < 2 && self.p.std_def("cres.collections.Entry") == Some(*d) => {
+                        if let Some((f, _)) = self.p.field_of(&core, if i == 0 { "key" } else { "value" }) {
+                            return f.ty;
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
+            let msg = match (&core, idx) {
+                (_, None) => format!("The element number {num} must be written without a leading zero and without _"),
+                (Ty::Tuple(ts), _) => format!("{} has no element {num} (elements 0 to {})", self.show(&core), ts.len() - 1),
+                _ => format!("Only tuples have an element access .{num}, not {}", self.show(&core)),
+            };
+            self.err(name.span, "R-4.49", msg);
+            return Ty::Error;
         }
         if let Ty::Named(..) = core {
             if let Some((f, owner)) = self.p.field_of(&core, &name.name) {
@@ -4554,6 +4604,12 @@ impl<'p> Checker<'p> {
             let id = ast::Ident { name: p.name.clone(), span: Span::default() };
             if self.find_local(&p.name).is_some() {
                 self.err(id.span, "R-8.17", format!("{} shadows a visible variable", p.name));
+            }
+            if let Some(rest) = p.name.strip_prefix("$lpm_") {
+                // M50 (R-10.19): ein zerlegender Parameter ist lesend oder übernimmt (own)
+                let mut it = rest.split('_').map(|x| x.parse::<u32>().unwrap_or(0));
+                let at = Span { line: it.next().unwrap_or(0), col: it.next().unwrap_or(0) };
+                self.err(at, "R-10.19", "A destructuring parameter cannot be mut; it is borrowed for reading or taken with own");
             }
             self.new_local(&p.name, p.ty.clone(), LocalKind::Param(p.mode));
             if i == 0 && sync == Some(SyncLambda::ScopeBody) {

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.49
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Entry ist kein Tupel; key und value sind Felder).
+using cres.collections.Map;
+using cres.collections.Entry;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    for (Entry<string, i64> e : m) {
+        string k = e.key;
+        i64 v = e.1; // FEHLER
+    }
+    return 0;
+}

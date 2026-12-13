@@ -18,7 +18,7 @@ The decisions for this chapter appear in Sections 11 and 23 of the design decisi
 
 ## 2. Lambdas
 
-**R-10.1 (Syntax).** A lambda consists of a typed parameter list, `=>`, and a body that is either an expression or a block. An initial `own` makes it an `own` lambda. Parameters use the same markers as method parameters. The default is a read-only borrow, `mut` is a mutable borrow, and `own` takes ownership. There is no explicit capture list.
+**R-10.1 (Syntax).** A lambda consists of a typed parameter list, `=>`, and a body that is either an expression or a block. An initial `own` makes it an `own` lambda. Parameters use the same markers as method parameters. The default is a read-only borrow, `mut` is a mutable borrow, and `own` takes ownership. A parameter may decompose a tuple (R-10.19). There is no explicit capture list.
 
 **R-10.2 (Expression syntax).** A lambda body extends to the end of the enclosing expression. Parenthesize a lambda used as an operand or called directly, as in `((i32 a) => a)(3)` (Specification Outline, Section 3.1).
 
@@ -67,6 +67,8 @@ Later assignments to the original variable do not affect the captured value.
 
 **R-10.18 (Overloading).** A lambda argument is an exact match for an overload if it matches the parameter type under R-10.14. Otherwise the candidate is inapplicable (R-7.17). Where an overload derives a type parameter from the return type of the lambda (R-7.28), a lambda that returns a value does not match a function type that returns `void`, and vice versa.
 
+**R-10.19 (Destructuring parameter).** A parameter of a lambda may decompose a tuple: `((T₁ a, …, Tₙ z)) => …` has one parameter of type `(T₁, …, Tₙ)`. Without a marker the names are read borrows of the elements per R-4.49 (copies for primitive types and `string`); with `own` before the parenthesis the tuple taken over is decomposed per R-4.36, and the names own their elements. `mut` before a destructuring parameter is an error. The number of names must match the number of elements, and the types must match without conversion (R-4.34). Mixing with ordinary parameters is allowed: `(i64 i, (string k, i64 v)) => …`. The names are in scope in the whole body; an expression body of a `void` lambda may, as usual, be an expression without a value (R-10.3).
+
 ## 5. Example
 
 ```
@@ -113,3 +115,4 @@ The test programs are in `conformance/ch10_lambdas/`; they are tested with `cres
 | R-10.8 – R-10.11 `own` Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
 | R-10.13 R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
 | R-10.15 – R-10.17 Functional values | `a03_function_types.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |
+| R-10.1, R-10.19 Destructuring parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

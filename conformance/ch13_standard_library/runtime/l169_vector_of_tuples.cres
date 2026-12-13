@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.26, R-13.27, R-4.36, R-4.49
+// Erwartet: Ausgabe "3c 2b 1a | 3\npop 1a\nremove 3c\nb 5\n0f 2b 4d 5e | 4\n5e 4d 2b 0f | 4\nfrei e\n4d 2b 0f | 3\n15g5 14g4 13g3 12g2 11g1 10g0 0f 2b 4d | 9\n3 g3 3\n14g4 13g3 12g2 11g1 10g0 0f 2b 4d 15g5 | 9\n14\nbei g2\n4 14\nfrei g4\nfrei g3\nfrei g2\nfrei g1\nfrei g0\nfrei f\nfrei b\nfrei d\nfrei g5\nnach clear 0\nende\nfrei c\nfrei a\nfrei z"; Exit-Code 0
+// Jede Methode von Vektoren an einem Vektor aus Tupeln mit own-Objekten: jedes Objekt wird genau
+// einmal freigegeben (push, insert, pop, remove, clear, first, last, sortBy, reverse, retain, permute,
+// Slices, for mit break, Exception, Abbruch einer Kette, Wachsen) und ein generischer Rumpf über T[].
+using cres.collections.Vectors;
+
+class Box {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("frei " + name); }
+}
+
+class Gen {
+public:
+    static i64 count<T>(Slice<T> s) {
+        i64 n = 0;
+        for (T x : s) {
+            n++;
+        }
+        return n;
+    }
+    static void rotate<T>(mut T[] v) {
+        if (v.length > 1) {
+            T x = v.remove(0);
+            v.push(x);
+        }
+    }
+    static i64 firstKey((i64, Box)[] v) {
+        for ((i64 k, Box b) : v) {
+            if (k > 1) {
+                return k;
+            }
+        }
+        return -1;
+    }
+    static void failAt((i64, Box)[] v, i64 at) {
+        for ((i64 k, Box b) : v) {
+            if (k == at) {
+                throw new ArgumentException("bei " + b.name);
+            }
+        }
+    }
+}
+
+class Show {
+public:
+    static string all((i64, Box)[] v) {
+        string s = "";
+        for ((i64 k, Box b) : v) {
+            s = s + k.toString() + b.name + " ";
+        }
+        return s + "| " + v.length.toString();
+    }
+}
+
+i32 main(string[] args) {
+    (i64, Box)[] v = [];
+    v.push((3, new Box("c")));
+    v.push((1, new Box("a")));
+    v.insert(1, (2, new Box("b")));
+    print(Show::all(v));
+    (i64 pk, Box pb) = v.pop();
+    print("pop " + pk.toString() + pb.name);
+    v.push((4, new Box("d")));
+    v.push((5, new Box("e")));
+    (i64, Box) r = v.remove(0);
+    print("remove " + r.0.toString() + r.1.name);
+    print((v.first()?.1.name ?? "-") + " " + (v.last()?.0 ?? 0).toString());
+    v.push((0, new Box("f")));
+    v.sortBy(((i64, Box) x, (i64, Box) y) => x.0 < y.0 ? -1 : (x.0 > y.0 ? 1 : 0));
+    print(Show::all(v));
+    Vectors::reverse(mut v);
+    print(Show::all(v));
+    Vectors::retain(mut v, ((i64 k, Box x)) => k % 2 == 0);
+    print(Show::all(v));
+    for (i64 i = 0; i < 6; i++) {
+        v.push((10 + i, new Box("g" + i.toString())));
+    }
+    Vectors::permute(mut v, [8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    print(Show::all(v));
+    {
+        Slice<(i64, Box)> mid = v[2..5];
+        print(mid.length.toString() + " " + mid[0].1.name + " " + Gen::count(mid).toString());
+    }
+    Gen::rotate(mut v);
+    print(Show::all(v));
+    print(Gen::firstKey(v).toString());
+    try {
+        Gen::failAt(v, 12);
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    i64 seen = v.seq().filter(((i64 k, Box x)) => k > 11).count();
+    print(seen.toString() + " " + (v.seq().map(((i64 k, Box x)) => k).first() ?? -1).toString());
+    v.clear();
+    print("nach clear " + v.length.toString());
+    v.push((99, new Box("z")));
+    print("ende");
+    return 0;
+}

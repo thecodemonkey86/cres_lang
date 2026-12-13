@@ -700,6 +700,33 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#lambdaParamList.
+    def enterLambdaParamList(self, ctx:CresParser.LambdaParamListContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#lambdaParamList.
+    def exitLambdaParamList(self, ctx:CresParser.LambdaParamListContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#lambdaParam.
+    def enterLambdaParam(self, ctx:CresParser.LambdaParamContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#lambdaParam.
+    def exitLambdaParam(self, ctx:CresParser.LambdaParamContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#partsParam.
+    def enterPartsParam(self, ctx:CresParser.PartsParamContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#partsParam.
+    def exitPartsParam(self, ctx:CresParser.PartsParamContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#objectCreation.
     def enterObjectCreation(self, ctx:CresParser.ObjectCreationContext):
         pass

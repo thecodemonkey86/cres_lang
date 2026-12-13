@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.7, R-13.8, R-4.50, R-13.17, R-13.18
+// Erwartet: Ausgabe "9 mitte 2:0 -\ntrue false\n8\n3 true false\n1a=4 1z=2 2a=3 2b=1 \n11 12 31 3\n1a 1b 2a 3c 3c \n4\nac 13\ntrue false 0 4\n1a 1b 2a 3c 3c \n4 2 -1\ntrue"; Exit-Code 0
+// Tupel als Schlüssel von Map, Set, SortedMap und SortedSet; sort, sorted(), distinct(), min und max
+// (minBy, maxBy) über Tupel; contains, indexOf, dedup und binarySearch an einem Vektor aus Tupeln.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Vectors;
+using cres.collections.Entry;
+
+i32 main(string[] args) {
+    Map<(i64, i64), string> grid = new Map<(i64, i64), string>();
+    for (i64 y = 0; y < 3; y++) {
+        for (i64 x = 0; x < 3; x++) {
+            grid.put((x, y), x.toString() + ":" + y.toString());
+        }
+    }
+    grid.put((1, 1), "mitte");
+    print(grid.length().toString() + " " + (grid.get((1, 1)) ?? "-") + " " + (grid.get((2, 0)) ?? "-") + " " + (grid.get((3, 0)) ?? "-"));
+    print(grid.contains((0, 2)).toString() + " " + grid.contains((2, 3)).toString());
+    discard grid.remove((0, 0));
+    print(grid.length().toString());
+    Set<(string, i32)> seen = new Set<(string, i32)>();
+    seen.add(("a", 1));
+    seen.add(("a", 1));
+    seen.add(("a", 2));
+    seen.add(("b", 1));
+    print(seen.length().toString() + " " + seen.contains(("a", 2)).toString() + " " + seen.contains(("b", 2)).toString());
+    SortedMap<(i64, string), i64> sm = new SortedMap<(i64, string), i64>();
+    sm.put((2, "b"), 1);
+    sm.put((1, "z"), 2);
+    sm.put((2, "a"), 3);
+    sm.put((1, "a"), 4);
+    string keys = "";
+    for (Entry<(i64, string), i64> e : sm) {
+        (i64 k, string w) = copy(e.key);
+        keys = keys + k.toString() + w + "=" + e.value.toString() + " ";
+    }
+    print(keys);
+    SortedSet<(i32, i32)> ss = new SortedSet<(i32, i32)>();
+    ss.add((3, 1));
+    ss.add((1, 2));
+    ss.add((1, 1));
+    ss.add((3, 1));
+    string sset = "";
+    for ((i32, i32) p : ss) {
+        sset = sset + p.0.toString() + p.1.toString() + " ";
+    }
+    print(sset + ss.length().toString());
+    (i64, string)[] v = [(3, "c"), (1, "b"), (2, "a"), (1, "a"), (3, "c")];
+    string sorted = "";
+    for ((i64 k, string w) : v.seq().sorted()) {
+        sorted = sorted + k.toString() + w + " ";
+    }
+    print(sorted);
+    print(v.seq().distinct().count().toString());
+    (i64, string)? lo = v.seq().minBy(((i64, string) p) => copy(p));
+    (i64, string)? hi = v.seq().maxBy(((i64, string) p) => copy(p));
+    print((lo?.1 ?? "-") + (hi?.1 ?? "-") + " " + (lo?.0 ?? 0).toString() + (hi?.0 ?? 0).toString());
+    print(v.contains((2, "a")).toString() + " " + v.contains((2, "b")).toString() + " " + (v.indexOf((3, "c")) ?? -1).toString() + " " + (v.indexOf((3, "c"), 1) ?? -1).toString());
+    v.sort();
+    string after = "";
+    for ((i64 k, string w) : v) {
+        after = after + k.toString() + w + " ";
+    }
+    print(after);
+    Vectors::dedup(mut v);
+    print(v.length.toString() + " " + (Vectors::binarySearch(v, (2, "a")) ?? -1).toString() + " " + (Vectors::binarySearch(v, (2, "b")) ?? -1).toString());
+    print(Vectors::equals(v, [(1, "a"), (1, "b"), (2, "a"), (3, "c")]).toString());
+    return 0;
+}

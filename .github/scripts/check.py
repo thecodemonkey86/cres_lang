@@ -930,6 +930,7 @@ def check_lsp(crescc):
     check_lsp_builtins(crescc)
     check_lsp_where(crescc)
     check_lsp_chains(crescc)
+    check_lsp_tuples(crescc)
     check_lsp_interp(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
@@ -1556,6 +1557,74 @@ def check_lsp_chains(crescc):
         if client.process.wait(timeout=10) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
     print(f"crescc lsp chains: no diagnostics, hover on {len(checks)} places of chains, completion after a chain")
+
+
+TUPLE_SAMPLE = """class Run {
+public:
+    static i64 apply(Func<(i64, string), i64> f, (i64, string) t) { return f(t); }
+}
+
+i32 main(string[] args) {
+    (i64, (string, f64)) t = (1, ("a", 2.5));
+    i64 first = t.0;
+    var inner = t.1.0;
+    i64 n = Run::apply(((i64 k, string w)) => k + w.length, (2, "zwei"));
+    bool same = (1, "a") == (1, "a");
+    return 0;
+}
+"""
+
+
+def check_lsp_tuples(crescc):
+    """Tuples (M50, R-4.49, R-4.50, R-10.19): no diagnostics; hover on t.0 and t.1.0 shows the
+    element type and on a name of a destructuring lambda parameter its type; completion after
+    't.' offers the elements 0 and 1 with their types; the inlay hint at var from t.1.0 is string."""
+    import json
+    with tempfile.TemporaryDirectory(prefix="cres-lsp50-") as tmp:
+        path = Path(tmp) / "tuples.cres"
+        path.write_text(TUPLE_SAMPLE, encoding="utf-8")
+        lines = TUPLE_SAMPLE.splitlines()
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        client.notify("initialized", {})
+        uri, diags = lsp_open(client, path, TUPLE_SAMPLE)
+        if diags:
+            raise RuntimeError(f"tuples: expected no diagnostics, got {diags!r}")
+        doc = {"textDocument": {"uri": uri}}
+
+        def at(needle, offset):
+            number = next(n for n, line in enumerate(lines) if needle in line)
+            return {"line": number, "character": lines[number].index(needle) + offset}
+
+        checks = (("t.0;", 2, "i64"), ("t.1.0;", 2, "(string, f64)"), ("t.1.0;", 4, "string"),
+                  ("k + w.length", 0, "i64"), ("k + w.length", 4, "string"))
+        for needle, offset, want in checks:
+            hover = client.request("textDocument/hover", dict(doc, position=at(needle, offset)))["result"]
+            if not hover or want not in hover["contents"]["value"]:
+                raise RuntimeError(f"hover at {offset} in '{needle}' lacks '{want}': {hover!r}")
+        probe = TUPLE_SAMPLE.replace("    return 0;", "    t.\n    return 0;")
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2},
+                                                 "contentChanges": [{"text": probe}]})
+        plines = probe.splitlines()
+        number = next(n for n, line in enumerate(plines) if line.strip() == "t.")
+        items = client.request("textDocument/completion", dict(doc, position={"line": number, "character": len(plines[number])}))["result"]["items"]
+        got = {i["label"]: i.get("detail", "") for i in items}
+        if got.get("0") != "i64 0" or got.get("1") != "(string, f64) 1" or "2" in got:
+            raise RuntimeError(f"completion after 't.' should offer 0 and 1 with types: {got!r}")
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
+                                                 "contentChanges": [{"text": TUPLE_SAMPLE}]})
+        hints = client.request("textDocument/inlayHint",
+                               dict(doc, range={"start": {"line": 0, "character": 0}, "end": {"line": len(lines), "character": 0}}))["result"]
+        var_line = next(n for n, line in enumerate(lines) if "var inner" in line)
+        labels = [h["label"] for h in hints if h["position"]["line"] == var_line]
+        if ": string" not in labels:
+            raise RuntimeError(f"inlay hint at var inner = t.1.0 should be ': string': {labels!r}")
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        if client.process.wait(timeout=10) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    print(f"crescc lsp tuples: no diagnostics, hover on {len(checks)} places, completion after 't.', inlay hint from t.1.0")
 
 
 INTERP_SAMPLE = """class Point {

@@ -28,7 +28,7 @@ All determinations have been decided (see Cres Design Decisions, Sections 11 and
 
 ## 3. Expressions
 
-**R-8.5 (Species).** Expressions are literals, names, field accesses, method calls, static accesses with `::`, index accesses, operators according to Chapter 4, `? :`, `??`, `?.`, `as`, `cast`, `copy`, `new`, array and tuple literals and lambdas. Assignments are **not** expressions (R-8.19).
+**R-8.5 (Species).** Expressions are literals, names, field accesses, element accesses on tuples (`t.0`, Chapter 4, R-4.49), method calls, static accesses with `::`, index accesses, operators according to Chapter 4, `? :`, `??`, `?.`, `as`, `cast`, `copy`, `new`, array and tuple literals and lambdas. Assignments are **not** expressions (R-8.19).
 
 **R-8.6 (Priority).** Priority and associativity of operators are listed in the table of the framework (section 3.2). R-8.2.
 

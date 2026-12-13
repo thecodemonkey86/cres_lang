@@ -1133,19 +1133,23 @@ private:
             if (adoptTimer != null) {
                 Console::error("lsp adopt: " + adoptTimer.elapsed().toString() + " ms");
             }
+            // Dateien, deren Rümpfe mitgeprüft werden, erben keine Verweise: ihre Deklarationen
+            // hat buildWith schon neu aufgelöst, die Rümpfe setzt runFiles neu (nicht danach leeren:
+            // auf einem Thread löst checkDef die Typen der Felder nicht noch einmal auf)
+            for (i64 k : usersOf) {
+                old.checker.p.clearRefs(ws.files[k].unit);
+            }
             c.p.inheritRefs(old.checker.p, idBase);
             for (i64 k = 0; k < movedFiles.length; k++) {
                 c.p.moveRefs(movedFiles[k], moves[k]);
             }
-            // Meldungen der Rümpfe der übrigen Dateien übernehmen; Dateien, die neu geprüft
-            // werden, verlieren ihre alten Verweise
+            // Meldungen der Rümpfe der übrigen Dateien übernehmen
             Set<string> changed = new Set<string>();
             for (i64 k : movedFiles) {
                 changed.add(Workspace::pathKey(ws.files[k].path));
             }
             for (i64 k : usersOf) {
                 changed.add(Workspace::pathKey(ws.files[k].path));
-                c.p.clearRefs(ws.files[k].unit);
             }
             ref Program op = old.checker.p;
             for (i64 k = old.declDiags; k < op.diags.length; k++) {
@@ -2214,6 +2218,17 @@ private:
         }
         if (str) {
             items.append(item("byteLength", 5, "i64 byteLength"));
+        }
+        if (k == TK::Tuple) {
+            // M50 (R-4.49): die Elemente 0 bis n − 1 mit ihren Typen
+            for (i64 i = 0; i < a.checker.types.nargs(ct); i++) {
+                i64 et = a.checker.types.arg(ct, i);
+                string shown = a.checker.p.show(a.checker.types, et);
+                Json it = item(i.toString(), 5, shown + " " + i.toString());
+                it.addMember("sortText", Json::fromString("!" + i.toString()));
+                items.append(it);
+            }
+            return;
         }
         for (string b : LspFeatures::builtinMethods()) {
             MethodInfo[] ms = a.checker.builtinsOf(ct, b);

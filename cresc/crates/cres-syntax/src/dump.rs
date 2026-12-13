@@ -565,8 +565,8 @@ impl D {
                 }
                 self.close();
             }
-            StmtKind::Return { borrow_mut, value } => {
-                self.open("return", if *borrow_mut { "mut" } else { "" }, sp);
+            StmtKind::Return { borrow_mut, lam, value } => {
+                self.open("return", if *borrow_mut { "mut" } else if *lam { "lam" } else { "" }, sp);
                 if let Some(v) = value {
                     self.expr(v);
                 }

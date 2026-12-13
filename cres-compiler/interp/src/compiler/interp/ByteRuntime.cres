@@ -1471,7 +1471,7 @@ public:
         if (c.p.defs[d].isExternClass()) {
             return Natives::callC(mut this, m, args);
         }
-        if (self != null && self.k < Tag::OBJ) {
+        if (self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE)) {
             shared Val? r = Builtins::primMixin(mut this, m.name, self, args);
             if (r != null) {
                 return r;

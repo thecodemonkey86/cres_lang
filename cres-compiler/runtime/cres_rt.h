@@ -60,7 +60,7 @@ enum {
     RT_I8, RT_I16, RT_I32, RT_I64, RT_U8, RT_U16, RT_U32, RT_U64, RT_F32, RT_F64,
     RT_STR,
     RT_OBJ,     /* Objekt oder Vektor (RObj) */
-    RT_TUP,     /* Tupel (RAgg) */
+    RT_TUP,     /* Tupel: v.p die Elemente (rv*), x ihre Zahl (M50); eigene mit Kopf RAgg davor */
     RT_ENUM,    /* Enum-Wert ohne Daten: v.i Variante, x Typ */
     RT_ENUMD,   /* Enum-Wert mit Daten (RAgg) */
     RT_FUNC,    /* Funktionswert (RFun) */
@@ -104,7 +104,9 @@ typedef struct RObj {
     int32_t weak;               /* Anzahl der weak-Verweise (halten den Speicher) */
     int32_t lock;               /* 0 frei, n > 0 lesend, -1 schreibend (V-1) */
     uint8_t alive, dying, freed;
-    uint8_t ek;                 /* M33: kompakter Vektor, Art der Elemente (RT_BOOL..RT_F64); 0: rv */
+    uint8_t ek;                 /* M33: kompakter Vektor, Art der Elemente (RT_BOOL..RT_F64); 0: rv;
+                                 * M50: RT_TUP: die Elemente von Tupeln mit je tn Elementen hintereinander */
+    uint8_t tn;                 /* M50: Zahl der Elemente je Tupel (ek == RT_TUP) */
     int64_t len, cap;
     rv* slots;                  /* Felder (geerbte zuerst) bzw. Elemente (kompakt: in der Breite der Art) */
     const struct RTy** targs;   /* Typargumente der Klasse (R-7.26) */
@@ -112,7 +114,9 @@ typedef struct RObj {
     void* native;               /* eingebaute Inhalte (StringBuilder, Hash-Index) */
 } RObj;
 
-/* Tupel und Enum-Werte mit Daten: unveränderlich, gezählt geteilt */
+/* Tupel und Enum-Werte mit Daten: unveränderlich, gezählt geteilt. M50: Ein Tupelwert zeigt auf
+ * items, nicht auf den Kopf; eine Sicht (F_BORROW) kann auch auf Plätze eines Vektors aus Tupeln
+ * zeigen und hat dann keinen Kopf. */
 typedef struct RAgg {
     int64_t rc;
     int32_t def, idx;   /* Enum: Typ und Variante */
@@ -278,6 +282,10 @@ RV_INLINE RObj* rv_o(rv v) { return (RObj*)v.v.p; }
 int rt_is_int_tag(uint8_t t);
 int rt_is_num_tag(uint8_t t);
 static inline int rt_is_prim(rv v) { return v.tag >= RT_BOOL && v.tag <= RT_STR; }
+/* M50: Elemente und Zahl der Elemente eines Tupelwerts; der Kopf eines eigenen Tupels */
+static inline rv* rt_tup_items(rv t) { return (rv*)t.v.p; }
+static inline int32_t rt_tup_n(rv t) { return t.x; }
+#define RT_TUP_AGG(p) ((RAgg*)((char*)(p) - offsetof(RAgg, items)))
 
 /* Strings */
 rv rt_lit_new(RStr** cache, const char* s, int64_t len);
@@ -455,9 +463,15 @@ rv rt_vec_from(int n, rv* items);               /* Array-Literal */
  * sie in der Breite des Typs: o->ek nennt die Art, o->slots zeigt auf das Feld der Werte. Alle
  * anderen Vektoren (ek 0) halten rv wie bisher. Was die Art nicht kennt, liest über rt_vec_view
  * und schreibt über rt_vec_put; ein Wert anderer Art macht den Vektor wieder zu einem aus rv
- * (rt_vec_widen, nur dort, wo der Vektor ohnehin geändert wird). */
+ * (rt_vec_widen, nur dort, wo der Vektor ohnehin geändert wird). M50: Ein Vektor aus Tupeln
+ * (ek RT_TUP) legt die Elemente aller Tupel ohne Kopf hintereinander in seine Plätze, je tn;
+ * rt_vec_view liefert eine Sicht auf die Plätze eines Tupels. */
 RObj* rt_vec_new_k(int64_t cap, uint8_t ek);
 rv rt_vec_from_k(int n, rv* items, uint8_t ek);     /* Array-Literal mit bekannter Art */
+rv rt_vec_from_t(int n, rv* items, int tn);         /* M50: Array-Literal aus Tupeln mit tn Elementen */
+/* M50: push eines Tupel-Literals mit den eigenen Elementen items: in einen Vektor aus Tupeln
+ * direkt in die Plätze, sonst als Tupel */
+int rt_vec_push_items(rv* out, rv recv, int n, rv* items);
 void rt_vec_widen(RObj* o);
 void rt_vec_put(RObj* o, int64_t i, rv x);          /* Element ersetzen (Grundwert), i in 0..len */
 RV_INLINE int rt_ek_width(uint8_t k) {
@@ -504,9 +518,14 @@ RV_INLINE double rt_ek_getf(const void* b, uint8_t k, int64_t i) {
 RV_INLINE rv rt_ek_load(const RObj* o, int64_t i) {
     return rv_mk(rt_ek_geti(o->slots, o->ek, i), 0, o->ek, F_OWN);
 }
+/* M50: Sicht auf das Tupel i eines Vektors aus Tupeln: sie zeigt auf seine Plätze */
+RV_INLINE rv rt_tup_at(const RObj* o, int64_t i) {
+    return rv_mk((int64_t)(intptr_t)(o->slots + i * o->tn), o->tn, RT_TUP, F_BORROW);
+}
 /* Sicht auf das Element i eines Vektors gleich welcher Art */
 RV_INLINE rv rt_vec_view(const RObj* o, int64_t i) {
-    return o->ek ? rt_ek_load(o, i) : rv_view(o->slots[i]);
+    if (!o->ek) return rv_view(o->slots[i]);
+    return o->ek == RT_TUP ? rt_tup_at(o, i) : rt_ek_load(o, i);
 }
 rv rt_tuple(int n, rv* items);
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
@@ -608,11 +627,13 @@ static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv 
             *pos = idx.v.i;
             if (!o->ek) {
                 *out = &o->slots[idx.v.i];
-            } else {
+                return ST_OK;
+            }
+            if (o->ek != RT_TUP) {
                 *cell = rt_ek_load(o, idx.v.i);
                 *out = cell;
+                return ST_OK;
             }
-            return ST_OK;
         }
     }
     return rt_index_cell_slow(out, cell, base, pos, obj, idx);
@@ -620,7 +641,7 @@ static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv 
 static inline void rt_cell_end(rv* p, rv* cell, rv* base, int64_t pos) {
     if (p != cell) return;
     RObj* o = (RObj*)base;
-    if (o->ek == cell->tag && pos < o->len) {
+    if (o->ek == cell->tag && o->ek != RT_TUP && pos < o->len) {
         rt_ek_seti(o->slots, o->ek, pos, cell->v.i);
         return;
     }
@@ -644,6 +665,23 @@ static inline int rn_index_ref(rv** out, rv obj, int64_t i) {
         }
     }
     return rt_index_slot_slow(out, obj, rv_mk(i, 0, RT_I64, F_OWN));
+}
+
+/* M50: Element k von v[i] eines Vektors aus Tupeln als Ort, kompakt (Schrittweite tn) oder in
+ * einem rv-Platz; die Grenze wird geprüft wie bei rt_index */
+int rn_tup_index_slow(rv** out, rv obj, int64_t i, int k);
+static inline int rn_tup_index_ref(rv** out, rv obj, int64_t i, int k) {
+    if (obj.tag == RT_OBJ) {
+        RObj* o = (RObj*)obj.v.p;
+#ifdef CRES_NATCHECK
+        rn_check_live(o);
+#endif
+        if (!o->cls && o->ek == RT_TUP && i >= 0 && i < o->len) {
+            *out = &o->slots[i * o->tn + k];
+            return ST_OK;
+        }
+    }
+    return rn_tup_index_slow(out, obj, i, k);
 }
 
 /* length / byteLength */
@@ -1389,7 +1427,7 @@ RN_INLINE int rt_bm_push(rv* out, rv recv, rv x) {
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) {
         RObj* o = (RObj*)recv.v.p;
         if (o->len < o->cap && !o->ek) o->slots[o->len++] = x;
-        else if (o->len < o->cap && o->ek == x.tag) rt_ek_seti(o->slots, x.tag, o->len++, x.v.i);
+        else if (o->len < o->cap && o->ek == x.tag && x.tag != RT_TUP) rt_ek_seti(o->slots, x.tag, o->len++, x.v.i);
         else rt_vec_push(o, x);
         *out = rv_void();
         return ST_OK;
@@ -1400,6 +1438,7 @@ RN_INLINE int rt_bm_push(rv* out, rv recv, rv x) {
 RN_INLINE int rt_bm_pop(rv* out, rv recv, rv* args) {
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls && ((RObj*)recv.v.p)->len > 0) {
         RObj* o = (RObj*)recv.v.p;
+        if (o->ek == RT_TUP) return rt_bm(out, recv, BM_pop, 0, args);
         if (o->ek) { o->len--; *out = rt_ek_load(o, o->len); return ST_OK; }
         *out = o->slots[--o->len];
         return ST_OK;

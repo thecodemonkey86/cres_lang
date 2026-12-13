@@ -1909,6 +1909,9 @@ private:
         for (string f : pl.path) {
             if (f == "[]") {
                 s = s + "[…]";
+            } else if (f.length > 1 && f.startsWith("$") && f[1] >= '0' && f[1] <= '9') {
+                // M50: ein Tupelelement heißt wie geschrieben (t.0, R-4.49)
+                s = s + "." + f.substring(1, f.length);
             } else {
                 s = s + "." + f;
             }
@@ -2002,6 +2005,13 @@ private:
 
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     bool writable(Place pl, i32 line, i32 col, string rule) mut {
+        for (string seg : pl.path) {
+            if (seg.length > 1 && seg.startsWith("$") && seg[1] >= '0' && seg[1] <= '9') {
+                // M50 (R-4.49): ein Element eines Tupels ist ein lesender Ort
+                err(line, col, "R-4.49", "The tuple element ." + seg.substring(1, seg.length) + " is read-only");
+                return false;
+            }
+        }
         if (pl.root == -1) {
             if (!thisMut) {
                 err(line, col, rule, "this is borrowed read-only in a method without mut");
@@ -2699,7 +2709,13 @@ private:
         bool rmut = frames[t].ret?.mutable ?? false;
         bool hasV = s.kids.length > 0;
         if (hasRet && rk == RetKind::Void) {
-            if (hasV) {
+            if (hasV && s.text == "lam") {
+                // M50 (R-10.19): der Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern
+                i64 lt = expr(s.kids[0], -1);
+                if (types.kind(lt) != TK::Void && !types.isError(lt)) {
+                    err(s.kids[0].line, s.kids[0].col, "R-10.14", "The lambda returns " + show(lt) + ", expected void");
+                }
+            } else if (hasV) {
                 discard expr(s.kids[0], -1);
                 err(s.kids[0].line, s.kids[0].col, "R-8.26", "A void method cannot return a value");
             }
@@ -4054,9 +4070,10 @@ private:
             return expr(e.kids[0], expected);
         }
         if (k == "tuple") {
+            // M50: auch aus einem nullbaren Ziel (T₁, …)?
             i64 exu = -1;
             if (expected >= 0) {
-                exu = types.unformed(expected);
+                exu = types.core(expected);
             }
             bool useExp = exu >= 0 && types.kind(exu) == TK::Tuple && types.nargs(exu) == e.kids.length;
             i64[] ts = [];
@@ -4845,12 +4862,13 @@ private:
     }
 
     (i64, i64) operandsRaw(Node l, Node r) mut {
-        bool ll = isLiteral(l);
-        bool rl = isLiteral(r);
+        // M50 (R-4.50): ein Tupel-Literal übernimmt die Elementtypen von der anderen Seite
+        bool ll = isLiteral(l) || (l.kind == "tuple" && r.kind != "tuple");
+        bool rl = isLiteral(r) || (r.kind == "tuple" && l.kind != "tuple");
         if (ll && !rl) {
             i64 rt = expr(r, -1);
             i64 ctx = -1;
-            if (types.isNumeric(rt)) {
+            if (types.isNumeric(rt) || (l.kind == "tuple" && types.kind(types.core(rt)) == TK::Tuple)) {
                 ctx = rt;
             }
             i64 lt = expr(l, ctx);
@@ -4859,7 +4877,7 @@ private:
         if (!ll && rl) {
             i64 lt = expr(l, -1);
             i64 ctx = -1;
-            if (types.isNumeric(lt)) {
+            if (types.isNumeric(lt) || (r.kind == "tuple" && types.kind(types.core(lt)) == TK::Tuple)) {
                 ctx = lt;
             }
             i64 rt = expr(r, ctx);
@@ -5008,6 +5026,9 @@ private:
         string rule = "R-4.17";
         if (types.kind(types.unformed(a)) == TK::Param) {
             rule = "R-4.42";
+        } else if (types.kind(types.core(a)) == TK::Tuple || types.kind(types.core(b)) == TK::Tuple) {
+            // M50 (R-4.50): < an Tupeln, deren Elemente Comparable erfüllen
+            rule = "R-4.50";
         }
         string msg = show(a) + " and " + show(b) + " cannot be compared with <";
         err(line, col, rule, msg);
@@ -5031,8 +5052,19 @@ private:
             }
         } else if (types.kind(x) == TK::Prim && types.kind(y) == TK::Prim && types.rawPrim(x) == types.rawPrim(y)) {
         } else if (types.kind(x) == TK::Tuple || types.kind(y) == TK::Tuple) {
-            rule = "R-4.35";
-            msg = "Tuples do not support ==";
+            // M50 (R-4.50): == an Tupeln desselben Typs, deren Elemente es erlauben
+            i64 eq = p.lookupFull("cres.core.Equatable");
+            bool ok = false;
+            if (eq >= 0 && types.kind(x) == TK::Tuple && types.unformed(x) == types.unformed(y)) {
+                i64[] margs = [types.unformed(y)];
+                var namedTy = types.named(eq, margs);
+                var plainX = types.unformed(x);
+                ok = p.satisfies(mut types, plainX, namedTy);
+            }
+            if (!ok) {
+                rule = "R-4.50";
+                msg = show(a) + " and " + show(b) + " cannot be compared with == (each element must satisfy Equatable)";
+            }
         } else if (types.kind(x) == TK::Func || types.kind(y) == TK::Func) {
             rule = "R-4.38";
             msg = "Function types do not support ==";
@@ -5131,7 +5163,9 @@ private:
         placeQuiet--;
         chainLink(object, cont);
         i64 ot = receiver(ot0, object, safe, line, col);
-        i64 t = fieldType(ot, id, line, col);
+        // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
+        bool gen = object.kind == "name" && object.text.startsWith("$");
+        i64 t = fieldType(ot, id, gen, line, col);
         if (safe) {
             safeInner = t;
             return types.nullable(t);
@@ -5154,7 +5188,7 @@ private:
         return m.kind == "member" && m.kids.length > 2 && m.kids[2].kind == "cont";
     }
 
-    i64 fieldType(i64 ot, Node id, i32 line, i32 col) mut {
+    i64 fieldType(i64 ot, Node id, bool gen, i32 line, i32 col) mut {
         i64 core = types.core(ot);
         if (types.isError(ot)) {
             return types.error();
@@ -5170,20 +5204,36 @@ private:
         if ((types.kind(core) == TK::Vector || types.kind(core) == TK::Array || types.kind(core) == TK::Slice) && nm == "length") {
             return types.ofPrim("i64");
         }
-        // M49 (R-4.35): $i (nur aus der Umschreibung) ist das i-te Element eines Tupels, bei einem
-        // Entry<K, V> key bzw. value
+        // M49 (R-4.35): $i ist das i-te Element eines Tupels, aus der Umschreibung bei einem
+        // Entry<K, V> auch key bzw. value; M50 (R-4.49): geschrieben als t.i
         if (nm.startsWith("$") && nm.length > 1) {
             i64 i = Checker::tupleIndex(nm);
             if (i >= 0 && types.kind(core) == TK::Tuple && i < types.nargs(core)) {
-                return types.arg(core, i);
+                i64 et = types.arg(core, i);
+                // Sprachserver: Hover auf der Elementnummer zeigt den Typ des Elements
+                if (p.trackRefs && id.id >= rtBase && id.id - rtBase < rt.types.length) {
+                    setType(id.id, et);
+                }
+                return et;
             }
             i64 entry = p.lookupFull("cres.collections.Entry");
-            if (i >= 0 && i < 2 && entry >= 0 && types.kind(core) == TK::Named && types.idOf(core) == entry) {
+            if (gen && i >= 0 && i < 2 && entry >= 0 && types.kind(core) == TK::Named && types.idOf(core) == entry) {
                 FieldInfo? ef = p.fieldOf(mut types, core, i == 0 ? "key" : "value");
                 if (ef != null) {
                     return ef.ty;
                 }
             }
+            string num = nm.substring(1, nm.length);
+            if (i < 0) {
+                err(id.line, id.col, "R-4.49", "The element number " + num + " must be written without a leading zero and without _");
+            } else if (types.kind(core) == TK::Tuple) {
+                string last = (types.nargs(core) - 1).toString();
+                string msg = show(core) + " has no element " + num + " (elements 0 to " + last + ")";
+                err(id.line, id.col, "R-4.49", msg);
+            } else {
+                err(id.line, id.col, "R-4.49", "Only tuples have an element access ." + num + ", not " + show(core));
+            }
+            return types.error();
         }
         if (types.kind(core) == TK::Named) {
             FieldInfo? f = p.fieldOf(mut types, core, nm);
@@ -5202,13 +5252,14 @@ private:
         return types.error();
     }
 
-    // M49: Stelle i aus dem Namen $i, sonst -1
+    // M49: Stelle i aus dem Namen $i, sonst -1; M50: nur Ziffern ohne führende Null (R-4.49)
     static i64 tupleIndex(string nm) {
         if (nm.length > 4) {
             return -1;
         }
-        i64? n = i64::tryParse(nm.substring(1, nm.length));
-        if (n == null || n < 0) {
+        string num = nm.substring(1, nm.length);
+        i64? n = i64::tryParse(num);
+        if (n == null || n < 0 || n.toString() != num) {
             return -1;
         }
         return n;
@@ -7091,6 +7142,11 @@ private:
         for (PInfo x : ps) {
             if (findLocal(x.name) >= 0) {
                 err(0, 0, "R-8.17", x.name + " shadows a visible variable");
+            }
+            if (x.name.startsWith("$lpm_")) {
+                // M50 (R-10.19): ein zerlegender Parameter ist lesend oder übernimmt (own)
+                string[] fs = x.name.split("_");
+                err(i32::parse(fs[1]), i32::parse(fs[2]), "R-10.19", "A destructuring parameter cannot be mut; it is borrowed for reading or taken with own");
             }
             discard newLocal(x.name, x.ty, LK::Param, x.mode, false);
             if (firstParam && sync == 2) {

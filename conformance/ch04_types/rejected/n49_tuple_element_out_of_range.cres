@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.49
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Paar hat nur die Elemente 0 und 1).
+i32 main(string[] args) {
+    (i64, string) t = (1, "a");
+    i64 x = t.0;
+    string s = t.2; // FEHLER
+    return 0;
+}

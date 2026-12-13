@@ -3228,9 +3228,22 @@ private:
             return d;
         }
         if (fname.startsWith("$") && rt >= 0 && c.live.kind(c.live.core(rt)) == TK::Tuple) {
-            // M49 (R-4.35): Element i eines Tupels als Sicht
+            // M49 (R-4.35): Element i eines Tupels als Sicht; M50: ein Grundwert direkt in sein
+            // Register, ohne Sicht
+            i64 ix = i64::parse(fname.substring(1, fname.length));
+            if (!safe && k == Vk::I) {
+                i64 d = dest(Vk::I, tagOf(t), dst);
+                discard emit(Vo::ITEMI, d, r, ix, 0);
+                return d;
+            }
+            if (!safe && k == Vk::F) {
+                i64 tg = tagOf(t);
+                i64 d = dest(Vk::F, tg, dst);
+                discard emit(Vo::ITEMF, d, r, ix, tg);
+                return d;
+            }
             i64 item = reg(Vk::V, -1);
-            discard emit(Vo::ITEM, item, r, i64::parse(fname.substring(1, fname.length)), 1);
+            discard emit(Vo::ITEM, item, r, ix, 1);
             if (k != Vk::V) {
                 return coerce(item, k, tagOf(t));
             }
