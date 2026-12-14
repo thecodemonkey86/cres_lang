@@ -1357,9 +1357,11 @@ private:
     }
 
     // M33: nach dem Schreiben über einen Ort aus slot(): Kopien aus kompakten Vektoren
-    // zurückschreiben
-    void cellEnd() mut {
-        while (f.cellP.length > 0) {
+    // zurückschreiben. Nur die Zellen ab der Tiefe from, die der Aufrufer vor seinem slot()
+    // gemerkt hat: Die Zelle eines äußeren Ziels bleibt offen, bis dessen Zuweisung geschrieben
+    // hat (a[0] += a[1]++ schriebe sonst die Kopie von a[0] zurück, bevor sie den Wert trägt)
+    void cellEnd(i64 from) mut {
+        while (f.cellP.length > from) {
             string cp = f.cellP.pop();
             string cc = f.cellC.pop();
             string cb = f.cellB.pop();
@@ -6140,6 +6142,7 @@ private:
             }
             for (i64 i = 0; i < n; i++) {
                 ref Node t = target.kids[i];
+                i64 cellsAt = f.cellP.length;
                 string s = slot(t);
                 string x = tmp();
                 if (arr == "") {
@@ -6153,7 +6156,7 @@ private:
                 }
                 string old = tmp();
                 emit(old + " = *" + s + "; *" + s + " = " + x + ";");
-                cellEnd();
+                cellEnd(cellsAt);
                 call("rt_drop(" + old + ")");
             }
             return;
@@ -6167,6 +6170,7 @@ private:
         if (target.kind != "name") {
             checkPlace(target, true);
         }
+        i64 cellsAt = f.cellP.length;
         string s = slot(target);
         i64 tt = typeOf(target);
         if (op == "=") {
@@ -6176,7 +6180,7 @@ private:
             }
             string old = tmp();
             emit(old + " = *" + s + "; *" + s + " = " + v + ";");
-            cellEnd();
+            cellEnd(cellsAt);
             call("rt_drop(" + old + ")");
             return;
         }
@@ -6195,7 +6199,7 @@ private:
         }
         string old = tmp();
         emit(old + " = *" + s + "; *" + s + " = " + res + ";");
-        cellEnd();
+        cellEnd(cellsAt);
         emit("if (" + old + ".tag == RT_STR) rt_drop(" + old + ");");
     }
 
@@ -8877,6 +8881,7 @@ private:
                 emit(xv + " = " + n + ";");
                 return cur;
             }
+            i64 cellsAt = f.cellP.length;
             string s = slot(e.kids[0]);
             string cur = tmp();
             emit(cur + " = *" + s + ";");
@@ -8887,7 +8892,7 @@ private:
             }
             call("rt_incdec(&" + nv + ", " + cur + ", " + d + ")");
             emit("*" + s + " = " + nv + ";");
-            cellEnd();
+            cellEnd(cellsAt);
             return cur;
         }
         string r = tmp();
@@ -9121,6 +9126,7 @@ private:
             emit(r + " = rn_box(" + n + ", " + tag + ");");
             return r;
         }
+        i64 cellsAt = f.cellP.length;
         string s = slot(x);
         string cur = tmp();
         emit(cur + " = *" + s + ";");
@@ -9130,7 +9136,7 @@ private:
         }
         call("rt_incdec(&" + r + ", " + cur + ", " + d + ")");
         emit("*" + s + " = " + r + ";");
-        cellEnd();
+        cellEnd(cellsAt);
         return r;
     }
 
@@ -10175,18 +10181,20 @@ private:
         if (name == "take") {
             ref Node place = argsNode.kids[0].kids[0];
             checkPlace(place, true);
+            i64 cellsAt = f.cellP.length;
             string s = slot(place);
             emit(r + " = *" + s + "; *" + s + " = rv_null();");
-            cellEnd();
+            cellEnd(cellsAt);
             return;
         }
         if (name == "replace") {
             ref Node place = argsNode.kids[0].kids[0];
             string v = store(argsNode.kids[1].kids[0]);
             checkPlace(place, true);
+            i64 cellsAt = f.cellP.length;
             string s = slot(place);
             emit(r + " = *" + s + "; *" + s + " = " + v + ";");
-            cellEnd();
+            cellEnd(cellsAt);
             return;
         }
         if (name == "same") {

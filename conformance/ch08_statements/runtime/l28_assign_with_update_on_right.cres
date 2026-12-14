@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.4, R-8.8, R-8.20
+// Erwartet: Ausgabe "7 3\n7 3\n2 3\n3 3\n10 2\n4 -2\n3 3\n7 3\n3 1\n4 2\n6 1 2 0\n2 3 8 9\n1 10 8 7\n10 7 6\n10 1 55\n10 10\n10 10 10\n4"; Exit-Code 0
+// Eine Zuweisung, deren rechte Seite mit ++, -- oder einem mut-Argument selbst einen Ort ändert:
+// Das Ziel wird zuerst bestimmt, bei x op= e auch gelesen, dann läuft die rechte Seite, dann wird
+// geschrieben. Der native Code schrieb die Kopie eines kompakten Vektorelements oder rohen
+// Felds schon nach dem inneren ++ zurück und verlor die Zuweisung (a[0] = a[1]++ ließ a[0]
+// stehen); cresi las bei x += x++ den schon erhöhten Wert (Prüfbericht vom 14.12.2026).
+class Step {
+public:
+    static i32 inc(mut i32 x) {
+        x += 1;
+        return x - 1;
+    }
+
+    static f64 bump(mut f64 x) {
+        x += 1.0;
+        return x;
+    }
+}
+
+class Box {
+public:
+    i32 f = 5;
+    i64 g = 5;
+    i32[] v = [5, 2];
+
+    void run() mut {
+        this.f += this.f++;
+        f -= --f;
+        g = g + g++;
+        this.v[0] += this.v[1]++;
+        v[1] = v[0]++;
+        print(f.toString() + " " + g.toString() + " " + v[0].toString() + " " + v[1].toString());
+    }
+}
+
+i32 main(string[] args) {
+    i32[] a = [5, 2];
+    a[0] += a[1]++;
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[0] = a[0] + a[1]++;
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[0] = a[1]++;
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[0] = ++a[1];
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[0] += a[0]++;
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[1] -= --a[0];
+    print(a[0].toString() + " " + a[1].toString());
+    a = [0, 1];
+    a[0] = a[1]++ + a[1]++;
+    print(a[0].toString() + " " + a[1].toString());
+    a = [5, 2];
+    a[0] += Step::inc(mut a[1]);
+    print(a[0].toString() + " " + a[1].toString());
+    i64[] b = [5, 2];
+    b[0] -= b[1]--;
+    print(b[0].toString() + " " + b[1].toString());
+    f64[] d = [1.5, 2.5];
+    i32[] e = [0, 1];
+    d[0] += d[e[1]++];
+    print(d[0].toString() + " " + e[1].toString());
+    i32[][] m = [[5, 2], [1, 1]];
+    m[0][0] += m[1][0]++;
+    m[0][1] = m[1][1]--;
+    print(m[0][0].toString() + " " + m[0][1].toString() + " " + m[1][0].toString() + " " + m[1][1].toString());
+    a = [5, 2];
+    i32[] c = [7, 8];
+    (a[0], c[0]) = (a[1]++, c[1]++);
+    print(a[0].toString() + " " + a[1].toString() + " " + c[0].toString() + " " + c[1].toString());
+    Box bx = new Box();
+    bx.run();
+    bx.f = 5;
+    bx.f += bx.f++;
+    bx.v[0] = bx.v[1]--;
+    print(bx.f.toString() + " " + bx.v[0].toString() + " " + bx.v[1].toString());
+
+    i32 x = 5;
+    x += x++;
+    i32 y = 5;
+    y -= --y;
+    i32 z = 5;
+    z *= z++ + z++;
+    print(x.toString() + " " + y.toString() + " " + z.toString());
+    x = 5;
+    x += Step::inc(mut x);
+    y = 5;
+    y = y + y++;
+    print(x.toString() + " " + y.toString());
+    i8 s8 = 5;
+    s8 += s8--;
+    i64 s64 = 5;
+    s64 += s64++;
+    ui64 u64 = 5;
+    u64 += u64++;
+    print(s8.toString() + " " + s64.toString() + " " + u64.toString());
+    f64 g = 1.5;
+    g += Step::bump(mut g);
+    print(g.toString());
+    return 0;
+}

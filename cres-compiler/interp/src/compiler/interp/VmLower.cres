@@ -1785,6 +1785,8 @@ private:
             pIdx = fi;
             pVk = kindOf(tt);
             pTag = tagOf(tt);
+            // der Empfänger kann selbst einen Ort ausgewertet haben (ps[k++].w): Typ des Felds
+            pTy = tt;
             return true;
         }
         if (t.kind == "index") {
@@ -1806,6 +1808,9 @@ private:
             pIdx = ix;
             pVk = kindOf(tt);
             pTag = tagOf(tt);
+            // Empfänger und Index können selbst einen Ort ausgewertet haben (d[k++] = 1.5 hätte
+            // sonst den Typ von k als Zieltyp): Typ des Elements
+            pTy = tt;
             return true;
         }
         return false;
@@ -1973,6 +1978,13 @@ private:
         i64 t0 = pTag;
         i64 ty0 = pTy;
         i64 cur = placeRead();
+        if (hasUpdate(e.kids[1]) && isVarReg(cur)) {
+            // R-8.20: x += x++ liest x vor der rechten Seite; der alte Wert darf nicht im
+            // Register der Variablen bleiben, das die rechte Seite ändert
+            i64 t = regLike(cur);
+            convertInto(cur, t);
+            cur = t;
+        }
         i64 rhs = value(e.kids[1], false, -1);
         i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
         i64 res = arith(opc, cur, rhs, hint, e.id);
