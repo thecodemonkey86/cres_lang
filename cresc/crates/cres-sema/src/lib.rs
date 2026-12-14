@@ -245,7 +245,8 @@ fn check_def(p: &mut defs::Program, def: usize, file: usize) {
                 ClassMember::Copy(param, b, span) => {
                     let ty = p.resolve_type(file, &class_tps, &param.ty);
                     let info = defs::PInfo { name: param.name.name.clone(), ty, mode: ty::Mode::Read };
-                    Checker::new(p, ctx(false, &[])).ctor_like(&[info], None, b, false, *span);
+                    // R-7.10: der Rumpf initialisiert this wie ein Konstruktor (R-7.7)
+                    Checker::new(p, ctx(false, &[])).ctor_like(&[info], None, b, true, *span);
                 }
                 ClassMember::Field(f) => {
                     if let Some(init) = &f.init {

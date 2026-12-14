@@ -69,6 +69,25 @@ impl Flow {
             && self.moved.keys().eq(o.moved.keys())
     }
 
+    /// Derselbe Stand in allen Teilen (für das Gedächtnis der Argument-Proben).
+    pub fn identical(&self, o: &Flow) -> bool {
+        self.dead == o.dead && self.nonnull == o.nonnull && self.lost == o.lost && self.unassigned == o.unassigned && self.moved == o.moved
+    }
+
+    /// Gleicher Stand für alle Variablen von vor einer Schleife (Nummern unter `limit`, dazu
+    /// `this`), auch in den Begründungen. Die Variablen des Rumpfs bekommen in jedem Durchlauf
+    /// neue Nummern; ihre Einträge wirken auf nichts, hielten `same` aber bis zum sechsten
+    /// Durchlauf verschieden: sieben Durchläufe je Schleife, bei vier Schleifen ineinander
+    /// 2401 für den innersten Rumpf (M53; `crescc` vergleicht seit M7 so).
+    pub fn same_below(&self, o: &Flow, limit: LocalId) -> bool {
+        let old = |k: &LocalId| *k < limit || *k == THIS;
+        self.dead == o.dead
+            && self.nonnull.iter().filter(|k| old(k)).eq(o.nonnull.iter().filter(|k| old(k)))
+            && self.unassigned.iter().filter(|k| old(k)).eq(o.unassigned.iter().filter(|k| old(k)))
+            && self.moved.iter().filter(|(k, _)| old(k)).eq(o.moved.iter().filter(|(k, _)| old(k)))
+            && self.lost.iter().filter(|(k, _)| old(k)).eq(o.lost.iter().filter(|(k, _)| old(k)))
+    }
+
     pub fn narrow(&mut self, ids: &BTreeSet<LocalId>) {
         if !self.dead {
             self.nonnull.extend(ids.iter().copied());

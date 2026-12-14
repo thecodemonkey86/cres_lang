@@ -110,6 +110,9 @@ def interp_holes(text):
                             continue
                         if e == "\"" and level == 0:
                             break
+                        if level == 0 and text[k:k + 2] in ("{{", "}}"):
+                            k += 2
+                            continue
                         if e == "{":
                             level += 1
                         elif e == "}":

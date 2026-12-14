@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-6.9, R-5.16
+// Erwartet: Ausgabe "192 64\ntea\n3"; Exit-Code 0
+// Schleifen werden bis zum Fixpunkt geprüft (R-6.9, R-5.16). Variablen, die erst im Rumpf
+// entstehen, halten den Fixpunkt nicht auf: sechs Schleifen ineinander um eine Kette sind
+// sofort geprüft (cresc brauchte je Ebene sieben Durchläufe und für vier Ebenen 237 s, M53).
+// Verengung und Zuweisung über die Schleifen bleiben, wie sie sind.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 v;
+
+    constructor(i64 v) {
+        this.v = v;
+    }
+}
+
+i32 main(string[] args) {
+    i64 total = 0;
+    i64 rounds = 0;
+    string? last = null;
+    Box? kept = new Box(3);
+    for (i64 a = 0; a < 2; a++) {
+        string sa = a.toString();
+        for (i64 b = 0; b < 2; b++) {
+            string sb = sa + b.toString();
+            i64 w = 0;
+            while (w < 2) {
+                string sw = sb + w.toString();
+                for (i64 d = 0; d < 2; d++) {
+                    string sd = sw + d.toString();
+                    i64 u = 0;
+                    do {
+                        string su = sd + u.toString();
+                        for (i64 f = 0; f < 2; f++) {
+                            string sf = su + f.toString();
+                            Map<i64, i64> c = Seq::range(1, 4).map((i64 x) => x.toString()).map((string x) => x + "tea").countBy((string y) => y.length);
+                            total += c.at(4);
+                            rounds += sf.length / 6;
+                            last = "tea";
+                        }
+                        u++;
+                    } while (u < 2);
+                }
+                w++;
+            }
+        }
+    }
+    print(total.toString() + " " + rounds.toString());
+    if (last != null) {
+        print(last);
+    }
+    if (kept != null) {
+        print(kept.v.toString());
+    }
+    return 0;
+}

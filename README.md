@@ -311,6 +311,20 @@ python -X utf8 cres-compiler/fuzz_coll.py --seeds 200 --sanitize address,undefin
 
 `fuzz_coll.py` generates random programs from operations on vectors, slices, `Map`, `Set`, the sorted collections, `Deque` and `PriorityQueue` and compares the interpreter with native programs in both modes, with `CRES_GEN_NOCOMPACT`, with `CRES_GEN_NOSPEC` and with `cresc` if it is built. It shrinks a program that shows a difference and writes it to `cres-compiler/build/fuzz_coll`. `bench/bench.py` and `bench/phases.py` take `--baseline EXE` to measure a second compiler in turn and `--layouts K` to link each program in K layouts of its functions and report the median over the layouts.
 
+### Fuzzing the compiler
+
+Three sources of programs that nobody wrote check the compilers themselves (M53). None of them needs an expected output: the implementations must agree, no tool may crash, hang or report `InternalError`, and a rewriting that keeps the meaning must not change the result of a test.
+
+```sh
+python -X utf8 cres-compiler/fuzz_lang.py --seeds 200 --native 5
+python -X utf8 cres-compiler/fuzz_mut.py --n 5000 --seed 1
+python -X utf8 .github/scripts/check.py lsp-fuzz --sequences 200
+python -X utf8 cres-grammar/tools/variants.py rename
+cres-compiler/build/crescc test --interp cres-compiler/build/variants/rename
+```
+
+`fuzz_lang.py` generates a typed program per seed (classes with inheritance, mixins, generics with bounds, enums, ownership, nullable types, exceptions, lambdas, tuples, collections, chains, interpolation, arithmetic at the limits of the number types; `--show SEED` prints it) and compares `diagnose` of both compilers, `cresc run` with `crescc run --interp` in both modes and, for every K-th seed (`--native K`), native programs in both modes, with `CRES_GEN_NOCOMPACT` and with `CRES_GEN_NOSPEC`, on Linux also under `--sanitize address,undefined`. One seed in ten ignores its own bookkeeping once, so that programs to reject arise too. `fuzz_mut.py` mutates the conformance tests, the programs in `bench/` and the files of the compiler (a token deleted, doubled, swapped or replaced, an ownership or null annotation added or removed, two statements swapped) and runs `ast`, `fmt` and `diagnose` on each mutant, with `--asan EXE` also a `crescc` built under the sanitizers; a mutant of a runtime test that both compilers accept runs in both interpreters. `check.py lsp-fuzz` sends random sequences of edits to two language servers and compares the incremental check with a full one (`CRES_LSP_FULL=1`) after every step and with `crescc diagnose` where the text parses; `--only N` repeats one sequence. `variants.py` writes the conformance tests in another form to `cres-compiler/build/variants/NAME`: `parens` (grouping parentheses), `rename` (other names), `order` (types and members in another order) and `fmt` (through `crescc fmt`). `reduce.py FILE -- COMMAND` shrinks a program while the command still succeeds; the fuzzers call it and keep each finding with the command to repeat it under `cres-compiler/build/fuzz`. The CI job `fuzz` runs all of them with fixed seeds on Linux.
+
 The interpreter `cresi` (a program of its own since M32, in `cres-compiler/interp`) supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
 
 | Where to look | What you will find |

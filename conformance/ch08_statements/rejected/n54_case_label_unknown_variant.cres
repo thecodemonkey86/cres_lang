@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (B ist keine Variante von E; die Meldung nannte keine Stelle, M53).
+package conformance.ch08;
+
+enum E {
+    A(i32 n),
+    C,
+}
+
+class T {
+public:
+    static i32 read(E e) {
+        switch (e) {
+            case A(a):
+                return a;
+            case C, E::B: // FEHLER
+                return 3;
+            default:
+                return 4;
+        }
+    }
+}

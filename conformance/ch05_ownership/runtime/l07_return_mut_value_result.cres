@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, Kapitel 5 V-5.x (Grundwert-Orte)
+// Erwartet: Ausgabe "10 15 7 2 9 ab! true"; Exit-Code 0
+// return mut e; liefert nur dort einen Ort, wo das Ergebnis ref mut ist. In einer Methode mit
+// einem Wert oder ref T als Ergebnis gibt die Anweisung den Wert zurück (cresc gab auch dort
+// den Ort zurück, und das Rechnen mit dem Ergebnis endete mit einem InternalError, M53).
+// Ob return mut ohne ref mut ein Fehler sein soll, ist eine offene Frage an die Spezifikation.
+class Cell {
+public:
+    i64 n = 5;
+    string s = "ab";
+
+    i64 val() mut {
+        return mut n;
+    }
+
+    ref i64 peek() mut {
+        return mut n;
+    }
+
+    ref mut i64 at() mut {
+        return mut n;
+    }
+
+    string text() mut {
+        return mut s;
+    }
+
+    static i64 bump(mut i64 i) {
+        i = i + 1;
+        return mut i;
+    }
+}
+
+i32 main(string[] args) {
+    Cell c = new Cell();
+    i64 a = c.val() * 2;
+    i64 b = c.peek() * 3;
+    {
+        ref mut i64 r = mut c.at();
+        r = 7;
+    }
+    i64 x = 1;
+    i64[] ys = [Cell::bump(mut x), c.val()];
+    string t = c.text() + "!";
+    print($"{a} {b} {c.n} {x} {ys[0] + ys[1]} {t} {c.val() == 7}");
+    return 0;
+}

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.6, R-4.35
+// Erwartet: Ausgabe "-200 -200\n-200\n-200 -200\n-400\n-200 -200\n-200 -200\n-200\n-200"; Exit-Code 0
+// Ein Element eines Tupel-Literals nimmt die Zahlenart seines Platzes im Zieltyp an, auch wenn es
+// kein Literal ist (Variable, Feld, Element eines anderen Tupels): als Variable, Feld, Argument,
+// Ergebnis, geschachtelt und bei einer Zuweisung; ebenso die Elemente eines Vektors und eines
+// festen Arrays. Die folgende Negation rechnet im Typ des Platzes (cresc ließ dem Element die
+// Art ui8, und -t.1 meldete einen Überlauf, M53).
+class K {
+public:
+    (i64, i16) t;
+    constructor((i64, i16) t) { this.t = t; }
+    static i64 first((i64, i32) p) { return -p.0 - p.1; }
+    static (i32, i64) make(ui8 b) { return (b, b); }
+}
+
+i32 main(string[] args) {
+    ui8 b = cast<ui8>(200);
+    (i64, i16) u = (b, b);
+    print((-u.0).toString() + " " + (-u.1).toString());
+    i32[] xs = [b, b];
+    print((-xs[0]).toString());
+    K k = new K((b, b));
+    print((-k.t.0).toString() + " " + (-k.t.1).toString());
+    print(K::first((b, b)).toString());
+    (i32, i64) m = K::make(b);
+    print((-m.0).toString() + " " + (-m.1).toString());
+    ((i32, i64), i16) n = ((b, b), b);
+    print((-n.0.0).toString() + " " + (-n.1).toString());
+    i64[2] fa = [b, b];
+    print((-fa[1]).toString());
+    u = (b, b);
+    print((-u.1).toString());
+    return 0;
+}

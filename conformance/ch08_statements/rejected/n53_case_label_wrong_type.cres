@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Marke "x" passt nicht zum Typ i64 des switch; die Meldung nannte keine Stelle, M53).
+package conformance.ch08;
+
+class T {
+public:
+    static i32 read(i64 k) {
+        switch (k) {
+            case 1:
+                return 1;
+            case 2, "x": // FEHLER
+                return 2;
+            default:
+                return 3;
+        }
+    }
+}

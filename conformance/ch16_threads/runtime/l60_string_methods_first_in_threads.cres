@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.11, R-13.12
+// Erwartet: Ausgabe "same 8\nbc|98|y|3"; Exit-Code 0
+// M53: Acht Threads rufen als Erstes im Programm Methoden von string auf, deren erstes Argument
+// kein string ist (substring, byteAt). Die Laufzeit hielt dafür einen leeren
+// String, den sie beim ersten Gebrauch anlegte: Zwei Threads konnten ihn zugleich anlegen, einer
+// ging verloren (ein Leck unter LeakSanitizer in `crescc` selbst, gefunden mit Mutanten). Der
+// Test läuft auch unter ThreadSanitizer (T-8.7).
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Work {
+public:
+    static string text(i64 n) {
+        string a = "abcdef".substring(1, n);
+        byte b = "abc".byteAt(1);
+        string c = "x,y,z".substring(2, 3);
+        return a + "|" + b.toString() + "|" + c + "|" + "abc".bytes().length.toString();
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<string> tx, Receiver<string> rx) = Channel<string>::open(16);
+    Thread::scope((mut Scope sc) => {
+        for (i64 t = 0; t < 8; t++) {
+            sc.spawn(() => { discard tx.send(Work::text(3)); });
+        }
+    });
+    string expected = Work::text(3);
+    i64 same = 0;
+    for (i64 t = 0; t < 8; t++) {
+        string? got = rx.receive();
+        if (got != null && got == expected) {
+            same++;
+        }
+    }
+    print("same " + same.toString());
+    print(expected);
+    return 0;
+}

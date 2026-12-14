@@ -182,6 +182,8 @@ public:
     // Text der Datei (nur mit Fehlererholung) und ob der Baum aus dem Zwischenspeicher kam
     string text = "";
     bool reused = false;
+    // M53: seit dem Lesen ist ein Member ausgetauscht (Sprachserver, M28)
+    bool spliced = false;
     // M41: Ketten in der Datei und Symbole für ein erneutes Lesen mit Rückmeldungen
     ChainInfo chains = new ChainInfo();
     string[] symbols = [];
@@ -301,6 +303,9 @@ public:
     string text;
     Node unit;
     Recovery? recovery;
+    // M53: ein Member des Baums ist ausgetauscht (M28) und trägt Knotennummern hinter denen
+    // seiner Einheit; der Baum wird dann neu gelesen, nicht übernommen
+    bool spliced = false;
 
     constructor(string text, own Node unit, own Recovery? recovery) {
         this.text = text;
@@ -684,7 +689,7 @@ private:
             }
         }
         CachedTree c = entry;
-        if (text == null || text != c.text) {
+        if (text == null || text != c.text || c.spliced) {
             treeCache.put(key, c);
             return null;
         }

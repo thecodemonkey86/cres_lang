@@ -1,0 +1,90 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.9, R-7.6, Kapitel 5 V-7
+// Erwartet: Ausgabe "if\n+2\n+1\n~1\n~2\n+3\n+4\n~4\n~3\nyes\nwhile\n+6\n+5\n~5\n~6\n+6\n+5\n~5\n~6\nfor\n+8\n+7\n~7\n~8\n+8\n+7\n~7\n~8\ndo\n+10\n+9\n~9\n~10\n?:\n+12\n+11\n~11\n~12\nstatement\n+14\n+13\n~13\n~14\n+15\n+16\n~16\n~15\n+18\n+17\nseventeen\n~17\n~18\nreturn\n+22\n+21\n~21\n~22\nbase\n+31\n+33\n+32\nbase\n~32\n~33\n~31\nderived\n98 true"; Exit-Code 0
+// Zwischenwerte einer Anweisung werden an ihrem Ende freigegeben, der zuletzt entstandene zuerst.
+// Das gilt auch für die Bedingung von if, while, for, do und ?: und für die Argumente von
+// base(…), deren Zwischenwerte leben, bis der Basiskonstruktor zurückkehrt (cresc und cresi gaben
+// sie dort in der Reihenfolge ihres Entstehens frei, der native Code umgekehrt, M53).
+class Tmp {
+public:
+    i64 n;
+
+    constructor(i64 n, i64 m) {
+        this.n = n;
+        print("+" + n.toString());
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+class Fn {
+public:
+    static i64 one(Tmp a) {
+        return a.n;
+    }
+
+    static bool less(Tmp a, Tmp b) {
+        return a.n < b.n;
+    }
+
+    static i64 ret() {
+        return Fn::one(new Tmp(21, Fn::one(new Tmp(22, 0))));
+    }
+}
+
+class Base {
+public:
+    i64 s;
+
+    constructor(i64 a, i64 b) {
+        s = a + b;
+        print("base");
+    }
+}
+
+class Derived : Base {
+public:
+    constructor() : base(Fn::one(new Tmp(31, 0)), Fn::one(new Tmp(32, Fn::one(new Tmp(33, 0))))) {
+        print("derived");
+    }
+}
+
+i32 main(string[] args) {
+    print("if");
+    if (Fn::one(new Tmp(1, Fn::one(new Tmp(2, 0)))) == 0) {
+        print("no");
+    }
+    if (Fn::less(new Tmp(3, 0), new Tmp(4, 0))) {
+        print("yes");
+    }
+    print("while");
+    i64 k = 0;
+    while (Fn::one(new Tmp(5, Fn::one(new Tmp(6, 0)))) + k < 6) {
+        k++;
+    }
+    print("for");
+    for (i64 i = 0; Fn::one(new Tmp(7, Fn::one(new Tmp(8, 0)))) + i < 8; i++) {
+        k++;
+    }
+    print("do");
+    do {
+        k++;
+    } while (Fn::one(new Tmp(9, Fn::one(new Tmp(10, 0)))) + k < 0);
+    print("?:");
+    i64 t = Fn::one(new Tmp(11, Fn::one(new Tmp(12, 0)))) > 0 ? 1 : 2;
+    print("statement");
+    k = Fn::one(new Tmp(13, Fn::one(new Tmp(14, 0))));
+    bool b = Fn::one(new Tmp(15, 0)) > 0 && Fn::one(new Tmp(16, 0)) > 0;
+    switch (Fn::one(new Tmp(17, Fn::one(new Tmp(18, 0))))) {
+        case 17: print("seventeen");
+        default: print("other");
+    }
+    print("return");
+    i64 r = Fn::ret();
+    print("base");
+    Derived d = new Derived();
+    print((k + t + r + d.s).toString() + " " + b.toString());
+    return 0;
+}

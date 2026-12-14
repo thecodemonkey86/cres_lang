@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.9, R-4.12, R-4.6
+// Erwartet: Ausgabe "-137 10\n-137 10\n-200 -65535\n137 -10\n-137.5 -18\n-137 -138"; Exit-Code 0
+// Der Typ von c ? a : b mit Zweigen verschiedener Zahlentypen ist ihr gemeinsamer Typ (ui16 und
+// i8 ergeben i32); die folgende Operation rechnet in diesem Typ und nicht in dem des gewählten
+// Zweigs (cresc und der native Code rechneten -(c ? x : y) mit x vom Typ ui16 als ui16 und
+// meldeten einen Überlauf, M53).
+class C {
+public:
+    ui16 a = cast<ui16>(137);
+    i8 b = cast<i8>(-10);
+    ui8 small = cast<ui8>(200);
+    ui16 top = cast<ui16>(65535);
+    f32 half = 137.5;
+}
+
+class Pick {
+public:
+    static i32 neg(bool c, ui16 x, i8 y) {
+        return -(c ? x : y);
+    }
+}
+
+i32 main(string[] args) {
+    C o = new C();
+    bool yes = args.length == 0;
+    bool no = args.length > 5;
+    i32 v = -(yes ? o.a : o.b);
+    i32 w = -(no ? o.a : o.b);
+    print(v.toString() + " " + w.toString());
+    print(Pick::neg(yes, o.a, o.b).toString() + " " + Pick::neg(no, o.a, o.b).toString());
+    i32 p = -(yes ? o.small : o.b);
+    i32 q = -((no ? o.b : o.top));
+    print(p.toString() + " " + q.toString());
+    var r = yes ? o.a : o.b;
+    var s = no ? o.a : o.b;
+    print(r.toString() + " " + s.toString());
+    f64 x = -(yes ? o.half : o.b);
+    i64 y = (no ? o.a : o.b) - 2 * (yes ? o.small : o.b) / 50;
+    print(x.toString() + " " + y.toString());
+    ui16 n = cast<ui16>(137);
+    i8 m = cast<i8>(-10);
+    i32 z = ~(yes ? n : m) + 1;
+    i32 k = ~(yes ? n : m);
+    print(z.toString() + " " + k.toString());
+    return 0;
+}

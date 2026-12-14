@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.3
+// Erwartet: Ausgabe "false false true true\nfalse true\nfalse true false\ntrue false\n3 false"; Exit-Code 0
+// a && b und a || b, deren Ergebnis in eine Variable geht, die der rechte Operand liest: Der
+// linke Operand darf nicht im Ziel stehen, bevor der rechte ausgewertet ist (cresi schrieb ihn
+// vorher hinein, und x = true && x ergab true, M53).
+class Flags {
+public:
+    bool on = false;
+    i64 calls = 0;
+
+    bool read() mut {
+        calls++;
+        return on;
+    }
+}
+
+i32 main(string[] args) {
+    bool f = args.length > 5;
+    bool t = args.length == 0;
+    f = true && f;
+    bool g = args.length > 5;
+    g = (true) && (g);
+    t = false || t;
+    bool u = args.length == 0;
+    u = (false) || (u);
+    print(f.toString() + " " + g.toString() + " " + t.toString() + " " + u.toString());
+    bool a = args.length > 5;
+    a = !a && a;
+    bool b = args.length > 5;
+    b = b || !b;
+    print(a.toString() + " " + b.toString());
+    bool c = args.length > 5;
+    c = (t && c) || (c && t);
+    bool d = args.length == 0;
+    d = (f || d) && (d || f);
+    bool e = args.length == 0;
+    e = e && !e && e;
+    print(c.toString() + " " + d.toString() + " " + e.toString());
+    bool w = args.length == 0;
+    for (i64 i = 0; i < 3; i++) {
+        w = true && w;
+    }
+    bool x = args.length > 5;
+    for (i64 i = 0; i < 3; i++) {
+        x = false || x;
+    }
+    print(w.toString() + " " + x.toString());
+    Flags fl = new Flags();
+    bool r = args.length > 5;
+    r = true && fl.read();
+    r = (args.length == 0) && (r || fl.read());
+    r = r || fl.read();
+    print(fl.calls.toString() + " " + r.toString());
+    return 0;
+}

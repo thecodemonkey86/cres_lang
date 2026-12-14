@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.7, Kapitel 5 V-10
+// Erwartet: Ausgabe "tall102-[tall 2x11][tall 2x11] 27\nflat105-[flat 5x12][flat 5x12] 68"; Exit-Code 0
+// Bevor alle Felder gesetzt sind, dient this im Konstruktor nur zum Setzen von Feldern und zum
+// Lesen schon gesetzter. Erlaubt bleibt: ein gesetztes Feld lesen (auch über this.f und in einer
+// Verbundzuweisung), ein Feld auf beiden Wegen von if setzen und danach lesen, nullbare Felder,
+// Felder mit Initialisierer und geerbte Felder jederzeit lesen, statische Methoden aufrufen, und
+// nach dem letzten Feld Methoden aufrufen, this weitergeben und ein Lambda bilden.
+class Base {
+public:
+    i64 id;
+
+    constructor(i64 id) {
+        this.id = id;
+    }
+}
+
+class Util {
+public:
+    static i64 twice(i64 x) {
+        return 2 * x;
+    }
+
+    static string of(Shape s) {
+        return s.describe();
+    }
+
+    static i64 apply(Func<i64, i64> f) {
+        return f(3);
+    }
+}
+
+class Shape : Base {
+public:
+    i64 w;
+    i64 h;
+    string label;
+    string? note;
+    i64 seen = 7;
+    i64 area;
+    string text;
+
+    constructor(i64 w, bool tall) : base(w + 100) {
+        this.w = w;
+        if (tall) {
+            h = Util::twice(this.w);
+            label = "tall";
+        } else {
+            h = w;
+            label = "flat";
+        }
+        h += seen;
+        (area, text) = (this.w * h, label + id.toString());
+        if (note == null) {
+            text = text + "-";
+        }
+        area = area + Util::apply((i64 k) => k + this.w);
+        text = text + describe() + Util::of(this);
+    }
+
+    string describe() {
+        return $"[{label} {w}x{h}]";
+    }
+}
+
+i32 main(string[] args) {
+    Shape a = new Shape(2, true);
+    Shape b = new Shape(5, false);
+    print(a.text + " " + a.area.toString());
+    print(b.text + " " + b.area.toString());
+    return 0;
+}

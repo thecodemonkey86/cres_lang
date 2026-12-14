@@ -6,7 +6,7 @@ use crate::defs::{MethodInfo, PInfo};
 use crate::ty::{DefId, Ty};
 use cres_syntax::ast::Primitive;
 use cres_syntax::Span;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 
 pub type Key = (usize, u32);
@@ -114,6 +114,9 @@ pub struct RuntimeInfo {
     files: Vec<FileRuntimeInfo>,
     /// Basiskonstruktor je Konstruktor (Datei, Position der Deklaration)
     pub base_ctors: HashMap<(usize, Span), Option<MethodInfo>>,
+    /// `return mut e;` in einer Methode, deren Ergebnis kein `ref mut` ist (Datei, Position der
+    /// Anweisung): Der Wert wird zurückgegeben, kein Ort (M53).
+    pub value_returns: HashSet<(usize, Span)>,
     /// Typen lokaler Deklarationen (Datei, Position des Namens)
     pub decls: HashMap<(usize, Span), Ty>,
     /// case-Marken, die eine Konstante nennen (R-8.24): (Datei, Position des Namens) -> Vorzeichen und Literal

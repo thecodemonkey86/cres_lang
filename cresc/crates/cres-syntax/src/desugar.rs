@@ -300,7 +300,8 @@ fn inlineable(f: &Expr, n: usize, first_own: bool) -> bool {
 }
 
 fn params_fit(ps: &[Param], n: usize, first_own: bool) -> bool {
-    ps.len() == n && ps.iter().enumerate().all(|(i, p)| !p.mutable && (p.ty.ownership == Some(Ownership::Own)) == (first_own && i == 0) && (p.ty.ownership.is_none() || p.ty.ownership == Some(Ownership::Own)))
+    // M53: ein Parameter mit shared oder weak ist ein gewöhnlicher Parameter (wie in crescc)
+    ps.len() == n && ps.iter().enumerate().all(|(i, p)| !p.mutable && (p.ty.ownership == Some(Ownership::Own)) == (first_own && i == 0))
 }
 
 /// Grundtyp ohne Zusatz (i64, bool, string …)

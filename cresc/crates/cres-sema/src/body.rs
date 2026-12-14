@@ -121,6 +121,20 @@ pub struct Checker<'p> {
     /// Steht der gerade geprüfte Ausdruck direkt als Argument eines Aufrufs?
     as_argument: bool,
     quiet: usize,
+    /// Gedächtnis der Argument-Proben (M53, wie `probeMemo` in `crescc` seit M7): je Ausdruck
+    /// (Adresse des Knotens) Typ, Flussstand, Zahl der sichtbaren Variablen und Nummer der
+    /// jüngsten. Ein Argument wird für die Auflösung der Überladungen als Probe geprüft und
+    /// danach wirklich; ist es selbst ein Aufruf, geschieht mit dessen Argumenten dasselbe, in
+    /// der Probe und noch einmal in der wirklichen Prüfung. Ohne Gedächtnis verdoppelt jede
+    /// Ebene die Arbeit (zwölf `new` ineinander: über 120 s).
+    probe_memo: HashMap<usize, (Ty, Flow, usize, Option<LocalId>)>,
+    /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
+    /// (`unassigned`, bis das Feld auf jedem Weg gesetzt ist). Leer außerhalb eines Konstruktors.
+    ctor_fields: Vec<(String, LocalId)>,
+    /// das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
+    ctor_target: Option<String>,
+    /// das nächste `this` ist der Empfänger eines Feldzugriffs
+    ctor_field_recv: bool,
     /// Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24)
     ref_calls: HashSet<Span>,
     /// Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
@@ -243,6 +257,10 @@ impl<'p> Checker<'p> {
             last_call: None,
             as_argument: false,
             quiet: 0,
+            probe_memo: HashMap::new(),
+            ctor_fields: Vec::new(),
+            ctor_target: None,
+            ctor_field_recv: false,
             ref_calls: HashSet::new(),
             call_depth: 0,
             ref_ret_depth: None,
@@ -407,6 +425,16 @@ impl<'p> Checker<'p> {
         for p in params {
             self.new_local(&p.name, p.ty.clone(), LocalKind::Param(p.mode));
         }
+        if check_fields {
+            // R-7.7: bis alle Felder gesetzt sind, dient this nur zum Setzen von Feldern und zum
+            // Lesen schon gesetzter
+            for name in self.needed_fields() {
+                let id = self.next_id;
+                self.next_id += 1;
+                self.flow.unassigned.insert(id);
+                self.ctor_fields.push((name, id));
+            }
+        }
         if let Some(args) = base_args {
             let base = self.ctx.class.and_then(|d| self.p.defs[d].base.clone());
             match base {
@@ -442,15 +470,57 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Die Felder der Klasse, die ein Konstruktor setzen muss: nicht nullbar, ohne Initialisierer.
+    fn needed_fields(&self) -> Vec<String> {
+        let Some(d) = self.ctx.class else { return Vec::new() };
+        self.p.defs[d].fields.iter().filter(|f| !f.is_static && !f.has_init && !matches!(f.ty, Ty::Nullable(_))).map(|f| f.name.clone()).collect()
+    }
+
+    /// R-7.7 (M53): das Feld der eigenen Klasse wird gelesen, bevor der Konstruktor es gesetzt hat.
+    fn ctor_read(&mut self, name: &str, span: Span) {
+        if self.ctor_fields.is_empty() {
+            return;
+        }
+        if self.ctor_target.as_deref() == Some(name) {
+            self.ctor_target = None;
+            return;
+        }
+        let id = self.ctor_fields.iter().find(|(n, _)| n == name).map(|(_, id)| *id);
+        if let Some(id) = id {
+            if self.flow.unassigned.remove(&id) {
+                self.err(span, "R-7.7", format!("Field {name} is read before the constructor has assigned it"));
+            }
+        }
+    }
+
+    /// R-7.7 (M53): this wird anders verwendet als zum Setzen und Lesen von Feldern, bevor alle
+    /// Felder gesetzt sind (Aufruf einer Methode, Weitergabe).
+    fn ctor_this(&mut self, span: Span) {
+        let open = self.ctor_fields.iter().find(|(_, id)| self.flow.unassigned.contains(id)).map(|(n, _)| n.clone());
+        if let Some(name) = open {
+            self.err(span, "R-7.7", format!("this is used before the constructor has assigned field {name}"));
+            for (_, id) in &self.ctor_fields {
+                self.flow.unassigned.remove(id);
+            }
+        }
+    }
+
+    /// Das eigene Feld, das `e` als Ziel einer Zuweisung nennt (`f` oder `this.f`), im Konstruktor.
+    fn ctor_field_of(&self, e: &ast::Expr) -> Option<(String, LocalId)> {
+        if self.ctor_fields.is_empty() {
+            return None;
+        }
+        let name = match &unparen(e).kind {
+            E::Name(n) if self.find_local(&n.name).is_none() => &n.name,
+            E::Member { object, name, .. } if matches!(unparen(object).kind, E::This) => &name.name,
+            _ => return None,
+        };
+        self.ctor_fields.iter().find(|(n, _)| n == name).cloned()
+    }
+
     /// R-7.7: jedes nicht nullbare Feld ohne Initialisierer wird im Konstruktor gesetzt.
     fn check_fields_set(&mut self, body: &ast::Block) {
-        let Some(d) = self.ctx.class else { return };
-        let needed: Vec<String> = self.p.defs[d]
-            .fields
-            .iter()
-            .filter(|f| !f.is_static && !f.has_init && !matches!(f.ty, Ty::Nullable(_)))
-            .map(|f| f.name.clone())
-            .collect();
+        let needed = self.needed_fields();
         if needed.is_empty() {
             return;
         }
@@ -997,6 +1067,8 @@ impl<'p> Checker<'p> {
     fn looped(&mut self, once: impl Fn(&mut Self) -> (Flow, Flow)) {
         let entry = self.flow.clone();
         let mut head = entry.clone();
+        // Variablen ab dieser Nummer entstehen erst im Rumpf
+        let limit = self.next_id;
         for _ in 0..6 {
             let h = head.clone();
             let back = self.probe(|c| {
@@ -1004,7 +1076,7 @@ impl<'p> Checker<'p> {
                 c.loop_pass(&once).0
             });
             let next = entry.join(&back, "R-6.9", "R-5.16");
-            if next.same(&head) {
+            if next.same(&head) || next.same_below(&head, limit) {
                 break;
             }
             head = next;
@@ -1356,6 +1428,10 @@ impl<'p> Checker<'p> {
                     self.err(s.span, "R-9.10", "return would exit a finally block");
                 }
                 let ret = self.frame().ret.clone();
+                if *borrow_mut && !matches!(ret, Some(Ret::Ref(_, true))) {
+                    let file = self.ctx.file;
+                    self.p.rt.value_returns.insert((file, s.span));
+                }
                 match (ret, value) {
                     (Some(Ret::Void), Some(v)) if *lam => {
                         // M50 (R-10.19): der Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern
@@ -1879,7 +1955,9 @@ impl<'p> Checker<'p> {
             let mut types: Vec<Ty> = Vec::new();
             let mut seen_targets: Vec<String> = Vec::new();
             for x in items {
+                self.ctor_target = self.ctor_field_of(x).map(|(n, _)| n);
                 types.push(self.lvalue(x));
+                self.ctor_target = None;
                 // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
                 // bleiben erlaubt und werden von links nach rechts zugewiesen.
                 if !has_index_step(x) {
@@ -1902,6 +1980,9 @@ impl<'p> Checker<'p> {
             for (x, et) in items.iter().zip(elems) {
                 if let Some(id) = self.local_id_of(x) {
                     self.assigned(id, &et);
+                }
+                if let Some((_, id)) = self.ctor_field_of(x) {
+                    self.flow.unassigned.remove(&id);
                 }
             }
             return;
@@ -1941,7 +2022,11 @@ impl<'p> Checker<'p> {
                 }
             }
         }
+        // R-7.7: die Zuweisung an ein Feld liest es nicht (die Verbundzuweisung schon)
+        let set_field = if op == ast::AssignOp::Assign { self.ctor_field_of(target) } else { None };
+        self.ctor_target = set_field.as_ref().map(|(n, _)| n.clone());
         let tt = self.lvalue(target);
+        self.ctor_target = None;
         if op == ast::AssignOp::Assign {
             if let E::Lambda { own: false, .. } = value.kind {
                 self.err(value.span, "R-10.7", "A regular lambda cannot be stored");
@@ -1962,6 +2047,9 @@ impl<'p> Checker<'p> {
             }
             if let Some(id) = self.local_id_of(target) {
                 self.assigned(id, &vt);
+            }
+            if let Some((_, id)) = set_field {
+                self.flow.unassigned.remove(&id);
             }
             return;
         }
@@ -2202,7 +2290,7 @@ impl<'p> Checker<'p> {
                 };
                 if !st.is_error() && !self.assignable(&lt, st) {
                     let msg = format!("The case label is incompatible with {}", self.show(st));
-                    self.err(Span::default(), "R-8.24", msg);
+                    self.err(span, "R-8.24", msg);
                 }
                 Some(case_key(*negative, lit))
             }
@@ -2245,7 +2333,11 @@ impl<'p> Checker<'p> {
                         }
                         _ => {
                             let msg = format!("{} is not a variant of {}", variant, self.p.defs[d].name);
-                            self.err(Span::default(), "R-8.24", msg);
+                            let at = match name {
+                                ast::PatternName::Simple(id) => id.span,
+                                ast::PatternName::Static(sr) => sr.span,
+                            };
+                            self.err(at, "R-8.24", msg);
                             self.label_bad = true;
                         }
                     }
@@ -2350,6 +2442,9 @@ impl<'p> Checker<'p> {
                 if self.frames.iter().any(|f| f.own_lambda) {
                     self.err(e.span, "R-10.10", "An own lambda cannot capture this");
                     return Ty::Error;
+                }
+                if !std::mem::take(&mut self.ctor_field_recv) {
+                    self.ctor_this(e.span);
                 }
                 self.self_ty().unwrap_or(Ty::Error)
             }
@@ -2747,6 +2842,9 @@ impl<'p> Checker<'p> {
                     return Ty::Error;
                 }
                 self.check_access(f.access, owner, n.span);
+                if !f.is_static && self.ctx.class == Some(owner) {
+                    self.ctor_read(&n.name, n.span);
+                }
                 return f.ty;
             }
         }
@@ -3213,9 +3311,16 @@ impl<'p> Checker<'p> {
     }
 
     fn member(&mut self, object: &ast::Expr, name: &ast::Ident, safe: bool, cont: bool, span: Span) -> Ty {
+        // R-7.7: this.f im Konstruktor ist ein Zugriff auf das Feld, keine andere Verwendung von this
+        let own_field = !self.ctor_fields.is_empty() && matches!(unparen(object).kind, E::This) && self.self_ty().is_some_and(|st| self.p.field_of(&st, &name.name).is_some());
+        self.ctor_field_recv = own_field;
         self.place_quiet += 1;
         let ot = self.expr(object, None);
         self.place_quiet -= 1;
+        self.ctor_field_recv = false;
+        if own_field {
+            self.ctor_read(&name.name, span);
+        }
         self.chain_link(object, cont);
         let ot = self.receiver(ot, object, safe, span);
         // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
@@ -3403,6 +3508,9 @@ impl<'p> Checker<'p> {
                     self.err(n.span, rule, format!("{} is not defined here", n.name));
                     return (Ty::Error, plain);
                 }
+                if cands.iter().any(|m| !m.is_static) {
+                    self.ctor_this(n.span);
+                }
                 self.pending_recv = Some(Place::var(THIS));
                 self.invoke(cands, args, span, Receiver::This, &n.name)
             }
@@ -3414,6 +3522,7 @@ impl<'p> Checker<'p> {
                         return (Ty::Error, plain);
                     }
                     let cands = self.p.methods_of(&base.unwrap(), &name.name);
+                    self.ctor_this(callee.span);
                     self.pending_recv = Some(Place::var(THIS));
                     let r = self.invoke(cands, args, span, Receiver::This, &name.name);
                     if let Some(Target::Method(m)) = self.last_target.take() {
@@ -3839,9 +3948,25 @@ impl<'p> Checker<'p> {
             _ => match literal_info(&a.expr) {
                 Some((false, v)) => ArgShape::Int(v),
                 Some((true, _)) => ArgShape::Float(float_text(&a.expr).to_string()),
-                None => ArgShape::Ty(self.probe(|c| c.expr(&a.expr, None))),
+                None => ArgShape::Ty(self.probe_arg(&a.expr)),
             },
         }
+    }
+
+    /// Probe eines Arguments mit Gedächtnis: Die zweite Probe desselben Knotens beim selben
+    /// Stand entfällt.
+    fn probe_arg(&mut self, x: &ast::Expr) -> Ty {
+        let key = x as *const ast::Expr as usize;
+        let n = self.scopes.iter().map(|s| s.len()).sum::<usize>();
+        let top = self.scopes.iter().rev().find_map(|s| s.last()).map(|l| l.id);
+        if let Some((t, f, n0, top0)) = self.probe_memo.get(&key) {
+            if *n0 == n && *top0 == top && f.identical(&self.flow) {
+                return t.clone();
+            }
+        }
+        let t = self.probe(|c| c.expr(x, None));
+        self.probe_memo.insert(key, (t.clone(), self.flow.clone(), n, top));
+        t
     }
 
     /// Rang eines Arguments, dessen Enden alle Zahlliterale sind (`b ? 0 : 1`): Passt sein Typ
@@ -4601,9 +4726,8 @@ impl<'p> Checker<'p> {
         self.frames.push(Frame::new(ret.clone(), own));
         self.push_scope();
         for (i, p) in ps.iter().enumerate() {
-            let id = ast::Ident { name: p.name.clone(), span: Span::default() };
             if self.find_local(&p.name).is_some() {
-                self.err(id.span, "R-8.17", format!("{} shadows a visible variable", p.name));
+                self.err(span, "R-8.17", format!("{} shadows a visible variable", p.name));
             }
             if let Some(rest) = p.name.strip_prefix("$lpm_") {
                 // M50 (R-10.19): ein zerlegender Parameter ist lesend oder übernimmt (own)

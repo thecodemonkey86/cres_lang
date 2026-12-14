@@ -680,6 +680,17 @@ void rt_cell_store(RObj* o, int64_t pos, rv* cell);
 /* M40: Endwert einer Schleifenvariable an das Element i einer Folge (for (mut …)) */
 void rt_for_back(rv coll, int64_t i, rv* x);
 
+/* M50, M53: Sicht auf n Elemente in einem Feld des Rahmens (ein Tupel-Literal aus Grundwerten
+ * als geliehenes Argument). Die Adresse wird als Zeiger geschrieben, nicht als Ganzzahl: MSVC
+ * (/O1, /O2) sieht ein Feld, dessen Adresse nur als Ganzzahl weiterwandert, hinter der letzten
+ * Zuweisung als unbenutzt an und legt das Argumentfeld des Aufrufs auf denselben Stapelplatz;
+ * die Sicht zeigte dann auf sich selbst. */
+RV_INLINE rv rt_tup_view_k(rv* items, int32_t n) {
+    rv r = rv_mk(0, n, RT_TUP, F_BORROW);
+    r.v.p = items;
+    return r;
+}
+
 /* M40: Orte. Ein Ergebnis ref mut T einer Methode ist der Ort des Grundwerts oder Strings, den
  * sie liefert; der Empfänger bleibt so lange veränderbar geliehen, daher ändert sich der Platz
  * nicht. Ein Ort lebt nur in Zwischenwerten und in der Bindung einer ref-mut-Variable. */

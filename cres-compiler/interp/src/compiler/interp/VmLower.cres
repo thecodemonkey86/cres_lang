@@ -2064,13 +2064,13 @@ private:
             discard emit(Vo::MARK, m, 0, 0, 0);
             pushCleanup(Va::TEMPS, m, 0);
             i64 r = boolValue(e);
-            // in der Reihenfolge ihres Entstehens freigeben (wie cond in M22)
+            // M53: wie am Ende einer Anweisung, der zuletzt entstandene Zwischenwert zuerst
             discard cAct.pop();
             discard cReg.pop();
             discard cArg.pop();
             i64 region = cRegion.pop();
             f.rEnd[region] = here();
-            discard emit(Vo::RELF, m, 0, 0, 0);
+            discard emit(Vo::REL, m, 0, 0, 0);
             out.push(emit(when ? Vo::JT : Vo::JF, r, 0, 0, 0));
             return;
         }
@@ -2923,7 +2923,10 @@ private:
     i64 binary(Node e, i64 dst) mut {
         i64 op = Op::code(e.text);
         if (op == Op::LAND || op == Op::LOR) {
-            i64 d = dest(Vk::I, Tag::BOOL, dst);
+            // M53: immer ein eigenes Register. Das Ziel einer Zuweisung ist das Register der
+            // Variable; der linke Operand stünde darin, bevor der rechte sie liest, und
+            // x = true && x ergab true (gefunden von fuzz_lang.py)
+            i64 d = reg(Vk::I, Tag::BOOL);
             i64 a = boolValue(e.kids[0]);
             toReg(a, d);
             i64 j = emit(op == Op::LAND ? Vo::JF : Vo::JT, d, 0, 0, 0);
@@ -4096,14 +4099,14 @@ private:
         i64 h15 = f.baseDone;
         discard emit(Vo::CTORBASE, h14, h15, 0, 0);
         if (m >= 0) {
-            // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt; danach in
-            // der Reihenfolge ihres Entstehens freigeben
+            // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt; danach der
+            // zuletzt entstandene zuerst (M53)
             discard cAct.pop();
             discard cReg.pop();
             discard cArg.pop();
             i64 region = cRegion.pop();
             f.rEnd[region] = here();
-            discard emit(Vo::RELF, m, 0, 0, 0);
+            discard emit(Vo::REL, m, 0, 0, 0);
         }
     }
 }

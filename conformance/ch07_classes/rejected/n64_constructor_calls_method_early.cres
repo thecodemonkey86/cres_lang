@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7, Kapitel 5 V-10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (show() läuft auf this, bevor das Feld part gesetzt ist; nativ endete das mit einer Zugriffsverletzung, M53).
+package conformance.ch07;
+
+class Part {
+public:
+    i64 v = 4;
+}
+
+class Counted {
+public:
+    i64 n;
+    Part part;
+
+    constructor(i64 a) {
+        n = a;
+        print(show()); // FEHLER
+        part = new Part();
+    }
+
+    string show() {
+        return n.toString() + part.v.toString();
+    }
+}

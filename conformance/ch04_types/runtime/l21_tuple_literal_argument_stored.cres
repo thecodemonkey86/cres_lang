@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.35, R-5.2, R-7.6
+// Erwartet: Ausgabe "876 1 85\n7 2 3 4\n-1 9 250\n5 6 true\n1 85 876"; Exit-Code 0
+// Ein Tupel-Literal aus Grundwerten als Argument, das der Aufgerufene in ein Feld legt oder
+// zurückgibt (nativ reicht der Aufrufer eine Sicht auf ein Feld seines Rahmens, M50; unter MSVC
+// lag es mit dem Argumentfeld auf demselben Stapelplatz, und der Aufruf lief endlos, M53).
+class Pair {
+public:
+    i16 a;
+    (ui64, ui8) t;
+
+    constructor(i16 a, (ui64, ui8) t) {
+        this.a = a;
+        this.t = t;
+    }
+}
+
+class Three {
+public:
+    i64 n;
+    (i32, i64, ui16) t;
+    (i8, ui8) u;
+
+    constructor(i64 n, (i32, i64, ui16) t, (i8, ui8) u) {
+        this.n = n;
+        this.t = t;
+        this.u = u;
+    }
+
+    void put((i64, i64, bool) p) mut {
+        n = p.0 + p.1;
+        print(p.0.toString() + " " + p.1.toString() + " " + p.2.toString());
+    }
+}
+
+class Keep {
+public:
+    static (ui64, ui8) same((ui64, ui8) t) {
+        return t;
+    }
+}
+
+i32 main(string[] args) {
+    i16 v = 876;
+    Pair p = new Pair(v, (cast<ui64>(1), cast<ui8>(85)));
+    print(p.a.toString() + " " + p.t.0.toString() + " " + p.t.1.toString());
+    i64 n = 7;
+    Three q = new Three(n, (2, 3, cast<ui16>(4)), (cast<i8>(-1), cast<ui8>(250)));
+    print(q.n.toString() + " " + q.t.0.toString() + " " + q.t.1.toString() + " " + q.t.2.toString());
+    print(q.u.0.toString() + " " + (q.n + 2).toString() + " " + q.u.1.toString());
+    q.put((5, 6, true));
+    (ui64, ui8) r = Keep::same((cast<ui64>(1), cast<ui8>(85)));
+    print(r.0.toString() + " " + r.1.toString() + " " + p.a.toString());
+    return 0;
+}

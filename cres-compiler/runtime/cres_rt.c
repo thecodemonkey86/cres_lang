@@ -1125,14 +1125,20 @@ rv rt_lit_new(RStr** cache, const char* p, int64_t len) {
     return rv_str(s, F_OWN);
 }
 
+/* M53: Der leere String für einen Wert, der kein string ist, steht fest im Programm. Vorher
+ * legte ihn der erste Aufruf an; zwei Threads konnten das zugleich tun (Datenrennen, und einer
+ * der beiden Blöcke ging verloren). Unvergänglich (rc < 0), Zeichenzahl schon gezählt: Niemand
+ * schreibt ihn. */
+static struct {
+    int64_t rc;
+    int64_t len;
+    int64_t chars;
+    char data[8];
+} str_none = {-1, 0, 0, {0}};
+
 RStr* rt_s(rv v) {
-    static RStr* empty = NULL;
     if (v.tag == RT_STR) return (RStr*)v.v.p;
-    if (!empty) {
-        empty = str_alloc(0);
-        empty->rc = -1;
-    }
-    return empty;
+    return (RStr*)&str_none;
 }
 
 /* M44: Verkettung von n Strings mit einer Längenberechnung und einem Anlegen (CGen fasst eine

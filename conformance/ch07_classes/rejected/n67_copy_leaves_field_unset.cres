@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7, R-7.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Rumpf von copy initialisiert this wie ein Konstruktor; das Feld part bleibt ungesetzt. Beide Compiler prüften den Rumpf von copy nicht nach R-7.7, M53).
+package conformance.ch07;
+
+class Part {
+public:
+    i64 v = 4;
+}
+
+class Pair {
+public:
+    i64 a;
+    Part part;
+
+    constructor(i64 a) {
+        this.a = a;
+        part = new Part();
+    }
+
+    copy(Pair other) {
+        a = other.a;
+    } // FEHLER
+}

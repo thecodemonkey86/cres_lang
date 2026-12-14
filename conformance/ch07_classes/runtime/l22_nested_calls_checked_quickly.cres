@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17
+// Erwartet: Ausgabe "29 25 24"; Exit-Code 0
+// Ein Argument wird für die Auflösung der Überladungen ohne Zusammenhang geprüft und danach
+// mit dem Typ des Parameters (R-7.17). Ist es selbst ein Aufruf, bleibt die Prüfung dabei
+// sofort fertig: 28 Aufrufe einer überladenen Methode ineinander und 24 `new` ineinander
+// (cresc prüfte jedes Argument auf jeder Ebene zweimal und brauchte dafür über 60 s, M53).
+class Box {
+public:
+    i64 v;
+    own Box? inner;
+
+    constructor(i64 v, own Box? inner) {
+        this.v = v;
+        this.inner = inner;
+    }
+
+    i64 depth() {
+        return 1 + (inner?.depth() ?? 0);
+    }
+}
+
+class Fn {
+public:
+    static i64 inc(i64 x) {
+        return x + 1;
+    }
+
+    static string inc(string x) {
+        return x + "+";
+    }
+}
+
+i32 main(string[] args) {
+    i64 a = Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(1))))))))))))))))))))))))))));
+    string s = Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc(Fn::inc("a"))))))))))))))))))))))));
+    Box b = new Box(1, new Box(2, new Box(3, new Box(4, new Box(5, new Box(6, new Box(7, new Box(8, new Box(9, new Box(10, new Box(11, new Box(12, new Box(13, new Box(14, new Box(15, new Box(16, new Box(17, new Box(18, new Box(19, new Box(20, new Box(21, new Box(22, new Box(23, new Box(24, null))))))))))))))))))))))));
+    print(a.toString() + " " + s.length.toString() + " " + b.depth().toString());
+    return 0;
+}

@@ -1587,7 +1587,8 @@ impl Interp {
         self.temps.push(Vec::new());
         let r = self.eval(e).map(|v| v.as_bool());
         let temps = self.temps.pop().unwrap_or_default();
-        for t in temps {
+        // M53: wie am Ende einer Anweisung, der zuletzt entstandene Zwischenwert zuerst
+        for t in temps.into_iter().rev() {
             self.drop_value(t)?;
         }
         r
@@ -1738,7 +1739,8 @@ impl Interp {
             S::Return { value, borrow_mut, .. } => {
                 let v = match value {
                     // M40: return mut liefert den Ort eines Grundwerts oder Strings
-                    Some(v) if *borrow_mut => {
+                    // M53: nur wo das Ergebnis ref mut ist; sonst ist return mut eine gewöhnliche Rückgabe
+                    Some(v) if *borrow_mut && !self.p.rt.value_returns.contains(&(self.file(), s.span)) => {
                         let x = self.place_value(v)?;
                         self.untemp(&x);
                         x
@@ -2289,7 +2291,9 @@ impl Interp {
         match &e.kind {
             E::Paren(x) => return self.eval_store(x),
             E::Conditional { cond, then, otherwise } => {
-                return if self.cond(cond)? { self.eval_store(then) } else { self.eval_store(otherwise) };
+                let arm = if self.cond(cond)? { then } else { otherwise };
+                let v = self.eval_store(arm)?;
+                return self.cond_arm(e, arm, v);
             }
             E::Coalesce { left, right } => {
                 let l = self.eval_store(left)?;
@@ -2369,6 +2373,24 @@ impl Interp {
             }
             Value::Tuple(vs) => Value::Tuple(vs.into_iter().map(|x| self.own_copy(x)).collect()),
             other => other,
+        }
+    }
+
+    /// M53: Ein Zweig von `a ? b : c` mit einer anderen Zahlenart als das Ganze nimmt dessen Art
+    /// an (R-4.6: `ui16` und `i8` ergeben `i32`); sonst rechnet die nächste Operation in der Art
+    /// des Zweigs, und `-(c ? x : y)` läuft als `ui16` über. Ein Wert, den der Zweig schon in den
+    /// Typ eines Besitzers umgewandelt hat (`eval_store`), bleibt, wie er ist.
+    fn cond_arm(&mut self, whole: &'static ast::Expr, arm: &'static ast::Expr, v: Value) -> R<Value> {
+        let mut inner = arm;
+        while let E::Paren(x) = &inner.kind {
+            inner = x;
+        }
+        let Some(t) = self.expr_info(whole).ty() else { return Ok(v) };
+        let Some(p) = prim_of(t).filter(|p| ty::is_numeric(*p)) else { return Ok(v) };
+        let own = self.expr_info(inner).ty().and_then(prim_of);
+        match prim_of_value(&v) {
+            Some(q) if q != p && ty::is_numeric(q) && own.is_none_or(|a| a == q) => Ok(self.num_to(&v, p)),
+            _ => Ok(v),
         }
     }
 
@@ -2463,9 +2485,20 @@ impl Interp {
             E::Base => Err(self.internal("base")),
             E::Paren(x) => self.eval(x),
             E::Tuple(items) => {
+                // M53: jedes Element nimmt die Zahlenart seines Platzes an (R-4.6). Die Prüfung
+                // vermerkt den Zieltyp nicht an jedem Element (`(2, v.2)` mit `v.2` vom Typ
+                // `ui8` für `(ui8, i32)`), und `-t.1` lief als `ui8` über.
+                let places = match self.expr_info(e).ty() {
+                    Some(Ty::Tuple(ts)) if ts.len() == items.len() => Some(ts),
+                    _ => None,
+                };
                 let mut vs = Vec::new();
-                for x in items {
-                    vs.push(self.eval_store(x)?);
+                for (i, x) in items.iter().enumerate() {
+                    let v = self.eval_store(x)?;
+                    vs.push(match places {
+                        Some(ts) => self.convert(v, &ts[i])?,
+                        None => v,
+                    });
                 }
                 Ok(Value::Tuple(vs))
             }
@@ -2565,11 +2598,9 @@ impl Interp {
                 }
             }
             E::Conditional { cond, then, otherwise } => {
-                if self.cond(cond)? {
-                    self.eval(then)
-                } else {
-                    self.eval(otherwise)
-                }
+                let arm = if self.cond(cond)? { then } else { otherwise };
+                let v = self.eval(arm)?;
+                self.cond_arm(e, arm, v)
             }
             E::Member { object, name, safe, .. } => {
                 self.check_place(object, false)?;
@@ -3139,7 +3170,7 @@ impl Interp {
                         }
                         let temps = self.temps.pop().unwrap_or_default();
                         if result.is_err() {
-                            for t in temps {
+                            for t in temps.into_iter().rev() {
                                 self.drop_value(t)?;
                             }
                         } else {
@@ -3153,7 +3184,7 @@ impl Interp {
                 let base_back = std::mem::take(&mut self.pending_back);
                 let built = self.construct(o, b, bctor, bargs);
                 self.write_back(base_back, bargs);
-                for t in base_temps {
+                for t in base_temps.into_iter().rev() {
                     self.drop_value(t)?;
                 }
                 built?;

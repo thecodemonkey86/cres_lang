@@ -195,6 +195,11 @@ private:
         if (x == Sym::Comma || x == Sym::Semi) {
             return true;
         }
+        // `1 .4` und `1. 4` (Element eines Literals, ein Typfehler) bleiben getrennt: ohne den
+        // Leerraum wären sie das Gleitkommaliteral 1.4, und das Formatieren änderte die Tokens
+        if (had && ((a.kind == Kind::Int && y == Sym::Dot) || (x == Sym::Dot && b.kind == Kind::Int))) {
+            return true;
+        }
         if (x == Sym::Dot || x == Sym::SafeDot || x == Sym::ColonColon || y == Sym::Dot || y == Sym::SafeDot || y == Sym::ColonColon) {
             return false;
         }

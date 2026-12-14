@@ -4,6 +4,12 @@ on:
   push:
     branches: [master]
   pull_request:
+  # M53: a run by hand with other seeds for the job fuzz (the seeds of a push are fixed)
+  workflow_dispatch:
+    inputs:
+      fuzz_seed:
+        description: Offset of the seeds of the job fuzz (random programs, mutants, edit sequences)
+        default: "0"
 
 permissions:
   contents: read
@@ -264,6 +270,73 @@ jobs:
         if: matrix.part == 'tsan'
         run: sh .github/scripts/sanitized-compiler.sh build-tsan check-tsan
 
+  fuzz:
+    # M53: programs nobody wrote. Fixed seeds, so that a red run belongs to a commit; every part
+    # checks as many cases as fit into its time limit (--max-time)
+    name: Fuzzing the compiler (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc]
+    env:
+      FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Allow the sanitizers to map their shadow memory
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Bootstrap crescc from the C seed and build cresi
+        run: sh cres-compiler/bootstrap/bootstrap.sh
+      - name: Build cresc
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc'
+        run: cargo build --locked --manifest-path cresc/Cargo.toml
+      - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
+        if: matrix.part == 'programs'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 5 --sanitize address,undefined --max-time 1200
+      - name: Mutants of the tests, the benchmark programs and the compiler (crescc against cresc)
+        if: matrix.part == 'mutants'
+        run: python3 -X utf8 cres-compiler/fuzz_mut.py --n 20000 --seed "$((53 + FUZZ_SEED))" -j 4 --max-time 900
+      - name: Mutants against the ANTLR grammar
+        if: matrix.part == 'mutants'
+        run: |
+          python3 -m pip install antlr4-python3-runtime==4.13.2
+          python3 -X utf8 cres-grammar/tools/difftest.py 1500 "$((53 + FUZZ_SEED))"
+      - name: Build crescc under AddressSanitizer and UndefinedBehaviorSanitizer
+        if: matrix.part == 'mutants-asan'
+        run: sh .github/scripts/sanitized-compiler.sh build-asan
+      - name: Mutants against crescc under the sanitizers
+        if: matrix.part == 'mutants-asan'
+        run: python3 -X utf8 cres-compiler/fuzz_mut.py --n 20000 --seed "$((54 + FUZZ_SEED))" -j 4 --max-time 600 --asan cres-compiler/build/asan/crescc
+      - name: Random edit sequences against the language server under the sanitizers
+        if: matrix.part == 'mutants-asan'
+        run: python3 .github/scripts/check.py lsp-fuzz --compiler cres-compiler/build/asan/crescc --sequences 200 --seed "$((54 + FUZZ_SEED))" --jobs 2 --max-time 420
+      - name: Random edit sequences against the language server (incremental as full, as diagnose)
+        if: matrix.part == 'server'
+        run: python3 .github/scripts/check.py lsp-fuzz --sequences 200 --seed "$((1 + FUZZ_SEED))" --jobs 4 --max-time 1200
+      - name: Write the conformance tests with other names, in another order and formatted
+        if: startsWith(matrix.part, 'variants-')
+        run: |
+          python3 -m pip install antlr4-python3-runtime==4.13.2
+          python3 -X utf8 cres-grammar/tools/variants.py rename
+          python3 -X utf8 cres-grammar/tools/variants.py order
+          python3 -X utf8 cres-grammar/tools/variants.py fmt
+      - name: Run the rewritten conformance tests in cresi
+        if: matrix.part == 'variants-cresi'
+        run: |
+          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/rename
+          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/order
+          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/fmt
+      - name: Run the rewritten conformance tests with cresc
+        if: matrix.part == 'variants-cresc'
+        run: |
+          ./cresc/target/debug/cresc test cres-compiler/build/variants/rename
+          ./cresc/target/debug/cresc test cres-compiler/build/variants/order
+          ./cresc/target/debug/cresc test cres-compiler/build/variants/fmt
   vscode:
     name: VS Code extension package
     runs-on: ubuntu-24.04

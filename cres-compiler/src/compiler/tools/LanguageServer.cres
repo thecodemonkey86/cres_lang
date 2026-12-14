@@ -753,6 +753,7 @@ private:
         a.checker.p.diags = kept;
         a.checker.rt.clear(sp.first, sp.last);
         a.ws.files[sp.file].text = sp.text;
+        a.ws.files[sp.file].spliced = true;
         LanguageServer::shiftNodes(mut a.ws.files[sp.file].unit, sp.atLine, sp.atCol, sp.delta);
         i64 mi = Program::kidIndex(a.ws.files[sp.file].unit.kids[sp.top], "members");
         Node gone = replace(mut a.ws.files[sp.file].unit.kids[sp.top].kids[mi].kids[sp.member], fresh);
@@ -1063,7 +1064,11 @@ private:
                 }
                 Node dummy = new Node("unit", "", 0, 0);
                 Node u = replace(mut f.unit, dummy);
-                cache.put(Workspace::pathKey(f.path), new CachedTree(f.text, u, take(mut f.recovery)));
+                CachedTree ct = new CachedTree(f.text, u, take(mut f.recovery));
+                // M53: Die Prüfung einer Einheit legt ihre Angaben über den Nummernbereich
+                // erster bis letzter Knoten an; ein ausgetauschter Member liegt außerhalb
+                ct.spliced = f.spliced;
+                cache.put(Workspace::pathKey(f.path), ct);
             }
             idBase = old.ws.nodeCount;
             fullCount = old.fullCount;

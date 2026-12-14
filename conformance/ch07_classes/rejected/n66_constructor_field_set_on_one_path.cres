@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7, Kapitel 5 V-10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (label ist nur auf einem Weg gesetzt, wenn es gelesen wird; am Ende des Konstruktors ist es auf jedem Weg gesetzt).
+package conformance.ch07;
+
+class Tag {
+public:
+    string label;
+    i64 width;
+
+    constructor(bool wide) {
+        if (wide) {
+            label = "wide";
+        }
+        width = this.label.length; // FEHLER
+        label = "any";
+    }
+}

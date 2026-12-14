@@ -8568,6 +8568,25 @@ private:
         }
     }
 
+    // M53: Ein Zweig von a ? b : c mit einer anderen Zahlenart als das Ganze nimmt dessen Art an
+    // (R-4.6, R-8.9: ui16 und i8 ergeben i32). Sonst rechnet die nächste Operation in der Art des
+    // Zweigs: -(c ? x : y) mit x vom Typ ui16 lief als ui16 über (gefunden von fuzz_lang.py).
+    void condArm(string r, Node whole, Node arm) mut {
+        i64 t = typeOf(whole);
+        if (t < 0) {
+            return;
+        }
+        string p = primOf(t);
+        if (!Num::isNumeric(p)) {
+            return;
+        }
+        i64 at = typeOf(CGen::unparen(arm));
+        if (at >= 0 && primOf(at) == p) {
+            return;
+        }
+        emit(r + " = rt_conv_num(" + r + ", " + ctag(p) + ");");
+    }
+
     // Wert für einen Besitzer (eval_store)
     string store(Node e) mut {
         if (e.kind == "paren") {
@@ -8579,9 +8598,11 @@ private:
             emit("if (" + b + ") {");
             string a = store(e.kids[1]);
             emit(r + " = " + a + ";");
+            condArm(r, e, e.kids[1]);
             emit("} else {");
             string x = store(e.kids[2]);
             emit(r + " = " + x + ";");
+            condArm(r, e, e.kids[2]);
             emit("}");
             return r;
         }
@@ -8786,9 +8807,11 @@ private:
             emit("if (" + b + ") {");
             string a = eval(e.kids[1]);
             emit(r + " = " + a + ";");
+            condArm(r, e, e.kids[1]);
             emit("} else {");
             string x = eval(e.kids[2]);
             emit(r + " = " + x + ";");
+            condArm(r, e, e.kids[2]);
             emit("}");
             return r;
         }
@@ -9393,7 +9416,7 @@ private:
             emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
         }
         string r = tmp();
-        emit(r + " = rv_mk((int64_t)(intptr_t)" + items + ", " + n.toString() + ", RT_TUP, F_BORROW);");
+        emit(r + " = rt_tup_view_k(" + items + ", " + n.toString() + ");");
         return r;
     }
 

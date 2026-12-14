@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.114, R-13.110, R-10.7
+// Erwartet: Ausgabe "6 6 30 18 10"; Exit-Code 0
+// Das Lambda einer Stufe ist ein normales Lambda; sein Parameter darf den Besitz nennen, den das
+// Element hat (shared). flatMap, map und filter über geteilte Objekte laufen damit wie ohne den
+// Zusatz (cresc lehnte flatMap mit einem shared-Parameter nach R-13.114 ab, M53).
+class Node {
+public:
+    i64[] vs;
+
+    constructor(i64 a) {
+        vs = [a, a + 1];
+    }
+}
+
+i32 main(string[] args) {
+    shared Node[] ns = [new Node(1), new Node(5), new Node(9)];
+    i64 n = ns.seq().flatMap((shared Node x) => x.vs).count();
+    i64 s = ns.seq().map((shared Node x) => x.vs.length).sum();
+    i64 t = ns.seq().filter((shared Node x) => x.vs[0] > 1).flatMap((shared Node x) => x.vs).sum();
+    i64 u = ns.seq().flatMap((shared Node x) => x.vs.seq().filter((i64 v) => v % 2 == 0)).sum();
+    i64 w = ns.seq().flatMap((Node x) => x.vs).max() ?? 0;
+    print(n.toString() + " " + s.toString() + " " + t.toString() + " " + u.toString() + " " + w.toString());
+    return 0;
+}
