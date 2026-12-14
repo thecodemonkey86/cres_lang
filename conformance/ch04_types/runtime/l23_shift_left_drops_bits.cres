@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.16, R-4.14
+// Erwartet: Ausgabe "-128 -128 0\n0 -128\n144 0\n-32768 14464\n-2147483648 0 -2147483648\n1705032704\n-9223372036854775808 0\n9223372036854775808 18446744073709551614\n-2147483648 -16"; Exit-Code 0
+// << füllt mit Nullen auf und verwirft herausgeschobene Bits, im Debugmodus wie im
+// Releasemodus: kein OverflowError, auch wenn das Vorzeichenbit wechselt. Die Schiebeweite
+// behält ihren eigenen Typ (Prüfbericht vom 14.12.2026).
+i32 main(string[] args) {
+    i8 a = 64;
+    i32 n = 1;
+    print((a << 1).toString() + " " + (a << n).toString() + " " + (a << 2).toString());
+    i8 m = -128;
+    print((m << 1).toString() + " " + (m << 0).toString());
+    ui8 u = 200;
+    print((u << 1).toString() + " " + (u << 7).toString());
+    i16 s = 16384;
+    ui16 us = 40000;
+    print((s << 1).toString() + " " + (us << 1).toString());
+    i32 b = 1073741824;
+    i64 wide = 1;
+    print((b << 1).toString() + " " + (b << 2).toString() + " " + (b << wide).toString());
+    ui32 ub = 3000000000;
+    print((ub << 1).toString());
+    i64 c = 4611686018427387904;
+    i8 small = 1;
+    print((c << small).toString() + " " + (c << 2).toString());
+    ui64 uc = 18446744073709551615;
+    print((uc << 63).toString() + " " + (uc << 1).toString());
+    i32 x = -1;
+    print((x << 31).toString() + " " + (x << 4).toString());
+    return 0;
+}

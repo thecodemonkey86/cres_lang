@@ -24,7 +24,7 @@ All determinations have been decided (see “Cres Design Decisions”, Sections 
 |---|---|---|---|
 | Index | Index or range outside boundaries (arrays, vectors, slices, strings) | both | `IndexError` |
 | Overflow | Integer overflow, out-of-range shift count | only debug (release: wraparound or modulo) | `OverflowError` |
-| Division | integer division or `%` by 0 | both | `DivisionError` |
+| Division | integer division or integer `%` by 0 (R-4.15) | both | `DivisionError` |
 | Conversion | `cast` outside the target range, NaN to integer | only debug (release: cutting or saturation) | `CastError` |
 | Conversion | `cast<char>` without a valid scalar value, `cast<E>` without a suitable variant | both | `CastError` |
 | Commitment | `assert(c, text)` with `c == false` | both | `AssertError` |

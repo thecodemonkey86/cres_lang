@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4
+// Erwartet: Ausgabe "10 42 1\n10 20 0 1 4\n1 20 2\nv0\nv1\nt0\nt1\nt2\nv2\n7 8 9\n1 7\n0 5\n7 6"; Exit-Code 0
+// Tupelziel: zuerst die ganze rechte Seite, dann die Ziele von links nach rechts. Empfänger und
+// Index eines Ziels werden erst unmittelbar vor seinem Schreiben ausgewertet, also nach den
+// Zuweisungen an die Ziele davor; bei der einfachen Zuweisung kommt das Ziel zuerst
+// (Prüfbericht vom 14.12.2026).
+class Log {
+public:
+    static i32 at(string name, i32 i) {
+        print(name);
+        return i;
+    }
+}
+
+class Pair {
+public:
+    i32[] v = [0, 0];
+}
+
+i32 main(string[] args) {
+    i32 i = 0;
+    i32[] a = [10, 20];
+    (i, a[i]) = (1, 42);
+    print(a[0].toString() + " " + a[1].toString() + " " + i.toString());
+    i = 0;
+    i32[] b = [10, 20, 30, 40];
+    (b[i++], b[i++]) = (i++, i++);
+    print(b[0].toString() + " " + b[1].toString() + " " + b[2].toString() + " " + b[3].toString() + " " + i.toString());
+    i = 0;
+    b = [10, 20, 30, 40];
+    b[i++] = i++;
+    print(b[0].toString() + " " + b[1].toString() + " " + i.toString());
+    i32[] c = [0, 0, 0];
+    (c[Log::at("t0", 0)], c[Log::at("t1", 1)]) = (Log::at("v0", 7), Log::at("v1", 8));
+    c[Log::at("t2", 2)] = Log::at("v2", 9);
+    print(c[0].toString() + " " + c[1].toString() + " " + c[2].toString());
+    i32[][] m = [[1, 2], [3, 4]];
+    i = 0;
+    (i, m[i][i]) = (1, 7);
+    print(m[0][0].toString() + " " + m[1][1].toString());
+    Pair[] ps = [new Pair(), new Pair()];
+    i = 0;
+    (i, ps[i].v[i]) = (1, 5);
+    print(ps[0].v[0].toString() + " " + ps[1].v[1].toString());
+    i32[] e = [1, 2];
+    (e[0], e[e[0]]) = (1, 6);
+    (e[0], e[e[0]]) = (0, e[1] + 1);
+    print(e[0].toString() + " " + e[1].toString());
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.15
+// Erwartet: Ausgabe "3 -3 3 -3\n3 -3\n1.5 1.5 0 5.5\nNaN NaN NaN\nNaN NaN 5.5 -5.5\nNaN NaN\n-0 -0 0\n1"; Exit-Code 0
+// % auf Gleitkommazahlen ist der Rest der zur Null gerundeten Division (fmod), mit dem
+// Vorzeichen des linken Operanden, und wirft nie: durch 0 ergibt NaN; nur der ganzzahlige
+// Rest durch 0 wirft (Prüfbericht vom 14.12.2026).
+i32 main(string[] args) {
+    f64 x = 7.0;
+    f64 y = -7.0;
+    print((x % 4.0).toString() + " " + (y % 4.0).toString() + " " + (x % -4.0).toString() + " " + (y % -4.0).toString());
+    f32 fx = 7.0;
+    f32 fy = -7.0;
+    print((fx % 4.0).toString() + " " + (fy % 4.0).toString());
+    f64 z = 5.5;
+    print((z % 2.0).toString() + " " + (z % -2.0).toString() + " " + (z % 5.5).toString() + " " + (z % 8.0).toString());
+    f64 zero = 0.0;
+    f64 inf = 1.0 / zero;
+    f64 nan = zero / zero;
+    print((x % zero).toString() + " " + (x % -zero).toString() + " " + (zero % zero).toString());
+    print((inf % z).toString() + " " + (-inf % z).toString() + " " + (z % inf).toString() + " " + (-z % -inf).toString());
+    print((nan % z).toString() + " " + (z % nan).toString());
+    f64 mz = -zero;
+    f64 six = -6.0;
+    print((mz % 3.0).toString() + " " + (six % 3.0).toString() + " " + (zero % 3.0).toString());
+    f64 big = 1.0e17;
+    print((big % 3.0).toString());
+    return 0;
+}

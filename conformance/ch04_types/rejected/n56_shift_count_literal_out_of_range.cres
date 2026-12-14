@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7, R-4.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schiebeweite hat den Kontext i32, das Literal passt nicht).
+i32 main(string[] args) {
+    i64 a = 1;
+    i64 n = 2147483648;
+    i64 ok = a >> n;
+    i64 b = a << 2147483647;
+    i64 c = a << 2147483648; // FEHLER
+    return 0;
+}

@@ -307,6 +307,9 @@ When Chapter 4 (“Cres Types”) was formulated, minor points had to be defined
 - [E] V-4.9: No automatic conversion between `T[N]` and `T[]`; array size ≥ 0.
 - [E] V-4.10: Conversion to floating point rounds to the next value and never throws.
 - [E] V-4.11: `null` needs a nullable context (`var x = null;` is an error); no `T??`, no `void?`.
+- [E] R-4.16 and R-4.7 (clarified on 14.12.2026, audit report of 14.12.2026): the shift count has the context `i32`; a literal there must fit `i32`, a shift count with a type of its own keeps it. The text said "no context" before, under which `a << 2147483648` would have been valid with a shift count of type `i64`; all three implementations already rejected it. No program changes.
+- [E] R-4.16 and R-4.14 (clarified on 14.12.2026, audit report): `<<` fills with zeros and drops the bits shifted out in both modes; this is not an overflow under R-4.14 (`i8 a = 64; a << 1` is −128). Reason: a shift works on the bit pattern, debug and release mode stay the same, and `cres.random` already relies on it. All three implementations behaved this way.
+- [E] R-4.15 (clarified on 14.12.2026, audit report): `%` on floating point numbers is the remainder of the division rounded toward zero (`fmod`), with the sign of the left operand as for integers, and never throws; `a % 0.0` is NaN. The reference to IEEE 754 alone would have meant its `remainder` (`7.0 % 4.0` would be −1), and the sentence about `%` by 0 did not name the type. All three implementations behaved this way, like C, Java, C# and Rust.
 
 ## 19. Determinations from Chapter 6 (null safety)
 
@@ -356,6 +359,7 @@ Decides on 21.11.2026; details in "Cres Statements and Expressions".
 - [E] No jump marks (`break outer;`) and no areas on strings in version 1.
 - [E] V-8.1: Local variables must not obscure other local variables and parameters; fields already (added when formulating, adopted on 21.11.2026).
 - [E] V-8.2: `nodiscard` belongs to the signature and must be adopted when overwriting and fulfilling a requirement; in `void` methods it is an error (added when formulating, adopted on 21.11.2026).
+- [E] R-8.4 (clarified on 14.12.2026, audit report of 14.12.2026): with a tuple target the right-hand side is evaluated first; the subexpressions of each target (receiver, index) are evaluated only immediately before it is written, from left to right. With `i == 0`, `(i, a[i]) = (1, 42);` therefore writes to `a[1]`. This is the reverse of the simple assignment, which determines the target first; the rule now says so. Reason: the values must be fixed before the first write (swapping), and determining and writing the targets one after the other needs no remembered places. All three implementations behaved this way.
 
 ## 22. Chapter 9 (Exceptions)
 

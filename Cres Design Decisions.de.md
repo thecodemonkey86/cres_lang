@@ -307,6 +307,9 @@ Beim Ausformulieren von Kapitel 4 („Cres Typen“) mussten kleinere Punkte zus
 - [E] V-4.9: Keine automatische Umwandlung zwischen `T[N]` und `T[]`; Arraygröße ≥ 0.
 - [E] V-4.10: Umwandlung zu Gleitkomma rundet zum nächsten Wert und wirft nie.
 - [E] V-4.11: `null` braucht einen nullbaren Kontext (`var x = null;` ist ein Fehler); kein `T??`, kein `void?`.
+- [E] R-4.16 und R-4.7 (präzisiert am 14.12.2026, Prüfbericht vom 14.12.2026): Die Schiebeweite hat den Kontext `i32`; ein Literal dort muss in `i32` passen, eine Schiebeweite mit eigenem Typ behält ihn. Vorher stand „kein Kontext“, wonach `a << 2147483648` mit einer Schiebeweite vom Typ `i64` gültig gewesen wäre; alle drei Implementierungen lehnten es schon ab. Kein Programm ändert sich.
+- [E] R-4.16 und R-4.14 (präzisiert am 14.12.2026, Prüfbericht): `<<` füllt mit Nullen auf und verwirft herausgeschobene Bits in beiden Modi; das ist kein Überlauf nach R-4.14 (`i8 a = 64; a << 1` ist −128). Grund: Schieben arbeitet auf dem Bitmuster, Debug- und Releasemodus bleiben gleich, und `cres.random` setzt das schon voraus. So verhielten sich alle drei Implementierungen.
+- [E] R-4.15 (präzisiert am 14.12.2026, Prüfbericht): `%` auf Gleitkommazahlen ist der Rest der zur Null gerundeten Division (`fmod`), mit dem Vorzeichen des linken Operanden wie bei Ganzzahlen, und wirft nie; `a % 0.0` ist NaN. Der Verweis auf IEEE 754 allein hätte dessen `remainder` bedeutet (`7.0 % 4.0` wäre −1), und der Satz über `%` durch 0 nannte den Typ nicht. So verhielten sich alle drei Implementierungen, wie C, Java, C# und Rust.
 
 ## 19. Festlegungen aus Kapitel 6 (Null-Sicherheit)
 
@@ -356,6 +359,7 @@ Entschieden am 21.11.2026; Einzelheiten in „Cres Anweisungen und Ausdrücke“
 - [E] Keine Sprungmarken (`break outer;`) und keine Bereiche auf Strings in Version 1.
 - [E] V-8.1: Lokale Variablen dürfen andere lokale Variablen und Parameter nicht verdecken; Felder schon (beim Ausformulieren ergänzt, am 21.11.2026 angenommen).
 - [E] V-8.2: `nodiscard` gehört zur Signatur und muss beim Überschreiben und beim Erfüllen einer Anforderung übernommen werden; an `void`-Methoden ist es ein Fehler (beim Ausformulieren ergänzt, am 21.11.2026 angenommen).
+- [E] R-8.4 (präzisiert am 14.12.2026, Prüfbericht vom 14.12.2026): Bei einem Tupelziel wird zuerst die rechte Seite ausgewertet; die Teilausdrücke jedes Ziels (Empfänger, Index) werden erst unmittelbar vor seinem Schreiben ausgewertet, von links nach rechts. `(i, a[i]) = (1, 42);` schreibt mit `i == 0` deshalb nach `a[1]`. Das ist umgekehrt zur einfachen Zuweisung, die zuerst das Ziel bestimmt; die Regel sagt es jetzt ausdrücklich. Grund: Die Werte müssen vor dem ersten Schreiben feststehen (Tauschen), und Ziele der Reihe nach zu bestimmen und zu schreiben braucht keine gemerkten Orte. So verhielten sich alle drei Implementierungen.
 
 ## 22. Festlegungen aus Kapitel 9 (Exceptions)
 

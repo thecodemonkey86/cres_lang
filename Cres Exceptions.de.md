@@ -24,7 +24,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 |---|---|---|---|
 | Index | Index oder Bereich außerhalb der Grenzen (Arrays, Vektoren, Slices, Strings) | beide | `IndexError` |
 | Überlauf | Ganzzahlüberlauf, Schiebeweite außerhalb des Bereichs | nur Debug (Release: Wraparound bzw. modulo) | `OverflowError` |
-| Division | Ganzzahldivision oder `%` durch 0 | beide | `DivisionError` |
+| Division | Ganzzahldivision oder ganzzahliges `%` durch 0 (R-4.15) | beide | `DivisionError` |
 | Umwandlung | `cast` außerhalb des Zielbereichs, NaN zu Ganzzahl | nur Debug (Release: Abschneiden bzw. Sättigung) | `CastError` |
 | Umwandlung | `cast<char>` ohne gültigen Skalarwert, `cast<E>` ohne passende Variante | beide | `CastError` |
 | Zusicherung | `assert(c, text)` mit `c == false` | beide | `AssertError` |
