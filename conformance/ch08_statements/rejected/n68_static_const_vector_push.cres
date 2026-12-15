@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine mut-Methode über eine statische Konstante).
+class Util {
+public:
+    static const i64[] SIZES = [1, 2, 3];
+    static const i64 LIMIT = 5;
+    static void inc(mut i64 a) { a++; }
+    static i64 one() { return 1; }
+}
+
+i32 main(string[] args) {
+    i64 x = 1;
+    Util::SIZES.push(4); // FEHLER
+    print(x.toString());
+    return 0;
+}

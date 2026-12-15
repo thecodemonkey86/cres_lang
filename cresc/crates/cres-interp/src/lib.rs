@@ -78,6 +78,19 @@ pub fn run_stdio(p: &'static Program, release: bool, check: bool, args: Vec<Stri
     outcome.exit
 }
 
+/// Wurzel eines gebundenen Borrows für die Sperre eines `shared`-Objekts: Nach einem Ergebnis
+/// `ref T` (R-5.24), auch unter einem Element davon (`t.0`, §24e), ist es die des Empfängers.
+fn borrow_base(e: &ast::Expr) -> Option<&ast::Expr> {
+    match &e.kind {
+        E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => borrow_base(x),
+        E::Call { callee, .. } => match &callee.kind {
+            E::Member { object, .. } => borrow_base(object),
+            _ => None,
+        },
+        _ => Some(e),
+    }
+}
+
 fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<String>, console: Console) -> Outcome {
     let h = std::thread::Builder::new()
         .stack_size(2 << 30)
@@ -1680,19 +1693,13 @@ impl Interp {
                 // R-5.24: Nach einer Borrow-Rückgabe bleibt der Empfänger bis zum Blockende gesperrt.
                 // M40: ref mut auf einen Grundwert oder String bindet den Ort
                 let v = match &target.kind {
-                    E::Call { callee, .. } => {
-                        let v = if *mutable { self.place_value(target)? } else { self.eval(init)? };
-                        if let E::Member { object, .. } = &callee.kind {
-                            self.lock_scope(object, *mutable)?;
-                        }
-                        v
-                    }
-                    _ => {
-                        let v = if *mutable && matches!(init.kind, E::Paren(_) | E::Name(_) | E::Member { .. } | E::Index { .. }) { self.place_value(target)? } else { self.eval(init)? };
-                        self.lock_scope(target, *mutable)?;
-                        v
-                    }
+                    E::Call { .. } if *mutable => self.place_value(target)?,
+                    _ if *mutable && matches!(init.kind, E::Paren(_) | E::Name(_) | E::Member { .. } | E::Index { .. }) => self.place_value(target)?,
+                    _ => self.eval(init)?,
                 };
+                if let Some(base) = borrow_base(target) {
+                    self.lock_scope(base, *mutable)?;
+                }
                 let v = self.temp(v);
                 self.declare(&name.name, v);
                 Ok(())

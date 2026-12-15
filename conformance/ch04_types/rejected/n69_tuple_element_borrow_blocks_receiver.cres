@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Bindung an ein Element eines Ergebnisses leiht den Empfänger bis zum Blockende).
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<i64, (i64, i64)> m = new Map<i64, (i64, i64)>();
+    m.put(1, (2, 3));
+    ref mut i64 a = mut m.at(1).0;
+    m.clear(); // FEHLER
+    a++;
+    return 0;
+}

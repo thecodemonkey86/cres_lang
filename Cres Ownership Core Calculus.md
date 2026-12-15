@@ -292,6 +292,14 @@ R-5.24 (T-Borrow-Aufruf)
 
 R-5.10 is considered as a return only for methods with memory type; a Borrow method can only be accessed via R-5.24; the returned Borrow must only originate from `this` (R-5.23); therefore, at the call point, a loan to the recipient `p` is sufficient, using the mode `μ` of the method (where `κ = mut` is `μ = mut`). As long as it exists, `erlaubt_L` prohibits any change to `p` and anything that can be reached via `own` edges of `p`; thus the returned object remains alive (Lemma 5.4). Returning a borrow to a parameter is forbidden: the parameter is not protected at the call point by a loan that applies beyond the call (counterexample `n20_borrow_from_parameter.fr`).
 
+**Write permission of a result (made precise on 15.12.2026).** In the calculus a borrow result has the mode `κ` and is used through a bound variable `borrow r = p.m(b̄) { … }`. On the surface it can also stand unbound as the root of a path (`k.get().bump()`), and then the same mode decides:
+
+- Under a result `ref T` (`κ = ro`) nothing is writable: no `mut` method (R-5.10), no field and no element as a target (R-5.13), no `mut` argument (R-5.9), no `replace` or `take` (R-5.7), no `ref mut` and no `for (mut …)` (R-5.17). This also holds through fields, elements, `?.`, `(…)`, `as` and for each branch of `b ? x : y` and `x ?? y`. A `shared` reference on the path starts a place of its own, as for variables (V-2).
+- Under a result `ref mut T` (`κ = mut`) and under a result of type `shared T` everything is writable that would be writable under a variable of that kind; only the call itself and a tuple element under it are no assignment targets (R-8.19).
+- `ref` and `ref mut` bind a result `ref T` or `ref mut T` and elements of tuples in it (`ref mut i64 a = mut m.at(1).0;`). The loan applies to the receiver `p` up to the end of the block; if `p` is a `shared` object, its lock is held for as long (V-1), from the binding on and not already for the call. If the borrow starts from a temporary value (`ref B x = k.other().get();`), binding it is an error: the temporary value is released at the end of the statement (V-7).
+- A range as a `mut` argument (`f(mut v[0..2])`) borrows `v` mutably while the call runs, and it needs a writable `v` (R-5.9, R-8.19).
+- The arguments of a lambda that is called directly (`((mut T a) => …)(mut x)`) follow the same rules as those of a method (R-10.17).
+
 Subtypes: From `C <: D` follows `own C <: own D`, `shared C <: shared D`, `weak C <: weak D`, `ref C <: ref D` and `mut C <: mut D`. The last one is certain because you can only put fields over a `mut`-Borrow, but never replace the whole object.
 
 ## 5. Dynamic Semantics
@@ -480,6 +488,7 @@ The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` m
 | R-5.25 Disassembly | `a07_destructure.cres` Duration `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
 | R-5.26 Copyable types | Chapter 13, runtime `l108_map_keys_values.cres`, `l112_copies_in_generic_body.cres`; chapter 7, runtime `l15_copyable_type_parameter.cres` | Chapter 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
 | `ref` Declaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
+| Write permission of a result (R-5.9, R-5.10, R-5.13, R-5.17, R-5.24) | runtime `l09_write_through_results.cres`, `l10_borrow_of_shared_result.cres` | `n36_mut_method_on_ref_result.cres`, `n37_vector_cleared_through_ref_result.cres`, `n38_ref_mut_of_ref_result.cres`, `n39_field_assigned_through_ref_result.cres`, `n40_element_assigned_through_ref_result.cres`, `n41_mut_argument_of_ref_result.cres`, `n42_mut_loop_over_ref_result.cres`, `n43_mut_method_on_first.cres`, `n44_mut_method_on_either_borrow.cres`, `n45_ref_to_value_behind_borrow.cres`, `n46_ref_from_temporary_receiver.cres`, `n47_mut_slice_argument_overlaps_borrow.cres`, `n48_mut_slice_of_readonly_parameter.cres`, `n49_slice_element_assigned_while_borrowed.cres`, `n50_direct_lambda_readonly_argument.cres` |
 
 ## 10. Executable model
 

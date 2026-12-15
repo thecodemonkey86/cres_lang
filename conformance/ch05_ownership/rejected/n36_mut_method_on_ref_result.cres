@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine mut-Methode über ein Ergebnis ref T).
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    Box[] all = [];
+    ref Box get() { return box; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.all.push(new Box());
+    s.get().bump(); // FEHLER
+    return 0;
+}

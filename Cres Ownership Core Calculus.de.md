@@ -292,6 +292,14 @@ R-5.24 (T-Borrow-Aufruf)
 
 R-5.10 gilt nur für Methoden mit Speichertyp als Rückgabe; eine Borrow-Methode kann nur über R-5.24 aufgerufen werden. Der zurückgegebene Borrow darf nur von `this` ausgehen (R-5.23). Deshalb genügt an der Aufrufstelle ein Loan auf den Empfänger `p`, und zwar mit dem Modus `μ` der Methode (bei `κ = mut` ist `μ = mut`). Solange er besteht, verbietet `erlaubt_L` jede Änderung an `p` und an allem, was über `own`-Kanten von `p` erreichbar ist; damit bleibt auch das zurückgegebene Objekt am Leben (Lemma 5.4). Einen Borrow auf einen Parameter zurückzugeben, ist verboten: Den Parameter schützt an der Aufrufstelle kein Loan, der über den Aufruf hinaus gilt (Gegenbeispiel `n20_borrow_from_parameter.fr`).
 
+**Schreibrecht eines Ergebnisses (präzisiert am 15.12.2026).** Im Kalkül hat ein Borrow-Ergebnis den Modus `κ` und wird über eine gebundene Variable benutzt (`borrow r = p.m(b̄) { … }`). In der Oberfläche darf es auch ungebunden als Wurzel eines Pfads stehen (`k.get().bump()`), und dann entscheidet derselbe Modus:
+
+- Unter einem Ergebnis `ref T` (`κ = ro`) ist nichts schreibbar: keine `mut`-Methode (R-5.10), kein Feld und kein Element als Ziel (R-5.13), kein `mut`-Argument (R-5.9), kein `replace` oder `take` (R-5.7), kein `ref mut` und kein `for (mut …)` (R-5.17). Das gilt auch durch Felder, Elemente, `?.`, `(…)`, `as` und für jeden Zweig von `b ? x : y` und `x ?? y`. Ein `shared`-Verweis auf dem Pfad beginnt einen eigenen Ort, wie bei Variablen (V-2).
+- Unter einem Ergebnis `ref mut T` (`κ = mut`) und unter einem Ergebnis vom Typ `shared T` ist alles schreibbar, was es unter einer Variablen dieser Art wäre; nur der Aufruf selbst und ein Tupelelement darunter sind keine Zuweisungsziele (R-8.19).
+- `ref` und `ref mut` binden ein Ergebnis `ref T` bzw. `ref mut T` und Elemente von Tupeln darin (`ref mut i64 a = mut m.at(1).0;`). Die Leihe gilt dem Empfänger `p` bis zum Blockende; ist `p` ein `shared`-Objekt, wird seine Sperre ebenso lange gehalten (V-1), ab der Bindung und nicht schon für den Aufruf. Geht der Borrow von einem Zwischenwert aus (`ref B x = k.other().get();`), ist die Bindung ein Fehler: Der Zwischenwert ist am Ende der Anweisung freigegeben (V-7).
+- Ein Bereich als `mut`-Argument (`f(mut v[0..2])`) leiht `v` veränderbar, solange der Aufruf läuft, und verlangt ein schreibbares `v` (R-5.9, R-8.19).
+- Die Argumente eines direkt aufgerufenen Lambdas (`((mut T a) => …)(mut x)`) folgen denselben Regeln wie die einer Methode (R-10.17).
+
 Untertypen: Aus `C <: D` folgt `own C <: own D`, `shared C <: shared D`, `weak C <: weak D`, `ref C <: ref D` und `mut C <: mut D`. Das letzte ist sicher, weil man über einen `mut`-Borrow nur Felder setzen, aber nie das ganze Objekt ersetzen kann.
 
 ## 5. Dynamische Semantik
@@ -480,6 +488,7 @@ Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepte
 | R-5.25 Zerlegen | `a07_destructure.cres`, Laufzeit `l01_destructure.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
 | R-5.26 Kopierbare Typen | Kapitel 13, Laufzeit `l108_map_keys_values.cres`, `l112_copies_in_generic_body.cres`; Kapitel 7, Laufzeit `l15_copyable_type_parameter.cres` | Kapitel 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
 | `ref`-Deklaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
+| Schreibrecht eines Ergebnisses (R-5.9, R-5.10, R-5.13, R-5.17, R-5.24) | Laufzeit `l09_write_through_results.cres`, `l10_borrow_of_shared_result.cres` | `n36_mut_method_on_ref_result.cres`, `n37_vector_cleared_through_ref_result.cres`, `n38_ref_mut_of_ref_result.cres`, `n39_field_assigned_through_ref_result.cres`, `n40_element_assigned_through_ref_result.cres`, `n41_mut_argument_of_ref_result.cres`, `n42_mut_loop_over_ref_result.cres`, `n43_mut_method_on_first.cres`, `n44_mut_method_on_either_borrow.cres`, `n45_ref_to_value_behind_borrow.cres`, `n46_ref_from_temporary_receiver.cres`, `n47_mut_slice_argument_overlaps_borrow.cres`, `n48_mut_slice_of_readonly_parameter.cres`, `n49_slice_element_assigned_while_borrowed.cres`, `n50_direct_lambda_readonly_argument.cres` |
 
 ## 10. Ausführbares Modell
 

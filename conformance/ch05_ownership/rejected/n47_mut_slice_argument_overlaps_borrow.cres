@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Bereich als mut-Argument leiht die Quelle veränderbar; old läse sonst ein freigegebenes Objekt).
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    Box[] all = [];
+    static void first(Box old, mut Slice<Box> part) {
+        part[0] = new Box();
+        print(old.id.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.all.push(new Box());
+    Shelf::first(s.all[0], mut s.all[0..1]); // FEHLER
+    return 0;
+}

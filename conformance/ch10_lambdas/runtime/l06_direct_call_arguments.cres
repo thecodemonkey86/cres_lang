@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.17, R-8.19, R-5.9
+// Erwartet: Ausgabe "101 a101 102 101 ab\n7 2\n8406 4203\nown 1\n~1\nnach"; Exit-Code 0
+// Ein direkt aufgerufenes Lambda nimmt seine Argumente wie ein gespeicherter Funktionswert: mut
+// schreibt an den Ort, own nimmt den Wert (crescc und cresi schrieben bei mut mit Grundtyp ins Leere).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("~" + id.toString()); }
+}
+
+class Data {
+public:
+    (i64, string) t = (1, "a");
+    i64[] v = [1, 2];
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    i64 x = 1;
+    string s = "a";
+    Data d = new Data();
+    ((mut i64 a) => { a += 100; })(mut x);
+    ((mut string a, i64 k) => { a += k.toString(); })(mut s, x);
+    ((mut i64 a) => { a += 100; })(mut d.v[1]);
+    ((mut i64 a) => { a += 100; })(mut d.n);
+    ((mut string a) => { a += "b"; })(mut d.t.1);
+    print($"{x} {s} {d.v[1]} {d.n} {d.t.1}");
+    (i64, i64) t = (1, 2);
+    ((mut (i64, i64) u) => { u.0 = 7; })(mut t);
+    print($"{t.0} {t.1}");
+    d.n = 4202;
+    i64 r = ((mut i64 a) => { a++; return a * 2; })(mut d.n);
+    print($"{r} {d.n}");
+    Box a = new Box(1);
+    ((own Box b) => { print("own " + b.id.toString()); })(a);
+    print("nach");
+    return 0;
+}

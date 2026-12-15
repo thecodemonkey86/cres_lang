@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (b ? x : y ist eines der beiden; r ist lesend geliehen).
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    Box[] all = [];
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.all.push(new Box());
+    ref Box r = s.box;
+    (s.all.isEmpty() ? r : r).bump(); // FEHLER
+    return 0;
+}

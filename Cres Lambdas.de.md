@@ -114,5 +114,5 @@ Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit
 | R-10.7 normales Lambda | `a02_capture.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres` |
 | R-10.8 – R-10.11 `own`-Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
 | R-10.13, R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
-| R-10.15 – R-10.17 Funktionswerte | `a03_function_types.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |
+| R-10.15 – R-10.17 Funktionswerte | `a03_function_types.cres`, Laufzeit `l06_direct_call_arguments.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |
 | R-10.1, R-10.19 zerlegender Parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

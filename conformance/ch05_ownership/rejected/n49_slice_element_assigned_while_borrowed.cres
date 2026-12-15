@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Zuweisung über einen Bereich ändert die Quelle, r ist noch geliehen).
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    Box[] all = [];
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.all.push(new Box());
+    ref Box r = s.all[0];
+    s.all[0..1][0] = new Box(); // FEHLER
+    print(r.id.toString());
+    return 0;
+}

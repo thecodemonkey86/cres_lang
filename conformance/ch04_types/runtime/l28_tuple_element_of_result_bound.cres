@@ -1,0 +1,132 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49, R-5.24, R-8.19
+// Erwartet: Ausgabe "a 41 40\nb 42 42\nc a!\nd 2 9\ne p0 q1z\nf 18 1\ng st\nh 3\ni 6\nj 0 60\n~18"; Exit-Code 0
+// Ein Element eines Ergebnisses ref mut T lässt sich wie das ganze Ergebnis mit ref und ref mut binden
+// und als mut-Argument übergeben (§24e); der Empfänger bleibt bis zum Blockende geliehen. Geschrieben
+// wird auf jedem Weg aus dem Block (return, continue, Exception) ins Original.
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Oops : Exception {
+public:
+    constructor() : base("oops") { }
+}
+
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("~" + id.toString()); }
+    void bump() mut { id++; }
+}
+
+class Cell<T> {
+public:
+    (T, i64) p;
+    constructor(own T a) { p = (a, 1); }
+    ref mut (T, i64) at() mut { return mut p; }
+    ref (T, i64) view() { return p; }
+}
+
+class H {
+public:
+    (i64, string) t = (1, "a");
+    ((i64, i64), string) n = ((1, 2), "x");
+    (i64, string)[] v = [(1, "p"), (2, "q")];
+    ref mut (i64, string) at() mut { return mut t; }
+    ref mut ((i64, i64), string) nest() mut { return mut n; }
+    ref mut (i64, string) item(i64 i) mut { return mut v[i]; }
+
+    i64 early(bool b) mut {
+        ref mut i64 a = mut at().0;
+        a = 40;
+        if (b) {
+            return a + 1;
+        }
+        a += 2;
+        return a;
+    }
+
+    void failing() mut {
+        ref mut string s = mut this.at().1;
+        s = s + "!";
+        throw new Oops();
+    }
+
+    static void twice(mut i64 x) { x *= 2; }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    i64 r1 = h.early(true);
+    print($"a {r1} {h.t.0}");
+    i64 r2 = h.early(false);
+    print($"b {r2} {h.t.0}");
+    try {
+        h.failing();
+    } catch (Oops e) {
+        print("c " + h.t.1);
+    }
+    {
+        ref mut i64 a = mut (h.nest().0).1;
+        a++;
+        H::twice(mut a);
+        for (i64 i = 0; i < 3; i++) {
+            a += i;
+        }
+    }
+    H::twice(mut h.nest().0.0);
+    print($"d {h.n.0.0} {h.n.0.1}");
+    for (i64 i = 0; i < 2; i++) {
+        ref mut string s = mut h.item(i).1;
+        s += i.toString();
+        if (i == 0) {
+            continue;
+        }
+        s += "z";
+    }
+    print("e " + h.v[0].1 + " " + h.v[1].1);
+    Cell<Box> c = new Cell<Box>(new Box(7));
+    {
+        ref mut Box b = mut c.at().0;
+        b.bump();
+        b.id += 10;
+    }
+    {
+        ref Box b = c.view().0;
+        ref i64 k = c.view().1;
+        print($"f {b.id} {k}");
+    }
+    Cell<string> cs = new Cell<string>("s");
+    {
+        ref mut string b = mut cs.at().0;
+        b += "t";
+    }
+    {
+        ref string b = cs.view().0;
+        print("g " + b);
+    }
+    Map<i64, (i64, i64)> m = new Map<i64, (i64, i64)>();
+    m.put(1, (2, 3));
+    {
+        ref mut i64 a = mut m.at(1).0;
+        a++;
+    }
+    H::twice(mut m.at(1).1);
+    print($"h {m.at(1).0}");
+    print($"i {m.at(1).1}");
+    SortedMap<string, (i64, i64)> sm = new SortedMap<string, (i64, i64)>();
+    sm.put("a", (1, 2));
+    {
+        ref mut i64 x = mut sm.getOrPut("b", () => (5, 6)).1;
+        x = 60;
+    }
+    {
+        ref mut i64 x = mut sm.at("a").0;
+        x--;
+    }
+    i64 q1 = sm.at("a").0;
+    i64 q2 = sm.at("b").1;
+    print($"j {q1} {q2}");
+    return 0;
+}

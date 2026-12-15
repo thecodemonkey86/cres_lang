@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Bereich eines nur lesbaren Parameters ist nicht veränderbar).
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    Box[] all = [];
+    static void reset(mut Slice<Box> part) { part[0] = new Box(); }
+    static void run(Box[] v) {
+        reset(mut v[0..1]); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.all.push(new Box());
+    Shelf::run(s.all);
+    return 0;
+}

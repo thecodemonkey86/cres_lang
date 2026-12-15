@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch verschachtelt und in einem Tupelziel ist ein Element eines Tupelliterals kein Ziel).
+i32 main(string[] args) {
+    i64 a = 1;
+    i64 b = 2;
+    (((a, b), 3).0.1, a) = (5, 6); // FEHLER
+    print((a + b).toString());
+    return 0;
+}

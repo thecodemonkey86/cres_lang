@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element eines Tupelliterals ist kein Zuweisungsziel).
+i32 main(string[] args) {
+    (1, 2).0 = 5; // FEHLER
+    return 0;
+}

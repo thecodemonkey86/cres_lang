@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element eines Ergebnisses ohne ref ist ein Zwischenwert, kein Ort für mut).
+class Pair {
+public:
+    (i64, i64) t = (1, 2);
+    (i64, i64) get() { return t; }
+    static void inc(mut i64 a) { a++; }
+}
+
+i32 main(string[] args) {
+    Pair k = new Pair();
+    Pair::inc(mut k.get().0); // FEHLER
+    return 0;
+}

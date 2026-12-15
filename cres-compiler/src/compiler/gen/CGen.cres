@@ -4929,14 +4929,7 @@ private:
             }
             bool dynP = c.types.kind(c.types.core(xt)) != TK::Prim;
             string pv = evalPlace(init, dynP);
-            if (target.kind == "call") {
-                ref Node callee = target.kids[0];
-                if (callee.kind == "member") {
-                    lockScope(callee.kids[0], mutable);
-                }
-            } else {
-                lockScope(target, mutable);
-            }
+            lockBase(init, mutable);
             bindPlace(s.kids[1].text, pv);
             return;
         }
@@ -4949,15 +4942,7 @@ private:
             return;
         }
         string v = eval(init);
-        Node target = unwrap(init);
-        if (target.kind == "call") {
-            ref Node callee = target.kids[0];
-            if (callee.kind == "member") {
-                lockScope(callee.kids[0], mutable);
-            }
-        } else {
-            lockScope(target, mutable);
-        }
+        lockBase(init, mutable);
         tempEmit(v);
         i64 x = declare(s.kids[1].text);
         emit("V[" + x.toString() + "] = " + v + ";");
@@ -8678,6 +8663,23 @@ private:
             m = "1";
         }
         emit("if (rt_shared_root(" + r + ")) { st = rt_check_lock(rt_shared_root(" + r + "), " + m + ", " + e.line.toString() + "); if (st) goto " + target() + "; }");
+    }
+
+    // Sperre für ref x = e: Nach einem Ergebnis ref T (R-5.24), auch unter einem Element davon
+    // (t.0, §24e), gilt sie der Wurzel des Empfängers
+    void lockBase(Node e, bool mutable) mut {
+        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
+            lockBase(e.kids[0], mutable);
+            return;
+        }
+        if (e.kind == "call") {
+            ref Node callee = e.kids[0];
+            if (callee.kind == "member") {
+                lockBase(callee.kids[0], mutable);
+            }
+            return;
+        }
+        lockScope(e, mutable);
     }
 
     void lockScope(Node e, bool mutable) mut {

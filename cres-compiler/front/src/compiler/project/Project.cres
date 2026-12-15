@@ -412,7 +412,8 @@ public:
         ws.registryOverride = registry;
         ws.ignoreLock = true;
         ws.loadStd(stdDir);
-        discard ws.loadProject(Path::absolute(input), mut new Set<string>(), false, "", "", 0);
+        Set<string> seen = new Set<string>();
+        discard ws.loadProject(Path::absolute(input), mut seen, false, "", "", 0);
         ws.resolve();
         return ws;
     }

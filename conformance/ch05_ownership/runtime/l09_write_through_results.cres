@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.10, R-5.17, R-5.24
+// Erwartet: Ausgabe "14 2\n18 12 8 9\n6\n19 112"; Exit-Code 0
+// Über ein Ergebnis ref mut T, über ein Ergebnis vom Typ shared T und über ein eigenes Objekt eines
+// Zwischenwerts bleiben mut-Methoden, Felder, Elemente, mut-Argumente und Schleifen mit mut erlaubt.
+class Box {
+public:
+    i64 id = 1;
+    void bump() mut { id++; }
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    i64[] nums = [1, 2, 3];
+    (i64, i64) t = (1, 2);
+    shared Box common = new Box();
+    ref mut Box get() mut { return mut box; }
+    ref mut i64[] items() mut { return mut nums; }
+    ref mut (i64, i64) pair() mut { return mut t; }
+    shared Box both() { return common; }
+    static Box make() { return new Box(); }
+    static void inc(mut i64 a) { a++; }
+    static void change(mut Box b) { b.bump(); }
+    static void reset(mut Slice<i64> s) { s[0] = 9; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.get().bump();
+    s.get().id += 10;
+    Shelf::change(mut s.get());
+    Shelf::inc(mut s.get().id);
+    Shelf::inc(mut s.pair().0);
+    print($"{s.box.id} {s.t.0}");
+    s.items()[1] = 5;
+    s.items()[1]++;
+    Shelf::inc(mut s.items()[2]);
+    s.items().push(7);
+    Shelf::reset(mut s.items()[0..2]);
+    for (mut i64 x : mut s.items()) {
+        x *= 2;
+    }
+    Shelf::reset(mut s.nums[3..]);
+    print($"{s.nums[0]} {s.nums[1]} {s.nums[2]} {s.nums[3]}");
+    s.both().bump();
+    s.both().id += 3;
+    Shelf::inc(mut s.both().id);
+    print(s.common.id.toString());
+    Shelf::make().bump();
+    new Box().bump();
+    Shelf::inc(mut (s.nums[0]));
+    ((mut i64 x) => { x += 100; })(mut s.nums[1]);
+    print($"{s.nums[0]} {s.nums[1]}");
+    return 0;
+}

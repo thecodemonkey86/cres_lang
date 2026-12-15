@@ -236,6 +236,9 @@ private:
     string[] chainSigs = [];
     // Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24), als Position zeile * 1000000 + spalte
     i64[] refCalls = [];
+    // je Eintrag von refCalls: 1 ref mut T; 2 der Borrow geht von einer Variablen oder einer
+    // statischen Konstante aus, nicht von einem Zwischenwert, und lässt sich binden
+    i64[] refBits = [];
     // Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
     // Borrow zurückgab (-1: keiner). In einer Kette a.f().g() stehen alle Aufrufe an derselben
     // Position; refCalls gilt für den äußersten.
@@ -1107,6 +1110,7 @@ private:
         asArgument = false;
         quiet = 0;
         refCalls = [];
+        refBits = [];
         flow = new Flow();
         nextId = 0;
         ctorNames = [];
@@ -2238,6 +2242,141 @@ private:
         return ok;
     }
 
+    // Ist e ein Pfad aus Feldern, Elementen, Bereichen, Klammern und as über e.kids[0]?
+    static bool pathStep(Node e) {
+        return e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index" || e.kind == "slice";
+    }
+
+    // Ergebnis ref T oder ref mut T, wenn die Wurzel des Pfads ein solcher Aufruf ist: -1 keines,
+    // sonst wie refBits (1 ref mut, 2 lässt sich binden)
+    i64 refCallRoot(Node e) {
+        if (Checker::pathStep(e)) {
+            return refCallRoot(e.kids[0]);
+        }
+        if (e.kind != "call") {
+            return -1;
+        }
+        i64 at = Program::indexOfInt(refCalls, posKey(e.line, e.col));
+        return at < 0 ? -1 : refBits[at];
+    }
+
+    // Beginnt der Pfad an einer statischen Konstante (K::C, im Rumpf C)?
+    static bool staticRoot(Node e) {
+        if (Checker::pathStep(e)) {
+            return staticRoot(e.kids[0]);
+        }
+        return e.kind == "static" || e.kind == "name";
+    }
+
+    static bool changesThis(MethodInfo? m) {
+        return m != null && m.mutThis && !m.isStatic;
+    }
+
+    // Ein Ergebnis ref T oder ref mut T, das sich binden lässt (R-5.24), oder ein Element davon
+    // (über Elemente und Klammern, M54)
+    bool bindableCall(Node e) {
+        if (e.kind == "paren" || e.kind == "as") {
+            return bindableCall(e.kids[0]);
+        }
+        return Checker::elementOfCall(e) && refCallRoot(e) >= 2;
+    }
+
+    // Schreibrecht eines Ausdrucks, der kein Ort nach placeOf ist (R-8.19, R-5.9, R-5.10): Es folgt
+    // der Wurzel des Pfads. Ein Ergebnis ref T ist lesend geliehen wie eine ref-Variable, ein
+    // Ergebnis ref mut T schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als
+    // mut-Argument, und ein Pfad nur aus Elementen unter ihm ist kein Ziel. mut-Methoden und die
+    // Felder eines Objekts in einem Zwischenwert bleiben erlaubt.
+    // via: 0 Ziel einer Zuweisung, 1 mut-Argument (auch von take und replace), 2 Empfänger einer
+    // mut-Methode, ref mut-Bindung oder Quelle einer Schleife mit mut
+    bool writableValue(Node e, i32 line, i32 col, string rule, i32 via) mut {
+        i64 rootRef = refCallRoot(e);
+        return writableRoot(e, e, true, rootRef, line, col, rule, via);
+    }
+
+    // x: der Rest des Pfads von e; elements: bis hier nur Elemente, kein Feld
+    bool writableRoot(Node e, Node x, bool elements, i64 rootRef, i32 line, i32 col, string rule, i32 via) mut {
+        // ein Bereich einer Variablen oder ein as: das Schreibrecht des Orts darunter
+        Place? pl = placeOf(x);
+        if (pl != null) {
+            return writable(pl, line, col, rule);
+        }
+        if (Checker::pathStep(x)) {
+            bool el = elements && (x.kind != "member" || Checker::isElementSeg(x.kids[1].text));
+            return writableRoot(e, x.kids[0], el, rootRef, line, col, rule, via);
+        }
+        if (x.kind == "call" && rootRef >= 0) {
+            if (rootRef % 2 == 1) {
+                return true;
+            }
+            i64 ct = probeExpr(x);
+            if (types.isShared(ct)) {
+                return true;
+            }
+            err(line, col, rule, exprText(x) + " is borrowed read-only");
+            return false;
+        }
+        // b ? x : y und x ?? y sind eines der beiden
+        if ((x.kind == "cond" || x.kind == "coalesce") && (via == 2 || !elements)) {
+            i64 n = x.kids.length;
+            return writableValue(x.kids[n - 2], line, col, rule, 2) && writableValue(x.kids[n - 1], line, col, rule, 2);
+        }
+        if (x.kind == "static" || x.kind == "name") {
+            err(line, col, "R-8.18", exprText(e) + " is part of a static constant");
+            return false;
+        }
+        if (via == 2 || !elements || throughShared(e)) {
+            return true;
+        }
+        if (via == 1) {
+            string[] a = ["R-8.19"];
+            errAlso(line, col, rule, a, "mut requires a location (variable, field, or element) or a call returning ref mut, not a temporary value");
+        } else {
+            err(line, col, "R-8.19", "An element of a temporary value is not an assignment target");
+        }
+        return false;
+    }
+
+    // Liegt auf dem Pfad unterhalb von e ein Wert vom Typ shared T?
+    bool throughShared(Node e) mut {
+        if (e.kind == "paren") {
+            return throughShared(e.kids[0]);
+        }
+        if (e.kind == "member" || e.kind == "index" || e.kind == "slice") {
+            i64 ot = probeExpr(e.kids[0]);
+            return types.isShared(ot) || throughShared(e.kids[0]);
+        }
+        return false;
+    }
+
+    // Der Ort unter einem Bereich (v[1..3]), über den geschrieben wird: Die lesende Leihe des
+    // Bereichs (seit mark) weicht einem verändernden Zugriff und, für ein mut-Argument oder eine
+    // Schleife (lend), einer verändernden Leihe (R-8.19). Bei b ? x : y und x ?? y sind es beide.
+    void lendBelow(Node e, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
+        Place? pl = placeOf(e);
+        if (pl != null) {
+            for (i64 i = mark; i < loans.length; i++) {
+                if (!loans[i].mutable && loans[i].until == UntilKind::Stmt && loans[i].place.prefixOf(pl) && pl.prefixOf(loans[i].place)) {
+                    discard loans.remove(i);
+                    break;
+                }
+            }
+            access(pl, true, line, col);
+            if (lend) {
+                pushLoan(pl.dup(), true, until, depth, rule);
+            }
+            return;
+        }
+        if (Checker::pathStep(e)) {
+            lendBelow(e.kids[0], mark, line, col, lend, until, depth, rule);
+            return;
+        }
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 n = e.kids.length;
+            lendBelow(e.kids[n - 2], mark, line, col, false, until, depth, rule);
+            lendBelow(e.kids[n - 1], mark, line, col, false, until, depth, rule);
+        }
+    }
+
     // Zuweisung an eine lokale Variable: zugewiesen, verfügbar, verengt nach R-6.11
     void assigned(i64 id, i64 value) mut {
         if (flow.dead) {
@@ -2851,6 +2990,7 @@ private:
         bool mutEl = Program::flag(s, "mut");
         bool borrowMut = Program::flag(s, "borrow");
         ref Node iter = s.kids[2];
+        i64 mark = loans.length;
         i64 it = expr(iter, -1);
         // M41: Schleife über die Quelle einer Kette x.seq(): hat x eine eigene Methode seq()?
         if (collectChains && s.kids[1].text.startsWith("$seq") && hasOwnSeq(it)) {
@@ -2893,6 +3033,10 @@ private:
             }
             i64 depth = scopeMarks.length;
             pushLoan(pl.dup(), borrowMut, UntilKind::Block, depth, rule);
+        } else if (borrowMut && !types.isError(it)) {
+            discard writableValue(iter, iter.line, iter.col, "R-5.17", 2);
+            i64 depth = scopeMarks.length;
+            lendBelow(iter, mark, iter.line, iter.col, true, UntilKind::Block, depth, "R-5.17");
         }
         i64 vt = el;
         if (s.kids[0].kind != "var") {
@@ -3357,7 +3501,12 @@ private:
                 access(pl, true, init.line, init.col);
             }
             pushLoan(pl.dup(), mutable, UntilKind::Block, depth, "R-5.17");
-        } else if (tk == "call" && stmtLoansSince(mark)) {
+        } else if (bindableCall(init) && stmtLoansSince(mark)) {
+            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Element davon (t.0, §24e); das
+            // Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
+            if (mutable) {
+                discard writableValue(init, init.line, init.col, "R-5.17", 2);
+            }
             keepLoans(mark);
         } else if (types.isError(it) || tk == "safemember") {
         } else {
@@ -3805,15 +3954,20 @@ private:
                 err(e.line, e.col, "R-4.19", "Strings are immutable. Cannot assign to s[i]");
                 return types.error();
             }
+            i64 mark = loans.length;
             i64 t = expr(e, -1);
             Place? pl = placeOf(e);
             if (pl != null) {
                 discard writable(pl, e.line, e.col, "R-5.13");
                 access(pl, true, e.line, e.col);
+            } else if (!types.isError(t)) {
+                discard writableValue(e, e.line, e.col, "R-5.13", 0);
+                lendBelow(e, mark, e.line, e.col, false, UntilKind::Stmt, 0, "");
             }
             return t;
         }
         if (e.kind == "member") {
+            i64 mark = loans.length;
             i64 t = expr(e, -1);
             if (Checker::isElementSeg(e.kids[1].text) && Checker::elementOfCall(e)) {
                 // M54 (R-8.19): ein Aufruf bleibt kein Ziel (M40), auch nicht über ein Element
@@ -3828,6 +3982,9 @@ private:
             if (pl != null) {
                 discard writable(pl, e.line, e.col, "R-5.13");
                 access(pl, true, e.line, e.col);
+            } else if (!types.isError(t)) {
+                discard writableValue(e, e.line, e.col, "R-5.13", 0);
+                lendBelow(e, mark, e.line, e.col, false, UntilKind::Stmt, 0, "");
             }
             return t;
         }
@@ -5571,6 +5728,16 @@ private:
 
     // ------------------------------------------------------------ Aufrufe
 
+    // Kein Aufruf an dieser Position gibt (noch) einen Borrow zurück
+    void dropRefCall(i64 key) mut {
+        i64 at = Program::indexOfInt(refCalls, key);
+        while (at >= 0) {
+            discard refCalls.remove(at);
+            discard refBits.remove(at);
+            at = Program::indexOfInt(refCalls, key);
+        }
+    }
+
     i64 call(Node callee, Node args, i32 line, i32 col) mut {
         hasLastCall = false;
         callDepth++;
@@ -5579,12 +5746,7 @@ private:
         if (refRetDepth != callDepth + 1) {
             // dieser Aufruf gibt keinen Borrow zurück: der Eintrag eines inneren Aufrufs an
             // derselben Position (Empfänger der Kette) gilt nicht für ihn
-            i64 key = posKey(line, col);
-            i64 at = Program::indexOfInt(refCalls, key);
-            while (at >= 0) {
-                discard refCalls.remove(at);
-                at = Program::indexOfInt(refCalls, key);
-            }
+            dropRefCall(posKey(line, col));
         }
         refRetDepth = -1;
         i32 facts = retFacts;
@@ -5681,6 +5843,7 @@ private:
                 retFacts = bf;
                 return bt;
             }
+            i64 mark = loans.length;
             i64 ot0 = expr(object, -1);
             if (types.isError(ot0)) {
                 probeArgs(args);
@@ -5695,11 +5858,31 @@ private:
                 baseFlow = flow.dup();
             }
             pendingRecv = placeOf(object);
+            // Ein Empfänger, der kein Ort ist: sein Schreibrecht steht vor dem Aufruf fest (alle
+            // Aufrufe einer Kette haben dieselbe Position), gebraucht wird es nur bei mut
+            bool valueRecv = pendingRecv == null;
+            i64 rootRef = 0;
+            if (valueRecv) {
+                rootRef = refCallRoot(object);
+                lastChosen = null;
+            }
             seqzRecv = object.kind == "name" && (object.text.startsWith("$seqz") || object.text.startsWith("$seqk"));
             i64 t = methodCall(ot, id, args, line, col);
             seqzRecv = false;
             i32 facts = retFacts;
             pendingRecv = null;
+            if (valueRecv) {
+                if (rootRef < 2 && !Checker::staticRoot(object)) {
+                    i64 ri = Program::indexOfInt(refCalls, posKey(line, col));
+                    if (ri >= 0 && refBits[ri] >= 2) {
+                        refBits[ri] -= 2;
+                    }
+                }
+                if (Checker::changesThis(lastChosen)) {
+                    discard writableRoot(object, object, true, rootRef, line, col, "R-5.10", 2);
+                    lendBelow(object, mark, line, col, false, UntilKind::Stmt, 0, "");
+                }
+            }
             if (baseFlow != null) {
                 flow = baseFlow.join(flow, "R-6.16", "R-5.15");
             }
@@ -5720,19 +5903,19 @@ private:
             for (Node x : inner.kids[0].kids) {
                 ps.push(paramInfo(x));
             }
-            for (i64 i = 0; i < args.kids.length && i < ps.length; i++) {
-                ref Node ax = args.kids[i].kids[0];
-                i64 at = expr(ax, ps[i].ty);
-                discard requireE(at, ps[i].ty, ax);
-                if (ps[i].mode == Mode::Own) {
-                    string[] none = [];
-                    consume(ax, at, ps[i].ty, "R-5.3", none);
-                }
+            // wie der Aufruf eines Funktionswerts (R-5.9); die Argumente sind geliehen, solange
+            // der Rumpf läuft
+            MethodInfo m = funcValueMethod();
+            for (PInfo x : ps) {
+                m.params.push(new PInfo(x.name, x.ty, x.mode));
             }
+            i64 id = beginCall();
+            checkArgs(m, args, id);
             if (args.kids.length != ps.length) {
                 err(line, col, "R-10.17", "Wrong number of arguments");
             }
             i64 t = lambdaBody(inner.text == "own", ps, inner.kids[1], null, inner.line, inner.col);
+            endCall(id);
             // Auch ein direkt aufgerufenes Lambda braucht seine Erfassungen (M39).
             if (quiet == 0 && inner.id >= 0) {
                 Captures caps = new Captures();
@@ -5749,6 +5932,10 @@ private:
                 }
                 i64 ft = types.func(pts, modes, t);
                 setType(inner.id, ft);
+                // die Absenkung des Aufrufs liest den Typ der Klammer (mut und own der Parameter)
+                if (callee.id >= 0) {
+                    setType(callee.id, ft);
+                }
             }
             retFacts = 2;
             return t;
@@ -5757,6 +5944,14 @@ private:
         i64 retTy = callValue(t, args, callee.line, callee.col);
         retFacts = 2;
         return retTy;
+    }
+
+    // Ein Funktionswert als Methode ohne Parameter, für die Prüfung seiner Argumente
+    MethodInfo funcValueMethod() mut {
+        MethodInfo m = new MethodInfo("", -1, new Ret(RetKind::Void, types.simple(TK::Void), false), Access::Public, 0, 0, 0);
+        m.isStatic = true;
+        m.hasBody = true;
+        return m;
     }
 
     // Aufruf eines Funktionswerts (R-10.17)
@@ -5773,12 +5968,10 @@ private:
             if (n != args.kids.length) {
                 err(line, col, "R-10.17", "The function expects " + n.toString() + " arguments");
             }
-            MethodInfo m = new MethodInfo("", -1, new Ret(RetKind::Void, types.simple(TK::Void), false), Access::Public, 0, 0, 0);
+            MethodInfo m = funcValueMethod();
             for (i64 i = 0; i < n; i++) {
                 m.params.push(new PInfo("p" + i.toString(), types.arg(c, i), types.mode(c, i)));
             }
-            m.isStatic = true;
-            m.hasBody = true;
             i64 id = beginCall();
             checkArgs(m, args, id);
             endCall(id);
@@ -6750,7 +6943,9 @@ private:
         endCall(id);
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if (chosen.ret.kind == RetKind::Ref) {
+            dropRefCall(posKey(line, col));
             refCalls.push(posKey(line, col));
+            refBits.push(chosen.ret.mutable ? 3 : 2);
             refRetDepth = callDepth;
             if (recvPlace != null) {
                 i64 sd = stmtDepth;
@@ -6816,6 +7011,7 @@ private:
             if (sync != 0 && k == (sync == 2 || sync == 5 ? 1 : 0)) {
                 syncRole(sync == 5 ? 3 : sync, x, recvRoot);
             }
+            i64 mark = loans.length;
             asArgument = true;
             i64 at = expr(x, pty);
             asArgument = false;
@@ -6849,6 +7045,10 @@ private:
                 }
                 Place? pl = placeOf(x);
                 if (pl == null) {
+                    if (mutable && !isLambda && !types.isError(at)) {
+                        discard writableValue(x, x.line, x.col, "R-5.9", 1);
+                        lendBelow(x, mark, x.line, x.col, true, UntilKind::Call, callId, "R-5.9");
+                    }
                     continue;
                 }
                 if (mutable) {
@@ -8010,6 +8210,8 @@ private:
         if (pl != null) {
             discard writable(pl, x.line, x.col, "R-5.7");
             access(pl, true, x.line, x.col);
+        } else if (!types.isError(t)) {
+            discard writableValue(x, x.line, x.col, "R-5.7", 1);
         }
         return t;
     }
