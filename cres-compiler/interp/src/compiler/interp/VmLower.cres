@@ -2111,6 +2111,7 @@ private:
             i64 vk0 = pVk;
             i64 t0 = pTag;
             i64 ty0 = pTy;
+            i0 = keepIndex(k0, i0, e.kids[1]);
             i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
             i64 v = value(e.kids[1], true, hint);
             v = storeConvert(v, ty0);
@@ -2140,6 +2141,7 @@ private:
         i64 vk0 = pVk;
         i64 t0 = pTag;
         i64 ty0 = pTy;
+        i0 = keepIndex(k0, i0, e.kids[1]);
         i64 cur = placeRead();
         if (hasUpdate(e.kids[1]) && isVarReg(cur)) {
             // R-8.20: x += x++ liest x vor der rechten Seite; der alte Wert darf nicht im
@@ -2357,6 +2359,17 @@ private:
         }
         i64 v = cast<i64>(mag);
         return (true, v);
+    }
+
+    // R-8.2: der Index eines Ziels wird vor der rechten Seite gelesen (b[i] = i++, b[i] += f(mut i),
+    // m[i][i] = ++i); er darf nicht im Register der Variablen bleiben, das die rechte Seite ändert
+    i64 keepIndex(i64 kind, i64 ix, Node rhs) mut {
+        if (kind != 5 || !hasUpdate(rhs) || !isVarReg(ix)) {
+            return ix;
+        }
+        i64 t = regLike(ix);
+        convertInto(ix, t);
+        return t;
     }
 
     // Kann e eine Variable ändern (++, --, Zuweisung, Argument mit mut, R-8.19)? Dann muss ein
