@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (return mut gibt es nur in einer Methode mit Ergebnis ref mut, nicht ref).
+class Cell {
+public:
+    i64 n = 5;
+
+    ref i64 peek() mut {
+        return mut n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Cell c = new Cell();
+    print(c.peek().toString());
+    return 0;
+}

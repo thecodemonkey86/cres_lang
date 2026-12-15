@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein veränderlich geliehenes Element wird nicht gelesen; t.1 ist davon frei).
+i32 main(string[] args) {
+    (i64, i64) t = (1, 2);
+    ref mut i64 a = mut t.0;
+    ref mut i64 b = mut t.1;
+    i64 x = t.0; // FEHLER
+    a = 5;
+    b = 6;
+    return 0;
+}

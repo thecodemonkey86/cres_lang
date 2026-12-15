@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element einer statischen Konstante ist unveränderlich).
+class K {
+public:
+    static const (i64, i64) ORIGIN = (0, 0);
+}
+
+i32 main(string[] args) {
+    K::ORIGIN.1 = 5; // FEHLER
+    return 0;
+}

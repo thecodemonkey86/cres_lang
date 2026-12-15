@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-5.17
+// Erwartet: Ausgabe "2 3x! 6 7y!\n1.5 251 3 4\ngefangen\n2:1012 3:1023 3:30 \n2 100 -1\nbadc\n0/0 2/0 6/0 12/0 4/16 26"; Exit-Code 0
+// Zerlegung mit mut (M54): for ((mut T₁ x₁, T₂ x₂) : mut c) über einen Vektor, ein festes Array
+// und einen Bereich. Ein Teil mit mut ist der Ort seines Elements (ein Grundtyp oder string) bzw.
+// ein ref mut-Borrow (ein Objekt, ein Tupel); jede Zuweisung wirkt am Element, auf jedem Weg
+// aus dem Durchlauf (continue, break, eine Ausnahme). Teile ohne mut bleiben lesend.
+class Box {
+public:
+    i64 n = 0;
+    constructor(i64 v) { n = v; }
+    void bump() mut { n++; }
+}
+
+class Oops : Exception {
+public:
+    constructor() : base("oops") { }
+}
+
+class U {
+public:
+    static void twice(mut i64 x) { x = x * 2; }
+    static void run(mut (f32, ui8, i64)[] v) {
+        for ((mut f32 f, mut ui8 u, i64 k) : mut v) {
+            f = f + 0.5;
+            u = u + 1;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    (i64, (i64, string))[] v = [(1, (2, "x")), (3, (4, "y"))];
+    for ((mut i64 a, mut (i64, string) p) : mut v) {
+        p.0 = p.0 + a;
+        p.1 = p.1 + "!";
+        U::twice(mut a);
+    }
+    print($"{v[0].0} {v[0].1.0}{v[0].1.1} {v[1].0} {v[1].1.0}{v[1].1.1}");
+    (f32, ui8, i64)[] w = [(1.0, 250, 7), (2.5, 3, 8)];
+    U::run(mut w);
+    print($"{w[0].0} {w[0].1} {w[1].0} {w[1].1}");
+    (Box, i64)[] bs = [(new Box(1), 10), (new Box(2), 20), (new Box(3), 30)];
+    try {
+        for ((mut Box b, mut i64 k) : mut bs) {
+            b.bump();
+            k = k + b.n;
+            if (b.n == 3) {
+                break;
+            }
+        }
+        for ((mut Box b, mut i64 k) : mut bs) {
+            k = k + 1000;
+            if (b.n == 3) {
+                throw new Oops();
+            }
+        }
+    } catch (Oops e) {
+        print("gefangen");
+    }
+    string s = "";
+    for ((Box b, i64 k) : bs) {
+        s = s + $"{b.n}:{k} ";
+    }
+    print(s);
+    i64 total = 0;
+    for ((mut i64 a, (i64, string) p) : mut v) {
+        if (a > 5) {
+            a = -1;
+            continue;
+        }
+        total += a;
+        a = 100;
+    }
+    print($"{total} {v[0].0} {v[1].0}");
+    (string, string)[2] arr = [("a", "b"), ("c", "d")];
+    for ((mut string x, mut string y) : mut arr) {
+        (x, y) = (y, x);
+    }
+    print(arr[0].0 + arr[0].1 + arr[1].0 + arr[1].1);
+    (i64, i64)[] big = [];
+    for (i64 i = 0; i < 5; i++) {
+        big.push((i, i * i));
+    }
+    for ((mut var a, mut var b) : mut big[1..4]) {
+        a += b;
+        b = 0;
+    }
+    for ((i64 a, i64 b) : mut big) {
+        total += a;
+    }
+    s = "";
+    for ((i64 a, i64 b) : big) {
+        s = s + $"{a}/{b} ";
+    }
+    print(s + total.toString());
+    return 0;
+}

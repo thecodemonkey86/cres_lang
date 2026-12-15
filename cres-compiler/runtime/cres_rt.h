@@ -407,6 +407,20 @@ static inline rv rt_tup_item(rv t, int i) {
     if (!t.y) return rv_view(((rv*)t.v.p)[i]);
     return rt_tup_item_s(t, i);
 }
+/* M54 (R-4.49): Ort von Element k des Tupels an *t. Ein Platz aus rv ist selbst der Ort; ein
+ * roher Platz (Gestalt, nur in einer Sicht in einen kompakten Vektor) kommt verpackt in *cell,
+ * *raw ist dann die Adresse des Worts (sonst 0) und *rk seine Art. rt_tup_raw_end schreibt die
+ * Zelle nach der Zuweisung zurück. */
+rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk);
+static inline rv* rt_tup_slot(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
+    *raw = 0;
+    if (t->tag == RT_TUP && !t->y && k < t->x) return &((rv*)t->v.p)[k];
+    return rt_tup_slot_s(t, k, cell, raw, rk);
+}
+int64_t rt_raw_bits(rv x, uint8_t k);
+static inline void rt_tup_raw_end(int64_t raw, rv* cell, int64_t rk) {
+    if (raw) *(int64_t*)(intptr_t)raw = rt_raw_bits(*cell, (uint8_t)rk);
+}
 /* M51: dasselbe nur zum Lesen (Gleichheit, Vergleich, Hash): das rv des Platzes, wie es ist */
 rv rt_tup_peek_s(rv t, int i);
 static inline rv rt_tup_peek(rv t, int i) {
@@ -708,6 +722,14 @@ RV_INLINE rv rt_place_dyn(rv* p) {
     if (p->tag >= RT_BOOL && p->tag <= RT_STR) return rt_place_ptr(p);
     return rv_view(*p);
 }
+/* M54: rv-Platz eines Orts aus evalPlace (Form 0), sonst der Wert selbst (eine Sicht) */
+RV_INLINE rv* rt_place_slot(rv* pl) {
+    if (pl->tag == RT_PLACE && pl->form == 0) return (rv*)(intptr_t)pl->v.i;
+    return pl;
+}
+/* M54: Ort von Element k des Tupelwerts t (eine Sicht oder das Tupel selbst): rt_place_ptr bzw.
+ * rt_place_dyn auf den Platz, bei einem rohen Platz (Gestalt) rt_place_raw */
+rv rt_tup_place(rv t, int k, int dyn);
 /* Ort des Elements idx eines Vektors oder Bereichs (Grenzen wie rt_index); dyn: nur bei einem
  * Grundwert oder String, sonst eine Sicht auf das Element */
 int rt_place_index(rv* out, rv obj, rv idx, int dyn);

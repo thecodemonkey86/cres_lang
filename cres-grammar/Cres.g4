@@ -189,12 +189,13 @@ forStmt         : FOR '(' forInit? ';' expression? ';' forUpdate? ')' statement 
 // Pro Deklaration eine Variable; mehrere Schleifenvariablen per Tupel-Deklaration.
 forInit         : localVarDecl | tupleDecl | exprStatement (',' exprStatement)* ;
 forUpdate       : exprStatement (',' exprStatement)* ;
-// M45: Zerlegung eines mehrteiligen Elements einer Kette (enumerate, zip), R-8.23, R-13.113
+// M45: Zerlegung eines mehrteiligen Elements einer Kette (enumerate, zip), R-8.23, R-13.113;
+// M54: mut vor einem Teil und vor der Quelle (R-8.23)
 forEachStmt
     : FOR '(' MUT? (type | VAR) identifier ':' MUT? expression ')' statement
-    | FOR '(' '(' forPart (',' forPart)+ ')' ':' expression ')' statement
+    | FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')' statement
     ;
-forPart         : (type | VAR) identifier ;
+forPart         : MUT? (type | VAR) identifier ;
 
 switchStmt      : SWITCH '(' expression ')' '{' caseClause* '}' ;
 caseClause      : (CASE pattern (',' pattern)* | DEFAULT) ':' statement* ;

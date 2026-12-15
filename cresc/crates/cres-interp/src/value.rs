@@ -58,6 +58,8 @@ pub struct Closure {
 pub enum Slot {
     Cell(Cellv),
     Field(ORef, usize),
+    /// M54 (R-4.49): Element i des Tupels, das am inneren Ort steht
+    Elem(Box<Slot>, usize),
 }
 
 #[derive(Clone)]

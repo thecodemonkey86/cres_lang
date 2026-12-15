@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.49
+// Erwartet: Ausgabe "2 zwei eins 1\n3 1 2\nw0\nw1\nz0\nz1\n1 10 20 4\n1 99"; Exit-Code 0
+// Tupelelemente als Ziele in einem Tupelziel (M54): Vertauschen, Elemente verschiedener Tupel und
+// Vektorelemente; zuerst die ganze rechte Seite, dann die Ziele von links nach rechts, Empfänger
+// und Index eines Ziels unmittelbar vor seinem Schreiben (R-8.4).
+class Log {
+public:
+    static i64 at(string name, i64 i) {
+        print(name);
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    (i64, string) t = (1, "eins");
+    (string, i64) u = ("zwei", 2);
+    (t.0, u.1) = (u.1, t.0);
+    (t.1, u.0) = (u.0, t.1);
+    print($"{t.0} {t.1} {u.0} {u.1}");
+    ((i64, i64), i64) n = ((1, 2), 3);
+    (n.0.0, n.0.1, n.1) = (n.1, n.0.0, n.0.1);
+    print($"{n.0.0} {n.0.1} {n.1}");
+    (i64, i64)[] v = [(1, 2), (3, 4)];
+    (v[Log::at("z0", 0)].1, v[Log::at("z1", 1)].0) = (Log::at("w0", 10), Log::at("w1", 20));
+    print($"{v[0].0} {v[0].1} {v[1].0} {v[1].1}");
+    i64 i = 0;
+    (i, v[i].0) = (1, 99);
+    print($"{v[0].0} {v[1].0}");
+    return 0;
+}

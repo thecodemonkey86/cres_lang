@@ -531,6 +531,16 @@ Entschieden am 11.12.2026; Einzelheiten in Kapitel 2 (Spezifikationsgerüst), �
 - [E] `+` ist erlaubt und zeigt das Vorzeichen immer (nicht zusammen mit `x`); `-` ohne Breite ist ein Fehler statt ohne Wirkung.
 - [E] Verworfen für M44: eine Breite aus einem Ausdruck, Ausrichtung zur Mitte, Tausendertrenner, wissenschaftliche Schreibweise, Formatangaben für eigene Klassen (ein Mixin `Formattable`) und `toString` an Enums, Vektoren und Tupeln.
 
+## 24e. Tupel als Orte (M54)
+
+Entschieden am 14.12.2026; Einzelheiten in „Cres Typen“ (R-4.35, R-4.49), „Cres Anweisungen und Ausdrücke“ (R-8.4, R-8.19, R-8.23) und Kapitel 5 (V-3, V-7, R-5.23).
+
+- [E] Ein Tupelelement ist ein Ort wie ein Feld; sein Schreibrecht folgt dem des Tupels. Die Sperre aus M49, die jedes Schreiben über ein Element ablehnte, entfällt. Damit braucht das Ändern eines Elements keinen Neubau des Tupels, und ein Objekt in einem Tupel ist nicht mehr eingefroren.
+- [E] Eine `const`-Variable und eine statische Konstante sind mit ihren Elementen unveränderlich: Ein Pfad nur aus Elementen unter ihnen ist nicht schreibbar (R-8.18). Die Felder eines Objekts in einem Element bleiben so schreibbar wie die eines Objekts in der Variable selbst.
+- [E] Ein Aufruf bleibt kein Zuweisungsziel, auch nicht über ein Element (`m.at(k).0 = e;`); `mut`-Argumente und `ref mut`-Bindungen über ein Element eines Aufrufergebnisses bleiben erlaubt wie seit M40.
+- [E] Zerlegung mit `mut` nur über Arrays, Vektoren und Slices; über Ketten, Einträge, Klassen mit `Iterable` und in Lambda-Parametern bleibt sie ein Fehler. Die veränderliche Zerlegung über `Map` und `SortedMap` (V-13.x des Plans) ist zurückgestellt.
+- [E] Fragen aus M53: (1) Zwischenwerte einer Anweisung werden an ihrem Ende freigegeben, der zuletzt entstandene zuerst, auch in Bedingungen und nach `base(…)` (V-7, R-8.29, R-12.11). (2) `return mut e;` in einer Methode ohne Ergebnis `ref mut` ist ein Fehler (R-5.23). (3) Zwei Meldungen an derselben Stelle mit derselben ersten Regel und demselben Text sind eine, mit den vereinigten weiteren Regeln in der Reihenfolge ihres Auftretens (beide Compiler, der Sprachserver).
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

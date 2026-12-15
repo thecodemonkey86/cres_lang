@@ -273,6 +273,17 @@ public:
         return 0;
     }
 
+    // M54: die Bindung eines Teils ohne mut aus der Umschreibung der Zerlegung (ref T x = $seq….$i,
+    // bei einem Grundtyp const T x = …); ein Teil mit mut ist ref mut
+    static bool readonlyPart(Node n) {
+        bool read = (n.kind == "ref" && n.text != "mut") || (n.kind == "local" && n.text == "const");
+        if (!read || n.kids.length < 3) {
+            return false;
+        }
+        ref Node init = n.kids[n.kids.length - 1];
+        return init.kind == "member" && init.kids.length > 1 && init.kids[0].kind == "name" && init.kids[0].text.startsWith("$seq");
+    }
+
     static bool isBinder(string k) {
         return k == "local" || k == "param" || k == "tvar" || k == "foreach" || k == "catch" || k == "ref";
     }
@@ -285,7 +296,9 @@ public:
             i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
             out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(T_PARAMETER * 256 + M_BORROWED, true, t));
         }
-        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0) {
+        // Namen mit $ stammen aus der Umschreibung (die Quelle einer Zerlegung, M49) und stehen
+        // nicht im Text
+        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0 && !n.kids[1].text.startsWith("$")) {
             ref Node id = n.kids[1];
             i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
             if (t >= T.count()) {
@@ -302,6 +315,10 @@ public:
             }
             i64 kind = k == "param" ? T_PARAMETER : T_VARIABLE;
             i64 form = syntactic >= 0 ? syntactic : ownership(p, T, t, borrowed);
+            // M54: ein Teil einer Zerlegung ohne mut ist nur lesbar; die Teile mit mut heben sich ab
+            if (LspFeatures::readonlyPart(n)) {
+                form = form + M_READONLY;
+            }
             out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(kind * 256 + form, borrowed, t));
         }
         bool level = n.kind == "unit" || n.kind == "members";
@@ -461,10 +478,10 @@ public:
                 addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_PARAMETER * 256 + M_DECLARATION + M_BORROWED);
             }
         }
-        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0) {
+        if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0 && !n.kids[1].text.startsWith("$")) {
             ref Node id = n.kids[1];
             if (id.line >= from && id.line <= to) {
-                i64 info = (k == "param" ? T_PARAMETER : T_VARIABLE) * 256;
+                i64 info = (k == "param" ? T_PARAMETER : T_VARIABLE) * 256 + (LspFeatures::readonlyPart(n) ? M_READONLY : 0);
                 addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, info + M_DECLARATION);
             }
         }

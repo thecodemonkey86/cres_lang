@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, Kapitel 5 V-5.x (Grundwert-Orte)
+// Erwartet: Ausgabe "7 8 9 ab!"; Exit-Code 0
+// return mut e; liefert in einer Methode mit Ergebnis ref mut den Ort (M40). In einer Methode mit
+// einem Wert oder ref T als Ergebnis ist return mut ein Fehler (R-5.23, M54; ch05 n34 und n35).
+class Cell {
+public:
+    i64 n = 5;
+    string s = "ab";
+
+    ref mut i64 at() mut {
+        return mut n;
+    }
+
+    ref mut string text() mut {
+        return mut s;
+    }
+}
+
+i32 main(string[] args) {
+    Cell c = new Cell();
+    {
+        ref mut i64 r = mut c.at();
+        r = 7;
+    }
+    i64 a = c.n;
+    {
+        ref mut i64 r = mut c.at();
+        r += 1;
+    }
+    i64 b = c.n;
+    {
+        ref mut i64 r = mut c.at();
+        r++;
+    }
+    {
+        ref mut string t = mut c.text();
+        t = t + "!";
+    }
+    print($"{a} {b} {c.n} {c.s}");
+    return 0;
+}

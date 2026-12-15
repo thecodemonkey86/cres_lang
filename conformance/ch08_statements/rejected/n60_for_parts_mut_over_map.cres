@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über einer Map gibt es keine Zerlegung mit mut).
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    for ((string k, mut i64 n) : mut m) { // FEHLER
+        n += 1;
+    }
+    return 0;
+}

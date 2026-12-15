@@ -608,6 +608,19 @@ private:
 
     // M46 (R-8.23): Zerlegung über eine Quelle, die keine Kette ist: Einträge einer Map (zwei
     // Namen) und, seit M49, Tupel; die Prüfung meldet jede andere Quelle
+    // M54: mut vor einem Teil oder vor der Quelle einer Zerlegung
+    static bool partsMut(Node f) {
+        if (f.text == "borrow") {
+            return true;
+        }
+        for (Node v : f.kids[0].kids) {
+            if (v.text == "mut") {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static bool isEntryFor(Node s) {
         return s.kind == "foreachparts" && s.kids[0].kids.length >= 2;
     }
@@ -751,7 +764,17 @@ private:
         startChain(mut c);
         string[] ps = partNames();
         bool[] os = partOwned();
-        if (ps.length == 1 && ids.length >= 2) {
+        if (f.kind == "foreachparts" && Desugar::partsMut(f)) {
+            // M54 (R-8.23): mut in einer Zerlegung gibt es über einer Kette nicht; die Namen
+            // gelten als fehlerhaft (ohne Folgemeldungen)
+            pre.add(late("$seqd_" + f.line.toString() + "_" + f.col.toString()));
+            for (i64 i = 0; i < ids.length; i++) {
+                Node d = nn("local", "late");
+                d.add(nn("var", ""));
+                d.add(replace(mut ids[i], Desugar::dummy()));
+                body.add(d);
+            }
+        } else if (ps.length == 1 && ids.length >= 2) {
             // M46 (R-8.23): Zerlegung eines Eintrags einer Map, seit M49 auch eines Tupels, über
             // $seqm_Zeile_Spalte_Namen (die Prüfung meldet ein Element, das keines von beiden ist
             // oder nicht so viele Teile hat)
@@ -3308,10 +3331,28 @@ private:
     // M46 (R-8.23): Zerlegung for ((K k, V v) : m) über eine Quelle, die keine Kette ist: die
     // Schleife bindet den Eintrag unter $seqm_Zeile_Spalte und die Namen an key und value; die
     // Prüfung meldet einen Eintrag, der kein Entry ist, unter R-8.23
+    //
+    // M54 (R-8.23): mit mut vor einem Teil oder vor der Quelle heißt die Hilfsform
+    // $seqm_Zeile_Spalte_Namen_ + b (mut vor der Quelle) bzw. r + je Teil 1 (mut) oder 0; ein Teil
+    // mit mut wird ein Borrow ref mut auf das Element (bei einem Grundtyp sein Ort, M40). Ohne mut
+    // vor der Quelle meldet die Prüfung den Teil mit mut.
     Node entryLoop(own Node f) mut {
         line = f.line;
         col = f.col;
         string e = "$seqm_" + f.line.toString() + "_" + f.col.toString() + "_" + f.kids[0].kids.length.toString();
+        bool borrowMut = f.text == "borrow";
+        bool anyMut = false;
+        bool[] muts = [];
+        for (Node v : f.kids[0].kids) {
+            muts.push(v.text == "mut");
+            anyMut = anyMut || v.text == "mut";
+        }
+        if (borrowMut || anyMut) {
+            e = e + "_" + (borrowMut ? "b" : "r");
+            for (bool m : muts) {
+                e = e + (m ? "1" : "0");
+            }
+        }
         Node saved = replace(mut body, blk());
         Node[] tys = [];
         Node[] ids = [];
@@ -3319,10 +3360,15 @@ private:
             tys.push(replace(mut v.kids[0], Desugar::dummy()));
             ids.push(replace(mut v.kids[1], Desugar::dummy()));
         }
-        entryParts(mut tys, mut ids, e);
+        entryPartsMut(mut tys, mut ids, muts, e);
         Node lb = replace(mut body, saved);
         lb.add(replace(mut f.kids[2], Desugar::dummy()));
-        Node loop = nn("foreach", "");
+        // ohne mut vor der Quelle leiht die Schleife trotzdem veränderbar (keine Folgemeldungen)
+        string lt = anyMut ? "mut" : "";
+        if (borrowMut || anyMut) {
+            lt = lt.length > 0 ? lt + " borrow" : "borrow";
+        }
+        Node loop = nn("foreach", lt);
         loop.add(nn("var", ""));
         loop.add(new Node("id", e, f.line, f.col));
         loop.add(replace(mut f.kids[1], Desugar::dummy()));
@@ -3333,14 +3379,21 @@ private:
     // Bindet die Namen von for an die Teile des Eintrags bzw. Tupels part (R-8.23): part.$i ist
     // das i-te Element eines Tupels bzw. bei einem Entry key und value (M49, R-4.35)
     void entryParts(mut Node[] tys, mut Node[] ids, string part) mut {
+        bool[] none = [];
+        entryPartsMut(mut tys, mut ids, none, part);
+    }
+
+    // entryParts mit mut je Teil (M54): ein Teil mit mut ist ref mut T x = mut part.$i;
+    void entryPartsMut(mut Node[] tys, mut Node[] ids, bool[] muts, string part) mut {
         for (i64 i = 0; i < ids.length; i++) {
             Node ty = replace(mut tys[i], Desugar::dummy());
             Node idn = replace(mut ids[i], Desugar::dummy());
             Node mem = nn("member", "");
             mem.add(name(part));
             mem.add(nn("id", "$" + i.toString()));
-            bool prim = Desugar::isPrim(ty);
-            Node d = nn(prim ? "local" : "ref", prim ? "const" : "");
+            bool pm = i < muts.length && muts[i];
+            bool prim = Desugar::isPrim(ty) && !pm;
+            Node d = nn(prim ? "local" : "ref", prim ? "const" : (pm ? "mut" : ""));
             d.add(ty);
             d.add(idn);
             d.add(mem);

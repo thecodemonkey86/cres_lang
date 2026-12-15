@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über einer Klasse mit MutIterable gibt es keine Zerlegung mit mut).
+using cres.core.MutIterable;
+
+class Pairs {
+    import MutIterable<(i64, i64), i64>;
+public:
+    (i64, i64)[] items = [(1, 2)];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref (i64, i64) at(i64 c) { return items[c]; }
+    ref mut (i64, i64) atMut(i64 c) mut { return mut items[c]; }
+}
+
+i32 main(string[] args) {
+    Pairs p = new Pairs();
+    for ((mut i64 a, i64 b) : mut p) { // FEHLER
+        a += b;
+    }
+    return 0;
+}

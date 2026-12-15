@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Pfad und sein Anfang stehen nicht zusammen im Tupelziel).
+i32 main(string[] args) {
+    ((i64, i64), i64) t = ((1, 2), 3);
+    (t.0, t.0.1) = ((5, 6), 7); // FEHLER
+    return 0;
+}

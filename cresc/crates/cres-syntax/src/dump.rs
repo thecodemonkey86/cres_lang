@@ -508,11 +508,11 @@ impl D {
                 self.stmt(body);
                 self.close();
             }
-            StmtKind::ForEachParts { parts, iter, body } => {
-                self.open("foreachparts", "", sp);
+            StmtKind::ForEachParts { parts, muts, borrow_mut, iter, body } => {
+                self.open("foreachparts", if *borrow_mut { "borrow" } else { "" }, sp);
                 self.open("vars", "", None);
-                for (t, i) in parts {
-                    self.open("tvar", "", None);
+                for (k, (t, i)) in parts.iter().enumerate() {
+                    self.open("tvar", if muts.get(k) == Some(&true) { "mut" } else { "" }, None);
                     match t {
                         VarType::Var => self.line("var", "", None),
                         VarType::Type(t) => self.ty(t),

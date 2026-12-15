@@ -178,7 +178,63 @@ impl Slot {
         match self {
             Self::Cell(cell) => read(&cell.borrow()),
             Self::Field(object, index) => read(&object.slots.borrow()[*index]),
+            Self::Elem(..) => {
+                let mut f = Some(read);
+                let mut out = Value::Void;
+                self.visit(&mut |v| {
+                    if let Some(g) = f.take() {
+                        out = g(v);
+                    }
+                });
+                out
+            }
         }
+    }
+
+    /// M54: f mit dem Wert am Ort aufrufen, auch in einem Tupelelement (ohne generische
+    /// Rekursion); false, wenn dort kein Tupel steht
+    fn visit(&self, f: &mut dyn FnMut(&Value)) -> bool {
+        if let Some(p) = self.inner_place() {
+            return p.visit(f);
+        }
+        match self {
+            Self::Cell(cell) => f(&cell.borrow()),
+            Self::Field(object, index) => f(&object.slots.borrow()[*index]),
+            Self::Elem(inner, i) => {
+                let mut ok = false;
+                inner.visit(&mut |t| {
+                    if let Value::Tuple(vs) = t {
+                        f(&vs[*i]);
+                        ok = true;
+                    }
+                });
+                return ok;
+            }
+        }
+        true
+    }
+
+    /// M54: den Wert am Ort ändern (durch einen Ort in einer Variable und in ein Tupelelement
+    /// hinein); false, wenn dort kein Tupel steht
+    fn visit_mut(&self, f: &mut dyn FnMut(&mut Value)) -> bool {
+        if let Some(p) = self.inner_place() {
+            return p.visit_mut(f);
+        }
+        match self {
+            Self::Cell(cell) => f(&mut cell.borrow_mut()),
+            Self::Field(object, index) => f(&mut object.slots.borrow_mut()[*index]),
+            Self::Elem(inner, i) => {
+                let mut ok = false;
+                inner.visit_mut(&mut |t| {
+                    if let Value::Tuple(vs) = t {
+                        f(&mut vs[*i]);
+                        ok = true;
+                    }
+                });
+                return ok;
+            }
+        }
+        true
     }
 
     /// Der Ort, den die Variable hält (M40)
@@ -188,7 +244,7 @@ impl Slot {
                 Value::Place(p) => Some(p.clone()),
                 _ => None,
             },
-            Self::Field(..) => None,
+            Self::Field(..) | Self::Elem(..) => None,
         }
     }
 }
@@ -197,7 +253,8 @@ impl Slot {
 /// String ist, sonst eine Sicht auf ihn
 fn entry_place(e: ORef) -> Value {
     let v = e.slots.borrow()[1].view();
-    if prim_of_value(&v).is_some() {
+    // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
+    if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) {
         Value::Place(Slot::Field(e, 1))
     } else {
         v
@@ -1807,6 +1864,11 @@ impl Interp {
                 _ => return Err(self.internal("for über diesen Wert ist noch nicht umgesetzt (Meilenstein M5)")),
             };
             i += 1;
+            // M54: for (mut (T₁, …) x : mut c): x ist der Ort des Tupels im Vektor
+            let item = match (&item, coll.obj()) {
+                (Value::Tuple(_), Some(o)) if mutable => Value::Place(Slot::Field(o.clone(), pos)),
+                _ => item,
+            };
             let r = self.with_scope(|it| {
                 it.declare(&name.name, item);
                 let r = it.stmt(body);
@@ -2088,6 +2150,13 @@ impl Interp {
                 self.field_slot(self.key(e), o, &n.name)
             }
             E::Member { object, name, .. } => {
+                // M54 (R-4.49): ein Element eines Tupels ist ein Ort im Tupel
+                if let Some(i) = name.name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
+                    if matches!(self.expr_info(object).ty(), Some(Ty::Tuple(_))) {
+                        let inner = self.slot(object)?;
+                        return Ok(Slot::Elem(Box::new(inner), i));
+                    }
+                }
                 let ov = self.eval(object)?;
                 let ov = self.temp(ov);
                 let Some(o) = ov.obj().cloned() else { return Err(self.internal(format!("kein Objekt für .{}", name.name))) };
@@ -2133,7 +2202,8 @@ impl Interp {
             _ => return self.eval(e),
         };
         let v = s.read(Value::view);
-        Ok(if prim_of_value(&v).is_some() { Value::Place(s) } else { v })
+        // M54: auch ein Tupel ist ein Ort, damit ein Borrow darauf in die Elemente schreibt
+        Ok(if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) { Value::Place(s) } else { v })
     }
 
     fn field_index(&mut self, site: Key, class: DefId, name: &str) -> Option<usize> {
@@ -2192,6 +2262,12 @@ impl Interp {
         match s {
             Slot::Cell(c) => c.replace(v),
             Slot::Field(o, i) => std::mem::replace(&mut o.slots.borrow_mut()[*i], v),
+            Slot::Elem(..) => {
+                let mut v = Some(v);
+                let mut old = Value::Void;
+                s.visit_mut(&mut |x| old = std::mem::replace(x, v.take().unwrap_or(Value::Void)));
+                old
+            }
         }
     }
 
@@ -3241,11 +3317,16 @@ impl Interp {
                 && params.get(i).is_some_and(|p| {
                     p.mode == Mode::Mut && (matches!(p.ty, Ty::Prim(_)) || (matches!(p.ty, Ty::Param(_)) && matches!(info.ty(), Some(Ty::Prim(_)))))
                 });
+            // M54: ein mut-Parameter vom Tupeltyp ist ein Ort, durch den der Aufruf in die
+            // Elemente schreibt (wie eine ref-mut-Bindung)
+            let tuple_place = a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Mut && matches!(p.ty, Ty::Tuple(_)));
             let v = if by_place {
                 let s = self.slot(&a.expr)?;
                 let v = s.read(Value::view);
                 back.push((i, s));
                 v
+            } else if tuple_place {
+                self.place_value(&a.expr)?
             } else if let Some(pv) = self.mut_arg_place(a, locked.contains(&i))? {
                 match pv {
                     Ok(s) => {
@@ -3572,11 +3653,15 @@ impl Interp {
             let takes = c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
             let info = self.expr_info(&a.expr);
             let by_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty(), Some(Ty::Prim(_)));
+            // M54: ein mut-Parameter vom Tupeltyp ist ein Ort (siehe args)
+            let tuple_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty(), Some(Ty::Tuple(_)));
             let v = if by_place {
                 let s = self.slot(&a.expr)?;
                 let v = s.read(Value::view);
                 back.push((i, s));
                 v
+            } else if tuple_place {
+                self.place_value(&a.expr)?
             } else if let Some(pv) = self.mut_arg_place(a, false)? {
                 match pv {
                     Ok(s) => {

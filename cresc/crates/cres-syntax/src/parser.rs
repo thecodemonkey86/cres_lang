@@ -873,13 +873,16 @@ impl Parser {
     fn for_stmt(&mut self) -> PResult<StmtKind> {
         self.expect_k(K::For)?;
         self.expect_p(P::LParen)?;
-        // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' expression ')' statement
-        // mit forPart : (type | VAR) identifier (Zerlegung der Teile eines Elements einer Kette)
+        // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')'
+        // statement mit forPart : MUT? (type | VAR) identifier (Zerlegung der Teile eines Elements;
+        // M54: mut vor einem Teil und vor der Quelle, R-8.23)
         if self.is_p(P::LParen) {
-            if let Some(parts) = self.attempt(|p| {
+            if let Some((parts, muts)) = self.attempt(|p| {
                 p.expect_p(P::LParen)?;
                 let mut parts = Vec::new();
+                let mut muts = Vec::new();
                 loop {
+                    muts.push(p.eat_k(K::Mut));
                     let ty = if p.eat_k(K::Var) { VarType::Var } else { VarType::Type(p.ty(TypeCtx::Plain)?) };
                     let name = p.ident()?;
                     parts.push((ty, name));
@@ -892,12 +895,13 @@ impl Parser {
                 }
                 p.expect_p(P::RParen)?;
                 p.expect_p(P::Colon)?;
-                Ok(parts)
+                Ok((parts, muts))
             }) {
+                let borrow_mut = self.eat_k(K::Mut);
                 let iter = self.expression()?;
                 self.expect_p(P::RParen)?;
                 let body = Box::new(self.statement()?);
-                return Ok(StmtKind::ForEachParts { parts, iter, body });
+                return Ok(StmtKind::ForEachParts { parts, muts, borrow_mut, iter, body });
             }
         }
         // forEachStmt : FOR '(' MUT? (type | VAR) identifier ':' MUT? expression ')' statement

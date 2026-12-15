@@ -326,7 +326,8 @@ public:
     // M40: Ort des Platzes i von o, wenn dort ein Grundwert oder string steht; sonst eine Sicht
     static shared Val placeOf(shared Obj o, i64 i) {
         shared Val v = o.slots[i];
-        if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
+        // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
+        if ((v.k >= Tag::BOOL && v.k <= Tag::STR) || v.k == Tag::TUPLE) {
             Val p = new Val(Tag::PLACE);
             p.o = o;
             p.y = i;

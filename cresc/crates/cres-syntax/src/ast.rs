@@ -375,7 +375,8 @@ pub enum StmtKind {
     ForEach { ty: VarType, mutable: bool, name: Ident, borrow_mut: bool, iter: Expr, body: Box<Stmt> },
     /// M45: `for ((T₁ x₁, …, Tₙ xₙ) : kette) S`, Zerlegung der Teile eines Elements einer Kette
     /// (R-13.113); bleibt sie nach der Umschreibung stehen, ist es ein Fehler (R-8.23)
-    ForEachParts { parts: Vec<(VarType, Ident)>, iter: Expr, body: Box<Stmt> },
+    /// M54 (R-8.23): muts je Teil `mut`, borrow_mut `mut` vor der Quelle
+    ForEachParts { parts: Vec<(VarType, Ident)>, muts: Vec<bool>, borrow_mut: bool, iter: Expr, body: Box<Stmt> },
     Switch { subject: Expr, cases: Vec<CaseClause> },
     /// `lam` (M50): erzeugter Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern; bei
     /// einem `void`-Lambda ein Ausdruck ohne Wert (R-10.19)

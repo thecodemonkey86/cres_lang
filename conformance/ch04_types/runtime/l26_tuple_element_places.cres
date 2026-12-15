@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49, R-5.7, R-5.9, R-5.17
+// Erwartet: Ausgabe "2 s+ 202\n20 s+!\n6 5\nalt neu true true\nb c 1\n42 1\n255 -3000 1.75 c true 3\n6 123"; Exit-Code 0
+// Orte in Tupeln (M54): ein Element als mut-Argument und als ref mut-Borrow, eine mut-Methode und
+// ein Feld eines Objekts im Tupel, auch unter einer const-Variable (die Felder des Objekts
+// bleiben schreibbar), replace und take an Elementen, Tupel mit Typ-Parameter in generischem Code,
+// Vektoren aus Tupeln mit schmalen Grundtypen und ein Lambda, das ein Element schreibt.
+class Box {
+public:
+    i64 n = 0;
+    void bump() mut { n++; }
+}
+
+class Pair<T> {
+public:
+    (T, i64) item;
+    constructor(own T x) { item = (x, 0); }
+    void put(own T x) mut {
+        item.0 = x;
+        item.1++;
+    }
+    T swap(own T x) mut {
+        return replace(mut item.0, x);
+    }
+}
+
+class U {
+public:
+    static void inc(mut i64 x) { x += 1; }
+    static void grow(mut string s) { s = s + "+"; }
+    static void touch(mut Box b) { b.n += 100; }
+}
+
+i32 main(string[] args) {
+    (i64, string, Box) t = (1, "s", new Box());
+    U::inc(mut t.0);
+    U::grow(mut t.1);
+    U::touch(mut t.2);
+    t.2.bump();
+    t.2.n *= 2;
+    print($"{t.0} {t.1} {t.2.n}");
+    {
+        ref mut i64 a = mut t.0;
+        ref mut string b = mut t.1;
+        a = a * 10;
+        b = b + "!";
+    }
+    print($"{t.0} {t.1}");
+    const (Box, i64) c = (new Box(), 5);
+    c.0.n += 3;
+    c.0.n *= 2;
+    print($"{c.0.n} {c.1}");
+    (string, Box?) r = ("alt", new Box());
+    string old = replace(mut r.0, "neu");
+    Box? got = take(mut r.1);
+    print($"{old} {r.0} {got != null} {r.1 == null}");
+    Pair<string> p = new Pair<string>("a");
+    p.put("b");
+    string was = p.swap("c");
+    print($"{was} {p.item.0} {p.item.1}");
+    Pair<i64> q = new Pair<i64>(1);
+    q.put(2);
+    q.item.0 += 40;
+    print($"{q.item.0} {q.item.1}");
+    (ui8, i16, f32, char, bool)[] w = [(250, -3, 1.5, 'a', false), (1, 2, 0.25, 'b', true)];
+    w[0].0 += 5;
+    w[0].1 *= 1000;
+    w[1].2 = w[1].2 + w[0].2;
+    w[1].3 = 'c';
+    w[0].4 = !w[0].4;
+    U::inc(mut w[1].1);
+    print($"{w[0].0} {w[0].1} {w[1].2} {w[1].3} {w[0].4} {w[1].1}");
+    (i64, i64) acc = (0, 0);
+    i64[] xs = [1, 2, 3];
+    for (i64 x : xs) {
+        acc.0 += x;
+        acc.1 = acc.1 * 10 + x;
+    }
+    print($"{acc.0} {acc.1}");
+    return 0;
+}

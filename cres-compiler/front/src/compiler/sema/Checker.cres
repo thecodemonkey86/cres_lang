@@ -393,6 +393,29 @@ public:
         rt = new RtInfo(ws.nodeCount);
         bool[] none = [];
         runUnits(ws, unitsOf(ws, false, none), true);
+        p.diags = Checker::mergedDiags(p.diags);
+    }
+
+    // M54 (Frage aus M53): Meldungen an derselben Stelle mit derselben ersten Regel und demselben
+    // Text sind eine, mit den vereinigten weiteren Regeln in der Reihenfolge ihres Auftretens
+    static Diag[] mergedDiags(Diag[] ds) {
+        Diag[] out = [];
+        Map<string, i64> at = new Map<string, i64>();
+        for (Diag d : ds) {
+            string key = d.file + ":" + d.line.toString() + ":" + d.col.toString() + ":" + d.rule + ":" + (d.warning ? "w" : "e") + ":" + d.message;
+            i64? k = at.get(key);
+            if (k == null) {
+                at.put(key, out.length);
+                out.push(Checker::dupDiag(d));
+                continue;
+            }
+            for (string a : d.also) {
+                if (!out[k].also.contains(a)) {
+                    out[k].also.push(a);
+                }
+            }
+        }
+        return out;
     }
 
     // Sprachserver (M26): prüft nur die Rümpfe der Dateien mit only[f]; die Angaben je Knoten
@@ -1691,6 +1714,12 @@ private:
             }
             return true;
         }
+        // M54 (R-8.23): mut in einer Zerlegung über einer Kette: $seqd_Zeile_Spalte
+        if (name.startsWith("$seqd_")) {
+            string[] fs = name.split("_");
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", "mut in a decomposition is only allowed over an array, a vector or a slice, not over a chain");
+            return true;
+        }
         // M46: sammelnde Stufe im Lambda von flatMap oder im Argument von concat:
         // $seqq_Zeile_Spalte_Stufe (R-13.118)
         if (name.startsWith("$seqq_")) {
@@ -1714,7 +1743,18 @@ private:
                 u = types.error();
             }
             i64 entry = p.lookupFull("cres.collections.Entry");
+            // M54: mut je Teil (b/r und je Teil 1 oder 0, siehe die Umschreibung)
+            string flags = fs.length > 4 ? fs[4] : "";
+            bool partMut = flags.length > 1 && flags.substring(1, flags.length).contains("1");
+            if (flags.startsWith("r") && partMut) {
+                err(l, c, "R-8.23", "A part with mut requires mut before the source of the loop");
+                return false;
+            }
             if (entry >= 0 && types.kind(u) == TK::Named && types.idOf(u) == entry) {
+                if (partMut) {
+                    err(l, c, "R-8.23", "A decomposition of entries (Entry<K, V>) cannot have parts with mut");
+                    return false;
+                }
                 if (n == 2) {
                     return true;
                 }
@@ -1954,6 +1994,36 @@ private:
     }
 
     // Ort eines Ausdrucks (Kapitel 5, Abschnitt 3.1), falls er einer ist
+    // M54 (R-8.18): ein Element einer statischen Konstante (K::C.0, im Rumpf C.0)
+    bool staticConstElement(Node e) mut {
+        if (e.kind == "paren") {
+            return staticConstElement(e.kids[0]);
+        }
+        if (e.kind != "member" || !Checker::isElementSeg(e.kids[1].text)) {
+            return false;
+        }
+        return staticConstRoot(e.kids[0]);
+    }
+
+    // das Objekt o eines Elements: eine statische Konstante oder wieder ein solches Element
+    bool staticConstRoot(Node o) mut {
+        if (o.kind == "paren") {
+            return staticConstRoot(o.kids[0]);
+        }
+        if (o.kind == "static") {
+            return true;
+        }
+        if (o.kind == "name" && findLocal(o.text) < 0) {
+            i64 st = selfTy();
+            if (st < 0) {
+                return false;
+            }
+            FieldInfo? f = p.fieldOf(mut types, st, o.text);
+            return f != null && f.isStatic;
+        }
+        return staticConstElement(o);
+    }
+
     Place? placeOf(Node e) mut {
         if (e.kind == "paren") {
             return placeOf(e.kids[0]);
@@ -1991,6 +2061,27 @@ private:
             return o.child("[]");
         }
         return null;
+    }
+
+    // M54: Abschnitt eines Orts, der ein Tupelelement ist ($0, $1, …)
+    // M54: Ist e ein Element (über Elemente und Klammern) des Ergebnisses eines Aufrufs?
+    static bool elementOfCall(Node e) {
+        if (e.kind == "paren") {
+            return elementOfCall(e.kids[0]);
+        }
+        if (e.kind == "member" && Checker::isElementSeg(e.kids[1].text)) {
+            return elementOfCall(e.kids[0]);
+        }
+        return e.kind == "call";
+    }
+
+    // M54: Array, Vektor oder Bereich (Quellen einer Zerlegung mit mut)
+    static bool seqKind(TK k) {
+        return k == TK::Array || k == TK::Vector || k == TK::Slice;
+    }
+
+    static bool isElementSeg(string seg) {
+        return seg.length > 1 && seg.startsWith("$") && seg[1] >= '0' && seg[1] <= '9';
     }
 
     string placeName(Place pl) {
@@ -2100,14 +2191,10 @@ private:
     }
 
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
+    // M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt dem
+    // des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil ihres
+    // Werts und nicht schreibbar.
     bool writable(Place pl, i32 line, i32 col, string rule) mut {
-        for (string seg : pl.path) {
-            if (seg.length > 1 && seg.startsWith("$") && seg[1] >= '0' && seg[1] <= '9') {
-                // M50 (R-4.49): ein Element eines Tupels ist ein lesender Ort
-                err(line, col, "R-4.49", "The tuple element ." + seg.substring(1, seg.length) + " is read-only");
-                return false;
-            }
-        }
         if (pl.root == -1) {
             if (!thisMut) {
                 err(line, col, rule, "this is borrowed read-only in a method without mut");
@@ -2132,6 +2219,17 @@ private:
         if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Bound || kind == LK::Loop) && !locals[i].mutFlag)) {
             ok = false;
         } else if (kind == LK::Const) {
+            bool onlyElements = true;
+            for (string seg : pl.path) {
+                if (!Checker::isElementSeg(seg)) {
+                    onlyElements = false;
+                    break;
+                }
+            }
+            if (pl.path.length > 0 && onlyElements) {
+                err(line, col, "R-8.18", placeName(pl) + " is part of the const variable " + name);
+                return false;
+            }
             ok = pl.path.length > 0;
         }
         if (!ok) {
@@ -2758,6 +2856,22 @@ private:
         if (collectChains && s.kids[1].text.startsWith("$seq") && hasOwnSeq(it)) {
             chainSignal("s", s.kids[1]);
         }
+        // M54 (R-8.23): eine Zerlegung mit mut-Teilen nur über einem Array, einem Vektor oder
+        // einem Bereich
+        i64 sit = types.stripNull(it);
+        sit = types.unformed(sit);
+        TK sk = types.kind(sit);
+        if (mutEl && s.kids[1].text.startsWith("$seqm_") && !types.isError(it) && !Checker::seqKind(sk)) {
+            string[] fs = s.kids[1].text.split("_");
+            string msg = "mut in a decomposition is only allowed over an array, a vector or a slice, not over " + show(it);
+            err(i32::parse(fs[1]), i32::parse(fs[2]), "R-8.23", msg);
+            pushScope();
+            i64 et = types.error();
+            discard declare(s.kids[1], et, LK::Loop, Mode::Read, true);
+            looped(s);
+            popScope();
+            return;
+        }
         if (types.isNullable(it) && !types.isError(it)) {
             string[] also = nullReason(iter);
             string msg = show(it) + " is nullable and has not been checked";
@@ -2804,6 +2918,10 @@ private:
         i64 rty = frames[t].ret?.ty ?? types.simple(TK::Void);
         bool rmut = frames[t].ret?.mutable ?? false;
         bool hasV = s.kids.length > 0;
+        // M54 (R-5.23, Frage aus M53): return mut nur, wo das Ergebnis ref mut ist
+        if (s.text == "mut" && !(hasRet && rk == RetKind::Ref && rmut)) {
+            err(s.line, s.col, "R-5.23", "return mut is only allowed in a method whose result is ref mut");
+        }
         if (hasRet && rk == RetKind::Void) {
             if (hasV && s.text == "lam") {
                 // M50 (R-10.19): der Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern
@@ -2834,7 +2952,7 @@ private:
                 string[] a = ["V-2"];
                 errAlso(v.line, v.col, "R-5.23", a, "Cannot return a borrow of a shared field");
             } else if (pl != null && pl.root == -1) {
-                if (rmut || s.text == "mut") {
+                if (rmut) {
                     discard writable(pl, v.line, v.col, "R-5.23");
                 }
                 // ein veränderlicher Borrow entsteht nur mit return mut
@@ -3229,7 +3347,11 @@ private:
         i64 depth = scopeMarks.length;
         Place? pl = unwrappedPlace(init);
         string tk = unwrappedKind(init);
-        if (pl != null) {
+        if (mutable && Checker::safeStep(init)) {
+            // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
+            string[] a6 = ["R-6.16"];
+            errAlso(init.line, init.col, "R-5.17", a6, exprText(init) + " contains ?. and cannot be borrowed with mut");
+        } else if (pl != null) {
             if (mutable) {
                 discard writable(pl, init.line, init.col, "R-5.17");
                 access(pl, true, init.line, init.col);
@@ -3462,6 +3584,14 @@ private:
                         string pn = placeName(pl);
                         if (Program::hasString(seenTargets, pn)) {
                             err(x.line, x.col, "R-8.19", pn + " appears more than once in the tuple target");
+                        } else {
+                            // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
+                            for (string sn : seenTargets) {
+                                if (pn.startsWith(sn + ".") || sn.startsWith(pn + ".")) {
+                                    err(x.line, x.col, "R-8.19", sn + " and " + pn + " overlap in the tuple target");
+                                    break;
+                                }
+                            }
                         }
                         seenTargets.push(pn);
                     }
@@ -3602,8 +3732,26 @@ private:
         return false;
     }
 
+    // M54: Geht der Ort über einen sicheren Zugriff ?. (R-6.16)? Dann ist er kein Ziel: a?.f und
+    // t?.0 sind Werte, die null sein können, keine Orte.
+    static bool safeStep(Node e) {
+        if (e.kind == "member") {
+            return e.text == "safe" || safeStep(e.kids[0]);
+        }
+        if (e.kind == "index" || e.kind == "paren") {
+            return safeStep(e.kids[0]);
+        }
+        return false;
+    }
+
     // Typ eines Zuweisungsziels; prüft R-8.18, R-8.19, R-4.19, das Schreibrecht und die Loans
     i64 lvalue(Node e) mut {
+        if ((e.kind == "member" || e.kind == "index") && Checker::safeStep(e)) {
+            discard expr(e, -1);
+            string[] a = ["R-6.16"];
+            errAlso(e.line, e.col, "R-8.19", a, exprText(e) + " contains ?. and is not an assignment target");
+            return types.error();
+        }
         if (e.kind == "name") {
             i64 i = findLocal(e.text);
             if (i >= 0) {
@@ -3631,6 +3779,12 @@ private:
                     err(e.line, e.col, "R-10.11", n + " is captured by the own lambda and is immutable");
                 }
                 access(new Place(id), true, e.line, e.col);
+                // M54: das Ziel ist ein Verweis wie jeder Name (Sprachserver: Hervorhebung beim
+                // Schreiben, Verweise, Umbenennen)
+                if (p.trackRefs && locals[i].line > 0) {
+                    i64 here = file;
+                    p.setRef(e.id, here, locals[i].line, locals[i].col, show(lty) + " " + n);
+                }
                 // Typ eines Grundwert-Ziels für den Codegenerator (native Zuweisung, M7)
                 if (quiet == 0 && e.id >= 0 && types.kind(lty) == TK::Prim) {
                     setType(e.id, lty);
@@ -3661,6 +3815,15 @@ private:
         }
         if (e.kind == "member") {
             i64 t = expr(e, -1);
+            if (Checker::isElementSeg(e.kids[1].text) && Checker::elementOfCall(e)) {
+                // M54 (R-8.19): ein Aufruf bleibt kein Ziel (M40), auch nicht über ein Element
+                err(e.line, e.col, "R-8.19", "A call is not an assignment target; bind its result with ref mut first");
+                return types.error();
+            }
+            if (staticConstElement(e)) {
+                err(e.line, e.col, "R-8.18", exprText(e) + " is part of a static constant");
+                return t;
+            }
             Place? pl = placeOf(e);
             if (pl != null) {
                 discard writable(pl, e.line, e.col, "R-5.13");
@@ -6674,6 +6837,16 @@ private:
                 consume(x, at, pty, "R-5.3", a9);
             } else if (pm != Mode::Own) {
                 bool mutable = pm == Mode::Mut;
+                if (mutable && Checker::safeStep(x)) {
+                    // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
+                    string[] a6 = ["R-6.16"];
+                    errAlso(x.line, x.col, "R-5.9", a6, exprText(x) + " contains ?. and cannot be passed with mut");
+                    continue;
+                }
+                if (mutable && staticConstElement(x)) {
+                    err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
+                    continue;
+                }
                 Place? pl = placeOf(x);
                 if (pl == null) {
                     continue;
@@ -7829,6 +8002,10 @@ private:
     // Das Feld in take(mut x.f) und replace(mut x.f, v): ein Ort, der verändert wird (R-5.7)
     i64 fieldArg(Node x) mut {
         i64 t = expr(x, -1);
+        if (staticConstElement(x)) {
+            err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
+            return t;
+        }
         Place? pl = placeOf(x);
         if (pl != null) {
             discard writable(pl, x.line, x.col, "R-5.7");
@@ -7855,10 +8032,24 @@ private:
             if (e.text == "safe" && !Checker::isCont(e)) {
                 sep = "?.";
             }
-            return exprText(e.kids[0]) + sep + e.kids[1].text;
+            // M54: ein Tupelelement heißt wie geschrieben (t.0)
+            string mn = e.kids[1].text;
+            if (Checker::isElementSeg(mn)) {
+                mn = mn.substring(1, mn.length);
+            }
+            return exprText(e.kids[0]) + sep + mn;
         }
         if (e.kind == "index") {
             return exprText(e.kids[0]) + "[…]";
+        }
+        // M54: K::C
+        if (e.kind == "static" && e.kids.length > 0 && e.kids[0].kids.length > 1) {
+            ref Node sr = e.kids[0];
+            if (sr.kids[0].kind == "typename" && sr.kids[0].kids.length > 0 && sr.kids[0].kids[0].kids.length > 0) {
+                ref Node q = sr.kids[0].kids[0];
+                return q.kids[q.kids.length - 1].text + "::" + sr.kids[1].text;
+            }
+            return sr.kids[1].text;
         }
         if (e.kind == "call") {
             return exprText(e.kids[0]) + "(…)";

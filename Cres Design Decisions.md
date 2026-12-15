@@ -531,6 +531,16 @@ Decided on 11.12.2026; details in Chapter 2 (specification outline), "Cres State
 - [E] `+` is allowed and always shows the sign (not together with `x`); `-` without a width is an error instead of having no effect.
 - [E] Rejected for M44: a width from an expression, centring, thousands separators, scientific notation, format specifiers for user classes (a mixin `Formattable`) and `toString` on enums, vectors and tuples.
 
+## 24e. Tuples as places (M54)
+
+Decided on 14.12.2026; details in "Cres Types" (R-4.35, R-4.49), "Cres Statements and Expressions" (R-8.4, R-8.19, R-8.23) and Chapter 5 (V-3, V-7, R-5.23).
+
+- [E] A tuple element is a place like a field; its write permission follows that of the tuple. The lock from M49 that rejected every write through an element is gone. Changing an element thus needs no rebuilt tuple, and an object in a tuple is no longer frozen.
+- [E] A `const` variable and a static constant are immutable with their elements: a path of only elements under them is not writable (R-8.18). The fields of an object in an element stay as writable as those of an object in the variable itself.
+- [E] A call stays no assignment target, also through an element (`m.at(k).0 = e;`); `mut` arguments and `ref mut` bindings through an element of a call result stay allowed as since M40.
+- [E] Decomposition with `mut` only over arrays, vectors and slices; over chains, entries, classes with `Iterable` and in lambda parameters it stays an error. The mutable decomposition over `Map` and `SortedMap` (V-13.x of the plan) is deferred.
+- [E] Questions from M53: (1) temporaries of a statement are released at its end, the last created first, also in conditions and after `base(…)` (V-7, R-8.29, R-12.11). (2) `return mut e;` in a method without the result `ref mut` is an error (R-5.23). (3) Two reports at the same place with the same first rule and the same text are one, with the further rules united in the order of their occurrence (both compilers, the language server).
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

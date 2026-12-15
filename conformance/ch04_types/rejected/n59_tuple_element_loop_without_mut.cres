@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Schleifenvariable ohne mut ist ein lesender Borrow).
+i32 main(string[] args) {
+    (i64, i64)[] v = [(1, 2)];
+    for ((i64, i64) t : v) {
+        t.0 += 1; // FEHLER
+    }
+    return 0;
+}

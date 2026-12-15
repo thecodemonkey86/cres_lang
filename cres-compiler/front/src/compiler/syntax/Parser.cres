@@ -1314,8 +1314,9 @@ private:
         }
     }
 
-    // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' expression ')' statement
-    // mit forPart : (type | VAR) identifier (Zerlegung der Teile eines Elements einer Kette)
+    // M45: forEachStmt : FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')' statement
+    // mit forPart : MUT? (type | VAR) identifier (Zerlegung der Teile eines Elements; M54: mut vor
+    // einem Teil, Text "mut" der tvar, und vor der Quelle, Text "borrow" des Knotens; R-8.23)
     Node? forPartsHead(i32 l, i32 c) mut {
         if (!isP(Sym::LParen)) {
             return null;
@@ -1326,7 +1327,8 @@ private:
             expectP(Sym::LParen);
             Node vars = node("vars", "");
             while (true) {
-                Node v = node("tvar", "");
+                bool pm = eatK(Sym::Mut);
+                Node v = node("tvar", pm ? "mut" : "");
                 if (eatK(Sym::Var)) {
                     v.add(node("var", ""));
                 } else {
@@ -1358,6 +1360,9 @@ private:
         expectP(Sym::LParen);
         Node? parts = forPartsHead(l, c);
         if (parts != null) {
+            if (eatK(Sym::Mut)) {
+                parts.text = "borrow";
+            }
             parts.add(expression());
             expectP(Sym::RParen);
             parts.add(statement());

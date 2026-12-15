@@ -920,9 +920,14 @@ public:
                 break;
             }
             case 182: {
-                // PLACEGET d, place, Art * 64 + Typ + 1 (in c)
+                // PLACEGET d, place, Art * 64 + Typ + 1 (in c), x = 1: Sicht
                 shared Val pg = it.rv[fb + b];
                 shared Val v = placeGet(mut it, pg);
+                if (x == 1) {
+                    // M54: ein Tupel am Ort besitzt seine Elemente; gelesen wird eine Sicht,
+                    // sonst gäbe der Zwischenwert ein Objekt darin frei
+                    v = Val::view(v);
+                }
                 store(mut it, fb + a, c / 64, c % 64 - 1, v);
                 break;
             }
@@ -946,6 +951,35 @@ public:
                 shared Val v = boxed(mut it, fb + b, c / 64, c % 64 - 1);
                 shared Val ps = it.rv[fb + a];
                 placeSet(mut it, ps, v);
+                break;
+            }
+            case 190: {
+                // TUPGET d, Wurzel, Art * 64 + Typ + 1 (in c), Pfad (M54)
+                shared Val t = tupRoot(mut it, fr, fb, x / Va::PATHROOT, b);
+                store(mut it, fb + a, c / 64, c % 64 - 1, tupAt(t, x));
+                break;
+            }
+            case 191: {
+                // TUPSET Wurzel, Wert (Art * 64 + Typ + 1 in c), Pfad (M54)
+                shared Val v = boxed(mut it, fb + b, c / 64, c % 64 - 1);
+                i64 path = x >= 0 ? x : it.ri[fb - x - 1];
+                tupPut(mut it, fr, fb, path, a, v);
+                break;
+            }
+            case 192: {
+                // TUPPLACE d, Ort, Pfad (M54): Ort des Elements
+                shared Val pv = it.rv[fb + b];
+                if (pv.k != Tag::PLACE) {
+                    it.rv[fb + a] = Val::view(tupAt(pv, x));
+                    break;
+                }
+                Val np = new Val(Tag::PLACE);
+                np.o = pv.o;
+                np.x = pv.x;
+                np.y = pv.y;
+                np.z = tupJoin(pv.z, x % Va::PATHROOT);
+                shared Val npr = np;
+                it.rv[fb + a] = npr;
                 break;
             }
             case 186: {
@@ -3155,6 +3189,21 @@ public:
                     try {
                         if (fn.rAct[k] == Va::BACKPLACE) {
                             backPlace(mut it, fi, fb, fn.rReg[k], fn.rArg[k]);
+                        } else if (fn.rAct[k] == Va::BACKTUP) {
+                            // M54: Puffer eines mut-Arguments an ein Tupelelement
+                            i64 ta = fn.rArg[k];
+                            i64 ai = ta / (Va::PATHROOT * 8);
+                            if (ai < it.back.length) {
+                                shared Val bk = it.back[ai];
+                                tupPut(mut it, fi, fb, ta % (Va::PATHROOT * 8), fn.rReg[k], bk);
+                            }
+                        } else if (fn.rAct[k] == Va::TUPBACK) {
+                            // M54: ref-mut-Bindung an ein Tupelelement
+                            i64 ta = fn.rArg[k];
+                            shared Val tv = boxed(mut it, fb + fn.rReg[k], (ta / 64) % 4, ta % 64 - 1);
+                            i64 regs = ta / 256;
+                            i64 tpath = it.ri[fb + regs / 1048576];
+                            tupPut(mut it, fi, fb, tpath, regs % 1048576, tv);
                         } else if (fn.rAct[k] == Va::PLACESET) {
                             i64 fa = fn.rArg[k];
                             shared Val pv = boxed(mut it, fb + fn.rReg[k], (fa / 64) % 4, fa % 64 - 1);
@@ -3187,7 +3236,8 @@ public:
     // R[coll] (Vektor oder Bereich) schreiben, wenn es ein Grundwert oder string ist
     static void forBack(mut ByteRuntime it, i64 fb, i64 r, i64 coll, i64 cur, i64 k, i64 tag) {
         shared Val v = boxed(mut it, fb + r, k, tag);
-        if (v.k < Tag::BOOL || v.k > Tag::STR) {
+        // M54: auch ein Tupel (for (mut (T₁, …) x : mut c))
+        if ((v.k < Tag::BOOL || v.k > Tag::STR) && v.k != Tag::TUPLE) {
             return;
         }
         shared Val cv = it.rv[fb + coll];
@@ -3209,11 +3259,20 @@ public:
         }
     }
 
-    // M40: Wert am Ort v (Tag PLACE); sonst v selbst
+    // M40: Wert am Ort v (Tag PLACE); sonst v selbst. M54: z ist der Pfad eines Tupelelements
+    // im Wert am Platz (0: der Wert selbst)
     static shared Val placeGet(mut ByteRuntime it, shared Val v) {
         if (v.k != Tag::PLACE) {
             return v;
         }
+        shared Val bv = placeBase(mut it, v);
+        if (v.z != 0) {
+            return tupAt(bv, v.z);
+        }
+        return bv;
+    }
+
+    static shared Val placeBase(mut ByteRuntime it, shared Val v) {
         shared Obj? o = v.o;
         if (o == null) {
             return Sync::lockState(mut it, v.x);
@@ -3224,18 +3283,111 @@ public:
         return o.slots[v.y];
     }
 
-    // M40: Grundwert oder string v an den Ort p schreiben (nichts, wenn p kein Ort ist)
+    // M40: Grundwert oder string v an den Ort p schreiben (nichts, wenn p kein Ort ist); M54:
+    // auch ein Tupel, und in ein Element (Pfad z) das neue Tupel mit v an seiner Stelle
     static void placeSet(mut ByteRuntime it, shared Val p, shared Val v) {
-        if (p.k != Tag::PLACE || v.k < Tag::BOOL || v.k > Tag::STR) {
+        if (p.k != Tag::PLACE || ((v.k < Tag::BOOL || v.k > Tag::STR) && v.k != Tag::TUPLE && p.z == 0)) {
             return;
+        }
+        shared Val nv = v;
+        if (p.z != 0) {
+            nv = tupWith(placeBase(mut it, p), tupSteps(p.z), 0, v);
         }
         shared Obj? o = p.o;
         if (o == null) {
-            Sync::setLockState(mut it, p.x, v);
+            Sync::setLockState(mut it, p.x, nv);
             return;
         }
         if (p.y >= 0 && p.y < o.slots.length) {
-            o.slots[p.y] = v;
+            o.slots[p.y] = nv;
+        }
+    }
+
+    // ---------------------------------------------------------- M54: Tupelelemente als Orte
+
+    // Stufen eines Pfads (Va::PATHROOT): Nummern der Elemente, die äußerste zuerst
+    static i64[] tupSteps(i64 path) {
+        i64[] rev = [];
+        i64 p = path % Va::PATHROOT;
+        while (p > 0) {
+            rev.push(p % 256 - 1);
+            p = p / 256;
+        }
+        i64[] out = [];
+        for (i64 i = rev.length - 1; i >= 0; i--) {
+            out.push(rev[i]);
+        }
+        return out;
+    }
+
+    // Pfad inner im Element am Pfad outer (beide ohne Art der Wurzel)
+    static i64 tupJoin(i64 outer, i64 inner) {
+        i64 r = outer;
+        for (i64 k : tupSteps(inner)) {
+            r = r * 256 + k + 1;
+        }
+        return r;
+    }
+
+    // Element am Pfad path von t, ohne Sicht
+    static shared Val tupAt(shared Val t, i64 path) {
+        shared Val v = t;
+        for (i64 k : tupSteps(path)) {
+            v = v.item(k);
+        }
+        return v;
+    }
+
+    // Neues Tupel aus t mit v am Pfad steps[from..]; die übrigen Elemente bleiben dieselben
+    static shared Val tupWith(shared Val t, i64[] steps, i64 from, shared Val v) {
+        if (from >= steps.length) {
+            return v;
+        }
+        i64 k = steps[from];
+        shared Val[] out = [];
+        i64 n = t.count();
+        for (i64 i = 0; i < n; i++) {
+            if (i == k) {
+                out.push(tupWith(t.item(i), steps, from + 1, v));
+            } else {
+                out.push(t.item(i));
+            }
+        }
+        return Val::tuple(out);
+    }
+
+    // Wert an der Wurzel r der Art rk (1 Register, 2 Zelle, 3 erfasste Variable, 6 Ort)
+    static shared Val tupRoot(mut ByteRuntime it, i64 fr, i64 fb, i64 rk, i64 r) {
+        if (rk == 1) {
+            return it.rv[fb + r];
+        }
+        if (rk == 2) {
+            shared Cell cl = it.rc[fb + r];
+            return cl.v;
+        }
+        if (rk == 3) {
+            shared Cell ce = envCell(it, fr, r);
+            return ce.v;
+        }
+        shared Val pv = it.rv[fb + r];
+        return placeGet(mut it, pv);
+    }
+
+    // v an das Element am Pfad x (mit Art der Wurzel) der Wurzel r schreiben
+    static void tupPut(mut ByteRuntime it, i64 fr, i64 fb, i64 x, i64 r, shared Val v) {
+        i64 rk = x / Va::PATHROOT;
+        shared Val nt = tupWith(tupRoot(mut it, fr, fb, rk, r), tupSteps(x), 0, v);
+        if (rk == 1) {
+            it.rv[fb + r] = nt;
+        } else if (rk == 2) {
+            shared Cell cl = it.rc[fb + r];
+            cl.v = nt;
+        } else if (rk == 3) {
+            shared Cell ce = envCell(it, fr, r);
+            ce.v = nt;
+        } else {
+            shared Val pv = it.rv[fb + r];
+            placeSet(mut it, pv, nt);
         }
     }
 

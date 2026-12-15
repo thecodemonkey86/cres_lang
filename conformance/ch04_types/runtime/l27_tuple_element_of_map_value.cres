@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49, R-13.33
+// Erwartet: Ausgabe "a 30\nb 6 9 41\nc 80\nd 60\ne 8\nf 1 6 30\nf 2 9 41\nf 3 1 50\nende\n~60\n~50\n~41\n~30"; Exit-Code 0
+// Tupel mit einem Objekt als Wert einer Map und einer SortedMap (M54): getOrPut und at liefern
+// einen Ort; gelesen über ref, geschrieben über ref mut und gelesen im Ausdruck bleibt das Objekt
+// im Eintrag und wird erst mit der Map freigegeben (cresi gab es nach dem Lesen frei).
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("~" + id.toString()); }
+}
+
+i32 main(string[] args) {
+    Map<i64, (i64, Box)> m = new Map<i64, (i64, Box)>();
+    { ref (i64, Box) r = m.getOrPut(1, () => (5, new Box(30))); print("a " + r.1.id.toString()); }
+    { ref mut (i64, Box) r = mut m.getOrPut(1, () => (9, new Box(99))); r.0 += 1; }
+    { ref mut (i64, Box) r = mut m.getOrPut(2, () => (7, new Box(40))); r.0 += 2; r.1.id += 1; }
+    i64 a1 = m.at(1).0;
+    i64 a2 = m.at(2).0;
+    i64 a3 = m.at(2).1.id;
+    print("b " + a1.toString() + " " + a2.toString() + " " + a3.toString());
+    i64 s = m.at(1).1.id;
+    s += m.getOrPut(3, () => (1, new Box(50))).1.id;
+    print("c " + s.toString());
+    SortedMap<i64, (i64, Box)> sm = new SortedMap<i64, (i64, Box)>();
+    sm.put(1, (6, new Box(60)));
+    { ref (i64, Box) q = sm.at(1); print("d " + q.1.id.toString()); }
+    { ref mut (i64, Box) q = mut sm.at(1); q.0 = 8; }
+    print("e " + sm.at(1).0.toString());
+    for ((i64 k, (i64, Box) v) : m) {
+        print("f " + k.toString() + " " + v.0.toString() + " " + v.1.id.toString());
+    }
+    print("ende");
+    return 0;
+}

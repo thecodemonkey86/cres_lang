@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (solange t.0 veränderlich geliehen ist, wird t nicht ersetzt).
+i32 main(string[] args) {
+    (i64, i64) t = (1, 2);
+    ref mut i64 a = mut t.0;
+    t = (3, 4); // FEHLER
+    a = 5;
+    return 0;
+}

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element einer const-Variable ist unveränderlich).
+i32 main(string[] args) {
+    const (i64, string) c = (1, "a");
+    c.0 = 2; // FEHLER
+    return 0;
+}

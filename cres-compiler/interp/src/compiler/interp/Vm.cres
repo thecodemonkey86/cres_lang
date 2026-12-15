@@ -199,7 +199,7 @@ public:
     // Element R[c] der Folge R[b] schreiben
     static const i64 FORBACK = 181;
     // M40, Orte (Tag PLACE): PLACEGET R[a] (Art c / 64, Typ c % 64 - 1) = Wert am Ort R[b],
-    // sonst R[b] selbst
+    // sonst R[b] selbst; M54: x = 1 liest eine Sicht (ein Tupel am Ort behält seinen Besitz)
     static const i64 PLACEGET = 182;
     // PLACEAT R[a] = Ort des Felds c von R[b] (x = 0; b = -1: this) bzw. des Elements R[c]
     // (x = 1: Index als Zahl, 2: als Wert)
@@ -217,6 +217,14 @@ public:
     // Grundtyp in x
     static const i64 ITEMI = 188;
     static const i64 ITEMF = 189;
+    // M54 (R-4.49), Element eines Tupels als Ort: die Wurzel R[b] (TUPGET) bzw. R[a] (TUPSET)
+    // und der Pfad in x (Va::tupPath; TUPSET mit x < 0: Pfad in I[-x - 1]). TUPGET R[a] (Art
+    // c / 64, Typ c % 64 - 1) = Element ohne Sicht; TUPSET: R[b] (Art und Typ in c) wird das
+    // Element, die Wurzel ein neues Tupel (der alte Wert wird nicht freigegeben)
+    static const i64 TUPGET = 190;
+    static const i64 TUPSET = 191;
+    // M54: R[a] = Ort (Tag PLACE) des Elements mit dem Pfad x im Ort R[b]
+    static const i64 TUPPLACE = 192;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
@@ -375,6 +383,21 @@ public:
     static const i64 FORBACK = 10;
     // M40: Wert der Variablen an den Ort im Register arg / 256 (arg nach backArg)
     static const i64 PLACESET = 11;
+    // M54: beim Abwickeln den Puffer eines mut-Arguments an ein Tupelelement schreiben; Register:
+    // Wurzel, arg: Puffer * 2^43 + Pfad (tupPath)
+    static const i64 BACKTUP = 12;
+    // M54: Wert einer ref-mut-Bindung an ein Tupelelement am Ende des Blocks; Register: die
+    // Bindung, arg nach tupBackArg
+    static const i64 TUPBACK = 13;
+
+    // M54: Pfad eines Tupelelements: Art der Wurzel (1 Register, 2 Zelle, 3 erfasste Variable,
+    // 6 Ort) * 2^40 + je Stufe (äußerste zuerst) die Nummer des Elements + 1 zur Basis 256;
+    // höchstens fünf Stufen
+    static const i64 PATHROOT = 1099511627776;
+
+    static i64 tupBackArg(i64 pathReg, i64 root, i64 kind, i64 tag) {
+        return ((pathReg * 1048576 + root) * 4 + kind) * 64 + tag + 1;
+    }
 
     static i64 forBackArg(i64 coll, i64 cursor, i64 kind, i64 tag) {
         return ((coll * 1048576 + cursor) * 4 + kind) * 64 + tag + 1;

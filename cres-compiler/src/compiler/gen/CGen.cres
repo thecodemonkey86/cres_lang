@@ -1850,13 +1850,15 @@ private:
         string s = slot(a);
         emit(v + " = rv_view(*" + s + ");");
         string endCell = "";
-        if (f.cellP.length > cells) {
-            // M33: Element eines kompakten Vektors; die Kopie geht erst nach dem Aufruf zurück
+        // M33: Element eines kompakten Vektors; die Kopie geht erst nach dem Aufruf zurück. M54:
+        // ein Element eines Tupels darin hat zwei Zellen (den Platz im Tupel und das Tupel im
+        // Vektor); die innere zuerst
+        while (f.cellP.length > cells) {
             string cp = f.cellP.pop();
             string cc = f.cellC.pop();
             string cb = f.cellB.pop();
             string ci = f.cellI.pop();
-            endCell = cb == "" ? " " + ci : " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");";
+            endCell = endCell + (cb == "" ? " " + ci : " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
         }
         if (endCell != "") {
             back.push("*" + s + " = " + at + ";" + endCell);
@@ -6276,6 +6278,23 @@ private:
         return p;
     }
 
+    // M54 (R-4.49): Ort (rv*) von Element $k des Tupels am Ort object. Ein roher Platz (Sicht in
+    // einen kompakten Vektor mit Gestalt) kommt in eine Zelle, die cellEnd zurückschreibt
+    string tupSlot(Node object, string ename) mut {
+        string ts = slot(object);
+        string k = ename.substring(1, ename.length);
+        string cell = tmp();
+        string raw = natTmp();
+        string rk = natTmp();
+        string p = ptrTmp();
+        emit(p + " = rt_tup_slot(" + ts + ", " + k + ", &" + cell + ", &" + raw + ", &" + rk + ");");
+        f.cellP.push(p);
+        f.cellC.push(cell);
+        f.cellB.push("");
+        f.cellI.push("rt_tup_raw_end(" + raw + ", &" + cell + ", " + rk + ");");
+        return p;
+    }
+
     // Ort eines Ausdrucks (slot); liefert einen C-Ausdruck vom Typ rv*
     string slot(Node e) mut {
         if (e.kind == "paren") {
@@ -6301,6 +6320,11 @@ private:
             return "((rv*)NULL)";
         }
         if (e.kind == "member") {
+            string ename = e.kids[1].text;
+            i64 et0 = typeOf(e.kids[0]);
+            if (ename.startsWith("$") && et0 >= 0 && c.types.kind(c.types.core(et0)) == TK::Tuple) {
+                return tupSlot(e.kids[0], ename);
+            }
             string ov = eval(e.kids[0]);
             tempEmit(ov);
             i64 d = -1;
@@ -6336,6 +6360,13 @@ private:
             }
             call("rt_index_slot(&" + p + ", " + ov + ", " + iv + ")");
             return p;
+        }
+        if (e.kind == "call") {
+            // M54: Ergebnis ref mut eines Tupels (h.pair().0 = …): der Ort oder eine Sicht
+            string pl = evalPlace(e, false);
+            string pc = ptrTmp();
+            emit(pc + " = rt_place_slot(&" + pl + ");");
+            return pc;
         }
         emit("st = rt_internal(\"kein Zuweisungsziel\"); goto " + target() + ";");
         return "((rv*)NULL)";
@@ -8332,6 +8363,19 @@ private:
             if (es.text == "=" && natIndexSetOk(t, v)) {
                 return true;
             }
+            // M54: w[i] op= v an einem Vektor mit primitiven Elementen und v[i].k = v bzw. op= v an
+            // einem Element nativen Typs eines kompakten Vektors aus Tupeln: über den Ort, den
+            // placeEx zum Lesen liefert; Index und Wert ohne Aufruf und ohne Wirkung (natOk)
+            if (es.text != "=" && natIndexSetOk(t, v) && natOk(t) && natCompoundOk(es.text, t, v)) {
+                return true;
+            }
+            if (natTupTargetOk(t) && natOk(v) && !natHasCall(v)) {
+                if (es.text == "=") {
+                    i64 tt = typeOf(t);
+                    return natFits(v, tt);
+                }
+                return natCompoundOk(es.text, t, v);
+            }
             if (natPlace(t) == "" || !natOk(v)) {
                 return false;
             }
@@ -8370,9 +8414,61 @@ private:
         }
         if (x.kind == "postinc" || x.kind == "postdec" || (x.kind == "unary" && (x.text == "++" || x.text == "--"))) {
             ref Node t = x.kids[0];
-            return nkind(t) == "i" && natPrim(t) != "byte" && natPlace(t) != "";
+            return nkind(t) == "i" && natPrim(t) != "byte" && (natPlace(t) != "" || natTupTargetOk(t));
         }
         return false;
+    }
+
+    // M54: Verbundzuweisung op an t mit dem Wert v im nativen Weg (wie für natPlace)
+    bool natCompoundOk(string op, Node t, Node v) mut {
+        if (op.length != 2 || !op.endsWith("=")) {
+            return false;
+        }
+        string o1 = op.substring(0, 1);
+        if (isFloatKind(nkind(t)) && nkind(v) == nkind(t)) {
+            return isArithOp(o1);
+        }
+        if (nkind(t) != "i" || nkind(v) != "i") {
+            return false;
+        }
+        if (!isArithOp(o1) && !isBitOp(o1)) {
+            return false;
+        }
+        string pt = natPrim(t);
+        if (pt == "byte" && !isBitOp(o1)) {
+            return false;
+        }
+        return intCommon(pt, natPrim(v)) == pt;
+    }
+
+    // M54: v[i].k mit einem Element vom Typ einer Ganzzahl oder Gleitkommazahl in einem kompakten
+    // Vektor aus Tupeln: placeEx gibt den Platz roh (TI, TF, TG) aus, in beiden Formen der Gestalt
+    bool natTupTargetOk(Node t) mut {
+        if (noCompact || t.kind != "member" || t.text == "safe" || !t.kids[1].text.startsWith("$")) {
+            return false;
+        }
+        string nk = nkind(t);
+        if (nk != "i" && !isFloatKind(nk)) {
+            return false;
+        }
+        return rootVar(t) == "" && idxPlaceOk(t);
+    }
+
+    // M54: Ergebnis von cur o1 x im nativen Weg (natCompoundOk)
+    string natCompound(string o1, string cur, string x, Node t, string tag) mut {
+        if (isFloatKind(nkind(t))) {
+            string fl = nkind(t) == "g" ? "g" : "f";
+            if (o1 == "%") {
+                return "rn_" + fl + "mod(" + cur + ", " + x + ")";
+            }
+            if (o1 == "/") {
+                return "rn_" + fl + "div(" + cur + ", " + x + ")";
+            }
+            return "(" + cur + " " + o1 + " " + x + ")";
+        }
+        string n = natTmp();
+        call(rnFnT("rn_arith", tag) + "(&" + n + ", " + arithOp(o1) + ", " + cur + ", " + x + ", " + tag + ")");
+        return n;
     }
 
     // a[i] = v auf einem Vektor, Array oder Bereich mit primitiven Elementen (M17): ohne
@@ -8399,6 +8495,56 @@ private:
     }
 
     void natExprStmt(Node es) mut {
+        if (es.kind == "assign" && es.kids[0].kind == "member" && natTupTargetOk(es.kids[0])) {
+            // M54: v[i].k = x bzw. op= x über den rohen Platz
+            ref Node t = es.kids[0];
+            string tag = ctag(natPrim(t));
+            string place = placeEx(t);
+            if (es.text == "=") {
+                string xv = nat(es.kids[1]);
+                emit(natSet(place, xv, tag));
+                return;
+            }
+            string cur = natGet(place, tag);
+            string x = nat(es.kids[1]);
+            string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
+            emit(natSet(place, res, tag));
+            return;
+        }
+        if (es.kind == "assign" && es.text != "=" && es.kids[0].kind == "index") {
+            // M54: w[i] op= x: lesen, rechnen und schreiben wie w[i] = w[i] op x (Index ohne Wirkung)
+            ref Node t = es.kids[0];
+            string np = natPrim(t);
+            string tag = ctag(np);
+            string cur = nat(t);
+            string xr = nat(es.kids[1]);
+            string x = natCompound(es.text.substring(0, 1), cur, xr, t, tag);
+            string ov = rvPlace(t.kids[0]);
+            string iv = nat(t.kids[1]);
+            i64 setTy = typeOf(t.kids[0]);
+            string ek = ekOf(setTy);
+            i64 h = hoistOf(t.kids[0]);
+            string hpre = "";
+            string hk = "";
+            if (h >= 0) {
+                hpre = f.hoistP[h] + ", " + f.hoistN[h] + ", ";
+                hk = f.hoistK[h];
+            }
+            if (ek != "" && ek == ctag(np)) {
+                if (h >= 0 && hk == ek) {
+                    call("rn_hset_index_k(" + hpre + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
+                    return;
+                }
+                call("rn_set_index_k(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
+                return;
+            }
+            if (h >= 0 && hk == "" && ek == "") {
+                call("rn_hset_index(" + hpre + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
+                return;
+            }
+            call("rn_set_index(" + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ")");
+            return;
+        }
         if (es.kind == "assign" && es.text == "=" && es.kids[0].kind == "index") {
             ref Node t = es.kids[0];
             string ov = rvPlace(t.kids[0]);
@@ -8474,6 +8620,10 @@ private:
         }
         ref Node t = x0.kids[0];
         string place = natPlace(t);
+        if (place == "") {
+            // M54: v[i].k++ über den rohen Platz (natTupTargetOk)
+            place = placeEx(t);
+        }
         string tag = ctag(natPrim(t));
         string d = "1";
         if (x0.kind == "postdec" || x0.text == "--") {
@@ -9737,6 +9887,17 @@ private:
             return r;
         }
         string mk = dyn ? "rt_place_dyn" : "rt_place_ptr";
+        string en = e.kind == "member" ? e.kids[1].text : "";
+        i64 eot = e.kind == "member" ? typeOf(e.kids[0]) : -1;
+        if (e.text != "safe" && en.startsWith("$") && eot >= 0 && c.types.kind(c.types.core(eot)) == TK::Tuple) {
+            // M54 (R-4.49): Ort eines Tupelelements, über eine Sicht auf das Tupel (ein Element
+            // in einem kompakten Vektor ist dort ein roher Platz)
+            string tv = eval(e.kids[0]);
+            tempEmit(tv);
+            string r = tmp();
+            emit(r + " = rt_tup_place(" + tv + ", " + en.substring(1, en.length) + ", " + (dyn ? "1" : "0") + ");");
+            return r;
+        }
         if (e.kind == "index") {
             checkPlace(e, true);
             string ov = eval(e.kids[0]);

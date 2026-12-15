@@ -849,7 +849,8 @@ impl Interp {
             "Mutex.place" | "RwLock.place" => {
                 let cell = self.lock_rec(id)?.state.clone();
                 let v = cell.borrow().view();
-                Ok(if prim_of_value(&v).is_some() { Value::Place(Slot::Cell(cell)) } else { v })
+                // M54: auch ein Tupel
+                Ok(if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) { Value::Place(Slot::Cell(cell)) } else { v })
             }
             "Mutex.view" | "RwLock.view" => Ok(self.lock_rec(id)?.state.borrow().view()),
             "Mutex.acquire" | "RwLock.acquire" => self.lock_acquire(id, None).map(|_| Value::Void),

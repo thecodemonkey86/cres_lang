@@ -274,6 +274,72 @@ CHARS = ["a", "b", "z", "A", "0", "ß", " "]
 
 
 PRELUDE = {
+    # M54: Methoden mit where-Schranken (Lücke aus M53)
+    "Wh": """class Wh<K, V> {
+public:
+    K[] ks = [];
+    V[] vs = [];
+    constructor() { }
+    void put(own K k, own V v) mut {
+        ks.push(k);
+        vs.push(v);
+    }
+    K[] keyCopies() where K : Copyable {
+        K[] out = [];
+        for (K k : ks) {
+            out.push(k);
+        }
+        return out;
+    }
+    i64 indexOf(K k) where K : Equatable<K> {
+        for (i64 i = 0; i < ks.length; i++) {
+            if (ks[i] == k) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    V? find(K k) where K : Equatable<K>, V : Copyable {
+        i64 i = indexOf(k);
+        if (i < 0) {
+            return null;
+        }
+        return vs[i];
+    }
+    i64 least() where K : Comparable<K> {
+        i64 b = -1;
+        for (i64 i = 0; i < ks.length; i++) {
+            if (b < 0 || ks[i].compareTo(ks[b]) < 0) {
+                b = i;
+            }
+        }
+        return b;
+    }
+}""",
+    # M54: Orte für Zuweisungen mit Wirkung auf der rechten Seite (blk_place, blk_element); die
+    # Methoden schreiben über this, wie es der Prüfbericht zu baa13b8 als Fehler fand
+    "Pl": """class Pl {
+public:
+    i64 f = 1;
+    i32 g = 2;
+    (i64, i64) tp = (3, 4);
+    static i64 b64(mut i64 x) { x++; return x; }
+    static i32 b32(mut i32 x) { x++; return x; }
+    static i16 b16(mut i16 x) { x++; return x; }
+    static ui8 bu8(mut ui8 x) { x++; return x; }
+    static f64 bf(mut f64 x) { x = x + 1.0; return x; }
+    void selfStep(i64 k) mut {
+        if (k % 3 == 0) {
+            this.f += this.f++;
+        } else if (k % 3 == 1) {
+            g = g++ + g;
+            this.tp.0 += this.tp.1++;
+        } else {
+            this.f += Pl::b64(mut this.f);
+            tp.1 = Pl::b64(mut tp.0) + tp.1;
+        }
+    }
+}""",
     "Box": """class Box<T> {
 public:
     T item;
@@ -1894,7 +1960,211 @@ class Gen(Blocks):
         return [f"{ind}print(" + " + \" \" + ".join(parts) + ");"]
 
     BLOCKS = ["vector", "vector", "slice", "array", "map", "map", "set", "chain", "chain", "chain", "lambda", "generic",
-              "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string"]
+              "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string", "place", "place", "element", "stages"]
+
+    # M54: Zuweisungen an Orte mit Wirkung auf der rechten Seite und im Index. Jeder Schritt
+    # deklariert seine Orte neu mit Werten in [0, 5]; jede Anweisung höchstens verdoppelt und
+    # addiert 7, nach höchstens vier Anweisungen also höchstens 185. Mit ui8 und i16 schreibt ein
+    # Schritt deshalb höchstens viermal (kein Überlauf, ui8 ohne Abziehen); breitere Typen
+    # höchstens zwölfmal. In einer Schleife beginnt jeder Durchlauf von vorn.
+    PLACE_TYPES = [("i64", "b64"), ("i64", "b64"), ("i32", "b32"), ("i16", "b16"), ("ui8", "bu8"), ("f64", "bf")]
+
+    def place_expr(self, places, ty, helper, signed_ty):
+        """Rechte Seite: ein Literal, ein Ort, Ort++, Ort--, ein mut-Argument oder Ort + Literal."""
+        q = self.pick(places)
+        r = self.rng.random()
+        if ty == "f64":
+            if r < 0.3:
+                return f"{self.rng.randint(0, 5)}.5"
+            if r < 0.55:
+                self.mark("place mut arg")
+                return f"Pl::{helper}(mut {q})"
+            return q if r < 0.8 else f"{q} + 0.25"
+        if r < 0.2:
+            return str(self.rng.randint(0, 5))
+        if r < 0.45:
+            self.mark("place incdec right")
+            return f"{q}++" if not signed_ty or self.chance(0.6) else f"{q}--"
+        if r < 0.65:
+            self.mark("place mut arg")
+            return f"Pl::{helper}(mut {q})"
+        if r < 0.8:
+            return q
+        return f"{q} + {self.rng.randint(1, 5)}"
+
+    def place_steps(self, places, ty, helper, out, ind, most=4):
+        signed_ty = ty in ("i64", "i32", "i16", "f64")
+        for _ in range(self.rng.randint(1, most)):
+            p = self.pick(places)
+            r = self.rng.random()
+            if r < 0.3:
+                self.mark("place assign")
+                out.append(f"{ind}{p} = {self.place_expr(places, ty, helper, signed_ty)};")
+            elif r < 0.6:
+                self.mark("place compound")
+                op = "+=" if not signed_ty or ty == "f64" or self.chance(0.7) else "-="
+                out.append(f"{ind}{p} {op} {self.place_expr(places, ty, helper, signed_ty)};")
+            elif r < 0.75 and ty != "f64":
+                self.mark("place incdec")
+                out.append(f"{ind}{p}{'--' if signed_ty and self.chance(0.4) else '++'};")
+            elif len(places) >= 2:
+                a, b = self.rng.sample(places, 2)
+                self.mark("place tuple target")
+                out.append(f"{ind}({a}, {b}) = ({self.place_expr(places, ty, helper, signed_ty)}, {self.place_expr(places, ty, helper, signed_ty)});")
+
+    def blk_place(self, env, ind):
+        """Orte von vor M54: lokale Variable, Elemente von Vektor (kompakt), Array und Slice,
+        Felder (auch über this in Pl.selfStep), ref mut, ein Index mit Wirkung."""
+        self.need("Pl")
+        ty, helper = self.pick(self.PLACE_TYPES)
+        narrow = ty in ("ui8", "i16")
+        lit = (lambda: f"{self.rng.randint(0, 5)}.5") if ty == "f64" else (lambda: str(self.rng.randint(0, 5)))
+        x, v, w, k = self.fresh("px"), self.fresh("pv"), self.fresh("pw"), self.fresh("pk")
+        out = [f"{ind}{ty} {x} = {lit()};",
+               f"{ind}{ty}[] {v} = [{lit()}, {lit()}, {lit()}];",
+               f"{ind}{ty}[3] {w} = [{lit()}, {lit()}, {lit()}];",
+               f"{ind}i64 {k} = 0;"]
+        places = [x, f"{v}[0]", f"{v}[2]", f"{w}[1]", f"{v}[{k}++ % 3]", f"{w}[{k}++ % 3]"]
+        self.mark("place index effect")
+        o = None
+        if ty == "i64" and self.chance(0.6):
+            o = self.fresh("po")
+            out.append(f"{ind}Pl {o} = new Pl();")
+            places += [f"{o}.f", f"{o}.tp.0"]
+            self.mark("place field")
+        body = []
+        if self.chance(0.3):
+            r = self.fresh("pr")
+            out.append(f"{ind}{{")
+            out.append(f"{ind}    ref mut {ty} {r} = mut {v}[1];")
+            self.mark("place ref mut")
+            self.place_steps(places[:1] + [r], ty, helper, body, ind + "    ", 2 if narrow else 4)
+            out += body
+            out.append(f"{ind}}}")
+        self.place_steps(places, ty, helper, out, ind, 2 if narrow else 4)
+        if o is not None and self.chance(0.7):
+            self.mark("place this")
+            out.append(f"{ind}{o}.selfStep({self.rng.randint(0, 5)});")
+        shown = [x, f"{v}[0]", f"{v}[1]", f"{v}[2]", f"{w}[0]", f"{w}[1]", f"{w}[2]", k]
+        if o is not None:
+            shown += [f"{o}.f", f"{o}.g", f"{o}.tp.0", f"{o}.tp.1"]
+        out.append(f"{ind}print(\"{self.fresh('pl')} \" + " + " + \" \" + ".join(f"{s}.toString()" for s in shown) + ");")
+        return out
+
+    def blk_stages(self, env, ind):
+        """M54, Lücken aus M53: flatMap, concat, toSet, groupBy, toMap, sortedBy mit thenBy, minBy
+        und maxBy, unpack über eine Map, und where-Schranken (Wh). Jede Form druckt ihr Ergebnis
+        in einer Gestalt, die nicht von der Reihenfolge einer Map abhängt."""
+        ws, ns, vv, m = self.fresh("sw"), self.fresh("sn"), self.fresh("sv"), self.fresh("sm")
+        words = [self.str_lit() for _ in range(self.rng.randint(0, 5))]
+        nums = [str(self.rng.randint(-9, 9)) for _ in range(self.rng.randint(0, 5))]
+        out = [f"{ind}string[] {ws} = [{', '.join(words)}];",
+               f"{ind}i64[] {ns} = [{', '.join(nums)}];"]
+        x, y = self.fresh("x"), self.fresh("y")
+        tag = self.fresh("st")
+        r = self.rng.random()
+        if r < 0.1:
+            self.mark("flatMap")
+            inner = [f"[{', '.join(str(self.rng.randint(-5, 5)) for _ in range(self.rng.randint(0, 3)))}]" for _ in range(self.rng.randint(0, 3))]
+            out.append(f"{ind}i64[][] {vv} = [{', '.join(inner)}];" if inner else f"{ind}i64[][] {vv} = [];")
+            if self.chance(0.5):
+                out.append(f"{ind}print(\"{tag} \" + {vv}.seq().flatMap((i64[] {x}) => {x}).map((i64 {y}) => {y}.toString()).join(\",\"));")
+            else:
+                out.append(f"{ind}print(\"{tag} \" + {vv}.seq().flatMap((i64[] {x}) => {x}.seq().filter((i64 {y}) => {y} % 2 == 0)).sum().toString());")
+        elif r < 0.2:
+            self.mark("concat")
+            if self.chance(0.5):
+                out.append(f"{ind}print(\"{tag} \" + {ns}.seq().concat({ns}).map((i64 {x}) => {x}.toString()).join(\",\"));")
+            else:
+                out.append(f"{ind}print(\"{tag} \" + {ws}.seq().concat({ws}.seq().filter((string {x}) => {x}.length > 1)).count().toString());")
+        elif r < 0.3:
+            self.need("Set")
+            self.mark("toSet")
+            s = self.fresh("ss")
+            out.append(f"{ind}Set<i64> {s} = {ns}.seq().toSet();")
+            out.append(f"{ind}print(\"{tag} \" + {s}.length().toString() + \" \" + {s}.contains({self.rng.randint(-9, 9)}).toString());")
+        elif r < 0.42:
+            self.need("Map")
+            self.mark("groupBy")
+            g = self.fresh("sg")
+            out.append(f"{ind}Map<i64, string[]> {g} = {ws}.seq().groupBy((string {x}) => {x}.length);")
+            out.append(f"{ind}string {y} = \"\";")
+            out.append(f"{ind}for (i64 k : {g}.keys().seq().sorted()) {{")
+            out.append(f"{ind}    {y} += k.toString() + \":\" + {g}.at(k).seq().join(\"/\") + \";\";")
+            out.append(f"{ind}}}")
+            out.append(f"{ind}print(\"{tag} \" + {y});")
+        elif r < 0.54:
+            self.need("Map")
+            self.mark("toMap")
+            self.mark("unpack")
+            out.append(f"{ind}Map<string, i64> {m} = {ws}.seq().distinct().toMap((string {x}) => {x}, (string {x}) => {x}.length);")
+            out.append(f"{ind}print(\"{tag} \" + {m}.length().toString() + \" \" + {m}.seq().unpack().filter((string {x}, i64 {y}) => {y} > 1).count().toString());")
+        elif r < 0.68:
+            self.mark("sortedBy thenBy")
+            first = self.pick(["sortedBy", "sortedByDescending"])
+            then = self.pick(["thenBy", "thenByDescending"])
+            out.append(f"{ind}print(\"{tag} \" + {ws}.seq().{first}((string {x}) => {x}.length).{then}((string {x}) => {x}).join(\",\"));")
+        elif r < 0.8:
+            self.mark("minBy")
+            op = self.pick(["minBy", "maxBy"])
+            out.append(f"{ind}print(\"{tag} \" + ({ws}.seq().{op}((string {x}) => {x}.length) ?? \"-\") + \" \" + ({ns}.seq().{op}((i64 {x}) => {x} * {x}) ?? 0).toString());")
+        else:
+            self.need("Wh")
+            self.mark("where")
+            w = self.fresh("wh")
+            out.append(f"{ind}Wh<i64, string> {w} = new Wh<i64, string>();")
+            for i in range(self.rng.randint(0, 4)):
+                out.append(f"{ind}{w}.put({self.rng.randint(-5, 5)}, {self.str_lit()});")
+            k = self.rng.randint(-5, 5)
+            out.append(f"{ind}print(\"{tag} \" + {w}.keyCopies().length.toString() + \" \" + {w}.indexOf({k}).toString() + \" \" + ({w}.find({k}) ?? \"-\") + \" \" + {w}.least().toString());")
+        return out
+
+    def blk_element(self, env, ind):
+        """M54: Tupelelemente als Orte: in einer Variable, einem Vektor (mit Gestalt), einem Feld,
+        geschachtelt und über ref mut; die Zerlegung mit mut; kopieren, schreiben, vergleichen."""
+        self.need("Pl")
+        ty, helper = self.pick(self.PLACE_TYPES)
+        narrow = ty in ("ui8", "i16")
+        lit = (lambda: f"{self.rng.randint(0, 5)}.5") if ty == "f64" else (lambda: str(self.rng.randint(0, 5)))
+        t, vt, n, k = self.fresh("et"), self.fresh("ev"), self.fresh("en"), self.fresh("ek")
+        out = [f"{ind}({ty}, {ty}) {t} = ({lit()}, {lit()});",
+               f"{ind}({ty}, string)[] {vt} = [({lit()}, \"a\"), ({lit()}, \"b\")];",
+               f"{ind}(({ty}, {ty}), i64) {n} = (({lit()}, {lit()}), 1);",
+               f"{ind}i64 {k} = 0;"]
+        places = [f"{t}.0", f"{t}.1", f"{vt}[0].0", f"{vt}[{k}++ % 2].0", f"{n}.0.1"]
+        self.mark("element place")
+        r = self.rng.random()
+        if r < 0.25:
+            c = self.fresh("ec")
+            self.mark("tuple copy write")
+            out.append(f"{ind}({ty}, {ty}) {c} = {t};")
+            out.append(f"{ind}{c}.0 = {lit()};")
+            places.append(f"{c}.1")
+        elif r < 0.45:
+            rr = self.fresh("er")
+            self.mark("element ref mut")
+            out.append(f"{ind}{{")
+            out.append(f"{ind}    ref mut {ty} {rr} = mut {t}.1;")
+            body = []
+            self.place_steps([rr, f"{vt}[1].0"], ty, helper, body, ind + "    ", 2 if narrow else 4)
+            out += body
+            out.append(f"{ind}}}")
+        elif r < 0.65:
+            a, b = self.fresh("ea"), self.fresh("eb")
+            self.mark("for parts mut")
+            out.append(f"{ind}for ((mut {ty} {a}, string {b}) : mut {vt}) {{")
+            body = []
+            self.place_steps([a, f"{t}.0"], ty, helper, body, ind + "    ", 1 if narrow else 4)
+            out += body
+            if self.chance(0.4):
+                out.append(f"{ind}    if ({b} == \"a\") {{")
+                out.append(f"{ind}        continue;")
+                out.append(f"{ind}    }}")
+            out.append(f"{ind}}}")
+        self.place_steps(places, ty, helper, out, ind, 2 if narrow else 4)
+        shown = [f"{t}.0", f"{t}.1", f"{vt}[0].0", f"{vt}[1].0", f"{n}.0.0", f"{n}.0.1", k]
+        out.append(f"{ind}print(\"{self.fresh('el')} \" + " + " + \" \" + ".join(f"{s}.toString()" for s in shown) + ");")
+        return out
 
     def statement(self, env, ind, depth):
         if self.chance(0.3):

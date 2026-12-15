@@ -1438,7 +1438,8 @@ public:
         if (op == "place") {
             // M40: ein Grundwert oder string als Zustand: sein Ort
             shared Val st = lockRec(mut it, id).state;
-            if (st.k >= Tag::BOOL && st.k <= Tag::STR) {
+            // M54: auch ein Tupel (R-4.49)
+            if ((st.k >= Tag::BOOL && st.k <= Tag::STR) || st.k == Tag::TUPLE) {
                 Val p = new Val(Tag::PLACE);
                 p.x = id;
                 shared Val pr = p;

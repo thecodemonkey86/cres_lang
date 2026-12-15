@@ -11,5 +11,10 @@ class Parts {
         for ((i32, string) t : ts) {
             print(t);
         }
+        // M54: mut vor einem Teil und vor der Quelle
+        for ((mut i32 n, string s) : mut ts) {
+            n += 1;
+        }
+        for ((mut var n, mut (i64, i64) p) : mut q) n = p.0;
     }
 }

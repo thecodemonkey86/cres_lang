@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Aufruf ist kein Zuweisungsziel, auch nicht über ein Element).
+class H {
+public:
+    (i64, i64) p = (1, 2);
+    (i64, i64) get() { return p; }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    h.get().0 = 3; // FEHLER
+    return 0;
+}

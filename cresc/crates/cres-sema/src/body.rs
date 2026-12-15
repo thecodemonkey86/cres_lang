@@ -597,6 +597,13 @@ impl<'p> Checker<'p> {
             self.err(span, rule, msg);
             return true;
         }
+        // M54 (R-8.23): mut in einer Zerlegung über einer Kette: $seqd_Zeile_Spalte
+        if name.starts_with("$seqd_") {
+            let fs: Vec<&str> = name.split('_').collect();
+            let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+            self.err(span, "R-8.23", "mut in a decomposition is only allowed over an array, a vector or a slice, not over a chain");
+            return true;
+        }
         // M46: sammelnde Stufe im Lambda von flatMap oder im Argument von concat:
         // $seqq_Zeile_Spalte_Stufe (R-13.118)
         if name.starts_with("$seqq_") {
@@ -617,7 +624,17 @@ impl<'p> Checker<'p> {
             let entry = self.p.std_def("cres.collections.Entry");
             // ein nullbares Element zerlegt for nicht (R-8.23)
             let core = if matches!(ty.unformed(), Ty::Nullable(_)) { Ty::Error } else { ty.unformed().core().clone() };
+            // M54: mut je Teil (b/r und je Teil 1 oder 0, siehe die Umschreibung)
+            let flags = fs.get(4).copied().unwrap_or("");
+            if flags.starts_with('r') && flags[1..].contains('1') {
+                self.err(span, "R-8.23", "A part with mut requires mut before the source of the loop");
+                return false;
+            }
             if entry.is_some_and(|d| matches!(&core, Ty::Named(x, _) if *x == d)) {
+                if flags.len() > 1 && flags[1..].contains('1') {
+                    self.err(span, "R-8.23", "A decomposition of entries (Entry<K, V>) cannot have parts with mut");
+                    return false;
+                }
                 if n == 2 {
                     return true;
                 }
@@ -858,6 +875,27 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// M54 (R-8.18): ein Element einer statischen Konstante (`K::C.0`, im Rumpf `C.0`)
+    fn static_const_element(&self, e: &ast::Expr) -> bool {
+        match &e.kind {
+            E::Paren(x) => self.static_const_element(x),
+            E::Member { object, name, .. } if is_element_seg(&name.name) => {
+                let mut o: &ast::Expr = object;
+                while let E::Paren(x) = &o.kind {
+                    o = x;
+                }
+                match &o.kind {
+                    E::Static(_) => true,
+                    E::Name(n) if self.find_local(&n.name).is_none() => {
+                        self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
+                    }
+                    _ => self.static_const_element(o),
+                }
+            }
+            _ => false,
+        }
+    }
+
     fn place_name(&self, p: &Place) -> String {
         let mut s = if p.root == THIS { "this".to_string() } else { self.local_by_id(p.root).map(|l| l.name.clone()).unwrap_or_default() };
         for f in &p.path {
@@ -912,12 +950,10 @@ impl<'p> Checker<'p> {
     }
 
     /// Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
+    /// M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt
+    /// dem des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil
+    /// ihres Werts und nicht schreibbar.
     fn writable(&mut self, p: &Place, span: Span, rule: &'static str) -> bool {
-        if let Some(seg) = p.path.iter().find(|s| s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()) {
-            // M50 (R-4.49): ein Element eines Tupels ist ein lesender Ort
-            self.err(span, "R-4.49", format!("The tuple element .{} is read-only", &seg[1..]));
-            return false;
-        }
         if p.root == THIS {
             if !self.this_mut {
                 self.err(span, rule, "this is borrowed read-only in a method without mut");
@@ -931,6 +967,10 @@ impl<'p> Checker<'p> {
         }
         if self.captured_by_own_lambda(l.id) {
             self.err(span, "R-10.11", format!("{} is captured by the own lambda and is immutable", l.name));
+            return false;
+        }
+        if l.kind == LocalKind::Const && !p.path.is_empty() && p.path.iter().all(|s| is_element_seg(s)) {
+            self.err(span, "R-8.18", format!("{} is part of the const variable {}", self.place_name(p), l.name));
             return false;
         }
         let ok = match l.kind {
@@ -1363,6 +1403,23 @@ impl<'p> Checker<'p> {
             }
             S::ForEach { ty, name, iter, body, mutable, borrow_mut } => {
                 let it = self.expr(iter, None);
+                // M54 (R-8.23): eine Zerlegung mit mut-Teilen nur über einem Array, einem Vektor
+                // oder einem Bereich
+                if *mutable && name.name.starts_with("$seqm_") && !it.is_error() && !matches!(Self::strip_null(&it).unformed(), Ty::Array(..) | Ty::Vector(_) | Ty::Slice(_)) {
+                    let fs: Vec<&str> = name.name.split('_').collect();
+                    let span = Span { line: fs[1].parse().unwrap_or(0), col: fs[2].parse().unwrap_or(0) };
+                    let msg = format!("mut in a decomposition is only allowed over an array, a vector or a slice, not over {}", self.show(&it));
+                    self.err(span, "R-8.23", msg);
+                    self.push_scope();
+                    self.declare(name, Ty::Error, LocalKind::Loop(true));
+                    self.looped(|c| {
+                        let exit = c.flow.clone();
+                        c.loop_body(body);
+                        (c.flow.clone(), exit)
+                    });
+                    self.pop_scope();
+                    return true;
+                }
                 // M41: Schleife über die Quelle einer Kette x.seq(): hat x eine eigene Methode seq()?
                 if self.p.chain_signals.is_some() && name.name.starts_with("$seq") && self.has_own_seq(&it) {
                     self.chain_signal('s', name.span);
@@ -1405,7 +1462,7 @@ impl<'p> Checker<'p> {
                 self.pop_scope();
                 true
             }
-            S::ForEachParts { parts, iter, body } => {
+            S::ForEachParts { parts, iter, body, .. } => {
                 // M45 (R-8.23): die Zerlegung gibt es nur über einer Kette (die Umschreibung
                 // ersetzt sie dort); die Namen gelten als fehlerhaft, ohne Folgemeldungen
                 self.err(s.span, "R-8.23", "A decomposition in for is only allowed over a chain or, with two names, over entries (Entry<K, V>)");
@@ -1431,6 +1488,8 @@ impl<'p> Checker<'p> {
                 if *borrow_mut && !matches!(ret, Some(Ret::Ref(_, true))) {
                     let file = self.ctx.file;
                     self.p.rt.value_returns.insert((file, s.span));
+                    // M54 (R-5.23, Frage aus M53): return mut nur, wo das Ergebnis ref mut ist
+                    self.err(s.span, "R-5.23", "return mut is only allowed in a method whose result is ref mut");
                 }
                 match (ret, value) {
                     (Some(Ret::Void), Some(v)) if *lam => {
@@ -1461,7 +1520,7 @@ impl<'p> Checker<'p> {
                                 self.err_also(v.span, "R-5.23", vec!["V-2"], "Cannot return a borrow of a shared field");
                             }
                             Some(pl) if pl.root == THIS => {
-                                if m || *borrow_mut {
+                                if m {
                                     self.writable(&pl, v.span, "R-5.23");
                                 }
                                 // ein veränderlicher Borrow entsteht nur mit return mut
@@ -1780,6 +1839,10 @@ impl<'p> Checker<'p> {
             target = x;
         }
         let depth = self.scopes.len();
+        if mutable && safe_step(target) {
+            // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
+            self.err_also(init.span, "R-5.17", vec!["R-6.16"], format!("{} contains ?. and cannot be borrowed with mut", expr_text(target)));
+        } else {
         match self.place_of(target) {
             Some(pl) => {
                 if mutable {
@@ -1793,6 +1856,7 @@ impl<'p> Checker<'p> {
             }
             None if it.is_error() || matches!(target.kind, E::Member { safe: true, .. }) => {}
             None => self.err(init.span, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value"),
+        }
         }
         let id = self.declare(name, t.clone(), LocalKind::Ref(mutable));
         self.assigned(id, &it);
@@ -1965,6 +2029,9 @@ impl<'p> Checker<'p> {
                         let pn = self.place_name(&pl);
                         if seen_targets.contains(&pn) {
                             self.err(x.span, "R-8.19", format!("{pn} appears more than once in the tuple target"));
+                        } else if let Some(sn) = seen_targets.iter().find(|sn| pn.starts_with(&format!("{sn}.")) || sn.starts_with(&format!("{pn}."))) {
+                            // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
+                            self.err(x.span, "R-8.19", format!("{sn} and {pn} overlap in the tuple target"));
                         }
                         seen_targets.push(pn);
                     }
@@ -2078,6 +2145,12 @@ impl<'p> Checker<'p> {
 
     /// Typ eines Zuweisungsziels; prüft R-8.18, R-8.19, R-4.19, das Schreibrecht und die Loans.
     fn lvalue(&mut self, e: &ast::Expr) -> Ty {
+        // M54 (R-6.16): Ein Ort über ?. ist kein Ziel; a?.f und t?.0 sind Werte, die null sein können.
+        if matches!(e.kind, E::Member { .. } | E::Index { .. }) && safe_step(e) {
+            self.expr(e, None);
+            self.err_also(e.span, "R-8.19", vec!["R-6.16"], format!("{} contains ?. and is not an assignment target", expr_text(e)));
+            return Ty::Error;
+        }
         match &e.kind {
             E::Name(n) => {
                 if let Some(l) = self.find_local(&n.name).cloned() {
@@ -2127,8 +2200,17 @@ impl<'p> Checker<'p> {
                 }
                 t
             }
-            E::Member { .. } => {
+            E::Member { name, .. } => {
                 let t = self.expr(e, None);
+                if is_element_seg(&name.name) && element_of_call(e) {
+                    // M54 (R-8.19): ein Aufruf bleibt kein Ziel (M40), auch nicht über ein Element
+                    self.err(e.span, "R-8.19", "A call is not an assignment target; bind its result with ref mut first");
+                    return Ty::Error;
+                }
+                if self.static_const_element(e) {
+                    self.err(e.span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
+                    return t;
+                }
                 if let Some(pl) = self.place_of(e) {
                     self.writable(&pl, e.span, "R-5.13");
                     self.access(&pl, true, e.span);
@@ -4318,6 +4400,15 @@ impl<'p> Checker<'p> {
                 Mode::Own => {}
                 Mode::Mut | Mode::Read => {
                     let mutable = p.mode == Mode::Mut;
+                    if mutable && safe_step(&a.expr) {
+                        // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
+                        self.err_also(a.expr.span, "R-5.9", vec!["R-6.16"], format!("{} contains ?. and cannot be passed with mut", expr_text(&a.expr)));
+                        continue;
+                    }
+                    if mutable && self.static_const_element(&a.expr) {
+                        self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
+                        continue;
+                    }
                     let Some(pl) = self.place_of(&a.expr) else { continue };
                     if mutable {
                         self.writable(&pl, a.expr.span, "R-5.9");
@@ -5125,6 +5216,10 @@ impl Checker<'_> {
     /// Das Feld in `take(mut x.f)` und `replace(mut x.f, v)`: ein Ort, der verändert wird (R-5.7).
     fn field_arg(&mut self, a: &ast::Arg) -> Ty {
         let t = self.expr(&a.expr, None);
+        if self.static_const_element(&a.expr) {
+            self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
+            return t;
+        }
         if let Some(pl) = self.place_of(&a.expr) {
             self.writable(&pl, a.expr.span, "R-5.7");
             self.access(&pl, true, a.expr.span);
@@ -5139,9 +5234,15 @@ fn expr_text(e: &ast::Expr) -> String {
         E::Name(n) => n.name.clone(),
         E::This => "this".into(),
         E::Paren(x) => expr_text(x),
-        E::Member { object, name, safe, cont } => format!("{}{}{}", expr_text(object), if *safe && !*cont { "?." } else { "." }, name.name),
+        // M54: ein Tupelelement heißt wie geschrieben (t.0)
+        E::Member { object, name, safe, cont } => format!("{}{}{}", expr_text(object), if *safe && !*cont { "?." } else { "." }, name.name.strip_prefix('$').filter(|x| x.starts_with(|c: char| c.is_ascii_digit())).unwrap_or(&name.name)),
         E::Index { object, .. } => format!("{}[…]", expr_text(object)),
         E::Call { callee, .. } => format!("{}(…)", expr_text(callee)),
+        // M54: K::C
+        E::Static(sr) => match &sr.owner {
+            ast::StaticOwner::Named(t) if !t.name.parts.is_empty() => format!("{}::{}", t.name.parts[t.name.parts.len() - 1].name, sr.member.name),
+            _ => sr.member.name.clone(),
+        },
         _ => "der Ausdruck".into(),
     }
 }
@@ -5265,6 +5366,30 @@ fn has_index_step(e: &ast::Expr) -> bool {
         E::Index { .. } => true,
         E::Paren(x) => has_index_step(x),
         E::Member { object, .. } => has_index_step(object),
+        _ => false,
+    }
+}
+
+/// M54: Abschnitt eines Orts, der ein Tupelelement ist ($0, $1, …)
+fn is_element_seg(s: &str) -> bool {
+    s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
+}
+
+/// M54: Ist e ein Element (über Elemente und Klammern) des Ergebnisses eines Aufrufs?
+fn element_of_call(e: &ast::Expr) -> bool {
+    match &e.kind {
+        E::Paren(x) => element_of_call(x),
+        E::Member { object, name, .. } if is_element_seg(&name.name) => element_of_call(object),
+        E::Call { .. } => true,
+        _ => false,
+    }
+}
+
+/// M54: Geht der Ort über einen sicheren Zugriff ?. (R-6.16)?
+fn safe_step(e: &ast::Expr) -> bool {
+    match &e.kind {
+        E::Member { safe: true, .. } => true,
+        E::Member { object: x, .. } | E::Index { object: x, .. } | E::Paren(x) => safe_step(x),
         _ => false,
     }
 }

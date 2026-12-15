@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil mit mut verlangt mut vor der Quelle).
+i32 main(string[] args) {
+    (i64, string)[] v = [(1, "a")];
+    for ((mut i64 a, string b) : v) { // FEHLER
+        a += 10;
+    }
+    return 0;
+}

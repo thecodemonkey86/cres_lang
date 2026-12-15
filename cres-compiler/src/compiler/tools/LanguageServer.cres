@@ -1359,11 +1359,10 @@ private:
     void publish(string root, Workspace ws, Checker c) mut {
         haveEdges = false;
         callEdges = [];
-        // Meldungen je Datei, ohne doppelte
+        // Meldungen je Datei
         Map<string, i64> slot = new Map<string, i64>();
         string[] paths = [];
         Json[] lists = [];
-        Set<string> seen = new Set<string>();
         // Dateien mit nachsichtig gelesenen Einheiten (M26): dort keine Meldungen der Prüfung,
         // nur die Syntaxfehler
         Map<string, i64> repairedIn = new Map<string, i64>();
@@ -1373,7 +1372,8 @@ private:
                 repairedIn.put(Workspace::pathKey(ws.files[i].path), i);
             }
         }
-        for (Diag d : c.p.diags) {
+        // M54: gleiche Meldungen an derselben Stelle sind eine, mit den vereinigten Regeln
+        for (Diag d : Checker::mergedDiags(c.p.diags)) {
             string key = Workspace::pathKey(d.file);
             i64? ri = repairedIn.get(key);
             if (ri != null && d.rule != "Syntax") {
@@ -1382,11 +1382,6 @@ private:
                     continue;
                 }
             }
-            string dup = key + ":" + d.line.toString() + ":" + d.col.toString() + ":" + d.rule + ":" + d.message;
-            if (seen.contains(dup)) {
-                continue;
-            }
-            seen.add(dup);
             i64? at = slot.get(key);
             i64 k = at ?? -1;
             if (k < 0) {
@@ -2613,6 +2608,45 @@ public:
         return out;
     }
 
+    // M54: Stellen (Zeile * 1048576 + Spalte), an denen ein Name geschrieben wird: das Ziel einer
+    // Zuweisung (auch in einem Tupelziel), ++ und --, ein mut-Argument, die Quelle von ref mut
+    // und von for mit mut vor der Quelle
+    static void writesIn(Node n, mut Set<i64> out) {
+        bool step = n.kind == "postinc" || n.kind == "postdec" || (n.kind == "unary" && (n.text == "++" || n.text == "--"));
+        if ((n.kind == "assign" || step) && n.kids.length > 0) {
+            LanguageServer::writeTarget(n.kids[0], mut out);
+        } else if (n.kind == "arg" && n.text == "mut" && n.kids.length > 0) {
+            LanguageServer::writeTarget(n.kids[0], mut out);
+        } else if (n.kind == "ref" && n.text == "mut" && n.kids.length > 0) {
+            LanguageServer::writeTarget(n.kids[n.kids.length - 1], mut out);
+        } else if ((n.kind == "foreach" || n.kind == "foreachparts") && n.text.contains("borrow")) {
+            LanguageServer::writeTarget(n.kids[n.kids.length - 2], mut out);
+        }
+        for (Node k : n.kids) {
+            LanguageServer::writesIn(k, mut out);
+        }
+    }
+
+    // der geschriebene Name eines Ziels: ein Feld x.f, sonst durch Elemente (t.0), Indizes und
+    // Klammern hindurch die Variable
+    static void writeTarget(Node e, mut Set<i64> out) {
+        if ((e.kind == "paren" || e.kind == "index") && e.kids.length > 0) {
+            LanguageServer::writeTarget(e.kids[0], mut out);
+        } else if (e.kind == "tuple") {
+            for (Node k : e.kids) {
+                LanguageServer::writeTarget(k, mut out);
+            }
+        } else if (e.kind == "member" && e.kids.length > 1) {
+            if (e.kids[1].text.startsWith("$")) {
+                LanguageServer::writeTarget(e.kids[0], mut out);
+            } else {
+                out.add(cast<i64>(e.kids[1].line) * 1048576 + cast<i64>(e.kids[1].col));
+            }
+        } else if (e.kind == "name") {
+            out.add(cast<i64>(e.line) * 1048576 + cast<i64>(e.col));
+        }
+    }
+
     // Ziel als Zahl (Datei, Zeile, Spalte), damit der Gang über alle Knoten keine Texte baut
     static i64 targetNumber(i64 file, i32 line, i32 col) {
         return file * 1099511627776 + cast<i64>(line) * 1048576 + cast<i64>(col);
@@ -2759,6 +2793,14 @@ private:
                 Console::error("lsp references: targets " + tTargets.toString() + " ms, places " + timer.elapsed().toString() + " ms");
             }
             string here = Workspace::pathKey(path);
+            // M54: Stellen, an denen geschrieben wird, sind in der Hervorhebung die Art 3
+            Set<i64> writes = new Set<i64>();
+            if (highlight) {
+                i64 wf = a.fileIndex(here);
+                if (wf >= 0) {
+                    LanguageServer::writesIn(a.ws.files[wf].unit, mut writes);
+                }
+            }
             // die Zeilen einer Datei nur einmal lesen (die Stellen kommen nach Dateien geordnet)
             string linesPath = "";
             string[] lines = [];
@@ -2772,7 +2814,8 @@ private:
                     if (Workspace::pathKey(files[i]) == here) {
                         Json h = Json::newObject();
                         h.addMember("range", r);
-                        h.addMember("kind", Json::fromNumber("1"));
+                        bool w = writes.contains(cast<i64>(spots[3 * i]) * 1048576 + cast<i64>(spots[3 * i + 1]));
+                        h.addMember("kind", Json::fromNumber(w ? "3" : "1"));
                         out.append(h);
                     }
                 } else {

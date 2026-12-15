@@ -107,8 +107,27 @@ pub fn analyze(input: &Path, std_dir: &Path, release: bool) -> defs::Program {
         d.span = d.span.real();
     }
     program.diags.sort_by(|a, b| (&a.file, a.span).cmp(&(&b.file, b.span)));
-    program.diags.dedup();
+    program.diags = merged_diags(std::mem::take(&mut program.diags));
     program
+}
+
+/// M54 (Frage aus M53): Meldungen an derselben Stelle mit derselben ersten Regel und demselben
+/// Text sind eine, mit den vereinigten weiteren Regeln in der Reihenfolge ihres Auftretens
+fn merged_diags(ds: Vec<Diag>) -> Vec<Diag> {
+    let mut out: Vec<Diag> = Vec::new();
+    for d in ds {
+        let same = out.iter_mut().rev().take_while(|p| p.file == d.file && p.span == d.span).find(|p| p.rule == d.rule && p.message == d.message && p.warning == d.warning);
+        if let Some(p) = same {
+            for a in d.also {
+                if !p.also.contains(&a) {
+                    p.also.push(a);
+                }
+            }
+            continue;
+        }
+        out.push(d);
+    }
+    out
 }
 
 /// M41 (R-13.109): Abgleich der Ketten nach dem Typ. Beim Lesen hält die Umschreibung

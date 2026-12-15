@@ -1617,11 +1617,15 @@ int rt_plain(rv v) {
     }
 }
 
-/* gemeinsam genutzte Kopie eines unveränderlichen Werts (Tupel, Enum mit Daten) */
+/* gemeinsam genutzte Kopie eines unveränderlichen Werts (Enum mit Daten). M54: Ein Tupel ist
+ * veränderbar (R-4.49) und wird kopiert; ein eigenes Tupel hat nie mehr als einen Halter. Die
+ * Kopie entsteht über eine Sicht, damit jedes Element einen eigenen Verweis bekommt (rt_own_copy
+ * übernimmt die Elemente eines eigenen Tupels, ein String würde sonst zweimal freigegeben: t = t;) */
 static rv share(rv v) {
-    if (v.tag == RT_TUP || v.tag == RT_ENUMD) {
+    if (v.tag == RT_TUP) return rt_own_copy(rv_view(v));
+    if (v.tag == RT_ENUMD) {
         if (v.form == F_BORROW) return rt_own_copy(v);
-        RT_RC_INC(v.tag == RT_TUP ? &RT_TUP_AGG(v.v.p)->rc : &((RAgg*)v.v.p)->rc);
+        RT_RC_INC(&((RAgg*)v.v.p)->rc);
         v.form = F_OWN;
         return v;
     }
@@ -1763,6 +1767,36 @@ rv rt_tup_item_s(rv t, int i) {
 }
 
 static int is_num_tag(uint8_t t);
+
+/* M54: Ort von Element k eines Tupels mit Gestalt (siehe rt_tup_slot) */
+rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
+    *raw = 0;
+    *rk = 0;
+    if (t->tag != RT_TUP || k < 0 || k >= t->x) {
+        fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t->tag);
+        abort();
+    }
+    uint32_t code = (uint32_t)t->y;
+    char* p = (char*)t->v.p + rt_shp_off(code, k);
+    int kind = RT_SHP_K(code, k);
+    if (!kind) return (rv*)p;
+    *cell = rv_mk(*(int64_t*)p, 0, (uint8_t)(kind + 3), F_OWN);
+    *raw = (int64_t)(intptr_t)p;
+    *rk = kind + 3;
+    return cell;
+}
+
+rv rt_tup_place(rv t, int k, int dyn) {
+    if (t.tag != RT_TUP || k < 0 || k >= t.x) {
+        fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t.tag);
+        abort();
+    }
+    uint32_t code = (uint32_t)t.y;
+    char* p = (char*)t.v.p + (code ? rt_shp_off(code, k) : k * (int)sizeof(rv));
+    int kind = code ? RT_SHP_K(code, k) : 0;
+    if (kind) return rt_place_raw(p, (uint8_t)(kind + 3));
+    return dyn ? rt_place_dyn((rv*)p) : rt_place_ptr((rv*)p);
+}
 
 rv rt_tup_peek_s(rv t, int i) {
     uint32_t code = (uint32_t)t.y;

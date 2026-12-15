@@ -1180,6 +1180,10 @@ def check_lsp_tools(crescc):
         lights = client.request("textDocument/documentHighlight", dict(doc, position=place("server.run()", "server")))["result"]
         if len(lights) < 2:
             raise RuntimeError(f"highlight of a local: {lights!r}")
+        # M54: an einer Zuweisung ist die Stelle die Art 3 (Schreiben), sonst 1
+        lights = client.request("textDocument/documentHighlight", dict(doc, position=place("failed = true;", "failed")))["result"]
+        if sorted({h.get("kind") for h in lights}) != [1, 3]:
+            raise RuntimeError(f"highlight of a written local: {lights!r}")
         # Umbenennen über Dateien: eine Methode, eine Klasse, ein Feld, eine lokale Variable;
         # danach prüft diagnose die Kopie ohne Meldung
         def rename(path, needle, old, new, timing=False):
@@ -1683,6 +1687,11 @@ i32 main(string[] args) {
     var inner = t.1.0;
     i64 n = Run::apply(((i64 k, string w)) => k + w.length, (2, "zwei"));
     bool same = (1, "a") == (1, "a");
+    (i64, string)[] v = [(1, "a"), (2, "b")];
+    for ((mut i64 a, string b) : mut v) {
+        a += b.length;
+    }
+    t.0 = 4;
     return 0;
 }
 """
@@ -1691,14 +1700,17 @@ i32 main(string[] args) {
 def check_lsp_tuples(crescc):
     """Tuples (M50, R-4.49, R-4.50, R-10.19): no diagnostics; hover on t.0 and t.1.0 shows the
     element type and on a name of a destructuring lambda parameter its type; completion after
-    't.' offers the elements 0 and 1 with their types; the inlay hint at var from t.1.0 is string."""
+    't.' offers the elements 0 and 1 with their types; the inlay hint at var from t.1.0 is string.
+    M54: in a destructuring for with mut the part without mut is readonly and the part with mut
+    is not, and the hidden source ($seqm…) has no token; highlighting t marks t.0 = 4 as a write,
+    and renaming t changes it."""
     import json
     with tempfile.TemporaryDirectory(prefix="cres-lsp50-") as tmp:
         path = Path(tmp) / "tuples.cres"
         path.write_text(TUPLE_SAMPLE, encoding="utf-8")
         lines = TUPLE_SAMPLE.splitlines()
         client = LspClient(crescc)
-        client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
+        init = client.request("initialize", {"processId": None, "rootUri": file_uri(ROOT), "capabilities": {}})
         client.notify("initialized", {})
         uri, diags = lsp_open(client, path, TUPLE_SAMPLE)
         if diags:
@@ -1726,6 +1738,23 @@ def check_lsp_tuples(crescc):
             raise RuntimeError(f"completion after 't.' should offer 0 and 1 with types: {got!r}")
         client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 3},
                                                  "contentChanges": [{"text": TUPLE_SAMPLE}]})
+        legend = init["result"]["capabilities"]["semanticTokensProvider"]["legend"]
+        data = client.request("textDocument/semanticTokens/full", doc)["result"]["data"]
+        for_line = next(n for n, line in enumerate(lines) if "for ((mut" in line)
+        marked = {lines[l][c:c + n]: mods for (l, c, n, _, mods) in decode_tokens(data, legend) if l == for_line}
+        if set(marked) != {"a", "b", "v"} or "readonly" in marked["a"] or "readonly" not in marked["b"]:
+            raise RuntimeError(f"semantic tokens of a destructuring for with mut: {marked!r}")
+        lights = client.request("textDocument/documentHighlight", dict(doc, position=at("t.0 = 4", 0)))["result"]
+        write_line = next(n for n, line in enumerate(lines) if "t.0 = 4" in line)
+        kinds = {h["range"]["start"]["line"]: h.get("kind") for h in lights}
+        read_line = next(n for n, line in enumerate(lines) if "i64 first = t.0" in line)
+        if kinds.get(write_line) != 3 or kinds.get(read_line) != 1:
+            raise RuntimeError(f"highlight of t: the write t.0 = 4 is kind 3, the read t.0 kind 1: {lights!r}")
+        # ein Zuweisungsziel ist ein Verweis: Umbenennen ändert auch t.0 = 4 (vor M54 verweigert)
+        renamed = client.request("textDocument/rename", dict(doc, position=at("t.0 = 4", 0), newName="tt"))["result"]
+        edited = {e["range"]["start"]["line"] for es in renamed["changes"].values() for e in es}
+        if not {read_line, write_line} <= edited:
+            raise RuntimeError(f"rename of t should change t.0 = 4 and i64 first = t.0: {renamed!r}")
         hints = client.request("textDocument/inlayHint",
                                dict(doc, range={"start": {"line": 0, "character": 0}, "end": {"line": len(lines), "character": 0}}))["result"]
         var_line = next(n for n, line in enumerate(lines) if "var inner" in line)
@@ -1737,7 +1766,8 @@ def check_lsp_tuples(crescc):
         client.process.stdin.close()
         if client.process.wait(timeout=10 * TIME_SCALE) != 0:
             raise RuntimeError("crescc lsp did not exit cleanly")
-    print(f"crescc lsp tuples: no diagnostics, hover on {len(checks)} places, completion after 't.', inlay hint from t.1.0")
+    print(f"crescc lsp tuples: no diagnostics, hover on {len(checks)} places, completion after 't.', inlay hint from t.1.0, "
+          "readonly only on the part without mut, t.0 = 4 highlighted as a write and renamed")
 
 
 INTERP_SAMPLE = """class Point {
@@ -3519,11 +3549,8 @@ def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, muta
                     expected = sorted({(int(m[3]) - 1, units(int(m[3]) - 1, int(m[4])), m[5], m[6]) for m in
                                        (DIAGNOSTIC.match(line) for line in (out + err).splitlines())
                                        if m and Path(m[2]).name == path.name})
-                    # the server leaves out a report that repeats place, first rule and text of
-                    # another one (two reports of one error that differ in the further rules)
-                    def main_rule(reports):
-                        return sorted({(line, col, (rule or "").split(",")[0], text) for line, col, rule, text in reports})
-                    if main_rule(got[0]) != main_rule(expected):
+                    # M54: both report two reports of one error with the further rules united
+                    if sorted(set(got[0])) != expected:
                         raise LspFinding(f"step {step} ({name}): diagnostics differ from crescc diagnose:\n"
                                          f"  lsp:      {got[0][:6]!r}\n  diagnose: {expected[:6]!r}")
             if step % 5 == 4:

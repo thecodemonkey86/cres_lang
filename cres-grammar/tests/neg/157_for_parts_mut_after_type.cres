@@ -1,0 +1,2 @@
+// Name: mut hinter dem Typ in der Zerlegung in for
+class T { void m() { for ((i64 mut i, i64 x) : mut q) {} } }

@@ -576,6 +576,9 @@ private:
             discard emit(Vo::BACKPUT, arg / 256, r, (arg / 64) % 4, arg % 64 - 1);
         } else if (act == Va::PLACESET) {
             discard emit(Vo::PLACESET, arg / 256, r, ((arg / 64) % 4) * 64 + arg % 64, 0);
+        } else if (act == Va::TUPBACK) {
+            i64 regs = arg / 256;
+            discard emit(Vo::TUPSET, regs % 1048576, r, ((arg / 64) % 4) * 64 + arg % 64, -(regs / 1048576) - 1);
         } else if (act == Va::FORBACK) {
             i64 regs = arg / 256;
             discard emit(Vo::FORBACK, r, regs / 1048576, regs % 1048576, ((arg / 64) % 4) * 64 + arg % 64);
@@ -676,7 +679,11 @@ private:
     void paramMode(string name, i64 t, bool mutable) mut {
         i64 index = f.paramKind.length;
         param(name, t);
-        if (mutable && t >= 0 && (c.live.kind(t) == TK::Prim || isParamTy(t))) {
+        if (mutable && tupleTy(t)) {
+            i64 pv = vRegs[lookupVar(name)];
+            keepBorrowed(pv);
+        }
+        if (mutable && t >= 0 && (c.live.kind(t) == TK::Prim || isParamTy(t) || tupleTy(t))) {
             // M40: auch mit einem Typparameter (der Aufrufer schreibt nur Grundwerte zurück)
             i64 vi = lookupVar(name);
             i64 pr = vRegs[vi];
@@ -723,6 +730,10 @@ private:
         if (!place(a, true)) {
             return -1;
         }
+        // M54: ein Tupel geht ohne Sicht hinein und als Ganzes zurück (TUPGET, TUPSET)
+        if (tupleTy(pTy) && !tupRootPlace()) {
+            return -1;
+        }
         wbArg.push(i);
         wbK.push(pKind);
         wbR.push(pReg);
@@ -748,13 +759,35 @@ private:
         if (t < 0) {
             return true;
         }
-        if (c.live.kind(t) == TK::Prim || c.live.kind(t) == TK::Param) {
+        // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
+        if (c.live.kind(t) == TK::Prim || c.live.kind(t) == TK::Param || c.live.kind(t) == TK::Tuple) {
             return true;
         }
         if (c.live.kind(t) == TK::Nullable) {
             return placeTy(c.live.arg(t, 0));
         }
         return false;
+    }
+
+    // M54: Tupeltyp (ein Wert, den cresi beim Schreiben eines Elements neu baut)
+    bool tupleTy(i64 t) {
+        return t >= 0 && c.live.kind(c.live.core(t)) == TK::Tuple;
+    }
+
+    // M54: Nummer des Elements, wenn e ein Element eines Tupels ist (t.0); sonst -1
+    i64 tupElem(Node e) {
+        if (e.kind == "paren") {
+            return tupElem(e.kids[0]);
+        }
+        if (e.kind != "member" || e.text == "safe") {
+            return -1;
+        }
+        string n = e.kids[1].text;
+        if (n.length < 2 || !n.startsWith("$") || n[1] < '0' || n[1] > '9' || !tupleTy(typeOf(e.kids[0].id))) {
+            return -1;
+        }
+        i64? k = i64::tryParse(n.substring(1, n.length));
+        return k ?? -1;
     }
 
     bool isParamTy(i64 t) {
@@ -828,6 +861,13 @@ private:
                 }
                 if (qk == 6) {
                     return pReg;
+                }
+                if (qk == 8 && qi / Va::PATHROOT == 6) {
+                    // M54: Element eines Tupels an einem Ort
+                    i64 d = reg(Vk::V, -1);
+                    i64 q8 = pReg;
+                    discard emit(Vo::TUPPLACE, d, q8, 0, qi);
+                    return d;
                 }
                 i64 pr = placeRead();
                 return coerce(pr, Vk::V, -1);
@@ -1272,6 +1312,15 @@ private:
         }
     }
 
+    // M54: ein ausgeliehenes Tupel ohne Sicht (mut-Parameter, Bindung, Schleifenvariable) gibt
+    // sein Register am Ende nicht frei; seine Elemente gehören weiter dem Ort
+    void keepBorrowed(i64 r) mut {
+        i64 n = cAct.length;
+        if (n > 0 && cReg[n - 1] == r && (cAct[n - 1] == Va::DROP || cAct[n - 1] == Va::DROPCELL)) {
+            popCleanupSilent();
+        }
+    }
+
     void popCleanupSilent() mut {
         discard cAct.pop();
         discard cReg.pop();
@@ -1587,14 +1636,44 @@ private:
             lr = reg(Vk::V, -1);
             discard emit(Vo::LOCKSCOPE, lr, root, 1, init.line);
         }
-        i64 pv = evalPlace(init);
+        // M54: ein Element eines Tupels in einem Register, einer Zelle oder einer erfassten
+        // Variable hat keinen Ort zur Laufzeit; die Bindung geht am Ende über den Pfad zurück
+        i64 pv = -1;
+        i64 tr = -1;
+        i64 tx = 0;
+        if (tupElem(init) >= 0) {
+            if (!place(init, true) || pKind != 8) {
+                discard internal("kein Ort für ref mut");
+                return;
+            }
+            if (pIdx / Va::PATHROOT == 6) {
+                pv = reg(Vk::V, -1);
+                i64 q8 = pReg;
+                i64 x8 = pIdx;
+                discard emit(Vo::TUPPLACE, pv, q8, 0, x8);
+            } else {
+                tr = pReg;
+                tx = pIdx;
+            }
+        } else {
+            pv = evalPlace(init);
+        }
         endTemps(m);
-        i64 pr = reg(Vk::V, -1);
-        discard emit(Vo::MOVV, pr, pv, 0, 0);
         i64 k = kindOf(t);
         i64 tag = tagOf(t);
-        i64 vr = reg(k, tag);
-        discard emit(Vo::PLACEGET, vr, pr, k * 64 + tag + 1, 0);
+        i64 pr = -1;
+        i64 vr = -1;
+        if (tr >= 0) {
+            pr = reg(Vk::I, Tag::I64);
+            discard emit(Vo::KI, pr, tx, 0, 0);
+            vr = reg(k, tag);
+            discard emit(Vo::TUPGET, vr, tr, k * 64 + tag + 1, tx);
+        } else {
+            pr = reg(Vk::V, -1);
+            discard emit(Vo::MOVV, pr, pv, 0, 0);
+            vr = reg(k, tag);
+            discard emit(Vo::PLACEGET, vr, pr, k * 64 + tag + 1, 0);
+        }
         if (lr >= 0) {
             pushCleanup(Va::UNLOCK, lr, 1);
         }
@@ -1603,6 +1682,9 @@ private:
         if (cell) {
             discard emit(Vo::CELLNEW, vr, vr, k, tag);
             declareVar(name, vr, Vk::C, tag, t);
+            if (tupleTy(t)) {
+                keepBorrowed(vr);
+            }
         } else {
             vNames.push(name);
             vRegs.push(vr);
@@ -1617,7 +1699,11 @@ private:
             f.vStart.push(here());
             f.vEnd.push(-1);
         }
-        pushCleanup(Va::PLACESET, vr, Va::backArg(pr, cell ? Vk::C : k, tag));
+        if (tr >= 0) {
+            pushCleanup(Va::TUPBACK, vr, Va::tupBackArg(pr, tr, cell ? Vk::C : k, tag));
+        } else {
+            pushCleanup(Va::PLACESET, vr, Va::backArg(pr, cell ? Vk::C : k, tag));
+        }
     }
 
     i64 borrowRoot(Node value) {
@@ -1761,6 +1847,9 @@ private:
             }
             return false;
         }
+        if (t.kind == "member" && tupElem(t) >= 0) {
+            return tupPlace(t, mutable);
+        }
         if (t.kind == "member") {
             i64 root = rootOf(t);
             if (root >= 0) {
@@ -1816,6 +1905,60 @@ private:
         return false;
     }
 
+    // M54 (R-4.49): Element k eines Tupels als Ort 8: die Wurzel (Register, Zelle, erfasste
+    // Variable oder Ort aus PLACEAT) in pReg, der Pfad mit ihrer Art in pIdx (Va::PATHROOT)
+    bool tupPlace(Node t, bool mutable) mut {
+        i64 k = tupElem(t);
+        i64 tt = typeOf(t.id);
+        i64 root = rootOf(t);
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, mutable ? 1 : 0, 0, t.kids[0].line);
+        }
+        if (!place(t.kids[0], mutable) || !tupRootPlace()) {
+            return false;
+        }
+        i64 path = pIdx % Va::PATHROOT;
+        if (path >= 4294967296 || k > 254) {
+            discard internal("Element eines Tupels zu tief verschachtelt");
+            return false;
+        }
+        pIdx = (pIdx / Va::PATHROOT) * Va::PATHROOT + path * 256 + k + 1;
+        pVk = kindOf(tt);
+        pTag = tagOf(tt);
+        pTy = tt;
+        return true;
+    }
+
+    // M54: den Ort in p… zur Wurzel eines Pfads machen (Art 8 mit leerem Pfad); ein Feld oder
+    // Element wird dafür ein Ort (Tag PLACE)
+    bool tupRootPlace() mut {
+        if (pKind == 8) {
+            return true;
+        }
+        if (pKind == 1 || pKind == 2 || pKind == 3 || pKind == 6) {
+            pIdx = pKind * Va::PATHROOT;
+            pKind = 8;
+            pObj = -1;
+            return true;
+        }
+        if (pKind == 4 || pKind == 5) {
+            i64 d = reg(Vk::V, -1);
+            i64 mode = 0;
+            if (pKind == 5) {
+                mode = rk[pIdx] == Vk::V ? 2 : 1;
+            }
+            i64 o8 = pObj;
+            i64 x8 = pIdx;
+            discard emit(Vo::PLACEAT, d, o8, x8, mode);
+            pKind = 8;
+            pReg = d;
+            pObj = -1;
+            pIdx = 6 * Va::PATHROOT;
+            return true;
+        }
+        return false;
+    }
+
     // Wert am Ort lesen (Sicht)
     i64 placeRead() mut {
         i64 qKind = pKind;
@@ -1840,12 +1983,18 @@ private:
         }
         if (qKind == 6) {
             i64 d = reg(qVk, qTag);
-            discard emit(Vo::PLACEGET, d, qReg, qVk * 64 + qTag + 1, 0);
+            discard emit(Vo::PLACEGET, d, qReg, qVk * 64 + qTag + 1, 1);
             return d;
         }
         if (qKind == 7) {
             i64 d = reg(Vk::V, qTag);
             discard emit(Vo::VIEW, d, qReg, 0, 0);
+            return d;
+        }
+        if (qKind == 8) {
+            // M54: Element eines Tupels, ohne Sicht
+            i64 d = reg(qVk, qTag);
+            discard emit(Vo::TUPGET, d, qReg, qVk * 64 + qTag + 1, qIdx);
             return d;
         }
         if (qKind == 3) {
@@ -1882,6 +2031,20 @@ private:
         if (qKind == 7) {
             i64 x7 = coerce(v, Vk::V, -1);
             discard emit(Vo::MOVPRIM, qReg, x7, 0, 0);
+            return;
+        }
+        if (qKind == 8) {
+            // M54: das Tupel neu mit v als Element; das alte Element wird freigegeben
+            i64 vk8 = rk[v];
+            i64 vt8 = rtag[v];
+            if (drop && mayOwn(pTy)) {
+                i64 old = reg(Vk::V, -1);
+                discard emit(Vo::TUPGET, old, qReg, Vk::V * 64, qIdx);
+                discard emit(Vo::TUPSET, qReg, v, vk8 * 64 + vt8 + 1, qIdx);
+                discard emit(Vo::DROPV, old, 0, 0, 0);
+            } else {
+                discard emit(Vo::TUPSET, qReg, v, vk8 * 64 + vt8 + 1, qIdx);
+            }
             return;
         }
         if (qKind == 1) {
@@ -2569,6 +2732,12 @@ private:
         i64 head = -1;
         if (seq) {
             head = emit(Vo::FORNEXT, item, cv, cursor, ik);
+            if (mutable && !str && Program::flag(s, "mut") && tupleTy(itemTy) && mayOwn(itemTy)) {
+                // M54: ein Tupel mit Besitz ohne Sicht (FORBACK legt es zurück)
+                i64 pl = reg(Vk::V, -1);
+                discard emit(Vo::PLACEAT, pl, cv, cursor, 1);
+                discard emit(Vo::PLACEGET, item, pl, ik * 64 + itag + 1, 0);
+            }
         } else if (objPlace) {
             head = emit(Vo::FOROBJNEXTPL, pv, cv, cursor, site * 4 + Vk::V);
             discard emit(Vo::PLACEGET, item, pv, ik * 64 + itag + 1, 0);
@@ -2579,6 +2748,9 @@ private:
         if (cell) {
             discard emit(Vo::CELLNEW, item, item, ik, itag);
             declareVar(name, item, Vk::C, itag, itemTy);
+            if (mutable && tupleTy(itemTy)) {
+                keepBorrowed(item);
+            }
         } else if (seq) {
             // Elemente eines Vektors sind Sichten
             vNames.push(name);
@@ -2595,10 +2767,13 @@ private:
             f.vEnd.push(-1);
         } else {
             declareVar(name, item, ik, itag, itemTy);
+            if (objPlace && tupleTy(itemTy)) {
+                keepBorrowed(item);
+            }
         }
         // M40: for (mut T x : mut c) über eine Folge mit Grundtyp oder string als T: der Endwert
         // von x geht auf jedem Weg aus dem Durchlauf an das Element
-        if (mutable && seq && !str && Program::flag(s, "mut") && itemTy >= 0 && (c.live.kind(c.live.core(itemTy)) == TK::Prim || isParamTy(itemTy))) {
+        if (mutable && seq && !str && Program::flag(s, "mut") && itemTy >= 0 && (c.live.kind(c.live.core(itemTy)) == TK::Prim || isParamTy(itemTy) || tupleTy(itemTy))) {
             pushCleanup(Va::FORBACK, item, Va::forBackArg(cv, cursor, cell ? Vk::C : ik, itag));
         }
         if (objPlace) {
@@ -3547,7 +3722,7 @@ private:
                 i64 rk1 = kindOf(rty);
                 i64 rt1 = tagOf(rty);
                 i64 d = reg(rk1, rt1);
-                discard emit(Vo::PLACEGET, d, pv, rk1 * 64 + rt1 + 1, 0);
+                discard emit(Vo::PLACEGET, d, pv, rk1 * 64 + rt1 + 1, 1);
                 return d;
             }
             i64 ic = intCompare(e, mi, dst);
@@ -3627,6 +3802,12 @@ private:
                 i64 ga = Va::backArg(wbArg[j], wbVk[j], wbTag[j]);
                 pushCleanup(Va::BACKGET, gr, ga);
                 wbRegions++;
+            } else if (wbK[j] == 8) {
+                // M54: Element eines Tupels (oder ein Tupel) über den Pfad
+                i64 tr8 = wbR[j];
+                i64 ta8 = wbArg[j] * Va::PATHROOT * 8 + wbI[j];
+                pushCleanup(Va::BACKTUP, tr8, ta8);
+                wbRegions++;
             } else {
                 // Zelle, erfasste Variable, Feld oder Element: das Abwickeln schreibt selbst
                 i64 pk = wbK[j];
@@ -3667,7 +3848,9 @@ private:
             pVk = wbVk[j];
             pTag = wbTag[j];
             pTy = wbTy[j];
-            placeWrite(back, true);
+            // M54: ein Tupel kommt als Ganzes zurück; seine Elemente gehören weiter dazu
+            bool dropOld = !tupleTy(pTy);
+            placeWrite(back, dropOld);
         }
         while (wbArg.length > from) {
             discard wbArg.pop();
@@ -3797,7 +3980,7 @@ private:
             bool mutArg = i < params.length && params[i].mode == Mode::Mut && pt >= 0 && list.kids[i].text.contains("mut");
             i64 aty = typeOf(a.id);
             bool primArg = aty >= 0 && c.live.kind(aty) == TK::Prim;
-            if (mutArg && (c.live.kind(pt) == TK::Prim || (isParamTy(pt) && primArg))) {
+            if (mutArg && (c.live.kind(pt) == TK::Prim || tupleTy(pt) || (isParamTy(pt) && primArg))) {
                 v = mutPrimArg(a, i);
             } else if (mutArg && isParamTy(pt) && isParamTy(aty)) {
                 v = mutDynArg(a, i);
@@ -3930,7 +4113,7 @@ private:
             i64 v = -1;
             i64 aty = typeOf(a.id);
             bool mutArg = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Mut && list.kids[i].text.contains("mut");
-            if (mutArg && aty >= 0 && c.live.kind(aty) == TK::Prim) {
+            if (mutArg && aty >= 0 && (c.live.kind(aty) == TK::Prim || tupleTy(aty))) {
                 v = mutPrimArg(a, i);
             } else if (mutArg && isParamTy(aty)) {
                 v = mutDynArg(a, i);
@@ -4021,6 +4204,12 @@ private:
                 discard emit(Vo::TAKE, d, qObj, bix, v * 4 + 1);
             } else if (qKind == 2) {
                 discard emit(Vo::TAKE, d, qReg, 0, v * 4 + 2);
+            } else if (qKind == 8) {
+                // M54: Element eines Tupels; der alte Wert geht an d, das Tupel erhält v
+                i64 vk8 = rk[v];
+                i64 vt8 = rtag[v];
+                discard emit(Vo::TUPGET, d, qReg, Vk::V * 64, qIdx);
+                discard emit(Vo::TUPSET, qReg, v, vk8 * 64 + vt8 + 1, qIdx);
             } else {
                 discard emit(Vo::TAKE, d, qReg, 0, v * 4 + 3);
             }

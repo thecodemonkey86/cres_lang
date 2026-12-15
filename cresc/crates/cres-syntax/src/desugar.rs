@@ -732,9 +732,12 @@ impl Desugar {
     /// `for (T x : kette) S` und (M45) `for ((T₁ x₁, …, Tₙ xₙ) : kette) S`
     fn for_loop(&mut self, f: Stmt) -> Stmt {
         let at = f.span;
-        let (vars, iter, body) = match f.kind {
-            StmtKind::ForEach { ty, name, iter, body, .. } => (vec![(ty, name)], iter, body),
-            StmtKind::ForEachParts { parts, iter, body } => (parts, iter, body),
+        let (vars, iter, body, with_mut) = match f.kind {
+            StmtKind::ForEach { ty, name, iter, body, .. } => (vec![(ty, name)], iter, body, false),
+            StmtKind::ForEachParts { parts, iter, body, muts, borrow_mut } => {
+                let m = borrow_mut || muts.contains(&true);
+                (parts, iter, body, m)
+            }
             _ => unreachable!(),
         };
         self.at = at;
@@ -749,7 +752,17 @@ impl Desugar {
         }
         self.start_chain(&mut c);
         let ps = self.elem_parts();
-        if ps.len() == 1 && vars.len() >= 2 {
+        if with_mut {
+            // M54 (R-8.23): mut in einer Zerlegung gibt es über einer Kette nicht; die Namen
+            // gelten als fehlerhaft (ohne Folgemeldungen)
+            let r = at.real();
+            let d = self.late(&format!("$seqd_{}_{}", r.line, r.col));
+            self.pre.push(d);
+            for (_, name) in vars {
+                let d = self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: None, late: true }));
+                self.body.push(d);
+            }
+        } else if ps.len() == 1 && vars.len() >= 2 {
             // M46 (R-8.23): Zerlegung eines Eintrags einer Map, seit M49 auch eines Tupels, über
             // $seqm_Zeile_Spalte_Namen (die Prüfung meldet ein Element, das keines von beiden
             // ist oder nicht so viele Teile hat)
@@ -3314,31 +3327,55 @@ impl Desugar {
     /// M46 (R-8.23): Zerlegung `for ((K k, V v) : m)` über eine Quelle, die keine Kette ist: die
     /// Schleife bindet den Eintrag unter `$seqm_Zeile_Spalte` und die Namen an key und value; die
     /// Prüfung meldet einen Eintrag, der kein Entry ist, unter R-8.23
+    ///
+    /// M54 (R-8.23): mit mut vor einem Teil oder vor der Quelle heißt die Hilfsform
+    /// `$seqm_Zeile_Spalte_Namen_` + `b` (mut vor der Quelle) bzw. `r` + je Teil `1` (mut) oder `0`;
+    /// ein Teil mit mut wird ein Borrow ref mut auf das Element (bei einem Grundtyp sein Ort, M40).
+    /// Ohne mut vor der Quelle meldet die Prüfung den Teil mit mut.
     fn entry_loop(&mut self, f: Stmt) -> Stmt {
         let at = f.span;
-        let StmtKind::ForEachParts { parts, iter, body } = f.kind else { unreachable!() };
+        let StmtKind::ForEachParts { parts, iter, body, muts, borrow_mut } = f.kind else { unreachable!() };
         self.at = at;
         let r = at.real();
-        let e = format!("$seqm_{}_{}_{}", r.line, r.col, parts.len());
+        let mut e = format!("$seqm_{}_{}_{}", r.line, r.col, parts.len());
+        let any_mut = muts.contains(&true);
+        if borrow_mut || any_mut {
+            e.push('_');
+            e.push(if borrow_mut { 'b' } else { 'r' });
+            for m in &muts {
+                e.push(if *m { '1' } else { '0' });
+            }
+        }
         self.body = Vec::new();
-        self.entry_parts(parts, &e, false, at);
+        self.entry_parts_mut(parts, &muts, &e, false, at);
         let mut stmts = std::mem::take(&mut self.body);
         stmts.push(*body);
         let b = self.block(stmts);
         let body = Box::new(self.stmt(StmtKind::Block(b)));
         let name = Ident { name: e, span: at };
-        self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: false, name, borrow_mut: false, iter, body })
+        // ohne mut vor der Quelle meldet die Prüfung den Teil mit mut (Hilfsform mit r); die
+        // Schleife leiht trotzdem veränderbar, damit keine Folgemeldungen entstehen
+        let borrow_mut = borrow_mut || any_mut;
+        self.stmt(StmtKind::ForEach { ty: VarType::Var, mutable: any_mut, name, borrow_mut, iter, body })
     }
 
     /// Bindet die Namen von for an die Teile des Eintrags bzw. Tupels part (R-8.23): `part.$i`
     /// ist das i-te Element eines Tupels bzw. bei einem Entry key und value (M49, R-4.35)
     fn entry_parts(&mut self, vars: Vec<(VarType, Ident)>, part: &str, owned: bool, at: Span) {
+        let none = vec![false; vars.len()];
+        self.entry_parts_mut(vars, &none, part, owned, at);
+    }
+
+    /// entry_parts mit mut je Teil (M54): ein Teil mit mut ist `ref mut T x = mut part.$i;`
+    fn entry_parts_mut(&mut self, vars: Vec<(VarType, Ident)>, muts: &[bool], part: &str, owned: bool, at: Span) {
         let _ = at;
         for (i, (ty, name)) in vars.into_iter().enumerate() {
             let pn = self.name(part);
             let fi = self.syn_ident(&format!("${i}"));
             let x = self.expr(ExprKind::Member { object: Box::new(pn), name: fi, safe: false, cont: false });
-            let s = if owned {
+            let s = if muts.get(i) == Some(&true) {
+                self.stmt(StmtKind::Ref { ty, mutable: true, name, init: x })
+            } else if owned {
                 self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(x), late: false }))
             } else if is_prim(&ty) {
                 self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(x), late: false }))
@@ -4142,7 +4179,7 @@ fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
             visit_expr(v, iter);
             visit_stmt(v, body);
         }
-        StmtKind::ForEachParts { parts, iter, body } => {
+        StmtKind::ForEachParts { parts, iter, body, .. } => {
             for (_, i) in parts {
                 v.ident(i);
             }
