@@ -88,7 +88,8 @@ jobs:
   self-hosted:
     name: Self-hosted compiler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # On Windows the job took 63 to 90 minutes in December 2026, depending on the runner
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
