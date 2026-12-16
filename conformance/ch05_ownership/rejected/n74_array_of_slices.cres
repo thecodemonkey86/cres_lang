@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein festes Array ist wie ein Vektor).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box>[1] q = [v[0..1]]; // FEHLER
+    v.clear();
+    print(q.length.toString());
+    return 0;
+}

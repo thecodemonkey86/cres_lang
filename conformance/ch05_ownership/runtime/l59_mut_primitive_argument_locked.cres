@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.19, V-1
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Ein mut-Argument mit Grundtyp sperrt das Objekt, in dem sein Ort liegt, für den Aufruf: Der
+// Vektor kann nicht geleert werden, bevor der Endwert zurückgeschrieben ist.
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 count = 0;
+    string name = "n" + "1";
+}
+
+class Util {
+public:
+    static void bump(mut i64 x, shared Box b) { b.ns.clear(); x = 5; }
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = k;
+    Util::bump(mut k.ns[0], j);
+    print("nie");
+    return 0;
+}

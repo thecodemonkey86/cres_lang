@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.13, R-6.14
+// Erwartet: Ausgabe "1\nnull\n3\nnull 2\n4"; Exit-Code 0
+class Node {
+public:
+    i64[] ns = [1, 2];
+}
+
+class U {
+public:
+    static void call(Func<void> f) { f(); }
+    static void twice(Func<void> f) { f(); f(); }
+    static i64 one(Func<i64> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    Node? n = new Node();
+    if (n != null) {
+        print(n.ns[0].toString());
+        U::call(() => { n = null; });
+        // n ist nach dem Lambda nicht mehr verengt (R-6.13) und muss neu geprüft werden.
+        print(n == null ? "null" : "set");
+    }
+    i64 runs = 0;
+    Node? m = new Node();
+    U::twice(() => {
+        // Beim zweiten Lauf ist m null: Der Rumpf prüft es selbst.
+        if (m != null) {
+            m.ns[0] = 3;
+            print(m.ns[0].toString());
+        }
+        m = null;
+        runs++;
+    });
+    print((m == null ? "null " : "set ") + runs.toString());
+    Node? k = new Node();
+    if (k != null) {
+        // Weist der Wert k nicht null zu, bleibt das Ziel gültig.
+        k.ns[1] = U::one(() => { k = new Node(); return 4; });
+        print(k.ns[1].toString());
+    }
+    return 0;
+}

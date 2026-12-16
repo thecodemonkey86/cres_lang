@@ -3061,7 +3061,9 @@ impl Desugar {
         let mut empty = Vec::new();
         let mut out = Vec::new();
         for (i, (p, owned)) in ps.into_iter().enumerate() {
-            let b = self.fresh();
+            // $seqv: Puffer einer sammelnden Stufe; nur er darf Slices halten (R-4.51), weil er
+            // mit der Kette endet
+            let b = self.fresh().replace("$seq", "$seqv");
             let d = self.late(&b);
             self.pre.push(d);
             let pp = if chunk { None } else { self.pos_parts.iter().find(|x| x.part == p).cloned() };

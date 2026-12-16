@@ -126,7 +126,7 @@ public:
             shared Val ex = Bridge::toVal(mut it, d);
             return it.thrown(ex);
         }
-        IOException? io = e as IOException;
+        ref IOException? io = e as IOException;
         if (io != null) {
             return ioError(mut it, io.message, io.path);
         }

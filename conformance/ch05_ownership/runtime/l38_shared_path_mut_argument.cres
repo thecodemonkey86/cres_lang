@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Ein mut-Argument über ein shared-Feld sperrt schreibend; auch Lesen scheitert.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    i64 count() { return items.length; }
+}
+
+class Holder {
+public:
+    shared Box box;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Use {
+public:
+    static i64 fill(mut Item[] s, shared Box b) {
+        s.push(new Item(3));
+        return b.count();
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    Holder h = new Holder(a);
+    print(Use::fill(mut h.box.items, a).toString());
+    return 0;
+}

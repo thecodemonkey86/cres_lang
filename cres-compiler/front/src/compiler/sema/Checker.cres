@@ -109,6 +109,8 @@ public:
     i64 scopeParam = -2;
     // Variablen, die Threads dieses Bereichs lesend leihen (R-16.12)
     i64[] scopeShared = [];
+    // erfasste Variablen äußerer Rahmen, denen der Rumpf einen nullbaren Wert zuweist (R-6.13)
+    IdSet clears = new IdSet();
 
     constructor(own Ret? ret, bool ownLambda) {
         this.ret = ret;
@@ -282,6 +284,11 @@ private:
     Target? lastTarget = null;
     MethodInfo? lastChosen = null;
     string[] lastCaptures = [];
+    // Variablen, deren Verengung ein Lambda aufgehoben hat, in der Reihenfolge der Lambdas
+    // (R-6.13); eine Bedingung nimmt die ab ihrem Anfang eingetragenen aus ihren Fakten.
+    i64[] lambdaCleared = [];
+    // das nächste Array-Literal ist der Puffer einer Kette ($seqv, R-4.51)
+    bool chainBuffer = false;
     // Proben der Argumente im aktuellen Rumpf, nach Knoten (probeArg)
     Map<i64, ProbeMemo> probeMemo = new Map<i64, ProbeMemo>();
     // M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
@@ -2194,6 +2201,69 @@ private:
         loans.push(new Loan(mutable, pl, sharedRoot, until, depth, rule, what));
     }
 
+    // Eine eigene Variable vom Typ Slice<T> oder Slice<T>? ist eine lesende Leihe der Quelle
+    // (Kapitel 5, Abschnitt 7: borrow s = &ro v), keine Besitzerin: Über sie ist nichts schreibbar,
+    // und gesetzt wird sie nur bei der Deklaration. Schreibbar ist nur der Parameter mut Slice<T>.
+    bool isSliceView(i64 i) mut {
+        if (locals[i].isBorrow()) {
+            return false;
+        }
+        return types.isSlice(locals[i].ty);
+    }
+
+    // R-4.51: Ein Wert vom Typ Slice<T> wird nicht Teil eines anderen Werts (auch mit abgeleitetem
+    // Typ). true: gemeldet
+    bool sliceStored(i64 t, string what, i32 line, i32 col) mut {
+        if (!types.isSlice(t)) {
+            return false;
+        }
+        string msg = Program::sliceMisuse(show(t), what);
+        err(line, col, "R-4.51", msg);
+        return true;
+    }
+
+    // Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, this, eine statische
+    // Konstante oder ein Ergebnis ref T, das sich binden lässt; kein Zwischenwert.
+    bool rangeSourceLives(Node e) {
+        if (Checker::pathStep(e)) {
+            return rangeSourceLives(e.kids[0]);
+        }
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 n = e.kids.length;
+            return rangeSourceLives(e.kids[n - 2]) && rangeSourceLives(e.kids[n - 1]);
+        }
+        return e.kind == "this" || e.kind == "name" || e.kind == "static" || refCallRoot(e) >= 2;
+    }
+
+    // Slice<T> s = e;: Die Quellen aller Bereiche, die s sein kann, leben so lange wie s.
+    void sliceInit(Node e) mut {
+        if (e.kind == "paren" || e.kind == "as") {
+            sliceInit(e.kids[0]);
+        } else if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 n = e.kids.length;
+            sliceInit(e.kids[n - 2]);
+            sliceInit(e.kids[n - 1]);
+        } else if (e.kind == "slice" && !rangeSourceLives(e.kids[0])) {
+            err(e.line, e.col, "R-5.17", "A range of a temporary value cannot be bound; bind the value to a variable first");
+        }
+    }
+
+    // Lesende Leihe für einen Bereich über object (bis zum Ende der Anweisung). Bei b ? x : y und
+    // x ?? y ist die Quelle eines der beiden; geliehen werden beide.
+    void lendRange(Node object) mut {
+        Place? pl = placeOf(object);
+        if (pl != null) {
+            i64 sd = stmtDepth;
+            pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-5.17");
+        } else if (object.kind == "cond" || object.kind == "coalesce") {
+            i64 n = object.kids.length;
+            lendRange(object.kids[n - 2]);
+            lendRange(object.kids[n - 1]);
+        } else if (object.kind != "slice" && Checker::pathStep(object)) {
+            lendRange(object.kids[0]);
+        }
+    }
+
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     // M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt dem
     // des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil ihres
@@ -2235,6 +2305,9 @@ private:
                 return false;
             }
             ok = pl.path.length > 0;
+        }
+        if (isSliceView(i)) {
+            ok = false;
         }
         if (!ok) {
             err(line, col, rule, name + " is borrowed read-only");
@@ -2377,6 +2450,27 @@ private:
         }
     }
 
+    // R-8.4: Beginnt ein Ziel an b ? x : y oder x ?? y, sind beide lesend geliehen, solange die
+    // rechte Seite ausgewertet wird: Die Auswahl gilt, und nur der Rest des Orts wird danach neu
+    // bestimmt. arm: e ist eine der beiden Seiten
+    void lendChoice(Node e, bool arm) mut {
+        Place? pl = placeOf(e);
+        if (pl != null) {
+            if (arm) {
+                i64 sd = stmtDepth;
+                pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-8.4");
+            }
+            return;
+        }
+        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
+            lendChoice(e.kids[0], arm);
+        } else if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 n = e.kids.length;
+            lendChoice(e.kids[n - 2], true);
+            lendChoice(e.kids[n - 1], true);
+        }
+    }
+
     // Zuweisung an eine lokale Variable: zugewiesen, verfügbar, verengt nach R-6.11
     void assigned(i64 id, i64 value) mut {
         if (flow.dead) {
@@ -2386,6 +2480,10 @@ private:
         discard flow.takeMoved(id);
         if (types.isNullable(value) && !types.isError(value)) {
             flow.unnarrow(id, "R-6.11");
+            // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
+            for (i64 f = captureFrom(id); f < frames.length; f++) {
+                frames[f].clears.add(id);
+            }
         } else {
             flow.addNonnull(id);
             discard flow.takeLost(id);
@@ -2404,14 +2502,12 @@ private:
             consume(e.kids[0], vt, dest, reason, also);
             return;
         }
-        if (e.kind == "cond") {
-            consume(e.kids[1], vt, dest, reason, also);
-            consume(e.kids[2], vt, dest, reason, also);
-            return;
-        }
-        if (e.kind == "coalesce") {
-            consume(e.kids[0], vt, dest, reason, also);
-            consume(e.kids[1], vt, dest, reason, also);
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 n = e.kids.length;
+            i64 at = branchType(e.kids[n - 2], vt);
+            i64 bt = branchType(e.kids[n - 1], vt);
+            consume(e.kids[n - 2], at, dest, reason, also);
+            consume(e.kids[n - 1], bt, dest, reason, also);
             return;
         }
         if (e.kind == "name" && findLocal(e.text) >= 0) {
@@ -2419,9 +2515,12 @@ private:
             string n = e.text;
             i64 lty = locals[i].ty;
             i64 id = locals[i].id;
-            bool destPlain = types.kind(dest) != TK::Shared && types.kind(dest) != TK::Weak
-                && !(types.kind(dest) == TK::Nullable && (types.kind(types.arg(dest, 0)) == TK::Shared || types.kind(types.arg(dest, 0)) == TK::Weak));
-            if (types.isShared(lty) && destPlain && movable(dest)) {
+            if (sharedToOwn(lty, dest)) {
+                if (n.startsWith("$")) {
+                    // Hilfsvariable einer Kette: nicht beim Namen nennen
+                    sharedValue(e.line, e.col, also);
+                    return;
+                }
                 string[] a = ["V-9"];
                 for (string x : also) {
                     a.push(x);
@@ -2474,6 +2573,24 @@ private:
             }
             return;
         }
+        // V-9: Aus shared wird nie own, auch nicht bei einem Aufrufergebnis, Feld oder Element.
+        // Die Variable gälte sonst als eigenes Objekt und sperrte zur Laufzeit nicht.
+        if (sharedToOwn(vt, dest)) {
+            sharedValue(e.line, e.col, also);
+            return;
+        }
+        // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
+        // Sonst hätte das Objekt zwei Besitzer.
+        if (e.kind == "as") {
+            if (movable(vt) && !types.isShared(vt)) {
+                string[] a = ["R-5.3"];
+                for (string x : also) {
+                    a.push(x);
+                }
+                errAlso(e.line, e.col, "R-4.23", a, "as borrows the object and cannot pass ownership (bind it with ref, or use copy)");
+            }
+            return;
+        }
         if (e.kind == "call" && Program::indexOfInt(refCalls, posKey(e.line, e.col)) >= 0 && movable(vt)) {
             errAlso(e.line, e.col, "R-5.24", also, "The call returns a borrow. Bind it with ref; it cannot be moved");
             return;
@@ -2497,6 +2614,33 @@ private:
             }
             errAlso(e.line, e.col, "R-5.3", a, msg);
         }
+    }
+
+    // Ein geteilter Wert für ein Ziel, das besitzt (V-9)?
+    bool sharedToOwn(i64 from, i64 dest) {
+        if (!types.isShared(from)) {
+            return false;
+        }
+        i64 d = types.kind(dest) == TK::Nullable ? types.arg(dest, 0) : dest;
+        return types.kind(d) != TK::Shared && types.kind(d) != TK::Weak && movable(dest);
+    }
+
+    void sharedValue(i32 line, i32 col, string[] also) mut {
+        string[] a = ["V-9"];
+        for (string x : also) {
+            a.push(x);
+        }
+        errAlso(line, col, "R-5.3", a, "The value is shared and cannot become own (use copy, or declare the target shared)");
+    }
+
+    // Typ eines Zweigs von c ? a : b und a ?? b, wenn seine Besitzform von der des Ganzen (vt)
+    // abweicht: Der eine Zweig kann geteilt sein, der andere ein eigenes Objekt.
+    i64 branchType(Node e, i64 vt) {
+        if (quiet > 0 || e.id < 0) {
+            return vt;
+        }
+        i64 t = rt.types[e.id - rtBase];
+        return t >= 0 && types.isShared(t) != types.isShared(vt) ? t : vt;
     }
 
     // Stand nach einer Anweisung in alle umgebenden try-Blöcke übernehmen
@@ -2778,13 +2922,36 @@ private:
 
     // Prüft eine Bedingung und liefert ihre Fakten W(c), F(c) (R-6.6)
     (IdSet, IdSet) cond(Node e) mut {
+        i64 mark = lambdaCleared.length;
         var boolTy = types.ofPrim("bool");
         i64 t = expr(e, boolTy);
         if (!types.isError(t) && !types.isBool(t)) {
             string msg = "Condition has type " + show(t) + ", expected bool";
             err(e.line, e.col, "R-4.3", msg);
         }
-        return facts(e);
+        (IdSet w, IdSet f) = facts(e);
+        // Grund für spätere Meldungen: Die Verengung endete im Lambda, nicht vor der Bedingung.
+        if (!flow.dead) {
+            for (i64 k = mark; k < lambdaCleared.length; k++) {
+                i64 id = lambdaCleared[k];
+                if (!flow.nonnull.has(id)) {
+                    flow.putLost(id, "R-6.13");
+                }
+            }
+        }
+        return factsAfter(mark, w, f);
+    }
+
+    // R-6.13: Weist ein Lambda in der Bedingung einer Variable einen nullbaren Wert zu, gilt
+    // für sie kein Fakt der Bedingung (x != null && f(() => { x = null; })).
+    (IdSet, IdSet) factsAfter(i64 mark, IdSet w, IdSet f) {
+        IdSet w2 = w.dup();
+        IdSet f2 = f.dup();
+        for (i64 k = mark; k < lambdaCleared.length; k++) {
+            discard w2.remove(lambdaCleared[k]);
+            discard f2.remove(lambdaCleared[k]);
+        }
+        return (w2, f2);
     }
 
     bool stmt(Node s) mut {
@@ -3418,7 +3585,10 @@ private:
                 }
             }
         }
-        if (types.kind(types.unformed(ty)) == TK::Slice) {
+        if (types.isSlice(ty)) {
+            if (hasInit && vt >= 0 && assignable(vt, ty) && !d.kids[1].text.startsWith("$")) {
+                sliceInit(d.kids[2]);
+            }
             keepLoans(mark);
         }
         i64 id = declare(d.kids[1], ty, kind, Mode::Read, false);
@@ -3776,7 +3946,9 @@ private:
             // M39: nur Hilfsvariablen einer Kette sind spät typisiert
             i64 lli = findLocal(target.text);
             if (lli >= 0 && locals[lli].lateDecl >= 0) {
+                chainBuffer = target.text.startsWith("$seqv");
                 i64 lt = probeExpr(value);
+                chainBuffer = false;
                 if (types.kind(lt) == TK::Null || types.kind(lt) == TK::Void) {
                     lt = types.error();
                 }
@@ -3799,12 +3971,25 @@ private:
         ctorTarget = setField;
         i64 tt = lvalue(target);
         ctorTarget = "";
+        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
+        i64 narrowed = narrowedRoot(target);
+        lendChoice(target, false);
         if (op == "=") {
             if (value.kind == "lambda" && value.text != "own") {
                 err(value.line, value.col, "R-10.7", "A regular lambda cannot be stored");
                 return;
             }
+            // R-4.51: Hilfsvariablen einer Kette nehmen ihr Ergebnis und die Werte ihrer Lambdas auf;
+            // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
+            bool chainVar = target.kind == "name" && target.text.startsWith("$");
+            chainBuffer = chainVar && target.text.startsWith("$seqv");
             i64 vt = expr(value, tt);
+            chainBuffer = false;
+            // (nullbar ist erst die Weitergabe eines schon gemeldeten Ergebnisses, etwa von first)
+            if (chainVar && !types.isNullable(vt)) {
+                bool result = value.kind == "name" && value.text.startsWith("$");
+                discard sliceStored(vt, result ? "the result of a chain" : "a return type", value.line, value.col);
+            }
             discard requireE(vt, tt, value);
             string[] also = [];
             string bareKind = Checker::unparenKind(target);
@@ -3812,18 +3997,7 @@ private:
                 also.push("R-5.13");
             }
             consume(value, vt, tt, "R-5.3", also);
-            // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-            if (bareKind != "name") {
-                Place? pl = placeOf(target);
-                if (pl != null && pl.root != -1) {
-                    string reason = flow.takeMoved(pl.root);
-                    if (reason != "") {
-                        string nm = placeName(new Place(pl.root));
-                        string[] a = [reason, "R-5.7", "R-5.13"];
-                        errAlso(target.line, target.col, "R-5.3", a, nm + " is moved by the assigned expression and is no longer a valid target");
-                    }
-                }
-            }
+            movedTarget(target, narrowed);
             i64 id = localIdOf(target);
             if (id >= 0) {
                 assigned(id, vt);
@@ -3839,6 +4013,7 @@ private:
         if (types.isString(tt) && bop == "+") {
             i64 vt = expr(value, tt);
             discard requireAt(vt, tt, value.line, value.col);
+            movedTarget(target, narrowed);
             return;
         }
         i64 vt = types.error();
@@ -3848,10 +4023,47 @@ private:
             vt = expr(value, -1);
         }
         vt = nonNullOperand(vt, value, value.line, value.col);
+        movedTarget(target, narrowed);
         i64 result = arith(bop, tt, vt, target.line, target.col);
         if (!types.isError(result) && !types.isError(tt) && !assignable(result, tt)) {
             string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
             err(target.line, target.col, "R-8.20", msg);
+        }
+    }
+
+    // Verengte lokale Variable, unter der ein Ort liegt (n in n.ns[0]); -1: keine
+    i64 narrowedRoot(Node e) mut {
+        Place? pl = placeOf(e);
+        if (pl != null && pl.root != -1 && flow.nonnull.has(pl.root)) {
+            return pl.root;
+        }
+        return -1;
+    }
+
+    // R-6.13, R-8.4: Der Ort wird nach what neu bestimmt; hat ein Lambda darin die Verengung
+    // der Variable aufgehoben, unter der er liegt, kann sie jetzt null sein.
+    void lostNarrowing(i64 narrowed, i32 line, i32 col, string what) mut {
+        if (narrowed < 0 || flow.dead || flow.nonnull.has(narrowed)) {
+            return;
+        }
+        string nm = placeName(new Place(narrowed));
+        errAlso(line, col, "R-6.2", ["R-6.13", "R-8.4"], nm + " may be null after " + what + ", which assigns it in a lambda");
+    }
+
+    // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
+    void movedTarget(Node target, i64 narrowed) mut {
+        if (Checker::unparenKind(target) == "name") {
+            return;
+        }
+        lostNarrowing(narrowed, target.line, target.col, "the assigned expression");
+        Place? pl = placeOf(target);
+        if (pl != null && pl.root != -1) {
+            string reason = flow.takeMoved(pl.root);
+            if (reason != "") {
+                string nm = placeName(new Place(pl.root));
+                string[] a = [reason, "R-5.7", "R-5.13"];
+                errAlso(target.line, target.col, "R-5.3", a, nm + " is moved by the assigned expression and is no longer a valid target");
+            }
         }
     }
 
@@ -3924,6 +4136,11 @@ private:
                 } else if (kind == LK::Ref && (!mf || types.kind(types.unformed(lty)) != TK::Prim)) {
                     // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
                     err(e.line, e.col, "R-8.19", n + " is a ref variable");
+                } else if (isSliceView(i) && !n.startsWith("$")) {
+                    // Eine spätere Zuweisung würde die neue Quelle nicht leihen. Für die
+                    // Hilfsvariablen einer Kette ($seq…) meldet assign R-4.51
+                    string[] a = ["R-5.17"];
+                    errAlso(e.line, e.col, "R-8.19", a, n + " is a slice and can only be set in its declaration");
                 } else if (capturedByOwnLambda(id)) {
                     err(e.line, e.col, "R-10.11", n + " is captured by the own lambda and is immutable");
                 }
@@ -4521,6 +4738,10 @@ private:
                     et = types.arg(exu, i);
                 }
                 i64 xt = expr(x, et);
+                if ((et < 0 || !types.isError(et)) && sliceStored(xt, "an element of a tuple", x.line, x.col)) {
+                    ts.push(et >= 0 ? et : types.error());
+                    continue;
+                }
                 // R-4.36: Ein Tupel besitzt seine Elemente.
                 string[] a = ["R-4.36"];
                 consume(x, xt, et >= 0 ? et : xt, "R-5.3", a);
@@ -4739,7 +4960,8 @@ private:
             err(ty.line, ty.col, "R-4.23", msg);
             return types.error();
         }
-        if (types.kind(types.unformed(st)) == TK::Shared) {
+        // R-4.23: aus shared D wird shared C?
+        if (types.isShared(st)) {
             var sharedTy = types.wrap(TK::Shared, tt);
             return types.nullable(sharedTy);
         }
@@ -4812,8 +5034,20 @@ private:
         i64 saved = placeQuiet;
         placeQuiet = 0;
         i64 i64t = types.ofPrim("i64");
+        Place? pl = placeOf(object);
+        i64 root = pl != null && !flow.moved.has(pl.root) ? pl.root : -1;
+        i64 narrowed = narrowedRoot(object);
         i64 it = expr(index, i64t);
         placeQuiet = saved;
+        // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
+        lostNarrowing(narrowed, object.line, object.col, "the index");
+        // R-8.4: Der Ort a[i] gilt erst nach i; a[g(a)] verschiebt a vorher.
+        string reason = root != -1 ? flow.takeMoved(root) : "";
+        if (reason != "") {
+            string nm = placeName(new Place(root));
+            string[] a = [reason, "R-5.7"];
+            errAlso(object.line, object.col, "R-5.3", a, nm + " is moved by the index and is no longer available");
+        }
         if (!types.isError(it) && !assignable(it, i64t)) {
             string msg = "An index must be an integer, got " + show(it);
             err(index.line, index.col, "R-4.33", msg);
@@ -4839,11 +5073,7 @@ private:
         i64 ot = nonNullOperand(ot0, object, object.line, object.col);
         // Der Slice leiht den Behälter bis zum Ende der Anweisung oder, an eine lokale
         // Variable gebunden, bis zum Blockende.
-        Place? pl = placeOf(object);
-        if (pl != null) {
-            i64 sd = stmtDepth;
-            pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-5.17");
-        }
+        lendRange(object);
         i64 i64t = types.ofPrim("i64");
         for (i64 i = 1; i <= 2; i++) {
             ref Node b = e.kids[i];
@@ -4927,6 +5157,8 @@ private:
     }
 
     i64 arrayLiteral(Node e, i64 expected) mut {
+        bool buffer = chainBuffer;
+        chainBuffer = false;
         i64 exp = -1;
         if (expected >= 0) {
             exp = types.unformed(expected);
@@ -4951,6 +5183,10 @@ private:
         if (el >= 0) {
             for (Node x : e.kids) {
                 i64 xt = expr(x, el);
+                // Ergebnis einer Kette, dessen Typ schon feststeht (toVector, groupBy; R-4.51)
+                if (!buffer && x.kind == "name" && x.text.startsWith("$") && sliceStored(xt, "the result of a chain", x.line, x.col)) {
+                    continue;
+                }
                 discard requireE(xt, el, x);
                 consume(x, xt, el, "R-5.3", a);
             }
@@ -4964,6 +5200,15 @@ private:
             return types.error();
         }
         i64 first = expr(e.kids[0], -1);
+        bool result = e.kids[0].kind == "name" && e.kids[0].text.startsWith("$");
+        string what = result ? "the result of a chain" : "an element of an array or vector";
+        if (!buffer && sliceStored(first, what, e.kids[0].line, e.kids[0].col)) {
+            for (i64 i = 1; i < e.kids.length; i++) {
+                discard expr(e.kids[i], -1);
+            }
+            i64 none = types.error();
+            return types.wrap(TK::Vector, none);
+        }
         consume(e.kids[0], first, first, "R-5.3", a);
         for (i64 i = 1; i < e.kids.length; i++) {
             i64 xt = expr(e.kids[i], first);
@@ -5026,7 +5271,7 @@ private:
                 }
                 // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
                 bool plain = types.kind(types.core(lty)) == TK::Prim || types.isShared(lty) || types.weakInner(lty) >= 0;
-                if (byOwn && borrow && !plain) {
+                if (byOwn && (borrow || isSliceView(li)) && !plain) {
                     err(n.line, n.col, "R-10.9", nm + " is borrowed and cannot be captured by value (use copy)");
                 }
             }
@@ -5099,13 +5344,21 @@ private:
         if (types.kind(b) == TK::Null) {
             return types.nullable(a);
         }
+        i64 t = -1;
         if (assignable(a, b)) {
-            return b;
+            t = b;
+        } else if (assignable(b, a)) {
+            t = a;
+        } else {
+            return -1;
         }
-        if (assignable(b, a)) {
-            return a;
+        // V-9: Ist eine Seite geteilt, ist es auch das Ganze, gleich in welcher Reihenfolge
+        if ((types.isShared(a) || types.isShared(b)) && !types.isShared(t) && movable(t)) {
+            i64 plain = types.stripNull(t);
+            i64 s = types.wrap(TK::Shared, plain);
+            return types.isNullable(t) ? types.nullable(s) : s;
         }
-        return -1;
+        return t;
     }
 
     bool isPlainEnum(i64 t) {
@@ -5332,12 +5585,14 @@ private:
         i64 boolT = types.ofPrim("bool");
         if (op == "&&" || op == "||") {
             // R-6.7: b wird unter W(a) bzw. F(a) geprüft und nur bedingt ausgewertet.
+            i64 mark = lambdaCleared.length;
             i64 t1 = expr(l, boolT);
             if (!types.isError(t1) && !types.isBool(t1)) {
                 string msg = op + " requires bool, got " + show(t1);
                 err(l.line, l.col, "R-4.3", msg);
             }
-            (IdSet w, IdSet f) = facts(l);
+            (IdSet w0, IdSet f0) = facts(l);
+            (IdSet w, IdSet f) = factsAfter(mark, w0, f0);
             Flow baseFlow = flow.dup();
             IdSet add = w.dup();
             IdSet drop = f.dup();
@@ -6892,11 +7147,19 @@ private:
                     continue;
                 }
                 Subst map = inferMap(orig, shapes);
+                // Vectors::permute auf dem Puffer einer sammelnden Stufe
+                bool buffer = false;
+                if (args.kids.length > 0) {
+                    ref Node x0 = args.kids[0].kids[0];
+                    buffer = x0.kind == "name" && x0.text.startsWith("$seqv");
+                }
                 for (i64 tp : chosen.tparams) {
                     i64 idx = Program::indexOfInt(map.keys, tp);
                     if (idx < 0) { continue; }
                     i64 arg = map.vals[idx];
-                    if (types.isError(arg)) { continue; }
+                    if (types.isError(arg) || !buffer && sliceStored(arg, "a type argument", line, col)) {
+                        continue;
+                    }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
                     if (p.paramNonNull(tp)) {
                         string tpn = p.paramName(tp);
@@ -7639,7 +7902,22 @@ private:
 
     // Prüft den Rumpf eines Lambdas; liefert den (abgeleiteten) Rückgabetyp
     i64 lambdaBody(bool isOwn, PInfo[] ps, Node body, own Ret? ret, i32 line, i32 col) mut {
-        // R-6.13: Das Lambda sieht die Fakten an seiner Stelle; sein Rumpf ändert den Stand außen nicht.
+        bool inferred = ret == null;
+        i64 t = lambdaResult(isOwn, ps, body, ret, line, col);
+        // R-4.51: auch ein abgeleiteter Rückgabetyp ist keine Slice (bei der Ableitung von
+        // Typargumenten bleibt sie sichtbar und wird dort gemeldet)
+        if (inferred && sliceStored(t, "a return type", line, col) && quiet == 0) {
+            return types.error();
+        }
+        return t;
+    }
+
+    i64 lambdaResult(bool isOwn, PInfo[] ps, Node body, own Ret? ret, i32 line, i32 col) mut {
+        // R-6.13: Das Lambda sieht die Fakten an seiner Stelle; sein Rumpf ändert den Stand außen
+        // nicht. Ausgenommen ist die Zuweisung eines nullbaren Werts an eine erfasste Variable: Sie
+        // hebt deren Verengung außen ab dieser Stelle auf und im Rumpf schon an seinem Anfang, denn
+        // das Lambda kann mehrmals laufen. Welche Variablen das sind, zeigen Durchläufe des Rumpfs,
+        // solange eine weitere Verengung wegfällt (eine Zuweisung n = m wird nullbar, wenn m es wird).
         Flow outer = flow.dup();
         Loan[] outerLoans = [];
         for (Loan l : loans) {
@@ -7649,9 +7927,71 @@ private:
         bool hasRet = ret != null;
         RetKind rk = ret?.kind ?? RetKind::Void;
         i64 rty = ret?.ty ?? types.simple(TK::Void);
+        bool rmut = ret?.mutable ?? false;
         i32 sync = syncNext;
         i64 syncFrame = syncScope;
         syncNext = 0;
+        i64 result = types.error();
+        bool needPass = true;
+        Frame frame = new Frame(null, isOwn);
+        if (!outer.dead && outer.nonnull.items.length > 0) {
+            // Der erste Durchlauf läuft auf Verdacht (wie bei Schleifen, M7): Hebt er keine Verengung
+            // vom Anfang auf, ist er der endgültige; sonst wird er zurückgenommen.
+            ProbeState first = beginSpec();
+            (i64 r0, Frame f0) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
+            if (!Checker::clearsAny(f0, outer)) {
+                commitSpec();
+                result = r0;
+                frame = f0;
+                needPass = false;
+            } else {
+                rollbackSpec(mut first);
+                bool more = unnarrowClears(f0);
+                while (more) {
+                    ProbeState st = beginProbe();
+                    (i64 r1, Frame f1) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
+                    endProbe(mut st);
+                    more = unnarrowClears(f1);
+                }
+            }
+        }
+        if (needPass) {
+            (i64 r2, Frame f2) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
+            result = r2;
+            frame = f2;
+        }
+        return lambdaCaptures(isOwn, frame, result, sync, syncFrame, outer, outerLoans, line, col);
+    }
+
+    // Hebt der Rumpf eine Verengung auf, die am Anfang gilt?
+    static bool clearsAny(Frame f, Flow entry) {
+        for (i64 id : f.clears.items) {
+            if (entry.nonnull.has(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Verengungen am Anfang des Rumpfs aufheben, die er aufhebt; true: eine fiel weg
+    bool unnarrowClears(Frame f) mut {
+        bool any = false;
+        for (i64 id : f.clears.items) {
+            if (flow.nonnull.has(id)) {
+                flow.unnarrow(id, "R-6.13");
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    // Ein Durchlauf durch den Rumpf eines Lambdas ab dem aktuellen Stand; liefert den Typ und den
+    // Rahmen des Lambdas.
+    (i64, Frame) lambdaPass(bool isOwn, PInfo[] ps, Node body, bool hasRet, RetKind rk, i64 rty, bool rmut, i32 sync, i32 line, i32 col) mut {
+        Ret? ret = null;
+        if (hasRet) {
+            ret = new Ret(rk, rty, rmut);
+        }
         frames.push(new Frame(ret, isOwn));
         pushScope();
         bool firstParam = true;
@@ -7747,6 +8087,12 @@ private:
         }
         popScope();
         Frame frame = frames.pop();
+        return (result, frame);
+    }
+
+    // Abschluss an der Stelle des Lambdas: Erfassungen, Verengungen (R-6.13), Loans (R-10.7) und
+    // Moves (R-10.8)
+    i64 lambdaCaptures(bool isOwn, Frame frame, i64 result, i32 sync, i64 syncFrame, own Flow outer, own Loan[] outerLoans, i32 line, i32 col) mut {
         if (sync != 0) {
             syncCaptures(sync, syncFrame, frame, line, col);
         }
@@ -7769,6 +8115,12 @@ private:
         }
         loans = outerLoans;
         flow = outer;
+        if (!flow.dead) {
+            for (i64 id : frame.clears.items) {
+                flow.unnarrow(id, "R-6.13");
+                lambdaCleared.push(id);
+            }
+        }
         // R-10.7: Ein Lambda leiht die erfassten Variablen, solange es läuft.
         for (i64 k = 0; k < frame.capIds.length; k++) {
             i64 id = frame.capIds[k];

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (own ändert nichts: das Ergebnis ist geteilt).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+class Make {
+public:
+    static shared Box same(shared Box b) { return b; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    own Box x = Make::same(b); // FEHLER
+    print(x.items.length.toString());
+    return 0;
+}

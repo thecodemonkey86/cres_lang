@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.51, R-5.17, V-1
+// Erwartet: Ausgabe "1\n2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Grenzen eines Bereichs: Ein Zugriff auf den Pfad selbst ist erlaubt, ein Aufruf über das Objekt
+// nur, solange der Bereich lesend gesperrt ist.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    i64 count() { return items.length; }
+    void clear() mut { items.clear(); }
+}
+
+class Use {
+public:
+    static i64 first(Slice<Item> s) { return s[0].id; }
+    static i64 size(mut Slice<Item> s) { return s.length; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    print(Use::first(a.items[0..a.count()]).toString());
+    print(Use::size(mut a.items[0..a.items.length]).toString());
+    print(Use::size(mut a.items[0..a.count()]).toString());
+    return 0;
+}

@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.9, R-4.6, R-6.18, V-3
+// Erwartet: Ausgabe "4000000000 4000000000 4000000000\n396 396 -198\n396 4000000000 0.010000000298023226\n5 1 2.5 1"; Exit-Code 0
+// Umwandlung in eine andere Zahlenart über (a), c ? a : b und a ?? b: i32 nach f64 bei der
+// Zuweisung (nativ stand das Bitmuster der Ganzzahl im f64), b schmaler als das Ganze in a ?? b,
+// der Wert einer Enum-Variante und replace auf eine Variable vom Grundtyp (cresi änderte sie nicht).
+enum Z {
+    A(i32 x),
+    F(f64 y),
+    N
+}
+
+class H {
+public:
+    static string text(Z z) {
+        switch (z) {
+            case Z::A(x):
+                return (x + x).toString();
+            case Z::F(y):
+                return (y * y).toString();
+            case Z::N:
+                return "-";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    bool t = args.length == 0;
+    i32 big = 2000000000;
+    i32? none = args.length > 5 ? big : null;
+    f64 a = 0.0;
+    a = t ? big : big;
+    f64 b = 0.0;
+    b = none ?? big;
+    f64 c = 0.0;
+    c = ((t ? big : big));
+    print((a + a).toString() + " " + (b + b).toString() + " " + (c + c).toString());
+
+    ui8 f = cast<ui8>(198);
+    i32? wide = args.length > 5 ? 1 : null;
+    i32 d = (wide ?? f) + f;
+    i32 e = 0;
+    e = wide ?? f;
+    print(d.toString() + " " + (e + e).toString() + " " + (-(wide ?? f)).toString());
+
+    f32 g = 0.1;
+    f64 h = t ? big : big;
+    print(H::text(Z::A(t ? f : f)) + " " + (h + h).toString() + " " + H::text(Z::F(g)));
+
+    i64 p = 1;
+    i64 q = replace(mut p, 5);
+    f64 r = 1.0;
+    f64 s = replace(mut r, 2.5);
+    print(p.toString() + " " + q.toString() + " " + r.toString() + " " + s.toString());
+    return 0;
+}

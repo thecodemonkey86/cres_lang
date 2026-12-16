@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.51, R-5.17, V-1
+// Erwartet: Ausgabe "3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Verschachtelter Pfad und nullbare lokale Slice; eine eingebaute Methode, die den Vektor ändert,
+// prüft die Sperre ebenso wie eine eigene mut-Methode.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    Item[][] rows = [[new Item(3), new Item(4)]];
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    Slice<Item>? r = a.rows[0][0..2][0..1];
+    if (r != null) {
+        print(r[0].id.toString());
+        b.rows.clear();
+        print(r[0].id.toString());
+    }
+    return 0;
+}

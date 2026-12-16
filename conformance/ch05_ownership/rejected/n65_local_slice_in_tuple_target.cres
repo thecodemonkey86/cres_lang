@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine lokale Slice ist auch in einem Tupelziel kein Ziel).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    Slice<i64> s = n[0..2];
+    i64 x = 0;
+    (x, s) = (4, n[1..3]); // FEHLER
+    print(s[0].toString());
+    print(x.toString());
+    return 0;
+}

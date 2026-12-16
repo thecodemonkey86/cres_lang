@@ -3062,7 +3062,9 @@ private:
         Node empty = blk();
         BufPart[] out = [];
         for (i64 i = 0; i < ps.length; i++) {
-            string b = fresh("b");
+            // $seqv: Puffer einer sammelnden Stufe; nur er darf Slices halten (R-4.51), weil er mit
+            // der Kette endet
+            string b = fresh("b").replace("$seq", "$seqv");
             pre.add(late(b));
             BufPart bp = new BufPart(b);
             string x = "";

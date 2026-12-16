@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine lokale Slice wird nur bei der Deklaration gesetzt; die Zuweisung liehe k nicht).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box> s = v[0..1];
+    Box[] k = [new Box(5)];
+    s = k[0..1]; // FEHLER
+    k.clear();
+    print(s[0].id.toString());
+    return 0;
+}

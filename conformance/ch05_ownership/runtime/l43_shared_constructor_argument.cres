@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein ganzer Vektor als Argument eines Konstruktors ist bis zu dessen Ende gesperrt.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    void clear() mut { items.clear(); }
+}
+
+class Sum {
+public:
+    i64 n = 0;
+    constructor(Item[] s, shared Box b) {
+        b.clear();
+        n = s[0].id;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    print(new Sum(a.items, b).n.toString());
+    return 0;
+}

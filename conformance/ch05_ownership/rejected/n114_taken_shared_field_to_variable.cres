@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (take liefert shared Box?).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+class Holder {
+public:
+    shared Box part;
+    Box own1 = new Box();
+    shared Box? maybe = null;
+    constructor(shared Box part) { this.part = part; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Holder h = new Holder(b);
+    h.maybe = b;
+    Box? x = take(mut h.maybe); // FEHLER
+    print(x == null ? "n" : "v");
+    return 0;
+}

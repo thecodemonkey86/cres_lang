@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-7.6, R-9.13
+// Erwartet: Ausgabe "5\n5 5 s5\naus E 7 e\naus E 7 e\n5"; Exit-Code 0
+// Ein mut-Argument mit Grundtyp an den Konstruktor der Basisklasse (base(mut y)) bekommt dessen
+// Endwert wie bei jedem Aufruf, auch als string, als Feld, als Element und wenn der
+// Basiskonstruktor mit einer Exception endet.
+class A {
+public:
+    constructor(mut i64 x) { x = 5; }
+}
+class B : A {
+public:
+    constructor(mut i64 y) : base(mut y) { }
+}
+class C : A {
+public:
+    i64 seen = 0;
+    constructor(mut i64 y, mut string s) : base(mut y) { seen = y; s = s + y.toString(); }
+}
+class E {
+public:
+    constructor(mut i64 x, mut string s) { x = 7; s = "e"; throw new Exception("aus E"); }
+}
+class F : E {
+public:
+    constructor(mut i64 y, mut string s) : base(mut y, mut s) { print("nie"); }
+}
+class P {
+public:
+    i64 v = 1;
+    string t = "p";
+}
+
+i32 main(string[] args) {
+    i64 n = 1;
+    B b = new B(mut n);
+    print(n.toString());
+    i64 m = 2;
+    string s = "s";
+    C c = new C(mut m, mut s);
+    print(m.toString() + " " + c.seen.toString() + " " + s);
+    i64 k = 3;
+    string u = "u";
+    try {
+        F f = new F(mut k, mut u);
+    } catch (Exception e) {
+        print(e.message + " " + k.toString() + " " + u);
+    }
+    P p = new P();
+    try {
+        F f = new F(mut p.v, mut p.t);
+    } catch (Exception e) {
+        print(e.message + " " + p.v.toString() + " " + p.t);
+    }
+    i64[] xs = [1, 2];
+    B b2 = new B(mut xs[1]);
+    print(xs[1].toString());
+    return 0;
+}

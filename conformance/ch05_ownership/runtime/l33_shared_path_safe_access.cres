@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein sicherer Zugriff auf ein shared-Feld sperrt das Objekt, wenn es eines gibt.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    shared Box? next = null;
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = new Box();
+    a.next = b;
+    ref Item[]? r = a.next?.items;
+    if (r != null) {
+        print(r[0].id.toString());
+        b.clear();
+        print(r[0].id.toString());
+    }
+    return 0;
+}

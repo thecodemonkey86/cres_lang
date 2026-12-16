@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda kann ein zweites Mal laufen, nachdem es x null zugewiesen hat).
+package conformance.ch06;
+
+class Node {
+public:
+    string name = "a";
+    i64[] ns = [1, 2];
+    Node? child = null;
+    constructor() { }
+    void run() { }
+}
+
+class U {
+public:
+    static void call(Func<void> f) { f(); }
+    static i64 one(Func<i64> f) { return f(); }
+}
+
+class T {
+public:
+    void m(bool flag) {
+        Node? x = flag ? new Node() : null;
+        if (x != null) {
+            U::call(() => {
+                x.run(); // FEHLER
+                x = null;
+            });
+        }
+    }
+}

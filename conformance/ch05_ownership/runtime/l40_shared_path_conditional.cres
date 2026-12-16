@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Bei b ? x : y ist das Objekt auf dem Pfad des gewählten Zweigs gesperrt.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    void clear() mut { items.clear(); }
+}
+
+class Holder {
+public:
+    shared Box box;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Use {
+public:
+    static i64 first(Item[] s, shared Box b) {
+        print(s[0].id.toString());
+        b.clear();
+        return s[0].id;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    Holder h = new Holder(a);
+    shared Box c = new Box();
+    Holder g = new Holder(c);
+    c.items[0].id = 2;
+    print(Use::first(args.length > 5 ? h.box.items : g.box.items, c).toString());
+    return 0;
+}

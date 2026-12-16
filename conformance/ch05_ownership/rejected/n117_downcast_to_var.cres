@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.23, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (var besitzt seinen Wert; die Leihe verlangt ref).
+class Shape {
+public:
+    i64 id = 1;
+}
+
+class Circle : Shape {
+public:
+    i64 radius = 2;
+}
+
+i32 main(string[] args) {
+    Shape s = new Circle();
+    var c = s as Circle; // FEHLER
+    print(c == null ? "n" : "v");
+    return 0;
+}

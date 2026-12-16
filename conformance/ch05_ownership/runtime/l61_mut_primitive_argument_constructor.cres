@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.19, V-1
+// Erwartet: Ausgabe "3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Dasselbe für einen Konstruktor, auch über base(…).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 count = 0;
+    string name = "n" + "1";
+}
+
+class Base {
+public:
+    constructor(mut i64 x, shared Box b) { x = b.ns.length + 1; b.ns.clear(); }
+}
+
+class Derived : Base {
+public:
+    constructor(shared Box a, shared Box b) : base(mut a.ns[0], b) { }
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = new Box();
+    Derived d = new Derived(k, j);
+    print((k.ns.length + 1).toString());
+    Derived e = new Derived(k, k);
+    print("nie");
+    return 0;
+}

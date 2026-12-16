@@ -45,13 +45,13 @@ An ordinary lambda may appear only as an argument or in a direct call such as `(
 
 Later assignments to the original variable do not affect the captured value.
 
-**R-10.9 (Borrows cannot be captured by value).** An `own` lambda cannot capture a variable holding only a borrow of an object. Examples include parameters without `own`, `ref` variables, loop elements, and variables from borrow blocks. Use `copy(x)` first to make an owned copy. This restriction leaves primitive values, strings, `shared` and `weak` values eligible for capture: they are copyable (R-5.26), also out of a read parameter.
+**R-10.9 (Borrows cannot be captured by value).** An `own` lambda cannot capture a variable holding only a borrow of an object. Examples include parameters without `own`, `ref` variables, local slices, loop elements, and variables from borrow blocks. Use `copy(x)` first to make an owned copy. This restriction leaves primitive values, strings, `shared` and `weak` values eligible for capture: they are copyable (R-5.26), also out of a read parameter.
 
 **R-10.10 (`this` in `own` lambdas).** An `own` lambda cannot use `this` directly or through an implicit member receiver because `this` is a borrow.
 
 **R-10.11 (Immutable captures).** An `own` lambda cannot assign to a captured variable. It cannot borrow a captured `own` object mutably or call its `mut` methods, so calls leave the lambda unchanged. Captured `shared` objects retain their normal runtime-checked mutability (Chapter 5, V-1 and V-8). A lambda can hold mutable state in such an object.
 
-**R-10.12 (Narrowing).** A captured variable that is narrowed at the lambda expression is also narrowed inside the lambda (R-6.13).
+**R-10.12 (Narrowing).** A captured variable that is narrowed at the lambda expression is also narrowed inside the lambda, unless the lambda assigns a nullable value to it; then its narrowing ends in the body and, from the lambda on, also outside (R-6.13).
 
 ## 4. Function Types and Function Values
 

@@ -43,6 +43,8 @@ pub type Cellv = Rc<RefCell<Value>>;
 pub struct Closure {
     pub own: bool,
     pub params: Vec<(String, cres_sema::ty::Mode)>,
+    /// Ergebnistyp, auch ein abgeleiteter
+    pub ret: Option<&'static cres_sema::ty::Ty>,
     pub body: &'static ast::LambdaBody,
     pub file: usize,
     pub class: Option<DefId>,

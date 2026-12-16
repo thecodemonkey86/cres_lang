@@ -962,19 +962,25 @@ public:
         } else if (b.kind == "tuple") {
             i64[] items = [];
             for (Node x : b.kids) {
-                items.push(resolveType(mut T, file, scope, x));
+                i64 item = resolveType(mut T, file, scope, x);
+                items.push(noSlice(T, file, item, "an element of a tuple", x));
             }
             ty = T.list(TK::Tuple, items);
         } else {
             ty = resolveNamed(mut T, file, scope, b, t.line, t.col);
         }
-        if (t.text == "shared") {
+        if ((t.text == "shared" || t.text == "weak") && T.isSlice(ty)) {
+            ty = noSlice(T, file, ty, "shared or weak", t);
+        } else if (t.text == "shared") {
             ty = T.wrap(TK::Shared, ty);
         } else if (t.text == "weak") {
             ty = T.wrap(TK::Weak, ty);
         }
         for (i64 i = 1; i < t.kids.length; i++) {
             ref Node s = t.kids[i];
+            if (s.kind != "nullable") {
+                ty = noSlice(T, file, ty, "an element of an array or vector", t);
+            }
             if (s.kind == "nullable") {
                 ty = T.nullable(ty);
             } else if (s.kind == "vector") {
@@ -987,6 +993,22 @@ public:
         // vor :: und nach new löst der Checker Typnamen ohne diesen Weg auf
         checkExternUse(T, file, ty, t.line, t.col);
         return ty;
+    }
+
+    // Meldung zu R-4.51, gleich für geschriebene und abgeleitete Typen
+    static string sliceMisuse(string shown, string what) {
+        return shown + " is a borrow and cannot be " + what;
+    }
+
+    // R-4.51: Eine Slice ist ein Borrow. Es gibt sie nur als Parameter und lokale Variable; in
+    // einem anderen Wert, als Feld oder als Ergebnis überlebte sie ihre Quelle.
+    i64 noSlice(Types T, i64 file, i64 ty, string what, Node at) mut {
+        if (!T.isSlice(ty)) {
+            return ty;
+        }
+        string msg = Program::sliceMisuse(show(T, ty), what);
+        error(file, at.line, at.col, "R-4.51", msg);
+        return T.error();
     }
 
     // R-15.2: Eine extern-Klasse ist kein Typ für Werte; R-15.10: Handles gibt es nur als own.
@@ -1028,7 +1050,8 @@ private:
         if (a.text == "mut") {
             error(file, a.kids[0].line, a.kids[0].col, "R-10.13", "mut is allowed only on Func parameters");
         }
-        return resolveType(mut T, file, scope, a.kids[0]);
+        i64 t = resolveType(mut T, file, scope, a.kids[0]);
+        return noSlice(T, file, t, "a type argument", a.kids[0]);
     }
 
     i64 resolveNamed(mut Types T, i64 file, i64[] scope, Node tn, i32 line, i32 col) mut {
@@ -1127,6 +1150,7 @@ private:
                     error(file, ty.line, ty.col, "R-10.13", "mut is not allowed on the return type of Func");
                     return T.error();
                 }
+                t = noSlice(T, file, t, "a return type", ty);
                 return T.func(ps, modes, t);
             }
             Mode m = Mode::Read;
@@ -1462,9 +1486,11 @@ private:
             return new Ret(RetKind::Void, T.simple(TK::Void), false);
         }
         if (r.kind == "type") {
-            return new Ret(RetKind::Val, resolveType(mut T, file, scope, r), false);
+            i64 vt = resolveType(mut T, file, scope, r);
+            return new Ret(RetKind::Val, noSlice(T, file, vt, "a return type", r), false);
         }
-        return new Ret(RetKind::Ref, resolveType(mut T, file, scope, r.kids[0]), r.text == "mut");
+        i64 rt = resolveType(mut T, file, scope, r.kids[0]);
+        return new Ret(RetKind::Ref, noSlice(T, file, rt, "a return type", r.kids[0]), r.text == "mut");
     }
 
     // Felder, Methoden, Konstruktoren und Varianten
@@ -1503,7 +1529,8 @@ private:
                     }
                 } else if (m.kind == "field") {
                     ref Node nm = m.kids[1];
-                    i64 ty = resolveType(mut T, file, classScope, m.kids[0]);
+                    i64 fty = resolveType(mut T, file, classScope, m.kids[0]);
+                    i64 ty = noSlice(T, file, fty, "the type of a field", m.kids[0]);
                     bool isStatic = flag(m, "static");
                     if (isStatic && T.mentionsParam(ty)) {
                         error(file, nm.line, nm.col, "R-7.27", "A static constant cannot depend on a type parameter");
@@ -1725,6 +1752,9 @@ private:
                 }
                 i64[] none = [];
                 vi.fields = params(mut T, file, none, v.kids[1]);
+                for (i64 k = 0; k < vi.fields.length; k++) {
+                    vi.fields[k].ty = noSlice(T, file, vi.fields[k].ty, "data of an enum variant", v.kids[1].kids[k].kids[0]);
+                }
             } else if (v.text.length > 0) {
                 // Text "= wert"
                 string s = v.text.substring(2, v.text.length);

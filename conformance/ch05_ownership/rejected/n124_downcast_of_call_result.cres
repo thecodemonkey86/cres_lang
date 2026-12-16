@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.23, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch das Objekt eines Aufrufs wechselt den Besitzer nicht über as).
+class Shape {
+public:
+    i64 id = 1;
+}
+
+class Circle : Shape {
+public:
+    i64 radius = 2;
+}
+
+class Util {
+public:
+    static Shape make() { return new Circle(); }
+}
+
+i32 main(string[] args) {
+    Circle? c = Util::make() as Circle; // FEHLER
+    print(c == null ? "n" : "v");
+    return 0;
+}

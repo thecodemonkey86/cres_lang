@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-10.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda überlebte die Leihe).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box> s = v[0..1];
+    Func<i64> f = own () => s[0].id; // FEHLER
+    print(f().toString());
+    return 0;
+}

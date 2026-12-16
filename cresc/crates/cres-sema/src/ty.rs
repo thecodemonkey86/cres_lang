@@ -73,6 +73,14 @@ impl Ty {
         }
     }
 
+    /// `Slice<T>`, auch nullbar: ein Borrow (R-4.51)
+    pub fn is_slice(&self) -> bool {
+        match self {
+            Ty::Formed(_, t) | Ty::Nullable(t) => t.is_slice(),
+            t => matches!(t, Ty::Slice(_)),
+        }
+    }
+
     pub fn is_error(&self) -> bool {
         matches!(self, Ty::Error)
     }

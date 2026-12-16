@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-3, R-8.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der andere Zweig ist shared; aus einem Feld wird trotzdem nicht verschoben).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+class Holder {
+public:
+    shared Box part;
+    Box own1 = new Box();
+    shared Box? maybe = null;
+    constructor(shared Box part) { this.part = part; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Holder h = new Holder(b);
+    bool t = args.length == 0;
+    shared Box x = t ? h.own1 : b; // FEHLER
+    print(x.items.length.toString());
+    return 0;
+}

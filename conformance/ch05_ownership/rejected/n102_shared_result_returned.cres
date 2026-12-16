@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-5.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Ergebnistyp Box).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+class Make {
+public:
+    static shared Box same(shared Box b) { return b; }
+    static Box plain(shared Box b) {
+        return Make::same(b); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Box x = Make::plain(b);
+    print(x.items.length.toString());
+    return 0;
+}

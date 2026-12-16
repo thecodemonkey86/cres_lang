@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-5.7, R-8.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Index verschiebt das Objekt, aus dem gelesen wird).
+class Box {
+public:
+    i64[] ns = [1];
+}
+
+class Util {
+public:
+    static i64 eat(own Box b) { return b.ns.length - 1; }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    print(b.ns[Util::eat(b)].toString()); // FEHLER
+    return 0;
+}

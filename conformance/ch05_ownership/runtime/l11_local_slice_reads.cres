@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.13, R-5.17
+// Erwartet: Ausgabe "3 2 3\n9 8 3\n7 8 3\n6 5 3\n11 6 3\n2 3\n5 4\n12"; Exit-Code 0
+// Eine lokale Slice leiht lesend bis zum Blockende. Geschrieben wird danach über die Quelle, direkt
+// über einen Bereich oder über einen Parameter mut Slice<T>, auch weitergegeben und unterteilt.
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static i64 sum(Slice<i64> p) {
+        i64 r = 0;
+        for (i64 x : p) {
+            r += x;
+        }
+        return r;
+    }
+    static void show(i64[] n) { print($"{n[0]} {n[1]} {n[2]}"); }
+    static void set(mut Slice<i64> p, i64 first) { p[0] = first; }
+    static void pass(mut Slice<i64> p) {
+        set(mut p, 6);
+        set(mut p[1..2], 5);
+        // eine lokale Slice auf einen Parameter: lesend bis zum Blockende
+        {
+            Slice<i64> part = p[0..2];
+            if (part[0] + part[1] != 11) {
+                print("falsch");
+            }
+        }
+        for (mut i64 x : mut p[1..2]) {
+            x++;
+        }
+        p[1]--;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    {
+        Slice<i64> s = n[0..2];
+        Slice<i64> u = s[1..2];
+        const Slice<i64> c = s;
+        print($"{Util::sum(s)} {u[0]} {c.seq().map((i64 x) => x * x).sum() - 2}");
+    }
+    n[0..2][0] = 9;
+    n[1] = 8;
+    Util::show(n);
+    Util::set(mut n[0..1], 7);
+    Util::show(n);
+    Util::pass(mut n[0..2]);
+    Util::show(n);
+    // in jedem Durchlauf eine neue Slice; am Blockende ist n wieder frei
+    for (i64 i = 0; i < 2; i++) {
+        i64 total = 0;
+        {
+            Slice<i64> s = n[i..2];
+            total = Util::sum(s);
+        }
+        n[i] = total;
+        if (i == 1) {
+            n[i]++;
+        }
+    }
+    Util::show(n);
+    // ein shared-Element: über eine Kopie des Verweises oder die Schleifenvariable
+    shared Box[] w = [new Box(1), new Box(2)];
+    Slice<shared Box> ws = w[0..2];
+    for (shared Box b : ws) {
+        b.bump();
+    }
+    print($"{w[0].id} {w[1].id}");
+    Box[] v = [new Box(4), new Box(5)];
+    {
+        Slice<Box> s = v[0..2];
+        ref Box last = s[1];
+        print($"{last.id} {s[0].id}");
+    }
+    v[0] = new Box(7);
+    v[1].bump();
+    v[1].id--;
+    print((v[0].id + v[1].id).toString());
+    return 0;
+}

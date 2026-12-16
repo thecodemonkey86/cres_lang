@@ -334,6 +334,15 @@ public:
         return wrap(TK::Nullable, t);
     }
 
+    // Slice<T>, auch nullbar: ein Borrow (R-4.51)
+    bool isSlice(i64 t) {
+        i64 cur = t;
+        while (kinds[cur] == TK::Shared || kinds[cur] == TK::Weak || kinds[cur] == TK::Nullable) {
+            cur = arg(cur, 0);
+        }
+        return kinds[cur] == TK::Slice;
+    }
+
     // ohne Besitzform (aber mit ?)
     i64 unformed(i64 t) {
         i64 cur = t;

@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.9, R-4.6, R-6.18, R-10.5
+// Erwartet: Ausgabe "396 396 396 396\n396 396 396 396\n396 396 396\n396 396 396 396\n396 396 396 396\n4000000000 4000000000"; Exit-Code 0
+// Ein Wert aus (a), c ? a : b oder a ?? b nimmt den Typ seines Ziels an wie ein einfacher Name:
+// bei der Zuweisung an eine Variable, ein Feld, ein Element und ein Tupelelement, bei der
+// Verbundzuweisung, als Argument, in einem Vektorliteral, bei return und als Ergebnis eines
+// Lambdas (cresc behielt den schmalen Typ und meldete bei v + v einen Überlauf von ui8).
+class C {
+public:
+    ui8 f = cast<ui8>(198);
+    i32 w = 0;
+    i32? n = null;
+    i32 m(bool t) {
+        i32 v = 0;
+        v = t ? f : f;
+        return v + f;
+    }
+    void set(bool t) mut {
+        this.w = t ? this.f : this.f;
+    }
+}
+
+class H {
+public:
+    static i32 twice(i32 x) {
+        return x + x;
+    }
+    static i32 ret(bool t, ui8 f) {
+        return t ? f : f;
+    }
+    static i32 parens(ui8? g, ui8 f) {
+        return (g ?? f);
+    }
+    static void put(mut i32 x, bool t, ui8 f) {
+        x = (t ? f : f);
+    }
+    static void run(Func<void> f) {
+        f();
+    }
+}
+
+i32 main(string[] args) {
+    bool t = args.length == 0;
+    C o = new C();
+    ui8 f = o.f;
+    ui8? g = args.length > 5 ? f : null;
+
+    // Variable, auch in Klammern und geschachtelt
+    i32 a = 0;
+    a = (t ? f : f);
+    i32 b = 0;
+    b = g ?? f;
+    i32 c = 0;
+    c = t ? (g ?? f) : f;
+    print(o.m(t).toString() + " " + (a + a).toString() + " " + (b + b).toString() + " " + (c + c).toString());
+
+    // Feld, Element, Tupelelement, Tupelziel
+    o.set(t);
+    i32[] v = [0];
+    v[0] = g ?? f;
+    (i32, i64) p = (0, 1);
+    p.0 = t ? f : f;
+    i32 x = 0;
+    i64 y = 0;
+    (x, y) = (t ? f : f, g ?? f);
+    print((o.w + o.w).toString() + " " + (v[0] + v[0]).toString() + " " + (p.0 + p.0).toString() + " " + (x + y).toString());
+
+    // Verbundzuweisung, Argument, Vektorliteral
+    i32 s = 0;
+    s += t ? f : f;
+    i32[] l = [t ? f : f];
+    print((s + s).toString() + " " + H::twice(g ?? f).toString() + " " + (l[0] + l[0]).toString());
+
+    // return, mut-Parameter, nullbares Ziel
+    i32 r = H::ret(t, f) + H::ret(t, f);
+    i32 q = H::parens(g, f) + H::parens(g, f);
+    i32 z = 0;
+    H::put(mut z, t, f);
+    o.n = t ? f : f;
+    i32 k = o.n ?? 0;
+    print(r.toString() + " " + q.toString() + " " + (z + z).toString() + " " + (k + k).toString());
+
+    // Lambdas: Ausdruck, Block, abgeleiteter Ergebnistyp, Zuweisung an eine erfasste Variable
+    Func<i32> e = own () => f;
+    Func<i32> h = own () => { return t ? f : f; };
+    i32 w = f;
+    var d = own () => {
+        if (t) {
+            return f;
+        }
+        return w;
+    };
+    i32 u = 0;
+    H::run(() => { u = g ?? f; });
+    print((e() + e()).toString() + " " + (h() + h()).toString() + " " + (d() + d()).toString() + " " + (u + u).toString());
+
+    // i32 nach f64: Deklaration und Ergebnis eines Lambdas
+    i32 big = 2000000000;
+    i32? none = args.length > 5 ? big : null;
+    f64 f1 = none ?? big;
+    Func<f64> f2 = own () => big;
+    print((f1 + f1).toString() + " " + (f2() + f2()).toString());
+    return 0;
+}

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Lambda schreibt nicht über eine erfasste lokale Slice).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static void call(Func<void> f) { f(); }
+}
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    Slice<i64> s = n[0..2];
+    Util::call(() => {
+        s[0] = 9; // FEHLER
+    });
+    print(n[0].toString());
+    return 0;
+}

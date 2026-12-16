@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Funktionstyp gibt keine Slice zurück).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static i64 run(Func<i64, i64> f) { return f(1); }
+    static void none(Func<i64, Slice<Box>> f) { } // FEHLER
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    print(Util::run((i64 i) => 1).toString());
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine der beiden Quellen ist ein Zwischenwert).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static Box[] make() { return [new Box(5)]; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box> s = (v.length > 5 ? v : Util::make())[0..1]; // FEHLER
+    print(s[0].id.toString());
+    return 0;
+}

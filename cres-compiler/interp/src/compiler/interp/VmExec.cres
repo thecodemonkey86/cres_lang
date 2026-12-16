@@ -553,23 +553,24 @@ public:
                 }
                 break;
             }
-            case 85: {
-                // BIND mark, i: das Argument ist gesperrt und wird gebunden
-                if (a < 0) {
-                    it.binding = false;
-                } else {
-                    it.binding = ((it.ri[fb + a + 1] >> b) & 1) != 0;
-                }
-                break;
-            }
             case 86: {
-                // LOCKSCOPE reg, root, mut, line
+                // LOCKSCOPE reg, root, mut + 2 * n, line: keine Sperre, wenn eines der n Register
+                // davor dasselbe Objekt schon hält. line -1: nur das Objekt eintragen, das ein
+                // anderer Befehl gesperrt hat
                 shared Obj? o = sharedRoot(it, b, fb, fr);
+                for (i64 k = 1; k <= c / 2 && o != null; k++) {
+                    shared Obj? p = it.rv[fb + a - k].o;
+                    if (p != null && same(p, o)) {
+                        o = null;
+                    }
+                }
                 if (o != null) {
-                    try {
-                        it.acquire(o, c != 0);
-                    } catch (Unwind u) {
-                        throw ByteRuntime::at(u, cast<i32>(x));
+                    if (x >= 0) {
+                        try {
+                            it.acquire(o, c % 2 != 0);
+                        } catch (Unwind u) {
+                            throw ByteRuntime::at(u, cast<i32>(x));
+                        }
                     }
                     it.rv[fb + a] = Val::borrowOf(o);
                 } else {
@@ -588,15 +589,13 @@ public:
                 break;
             }
             case 88: {
-                // CHECKREAD root, mut, -, line
-                if (!it.binding) {
-                    shared Obj? o = sharedRoot(it, a, fb, fr);
-                    if (o != null) {
-                        try {
-                            it.checkLock(o, b != 0);
-                        } catch (Unwind u) {
-                            throw ByteRuntime::at(u, cast<i32>(x));
-                        }
+                // CHECKREAD root, mut, 0, line
+                shared Obj? o = sharedRoot(it, a, fb, fr);
+                if (o != null) {
+                    try {
+                        it.checkLock(o, b != 0);
+                    } catch (Unwind u) {
+                        throw ByteRuntime::at(u, cast<i32>(x));
                     }
                 }
                 break;
@@ -2391,8 +2390,9 @@ public:
 
     // Wurzel eines Orts (Register * 4 + Art): das shared-Objekt, das sie hält, oder null
     static shared Obj? sharedRoot(ByteRuntime it, i64 code, i64 fb, i64 fr) {
+        bool any = code % 8 >= 4;
         i64 kind = code % 4;
-        i64 r = code / 4;
+        i64 r = code / 8;
         shared Val v = it.vNull;
         if (kind == 0) {
             v = it.rv[fb + r];
@@ -2403,7 +2403,7 @@ public:
             shared Cell cl = envCell(it, fr, r);
             v = cl.v;
         }
-        if (v.k == Tag::OBJ && v.y == Tag::SHARED) {
+        if (v.k == Tag::OBJ && (v.y == Tag::SHARED || (any && v.y == Tag::BORROW))) {
             return v.o;
         }
         return null;
@@ -2517,7 +2517,6 @@ public:
 
     static void lockCall(mut ByteRuntime it, shared VmSite site, i64 fb, i64 fr, i64 mark, bool mutThis) {
         it.ri[fb + mark] = it.vmLockObj.length;
-        i64 bits = 0;
         if (site.recvRoot >= 0) {
             shared Obj? ro = sharedRoot(it, site.recvRoot, fb, fr);
             if (ro != null) {
@@ -2545,12 +2544,8 @@ public:
                 }
                 it.vmLockObj.push(o);
                 it.vmLockMut.push(mutable);
-                if (i < 63) {
-                    bits = bits | (1 << i);
-                }
             }
         }
-        it.ri[fb + mark + 1] = bits;
     }
 
     // ------------------------------------------------------------ Aufrufe
@@ -3174,7 +3169,6 @@ public:
 
     static Unwind unwind(mut ByteRuntime it, i64 home, i64 rangeStart, i64 cur, own Unwind error) {
         Unwind pending = error;
-        it.binding = false;
         i64 top = it.depth - 1;
         for (i64 fi = top; fi >= home; fi--) {
             shared VmFunc fn = vfAt(it, fi);
@@ -3213,6 +3207,10 @@ public:
                             i64 fa = fn.rArg[k];
                             i64 regs = fa / 256;
                             forBack(mut it, fb, fn.rReg[k], regs / 1048576, regs % 1048576, (fa / 64) % 4, fa % 64 - 1);
+                        } else if (fn.rAct[k] == Va::TARGET) {
+                            if (pending.fatal) {
+                                targetFirst(mut it, fb, fn.rReg[k], fn.rArg[k], mut pending);
+                            }
                         } else {
                             cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
                         }
@@ -3230,6 +3228,47 @@ public:
             pop(mut it);
         }
         return pending;
+    }
+
+    // R-8.4: Die rechte Seite einer Zuweisung an das Element R[arg / 2] (arg % 2: Index als Wert)
+    // von R[r] endete mit dem Programmfehler u. Das Ziel wird vor dem Wert ausgewertet und geprüft:
+    // Fehlt das Element, ist das der gemeldete Fehler
+    static void targetFirst(mut ByteRuntime it, i64 fb, i64 r, i64 arg, mut Unwind u) {
+        i64 i = 0;
+        if (arg % 2 == 1) {
+            shared Val iv = it.rv[fb + arg / 2];
+            if (!Tag::isInt(iv.k)) {
+                return;
+            }
+            i = iv.x;
+        } else {
+            i = it.ri[fb + arg / 2];
+        }
+        shared Val ov = it.rv[fb + r];
+        shared Obj? o = ov.o;
+        if (o == null) {
+            return;
+        }
+        i64 len = 0;
+        if (ov.k == Tag::OBJ) {
+            len = o.slots.length;
+        } else if (ov.k == Tag::SLICE) {
+            len = ov.z - ov.y;
+        } else {
+            return;
+        }
+        if (i >= 0 && i < len) {
+            return;
+        }
+        string msg = "Index " + i.toString() + " is outside 0.." + len.toString();
+        // R-16.6: war es der erste Programmfehler, gilt auch dort das Ziel
+        shared World w = it.w;
+        if (w.hasFirstFatal && w.firstTid == it.tid && w.firstName == u.name && w.firstMsg == u.message) {
+            w.firstName = "IndexError";
+            w.firstMsg = msg;
+        }
+        u.name = "IndexError";
+        u.message = msg;
     }
 
     // M40: Endwert der Schleifenvariable in R[r] (Art k, Typ tag) an das Element R[cur] der Folge
@@ -3479,8 +3518,6 @@ public:
                 bool m = it.vmLockMut.pop();
                 ByteRuntime::unlock(o, m);
             }
-        } else if (act == Va::UNBIND) {
-            it.binding = false;
         } else if (act == Va::BACKPUT) {
             shared Val v = boxed(mut it, r, (arg / 64) % 4, arg % 64 - 1);
             backPut(mut it, arg / 256, v);

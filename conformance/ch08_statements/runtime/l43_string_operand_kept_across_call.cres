@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-4.20, R-8.29
+// Erwartet: Ausgabe "abq\nfalse\ntrue\nabq\nab q\n1\nabxq1\nabq|xy\nfalse|xy\nabq|xy\nabq|xy\nabq\nfalse\nabq\nabq\nabq\nab\naq!neu\nabq\nabq"; Exit-Code 0
+// Ein gelesener string ist ein Wert: Ändert ein später ausgewerteter Teil desselben Ausdrucks
+// (Operand, Argument, Platzhalter, Argument einer String-Methode) seinen Platz, bleibt der gelesene
+// Wert gültig, ob er aus einem Element, einem Feld, einer lokalen Variablen, einem Map-Wert oder
+// aus b ? x : y und x ?? y stammt.
+using cres.collections.Map;
+
+class Box {
+public:
+    string[] ss = ["a" + "b", "c"];
+    string s = "a" + "b";
+    string? o = "a" + "b";
+    Map<i64, string> m = new Map<i64, string>();
+    constructor() { m.put(1, "a" + "b"); }
+    string swap() mut { ss = ["n" + "eu"]; s = "c" + "d"; o = "c" + "d"; m.put(1, "x" + "y"); return "q"; }
+    string renew() mut { return swap(); }
+}
+
+class Pair {
+public:
+    string a;
+    constructor(string a, string b) { this.a = a; }
+}
+
+class Util {
+public:
+    static string swap(mut Box b) { return b.swap(); }
+    static string viaShared(shared Box b) { return b.swap(); }
+    static string join(string a, string b) { return a + b; }
+    static string reset(mut string s) { s = "x" + "y"; return "q"; }
+    static string call(Func<string> f) { return f(); }
+    static void both(Func<Func<string>, void> a, Func<string> b) { a(b); }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    Box b = new Box();
+    print(b.ss[0] + Util::swap(mut b));
+    b = new Box();
+    print((b.ss[0] == Util::swap(mut b)).toString());
+    b = new Box();
+    print((b.ss[0] < Util::swap(mut b)).toString());
+    b = new Box();
+    print(Util::join(b.ss[0], Util::swap(mut b)));
+    b = new Box();
+    print($"{b.ss[0]} {Util::swap(mut b)}");
+    shared Box k = new Box();
+    shared Box j = k;
+    print((k.ss[0].indexOf(Util::viaShared(j).replace("q", "b")) ?? 9).toString());
+    b = new Box();
+    print(b.ss[0] + "x" + Util::swap(mut b) + b.ss.length.toString());
+    string s = "a" + "b";
+    print(s + Util::reset(mut s) + "|" + s);
+    s = "a" + "b";
+    print((s == Util::call(() => { s = "x" + "y"; return "q"; })).toString() + "|" + s);
+    s = "a" + "b";
+    print(Util::join(s, Util::reset(mut s)) + "|" + s);
+    s = "a" + "b";
+    Util::both((Func<string> f) => { print(s + f() + "|" + s); }, () => { s = "x" + "y"; return "q"; });
+    b = new Box();
+    print(b.s + b.renew());
+    b = new Box();
+    print((b.s == b.renew()).toString());
+    b = new Box();
+    print((b.o ?? "z") + b.renew());
+    shared Box m = new Box();
+    shared Box n = m;
+    print(m.m.at(1) + Util::viaShared(n));
+    b = new Box();
+    print((yes ? b.ss[0] : b.ss[1]) + Util::swap(mut b));
+    b = new Box();
+    Pair p = new Pair(b.ss[0], Util::swap(mut b));
+    print(p.a);
+    k = new Box();
+    j = k;
+    print(k.ss[0].replace("b", Util::viaShared(j) + "!") + k.ss[0]);
+    b = new Box();
+    print(Util::join(b.s, b.renew()));
+    k = new Box();
+    j = k;
+    print(Util::join(k.m.get(1) ?? "n", Util::viaShared(j)));
+    return 0;
+}

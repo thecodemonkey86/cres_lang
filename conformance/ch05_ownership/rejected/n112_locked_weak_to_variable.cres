@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-4.41
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (lock liefert shared Box?).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    weak Box w = b;
+    Box? x = w.lock(); // FEHLER
+    print(x == null ? "n" : "v");
+    return 0;
+}

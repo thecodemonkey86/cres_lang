@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Typparameter kann Feld oder Rückgabetyp sein).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Cell<T> {
+public:
+    T value;
+    constructor(own T value) { this.value = value; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Cell<Slice<Box>>? c = null; // FEHLER
+    print(v[0].id.toString());
+    return 0;
+}

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine lokale Slice leiht lesend; r läse sonst ein freigegebenes Objekt).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box> s = v[0..1];
+    ref Box r = v[0];
+    s[0] = new Box(3); // FEHLER
+    print(r.id.toString());
+    return 0;
+}

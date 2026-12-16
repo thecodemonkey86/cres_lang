@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.19, R-10.1, V-1
+// Erwartet: Ausgabe "4"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Dasselbe für den Aufruf eines Funktionswerts.
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 count = 0;
+    string name = "n" + "1";
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = k;
+    Func<mut i64, shared Box, void> f = own (mut i64 x, shared Box b) => { b.ns.clear(); x = 4; };
+    f(mut k.ns[0], new Box());
+    print(k.ns[0].toString());
+    f(mut k.ns[0], j);
+    print("nie");
+    return 0;
+}

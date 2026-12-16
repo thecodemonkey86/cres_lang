@@ -1,0 +1,99 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.51, R-5.17, V-1
+// Erwartet: Ausgabe "1\n1 1\n2\n1\n2\n1\nthrown\nthrown\nthrown\nthrown\n7\n0"; Exit-Code 0
+// Die Sperre endet mit dem Block, dem Aufruf, der Schleife und der Kette, auch bei break, continue,
+// return und einer Ausnahme; danach ist das Objekt wieder frei.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    void add() mut { items.push(new Item(0)); discard items.pop(); }
+    ref Item[] all() { return items; }
+    void clear() mut { items.clear(); }
+}
+
+class Holder {
+public:
+    i64 n = 0;
+    constructor(Slice<Item> s) { throw new Exception("ctor"); }
+}
+
+class Use {
+public:
+    static i64 first(Slice<Item> s) { return s[0].id; }
+    static i64 both(Slice<Item> s, Slice<Item> t) { return s[0].id * t[0].id; }
+    static i64 fail(Slice<Item> s) { throw new Exception("call"); }
+    static i64 failMut(mut Slice<Item> s) { throw new Exception("mut"); }
+    static void set(mut Slice<Item> s) { s[0] = new Item(7); }
+    static i64 early(shared Box a) {
+        Slice<Item> r = a.items[1..];
+        return r[0].id;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    {
+        Slice<Item> r = a.items[0..1];
+        Slice<Item> q = b.all()[0..1];
+        print((r[0].id * q[0].id).toString());
+    }
+    b.add();
+    print($"{Use::first(a.items[0..1])} {Use::both(a.items[0..1], b.items[0..1])}");
+    b.add();
+    print(Use::early(a).toString());
+    b.add();
+    for (Item x : a.items[0..2]) {
+        print(x.id.toString());
+        if (x.id == 1) {
+            break;
+        }
+    }
+    b.add();
+    for (i64 i : [0, 1]) {
+        Slice<Item> r = a.items[i..];
+        if (i == 0) {
+            continue;
+        }
+        print(r[0].id.toString());
+    }
+    b.add();
+    print(a.items[0..1].seq().map((Item x) => x.id).sum().toString());
+    b.add();
+    try {
+        print(Use::fail(a.items[0..1]).toString());
+    } catch (Exception e) {
+        print("thrown");
+    }
+    b.add();
+    try {
+        print(Use::failMut(mut a.items[0..1]).toString());
+    } catch (Exception e) {
+        print("thrown");
+    }
+    b.add();
+    try {
+        print(new Holder(a.items[0..1]).n.toString());
+    } catch (Exception e) {
+        print("thrown");
+    }
+    b.add();
+    try {
+        Slice<Item> r = a.items[0..1];
+        throw new Exception(r[0].id.toString());
+    } catch (Exception e) {
+        print("thrown");
+    }
+    b.add();
+    Use::set(mut a.items[0..1]);
+    print(b.items[0].id.toString());
+    b.clear();
+    print(a.items.length.toString());
+    return 0;
+}

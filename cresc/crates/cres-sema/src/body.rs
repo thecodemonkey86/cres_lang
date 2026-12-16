@@ -81,13 +81,15 @@ struct Frame {
     scope_param: Option<LocalId>,
     /// Variablen, die Threads dieses Bereichs lesend leihen (R-16.12)
     scope_shared: Vec<LocalId>,
+    /// erfasste Variablen äußerer Rahmen, denen der Rumpf einen nullbaren Wert zuweist (R-6.13)
+    clears: BTreeSet<LocalId>,
 }
 
 impl Frame {
     fn new(ret: Option<Ret>, own_lambda: bool) -> Frame {
         Frame {
             ret, inferred: Vec::new(), loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
-            mut_spans: Vec::new(), scope_param: None, scope_shared: Vec::new(),
+            mut_spans: Vec::new(), scope_param: None, scope_shared: Vec::new(), clears: BTreeSet::new(),
         }
     }
 }
@@ -128,6 +130,9 @@ pub struct Checker<'p> {
     /// der Probe und noch einmal in der wirklichen Prüfung. Ohne Gedächtnis verdoppelt jede
     /// Ebene die Arbeit (zwölf `new` ineinander: über 120 s).
     probe_memo: HashMap<usize, (Ty, Flow, usize, Option<LocalId>)>,
+    /// Variablen, deren Verengung ein Lambda aufgehoben hat, in der Reihenfolge der Lambdas
+    /// (R-6.13); eine Bedingung nimmt die ab ihrem Anfang eingetragenen aus ihren Fakten.
+    lambda_cleared: Vec<LocalId>,
     /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
     /// (`unassigned`, bis das Feld auf jedem Weg gesetzt ist). Leer außerhalb eines Konstruktors.
     ctor_fields: Vec<(String, LocalId)>,
@@ -177,6 +182,8 @@ pub struct Checker<'p> {
     sync_next: Option<SyncLambda>,
     /// Wurzel des Empfängers des gerade geprüften Aufrufs (für `Scope.spawn`)
     sync_recv: Option<LocalId>,
+    /// das nächste Array-Literal ist der Puffer einer Kette (`$seqv`, R-4.51)
+    chain_buffer: bool,
 }
 
 /// Ergebnis `ref T` oder `ref mut T` eines Aufrufs
@@ -278,6 +285,7 @@ impl<'p> Checker<'p> {
             as_argument: false,
             quiet: 0,
             probe_memo: HashMap::new(),
+            lambda_cleared: Vec::new(),
             ctor_fields: Vec::new(),
             ctor_target: None,
             ctor_field_recv: false,
@@ -301,6 +309,7 @@ impl<'p> Checker<'p> {
             fmt_probe: 0,
             sync_next: None,
             sync_recv: None,
+            chain_buffer: false,
             pending_recv: None,
             seqz_recv: false,
             this_mut: false,
@@ -969,6 +978,71 @@ impl<'p> Checker<'p> {
         self.loans.push(Loan { mutable, place, shared_root, until, rule, what });
     }
 
+    /// Eine eigene Variable vom Typ `Slice<T>` oder `Slice<T>?` ist eine lesende Leihe der Quelle
+    /// (Kapitel 5, Abschnitt 7: `borrow s = &ro v`), keine Besitzerin: Über sie ist nichts
+    /// schreibbar, und gesetzt wird sie nur bei der Deklaration. Schreibbar ist nur der Parameter
+    /// `mut Slice<T>`.
+    fn is_slice_view(l: &Local) -> bool {
+        !l.kind.is_borrow() && l.ty.is_slice()
+    }
+
+    /// R-4.51: Ein Wert vom Typ `Slice<T>` wird nicht Teil eines anderen Werts (auch mit
+    /// abgeleitetem Typ). true: gemeldet
+    fn slice_stored(&mut self, t: &Ty, what: &str, span: Span) -> bool {
+        if t.is_slice() {
+            let msg = crate::defs::slice_misuse(&self.show(t), what);
+            self.err(span, "R-4.51", msg);
+        }
+        t.is_slice()
+    }
+
+    /// Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, `this`, eine
+    /// statische Konstante oder ein Ergebnis `ref T`, das sich binden lässt; kein Zwischenwert.
+    fn range_source_lives(&self, e: &ast::Expr) -> bool {
+        let root = Self::path_root(e);
+        match &root.kind {
+            E::This | E::Name(_) | E::Static(_) => true,
+            E::Call { .. } => self.ref_calls.get(&root.span).is_some_and(|r| r.bindable),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                self.range_source_lives(a) && self.range_source_lives(b)
+            }
+            _ => false,
+        }
+    }
+
+    /// `Slice<T> s = e;`: Die Quellen aller Bereiche, die `s` sein kann, leben so lange wie `s`.
+    fn slice_init(&mut self, e: &ast::Expr) {
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } => self.slice_init(x),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                self.slice_init(a);
+                self.slice_init(b);
+            }
+            E::Slice { object, .. } if !self.range_source_lives(object) => {
+                self.err(e.span, "R-5.17", "A range of a temporary value cannot be bound; bind the value to a variable first");
+            }
+            _ => {}
+        }
+    }
+
+    /// Lesende Leihe für einen Bereich über `object` (bis zum Ende der Anweisung). Bei
+    /// `b ? x : y` und `x ?? y` ist die Quelle eines der beiden; geliehen werden beide.
+    fn lend_range(&mut self, object: &ast::Expr) {
+        if let Some(pl) = self.place_of(object) {
+            let sd = self.stmt_depth;
+            self.push_loan(pl, false, Until::Stmt(sd), "R-5.17");
+            return;
+        }
+        match &object.kind {
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => self.lend_range(x),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                self.lend_range(a);
+                self.lend_range(b);
+            }
+            _ => {}
+        }
+    }
+
     /// Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     /// M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt
     /// dem des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil
@@ -995,6 +1069,7 @@ impl<'p> Checker<'p> {
         }
         let ok = match l.kind {
             LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Bound(false) | LocalKind::Loop(false) => false,
+            _ if Self::is_slice_view(&l) => false,
             LocalKind::Const => !p.path.is_empty(),
             _ => true,
         };
@@ -1111,6 +1186,27 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// R-8.4: Beginnt ein Ziel an `b ? x : y` oder `x ?? y`, sind beide lesend geliehen, solange die
+    /// rechte Seite ausgewertet wird: Die Auswahl gilt, und nur der Rest des Orts wird danach neu
+    /// bestimmt. `arm`: `e` ist eine der beiden Seiten.
+    fn lend_choice(&mut self, e: &ast::Expr, arm: bool) {
+        if let Some(pl) = self.place_of(e) {
+            if arm {
+                let sd = self.stmt_depth;
+                self.push_loan(pl, false, Until::Stmt(sd), "R-8.4");
+            }
+            return;
+        }
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => self.lend_choice(x, arm),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                self.lend_choice(a, true);
+                self.lend_choice(b, true);
+            }
+            _ => {}
+        }
+    }
+
     /// Liegt auf dem Pfad unterhalb von `e` ein Wert vom Typ `shared T`?
     fn through_shared(&mut self, e: &ast::Expr) -> bool {
         match &e.kind {
@@ -1131,6 +1227,10 @@ impl<'p> Checker<'p> {
         self.flow.moved.remove(&id);
         if Self::nullable(value) && !value.is_error() {
             self.flow.unnarrow(id, "R-6.11");
+            // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
+            for f in self.capturing_frames(id) {
+                self.frames[f].clears.insert(id);
+            }
         } else {
             self.flow.nonnull.insert(id);
             self.flow.lost.remove(&id);
@@ -1150,18 +1250,19 @@ impl<'p> Checker<'p> {
         }
         match &e.kind {
             E::Paren(x) => self.consume(x, vt, dest, reason, also),
-            E::Conditional { then, otherwise, .. } => {
-                self.consume(then, vt, dest, reason, also);
-                self.consume(otherwise, vt, dest, reason, also);
-            }
-            E::Coalesce { left, right } => {
-                self.consume(left, vt, dest, reason, also);
-                self.consume(right, vt, dest, reason, also);
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                let (at, bt) = (self.branch_type(a, vt), self.branch_type(b, vt));
+                self.consume(a, &at, dest, reason, also);
+                self.consume(b, &bt, dest, reason, also);
             }
             E::Name(n) if self.find_local(&n.name).is_some() => {
                 let l = self.find_local(&n.name).cloned().unwrap();
-                let dest_plain = !matches!(dest, Ty::Formed(..)) && !matches!(dest, Ty::Nullable(x) if matches!(**x, Ty::Formed(..)));
-                if Self::is_shared(&l.ty) && dest_plain && self.movable(dest) {
+                if self.shared_to_own(&l.ty, dest) {
+                    if n.name.starts_with('$') {
+                        // Hilfsvariable einer Kette: nicht beim Namen nennen
+                        self.shared_value(e.span, also);
+                        return;
+                    }
                     let mut a = vec!["V-9"];
                     a.extend_from_slice(also);
                     self.err_also(e.span, "R-5.3", a, format!("{} is shared and cannot become own (use copy({}))", n.name, n.name));
@@ -1205,6 +1306,18 @@ impl<'p> Checker<'p> {
                     c.push(l.id);
                 }
             }
+            // V-9: Aus shared wird nie own, auch nicht bei einem Aufrufergebnis, Feld oder Element.
+            // Die Variable gälte sonst als eigenes Objekt und sperrte zur Laufzeit nicht.
+            _ if self.shared_to_own(vt, dest) => self.shared_value(e.span, also),
+            // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
+            // Sonst hätte das Objekt zwei Besitzer.
+            E::As { .. } => {
+                if self.movable(vt) && !Self::is_shared(vt) {
+                    let mut a = vec!["R-5.3"];
+                    a.extend_from_slice(also);
+                    self.err_also(e.span, "R-4.23", a, "as borrows the object and cannot pass ownership (bind it with ref, or use copy)");
+                }
+            }
             E::Call { .. } if self.ref_calls.contains_key(&e.span) && self.movable(vt) => {
                 self.err_also(e.span, "R-5.24", also.to_vec(), "The call returns a borrow. Bind it with ref; it cannot be moved");
             }
@@ -1225,6 +1338,30 @@ impl<'p> Checker<'p> {
                 self.err_also(e.span, "R-5.3", a, msg);
             }
             _ => {}
+        }
+    }
+
+    /// Ein geteilter Wert für ein Ziel, das besitzt (V-9)?
+    fn shared_to_own(&self, from: &Ty, dest: &Ty) -> bool {
+        let dest_plain = !matches!(dest, Ty::Formed(..)) && !matches!(dest, Ty::Nullable(x) if matches!(**x, Ty::Formed(..)));
+        Self::is_shared(from) && dest_plain && self.movable(dest)
+    }
+
+    fn shared_value(&mut self, span: Span, also: &[&'static str]) {
+        let mut a = vec!["V-9"];
+        a.extend_from_slice(also);
+        self.err_also(span, "R-5.3", a, "The value is shared and cannot become own (use copy, or declare the target shared)");
+    }
+
+    /// Typ eines Zweigs von `c ? a : b` und `a ?? b`, wenn seine Besitzform von der des Ganzen
+    /// (`vt`) abweicht: Der eine Zweig kann geteilt sein, der andere ein eigenes Objekt.
+    fn branch_type(&self, e: &ast::Expr, vt: &Ty) -> Ty {
+        if self.quiet > 0 {
+            return vt.clone();
+        }
+        match self.p.rt.expression(self.key(e)).ty() {
+            Some(t) if Self::is_shared(t) != Self::is_shared(vt) => t.clone(),
+            _ => vt.clone(),
         }
     }
 
@@ -1409,12 +1546,33 @@ impl<'p> Checker<'p> {
 
     /// Prüft eine Bedingung und liefert ihre Fakten `W(c)`, `F(c)` (R-6.6).
     fn cond(&mut self, e: &ast::Expr) -> (BTreeSet<LocalId>, BTreeSet<LocalId>) {
+        let mark = self.lambda_cleared.len();
         let t = self.expr(e, Some(&Ty::Prim(P::Bool)));
         if !t.is_error() && !t.is_bool() {
             let msg = format!("Condition has type {}, expected bool", self.show(&t));
             self.err(e.span, "R-4.3", msg);
         }
-        self.facts(e)
+        let facts = self.facts(e);
+        // Grund für spätere Meldungen: Die Verengung endete im Lambda, nicht vor der Bedingung.
+        if !self.flow.dead {
+            for i in mark..self.lambda_cleared.len() {
+                let id = self.lambda_cleared[i];
+                if !self.flow.nonnull.contains(&id) {
+                    self.flow.lost.insert(id, "R-6.13");
+                }
+            }
+        }
+        self.facts_after(mark, facts)
+    }
+
+    /// R-6.13: Weist ein Lambda in der Bedingung einer Variable einen nullbaren Wert zu, gilt
+    /// für sie kein Fakt der Bedingung (`x != null && f(() => { x = null; })`).
+    fn facts_after(&self, mark: usize, (mut w, mut f): (BTreeSet<LocalId>, BTreeSet<LocalId>)) -> (BTreeSet<LocalId>, BTreeSet<LocalId>) {
+        for id in &self.lambda_cleared[mark.min(self.lambda_cleared.len())..] {
+            w.remove(id);
+            f.remove(id);
+        }
+        (w, f)
     }
 
     fn stmt(&mut self, s: &ast::Stmt) -> bool {
@@ -1932,7 +2090,11 @@ impl<'p> Checker<'p> {
                 }
             },
         };
-        if matches!(ty.unformed(), Ty::Slice(_)) {
+        if ty.is_slice() {
+            let fits = vt.as_ref().is_some_and(|v| self.assignable(v, &ty));
+            if let Some(init) = d.init.as_ref().filter(|_| fits && !d.name.name.starts_with('$')) {
+                self.slice_init(init);
+            }
             self.keep_loans(mark);
         }
         let id = self.declare(&d.name, ty.clone(), kind);
@@ -2220,7 +2382,9 @@ impl<'p> Checker<'p> {
             // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
             let late = self.find_local(&n.name).and_then(|l| l.late.map(|sp| (l.id, sp)));
             if let Some((id, sp)) = late {
+                self.chain_buffer = n.name.starts_with("$seqv");
                 let mut lt = self.probe(|c| c.expr(value, None));
+                self.chain_buffer = false;
                 if matches!(lt, Ty::Null | Ty::Void) {
                     lt = Ty::Error;
                 }
@@ -2241,25 +2405,30 @@ impl<'p> Checker<'p> {
         let set_field = if op == ast::AssignOp::Assign { self.ctor_field_of(target) } else { None };
         self.ctor_target = set_field.as_ref().map(|(n, _)| n.clone());
         let tt = self.lvalue(target);
+        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
+        let narrowed = self.narrowed_root(target);
         self.ctor_target = None;
+        self.lend_choice(target, false);
         if op == ast::AssignOp::Assign {
             if let E::Lambda { own: false, .. } = value.kind {
                 self.err(value.span, "R-10.7", "A regular lambda cannot be stored");
                 return;
             }
+            // R-4.51: Hilfsvariablen einer Kette nehmen ihr Ergebnis und die Werte ihrer Lambdas auf;
+            // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
+            let chain_var = matches!(&target.kind, E::Name(n) if n.name.starts_with('$'));
+            self.chain_buffer = matches!(&target.kind, E::Name(n) if n.name.starts_with("$seqv"));
             let vt = self.expr(value, Some(&tt));
+            self.chain_buffer = false;
+            // (nullbar ist erst die Weitergabe eines schon gemeldeten Ergebnisses, etwa von first)
+            if chain_var && !Self::nullable(&vt) {
+                let what = if matches!(&value.kind, E::Name(n) if n.name.starts_with('$')) { "the result of a chain" } else { "a return type" };
+                self.slice_stored(&vt, what, value.span);
+            }
             self.require(&vt, &tt, value.span, Some(value));
             let also: &[&'static str] = if matches!(unparen(target).kind, E::Member { .. }) { &["R-5.13"] } else { &[] };
             self.consume(value, &vt, &tt, "R-5.3", also);
-            // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-            if !matches!(unparen(target).kind, E::Name(_)) {
-                if let Some(pl) = self.place_of(target).filter(|p| p.root != THIS) {
-                    if let Some(reason) = self.flow.moved.remove(&pl.root) {
-                        let name = self.place_name(&Place::var(pl.root));
-                        self.err_also(target.span, "R-5.3", vec![reason, "R-5.7", "R-5.13"], format!("{name} is moved by the assigned expression and is no longer a valid target"));
-                    }
-                }
-            }
+            self.moved_target(target, narrowed);
             if let Some(id) = self.local_id_of(target) {
                 self.assigned(id, &vt);
             }
@@ -2280,14 +2449,46 @@ impl<'p> Checker<'p> {
         if tt.is_string() && bop == B::Add {
             let vt = self.expr(value, Some(&tt));
             self.require(&vt, &tt, value.span, None);
+            self.moved_target(target, narrowed);
             return;
         }
         let vt = if is_literal(value) { self.expr(value, Some(&tt)) } else { self.expr(value, None) };
         let vt = self.non_null_operand(vt, value, value.span);
+        self.moved_target(target, narrowed);
         let result = self.arith(bop, &tt, &vt, target.span);
         if !result.is_error() && !tt.is_error() && !self.assignable(&result, &tt) {
             let msg = format!("{} {}= {} produces {}, which is incompatible with {}", self.show(&tt), op_str(bop), self.show(&vt), self.show(&result), self.show(&tt));
             self.err(target.span, "R-8.20", msg);
+        }
+    }
+
+    /// Verengte lokale Variable, unter der ein Ort liegt (`n` in `n.ns[0]`).
+    fn narrowed_root(&mut self, e: &ast::Expr) -> Option<LocalId> {
+        self.place_of(e).map(|p| p.root).filter(|r| *r != THIS && self.flow.nonnull.contains(r))
+    }
+
+    /// R-6.13, R-8.4: Der Ort wird nach `what` neu bestimmt; hat ein Lambda darin die Verengung
+    /// der Variable aufgehoben, unter der er liegt, kann sie jetzt null sein.
+    fn lost_narrowing(&mut self, narrowed: Option<LocalId>, span: Span, what: &str) {
+        let Some(r) = narrowed else { return };
+        if self.flow.dead || self.flow.nonnull.contains(&r) {
+            return;
+        }
+        let name = self.place_name(&Place::var(r));
+        self.err_also(span, "R-6.2", vec!["R-6.13", "R-8.4"], format!("{name} may be null after {what}, which assigns it in a lambda"));
+    }
+
+    /// R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
+    fn moved_target(&mut self, target: &ast::Expr, narrowed: Option<LocalId>) {
+        if matches!(unparen(target).kind, E::Name(_)) {
+            return;
+        }
+        self.lost_narrowing(narrowed, target.span, "the assigned expression");
+        if let Some(pl) = self.place_of(target).filter(|p| p.root != THIS) {
+            if let Some(reason) = self.flow.moved.remove(&pl.root) {
+                let name = self.place_name(&Place::var(pl.root));
+                self.err_also(target.span, "R-5.3", vec![reason, "R-5.7", "R-5.13"], format!("{name} is moved by the assigned expression and is no longer a valid target"));
+            }
         }
     }
 
@@ -2318,6 +2519,11 @@ impl<'p> Checker<'p> {
                         // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
                         LocalKind::Ref(m) if !m || !matches!(l.ty.unformed(), Ty::Prim(_)) => {
                             self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name))
+                        }
+                        // Eine spätere Zuweisung würde die neue Quelle nicht leihen. Für die
+                        // Hilfsvariablen einer Kette ($seq…) meldet assign R-4.51
+                        _ if Self::is_slice_view(&l) && !n.name.starts_with('$') => {
+                            self.err_also(e.span, "R-8.19", vec!["R-5.17"], format!("{} is a slice and can only be set in its declaration", n.name))
                         }
                         _ => {
                             if self.captured_by_own_lambda(l.id) {
@@ -2703,6 +2909,10 @@ impl<'p> Checker<'p> {
                 let mut ts = Vec::new();
                 for (x, et) in items.iter().zip(exp) {
                     let xt = self.expr(x, et.as_ref());
+                    if !et.as_ref().is_some_and(|t| t.is_error()) && self.slice_stored(&xt, "an element of a tuple", x.span) {
+                        ts.push(et.unwrap_or(Ty::Error));
+                        continue;
+                    }
                     // R-4.36: Ein Tupel besitzt seine Elemente.
                     self.consume(x, &xt, et.as_ref().unwrap_or(&xt), "R-5.3", &["R-4.36"]);
                     // R-4.35: das Literal übernimmt die Elementtypen aus dem Kontext
@@ -2798,9 +3008,11 @@ impl<'p> Checker<'p> {
                     self.err(ty.span, "R-4.23", msg);
                     return Ty::Error;
                 }
-                match st.unformed() {
-                    Ty::Formed(Form::Shared, _) => Ty::Formed(Form::Shared, Box::new(tt)).nullable(),
-                    _ => tt.nullable(),
+                // R-4.23: aus shared D wird shared C?
+                if Self::is_shared(&st) {
+                    Ty::Formed(Form::Shared, Box::new(tt)).nullable()
+                } else {
+                    tt.nullable()
                 }
             }
             E::Coalesce { left, right } => {
@@ -2884,8 +3096,19 @@ impl<'p> Checker<'p> {
                 self.place_quiet -= 1;
                 let ot = self.non_null_operand(ot, object, object.span);
                 let saved = std::mem::replace(&mut self.place_quiet, 0);
+                let root = self.place_of(object).map(|p| p.root).filter(|r| *r != THIS && !self.flow.moved.contains_key(r));
+                let narrowed = self.narrowed_root(object);
                 let it = self.expr(index, Some(&Ty::Prim(P::I64)));
                 self.place_quiet = saved;
+                // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
+                self.lost_narrowing(narrowed, object.span, "the index");
+                // R-8.4: Der Ort a[i] gilt erst nach i; a[g(a)] verschiebt a vorher.
+                if let Some(r) = root {
+                    if let Some(reason) = self.flow.moved.remove(&r) {
+                        let name = self.place_name(&Place::var(r));
+                        self.err_also(object.span, "R-5.3", vec![reason, "R-5.7"], format!("{name} is moved by the index and is no longer available"));
+                    }
+                }
                 if !it.is_error() && !self.assignable(&it, &Ty::Prim(P::I64)) {
                     let msg = format!("An index must be an integer, got {}", self.show(&it));
                     self.err(index.span, "R-4.33", msg);
@@ -2906,10 +3129,7 @@ impl<'p> Checker<'p> {
                 let ot = self.non_null_operand(ot, object, object.span);
                 // Der Slice leiht den Behälter (Kapitel 5, Abschnitt 7); bis zum Ende der
                 // Anweisung oder, an eine lokale Variable gebunden, bis zum Blockende.
-                if let Some(pl) = self.place_of(object) {
-                    let sd = self.stmt_depth;
-                    self.push_loan(pl, false, Until::Stmt(sd), "R-5.17");
-                }
+                self.lend_range(object);
                 for b in [from, to].into_iter().flatten() {
                     let bt = self.expr(b, Some(&Ty::Prim(P::I64)));
                     if !bt.is_error() && !self.assignable(&bt, &Ty::Prim(P::I64)) {
@@ -2987,6 +3207,7 @@ impl<'p> Checker<'p> {
     }
 
     fn array_literal(&mut self, items: &[ast::Expr], expected: Option<&Ty>, span: Span) -> Ty {
+        let buffer = std::mem::take(&mut self.chain_buffer);
         let exp = expected.map(|t| t.unformed().clone());
         let el = match &exp {
             Some(Ty::Vector(t)) | Some(Ty::Array(t, _)) | Some(Ty::Slice(t)) => Some((**t).clone()),
@@ -3006,6 +3227,10 @@ impl<'p> Checker<'p> {
             Some(t) => {
                 for x in items {
                     let xt = self.expr(x, Some(&t));
+                    // Ergebnis einer Kette, dessen Typ schon feststeht (toVector, groupBy; R-4.51)
+                    if !buffer && matches!(&x.kind, E::Name(n) if n.name.starts_with('$')) && self.slice_stored(&xt, "the result of a chain", x.span) {
+                        continue;
+                    }
                     self.require(&xt, &t, x.span, Some(x));
                     self.consume(x, &xt, &t, "R-5.3", &["R-4.32"]);
                 }
@@ -3020,6 +3245,14 @@ impl<'p> Checker<'p> {
                     return Ty::Error;
                 }
                 let first = self.expr(&items[0], None);
+                let result = matches!(&items[0].kind, E::Name(n) if n.name.starts_with('$'));
+                let what = if result { "the result of a chain" } else { "an element of an array or vector" };
+                if !buffer && self.slice_stored(&first, what, items[0].span) {
+                    for x in &items[1..] {
+                        self.expr(x, None);
+                    }
+                    return Ty::Vector(Box::new(Ty::Error));
+                }
                 self.consume(&items[0], &first, &first, "R-5.3", &["R-4.32"]);
                 for x in &items[1..] {
                     let xt = self.expr(x, Some(&first));
@@ -3063,7 +3296,7 @@ impl<'p> Checker<'p> {
                 // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
                 let weak = matches!(&l.ty, Ty::Formed(Form::Weak, _)) || matches!(&l.ty, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
                 let plain = matches!(l.ty.unformed().core(), Ty::Prim(_)) || Self::is_shared(&l.ty) || weak;
-                if by_own && l.kind.is_borrow() && !plain {
+                if by_own && (l.kind.is_borrow() || Self::is_slice_view(&l)) && !plain {
                     self.err(n.span, "R-10.9", format!("{} is borrowed and cannot be captured by value (use copy)", n.name));
                 }
             }
@@ -3123,13 +3356,19 @@ impl<'p> Checker<'p> {
             (Ty::Null, t) | (t, Ty::Null) => return Some(t.clone().nullable()),
             _ => {}
         }
-        if self.assignable(a, b) {
-            Some(b.clone())
+        let t = if self.assignable(a, b) {
+            b.clone()
         } else if self.assignable(b, a) {
-            Some(a.clone())
+            a.clone()
         } else {
-            None
+            return None;
+        };
+        // V-9: Ist eine Seite geteilt, ist es auch das Ganze, gleich in welcher Reihenfolge
+        if (Self::is_shared(a) || Self::is_shared(b)) && !Self::is_shared(&t) && self.movable(&t) {
+            let shared = Ty::Formed(Form::Shared, Box::new(Self::strip_null(&t)));
+            return Some(if Self::nullable(&t) { shared.nullable() } else { shared });
         }
+        Some(t)
     }
 
     fn cast(&mut self, ty: &ast::Type, x: &ast::Expr, span: Span) -> Ty {
@@ -3326,9 +3565,11 @@ impl<'p> Checker<'p> {
             B::And | B::Or => {
                 // R-6.7: b wird unter W(a) bzw. F(a) geprüft und nur bedingt ausgewertet.
                 let mut base = Flow::default();
+                let mark = self.lambda_cleared.len();
                 for (i, x) in [l, r].into_iter().enumerate() {
                     if i == 1 {
-                        let (w, f) = self.facts(l);
+                        let facts = self.facts(l);
+                        let (w, f) = self.facts_after(mark, facts);
                         base = self.flow.clone();
                         let (add, drop) = if op == B::And { (w, f) } else { (f, w) };
                         self.flow.narrow(&add);
@@ -4453,9 +4694,13 @@ impl<'p> Checker<'p> {
         if !chosen.tparams.is_empty() {
             if let Some(orig) = cands.iter().find(|m| m.ast == chosen.ast && m.name == chosen.name) {
                 let map = self.infer_map(orig, &shapes);
+                // Vectors::permute auf dem Puffer einer sammelnden Stufe
+                let buffer = args.first().is_some_and(|a| matches!(&a.expr.kind, E::Name(n) if n.name.starts_with("$seqv")));
                 for tp in &chosen.tparams {
                     let Some(arg) = map.get(tp) else { continue };
-                    if arg.is_error() { continue; }
+                    if arg.is_error() || !buffer && self.slice_stored(arg, "a type argument", span) {
+                        continue;
+                    }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
                     match arg {
                         Ty::Nullable(_) => self.p.nn_uses.push((self.ctx.file, span, *tp, None)),
@@ -4994,10 +5239,60 @@ impl<'p> Checker<'p> {
 
     /// Prüft den Rumpf eines Lambdas; liefert den (abgeleiteten) Rückgabetyp.
     fn lambda_body(&mut self, own: bool, ps: &[PInfo], body: &ast::LambdaBody, ret: Option<Ret>, span: Span) -> Ty {
-        // R-6.13: Das Lambda sieht die Fakten an seiner Stelle; sein Rumpf ändert den Stand außen nicht.
+        let inferred = ret.is_none();
+        let t = self.lambda_result(own, ps, body, ret, span);
+        // R-4.51: auch ein abgeleiteter Rückgabetyp ist keine Slice (bei der Ableitung von
+        // Typargumenten bleibt sie sichtbar und wird dort gemeldet)
+        if inferred && self.slice_stored(&t, "a return type", span) && self.quiet == 0 {
+            return Ty::Error;
+        }
+        t
+    }
+
+    fn lambda_result(&mut self, own: bool, ps: &[PInfo], body: &ast::LambdaBody, ret: Option<Ret>, span: Span) -> Ty {
+        // R-6.13: Das Lambda sieht die Fakten an seiner Stelle; sein Rumpf ändert den Stand außen
+        // nicht. Ausgenommen ist die Zuweisung eines nullbaren Werts an eine erfasste Variable: Sie
+        // hebt deren Verengung außen ab dieser Stelle auf und im Rumpf schon an seinem Anfang, denn
+        // das Lambda kann mehrmals laufen. Welche Variablen das sind, zeigen Proben des Rumpfs,
+        // solange eine weitere Verengung wegfällt (eine Zuweisung n = m wird nullbar, wenn m es wird).
         let outer = self.flow.clone();
         let outer_loans = std::mem::take(&mut self.loans);
         let sync = self.sync_next.take();
+        if !outer.dead && !outer.nonnull.is_empty() {
+            loop {
+                let clears = self.probe(|c| c.lambda_pass(own, ps, body, ret.clone(), span, sync).1.clears);
+                let lost: Vec<LocalId> = clears.into_iter().filter(|id| self.flow.nonnull.contains(id)).collect();
+                if lost.is_empty() {
+                    break;
+                }
+                for id in lost {
+                    self.flow.unnarrow(id, "R-6.13");
+                }
+            }
+        }
+        let (result, frame) = self.lambda_pass(own, ps, body, ret, span, sync);
+        if let Some(role) = sync {
+            self.sync_captures(role, &frame, span);
+        }
+        self.last_captures = frame.captures.iter().filter_map(|id| self.local_by_id(*id).map(|l| l.name.clone())).collect();
+        if frame.capture_access.iter().any(|(id, _)| *id == THIS) {
+            self.last_captures.push("this".into());
+        }
+        self.loans = outer_loans;
+        self.flow = outer;
+        if !self.flow.dead {
+            for id in &frame.clears {
+                self.flow.unnarrow(*id, "R-6.13");
+                self.lambda_cleared.push(*id);
+            }
+        }
+        self.lambda_captures(own, &frame, span);
+        result
+    }
+
+    /// Ein Durchlauf durch den Rumpf eines Lambdas ab dem aktuellen Stand; liefert den Typ und
+    /// den Rahmen des Lambdas.
+    fn lambda_pass(&mut self, own: bool, ps: &[PInfo], body: &ast::LambdaBody, ret: Option<Ret>, span: Span, sync: Option<SyncLambda>) -> (Ty, Frame) {
         self.frames.push(Frame::new(ret.clone(), own));
         self.push_scope();
         for (i, p) in ps.iter().enumerate() {
@@ -5102,16 +5397,11 @@ impl<'p> Checker<'p> {
             }
         };
         self.pop_scope();
-        let frame = self.frames.pop().unwrap();
-        if let Some(role) = sync {
-            self.sync_captures(role, &frame, span);
-        }
-        self.last_captures = frame.captures.iter().filter_map(|id| self.local_by_id(*id).map(|l| l.name.clone())).collect();
-        if frame.capture_access.iter().any(|(id, _)| *id == THIS) {
-            self.last_captures.push("this".into());
-        }
-        self.loans = outer_loans;
-        self.flow = outer;
+        (result, self.frames.pop().unwrap())
+    }
+
+    /// Erfassung an der Stelle des Lambdas: Loans (R-10.7) und Moves (R-10.8).
+    fn lambda_captures(&mut self, own: bool, frame: &Frame, span: Span) {
         // R-10.7: Ein Lambda leiht die erfassten Variablen, solange es läuft; das darf keinem
         // bestehenden Loan widersprechen (etwa dem Empfänger des Aufrufs, dem es übergeben wird).
         for (id, mutable) in &frame.capture_access {
@@ -5124,14 +5414,13 @@ impl<'p> Checker<'p> {
         }
         // R-10.8: Ein own-Lambda verschiebt erfasste own-Werte in sich.
         if own {
-            for id in frame.captures {
+            for &id in &frame.captures {
                 let Some(l) = self.local_by_id(id).cloned() else { continue };
                 if l.frame <= self.frames.len() && self.movable(&l.ty) && !l.kind.is_borrow() && !self.flow.dead {
                     self.flow.moved.insert(id, "R-10.8");
                 }
             }
         }
-        result
     }
 
     // ------------------------------------------------------------ Eingebautes

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (m.get liefert shared Box?).
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Map<i64, shared Box> m = new Map<i64, shared Box>();
+    m.put(1, b);
+    Box? x = m.get(1); // FEHLER
+    print(x == null ? "n" : "v");
+    return 0;
+}

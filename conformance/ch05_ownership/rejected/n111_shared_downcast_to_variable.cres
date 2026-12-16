@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-4.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as auf shared Shape ergibt shared Circle?).
+class Shape {
+public:
+    virtual i64 sides() { return 1; }
+}
+
+class Circle : Shape {
+public:
+    i64 radius = 1;
+}
+
+i32 main(string[] args) {
+    shared Shape s = new Circle();
+    Circle? c = s as Circle; // FEHLER
+    print(c == null ? "n" : "v");
+    return 0;
+}

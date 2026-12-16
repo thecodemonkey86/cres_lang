@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.19, V-1
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Auch lesen kann das Objekt währenddessen niemand über einen anderen Verweis.
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 count = 0;
+    string name = "n" + "1";
+}
+
+class Util {
+public:
+    static void rename(mut string s, shared Box b) { s = b.name + "!"; }
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = k;
+    Util::rename(mut k.name, j);
+    print("nie");
+    return 0;
+}

@@ -67,7 +67,7 @@ From this follows the previous form: After `if (x == null) { return; }` `x` is n
 
 **R-6.12 (try).** A `catch` or `finally` block inherits only facts that held before the `try` and survive every assignment in the `try` block.
 
-**R-6.13 (Lambdas).** An ordinary lambda sees the facts at its definition. Its captured variables cannot change during the call (Chapter 5). An `own` lambda captures the value with its narrowed type.
+**R-6.13 (Lambdas).** An ordinary lambda sees the facts at its definition. Its captured variables cannot be changed from outside during the call (Chapter 5). If its body assigns a nullable value to a captured variable, also in an inner lambda, the narrowing of that variable ends as after any assignment (R-6.14): outside from the position of the lambda on, also within the same expression, and inside the body already at its start, because the lambda can run more than once. This holds even if the body assigns a non-nullable value afterwards. If such a lambda stands in a condition, no fact of that condition holds for the variable (`x != null && f(() => { x = null; })`). A target is determined again after the assigned value, a container after an index that calls something (R-8.4); if it lies under a variable whose narrowing the value or the index ends in this way, that is an error. An `own` lambda captures the value with its narrowed type.
 
 **R-6.14 (Validity).** A fact holds within the method that establishes it, until the next assignment to the variable.
 
@@ -92,7 +92,7 @@ Then the local variable is checked as in Section 3.
 
 **R-6.17 (Type of `?.`).** If the chain has type `R` without `?.`, its type with `?.` is `R?`. If `R = S?`, the type remains `S?`. A chain that returns `void` is allowed only as a statement. An `own` field yields a `ref F?` borrow.
 
-**R-6.18 (Null coalescing `??`).** `a ?? b` requires a nullable `a` of type `T?`. It evaluates `b` only if `a` is `null`. The result has type `T` if `b` has type `T` or can be implicitly converted to it. It has type `T?` if `b` has type `T?`. `??` is right-associative, so `a ?? b ?? c` means `a ?? (b ?? c)`. When `a` is an `own` variable and the destination is an owner, the expression moves `a` (Chapter 5).
+**R-6.18 (Null coalescing `??`).** `a ?? b` requires a nullable `a` of type `T?`. It evaluates `b` only if `a` is `null`. The result has type `T` if `b` has type `T` or can be implicitly converted to it. It has type `T?` if `b` has type `T?`. `??` is right-associative, so `a ?? b ?? c` means `a ?? (b ?? c)`. When `a` is an `own` variable and the destination is an owner, the expression moves `a` (Chapter 5). If `a` or `b` is shared, the result is `shared T` or `shared T?` (as in R-8.9); `Foo f = m.get(1) ?? new Foo();` with `shared Foo` in the map is therefore an error.
 
 **R-6.19 (No `??=`).** Version 1 spells null-coalescing assignment `x = x ?? y;`.
 
@@ -139,11 +139,12 @@ The test programs are in `conformance/ch06_null_safety/`; they are tested with `
 | R-6.10 assertive | `a01_narrowing.cres` | – |
 | R-6.11 Allocation | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Getting | `a03_fields.cres` | `n13_move_out_of_field.cres` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres` |
-| R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres` | – |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`; Chapter 5: `n109_shared_before_fallback.cres` |
+| R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, runtime `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres` |
 
-## 9. Clarification from the first implementation
+## 9. Clarifications from the implementation
 
 | No | Proposal |
 |---|---|
 | V-6.1 | (assumed on 21.11.2026) Whether an expression "has a nullable type" (R-6.3, R-6.16, R-6.18), for a variable depends on its declared type, not on the narrowed. `Node? v = new Node();` is: `v` Constricted ()R-6.11), but `v?.run()`, `v ?? w` and `v == null` Remaining allowed. Reason: Otherwise, any narrowing would invalidate adjacent code that was previously correct; the runtime test `l02_safe_access.cres` uses exactly this form. |
+| V-6.2 | (decided on 16.12.2026) R-6.13 only said which facts a lambda sees, not what an assignment in its body does. Both checkers discarded the state of the body entirely: `K? n = new K(); if (n != null) { U::call(() => { n = null; }); print(n.ns[0].toString()); }` was accepted, the native program read address 0, `cresc` and `cresi` ended with `InternalError`. The assignment in the lambda now ends the narrowing like any other (R-6.14), with the additions in R-6.13. Rejected: refusing every assignment to a narrowed captured variable (too strict, since `n = null;` in the lambda is harmless, only the later use is not) and ending the narrowing only at the call the lambda is passed to (more precise for arguments after the lambda, but at a position one cannot see in the text of the lambda). A `mut` argument was not affected: a nullable variable cannot be set to `null` through a borrow (R-5.12). |

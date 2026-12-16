@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupelelement folgt dem Schreibrecht seiner Wurzel).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    (i64, i64)[] t = [(1, 2), (3, 4)];
+    Slice<(i64, i64)> s = t[0..2];
+    s[0].0 = 9; // FEHLER
+    print(t[0].0.toString());
+    return 0;
+}

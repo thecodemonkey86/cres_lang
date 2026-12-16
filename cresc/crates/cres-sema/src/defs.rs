@@ -237,6 +237,11 @@ pub struct Program {
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
 pub type TScope = Vec<ParamId>;
 
+/// Meldung zu R-4.51, gleich für geschriebene und abgeleitete Typen
+pub fn slice_misuse(shown: &str, what: &str) -> String {
+    format!("{shown} is a borrow and cannot be {what}")
+}
+
 impl Program {
     pub fn error(&mut self, file: usize, span: Span, rule: &'static str, message: impl Into<String>) {
         let path = self.ws.files[file].path.clone();
@@ -444,15 +449,28 @@ impl Program {
     pub fn resolve_type(&mut self, file: usize, scope: &[ParamId], t: &ast::Type) -> Ty {
         let mut ty = match &t.base {
             ast::BaseType::Primitive(p) => Ty::Prim(*p),
-            ast::BaseType::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| self.resolve_type(file, scope, x)).collect()),
+            ast::BaseType::Tuple(ts) => Ty::Tuple(
+                ts.iter()
+                    .map(|x| {
+                        let e = self.resolve_type(file, scope, x);
+                        self.no_slice(file, e, "an element of a tuple", x.span)
+                    })
+                    .collect(),
+            ),
             ast::BaseType::Named(tn) => self.resolve_named(file, scope, tn, t.span),
         };
         match t.ownership {
+            Some(ast::Ownership::Shared | ast::Ownership::Weak) if ty.is_slice() => {
+                ty = self.no_slice(file, ty, "shared or weak", t.span);
+            }
             Some(ast::Ownership::Shared) => ty = Ty::Formed(Form::Shared, Box::new(ty)),
             Some(ast::Ownership::Weak) => ty = Ty::Formed(Form::Weak, Box::new(ty)),
             _ => {}
         }
         for s in &t.suffixes {
+            if !matches!(s, TypeSuffix::Nullable) {
+                ty = self.no_slice(file, ty, "an element of an array or vector", t.span);
+            }
             ty = match s {
                 TypeSuffix::Nullable => ty.nullable(),
                 TypeSuffix::Vector => Ty::Vector(Box::new(ty)),
@@ -466,6 +484,17 @@ impl Program {
             self.check_extern_use(file, &ty, t.span);
         }
         ty
+    }
+
+    /// R-4.51: Eine Slice ist ein Borrow. Es gibt sie nur als Parameter und lokale Variable; in
+    /// einem anderen Wert, als Feld oder als Ergebnis überlebte sie ihre Quelle.
+    fn no_slice(&mut self, file: usize, ty: Ty, what: &str, span: Span) -> Ty {
+        if !ty.is_slice() {
+            return ty;
+        }
+        let msg = slice_misuse(&self.show(&ty), what);
+        self.error(file, span, "R-4.51", msg);
+        Ty::Error
     }
 
     /// R-15.2: Eine extern-Klasse ist kein Typ für Werte; R-15.10: Handles gibt es nur als own.
@@ -622,7 +651,8 @@ impl Program {
                 if *mutable {
                     self.error(file, ty.span, "R-10.13", "mut is allowed only on Func parameters");
                 }
-                self.resolve_type(file, scope, ty)
+                let t = self.resolve_type(file, scope, ty);
+                self.no_slice(file, t, "a type argument", ty.span)
             }
         }
     }
@@ -708,6 +738,7 @@ impl Program {
                             self.error(file, ty.span, "R-10.13", "mut is not allowed on the return type of Func");
                             return Ty::Error;
                         }
+                        let t = self.no_slice(file, t, "a return type", ty.span);
                         return Ty::Func(params, Box::new(t));
                     }
                     let mode = if *mutable {
@@ -842,8 +873,14 @@ impl Program {
     fn resolve_ret(&mut self, file: usize, scope: &[ParamId], r: &ast::ReturnType) -> Ret {
         match r {
             ast::ReturnType::Void => Ret::Void,
-            ast::ReturnType::Type(t) => Ret::Val(self.resolve_type(file, scope, t)),
-            ast::ReturnType::Ref { ty, mutable } => Ret::Ref(self.resolve_type(file, scope, ty), *mutable),
+            ast::ReturnType::Type(t) => {
+                let ty = self.resolve_type(file, scope, t);
+                Ret::Val(self.no_slice(file, ty, "a return type", t.span))
+            }
+            ast::ReturnType::Ref { ty: t, mutable } => {
+                let ty = self.resolve_type(file, scope, t);
+                Ret::Ref(self.no_slice(file, ty, "a return type", t.span), *mutable)
+            }
         }
     }
 
@@ -871,7 +908,11 @@ impl Program {
                                 if has_value {
                                     self.error(file, v.name.span, "R-4.25", "An enum with numeric values cannot have variants with payloads");
                                 }
-                                (self.params(file, &[], ps), None)
+                                let mut fields = self.params(file, &[], ps);
+                                for (f, p) in fields.iter_mut().zip(ps) {
+                                    f.ty = self.no_slice(file, f.ty.clone(), "data of an enum variant", p.ty.span);
+                                }
+                                (fields, None)
                             }
                             ast::VariantPayload::Value(text) => {
                                 let val = int_value(text.trim_start_matches('-')).map(|x| if text.starts_with('-') { -x } else { x });
@@ -908,6 +949,7 @@ impl Program {
                             ClassMember::Access(a, _) => access = *a,
                             ClassMember::Field(f) => {
                                 let ty = self.resolve_type(file, &class_scope, &f.ty);
+                                let ty = self.no_slice(file, ty, "the type of a field", f.ty.span);
                                 if f.is_static && ty.mentions_param() {
                                     self.error(file, f.name.span, "R-7.27", "A static constant cannot depend on a type parameter");
                                 }

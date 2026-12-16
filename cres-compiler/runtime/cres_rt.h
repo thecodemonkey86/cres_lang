@@ -655,6 +655,14 @@ RV_INLINE int rt_check_lock(RObj* o, int mutable, int line) {
 }
 int rt_acquire(RObj* o, int mutable, int line);
 void rt_unlock(RObj* o, int mutable);
+/* V-2: Objekt eines shared-Verweises auf einem Pfad (der Wert ist eine Sicht) */
+RV_INLINE RObj* rt_ref_obj(rv v) { return v.tag == RT_OBJ ? (RObj*)v.v.p : NULL; }
+/* eigene Kopie dieses Verweises: hält das Objekt, solange es gesperrt ist */
+RV_INLINE rv rt_hold_ref(rv v) {
+    if (v.tag != RT_OBJ) return rv_null();
+    ((RObj*)v.v.p)->rc++;
+    return rv_with_form(v, F_SHARED);
+}
 RV_INLINE RObj* rt_shared_root(rv v) { return (v.tag == RT_OBJ && v.form == F_SHARED) ? (RObj*)v.v.p : NULL; }
 int rt_lock_weak(rv* out, rv w);                /* w.lock() */
 int rt_unpack(rv v, int n, rv* out);            /* Tupel oder own-Objekt zerlegen (R-5.25) */
@@ -935,6 +943,7 @@ void rt_trace_free(RTrace t);
 int rt_throw(rv ex);                            /* throw mit Stacktrace */
 int rt_fatal(const char* name, const char* fmt, ...);
 int rt_fatal_at(int st, int line);              /* (Zeile N) an einen Programmfehler anhängen */
+int rn_target(int st, rv obj, int64_t i);       /* R-8.4: fehlt obj[i], meldet sich das zuerst */
 int rt_internal(const char* msg);
 int rt_throw_std(const char* full, const char* msg);
 int rt_catch_matches(int32_t def);              /* passt die laufende Exception zu catch(def)? */

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Auswahl, an der das Ziel beginnt, bleibt geliehen, bis der Wert feststeht).
+class Box {
+public:
+    i64[] ns = [1];
+    i64 clear() mut { ns.clear(); return 2; }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    (args.length == 0 ? a : b).ns[0] = a.clear(); // FEHLER
+    return 0;
+}

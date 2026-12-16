@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.20, R-12.6
+// Erwartet: Ausgabe "1 1\nindex\nwert\n7 3\n8 30\n5x\nAB+C\n2.5\n6q\n6r!\n9 1\nbase\n4"; Exit-Code 0
+// Ersetzt der Aufruf rechts den Behälter des Ziels, geht der Wert in den neuen. Index und Aufrufe im
+// Ziel laufen nur einmal, vor der rechten Seite; eine Verbundzuweisung rechnet mit dem alten Wert.
+class Part {
+public:
+    i64 n;
+    i64[] xs = [1, 2];
+    constructor(i64 n) { this.n = n; }
+}
+
+class Box {
+public:
+    i64[] ns = [10, 20, 30];
+    f64[] fs = [1.5];
+    string[] ss = ["a" + "b"];
+    (i64, string)[] ts = [(1, "p" + "p")];
+    i64[][] rows = [[1], [2]];
+    Part part = new Part(0);
+    i64 count = 0;
+    i64 nextId() mut { count++; ns.push(count); return count; }
+    i64 fresh(i64 v) mut { ns = [0, 0, 3]; rows = [[0, 0], [30, 0]]; part = new Part(1); return v; }
+    string text(string s) mut { ss = ["n" + "eu"]; ts = [(0, "n" + "n")]; return s + "x"; }
+    f64 half() mut { fs = [0.0, 0.0]; return 1.0; }
+    i64 pos(i64 i) { print("index"); return i; }
+    i64 value(i64 v) mut { print("wert"); return fresh(v); }
+    ref mut Part get() mut { print("base"); return mut part; }
+}
+
+class Util {
+public:
+    static i64 clear(mut Box b) { b.ns = [0]; return 9; }
+    static i64 four() { return 4; }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    b.ns[0] = b.nextId();
+    print(b.ns[0].toString() + " " + b.ns[3].toString());
+    b.ns[b.pos(1)] = b.value(7);
+    print(b.ns[1].toString() + " " + b.ns[2].toString());
+    b.rows[1][1] = b.fresh(8);
+    print(b.rows[1][1].toString() + " " + b.rows[1][0].toString());
+    b.ss[0] = b.text("5");
+    print(b.ss[0]);
+    b.ss[0] = "A" + "B";
+    b.ss[0] += "+" + (b.text("C").length == 2 ? "C" : "D");
+    print(b.ss[0]);
+    b.fs[0] += b.half();
+    print(b.fs[0].toString());
+    b.ts[0].0 = b.text("") == "x" ? 6 : 0;
+    b.ts[0].1 = b.ts.length == 1 ? "q" : "";
+    print(b.ts[0].0.toString() + b.ts[0].1);
+    b.ts[0] = (6, "r");
+    b.ts[0].1 += b.text("").length == 1 ? "!" : "?";
+    b.ts[0].0 = 6;
+    print(b.ts[0].0.toString() + b.ts[0].1);
+    b.part.n = b.fresh(9);
+    print(b.part.n.toString() + " " + b.part.xs[0].toString());
+    b.get().xs[0] = Util::four();
+    print(b.part.xs[0].toString());
+    return 0;
+}

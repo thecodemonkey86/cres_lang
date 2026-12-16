@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.51, R-5.17, V-1
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein Bereich als Argument eines Konstruktors, weitergereicht an den Konstruktor der Basisklasse.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    void clear() mut { items.clear(); }
+}
+
+class First {
+public:
+    i64 id = 0;
+    constructor(Slice<Item> s, shared Box b) {
+        print(s[0].id.toString());
+        b.clear();
+        id = s[0].id;
+    }
+}
+
+class Second : First {
+public:
+    constructor(Slice<Item> s, shared Box b) : base(s[0..1], b) { }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    print(new Second(a.items[0..2], b).id.toString());
+    return 0;
+}

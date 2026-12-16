@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 6 – muss übersetzt werden.
+// Regel: R-6.11, R-6.13, R-10.12
+package conformance.ch06;
+
+class Node {
+public:
+    string name = "a";
+    i64[] ns = [1, 2];
+    Node? child = null;
+    constructor() { }
+    void run() { }
+}
+
+class U {
+public:
+    static void call(Func<void> f) { f(); }
+    static i64 one(Func<i64> f) { return f(); }
+}
+
+class T {
+public:
+    void m(bool flag) {
+        Node? x = flag ? new Node() : null;
+        Node? y = flag ? new Node() : null;
+        shared Node? s = flag ? new Node() : null;
+        shared Node? t = flag ? new Node() : null;
+        if (x == null || y == null || s == null || t == null) {
+            return;
+        }
+        // Ein Lambda, das nur liest, ändert nichts an der Verengung.
+        U::call(() => { x.run(); });
+        x.run();
+        // Ein nicht nullbarer Wert erhält sie (R-6.11).
+        U::call(() => { x = new Node(); });
+        x.run();
+        // Felder darf das Lambda setzen; x bleibt verengt.
+        U::call(() => { x.child = null; });
+        x.run();
+        // Der linke Operand ist gelesen, bevor das Lambda läuft.
+        i64 v = x.ns[0] + U::one(() => { y = null; return 1; });
+        // Nach einer neuen Prüfung ist y wieder verengt.
+        if (y != null) {
+            y.run();
+        }
+        // s übernimmt den verengten Wert von t; dass t danach null wird, ändert s nicht.
+        U::call(() => { s = t; });
+        U::call(() => { t = null; });
+        s.run();
+    }
+}

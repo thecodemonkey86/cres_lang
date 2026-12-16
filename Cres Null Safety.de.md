@@ -67,7 +67,7 @@ Daraus folgt die bisherige Form: Nach `if (x == null) { return; }` ist `x` für 
 
 **R-6.12 (try).** In einem `catch`- oder `finally`-Block gelten nur Fakten, die vor dem `try` galten und im `try`-Block nicht durch eine Zuweisung aufgehoben werden.
 
-**R-6.13 (Lambdas).** Ein normales Lambda sieht die Fakten an der Stelle, an der es steht; die erfassten Variablen können während des Aufrufs nicht geändert werden (Kapitel 5). Ein `own`-Lambda erfasst den Wert mit dem verengten Typ.
+**R-6.13 (Lambdas).** Ein normales Lambda sieht die Fakten an der Stelle, an der es steht; die erfassten Variablen können während des Aufrufs nicht von außen geändert werden (Kapitel 5). Weist sein Rumpf einer erfassten Variable einen nullbaren Wert zu, auch in einem inneren Lambda, endet ihre Verengung wie nach jeder Zuweisung (R-6.14): außen ab der Stelle des Lambdas, auch innerhalb desselben Ausdrucks, und im Rumpf schon an seinem Anfang, weil das Lambda mehrmals laufen kann. Das gilt auch, wenn der Rumpf danach wieder einen nicht nullbaren Wert zuweist. Steht ein solches Lambda in einer Bedingung, gilt für die Variable kein Fakt dieser Bedingung (`x != null && f(() => { x = null; })`). Ein Ziel wird nach dem zugewiesenen Wert, ein Behälter nach einem Index mit Aufruf neu bestimmt (R-8.4); liegt es unter einer Variable, deren Verengung der Wert oder der Index so aufhebt, ist das ein Fehler. Ein `own`-Lambda erfasst den Wert mit dem verengten Typ.
 
 **R-6.14 (Gültigkeit).** Ein Fakt gilt nur innerhalb der Methode, in der er entsteht, und nur bis zur nächsten Zuweisung an die Variable.
 
@@ -92,7 +92,7 @@ Danach wird die lokale Variable wie in Abschnitt 3 geprüft.
 
 **R-6.17 (Typ von `?.`).** Hat die Kette ohne `?.` den Typ `R`, hat sie mit `?.` den Typ `R?` (bei `R = S?` bleibt es `S?`). Liefert die Kette `void`, ist sie nur als Anweisung erlaubt. Ist das Ergebnis ein `own`-Feld, ist es ein Borrow `ref F?` und kein Move.
 
-**R-6.18 (Ersatzwert `??`).** `a ?? b` verlangt ein nullbares `a` vom Typ `T?` (sonst Fehler). `b` wird nur ausgewertet, wenn `a` `null` ist. Hat `b` den Typ `T` (oder wird automatisch in `T` umgewandelt), ist das Ergebnis `T`; hat `b` den Typ `T?`, ist es `T?`. `??` ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Für Besitz gilt: Ist `a` eine `own`-Variable und das Ziel ein Besitzer, wird `a` verschoben (Kapitel 5).
+**R-6.18 (Ersatzwert `??`).** `a ?? b` verlangt ein nullbares `a` vom Typ `T?` (sonst Fehler). `b` wird nur ausgewertet, wenn `a` `null` ist. Hat `b` den Typ `T` (oder wird automatisch in `T` umgewandelt), ist das Ergebnis `T`; hat `b` den Typ `T?`, ist es `T?`. `??` ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Für Besitz gilt: Ist `a` eine `own`-Variable und das Ziel ein Besitzer, wird `a` verschoben (Kapitel 5). Ist `a` oder `b` geteilt, ist das Ergebnis `shared T` bzw. `shared T?` (wie in R-8.9); `Foo f = m.get(1) ?? new Foo();` mit `shared Foo` in der Map ist deshalb ein Fehler.
 
 **R-6.19 (Kein `??=`).** Einen Zuweisungsoperator `??=` gibt es in Version 1 nicht; man schreibt `x = x ?? y;`.
 
@@ -139,11 +139,12 @@ Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie
 | R-6.10 assert | `a01_narrowing.cres` | – |
 | R-6.11 Zuweisung | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Holen | `a03_fields.cres` | `n13_move_out_of_field.cres` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres` |
-| R-6.13, R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres` | – |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`; Kapitel 5: `n109_shared_before_fallback.cres` |
+| R-6.13, R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, Laufzeit `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres` |
 
-## 9. Klarstellung aus der ersten Implementierung
+## 9. Klarstellungen aus der Implementierung
 
 | Nr. | Vorschlag |
 |---|---|
 | V-6.1 | (angenommen am 21.11.2026) Ob ein Ausdruck „einen nullbaren Typ hat“ (R-6.3, R-6.16, R-6.18), richtet sich bei einer Variablen nach ihrem deklarierten Typ, nicht nach dem verengten. Nach `Node? v = new Node();` ist `v` verengt (R-6.11), aber `v?.run()`, `v ?? w` und `v == null` bleiben erlaubt. Für Felder, Elemente und Aufrufe zählt ihr Typ. Begründung: Sonst würde jede Verengung benachbarten, bisher korrekten Code ungültig machen; der Laufzeittest `l02_safe_access.cres` verwendet genau diese Form. |
+| V-6.2 | (entschieden am 16.12.2026) R-6.13 sagte nur, welche Fakten ein Lambda sieht, nicht, was eine Zuweisung in seinem Rumpf bewirkt. Beide Prüfer verwarfen den Stand des Rumpfs ganz: `K? n = new K(); if (n != null) { U::call(() => { n = null; }); print(n.ns[0].toString()); }` wurde angenommen, das native Programm las Adresse 0, `cresc` und `cresi` endeten mit `InternalError`. Die Zuweisung im Lambda beendet die Verengung jetzt wie jede andere (R-6.14), mit den Ergänzungen in R-6.13. Verworfen: jede Zuweisung an eine verengte erfasste Variable abzulehnen (zu streng, denn `n = null;` im Lambda ist harmlos, nur die spätere Verwendung nicht) und die Verengung erst mit dem Aufruf aufzuheben, dem das Lambda übergeben wird (genauer für Argumente nach dem Lambda, aber an einer Stelle, die man dem Text des Lambdas nicht ansieht). Ein `mut`-Argument war nicht betroffen: Über einen Borrow lässt sich eine nullbare Variable nicht auf `null` setzen (R-5.12). |

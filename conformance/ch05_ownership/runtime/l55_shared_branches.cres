@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-9, R-8.9, R-6.18, R-4.23, R-10.3
+// Erwartet: Ausgabe "2 2 2\n3 3\n4 1\n5 5\n6 1\n7 7\n8 8\nfrei 2\nfrei 1"; Exit-Code 0
+// Mit ?:, ??, as und mehreren return-Werten eines Lambdas ist das Ganze shared, sobald eine Seite
+// es ist; der Verweis zählt mit, und das Objekt wird genau einmal freigegeben.
+using cres.collections.Map;
+
+class Shape {
+public:
+    i64 n = 1;
+    virtual i64 sides() { return 0; }
+}
+
+class Box : Shape {
+public:
+    override i64 sides() { return 4; }
+    destructor() { Log::gone(n); }
+}
+
+class Log {
+public:
+    static void gone(i64 n) { if (n > 90) { print("frei " + (n - 90).toString()); } }
+}
+
+class Holder {
+public:
+    shared Box part;
+    constructor(shared Box part) { this.part = part; }
+}
+
+i32 main(string[] args) {
+    bool t = args.length == 0;
+    {
+        shared Box b = new Box();
+        Holder h = new Holder(b);
+        Map<i64, shared Box> m = new Map<i64, shared Box>();
+        m.put(1, b);
+        var x = t ? b : new Box();
+        shared Box y = t ? h.part : new Box();
+        x.n = 2;
+        print(b.n.toString() + " " + x.n.toString() + " " + y.n.toString());
+        shared Box z = m.get(1) ?? new Box();
+        z.n = 3;
+        print(b.n.toString() + " " + z.n.toString());
+        shared Box u = m.get(2) ?? new Box();
+        z.n = 4;
+        print(b.n.toString() + " " + u.n.toString());
+        shared Shape s = b;
+        var d = s as Box;
+        if (d != null) {
+            d.n = 5;
+            print(b.n.toString() + " " + d.n.toString());
+        }
+        shared Box v = t ? new Box() : b;
+        b.n = 6;
+        print(b.n.toString() + " " + v.n.toString());
+        var f = own () => {
+            if (t) {
+                return b;
+            }
+            return new Box();
+        };
+        shared Box w = f();
+        w.n = 7;
+        print(b.n.toString() + " " + w.n.toString());
+        var p = (t ? null : new Box()) ?? b;
+        p.n = 8;
+        print(b.n.toString() + " " + p.n.toString());
+        u.n = 92;
+        b.n = 91;
+    }
+    return 0;
+}

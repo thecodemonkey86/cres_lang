@@ -603,7 +603,7 @@ public:
     // Zahlen und Werte als Kopie in einer Zelle, erfasste Variablen mit ihrer Zelle
     static void registers(mut ByteRuntime it, shared VmFunc vf, i64 rbase, i64 pc, mut FrameView fv) {
         for (i64 j = vf.vName.length - 1; j >= 0; j--) {
-            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc)) {
+            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc) || vf.vName[j] == "$keep") {
                 continue;
             }
             i64 r = rbase + vf.vReg[j];

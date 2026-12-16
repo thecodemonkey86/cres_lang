@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-12.6
+// Erwartet: Ausgabe "wert\nfrei 1\nfrei 2"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
+// Der Aufruf rechts leert den Behälter des Ziels: Danach gibt es das Element nicht mehr. Der schon
+// berechnete Wert wird freigegeben.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("frei " + id.toString()); }
+}
+
+class Box {
+public:
+    Item[][] rows = [[new Item(1)]];
+}
+
+class Util {
+public:
+    static Item make(mut Box b) { print("wert"); b.rows[0].clear(); return new Item(2); }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    b.rows[0][0] = Util::make(mut b);
+    print("nie");
+    return 0;
+}

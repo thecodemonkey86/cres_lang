@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.23, R-5.3
+// Erwartet: Ausgabe "Box 3\n3\nn\nabgegeben 3\nfrei 3\nende"; Exit-Code 0
+// Der Downcast leiht: Das Objekt behält seinen Besitzer und wird genau einmal freigegeben.
+class Shape {
+public:
+    virtual i64 size() { return 0; }
+}
+
+class Box : Shape {
+public:
+    string[] items = ["a", "b", "c"];
+    override i64 size() { return items.length; }
+    destructor() { print("frei " + items.length.toString()); }
+}
+
+class Other : Shape {
+}
+
+class Util {
+public:
+    static void keep(own Shape s) { print("abgegeben " + s.size().toString()); }
+}
+
+i32 main(string[] args) {
+    Shape s = new Box();
+    {
+        ref Box? b = s as Box;
+        if (b != null) {
+            print("Box " + b.items.length.toString());
+        }
+    }
+    print(((s as Box)?.items.length ?? 0).toString());
+    print((s as Other) == null ? "n" : "v");
+    Util::keep(s);
+    print("ende");
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Element eines Vektors aus shared Box).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box[] v = [b];
+    Box x = v[0]; // FEHLER
+    print(x.items.length.toString());
+    return 0;
+}

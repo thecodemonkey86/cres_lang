@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.7, R-12.6
+// Erwartet: Ausgabe "12\n5 2\n22\n13\n7\nb\na\nb\n2\nfrei"; Exit-Code 0
+// Was vor [ steht, gilt erst nach dem Index: Ersetzt der Index den Behälter, wird im neuen gelesen und
+// geschrieben. Ein string ist ein Wert und bleibt; was kein Ort ist, wird nur einmal ausgewertet.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id += 10; }
+}
+
+class Box {
+public:
+    i64[][] rows = [[1, 2]];
+    Item[] items = [new Item(1)];
+    string name = "a" + "b";
+    i64 turn = 0;
+    i64 fresh(i64 i) mut {
+        turn++;
+        rows = [[turn * 10 + 1, turn * 10 + 2]];
+        items = [new Item(turn)];
+        name = "x" + "y";
+        return i;
+    }
+}
+
+class Owner {
+public:
+    shared Last last = new Last();
+    i64 swap() mut { last = new Last(); return 1; }
+}
+
+class Last {
+public:
+    i64[] ns = [1, 2];
+}
+
+class Gone {
+public:
+    i64[] ns = [3];
+    destructor() { print("frei"); }
+}
+
+class Util {
+public:
+    static i64 say(string s, i64 n) { print(s); return n; }
+    static void add(mut i64 x, i64 d) { x += d; }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    print(b.rows[0][b.fresh(1)].toString());
+    b.rows[0][b.fresh(0)] = 5;
+    print(b.rows[0][0].toString() + " " + b.turn.toString());
+    Util::add(mut b.rows[0][b.fresh(0)], -9);
+    print(b.rows[0][0].toString());
+    b.items[b.fresh(0)].bump();
+    b.items[0].id -= 1;
+    print(b.items[0].id.toString());
+    b.rows[0][b.fresh(0)] = 7;
+    print(b.rows[0][0].toString());
+    b.name = "a" + "b";
+    print(b.name[b.fresh(1)].toString());
+    i64 x = [Util::say("a", 1), 2][Util::say("b", 1)];
+    print(x.toString());
+    Owner o = new Owner();
+    o.last.ns[o.swap()] = 4;
+    Gone g = new Gone();
+    g.ns[0] = o.last.ns[1];
+    return g.ns[0] == 4 ? 0 : 1;
+}

@@ -141,8 +141,6 @@ public:
     string cbName = "";
     string cbMsg = "";
     string[] cbTrace = [];
-    // Ein geliehenes Argument wird gebunden, nicht gelesen: keine Prüfung der eigenen Sperre
-    bool binding = false;
     // Argumente des nächsten args, die der Aufruf gesperrt hat
     i64[] lockedArgs = [];
     // Typargumente für das nächste newObject

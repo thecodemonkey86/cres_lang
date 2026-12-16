@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 5 – muss fehlerfrei übersetzt werden.
+// Regel: R-5.3, R-5.9, R-8.9, R-6.18, V-9
+// Ein geteilter Wert geht an ein Ziel, das ausdrücklich shared ist, an var, an copy oder als
+// Argument für die Dauer eines Aufrufs; mit ?: und ?? ist das Ganze shared, sobald eine Seite es ist.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n = 1;
+    constructor() { }
+    copy(Box other) { this.n = other.n; }
+}
+
+class Holder {
+public:
+    shared Box part;
+    Box mine = new Box();
+    constructor(shared Box part) { this.part = part; }
+    shared Box get() { return part; }
+    Box dup() { return copy(part); }
+}
+
+class Make {
+public:
+    static shared Box same(shared Box b) { return b; }
+    static i64 read(Box b) { return b.n; }
+    static i64 write(mut Box b) { b.n++; return b.n; }
+}
+
+i32 main(string[] args) {
+    bool t = args.length == 0;
+    shared Box b = new Box();
+    Holder h = new Holder(b);
+    Map<i64, shared Box> m = new Map<i64, shared Box>();
+    m.put(1, Make::same(b));
+    shared Box x = h.get();
+    var y = Make::same(b);
+    shared Box z = y;
+    shared Box? g = m.get(1);
+    shared Box c1 = t ? Make::same(b) : new Box();
+    shared Box c2 = t ? new Box() : h.part;
+    shared Box c3 = t ? h.part : new Box();
+    shared Box c4 = m.get(1) ?? new Box();
+    var c5 = t ? b : new Box();
+    shared Box c6 = c5;
+    Box own1 = copy(h.get());
+    Box own2 = copy(h.part);
+    Box own3 = t ? copy(b) : new Box();
+    ref Box r = h.part;
+    print(Make::read(Make::same(b)).toString() + Make::read(t ? h.part : h.mine).toString());
+    print(Make::write(mut b).toString() + r.n.toString());
+    return 0;
+}

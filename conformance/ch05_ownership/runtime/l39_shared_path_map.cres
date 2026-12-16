@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Schleife über eine Map hinter einem shared-Feld sperrt die Map.
+using cres.collections.Map;
+
+class Holder {
+public:
+    shared Map<i64, i64> map;
+    constructor(shared Map<i64, i64> map) { this.map = map; }
+}
+
+i32 main(string[] args) {
+    shared Map<i64, i64> m = new Map<i64, i64>();
+    m.put(1, 1);
+    Holder h = new Holder(m);
+    for (var e : h.map) {
+        print(e.key.toString());
+        m.clear();
+    }
+    return 0;
+}

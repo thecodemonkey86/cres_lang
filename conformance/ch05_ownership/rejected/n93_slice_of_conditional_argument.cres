@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch als Argument leiht der Bereich beide Quellen).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static i64 drop(Slice<Box> s, mut Box[] a) {
+        a.clear();
+        return s[0].id;
+    }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Box[] w = [new Box(3)];
+    print(Util::drop((v.length > 5 ? v : w)[0..1], mut w).toString()); // FEHLER
+    return 0;
+}

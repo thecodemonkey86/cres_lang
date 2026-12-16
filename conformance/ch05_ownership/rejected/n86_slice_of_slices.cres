@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch eine Slice besteht nicht aus Slices).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+class Util {
+public:
+    static i64 count(Slice<Slice<Box>> p) { return p.length; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    print(v[0].id.toString());
+    return 0;
+}

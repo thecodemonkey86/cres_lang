@@ -98,7 +98,6 @@ public:
     static const i64 LAMBDA = 82;
     static const i64 LOCKCALL = 83;
     static const i64 UNLOCKTO = 84;
-    static const i64 BIND = 85;
     static const i64 LOCKSCOPE = 86;
     static const i64 UNLOCK = 87;
     static const i64 CHECKREAD = 88;
@@ -249,6 +248,12 @@ public:
     i64 prim = -1;
     i64 def = -1;
     i64 index = -1;
+    // nur beim Absenken: Nummer in VmFunc.sites (-1: noch keine) und Zahl der Sperren für Bereiche
+    // und Pfade, die der Aufruf auf dem Aufräumstapel hält (hold): für den Empfänger vor, für die
+    // Argumente nach den Sperren der Wurzeln (LOCKCALL)
+    i64 at = -1;
+    i64 recvHolds = 0;
+    i64 holds = 0;
     bool isVirtual = false;
     bool safe = false;
     // Empfänger (-1: keiner bzw. this des Rahmens)
@@ -371,7 +376,6 @@ public:
     // Zelle einer Variablen freigeben
     static const i64 DROPCELL = 5;
     // Bindungsmarke zurücksetzen
-    static const i64 UNBIND = 6;
     // R-8.19: Endwert eines mut-Parameters mit Grundtyp in den Puffer legen bzw. nach einem
     // gescheiterten Aufruf in die Variable des Aufrufers holen; arg: backArg(Puffer, Art, Typ)
     static const i64 BACKPUT = 7;
@@ -389,6 +393,10 @@ public:
     // M54: Wert einer ref-mut-Bindung an ein Tupelelement am Ende des Blocks; Register: die
     // Bindung, arg nach tupBackArg
     static const i64 TUPBACK = 13;
+    // R-8.4: ein Programmfehler der rechten Seite einer Zuweisung an ein Element: Fehlt das
+    // Element, meldet sich zuerst das (IndexError). Register: der Behälter, arg: Register des
+    // Index * 2 (+1: Index als Wert). Nur beim Abwickeln, ohne Befehl
+    static const i64 TARGET = 14;
 
     // M54: Pfad eines Tupelelements: Art der Wurzel (1 Register, 2 Zelle, 3 erfasste Variable,
     // 6 Ort) * 2^40 + je Stufe (äußerste zuerst) die Nummer des Elements + 1 zur Basis 256;

@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-4.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Enum-Wert besitzt seine Daten).
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Box {
+public:
+    Item[] items = [new Item()];
+    void clear() mut { items.clear(); }
+}
+
+enum Slot {
+    Full(Box b),
+    Empty
+}
+
+class Make {
+public:
+    static shared Box same(shared Box b) { return b; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Slot s = Slot::Full(Make::same(b)); // FEHLER
+    switch (s) {
+        case Slot::Full(x):
+            print("v");
+            break;
+        case Slot::Empty:
+            print("n");
+            break;
+    }
+    return 0;
+}

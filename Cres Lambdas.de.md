@@ -45,13 +45,13 @@ Ein normales Lambda darf nur als Argument eines Aufrufs stehen oder geklammert d
 
 Spätere Änderungen an der Variable sieht das Lambda nicht.
 
-**R-10.9 (Keine Borrows per Wert).** Ein `own`-Lambda kann keine Variable erfassen, die nur einen Borrow auf ein Objekt hält: Parameter ohne `own`, `ref`-Variablen, Schleifenelemente und Variablen aus Borrow-Blöcken. Ein Borrow lässt sich weder kopieren noch verschieben; man schreibt vorher `copy(x)`. Für primitive Werte, Strings, `shared`- und `weak`-Werte gilt das nicht: Sie sind kopierbar (R-5.26), auch aus einem lesenden Parameter heraus.
+**R-10.9 (Keine Borrows per Wert).** Ein `own`-Lambda kann keine Variable erfassen, die nur einen Borrow auf ein Objekt hält: Parameter ohne `own`, `ref`-Variablen, lokale Slices, Schleifenelemente und Variablen aus Borrow-Blöcken. Ein Borrow lässt sich weder kopieren noch verschieben; man schreibt vorher `copy(x)`. Für primitive Werte, Strings, `shared`- und `weak`-Werte gilt das nicht: Sie sind kopierbar (R-5.26), auch aus einem lesenden Parameter heraus.
 
 **R-10.10 (Kein this in `own`-Lambdas).** Ein `own`-Lambda darf `this` weder direkt noch indirekt (über Member ohne Objekt) verwenden, denn `this` ist ein Borrow. Man holt die benötigten Werte vorher in lokale Variablen.
 
 **R-10.11 (Unveränderlich).** Im Rumpf eines `own`-Lambdas sind die erfassten Werte unveränderlich: keine Zuweisung an eine erfasste Variable, und auf einem erfassten `own`-Objekt weder `mut`-Borrow noch `mut`-Methode. Ein Aufruf verändert das Lambda deshalb nie. Ausgenommen sind Objekte hinter einem erfassten `shared`-Verweis: Sie bleiben veränderbar, wie über jeden `shared`-Verweis (Kapitel 5, V-1 und V-8, mit Laufzeitprüfung). Veränderlichen Zustand hält man deshalb in einem erfassten `shared`-Objekt.
 
-**R-10.12 (Verengung).** Eine verengte Variable ist auch im Lambda verengt (Kapitel 6, R-6.13).
+**R-10.12 (Verengung).** Eine verengte Variable ist auch im Lambda verengt, außer das Lambda weist ihr einen nullbaren Wert zu; dann endet ihre Verengung im Rumpf und ab dem Lambda auch außen (Kapitel 6, R-6.13).
 
 ## 4. Funktionstypen und Funktionswerte
 

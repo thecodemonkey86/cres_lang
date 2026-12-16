@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.19, V-1
+// Erwartet: Ausgabe "1\n7\nfehler\n8\n2 3\n0\nn1!"; Exit-Code 0
+// Nach dem Aufruf ist das Objekt frei, auch nach einer Exception. Orte in verschiedenen Objekten und
+// Aufrufe, die das Objekt nicht anfassen, bleiben erlaubt.
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 count = 0;
+    string name = "n" + "1";
+    ref mut i64 at(i64 i) mut { return mut ns[i]; }
+}
+
+class Util {
+public:
+    static void inc(mut i64 x) { x++; }
+    static void set(mut i64 x, i64 v) { x = v; }
+    static void fail(mut i64 x) { x = 8; throw new Exception("fehler"); }
+    static void both(mut i64 x, mut i64 y) { x = 2; y = 3; }
+    static void mark(mut string s) { s += "!"; }
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = k;
+    shared Box o = new Box();
+    Util::inc(mut k.count);
+    print(j.count.toString());
+    Util::set(mut k.at(0), 7);
+    print(j.ns[0].toString());
+    try {
+        Util::fail(mut k.ns[1]);
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(j.ns[1].toString());
+    Util::both(mut k.ns[0], mut o.ns[0]);
+    print(j.ns[0].toString() + " " + o.ns[0].toString());
+    j.ns.clear();
+    print(k.ns.length.toString());
+    Util::mark(mut k.name);
+    print(j.name);
+    return 0;
+}

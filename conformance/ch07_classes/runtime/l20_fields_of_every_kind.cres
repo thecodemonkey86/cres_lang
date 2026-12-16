@@ -142,7 +142,7 @@ i32 main(string[] args) {
         Base q = copy(p);
         q.id = 4;
         print(q.sum().toString() + " " + q.label + " " + q.flag.toString());
-        Derived? dq = q as Derived;
+        ref Derived? dq = q as Derived;
         if (dq != null) {
             print(dq.scale.toString() + " " + dq.extra.toString() + " " + dq.note + " " + dq.big.toString());
         }

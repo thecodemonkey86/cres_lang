@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (replace schreibt in das Element).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    void bump() mut { id++; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    Slice<Box> s = v[0..2];
+    Box old = replace(mut s[0], new Box(3)); // FEHLER
+    print(old.id.toString());
+    return 0;
+}

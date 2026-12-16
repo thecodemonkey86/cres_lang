@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.51, R-5.17, V-1
+// Erwartet: Ausgabe "1\n0"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Bei b ? x : y sind beide möglichen Quellen gesperrt, wie sie auch statisch beide geliehen sind.
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    shared Box c = new Box();
+    shared Box d = c;
+    bool first = args.length == 0;
+    {
+        Slice<Item> r = first ? a.items[0..1] : c.items[0..1];
+        print(r[0].id.toString());
+    }
+    c.clear();
+    print(c.items.length.toString());
+    Slice<Item> r = (first ? a.items : c.items)[0..0];
+    d.clear();
+    print(r.length.toString());
+    return 0;
+}
