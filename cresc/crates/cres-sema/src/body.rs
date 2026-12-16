@@ -1096,8 +1096,8 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Ein Ergebnis `ref T` oder `ref mut T`, das sich binden lässt (R-5.24), oder ein Element
-    /// davon (über Elemente und Klammern, M54)
+    /// Ein Ergebnis `ref T` oder `ref mut T`, das sich binden lässt (R-5.24), oder ein Ort darunter
+    /// (Feld, Element, Tupelelement)
     fn bindable_call(&self, e: &ast::Expr) -> bool {
         element_of_call(e) && self.ref_call_root(e).is_some_and(|r| r.bindable)
     }
@@ -2156,7 +2156,7 @@ impl<'p> Checker<'p> {
                 }
                 self.push_loan(pl, mutable, Until::Block(depth), "R-5.17");
             }
-            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Element davon (t.0, §24e); das
+            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Ort darunter (Feld, Element, t.0); das
             // Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
             None if self.bindable_call(target) && self.loans[mark..].iter().any(|l| l.until == Until::Stmt(self.stmt_depth)) => {
                 if mutable {
@@ -5850,11 +5850,11 @@ fn is_element_seg(s: &str) -> bool {
     s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
 }
 
-/// M54: Ist e ein Element (über Elemente und Klammern) des Ergebnisses eines Aufrufs?
+/// Ist e das Ergebnis eines Aufrufs oder ein Ort darunter (über Felder, Elemente, Tupelelemente
+/// und Klammern, ohne ?.)? Seit dem 16.12.2026 nicht mehr nur Tupelelemente (§24e).
 fn element_of_call(e: &ast::Expr) -> bool {
     match &e.kind {
-        E::Paren(x) => element_of_call(x),
-        E::Member { object, name, .. } if is_element_seg(&name.name) => element_of_call(object),
+        E::Paren(x) | E::Member { object: x, safe: false, .. } | E::Index { object: x, .. } => element_of_call(x),
         E::Call { .. } => true,
         _ => false,
     }

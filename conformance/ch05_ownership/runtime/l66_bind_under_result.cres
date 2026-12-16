@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.24
+// Erwartet: Ausgabe "7 7\n1 3 2\n9 9 zz\n42 4\n8"; Exit-Code 0
+// Eine Bindung an ein Feld, ein Element oder ein Tupelelement unter einem Ergebnis ref mut T ist
+// der Ort selbst: Eine Zuweisung an sie ändert das Objekt hinter dem Empfänger (§24e, 16.12.2026).
+class Box {
+public:
+    i64 id = 1;
+    i64[] ns = [1, 2];
+    string name = "a";
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    i64[] nums = [1, 2, 3];
+    Box[] boxes = [new Box(), new Box()];
+    (i64, Box) t = (1, new Box());
+    ref mut Box get() mut { return mut box; }
+    ref Box peek() { return box; }
+    ref mut i64[] items() mut { return mut nums; }
+    ref i64[] view() { return nums; }
+    ref mut Box[] all() mut { return mut boxes; }
+    ref mut (i64, Box) pair() mut { return mut t; }
+}
+
+class Rack {
+public:
+    Shelf shelf = new Shelf();
+    ref mut Shelf top() mut { return mut shelf; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref mut i64 a = mut s.get().id;
+        a = 7;
+    }
+    {
+        ref mut i64 b = mut s.items()[0];
+        b = 7;
+    }
+    print($"{s.box.id} {s.nums[0]}");
+    {
+        ref i64 c = s.peek().ns[0];
+        ref i64 d = s.view()[2];
+        ref i64[] e = s.peek().ns;
+        print($"{c} {d} {e.length}");
+    }
+    {
+        ref mut i64 f = mut s.pair().1.id;
+        f = 9;
+    }
+    {
+        ref mut Box g = mut s.all()[1];
+        g.id = 9;
+    }
+    {
+        ref mut string h = mut s.all()[0].name;
+        h = "zz";
+    }
+    print($"{s.t.1.id} {s.boxes[1].id} {s.boxes[0].name}");
+    Rack r = new Rack();
+    {
+        ref mut i64 i = mut r.top().get().ns[1];
+        i += 40;
+    }
+    {
+        ref mut i64[] j = mut r.top().box.ns;
+        j.push(4);
+    }
+    print($"{r.shelf.box.ns[1]} {r.shelf.box.ns[2]}");
+    i64 sum = 0;
+    for (i64 k = 0; k < 3; k++) {
+        ref mut i64 m = mut s.items()[k];
+        m++;
+        sum += m;
+    }
+    print((sum - s.nums[1] - s.nums[2]).toString());
+    return 0;
+}

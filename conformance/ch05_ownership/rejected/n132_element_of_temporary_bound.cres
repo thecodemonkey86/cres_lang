@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Zwischenwert ist am Ende der Anweisung freigegeben, V-7).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    static Box make() { return new Box(); }
+}
+
+i32 main(string[] args) {
+    ref i64 w = Box::make().ns[0]; // FEHLER
+    print(w.toString());
+    return 0;
+}

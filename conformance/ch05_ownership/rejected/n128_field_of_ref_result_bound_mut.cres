@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (unter einem Ergebnis ref T ist kein Feld veränderbar bindbar).
+class Box {
+public:
+    i64 id = 1;
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref Box peek() { return box; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    ref mut i64 b = mut s.peek().id; // FEHLER
+    b = 2;
+    return 0;
+}

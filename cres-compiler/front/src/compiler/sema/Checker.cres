@@ -2345,13 +2345,22 @@ private:
         return m != null && m.mutThis && !m.isStatic;
     }
 
-    // Ein Ergebnis ref T oder ref mut T, das sich binden lässt (R-5.24), oder ein Element davon
-    // (über Elemente und Klammern, M54)
+    // Ein Ergebnis ref T oder ref mut T, das sich binden lässt (R-5.24), oder ein Ort darunter
+    // (Feld, Element, Tupelelement; seit dem 16.12.2026 nicht mehr nur Tupelelemente, §24e)
     bool bindableCall(Node e) {
         if (e.kind == "paren" || e.kind == "as") {
             return bindableCall(e.kids[0]);
         }
-        return Checker::elementOfCall(e) && refCallRoot(e) >= 2;
+        return Checker::placeUnderCall(e) && refCallRoot(e) >= 2;
+    }
+
+    // Ist e das Ergebnis eines Aufrufs oder ein Ort darunter (über Felder, Elemente,
+    // Tupelelemente und Klammern, ohne ?.)?
+    static bool placeUnderCall(Node e) {
+        if (e.kind == "paren" || e.kind == "index" || (e.kind == "member" && e.text != "safe")) {
+            return placeUnderCall(e.kids[0]);
+        }
+        return e.kind == "call";
     }
 
     // Schreibrecht eines Ausdrucks, der kein Ort nach placeOf ist (R-8.19, R-5.9, R-5.10): Es folgt
@@ -3672,7 +3681,7 @@ private:
             }
             pushLoan(pl.dup(), mutable, UntilKind::Block, depth, "R-5.17");
         } else if (bindableCall(init) && stmtLoansSince(mark)) {
-            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Element davon (t.0, §24e); das
+            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Ort darunter (Feld, Element, t.0); das
             // Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
             if (mutable) {
                 discard writableValue(init, init.line, init.col, "R-5.17", 2);

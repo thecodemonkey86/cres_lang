@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 5 – muss angenommen werden.
+// Regel: R-5.17, R-5.24
+// Unter einem Ergebnis ref T oder ref mut T lassen sich Felder, Elemente und Tupelelemente binden,
+// auch über mehrere Schritte und hinter einem weiteren Ergebnis ref T (§24e, 16.12.2026).
+class Box {
+public:
+    i64 id = 1;
+    i64[] ns = [1, 2];
+    string name = "a";
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    i64[] nums = [1, 2, 3];
+    Box[] boxes = [new Box()];
+    (i64, Box) t = (1, new Box());
+    ref mut Box get() mut { return mut box; }
+    ref Box peek() { return box; }
+    ref mut i64[] items() mut { return mut nums; }
+    ref mut Box[] all() mut { return mut boxes; }
+    ref mut (i64, Box) pair() mut { return mut t; }
+}
+
+class Rack {
+public:
+    Shelf shelf = new Shelf();
+    ref mut Shelf top() mut { return mut shelf; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref mut i64 a = mut s.get().id;
+        a = 2;
+    }
+    {
+        ref i64 b = s.peek().ns[0];
+        ref i64[] c = s.peek().ns;
+        print($"{b} {c.length}");
+    }
+    {
+        ref mut i64 d = mut (s.items())[1];
+        d += 1;
+    }
+    {
+        ref mut i64 e = mut s.pair().1.ns[0];
+        e += 1;
+    }
+    {
+        ref mut string f = mut s.all()[0].name;
+        f = f + "b";
+    }
+    Rack r = new Rack();
+    {
+        ref mut i64 g = mut r.top().get().ns[1];
+        g = 7;
+    }
+    {
+        ref mut Box h = mut r.top().boxes[0];
+        h.id = 3;
+    }
+    return 0;
+}

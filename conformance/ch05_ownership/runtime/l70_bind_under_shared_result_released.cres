@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, V-1
+// Erwartet: Ausgabe "2 2\n5\n5 4"; Exit-Code 0
+// Die Sperre einer Bindung unter einem Ergebnis eines shared-Objekts endet mit dem Block, auch in
+// jedem Durchlauf einer Schleife; Lesen über einen zweiten Verweis bleibt während einer lesenden
+// Bindung erlaubt.
+class Box {
+public:
+    i64 id = 1;
+    i64[] ns = [1, 2];
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref mut Box get() mut { return mut box; }
+    ref Box peek() { return box; }
+}
+
+i32 main(string[] args) {
+    shared Shelf k = new Shelf();
+    shared Shelf j = k;
+    {
+        ref i64 v = k.peek().ns[1];
+        print($"{j.box.ns[1]} {v}");
+    }
+    {
+        ref mut i64 b = mut k.get().id;
+        b = 5;
+    }
+    print(j.box.id.toString());
+    j.box = new Box();
+    for (i64 i = 0; i < 3; i++) {
+        {
+            ref mut i64 m = mut k.get().ns[1];
+            m += i;
+        }
+        j.box.id = i + 2;
+    }
+    print($"{j.box.ns[1]} {j.box.id}");
+    return 0;
+}

@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, V-1
+// Erwartet: Ausgabe "a"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Geht der Pfad unter einem Ergebnis ref mut T durch ein shared-Feld, sperrt die Bindung das Objekt
+// hinter diesem Feld bis zum Blockende, wie unter einer Variablen.
+class Leaf {
+public:
+    i64[] ns = [1, 2];
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref mut Box get() mut { return mut box; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    shared Leaf x = s.box.leaf;
+    {
+        ref mut i64[] q = mut s.get().leaf.ns;
+        print("a");
+        x.ns.clear();
+        q.push(3);
+    }
+    print("x");
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein gebundenes Element unter einem Ergebnis ref T leiht den Empfänger).
+class Shelf {
+public:
+    i64[] nums = [1, 2, 3];
+    ref i64[] view() { return nums; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    ref i64 c = s.view()[0];
+    s.nums.push(4); // FEHLER
+    print(c.toString());
+    return 0;
+}

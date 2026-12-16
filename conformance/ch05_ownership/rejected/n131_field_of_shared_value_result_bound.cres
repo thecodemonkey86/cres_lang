@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis shared T ist ein Wert, kein Borrow; zuerst an eine Variable binden).
+class Box {
+public:
+    i64 id = 1;
+}
+
+class Shelf {
+public:
+    shared Box common = new Box();
+    shared Box both() { return common; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    ref mut i64 w = mut s.both().id; // FEHLER
+    w = 2;
+    return 0;
+}
