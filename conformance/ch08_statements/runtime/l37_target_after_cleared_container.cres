@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-12.6
+// Aussage: R-8.4/l
 // Erwartet: Ausgabe "wert\nfrei 1\nfrei 2"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
 // Der Aufruf rechts leert den Behälter des Ziels: Danach gibt es das Element nicht mehr. Der schon
 // berechnete Wert wird freigegeben.

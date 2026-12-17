@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.3 (T-Move), O-Var
+// Aussage: R-5.3/a
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a ist verschoben).
 package conformance.ch05;
 

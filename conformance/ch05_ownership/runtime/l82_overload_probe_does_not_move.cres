@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.3, R-7.16
+// Erwartet: Ausgabe "7\n5\n7\n7\n3"; Exit-Code 0
+// Wählt die Überladung den Kandidaten, der leiht, bleibt das Argument beim Aufrufer, auch wenn ein
+// anderer Kandidat es als own übernommen hätte (M55: gefunden mit Mutanten der Prüfer; beim Prüfen
+// der Kandidaten wird nichts als weggegeben vermerkt).
+class Box {
+public:
+    i64 n = 1;
+    constructor(i64 n) { this.n = n; }
+}
+
+class T {
+public:
+    static i64 f(own Box b, i64 k) { return b.n + k; }
+    static i64 f(Box b, string s) { return b.n + s.length; }
+    static i64 g(Box b, string s) { return b.n; }
+    static i64 g(own Box b, i64 k) { return b.n + k; }
+}
+
+i32 main(string[] args) {
+    Box a = new Box(5);
+    print(T::f(a, "xy").toString());
+    print(a.n.toString());
+    Box c = new Box(7);
+    print(T::g(c, "z").toString());
+    print(c.n.toString());
+    print(T::f(new Box(1), 2).toString());
+    return 0;
+}

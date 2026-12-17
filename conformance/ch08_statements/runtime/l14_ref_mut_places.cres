@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.19, R-5.24
+// Aussage: R-8.19/ae
 // Erwartet: Ausgabe "6 2|2.5|false|ab+|8|13|7 2|41|5 9|12|xz"; Exit-Code 0
 // ref mut T x mit einem Grundtyp oder string als T bindet den Ort: Zuweisung, zusammengesetzte
 // Zuweisung, ++ und ein mut-Argument ändern das Element, das Feld oder den Wert der Map, auch

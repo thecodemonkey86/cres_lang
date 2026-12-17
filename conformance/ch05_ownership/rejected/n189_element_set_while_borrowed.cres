@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Aussage: R-5.17/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (h.v[0] ist durch r lesend geliehen; die Zuweisung an das Element ist ein schreibender Zugriff).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class H {
+public:
+    Box[] v = [new Box()];
+    static void run() {
+        H h = new H();
+        ref Box r = h.v[0];
+        h.v[0] = new Box(); // FEHLER
+        print(r.n.toString());
+    }
+}

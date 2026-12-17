@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.7, R-6.11
+// Aussage: R-5.7/d
+// Erwartet: Ausgabe "1 true\n2 true"; Exit-Code 0
+// M55 (combos.py): take auf eine Variable mit nullbarem Typ geht auch, wenn sie an der Stelle
+// verengt ist; vorher meldeten beide Prüfer „take requires a nullable field“.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class T {
+public:
+    static void run() {
+        Box? t = new Box(1);
+        Box? old = take(mut t);
+        print((old?.n ?? 0).toString() + " " + (t == null).toString());
+        Box? u = new Box(2);
+        if (u != null) {
+            Box? o2 = take(mut u);
+            print((o2?.n ?? 0).toString() + " " + (u == null).toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    T::run();
+    return 0;
+}

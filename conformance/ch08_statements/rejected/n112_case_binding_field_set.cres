@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.13, R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (b ist ein lesender Borrow auf die Daten der Variante; seine Felder sind kein Ziel).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+enum E {
+    W(Box b),
+    N
+}
+
+class T {
+public:
+    static i64 run(E e) {
+        switch (e) {
+            case W(b):
+                b.n = 3; // FEHLER
+                return b.n;
+            default:
+                return 0;
+        }
+    }
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.9, R-5.10, R-8.19
+// Aussage: R-8.19/s
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Grundwert-Ort, der als mut-Argument geliehen ist, wird im selben Aufruf nicht gelesen, wie ein Objekt-Ort).
+class Util {
+public:
+    static void add(mut i64 a, i64 b) { a += b; }
+}
+
+i32 main(string[] args) {
+    i64 n = 1;
+    i64 m = 2;
+    Util::add(mut n, m);
+    Util::add(mut n, n); // FEHLER
+    return 0;
+}

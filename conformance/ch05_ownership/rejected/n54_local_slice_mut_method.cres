@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.10
+// Aussage: R-4.51/g
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine mut-Methode braucht eine veränderbare Leihe).
 class Box {
 public:

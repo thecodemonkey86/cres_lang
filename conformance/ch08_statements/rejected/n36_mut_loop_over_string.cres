@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.23
+// Aussage: R-8.23/d
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Zeichen eines Strings sind keine Orte; for (mut char …) über einen string ist ein Fehler).
 package conformance.ch08;
 

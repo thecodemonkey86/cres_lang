@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.3
+// Aussage: R-5.3/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a ist durch r geliehen und wird nicht verschoben).
+class Box {
+public:
+    i64 id = 1;
+}
+
+class Util {
+public:
+    static void eat(own Box b) { }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    ref Box r = a;
+    Util::eat(a); // FEHLER
+    print(r.id.toString());
+    return 0;
+}

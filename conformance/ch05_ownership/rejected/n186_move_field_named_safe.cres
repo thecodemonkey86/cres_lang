@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3
+// Aussage: R-5.3/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Feld, auch eines mit dem Namen safe, kann nicht weggegeben werden).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Items {
+public:
+    Box[] list = [];
+    void forEach(Func<Box, void> f) {
+        for (Box e : list) { f(e); }
+    }
+}
+
+class T {
+public:
+    Box safe = new Box();
+    Box take2() mut {
+        Box b = safe; // FEHLER
+        return b;
+    }
+}

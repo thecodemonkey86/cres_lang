@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-4.51
+// Aussage: R-4.51/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Elemente des Vektors überlebten ihre Quelle).
 class Box {
 public:

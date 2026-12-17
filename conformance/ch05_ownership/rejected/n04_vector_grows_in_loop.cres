@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17 (T-Borrow), Satz 5.2
+// Aussage: R-5.17/c, R-8.23/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (list ist durch die Schleife geliehen).
 package conformance.ch05;
 

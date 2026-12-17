@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-4.49, R-5.9
+// Aussage: R-8.19/u, R-4.49/w, R-8.19/v, R-4.49/i, R-5.9/b, R-8.19/q, R-4.49/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Zwischenwert ist kein mut-Argument; P: ein Zwischenwert und seine Elemente nehmen keinen Wert auf).
+// Erzeugt von cres-compiler/combos.py (M55), Fall literal/elem/mut_arg/i64/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_literal_elem_mut_arg_i64_none {
+public:
+    (i64, i64) t = (10, 20);
+    i64 u = 20;
+    static void run() {
+        {
+            U::incI(mut (10, 20).0); // FEHLER
+        }
+        print("c_literal_elem_mut_arg_i64_none a " + ((10, 20).0).toString());
+    }
+}
+
+i32 main(string[] args) { return 0; }

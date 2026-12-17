@@ -1,0 +1,417 @@
+# Cres Rule Catalog
+
+[Deutsch](Cres%20Rule%20Catalog.de.md)
+
+Status: 12/16/2026, draft. The catalog splits the rules about places, write permissions, assignment targets and the order of evaluation into single **statements**, each with an id `R-x.y/a`, `/b`, … in the order in which the provisions stand in the rule (after `/z` come `/aa`, `/ab`, …). Purpose: a conformance test names in its header not only the rule but the statement it checks (`// Aussage: R-4.49/c`), and the column "Obligations" says which kind of test must at least exist for a statement. This shows which parts of a long rule no test touches.
+
+The chapters stay normative. The catalog lays down nothing that is not in them (V-14.7); if a statement deviates from its chapter, the chapter holds and the statement is to be corrected. Where the chapters are unclear or contradictory, Section 4 says so instead of deciding it here.
+
+Obligations: `accepted` (an accepted test names the statement), `rejected` (a rejected test), `runtime` (a runtime test), `none: <reason>` (no test of its own needed or possible). Several are separated by commas.
+
+The reference model `fr-model/places/model.py` derives the verdicts of the combination tests (`cres-compiler/combos.py`) from these statements and names, for each verdict, the statements it follows from.
+
+## 1. Statements
+
+### R-4.23 Downcast
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.23/a | `e as C` checks at run time whether the object that `e` denotes has the type `C` or a subtype of it. | runtime |
+| R-4.23/b | `C` is a class or mixin type without `?` and a true subtype of the static type of `e`; otherwise the expression is an error. | accepted, rejected |
+| R-4.23/c | If `e` is a place, the result is a borrow of type `C?`; for Chapter 5 it counts as a borrow on `e`. | accepted, rejected |
+| R-4.23/d | If `e` has the type `shared D`, the result is `shared C?`; a target that is explicitly `shared`, or `var`, increments the counter. | runtime |
+| R-4.23/e | `ref C? c = s as C;` with a `shared` `s` borrows the object and locks it. | runtime |
+| R-4.23/f | `C? c = s as C;` with a `shared` `s` is an error, because `shared` never becomes `own` (V-9). | rejected |
+| R-4.23/g | If the type does not fit, the result is `null`; `as` never throws. | runtime |
+| R-4.23/h | If `e` is not `shared`, the result stands in no position that owns its value: not in a variable `C?`, not with `var`, in an assignment, as an `own` argument, in `return`, as the result of a lambda, as an element of a literal or in a target `shared C?`. | rejected |
+| R-4.23/i | R-4.23/h also holds when `e` is not a place (`make() as C`). | rejected |
+| R-4.23/j | Allowed are `ref`, a borrowed parameter `C?`, the comparison with `null` and `?.`. | accepted |
+
+### R-4.49 Element access
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.49/a | `t.i` with an integer `i` without suffix, without a leading zero and without `_`, `0 ≤ i < n`, is element `i` of a tuple `t` of type `(T₁, …, Tₙ)` and has type `Tᵢ₊₁`. | accepted, rejected |
+| R-4.49/b | The element is a place like a field `x.f` (Chapter 5, M54). | accepted |
+| R-4.49/c | Read, the element is a copy for primitive types and `string`. | runtime |
+| R-4.49/d | Read, the element is otherwise a borrow with the same loan as `t`. | accepted, rejected |
+| R-4.49/e | The write permission of the element follows that of `t` (R-8.19). | accepted, rejected |
+| R-4.49/f | `t` is writable if it is an own local variable, a `mut` parameter, a `ref mut` binding, a loop variable with `mut`, a field through a mutable `this` or object, an element `v[k]` of a mutable vector, or again an element `u.j` of a writable tuple. | runtime |
+| R-4.49/g | If `t` is writable, `t.i = e;`, `t.i += e;`, `t.i++`, `f(mut t.i)` and `ref mut T r = mut t.i;` are allowed. | runtime |
+| R-4.49/h | Through an object in the tuple, `t.i.f = e;` and a call of a `mut` method `t.i.m()` are then allowed as well. | runtime |
+| R-4.49/i | Otherwise these forms are errors with the rule that takes the write permission, as for a field. | rejected |
+| R-4.49/j | A `const` variable and a static constant are immutable with their elements (R-8.18). | rejected |
+| R-4.49/k | The fields of an object in an element of a `const` variable stay writable like those of an object in the variable itself. | none: contradicts R-8.18/c (see F-1) |
+| R-4.49/l | An assignment to an element with ownership releases the old value. | runtime |
+| R-4.49/m | Nothing is moved out of `t.i`, not even out of an owned tuple. | rejected |
+| R-4.49/n | For that there is decomposition (R-4.36) and, as for fields, `replace(mut t.i, new)` and for a nullable element `take(mut t.i)` (V-3). | runtime |
+| R-4.49/o | A borrow of `t.i` is a loan on the path `t.i`: it locks `t` and `t.i`, not `t.j`. | accepted, rejected |
+| R-4.49/p | A copy of a copyable tuple is independent (R-5.26): after `b = a; b.0 = 9;`, `a.0` is unchanged. | runtime |
+| R-4.49/q | `t?.i` is not an assignment target. | rejected |
+| R-4.49/r | A call stays no assignment target, also through an element: `m.at(k).0 = e;` is an error. | rejected |
+| R-4.49/s | The way is `ref mut (i64, i64) p = mut m.at(k); p.0 = e;`. | runtime |
+| R-4.49/t | An element of a result `ref T` or `ref mut T` may be bound like the result itself. | accepted, runtime |
+| R-4.49/u | An element of a result `ref mut T` may be passed as a `mut` argument (`inc(mut m.at(k).0)`). | runtime |
+| R-4.49/v | The loan of such a binding or argument is the one on the receiver (R-5.24). | rejected |
+| R-4.49/w | An element of a tuple literal or of a call that returns a value is no target and no `mut` argument (R-8.19). | rejected |
+| R-4.49/x | A variable of tuple type is assigned only once it is assigned as a whole (R-4.46). | rejected |
+| R-4.49/y | Like a field, an element is not narrowed (R-6.4). | rejected |
+| R-4.49/z | `t?.i` on a `(T₁, …, Tₙ)?` yields `Tᵢ₊₁?`. | accepted |
+| R-4.49/aa | An index out of range is a compile-time error. | rejected |
+| R-4.49/ab | There is no computed index. | rejected |
+| R-4.49/ac | A sequence of digits directly after `.` or `?.` is an integer: `t.0.1` is element 1 of element 0. | accepted |
+| R-4.49/ad | Types other than tuples have no element access, `Entry` included. | rejected |
+
+Decision: Design Decisions §24e (tuples as places, M54), made precise on 15 and 16.12.2026.
+
+### R-4.51 Slices only as parameters and local variables
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.51/a | A slice is a borrow and does not become part of another value. | none: principle; checked through R-4.51/b to /e |
+| R-4.51/b | `Slice<T>` and `Slice<T>?` are types of parameters (also of a lambda and in `Func<Slice<T>, R>`) and of local variables. | accepted |
+| R-4.51/c | In every other position they are an error: as an element of a vector, a fixed array, a tuple or a slice, as a field, as data of an enum variant, as a type argument, with `shared` or `weak`, and as a return type, `ref Slice<T>` included. | rejected |
+| R-4.51/d | The same holds when the type is inferred: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` with `f<T>(T x)` and a lambda that yields a slice. | rejected |
+| R-4.51/e | The pieces of `chunked` and `windowed` are slices while the chain runs; they are no result of the chain, also not through `first()`, `minBy`, `toVector()` or `groupBy`. | rejected |
+| R-4.51/f | A local variable of type `Slice<T>` or `Slice<T>?` is the reading borrow `borrow s = &ro v`, also with `var`, with `const`, as a range of another slice and as a parameter `own Slice<T>`. | accepted |
+| R-4.51/g | Nothing is writable through a local slice: no element and no field below it as a target, no `mut` method, no `mut` argument (not even the slice or a range of it), no `replace` or `take`, no `ref mut` and no `for (mut …)`, also for `shared` elements. | rejected |
+| R-4.51/h | A local slice is set only in its declaration; a later assignment is an error, also the first one after `Slice<T> s;`. | rejected |
+| R-4.51/i | Writing goes through the source once the block of the slice has ended, directly through a range (`v[0..2][0] = e;`) or through a parameter `mut Slice<T>`; there is no writable local slice. | runtime |
+| R-4.51/j | A nullable local slice also borrows its source until the end of the block. | rejected |
+| R-4.51/k | The source of a bound range lives until the end of the block, like that of a `ref` variable; it starts at a variable, at `this`, at a static constant or at a result `ref T` that can be bound. | accepted |
+| R-4.51/l | A range of a temporary value as a local slice is an error; as an argument or as the source of a loop it stays allowed; a whole vector converted for `s` belongs to `s`. | accepted, rejected |
+| R-4.51/m | For `(b ? v : w)[a..b]` and `(v ?? w)[a..b]` both possible sources are borrowed, also for the duration of a call. | rejected |
+| R-4.51/n | An `own` lambda does not capture a local slice (R-10.9). | rejected |
+
+R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.12.2026).
+
+### R-5.3 Move
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.3/a | Only an available variable with the storage type `own C` or `shared C` is moved. | accepted, rejected |
+| R-5.3/b | Moving requires `erlaubt_L(mut, x)`: there is no loan on `x`. | rejected |
+| R-5.3/c | `ref C`, `mut C` and `this` have no storage type and are not moved. | rejected |
+| R-5.3/d | Nothing is moved out of fields; `replace` and `take` serve instead (V-3). | rejected |
+| R-5.3/e | Elements are taken out of a vector only through `mut` methods such as `pop()` and `remove(i)` that return `own T` (Section 7). | rejected |
+
+### R-5.7 Replace
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.7/a | `replace(mut p.f, e)` sets the field to the new value and returns the old one. | runtime |
+| R-5.7/b | `replace` requires `schreibbar(p.f)` and `erlaubt_L(mut, p.f)`. | rejected |
+| R-5.7/c | `e` is checked first, then the place: `replace(x.f, f(move x))` is an error. | rejected |
+| R-5.7/d | `take(mut x.f)` exists only for nullable fields; it means `replace(mut x.f, null)`. | runtime, rejected |
+| R-5.7/e | Since M54 the same holds for tuple elements: `replace(mut t.i, new)` and `take(mut t.i)` (V-3). | runtime |
+
+### R-5.9 Borrow argument
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.9/a | A borrow argument `&κ p` requires an object place `p` and `erlaubt_L(κ, p)`. | rejected |
+| R-5.9/b | A mutable borrow argument requires `schreibbar(p)`. | rejected |
+| R-5.9/c | The loan stays in the loan set until the end of the call. | rejected |
+| R-5.9/d | The argument `x` for a parameter `Foo` is `&ro x`, the argument `mut x` for a parameter `mut Foo` is `&mut x` (Section 7). | accepted |
+
+### R-5.10 Call
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.10/a | Receiver and arguments are checked from left to right; each borrow stays in the loan set until the end of the call. | rejected |
+| R-5.10/b | A call of a `mut` method requires `erlaubt_L(mut, p)` and `schreibbar(p)` for the receiver `p`. | rejected |
+| R-5.10/c | This excludes `p.m(mut p.f)` for a `mut` method `m`, `f(mut a, a)`, `f(mut a, mut a)`, `f(move a, a)` and `f(a, move a)`; `swap(mut p.left, mut p.right)` is allowed. | accepted, rejected |
+| R-5.10/d | Only a method with a storage type returns its result as a value; a borrow result is used only through R-5.24 (remark after R-5.24). | accepted |
+
+### R-5.12 Assignment to a variable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.12/a | `x = e;` requires that `x` has a storage type and `e` that type; a borrow variable (`ref C`, `mut C`) is not reassigned, and the object behind it is not replaced. | rejected |
+| R-5.12/b | The assignment requires `erlaubt_L(mut, x)`. | rejected |
+| R-5.12/c | A moved variable may be assigned and is available again afterwards; `x = f(move x)` is allowed. | accepted |
+
+### R-5.13 Assignment to a field
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.13/a | `p.f = e;` means `replace(p.f, e)` and releases the old value; it thus requires `schreibbar(p.f)` and `erlaubt_L(mut, p.f)`. | runtime, rejected |
+| R-5.13/b | `schreibbar(p)` holds if the root of `p` does not have the type `ref C` (Section 3.2). | rejected |
+| R-5.13/c | A reading borrow protects everything reachable through `own` edges; objects reached through a `shared` field stay changeable (V-8). | rejected |
+
+### R-5.17 Borrow with block
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.17/a | `borrow x = &κ p { … }` requires an object place `p` and `erlaubt_L(κ, p)`. | rejected |
+| R-5.17/b | A mutable borrow requires `schreibbar(p)`. | rejected |
+| R-5.17/c | During the block every access to `p` that contradicts the loan is forbidden: with `&mut` every access, with `&ro` every write and every move, also through prefixes of `p`. | rejected |
+| R-5.17/d | `ref Foo f = p;` is `borrow f = &ro p`, `ref mut Foo g = mut p;` is `borrow g = &mut p`, each until the end of the block (Section 7). | accepted |
+| R-5.17/e | The initializer of a `ref` binding is a place (variable, field or index access); `ref` exists only for local variables. | rejected |
+| R-5.17/f | A named borrow is valid until the end of the block, not until its last use (Section 8). | rejected |
+| R-5.17/g | If a path goes through `shared` fields, elements or results, the compiler holds the last `shared` reference in a variable of its own; the object behind it is locked with the same mode and for the same time as under a `shared` variable and stays alive for as long. | runtime |
+| R-5.17/h | Whoever writes to a place behind a `shared` reference (assignment, also as a tuple target, `++`, `replace`, `take`, a built-in method that changes a vector) requires a free object; reading a value without a borrow does not check the lock. | runtime |
+
+R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g and /h in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026).
+
+### R-5.23 Borrow method
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.23/a | A borrow method returns a place `q` whose root is `this`. | accepted, rejected |
+| R-5.23/b | The class of `q` is a subtype of the class of the result. | rejected |
+| R-5.23/c | A mutable borrow as the result (`ref mut T`) requires a `mut` method. | rejected |
+| R-5.23/d | `return mut q;` stands only in a method with the result `ref mut T`; otherwise it is an error (M54). | rejected |
+| R-5.23/e | A borrow of a parameter is not returned. | rejected |
+
+### R-5.24 Borrow call and write permission of a result
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-5.24/a | `ref T x = p.m(…);` binds the result; the loan applies to the receiver `p` in the mode of the method until the end of the block. | accepted, rejected |
+| R-5.24/b | Unbound, the loan on the receiver lasts until the end of the statement (V-4). | rejected |
+| R-5.24/c | A borrow result is no value with a storage type and is not moved. | rejected |
+| R-5.24/d | Under a result `ref T` nothing is writable: no `mut` method (R-5.10), no field and no element as a target (R-5.13), no `mut` argument (R-5.9), no `replace` or `take` (R-5.7), no `ref mut` and no `for (mut …)` (R-5.17). | rejected |
+| R-5.24/e | R-5.24/d also holds through fields, elements, `?.`, `(…)`, `as` and for each branch of `b ? x : y` and `x ?? y`. | rejected |
+| R-5.24/f | A `shared` reference on the path starts a place of its own, as for variables (V-2). | accepted |
+| R-5.24/g | Under a result `ref mut T` and under a result of type `shared T` everything is writable that would be writable under a variable of that kind. | runtime |
+| R-5.24/h | The call itself and a tuple element under it are no assignment targets (R-8.19). | rejected |
+| R-5.24/i | `ref` and `ref mut` bind a result `ref T` or `ref mut T` respectively and every place below it made of fields, elements and tuple elements, also behind a further such result. | accepted, runtime |
+| R-5.24/j | This is the same as binding the result and then the place below it; a `?.` on the path makes it no place. | rejected |
+| R-5.24/k | The loan of such a binding applies to the receiver until the end of the block; if the receiver is a `shared` object, its lock is held for as long, from the binding on. | runtime, rejected |
+| R-5.24/l | If the borrow starts from a temporary value (`ref B x = k.other().get();`), binding it is an error: the temporary value is released at the end of the statement (V-7). | rejected |
+| R-5.24/m | Likewise binding a place below a temporary value (`ref i64 w = Box::make().ns[0];`) and below a result of type `shared T` is an error. | rejected |
+| R-5.24/n | If there is a `shared` reference on the path below the result, the binding also locks the object behind it until the end of the block and keeps it alive. | runtime |
+| R-5.24/o | A range as a `mut` argument (`f(mut v[0..2])`) borrows `v` mutably while the call runs and requires a writable `v`. | rejected |
+| R-5.24/p | The arguments of a lambda that is called directly follow the same rules as those of a method (R-10.17). | rejected |
+| R-5.24/q | A result `ref mut T` with a primitive type or `string` is the place, not a copy; it can be bound, passed as a `mut` argument or be the element of `for (mut …)` over `MutIterable`. | runtime |
+| R-5.24/r | The place lives as long as the loan on the receiver; during that time the receiver can neither grow nor shrink. | rejected |
+| R-5.24/s | A result `ref T` with a primitive type or `string` stays a copy. | runtime |
+
+R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 and 16.12.2026, §24e), R-5.24/q to /s in section "Primitive Borrows" (§24c).
+
+### R-7.4 this
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.4/a | In methods, constructors, destructors and `copy`, `this` denotes the current object; static methods have no `this`. | accepted, rejected |
+| R-7.4/b | In a method without `mut`, `this` is a reading borrow. | rejected |
+| R-7.4/c | In a `mut` method, in the constructor, in the destructor and in `copy`, `this` is a mutable borrow. | runtime |
+
+### R-8.2 Left to right
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.2/a | Subexpressions are evaluated from left to right: the operands of binary operators, the arguments of a call, the elements of array and tuple literals and the arguments of `new`. | runtime |
+
+### R-8.4 Assignment: targets and order
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.4/a | In `target = e;` the subexpressions of the target are evaluated first (in `a[i()].f = g();` first `a`, then `i()`), then `e`, then the value is assigned. | runtime |
+| R-8.4/b | In `(a, b) = e;` first `e` is evaluated fully, then the targets are assigned from left to right. | runtime |
+| R-8.4/c | The subexpressions of a target (receiver and index) are evaluated only immediately before it is written, after `e` and after the assignments to the targets before it: with `i32 i = 0;`, `(i, a[i]) = (1, 42);` writes to `a[1]`. | runtime |
+| R-8.4/d | `(a, b) = (b, a);` swaps the values, for `own` values with two moves. | runtime |
+| R-8.4/e | A tuple target stands only to the left of `=`; `(a, b) += e;` is an error. | rejected |
+| R-8.4/f | A tuple literal on the right-hand side takes the element types of the targets: `(a, b) = (1, 2);` is valid for two `i8`. | accepted |
+| R-8.4/g | The same variable or the same field path occurs only once in a tuple target; `(x, x) = e;` is an error. | rejected |
+| R-8.4/h | Elements with an index as in `(a[i], a[j]) = (a[j], a[i]);` stay allowed and are assigned from left to right. | runtime |
+| R-8.4/i | A tuple element may be a target: `(t.0, t.1) = (t.1, t.0);` swaps. | runtime |
+| R-8.4/j | Element paths follow the rule for field paths: the same path occurs only once, and a path and its prefix (`(t, t.0) = e;`, `(t.0, t.0.1) = e;`) do not stand together in a tuple target. | rejected |
+| R-8.4/k | For `target = e;` and `target op= e;` the calls and indices of the target are evaluated before `e`, and the place is checked: if the element is missing at that point, `IndexError` is thrown and `e` does not run. | runtime |
+| R-8.4/l | After `e` the place is determined again with the same values, without evaluating anything a second time; the value goes into the container that stands there now; if the element no longer exists, `IndexError` is thrown. | runtime |
+| R-8.4/m | A compound assignment calculates with the value that the target had before `e` (R-8.20). | runtime |
+| R-8.4/n | If the target starts at a call result or at a choice (`?:`, `??`), its start stays borrowed until `e` is known: if `e` changes it, that is an error for own values and `BorrowError` for a `shared` object. | rejected, runtime |
+| R-8.4/o | If `e` moves the variable under which the target lies, the target is no longer valid (R-5.3), also with `op=`. | rejected |
+| R-8.4/p | If a lambda in `e` assigns a nullable value to this variable while it is narrowed, that is an error (R-6.13). | rejected |
+| R-8.4/q | In `a[i]`, read or written, the container `a` is determined again after an index that calls something; a `string` is a value and stays the old one. | runtime |
+| R-8.4/r | If the index moves the variable that is read from, or a lambda in the index ends its narrowing, that is an error. | rejected |
+| R-8.4/s | The target of an assignment does not lock its object while the right-hand side runs; only when it is written must the object be free. | runtime |
+| R-8.4/t | If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. | runtime |
+| R-8.4/u | The objects on the path of the target stay alive until the end of the statement. | none: all three runtimes deviate (they release an object replaced on the path while the right side runs); follow-up B-1 after M55 (F-12) |
+
+Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026). R-8.4/s to /u stand in Chapter 5, section "Targets of assignments".
+
+### R-8.8 `++` and `--`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.8/a | `++` and `--` exist for integers; their operand is a variable, a field or an element. | rejected |
+| R-8.8/b | `i++` yields the old value, `++i` the new one; both may stand in expressions. | runtime |
+| R-8.8/c | The operand is evaluated only once. | runtime |
+| R-8.8/d | Overflow follows R-4.14. | runtime |
+
+R-8.8/c stands only in the German version (F-7).
+
+### R-8.18 const
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.18/a | A `const` variable is set at its declaration and never reassigned. | rejected |
+| R-8.18/b | `const` applies deeply: no `mut` methods are called through a `const` variable. | rejected |
+| R-8.18/c | No fields are set through a `const` variable. | rejected |
+| R-8.18/d | A static constant is constant in every position: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` and `f(mut K::LIMIT)` are errors. | rejected |
+
+Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable).
+
+### R-8.19 Assignments
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.19/a | Assignments are statements and otherwise stand only in the head of a `for` loop. | rejected |
+| R-8.19/b | A target is a variable, a field, an element of an array or vector, a tuple element or a tuple of targets. | runtime |
+| R-8.19/c | A place through `?.` is no target (R-6.16). | rejected |
+| R-8.19/d | The value is converted according to Chapter 4; for ownership, Chapter 5 applies. | accepted |
+| R-8.19/e | An assignment to a string index is an error. | rejected |
+| R-8.19/f | An assignment to a `const` variable is an error. | rejected |
+| R-8.19/g | An assignment to an ordinary parameter is an error. | rejected |
+| R-8.19/h | An assignment to a `ref` variable without `mut` is an error. | rejected |
+| R-8.19/i | An assignment to a loop variable without `mut` is an error. | rejected |
+| R-8.19/j | An assignment to a local slice after its declaration is an error. | rejected |
+| R-8.19/k | An assignment to a call is an error. | rejected |
+| R-8.19/l | An ordinary parameter (without `mut` and `own`) is read-only, also a primitive one. | rejected |
+| R-8.19/m | A `mut` parameter of a primitive type or `string` is writable, and every assignment takes effect at the caller's place. | runtime |
+| R-8.19/n | The caller sees the value assigned last on every way out of the call, also after a `return` in the middle of the body and after an exception. | runtime |
+| R-8.19/o | A `mut` parameter of an object type changes the object through its fields and `mut` methods; the object itself cannot be replaced (R-5.12). | runtime, rejected |
+| R-8.19/p | An `own` parameter is writable and belongs to the method. | accepted |
+| R-8.19/q | The argument for a `mut` parameter is a writable place: a variable, a field, an element or a call with the result `ref mut T`. | runtime, rejected |
+| R-8.19/r | For a parameter `mut Slice<T>` the argument may also be a range of a writable source; it borrows the source mutably for the duration of the call. | runtime |
+| R-8.19/s | Primitive places follow the same rules for overlapping borrows as object places (R-5.10). | rejected |
+| R-8.19/t | If the place of a `mut` argument lies in a `shared` object, the object is locked for writing during the call. | runtime |
+| R-8.19/u | A temporary value is no place: a literal, a computed expression, `new C()` and a call whose result is neither `ref T` nor `ref mut T` are errors as a `mut` argument, also when the call returns a `shared` value. | rejected |
+| R-8.19/v | A target that consists of elements and indices only under a temporary value is an error (`(1, 2).0 = 5;`, `[1, 2][0] = 5;`), because the assignment would be lost. | rejected |
+| R-8.19/w | The object in a temporary value is a place: `new B().bump();` and `make().id = 5;` stay allowed. | accepted |
+| R-8.19/x | Under a result `ref T` nothing is writable (Chapter 5, "Write permission of a result"). | rejected |
+| R-8.19/y | A loop variable without `mut` is read-only, also of a primitive type and also in `for (T x : mut c)`: `x = v;`, `x++` and `f(mut x)` are errors. | rejected |
+| R-8.19/z | In `for (mut T x : mut c)`, `x` is writable, and every assignment takes effect at the element, on every way out of the iteration. | runtime |
+| R-8.19/aa | `ref mut T x = mut place;` is writable: `x = v;`, `x += v;`, `x++` and `f(mut x)` change the place, also when the block ends with an exception. | runtime |
+| R-8.19/ab | `ref T x = place;` stays read-only. | rejected |
+| R-8.19/ac | With an object type a `ref mut` variable changes the object through its fields and `mut` methods; the object cannot be replaced (R-5.12). | runtime, rejected |
+| R-8.19/ad | A call is not an assignment target, also not with the result `ref mut T`: `counts.at(key) += 1;` is an error. | rejected |
+| R-8.19/ae | The place is bound first (`ref mut i64 n = mut counts.at(key); n += 1;`) or passed as a `mut` argument (`inc(mut counts.at(key))`). | runtime |
+
+Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40), §24e (tuples as places and temporary values, 15.12.2026).
+
+### R-8.20 Compound assignment
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.20/a | `x op= e;` means `x = x op e;`, the subexpressions of `x` being evaluated only once. | runtime |
+| R-8.20/b | The result of `x op e` must convert automatically to the type of `x`. | rejected |
+
+### R-8.23 for-each (parts about places)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.23/a | `c` is borrowed read-only for the whole loop; `x` is a reading borrow on the element (primitive values and strings: a copy) and read-only. | rejected |
+| R-8.23/b | With `for (mut T x : mut c)` the collection and the element are borrowed mutably. | runtime |
+| R-8.23/c | With a primitive type or `string` as `T`, `x` is the place of the element: every assignment to `x` takes effect at the element, on every way out of the iteration. | runtime |
+| R-8.23/d | Over a `string`, `for (mut char ch : mut s)` is an error: its characters are not places. | rejected |
+| R-8.23/e | During the loop, `c` cannot grow or shrink. | rejected |
+| R-8.23/f | In a decomposition with `mut` over a fixed array, a vector or a slice of tuples, a part with `mut` is the place of its element (primitive type, `string`) or a `ref mut` borrow; parts without `mut` stay read-only. | runtime, rejected |
+| R-8.23/g | `mut` before a part requires `mut` before the source. | rejected |
+| R-8.23/h | Over a chain, over entries, over a class with `Iterable` or `MutIterable` and in a decomposing lambda parameter, `mut` is an error. | rejected |
+| R-8.23/i | `for (mut T x : c)` without `mut` before the source is an error. | rejected |
+
+Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
+
+## 2. Decision tables
+
+### 2.1 Places and write permissions
+
+The combination tests (`cres-compiler/combos.py`) build small cases from five dimensions; each case is a class with a static method `run()`. The id of a case is `root/access/op/elem/effect`.
+
+| Dimension | Value | Meaning |
+|---|---|---|
+| root | `local` | own local variable `T t` |
+| root | `const_local` | local `const` variable |
+| root | `static_const` | static constant `CN::SC` |
+| root | `param_ro` | parameter without `mut` (`T x`) |
+| root | `param_mut` | `mut` parameter (`mut T x`) |
+| root | `ref_bind` | `ref` binding `ref T x = t;` |
+| root | `refmut_bind` | `ref mut` binding `ref mut T x = mut t;` |
+| root | `loop_ro` | loop variable without `mut` (`for (T x : v)`) |
+| root | `loop_mut` | loop variable with `mut` (`for (mut T x : mut v)`) |
+| root | `field_this_ro` | field `this.t` in a method without `mut` |
+| root | `field_this_mut` | field `this.t` in a `mut` method |
+| root | `field_obj` | field `h.t` of an own object |
+| root | `field_ref_obj` | field `g.t` through a reading borrow `ref CN g = h;` |
+| root | `vec_elem` | element `v[0]` of an own vector |
+| root | `map_at` | value of a `Map` through `m.at(1)` |
+| root | `call_ref` | result `ref T` of a call (`h.view()`) |
+| root | `call_refmut` | result `ref mut T` of a call (`h.at()`) |
+| root | `call_value` | value result of a call (`h.get()`) |
+| root | `literal` | tuple literal |
+| root | `shared_field` | field `s.t` of a `shared` object |
+| access | `self` | the root itself is the place (`R`) |
+| access | `elem` | tuple element `R.0` |
+| access | `paren` | parenthesized `(R).0` |
+| access | `nested` | nested `R.0.0` |
+| access | `field` | field of an object in the element `R.0.v` |
+| op | `read` | read |
+| op | `assign` | `P = e;` |
+| op | `compound` | `P += e;` |
+| op | `incdec` | `P++;` |
+| op | `mut_arg` | `mut` argument `inc(mut P)` |
+| op | `ref_bind` | `ref E b = P;` |
+| op | `refmut_bind` | `ref mut E b = mut P;` and a write through `b` |
+| op | `mut_method` | call of a `mut` method `P.bump()` |
+| op | `tuple_target` | tuple target `(P, w) = (e, f);` |
+| op | `replace` | `replace(mut P, e)` |
+| op | `take` | `take(mut P)` |
+| op | `move` | move `Box o = P;` |
+| elem | `i64` | primitive type `i64` |
+| elem | `f64` | primitive type `f64` |
+| elem | `string` | `string` |
+| elem | `obj` | own object `Box` |
+| elem | `nobj` | nullable object `Box?` |
+| effect | `none` | none |
+| effect | `index` | index with an effect `v[k++]` |
+| effect | `rhs_same` | the right-hand side changes the same place (`P = P++ + 1;`, `P += P++;`) |
+| effect | `rhs_sibling` | the right-hand side changes a neighbouring place (`P = S++;`, `P += S++;`) |
+
+Hand-checked core table (element type `i64`, no further borrow conflicts). ✓ means accepted, ✗ rejected with the rule named (and the statements in parentheses). After each cell stands the case that checks it.
+
+| Place | Read | Assignment | `mut` argument | `ref mut` binding |
+|---|---|---|---|---|
+| own variable `t.0` | ✓ `local/elem/read/i64/none` | ✓ `local/elem/assign/i64/none` | ✓ `local/elem/mut_arg/i64/none` | ✓ `local/elem/refmut_bind/i64/none` |
+| `const` variable `t.0` | ✓ `const_local/elem/read/i64/none` | ✗ R-8.18 (R-8.18/a, R-4.49/j) `const_local/elem/assign/i64/none` | ✗ R-8.18 (R-4.49/j, R-4.49/i) `const_local/elem/mut_arg/i64/none` | ✗ R-8.18 (R-4.49/j, R-4.49/i) `const_local/elem/refmut_bind/i64/none` |
+| reading borrow `r.0` (`ref` binding) | ✓ `ref_bind/elem/read/i64/none` | ✗ R-8.19 (R-8.19/h, R-8.19/ab, R-4.49/i) `ref_bind/elem/assign/i64/none` | ✗ R-8.19 (R-8.19/ab, R-5.9/b) `ref_bind/elem/mut_arg/i64/none` | ✗ R-5.17 (R-8.19/ab, R-5.17/b) `ref_bind/elem/refmut_bind/i64/none` |
+| writing borrow `r.0` (`ref mut` binding) | ✓ `refmut_bind/elem/read/i64/none` | ✓ `refmut_bind/elem/assign/i64/none` | ✓ `refmut_bind/elem/mut_arg/i64/none` | ✓ `refmut_bind/elem/refmut_bind/i64/none` |
+| reading call `get().0` (result `ref T`) | ✓ `call_ref/elem/read/i64/none` | ✗ R-8.19 (R-4.49/r, R-5.24/h, R-5.24/d) `call_ref/elem/assign/i64/none` | ✗ R-5.24 (R-5.24/d, R-5.24/e) `call_ref/elem/mut_arg/i64/none` | ✗ R-5.24 (R-5.24/d, R-5.24/e) `call_ref/elem/refmut_bind/i64/none` |
+| mutable call `m.at(k).0` (`Map.at`, result `ref mut T`) | ✓ `map_at/elem/read/i64/none` | ✗ R-8.19 (R-4.49/r, R-5.24/h) `map_at/elem/assign/i64/none` | ✓ `map_at/elem/mut_arg/i64/none` | ✓ `map_at/elem/refmut_bind/i64/none` |
+| literal `(1, 2).0` | ✓ `literal/elem/read/i64/none` | ✗ R-8.19 (R-8.19/v, R-4.49/w) `literal/elem/assign/i64/none` | ✗ R-8.19 (R-8.19/u, R-4.49/w) `literal/elem/mut_arg/i64/none` | ✗ R-5.24 (R-5.24/m) `literal/elem/refmut_bind/i64/none` |
+
+The full table of all admissible cases with the verdict of the model is written by `python -X utf8 cres-compiler/combos.py --table FILE`.
+
+## 3. Invariants
+
+| Invariant | Content | Checks |
+|---|---|---|
+| INV-1 | A reading borrow creates no write permission: under a parameter without `mut`, a `ref` binding, a loop variable without `mut`, `this` in a method without `mut` and a result `ref T` no place is writable, also not through elements and fields. Supported by R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; the only exception are `shared` references on the path (R-5.24/f, V-8), which the combinations do not contain. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-2 | An access (tuple element, field) does not extend the permissions of its origin: what is allowed through `R.0`, `R.0.0` or `R.0.v` requires a write permission on `R` or an object in a temporary value. Supported by R-4.49/e and R-8.19/w; not supported as long as R-4.49/k stands against R-8.18/c (F-1). | `combos.py`, `fr-model/places/test_model.py` |
+| INV-3 | A temporary value (literal, call with a value result) and its elements are no writable place: no target, no `mut` argument, no binding; only an object in it is a place. Supported by R-8.19/u, R-8.19/v, R-8.19/w, R-4.49/w, R-5.24/l, R-5.24/m. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-4 | An invalid write is rejected at compile time, with an error on the line of the operation; at run time only accesses through `shared` roots are checked (V-1, sentence 5.3). Supported by R-8.1 and sentences 5.1 to 5.3. | `combos.py`, `fuzz_mut.py`, `crescc test`, `cresc test` |
+| INV-5 | A valid program causes no internal compiler error; every program ends with a verdict under R-8.1. Not stated explicitly; follows from R-8.1 (violations are errors, a program without errors is translated) and R-12.6. | `fuzz_lang.py`, `fuzz_mut.py`, `combos.py` |
+| INV-6 | Grouping parentheses do not change the meaning (V-14.6, R-5.24/e): `(R).0` has the same verdict and the same output as `R.0`. Exceptions by V-14.6: parentheses around the callee of a call, around a chain with `?.` and around a number literal after a minus. | `variants.py parens`, `combos.py`, `fr-model/places/test_model.py` |
+| INV-7 | The three runtimes (`cresc run`, `cresi`, the native program) behave the same in both modes, except for the differences of R-12.5. Supported by R-14.7, R-12.2 to R-12.5. | `combos.py`, `compare_c.py`, `crescc test`, `cresc test` |
+| INV-8 | Compaction, specialization and release mode preserve behavior. The chapters do not know compaction and specialization; supported only indirectly by R-12.4 and R-12.5, because they are not among the allowed differences. | `combos.py`, `compare_c.py`, `crescc test` |
+| INV-9 | Expressions with effects follow the order of R-8.4 and Chapter 12: target before the right-hand side, a compound assignment with the old value, a tuple target after the right-hand side, every subexpression exactly once. Supported by R-8.2/a, R-8.4/a to /c, R-8.4/m, R-8.8/c, R-8.20/a and R-12.6. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+
+## 4. Open questions
+
+| Question | Case/statement | Class | Question | Proposal |
+|---|---|---|---|---|
+| F-1 | R-4.49/k against R-8.18/b, R-8.18/c; cases `const_local/field/*` with a writing operation and `const_local/{elem,paren,nested}/{mut_method,mut_arg,refmut_bind}/{obj,nobj}` (model: open) | contradictory | R-8.18 says `const` applies deeply: no fields are set and no `mut` methods are called through the variable. R-4.49 says the fields of an object in an element of a `const` variable "stay writable like those of an object in the variable itself", §24e "as writable as". By R-8.18/c the fields of an object in the variable itself are exactly not writable. Is `t.0.v = 7;` (and `t.0.bump()`, `inc(mut t.0)` with an object) allowed for `const (HI, i64) t`? | Align R-4.49 with R-8.18: "The fields of an object in an element of a `const` variable are as little writable as those of an object in the variable itself (R-8.18: `const` applies deeply)." If it is meant otherwise, R-8.18 must name the exception itself. |
+| F-2 | `*/*/refmut_bind/nobj/*` (model: error on the line `b = null;`); `*/self/assign/nobj/*` and `take` under `param_mut`, `refmut_bind`, `loop_mut`, `map_at`, `call_refmut` (model: error); R-8.19/o, R-8.19/ac, R-5.12/a | undetermined | R-8.19/o and R-8.19/ac forbid replacing the object behind a `mut` parameter or a `ref mut` variable "of an object type"; Chapter 5 gives the reason with subtyping (through a `mut` borrow only fields are set, the whole object is never replaced). The chapters do not say explicitly that a nullable object type `Box?` is an object type in this sense; the model assumes it, because the reason holds just as well. Then `b = null;` after `ref mut Box? b = mut P;` is an error in every case, and the cases `refmut_bind/nobj` check only that line. (The helper `U::incN` in `combos.py` no longer replaces the object since 16.12.2026.) | Write "object type, also nullable (`T?`)" in R-8.19. In `combos.py` make the write line of `refmut_bind` for `nobj` `if (b != null) { b.n += 100; }`, so that the cases check the place `P` again. |
+| F-3 | `map_at`, `call_refmut` with `incdec` on `R.0`; `S++` under a call or a temporary value with `rhs_sibling`; R-8.8/a, R-5.24/h, R-4.49/r, R-8.19/v (model: error) | undetermined | R-8.8 allows "an element" as the operand of `++`, and R-4.49/g counts `t.i++` among the write forms. R-5.24/h, R-4.49/r and R-8.19/v speak only of "assignment targets" or "targets". Is `m.at(1).0++` or `h.get().1++` an error? The model treats the operand of `++`/`--` like an assignment target (R-8.12 names both side by side, R-4.46 treats `x++` like `x += 1`). | Add to R-8.8: "The operand is subject to the same restrictions as an assignment target (R-8.19)." |
+| F-4 | `replace`/`take` with a variable, a vector element, a borrow with a primitive type or a result `ref mut T` as the argument (`replace(mut t, 7)`, `take(mut v[0])`, `replace(mut h.at(), 7)`); R-5.7, V-3, R-8.19/q (model: allowed, except for the object behind a borrow) | undetermined | V-3 and R-5.7 name only fields and, since M54, tuple elements. R-8.13 calls `replace` and `take` built-in functions whose argument is `mut`, and R-8.19/q says what a `mut` argument may be. Does `replace` apply to every place that may be a `mut` argument? | State in R-5.7 (or V-3): "`replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` with a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T`." As of M55: both checkers now reject replacing the object behind a borrow with `replace` or `take` (R-8.19/o, R-8.19/ac; tests `n142`–`n146` in chapter 5); before, they accepted it and the object then had two owners. The rest of the question stays open. |
+| F-5 | `const_local/self/move/obj/none` (model: accepted) | undetermined | May one move out of a `const` variable (`const Box t = …; Box o = t;`)? R-8.18 forbids only reassignment, `mut` methods and setting fields; afterwards the object would be changeable through `o`. | Allow it explicitly: "Moving out of a `const` variable is allowed; the new owner decides about mutability." Or forbid it explicitly if `const` is to protect the value for its whole lifetime. |
+| F-6 | `map_at/*/ref_bind/*`, `call_refmut/*/ref_bind/*`; R-5.24/i (model: allowed) | undetermined | R-5.24/i: "`ref` and `ref mut` bind a result `ref T` or `ref mut T` respectively". May `ref` bind a result `ref mut T` for reading (`ref i64 b = m.at(1);`)? "respectively" can be read as a pairing. | "`ref` binds a result `ref T` or `ref mut T`, `ref mut` only a result `ref mut T`; the loan on the receiver has the mode of the method." |
+| F-7 | R-8.8/c | contradictory | The German version of R-8.8 says "Der Operand wird nur einmal ausgewertet" (the operand is evaluated only once), the English one does not. The model follows the German one (`v[k++]++` increments `k` once). | Add the sentence to the English version. As of M55: done, the sentence is now in the English version too. |
+| F-8 | `static_const/*/ref_bind/*`; R-5.17/e, R-4.51/k (model: allowed) | undetermined | §17 says the initializer of a `ref` binding is "a location (variable, field or index access)". Is a static constant (`ref i64 b = K::SC;`) such a place? "Local slices" names it as the source of a range. | In R-8.16 or Chapter 5, Section 7: "The initializer of `ref` is a variable, a field, a static constant, an element or a result that can be bound (R-5.24)." As of M55: both compilers reject (no location); the model says "open" until it is decided. |
+| F-9 | `map_at/elem/assign/*` against R-8.4 (`k.all()[0] = e;`); R-5.24/h | presumably undesired | Under a result `ref mut T` a vector element is an assignment target (`k.all()[0] = e;` stands in R-8.4 as a valid target), a tuple element is not (`m.at(k).0 = e;`), although by R-4.49/b both are "a place like a field" and a field below is a target (`m.at(k).0.v = e;`). The reason in §24c ("an expression that looks like a value changes nothing") applies to both alike. | Either allow tuple elements under `ref mut T` as targets like fields and vector elements, or give the reason for the exception in R-5.24/h. The model follows the text (error). |
+| F-10 | R-5.24/f, V-8; `a12_shared_field_under_ref_result.cres` | not laid down | May one write through a `shared` field under a result `ref T` or under a `ref` variable (`s.peek().leaf.bump();`, `r.leaf.bump();`)? V-2 (a path through `shared` becomes a local copy) and V-8 (objects behind a `shared` field stay changeable) speak for it, and so does "Local slices" (a copy of the reference is a place of its own). Both checkers reject it (R-5.10, R-5.13, R-5.9); the test takes the detour `shared Leaf x = s.peek().leaf;`. | Either state in chapter 5, section "Write permission of a result", that `κ = ro` also holds through `shared` fields, or apply V-8 there explicitly and adapt both checkers. |
+| F-11 | R-5.17/e, R-5.24/j; `ref Item? x = b?.item;` | contradictory | R-5.17/e requires a place for a `ref` binding, and R-5.24/j says that with `?.` the path is no place. Both checkers still accept the reading binding through `?.` (they reject `ref mut`, n160). | Either allow the reading binding through `?.` explicitly, as for `as` (R-4.23/j) (the result is a borrow or `null`), or reject it in both checkers. |
+| F-12 | R-8.4/u; follow-up B-1 | laid down, but not implemented | "The objects on the path of the target stay alive until the end of the statement." When the right side replaces, through a second reference, the `shared` object that the target goes through (`k.inner.ns[0] = Util::swap(j);`), all three runtimes release the old object at once, not at the end of the statement. The value goes correctly into the new one (R-8.4/l). | The runtimes keep the objects on the path until the end of the statement (follow-up B-1), or the statement is weakened to "until the right side has been evaluated". |
+| F-13 | R-8.27, R-5.3; found while going through the mutants of `consume` | not laid down | Do the rules for ownership and borrows hold in unreachable code? `ref Box r = a; return 1; Box b = r;` gives only the warning R-8.27 in both checkers; the flow analysis does not check unreachable statements for ownership, though it does check their types. R-8.27 only says that the program is compiled. | State that unreachable code is checked only for types (then an accepted test with `WARNUNG`), or that all rules hold. |

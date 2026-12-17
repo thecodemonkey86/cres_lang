@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-8.20, R-12.6
+// Aussage: R-8.4/l
 // Erwartet: Ausgabe "1 1\nindex\nwert\n7 3\n8 30\n5x\nAB+C\n2.5\n6q\n6r!\n9 1\nbase\n4"; Exit-Code 0
 // Ersetzt der Aufruf rechts den Behälter des Ziels, geht der Wert in den neuen. Index und Aufrufe im
 // Ziel laufen nur einmal, vor der rechten Seite; eine Verbundzuweisung rechnet mit dem alten Wert.

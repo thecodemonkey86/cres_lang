@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss übersetzt werden.
 // Regel: R-4.51, R-5.17
+// Aussage: R-4.51/b, R-4.51/f, R-4.51/k
 // Quellen einer lokalen Slice, die bis zum Blockende leben, auch ohne Variable: statische Konstante,
 // Feld von this; und die Stellen, an denen Slice<T> ein Typ sein darf (Parameter, auch von Func).
 class Table {

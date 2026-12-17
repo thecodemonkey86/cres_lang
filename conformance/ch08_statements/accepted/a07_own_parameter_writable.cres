@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 8 – muss übersetzt werden.
+// Regel: R-8.19
+// Aussage: R-8.19/p
+// Ein own-Parameter ist schreibbar und gehört der Methode: Felder, mut-Methoden, neue Zuweisung und
+// Weitergabe mit Besitz.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Holder {
+public:
+    Box box;
+    constructor(own Box b) { box = b; }
+}
+
+class Util {
+public:
+    static Box keep(own Box b) {
+        b.n = 5;
+        b.bump();
+        if (b.n > 10) {
+            b = new Box();
+        }
+        return b;
+    }
+    static Holder wrap(own Box b) {
+        b.bump();
+        return new Holder(b);
+    }
+}
+
+i32 main(string[] args) {
+    Box b = Util::keep(new Box());
+    Holder h = Util::wrap(b);
+    print(h.box.n.toString());
+    return 0;
+}

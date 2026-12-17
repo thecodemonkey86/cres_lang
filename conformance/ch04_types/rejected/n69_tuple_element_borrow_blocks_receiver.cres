@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-5.24
+// Aussage: R-4.49/v, R-5.24/k
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Bindung an ein Element eines Ergebnisses leiht den Empfänger bis zum Blockende).
 using cres.collections.Map;
 

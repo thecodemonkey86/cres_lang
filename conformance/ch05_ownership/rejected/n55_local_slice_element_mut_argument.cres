@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.9
+// Aussage: R-4.51/g
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element einer lokalen Slice ist kein mut-Argument).
 class Box {
 public:

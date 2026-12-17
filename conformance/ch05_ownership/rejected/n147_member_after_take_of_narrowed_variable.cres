@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.11
+// Aussage: R-5.7/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach take ist die Variable null und nicht mehr verengt).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class T {
+public:
+    static i64 run() {
+        Box? t = new Box();
+        Box? old = take(mut t);
+        return t.n; // FEHLER
+    }
+}

@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3
+// Aussage: R-5.3/c, R-8.23/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: die Schleifenvariable ist ein Borrow).
+// Erzeugt von cres-compiler/combos.py (M55), Fall loop_mut/self/move/obj/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_loop_mut_self_move_obj_none {
+public:
+    Box t = new Box(10);
+    i64 u = 20;
+    static void run() {
+        Box[] v = [new Box(10)];
+        for (mut Box x : mut v) {
+            Box o = x; // FEHLER
+            print("c_loop_mut_self_move_obj_none m " + o.n.toString());
+        }
+    }
+}
+
+i32 main(string[] args) { return 0; }

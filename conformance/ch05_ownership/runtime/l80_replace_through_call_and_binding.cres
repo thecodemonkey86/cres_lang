@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.7, R-5.24, R-8.19
+// Aussage: R-5.7/a, R-5.24/g, R-8.19/q, R-8.19/aa
+// Erwartet: Ausgabe "10 7\n1.5 2.5\na z\n10 7\n5 6\n3 0\nx y"; Exit-Code 0
+// M55 (combos.py): replace und take über ein Ergebnis ref mut T (rohes Feld, Map-Eintrag) und über
+// eine ref mut-Bindung an eine lokale Variable. Vorher las das native Programm den Ort als rv
+// (Speichermüll), cresi nahm eine Umgebungszelle, und nativ endete die Bindung mit einem internen Fehler.
+using cres.collections.Map;
+
+class H {
+public:
+    i64 t = 10;
+    f64 f = 1.5;
+    string s = "a";
+    ref mut i64 at() mut { return mut t; }
+    ref mut f64 af() mut { return mut f; }
+    ref mut string ast() mut { return mut s; }
+}
+
+class T {
+public:
+    static void run() {
+        H h = new H();
+        i64 o1 = replace(mut h.at(), 7);
+        print(o1.toString() + " " + h.t.toString());
+        f64 o2 = replace(mut h.af(), 2.5);
+        print(o2.toString() + " " + h.f.toString());
+        string o3 = replace(mut h.ast(), "z");
+        print(o3 + " " + h.s);
+        i64 t = 10;
+        i64 old = 0;
+        {
+            ref mut i64 x = mut t;
+            old = replace(mut x, 7);
+        }
+        print(old.toString() + " " + t.toString());
+        i64 a = 5;
+        {
+            ref mut i64 y = mut a;
+            i64 w = 0;
+            (y, w) = (6, 1);
+        }
+        print("5 " + a.toString());
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 3);
+        i64 o4 = replace(mut m.at(1), 0);
+        print(o4.toString() + " " + m.at(1).toString());
+        Map<i64, string> ms = new Map<i64, string>();
+        ms.put(1, "x");
+        string o5 = replace(mut ms.at(1), "y");
+        print(o5 + " " + ms.at(1));
+    }
+}
+
+i32 main(string[] args) {
+    T::run();
+    return 0;
+}

@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.24
+// Aussage: R-5.24/k
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der erste Borrow leiht den Empfänger bis zum Blockende veränderbar).
 class Shelf {
 public:

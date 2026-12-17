@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.23
+// Aussage: R-5.23/d
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (return mut gibt es nur in einer Methode mit Ergebnis ref mut, nicht ref).
 class Cell {
 public:

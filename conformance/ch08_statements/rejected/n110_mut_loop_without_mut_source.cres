@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23, R-5.17
+// Aussage: R-8.23/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (for (mut T x : c) verlangt mut vor der Quelle; ohne schrieb die Schleife über den lesenden Parameter q in die Objekte des Aufrufers).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class T {
+public:
+    static void run(Box[] q) {
+        for (mut Box x : q) { // FEHLER
+            x.n = 2;
+        }
+    }
+}

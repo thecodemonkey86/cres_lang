@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.9 (T-Arg-Borrow)
+// Aussage: R-5.9/a, R-5.9/c, R-5.10/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a ist bereits veränderbar geliehen).
 package conformance.ch05;
 

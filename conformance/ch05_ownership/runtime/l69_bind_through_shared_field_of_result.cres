@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.24, V-1
+// Aussage: R-5.24/n
 // Erwartet: Ausgabe "a"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
 // Geht der Pfad unter einem Ergebnis ref mut T durch ein shared-Feld, sperrt die Bindung das Objekt
 // hinter diesem Feld bis zum Blockende, wie unter einer Variablen.

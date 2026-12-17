@@ -5120,6 +5120,13 @@ private:
                 i64 vt8 = rtag[v];
                 discard emit(Vo::TUPGET, d, qReg, Vk::V * 64, qIdx);
                 discard emit(Vo::TUPSET, qReg, v, vk8 * 64 + vt8 + 1, qIdx);
+            } else if (qKind == 6) {
+                // M55: Ort aus einem Aufruf mit Ergebnis ref mut T (m.at(k), h.at()); vorher
+                // nahm der Zweig unten eine Umgebungszelle
+                discard emit(Vo::PLACEGET, d, qReg, Vk::V * 64, 0);
+                i64 vk6 = rk[v];
+                i64 vt6 = rtag[v];
+                discard emit(Vo::PLACESET, qReg, v, vk6 * 64 + vt6 + 1, 0);
             } else {
                 discard emit(Vo::TAKE, d, qReg, 0, v * 4 + 3);
             }

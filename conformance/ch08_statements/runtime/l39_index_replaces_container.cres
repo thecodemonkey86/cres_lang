@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-8.7, R-12.6
+// Aussage: R-8.4/q
 // Erwartet: Ausgabe "12\n5 2\n22\n13\n7\nb\na\nb\n2\nfrei"; Exit-Code 0
 // Was vor [ steht, gilt erst nach dem Index: Ersetzt der Index den Behälter, wird im neuen gelesen und
 // geschrieben. Ein string ist ein Wert und bleibt; was kein Ort ist, wird nur einmal ausgewertet.

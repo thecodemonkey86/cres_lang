@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein erfasster Grundwert ist im own-Lambda kein mut-Argument).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Items {
+public:
+    Box[] list = [];
+    void forEach(Func<Box, void> f) {
+        for (Box e : list) { f(e); }
+    }
+}
+
+class T {
+public:
+    static void inc(mut i64 x) { x++; }
+    static Func<void> m() {
+        i64 k = 1;
+        return own () => {
+            T::inc(mut k); // FEHLER
+        };
+    }
+}

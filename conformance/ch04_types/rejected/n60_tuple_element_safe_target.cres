@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-8.19, R-6.16
+// Aussage: R-8.19/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ort über ?. ist kein Zuweisungsziel).
 class H {
 public:

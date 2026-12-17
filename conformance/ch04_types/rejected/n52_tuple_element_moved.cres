@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-5.3, R-4.49
+// Aussage: R-4.49/d, R-4.49/m
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (aus t.0 wird nicht verschoben, auch nicht aus einem eigenen Tupel).
 class Box {
 public:

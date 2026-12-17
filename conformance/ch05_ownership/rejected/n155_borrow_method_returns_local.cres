@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Borrow-Methode gibt nur einen Ort zurück, der bei this beginnt).
+class Box {
+public:
+    i64 id = 1;
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref Box first() { return box; }
+    ref Box fresh() { Box b = new Box(); return b; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.first().id.toString());
+    return 0;
+}

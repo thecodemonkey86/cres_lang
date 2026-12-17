@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17
+// Aussage: R-4.51/g, R-5.17/b
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Schleife mit mut über eine lesende Leihe).
 class Box {
 public:

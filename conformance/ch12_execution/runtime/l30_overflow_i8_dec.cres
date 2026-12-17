@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 12 – Laufzeit.
 // Regel: R-12.5, R-4.14
+// Aussage: R-8.8/d
 // Erwartet (debug): Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
 // Erwartet (release): Ausgabe "vorher\n127 127 127"; Exit-Code 0
 // M34: Überlauf bei -- für i8. Der Debugmodus endet beim ersten Fall mit einem Programmfehler;

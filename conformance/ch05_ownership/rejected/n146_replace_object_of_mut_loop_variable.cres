@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/o, R-5.12/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schleifenvariable mit mut ist ein Borrow auf das Element; replace ersetzte das Objekt im Vektor).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class T {
+public:
+    static void run() {
+        Box[] v = [new Box(1)];
+        for (mut Box b : mut v) {
+            Box old = replace(mut b, new Box(2)); // FEHLER
+        }
+    }
+}

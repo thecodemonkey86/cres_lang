@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-11.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ Boxx ist unbekannt; die Deklaration übernimmt a nicht, also ist a danach nicht weggegeben und kein Folgefehler entsteht).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class T {
+public:
+    static i64 run() {
+        Box a = new Box();
+        Boxx b = a; // FEHLER
+        return a.n;
+    }
+}

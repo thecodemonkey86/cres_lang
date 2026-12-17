@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-8.4, V-1
+// Aussage: R-8.4/n, R-8.4/t
 // Erwartet: Ausgabe "2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
 // Beginnt das Ziel an einer Auswahl, gilt dasselbe für das gewählte Objekt.
 class Box {

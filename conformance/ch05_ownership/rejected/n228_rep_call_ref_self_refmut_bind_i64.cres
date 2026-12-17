@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.24
+// Aussage: R-5.24/d, R-5.24/e, R-8.19/x, R-5.17/b, R-5.17/d, R-4.49/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: kein Schreibrecht: Ergebnis ref T: darunter ist nichts schreibbar).
+// Erzeugt von cres-compiler/combos.py (M55), Fall call_ref/self/refmut_bind/i64/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_call_ref_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref i64 view() { return t; }
+    static void run() {
+        c_call_ref_self_refmut_bind_i64_none h = new c_call_ref_self_refmut_bind_i64_none();
+        {
+            ref mut i64 b = mut h.view(); // FEHLER
+            b = 7;
+        }
+        print("c_call_ref_self_refmut_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+i32 main(string[] args) { return 0; }

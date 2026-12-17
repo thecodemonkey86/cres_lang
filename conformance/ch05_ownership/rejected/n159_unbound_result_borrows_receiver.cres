@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Aussage: R-5.24/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ungebunden leiht das Ergebnis den Empfänger bis zum Ende der Anweisung).
+class Box {
+public:
+    i64 id = 1;
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref Box peek() { return box; }
+}
+
+class Util {
+public:
+    static void both(Box a, mut Shelf s) { }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.peek().id.toString());
+    s.box = new Box();
+    Util::both(s.peek(), mut s); // FEHLER
+    return 0;
+}

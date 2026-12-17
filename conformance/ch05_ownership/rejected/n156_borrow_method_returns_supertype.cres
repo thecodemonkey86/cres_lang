@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.22, R-5.23
+// Aussage: R-5.23/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Klasse des Orts, Shape, ist kein Untertyp von Circle).
+class Shape {
+public:
+    i64 id = 1;
+}
+
+class Circle : Shape {
+public:
+    i64 radius = 2;
+}
+
+class Shelf {
+public:
+    Shape shape = new Circle();
+    Circle circle = new Circle();
+    ref Shape any() { return circle; }
+    ref Circle get() { return shape; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.any().id.toString());
+    return 0;
+}

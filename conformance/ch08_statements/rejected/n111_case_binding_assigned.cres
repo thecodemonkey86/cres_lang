@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (b ist ein lesender Borrow auf die Daten der Variante und kein Ziel einer Zuweisung).
+// M55: gefunden mit Mutanten der Prüfer; vorher nahmen beide Prüfer das an, und die Laufzeiten gaben das neue Objekt verschieden frei.
+class Box {
+public:
+    i64 n = 1;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum E {
+    W(Box b, i64 k),
+    N
+}
+
+class T {
+public:
+    static i64 run(E e) {
+        switch (e) {
+            case W(b, k):
+                k = 5;
+                b = new Box(9); // FEHLER
+                return b.n + k;
+            default:
+                return 0;
+        }
+    }
+}

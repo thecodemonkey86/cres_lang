@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18, R-4.49, R-8.19, R-5.13
+// Aussage: R-8.18/d, R-4.49/b, R-4.49/e, R-4.49/j, R-4.49/i, R-5.13/a, R-8.19/b, R-4.49/g, R-4.49/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: statische Konstante).
+// Erzeugt von cres-compiler/combos.py --cover (M55), Fall static_const/elem/assign/i64/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_static_const_elem_assign_i64_none {
+public:
+    (i64, i64) t = (10, 20);
+    i64 u = 20;
+    static const (i64, i64) SC = (10, 20);
+    static void run() {
+        {
+            c_static_const_elem_assign_i64_none::SC.0 = 7; // FEHLER
+        }
+        print("c_static_const_elem_assign_i64_none a " + (c_static_const_elem_assign_i64_none::SC.0).toString());
+    }
+}
+
+i32 main(string[] args) { return 0; }

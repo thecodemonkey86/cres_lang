@@ -1,0 +1,417 @@
+# Cres Aussagenkatalog
+
+[English](Cres%20Rule%20Catalog.md)
+
+Stand: 16.12.2026, Entwurf. Der Katalog zerlegt die Regeln über Orte, Schreibrechte, Ziele von Zuweisungen und die Auswertungsreihenfolge in einzelne **Aussagen**, jede mit einer Kennung `R-x.y/a`, `/b`, … in der Reihenfolge, in der die Bestimmungen in der Regel stehen (nach `/z` folgen `/aa`, `/ab`, …). Zweck: Ein Konformitätstest nennt in seinem Kopf nicht nur die Regel, sondern die Aussage, die er prüft (`// Aussage: R-4.49/c`), und die Spalte „Pflichten“ sagt, welche Art von Test es für eine Aussage mindestens geben muss. So wird sichtbar, welche Teile einer langen Regel kein Test berührt.
+
+Normativ bleiben die Kapitel. Der Katalog legt nichts fest, was nicht in ihnen steht (V-14.7); weicht eine Aussage vom Kapitel ab, gilt das Kapitel, und die Aussage ist zu berichtigen. Wo die Kapitel unklar oder widersprüchlich sind, sagt das Abschnitt 4, statt es hier zu entscheiden.
+
+Pflichten: `angenommen` (ein angenommener Test nennt die Aussage), `abgelehnt` (ein abgelehnter Test), `Laufzeit` (ein Laufzeittest), `keine: <Grund>` (kein eigener Test nötig oder möglich). Mehrere sind durch Komma getrennt.
+
+Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombinationstests (`cres-compiler/combos.py`) aus diesen Aussagen ab und nennt zu jedem Urteil die Aussagen, denen es folgt.
+
+## 1. Aussagen
+
+### R-4.23 Downcast
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.23/a | `e as C` prüft zur Laufzeit, ob das Objekt, das `e` bezeichnet, den Typ `C` oder einen Untertyp davon hat. | Laufzeit |
+| R-4.23/b | `C` ist ein Klassen- oder Mixin-Typ ohne `?` und echter Untertyp des statischen Typs von `e`; sonst ist der Ausdruck ein Fehler. | angenommen, abgelehnt |
+| R-4.23/c | Ist `e` ein Ort, ist das Ergebnis ein Borrow vom Typ `C?`; es gilt für Kapitel 5 als Borrow auf `e`. | angenommen, abgelehnt |
+| R-4.23/d | Hat `e` den Typ `shared D`, ist das Ergebnis `shared C?`; ein ausdrücklich `shared`-Ziel oder `var` erhöht den Zähler. | Laufzeit |
+| R-4.23/e | `ref C? c = s as C;` mit `shared` `s` leiht das Objekt und sperrt es. | Laufzeit |
+| R-4.23/f | `C? c = s as C;` mit `shared` `s` ist ein Fehler, weil `shared` nie `own` wird (V-9). | abgelehnt |
+| R-4.23/g | Passt der Typ nicht, ist das Ergebnis `null`; `as` wirft nie. | Laufzeit |
+| R-4.23/h | Ist `e` nicht `shared`, steht das Ergebnis an keiner Stelle, die ihren Wert besitzt: weder in einer Variablen `C?` noch mit `var`, in einer Zuweisung, als `own`-Argument, in `return`, als Ergebnis eines Lambdas, als Element eines Literals oder in einem Ziel `shared C?`. | abgelehnt |
+| R-4.23/i | R-4.23/h gilt auch, wenn `e` kein Ort ist (`make() as C`). | abgelehnt |
+| R-4.23/j | Erlaubt sind `ref`, ein geliehener Parameter `C?`, der Vergleich mit `null` und `?.`. | angenommen |
+
+### R-4.49 Elementzugriff
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.49/a | `t.i` mit einer Ganzzahl `i` ohne Endung, ohne führende Null und ohne `_`, `0 ≤ i < n`, ist das Element `i` eines Tupels `t` vom Typ `(T₁, …, Tₙ)` und hat den Typ `Tᵢ₊₁`. | angenommen, abgelehnt |
+| R-4.49/b | Das Element ist ein Ort wie ein Feld `x.f` (Kapitel 5, M54). | angenommen |
+| R-4.49/c | Gelesen ist das Element bei Grundtypen und `string` eine Kopie. | Laufzeit |
+| R-4.49/d | Gelesen ist das Element sonst ein Borrow mit derselben Leihe wie `t`. | angenommen, abgelehnt |
+| R-4.49/e | Das Schreibrecht des Elements folgt dem von `t` (R-8.19). | angenommen, abgelehnt |
+| R-4.49/f | Schreibbar ist `t`, wenn es eine eigene lokale Variable, ein `mut`-Parameter, eine `ref mut`-Bindung, eine Schleifenvariable mit `mut`, ein Feld über ein veränderliches `this` oder Objekt, ein Element `v[k]` eines veränderlichen Vektors oder wieder ein Element `u.j` eines schreibbaren Tupels ist. | Laufzeit |
+| R-4.49/g | Ist `t` schreibbar, sind `t.i = e;`, `t.i += e;`, `t.i++`, `f(mut t.i)` und `ref mut T r = mut t.i;` erlaubt. | Laufzeit |
+| R-4.49/h | Über ein Objekt im Tupel sind dann auch `t.i.f = e;` und der Aufruf einer `mut`-Methode `t.i.m()` erlaubt. | Laufzeit |
+| R-4.49/i | Sonst sind diese Formen Fehler mit der Regel, die das Schreibrecht nimmt, wie bei einem Feld. | abgelehnt |
+| R-4.49/j | Eine `const`-Variable und eine statische Konstante sind mit ihren Elementen unveränderlich (R-8.18). | abgelehnt |
+| R-4.49/k | Die Felder eines Objekts in einem Element einer `const`-Variable bleiben schreibbar wie die eines Objekts in der Variable selbst. | keine: widerspricht R-8.18/c (siehe F-1) |
+| R-4.49/l | Die Zuweisung an ein Element mit Besitz gibt den alten Wert frei. | Laufzeit |
+| R-4.49/m | Aus `t.i` wird nicht verschoben, auch nicht aus einem eigenen Tupel. | abgelehnt |
+| R-4.49/n | Dafür gibt es das Zerlegen (R-4.36) und wie bei Feldern `replace(mut t.i, neu)` und bei einem nullbaren Element `take(mut t.i)` (V-3). | Laufzeit |
+| R-4.49/o | Ein Borrow auf `t.i` ist eine Leihe auf den Pfad `t.i`: Er sperrt `t` und `t.i`, nicht `t.j`. | angenommen, abgelehnt |
+| R-4.49/p | Eine Kopie eines kopierbaren Tupels ist unabhängig (R-5.26): Nach `b = a; b.0 = 9;` ist `a.0` unverändert. | Laufzeit |
+| R-4.49/q | `t?.i` ist kein Zuweisungsziel. | abgelehnt |
+| R-4.49/r | Ein Aufruf bleibt kein Zuweisungsziel, auch nicht über ein Element: `m.at(k).0 = e;` ist ein Fehler. | abgelehnt |
+| R-4.49/s | Der Weg ist `ref mut (i64, i64) p = mut m.at(k); p.0 = e;`. | Laufzeit |
+| R-4.49/t | Ein Element eines Ergebnisses `ref T` oder `ref mut T` lässt sich binden wie das Ergebnis selbst. | angenommen, Laufzeit |
+| R-4.49/u | Ein Element eines Ergebnisses `ref mut T` lässt sich als `mut`-Argument übergeben (`inc(mut m.at(k).0)`). | Laufzeit |
+| R-4.49/v | Die Leihe dieser Bindung oder dieses Arguments ist die auf den Empfänger (R-5.24). | abgelehnt |
+| R-4.49/w | Ein Element eines Tupelliterals oder eines Aufrufs, der einen Wert liefert, ist weder Ziel noch `mut`-Argument (R-8.19). | abgelehnt |
+| R-4.49/x | Eine Variable vom Tupeltyp ist erst zugewiesen, wenn sie als Ganzes zugewiesen ist (R-4.46). | abgelehnt |
+| R-4.49/y | Wie ein Feld wird ein Element nicht verengt (R-6.4). | abgelehnt |
+| R-4.49/z | `t?.i` an einem `(T₁, …, Tₙ)?` liefert `Tᵢ₊₁?`. | angenommen |
+| R-4.49/aa | Ein Index außerhalb ist ein Fehler beim Übersetzen. | abgelehnt |
+| R-4.49/ab | Einen berechneten Index gibt es nicht. | abgelehnt |
+| R-4.49/ac | Folgt eine Ziffernfolge direkt auf `.` oder `?.`, ist sie eine Ganzzahl: `t.0.1` ist Element 1 von Element 0. | angenommen |
+| R-4.49/ad | Andere Typen als Tupel haben keinen Elementzugriff, auch `Entry` nicht. | abgelehnt |
+
+Entscheidung: Entwurfsentscheidungen §24e (Tupel als Orte, M54), präzisiert am 15. und 16.12.2026.
+
+### R-4.51 Slices nur als Parameter und lokale Variable
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.51/a | Eine Slice ist ein Borrow und wird nicht Teil eines anderen Werts. | keine: Grundsatz; geprüft über R-4.51/b bis /e |
+| R-4.51/b | `Slice<T>` und `Slice<T>?` sind Typen von Parametern (auch eines Lambdas und in `Func<Slice<T>, R>`) und von lokalen Variablen. | angenommen |
+| R-4.51/c | An jeder anderen Stelle sind sie ein Fehler: als Element eines Vektors, eines festen Arrays, eines Tupels oder einer Slice, als Feld, als Daten einer Enum-Variante, als Typargument, mit `shared` oder `weak` und als Rückgabetyp, auch `ref Slice<T>`. | abgelehnt |
+| R-4.51/d | Dasselbe gilt bei hergeleitetem Typ: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` mit `f<T>(T x)` und ein Lambda, das eine Slice liefert. | abgelehnt |
+| R-4.51/e | Die Stücke von `chunked` und `windowed` sind Slices, solange die Kette läuft; sie sind kein Ergebnis der Kette, auch nicht über `first()`, `minBy`, `toVector()` oder `groupBy`. | abgelehnt |
+| R-4.51/f | Eine lokale Variable vom Typ `Slice<T>` oder `Slice<T>?` ist die lesende Leihe `borrow s = &ro v`, auch mit `var`, mit `const`, als Bereich einer anderen Slice und als Parameter `own Slice<T>`. | angenommen |
+| R-4.51/g | Über eine lokale Slice ist nichts schreibbar: kein Element und kein Feld darunter als Ziel, keine `mut`-Methode, kein `mut`-Argument (auch nicht die Slice oder ein Bereich davon), kein `replace` oder `take`, kein `ref mut` und kein `for (mut …)`, auch bei `shared`-Elementen. | abgelehnt |
+| R-4.51/h | Eine lokale Slice wird nur in ihrer Deklaration gesetzt; eine spätere Zuweisung ist ein Fehler, auch die erste nach `Slice<T> s;`. | abgelehnt |
+| R-4.51/i | Geschrieben wird über die Quelle, wenn der Block der Slice geendet hat, direkt über einen Bereich (`v[0..2][0] = e;`) oder über einen Parameter `mut Slice<T>`; eine schreibbare lokale Slice gibt es nicht. | Laufzeit |
+| R-4.51/j | Eine nullbare lokale Slice leiht ihre Quelle ebenfalls bis zum Blockende. | abgelehnt |
+| R-4.51/k | Die Quelle eines gebundenen Bereichs lebt bis zum Blockende wie die einer `ref`-Variable; sie beginnt an einer Variablen, an `this`, an einer statischen Konstante oder an einem bindbaren Ergebnis `ref T`. | angenommen |
+| R-4.51/l | Ein Bereich eines Zwischenwerts als lokale Slice ist ein Fehler; als Argument oder als Quelle einer Schleife bleibt er erlaubt; ein ganzer Vektor, der für `s` umgewandelt wird, gehört `s`. | angenommen, abgelehnt |
+| R-4.51/m | Bei `(b ? v : w)[a..b]` und `(v ?? w)[a..b]` werden beide möglichen Quellen geliehen, auch für die Dauer eines Aufrufs. | abgelehnt |
+| R-4.51/n | Ein `own`-Lambda erfasst keine lokale Slice (R-10.9). | abgelehnt |
+
+R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung: §24e (15.12.2026).
+
+### R-5.3 Verschieben
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.3/a | Verschoben wird nur eine verfügbare Variable mit dem Speichertyp `own C` oder `shared C`. | angenommen, abgelehnt |
+| R-5.3/b | Das Verschieben verlangt `erlaubt_L(mut, x)`: Auf `x` besteht keine Leihe. | abgelehnt |
+| R-5.3/c | `ref C`, `mut C` und `this` haben keinen Speichertyp und werden nicht verschoben. | abgelehnt |
+| R-5.3/d | Aus Feldern wird nicht verschoben; dafür gibt es `replace` und `take` (V-3). | abgelehnt |
+| R-5.3/e | Aus einem Vektor wird nur über `mut`-Methoden wie `pop()` und `remove(i)` herausgenommen, die `own T` liefern (Abschnitt 7). | abgelehnt |
+
+### R-5.7 Ersetzen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.7/a | `replace(mut p.f, e)` setzt das Feld auf den neuen Wert und liefert den alten. | Laufzeit |
+| R-5.7/b | `replace` verlangt `schreibbar(p.f)` und `erlaubt_L(mut, p.f)`. | abgelehnt |
+| R-5.7/c | Zuerst wird `e` geprüft, dann der Ort: `replace(x.f, f(move x))` ist ein Fehler. | abgelehnt |
+| R-5.7/d | `take(mut x.f)` gibt es nur für nullbare Felder; es bedeutet `replace(mut x.f, null)`. | Laufzeit, abgelehnt |
+| R-5.7/e | Seit M54 gilt dasselbe für Tupelelemente: `replace(mut t.i, neu)` und `take(mut t.i)` (V-3). | Laufzeit |
+
+### R-5.9 Borrow-Argument
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.9/a | Ein Borrow-Argument `&κ p` verlangt einen Objektort `p` und `erlaubt_L(κ, p)`. | abgelehnt |
+| R-5.9/b | Ein veränderbares Borrow-Argument verlangt `schreibbar(p)`. | abgelehnt |
+| R-5.9/c | Die Leihe bleibt bis zum Ende des Aufrufs in der Leihmenge. | abgelehnt |
+| R-5.9/d | Das Argument `x` zu einem Parameter `Foo` ist `&ro x`, das Argument `mut x` zu einem Parameter `mut Foo` ist `&mut x` (Abschnitt 7). | angenommen |
+
+### R-5.10 Aufruf
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.10/a | Empfänger und Argumente werden von links nach rechts geprüft; jeder Borrow bleibt bis zum Ende des Aufrufs in der Leihmenge. | abgelehnt |
+| R-5.10/b | Der Aufruf einer `mut`-Methode verlangt `erlaubt_L(mut, p)` und `schreibbar(p)` für den Empfänger `p`. | abgelehnt |
+| R-5.10/c | Ausgeschlossen sind damit `p.m(mut p.f)` für eine `mut`-Methode `m`, `f(mut a, a)`, `f(mut a, mut a)`, `f(move a, a)` und `f(a, move a)`; `swap(mut p.links, mut p.rechts)` ist erlaubt. | angenommen, abgelehnt |
+| R-5.10/d | Als Wert liefert nur eine Methode mit Speichertyp ihr Ergebnis; ein Borrow-Ergebnis wird nur über R-5.24 benutzt (Bemerkung nach R-5.24). | angenommen |
+
+### R-5.12 Zuweisung an eine Variable
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.12/a | `x = e;` verlangt, dass `x` einen Speichertyp hat und `e` diesen Typ; eine Borrow-Variable (`ref C`, `mut C`) wird nicht neu zugewiesen, das Objekt hinter ihr nicht ersetzt. | abgelehnt |
+| R-5.12/b | Die Zuweisung verlangt `erlaubt_L(mut, x)`. | abgelehnt |
+| R-5.12/c | Eine verschobene Variable darf zugewiesen werden und ist danach wieder verfügbar; `x = f(move x)` ist erlaubt. | angenommen |
+
+### R-5.13 Zuweisung an ein Feld
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.13/a | `p.f = e;` bedeutet `replace(p.f, e)` und gibt den alten Wert frei; es verlangt also `schreibbar(p.f)` und `erlaubt_L(mut, p.f)`. | Laufzeit, abgelehnt |
+| R-5.13/b | `schreibbar(p)` gilt, wenn die Wurzel von `p` nicht den Typ `ref C` hat (Abschnitt 3.2). | abgelehnt |
+| R-5.13/c | Ein lesender Borrow schützt alles, was über `own`-Kanten erreichbar ist; über ein `shared`-Feld erreichte Objekte bleiben veränderbar (V-8). | abgelehnt |
+
+### R-5.17 Borrow mit Block
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.17/a | `borrow x = &κ p { … }` verlangt einen Objektort `p` und `erlaubt_L(κ, p)`. | abgelehnt |
+| R-5.17/b | Ein veränderbarer Borrow verlangt `schreibbar(p)`. | abgelehnt |
+| R-5.17/c | Während des Blocks ist jeder Zugriff auf `p` verboten, der der Leihe widerspricht: bei `&mut` jeder, bei `&ro` jedes Schreiben und Verschieben, auch über Anfänge von `p`. | abgelehnt |
+| R-5.17/d | `ref Foo f = p;` ist `borrow f = &ro p`, `ref mut Foo g = mut p;` ist `borrow g = &mut p`, jeweils bis zum Ende des Blocks (Abschnitt 7). | angenommen |
+| R-5.17/e | Der Initialisierer einer `ref`-Bindung ist ein Ort (Variable, Feld oder Indexzugriff); `ref` gibt es nur für lokale Variablen. | abgelehnt |
+| R-5.17/f | Ein benannter Borrow gilt bis zum Blockende, nicht bis zur letzten Verwendung (Abschnitt 8). | abgelehnt |
+| R-5.17/g | Geht ein Pfad durch `shared`-Felder, -Elemente oder -Ergebnisse, hält der Compiler den letzten `shared`-Verweis in einer eigenen Variablen; das Objekt dahinter wird mit derselben Art und Dauer gesperrt wie unter einer `shared`-Variablen und bleibt so lange am Leben. | Laufzeit |
+| R-5.17/h | Wer an einen Ort hinter einem `shared`-Verweis schreibt (Zuweisung, auch als Tupelziel, `++`, `replace`, `take`, eine eingebaute Methode, die einen Vektor ändert), verlangt ein freies Objekt; das Lesen eines Werts ohne Borrow prüft die Sperre nicht. | Laufzeit |
+
+R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g und /h in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026).
+
+### R-5.23 Borrow-Methode
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.23/a | Eine Borrow-Methode gibt einen Ort `q` zurück, dessen Wurzel `this` ist. | angenommen, abgelehnt |
+| R-5.23/b | Die Klasse von `q` ist ein Untertyp der Klasse des Ergebnisses. | abgelehnt |
+| R-5.23/c | Ein veränderbarer Borrow als Ergebnis (`ref mut T`) verlangt eine `mut`-Methode. | abgelehnt |
+| R-5.23/d | `return mut q;` steht nur in einer Methode mit dem Ergebnis `ref mut T`; sonst ist es ein Fehler (M54). | abgelehnt |
+| R-5.23/e | Ein Borrow auf einen Parameter wird nicht zurückgegeben. | abgelehnt |
+
+### R-5.24 Borrow-Aufruf und Schreibrecht eines Ergebnisses
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-5.24/a | `ref T x = p.m(…);` bindet das Ergebnis; die Leihe gilt dem Empfänger `p` im Modus der Methode bis zum Blockende. | angenommen, abgelehnt |
+| R-5.24/b | Ungebunden gilt die Leihe auf den Empfänger bis zum Ende der Anweisung (V-4). | abgelehnt |
+| R-5.24/c | Ein Borrow-Ergebnis ist kein Wert mit Speichertyp und wird nicht verschoben. | abgelehnt |
+| R-5.24/d | Unter einem Ergebnis `ref T` ist nichts schreibbar: keine `mut`-Methode (R-5.10), kein Feld und kein Element als Ziel (R-5.13), kein `mut`-Argument (R-5.9), kein `replace` oder `take` (R-5.7), kein `ref mut` und kein `for (mut …)` (R-5.17). | abgelehnt |
+| R-5.24/e | R-5.24/d gilt auch durch Felder, Elemente, `?.`, `(…)`, `as` und für jeden Zweig von `b ? x : y` und `x ?? y`. | abgelehnt |
+| R-5.24/f | Ein `shared`-Verweis auf dem Pfad beginnt einen eigenen Ort, wie bei Variablen (V-2). | angenommen |
+| R-5.24/g | Unter einem Ergebnis `ref mut T` und unter einem Ergebnis vom Typ `shared T` ist alles schreibbar, was unter einer Variablen dieser Art schreibbar wäre. | Laufzeit |
+| R-5.24/h | Der Aufruf selbst und ein Tupelelement darunter sind keine Zuweisungsziele (R-8.19). | abgelehnt |
+| R-5.24/i | `ref` und `ref mut` binden ein Ergebnis `ref T` bzw. `ref mut T` und jeden Ort darunter aus Feldern, Elementen und Tupelelementen, auch hinter einem weiteren solchen Ergebnis. | angenommen, Laufzeit |
+| R-5.24/j | Das ist dasselbe, wie das Ergebnis zu binden und dann den Ort darunter; ein `?.` auf dem Pfad macht ihn zu keinem Ort. | abgelehnt |
+| R-5.24/k | Die Leihe einer solchen Bindung gilt dem Empfänger bis zum Blockende; ist er ein `shared`-Objekt, wird seine Sperre ab der Bindung so lange gehalten. | Laufzeit, abgelehnt |
+| R-5.24/l | Geht der Borrow von einem Zwischenwert aus (`ref B x = k.other().get();`), ist die Bindung ein Fehler: Der Zwischenwert ist am Ende der Anweisung freigegeben (V-7). | abgelehnt |
+| R-5.24/m | Ebenso ist die Bindung eines Orts unter einem Zwischenwert (`ref i64 w = Box::make().ns[0];`) und unter einem Ergebnis vom Typ `shared T` ein Fehler. | abgelehnt |
+| R-5.24/n | Steht unter dem Ergebnis ein `shared`-Verweis auf dem Pfad, sperrt die Bindung auch das Objekt dahinter bis zum Blockende und hält es am Leben. | Laufzeit |
+| R-5.24/o | Ein Bereich als `mut`-Argument (`f(mut v[0..2])`) leiht `v` veränderbar, solange der Aufruf läuft, und verlangt ein schreibbares `v`. | abgelehnt |
+| R-5.24/p | Die Argumente eines direkt aufgerufenen Lambdas folgen denselben Regeln wie die einer Methode (R-10.17). | abgelehnt |
+| R-5.24/q | Ein Ergebnis `ref mut T` mit Grundtyp oder `string` ist der Ort, keine Kopie; es kann gebunden, als `mut`-Argument übergeben oder Element von `for (mut …)` über `MutIterable` sein. | Laufzeit |
+| R-5.24/r | Der Ort lebt so lange wie die Leihe auf den Empfänger; währenddessen kann der Empfänger weder wachsen noch schrumpfen. | abgelehnt |
+| R-5.24/s | Ein Ergebnis `ref T` mit Grundtyp oder `string` bleibt eine Kopie. | Laufzeit |
+
+R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses“ (15. und 16.12.2026, §24e), R-5.24/q bis /s im Abschnitt „Primitive Borrows“ (§24c).
+
+### R-7.4 this
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.4/a | In Methoden, Konstruktoren, Destruktoren und `copy` bezeichnet `this` das aktuelle Objekt; statische Methoden haben kein `this`. | angenommen, abgelehnt |
+| R-7.4/b | In einer Methode ohne `mut` ist `this` ein lesender Borrow. | abgelehnt |
+| R-7.4/c | In einer `mut`-Methode, im Konstruktor, im Destruktor und in `copy` ist `this` ein veränderbarer Borrow. | Laufzeit |
+
+### R-8.2 Von links nach rechts
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.2/a | Teilausdrücke werden von links nach rechts ausgewertet: die Operanden zweistelliger Operatoren, die Argumente eines Aufrufs, die Elemente von Array- und Tupel-Literalen und die Argumente von `new`. | Laufzeit |
+
+### R-8.4 Zuweisung: Ziele und Reihenfolge
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.4/a | Bei `ziel = e;` werden zuerst die Teilausdrücke des Ziels ausgewertet (in `a[i()].f = g();` also `a`, dann `i()`), dann `e`, dann wird zugewiesen. | Laufzeit |
+| R-8.4/b | Bei `(a, b) = e;` wird zuerst `e` vollständig ausgewertet, dann werden die Ziele von links nach rechts zugewiesen. | Laufzeit |
+| R-8.4/c | Die Teilausdrücke eines Ziels (Empfänger und Index) werden erst unmittelbar vor seinem Schreiben ausgewertet, nach `e` und nach den Zuweisungen an die Ziele davor: Mit `i32 i = 0;` schreibt `(i, a[i]) = (1, 42);` nach `a[1]`. | Laufzeit |
+| R-8.4/d | `(a, b) = (b, a);` vertauscht die Werte, bei `own`-Werten mit zwei Moves. | Laufzeit |
+| R-8.4/e | Ein Tupelziel steht nur links von `=`; `(a, b) += e;` ist ein Fehler. | abgelehnt |
+| R-8.4/f | Ein Tupel-Literal auf der rechten Seite übernimmt die Elementtypen der Ziele: `(a, b) = (1, 2);` gilt für zwei `i8`. | angenommen |
+| R-8.4/g | Dieselbe Variable oder derselbe Feldpfad kommt in einem Tupelziel nur einmal vor; `(x, x) = e;` ist ein Fehler. | abgelehnt |
+| R-8.4/h | Elemente mit Index wie in `(a[i], a[j]) = (a[j], a[i]);` bleiben erlaubt und werden von links nach rechts zugewiesen. | Laufzeit |
+| R-8.4/i | Ein Tupelelement darf Ziel sein: `(t.0, t.1) = (t.1, t.0);` vertauscht. | Laufzeit |
+| R-8.4/j | Für Elementpfade gilt dasselbe wie für Feldpfade: Derselbe Pfad kommt nur einmal vor, und ein Pfad und sein Anfang (`(t, t.0) = e;`, `(t.0, t.0.1) = e;`) stehen nicht zusammen in einem Tupelziel. | abgelehnt |
+| R-8.4/k | Bei `ziel = e;` und `ziel op= e;` werden vor `e` die Aufrufe und Indizes des Ziels ausgewertet und der Ort geprüft: Fehlt das Element schon dann, wird `IndexError` geworfen, und `e` läuft nicht. | Laufzeit |
+| R-8.4/l | Nach `e` wird der Ort mit denselben Werten neu bestimmt, ohne etwas noch einmal auszuwerten; der Wert geht in den Behälter, der jetzt dort steht; gibt es das Element nicht mehr, wird `IndexError` geworfen. | Laufzeit |
+| R-8.4/m | Eine Verbundzuweisung rechnet mit dem Wert, den das Ziel vor `e` hatte (R-8.20). | Laufzeit |
+| R-8.4/n | Beginnt das Ziel an einem Aufrufergebnis oder an einer Auswahl (`?:`, `??`), bleibt sein Anfang geliehen, bis `e` feststeht: Ändert `e` ihn, ist das bei eigenen Werten ein Fehler und bei einem `shared`-Objekt `BorrowError`. | abgelehnt, Laufzeit |
+| R-8.4/o | Verschiebt `e` die Variable, unter der das Ziel liegt, ist das Ziel nicht mehr gültig (R-5.3), auch bei `op=`. | abgelehnt |
+| R-8.4/p | Weist ein Lambda in `e` dieser Variable einen nullbaren Wert zu, während sie verengt ist, ist das ein Fehler (R-6.13). | abgelehnt |
+| R-8.4/q | Bei `a[i]`, gelesen oder geschrieben, wird der Behälter `a` nach einem Index, der etwas aufruft, neu bestimmt; ein `string` ist ein Wert und bleibt der alte. | Laufzeit |
+| R-8.4/r | Verschiebt der Index die Variable, aus der gelesen wird, oder hebt ein Lambda im Index ihre Verengung auf, ist das ein Fehler. | abgelehnt |
+| R-8.4/s | Das Ziel einer Zuweisung sperrt sein Objekt nicht, während die rechte Seite läuft; erst beim Schreiben muss das Objekt frei sein. | Laufzeit |
+| R-8.4/t | Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. | Laufzeit |
+| R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben. | keine: alle drei Laufzeiten weichen ab (sie geben ein Objekt, das die rechte Seite auf dem Pfad ersetzt, sofort frei); Nacharbeit B-1 nach M55 (F-12) |
+
+Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026). R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
+
+### R-8.8 `++` und `--`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.8/a | `++` und `--` gibt es für Ganzzahlen; ihr Operand ist eine Variable, ein Feld oder ein Element. | abgelehnt |
+| R-8.8/b | `i++` liefert den alten, `++i` den neuen Wert; beide dürfen in Ausdrücken stehen. | Laufzeit |
+| R-8.8/c | Der Operand wird nur einmal ausgewertet. | Laufzeit |
+| R-8.8/d | Für den Überlauf gilt R-4.14. | Laufzeit |
+
+R-8.8/c steht nur in der deutschen Fassung (F-7).
+
+### R-8.18 const
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.18/a | Eine `const`-Variable wird bei der Deklaration gesetzt und danach nie wieder zugewiesen. | abgelehnt |
+| R-8.18/b | `const` gilt tief: Über eine `const`-Variable werden keine `mut`-Methoden aufgerufen. | abgelehnt |
+| R-8.18/c | Über eine `const`-Variable werden keine Felder gesetzt. | abgelehnt |
+| R-8.18/d | Eine statische Konstante ist an jeder Stelle konstant: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` und `f(mut K::LIMIT)` sind Fehler. | abgelehnt |
+
+Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable).
+
+### R-8.19 Zuweisungen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.19/a | Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. | abgelehnt |
+| R-8.19/b | Ziel ist eine Variable, ein Feld, ein Element eines Arrays oder Vektors, ein Tupelelement oder ein Tupel aus Zielen. | Laufzeit |
+| R-8.19/c | Ein Ort über `?.` ist kein Ziel (R-6.16). | abgelehnt |
+| R-8.19/d | Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. | angenommen |
+| R-8.19/e | Eine Zuweisung an einen String-Index ist ein Fehler. | abgelehnt |
+| R-8.19/f | Eine Zuweisung an eine `const`-Variable ist ein Fehler. | abgelehnt |
+| R-8.19/g | Eine Zuweisung an einen gewöhnlichen Parameter ist ein Fehler. | abgelehnt |
+| R-8.19/h | Eine Zuweisung an eine `ref`-Variable ohne `mut` ist ein Fehler. | abgelehnt |
+| R-8.19/i | Eine Zuweisung an eine Schleifenvariable ohne `mut` ist ein Fehler. | abgelehnt |
+| R-8.19/j | Eine Zuweisung an eine lokale Slice nach ihrer Deklaration ist ein Fehler. | abgelehnt |
+| R-8.19/k | Eine Zuweisung an einen Aufruf ist ein Fehler. | abgelehnt |
+| R-8.19/l | Ein gewöhnlicher Parameter (ohne `mut` und `own`) ist nur lesbar, auch ein primitiver. | abgelehnt |
+| R-8.19/m | Ein `mut`-Parameter mit Grundtyp oder `string` ist schreibbar, und jede Zuweisung wirkt am Ort des Aufrufers. | Laufzeit |
+| R-8.19/n | Der Aufrufer sieht den zuletzt zugewiesenen Wert auf jedem Weg aus dem Aufruf, auch nach einem `return` mitten im Rumpf und nach einer Exception. | Laufzeit |
+| R-8.19/o | Ein `mut`-Parameter mit Objekttyp ändert das Objekt über seine Felder und `mut`-Methoden; das Objekt selbst lässt sich nicht ersetzen (R-5.12). | Laufzeit, abgelehnt |
+| R-8.19/p | Ein `own`-Parameter ist schreibbar und gehört der Methode. | angenommen |
+| R-8.19/q | Das Argument zu einem `mut`-Parameter ist ein schreibbarer Ort: eine Variable, ein Feld, ein Element oder ein Aufruf mit dem Ergebnis `ref mut T`. | Laufzeit, abgelehnt |
+| R-8.19/r | Zu einem Parameter `mut Slice<T>` darf auch ein Bereich einer schreibbaren Quelle stehen; er leiht die Quelle für die Dauer des Aufrufs veränderbar. | Laufzeit |
+| R-8.19/s | Für primitive Orte gelten dieselben Regeln für überlappende Borrows wie für Objektorte (R-5.10). | abgelehnt |
+| R-8.19/t | Liegt der Ort eines `mut`-Arguments in einem `shared`-Objekt, ist dieses für den Aufruf schreibend gesperrt. | Laufzeit |
+| R-8.19/u | Ein Zwischenwert ist kein Ort: Ein Literal, ein Rechenausdruck, `new C()` und ein Aufruf, dessen Ergebnis weder `ref T` noch `ref mut T` ist, sind als `mut`-Argument ein Fehler, auch wenn der Aufruf einen `shared`-Wert liefert. | abgelehnt |
+| R-8.19/v | Ein Ziel, das nur aus Elementen und Indizes unter einem Zwischenwert besteht, ist ein Fehler (`(1, 2).0 = 5;`, `[1, 2][0] = 5;`), weil die Zuweisung verloren ginge. | abgelehnt |
+| R-8.19/w | Das Objekt in einem Zwischenwert ist ein Ort: `new B().bump();` und `make().id = 5;` bleiben erlaubt. | angenommen |
+| R-8.19/x | Unter einem Ergebnis `ref T` ist nichts schreibbar (Kapitel 5, „Schreibrecht eines Ergebnisses“). | abgelehnt |
+| R-8.19/y | Eine Schleifenvariable ohne `mut` ist nur lesbar, auch bei einem Grundtyp und auch in `for (T x : mut c)`: `x = v;`, `x++` und `f(mut x)` sind Fehler. | abgelehnt |
+| R-8.19/z | In `for (mut T x : mut c)` ist `x` schreibbar, und jede Zuweisung wirkt am Element, auf jedem Weg aus dem Durchlauf. | Laufzeit |
+| R-8.19/aa | `ref mut T x = mut ort;` ist schreibbar: `x = v;`, `x += v;`, `x++` und `f(mut x)` ändern den Ort, auch wenn der Block mit einer Exception endet. | Laufzeit |
+| R-8.19/ab | `ref T x = ort;` bleibt nur lesbar. | abgelehnt |
+| R-8.19/ac | Mit einem Objekttyp ändert eine `ref mut`-Variable das Objekt über seine Felder und `mut`-Methoden; ersetzen lässt es sich nicht (R-5.12). | Laufzeit, abgelehnt |
+| R-8.19/ad | Ein Aufruf ist kein Zuweisungsziel, auch nicht mit dem Ergebnis `ref mut T`: `counts.at(key) += 1;` ist ein Fehler. | abgelehnt |
+| R-8.19/ae | Der Ort wird zuerst gebunden (`ref mut i64 n = mut counts.at(key); n += 1;`) oder als `mut`-Argument übergeben (`inc(mut counts.at(key))`). | Laufzeit |
+
+Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M40), §24e (Tupel als Orte und Zwischenwerte, 15.12.2026).
+
+### R-8.20 Verbundzuweisung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.20/a | `x op= e;` bedeutet `x = x op e;`, wobei die Teilausdrücke von `x` nur einmal ausgewertet werden. | Laufzeit |
+| R-8.20/b | Das Ergebnis von `x op e` muss sich automatisch in den Typ von `x` umwandeln lassen. | abgelehnt |
+
+### R-8.23 for-each (Teile über Orte)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.23/a | `c` wird für die ganze Schleife lesend geliehen; `x` ist ein lesender Borrow auf das Element (Grundwerte und Strings: eine Kopie) und nur lesbar. | abgelehnt |
+| R-8.23/b | Mit `for (mut T x : mut c)` sind Sammlung und Element veränderbar geliehen. | Laufzeit |
+| R-8.23/c | Mit einem Grundtyp oder `string` als `T` ist `x` der Ort des Elements: Jede Zuweisung an `x` wirkt am Element, auf jedem Weg aus dem Durchlauf. | Laufzeit |
+| R-8.23/d | Über einen `string` ist `for (mut char ch : mut s)` ein Fehler: Seine Zeichen sind keine Orte. | abgelehnt |
+| R-8.23/e | Während der Schleife kann `c` nicht wachsen oder schrumpfen. | abgelehnt |
+| R-8.23/f | Bei der Zerlegung mit `mut` über ein festes Array, einen Vektor oder eine Slice aus Tupeln ist ein Teil mit `mut` der Ort seines Elements (Grundtyp, `string`) oder ein `ref mut`-Borrow; Teile ohne `mut` bleiben lesend. | Laufzeit, abgelehnt |
+| R-8.23/g | `mut` vor einem Teil verlangt `mut` vor der Quelle. | abgelehnt |
+| R-8.23/h | Über eine Kette, über Einträge, über eine Klasse mit `Iterable` oder `MutIterable` und in einem zerlegenden Lambda-Parameter ist `mut` ein Fehler. | abgelehnt |
+| R-8.23/i | `for (mut T x : c)` ohne `mut` vor der Quelle ist ein Fehler. | abgelehnt |
+
+Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
+
+## 2. Entscheidungstabellen
+
+### 2.1 Orte und Schreibrechte
+
+Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen kleine Fälle; jeder Fall ist eine Klasse mit einer statischen Methode `run()`. Die Kennung eines Falls ist `Wurzel/Zugriff/Operation/Element/Wirkung`.
+
+| Dimension | Wert | Bedeutung |
+|---|---|---|
+| Wurzel | `local` | eigene lokale Variable `T t` |
+| Wurzel | `const_local` | lokale `const`-Variable |
+| Wurzel | `static_const` | statische Konstante `CN::SC` |
+| Wurzel | `param_ro` | Parameter ohne `mut` (`T x`) |
+| Wurzel | `param_mut` | `mut`-Parameter (`mut T x`) |
+| Wurzel | `ref_bind` | `ref`-Bindung `ref T x = t;` |
+| Wurzel | `refmut_bind` | `ref mut`-Bindung `ref mut T x = mut t;` |
+| Wurzel | `loop_ro` | Schleifenvariable ohne `mut` (`for (T x : v)`) |
+| Wurzel | `loop_mut` | Schleifenvariable mit `mut` (`for (mut T x : mut v)`) |
+| Wurzel | `field_this_ro` | Feld `this.t` in einer Methode ohne `mut` |
+| Wurzel | `field_this_mut` | Feld `this.t` in einer `mut`-Methode |
+| Wurzel | `field_obj` | Feld `h.t` eines eigenen Objekts |
+| Wurzel | `field_ref_obj` | Feld `g.t` über einen lesenden Borrow `ref CN g = h;` |
+| Wurzel | `vec_elem` | Element `v[0]` eines eigenen Vektors |
+| Wurzel | `map_at` | Wert einer `Map` über `m.at(1)` |
+| Wurzel | `call_ref` | Ergebnis `ref T` eines Aufrufs (`h.view()`) |
+| Wurzel | `call_refmut` | Ergebnis `ref mut T` eines Aufrufs (`h.at()`) |
+| Wurzel | `call_value` | Wertergebnis eines Aufrufs (`h.get()`) |
+| Wurzel | `literal` | Tupelliteral |
+| Wurzel | `shared_field` | Feld `s.t` eines `shared`-Objekts |
+| Zugriff | `self` | die Wurzel selbst ist der Ort (`R`) |
+| Zugriff | `elem` | Tupelelement `R.0` |
+| Zugriff | `paren` | geklammert `(R).0` |
+| Zugriff | `nested` | geschachtelt `R.0.0` |
+| Zugriff | `field` | Feld eines Objekts im Element `R.0.v` |
+| Operation | `read` | lesen |
+| Operation | `assign` | `P = e;` |
+| Operation | `compound` | `P += e;` |
+| Operation | `incdec` | `P++;` |
+| Operation | `mut_arg` | `mut`-Argument `inc(mut P)` |
+| Operation | `ref_bind` | `ref E b = P;` |
+| Operation | `refmut_bind` | `ref mut E b = mut P;` und Schreiben über `b` |
+| Operation | `mut_method` | Aufruf einer `mut`-Methode `P.bump()` |
+| Operation | `tuple_target` | Tupelziel `(P, w) = (e, f);` |
+| Operation | `replace` | `replace(mut P, e)` |
+| Operation | `take` | `take(mut P)` |
+| Operation | `move` | Verschieben `Box o = P;` |
+| Element | `i64` | Grundtyp `i64` |
+| Element | `f64` | Grundtyp `f64` |
+| Element | `string` | `string` |
+| Element | `obj` | eigenes Objekt `Box` |
+| Element | `nobj` | nullbares Objekt `Box?` |
+| Wirkung | `none` | keine |
+| Wirkung | `index` | Index mit Wirkung `v[k++]` |
+| Wirkung | `rhs_same` | rechte Seite ändert denselben Ort (`P = P++ + 1;`, `P += P++;`) |
+| Wirkung | `rhs_sibling` | rechte Seite ändert einen Nachbarort (`P = S++;`, `P += S++;`) |
+
+Von Hand geprüfte Kerntabelle (Element `i64`, keine weiteren Borrow-Konflikte). ✓ heißt angenommen, ✗ abgelehnt mit der genannten Regel (und den Aussagen in Klammern). Hinter jeder Zelle steht der Fall, der sie prüft.
+
+| Ort | Lesen | Zuweisung | `mut`-Argument | `ref mut`-Bindung |
+|---|---|---|---|---|
+| eigene Variable `t.0` | ✓ `local/elem/read/i64/none` | ✓ `local/elem/assign/i64/none` | ✓ `local/elem/mut_arg/i64/none` | ✓ `local/elem/refmut_bind/i64/none` |
+| `const`-Variable `t.0` | ✓ `const_local/elem/read/i64/none` | ✗ R-8.18 (R-8.18/a, R-4.49/j) `const_local/elem/assign/i64/none` | ✗ R-8.18 (R-4.49/j, R-4.49/i) `const_local/elem/mut_arg/i64/none` | ✗ R-8.18 (R-4.49/j, R-4.49/i) `const_local/elem/refmut_bind/i64/none` |
+| lesender Borrow `r.0` (`ref`-Bindung) | ✓ `ref_bind/elem/read/i64/none` | ✗ R-8.19 (R-8.19/h, R-8.19/ab, R-4.49/i) `ref_bind/elem/assign/i64/none` | ✗ R-8.19 (R-8.19/ab, R-5.9/b) `ref_bind/elem/mut_arg/i64/none` | ✗ R-5.17 (R-8.19/ab, R-5.17/b) `ref_bind/elem/refmut_bind/i64/none` |
+| schreibender Borrow `r.0` (`ref mut`-Bindung) | ✓ `refmut_bind/elem/read/i64/none` | ✓ `refmut_bind/elem/assign/i64/none` | ✓ `refmut_bind/elem/mut_arg/i64/none` | ✓ `refmut_bind/elem/refmut_bind/i64/none` |
+| lesender Aufruf `get().0` (Ergebnis `ref T`) | ✓ `call_ref/elem/read/i64/none` | ✗ R-8.19 (R-4.49/r, R-5.24/h, R-5.24/d) `call_ref/elem/assign/i64/none` | ✗ R-5.24 (R-5.24/d, R-5.24/e) `call_ref/elem/mut_arg/i64/none` | ✗ R-5.24 (R-5.24/d, R-5.24/e) `call_ref/elem/refmut_bind/i64/none` |
+| veränderbarer Aufruf `m.at(k).0` (`Map.at`, Ergebnis `ref mut T`) | ✓ `map_at/elem/read/i64/none` | ✗ R-8.19 (R-4.49/r, R-5.24/h) `map_at/elem/assign/i64/none` | ✓ `map_at/elem/mut_arg/i64/none` | ✓ `map_at/elem/refmut_bind/i64/none` |
+| Literal `(1, 2).0` | ✓ `literal/elem/read/i64/none` | ✗ R-8.19 (R-8.19/v, R-4.49/w) `literal/elem/assign/i64/none` | ✗ R-8.19 (R-8.19/u, R-4.49/w) `literal/elem/mut_arg/i64/none` | ✗ R-5.24 (R-5.24/m) `literal/elem/refmut_bind/i64/none` |
+
+Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells schreibt `python -X utf8 cres-compiler/combos.py --table DATEI`.
+
+## 3. Invarianten
+
+| Invariante | Inhalt | Prüfungen |
+|---|---|---|
+| INV-1 | Ein lesender Borrow erzeugt kein Schreibrecht: Unter einem Parameter ohne `mut`, einer `ref`-Bindung, einer Schleifenvariable ohne `mut`, `this` in einer Methode ohne `mut` und einem Ergebnis `ref T` ist kein Ort schreibbar, auch nicht über Elemente und Felder. Gestützt durch R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; Ausnahme nur `shared`-Verweise auf dem Pfad (R-5.24/f, V-8), die in den Kombinationen nicht vorkommen. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-2 | Ein Zugriff (Tupelelement, Feld) erweitert die Rechte seines Ursprungs nicht: Was über `R.0`, `R.0.0` oder `R.0.v` erlaubt ist, verlangt ein Schreibrecht an `R` oder ein Objekt in einem Zwischenwert. Gestützt durch R-4.49/e und R-8.19/w; nicht gestützt, solange R-4.49/k gegen R-8.18/c steht (F-1). | `combos.py`, `fr-model/places/test_model.py` |
+| INV-3 | Ein Zwischenwert (Literal, Aufruf mit Wertergebnis) und seine Elemente sind kein schreibbarer Ort: kein Ziel, kein `mut`-Argument, keine Bindung; nur ein Objekt darin ist ein Ort. Gestützt durch R-8.19/u, R-8.19/v, R-8.19/w, R-4.49/w, R-5.24/l, R-5.24/m. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-4 | Ein unzulässiges Schreiben wird beim Übersetzen abgelehnt, mit einem Fehler in der Zeile der Operation; zur Laufzeit wird nur über `shared`-Wurzeln geprüft (V-1, Satz 5.3). Gestützt durch R-8.1 und Satz 5.1 bis 5.3. | `combos.py`, `fuzz_mut.py`, `crescc test`, `cresc test` |
+| INV-5 | Ein gültiges Programm verursacht keinen inneren Fehler des Compilers; jedes Programm endet mit einem Urteil nach R-8.1. Nicht ausdrücklich festgelegt; folgt aus R-8.1 (Verstöße sind Fehler, ein Programm ohne Fehler wird übersetzt) und R-12.6. | `fuzz_lang.py`, `fuzz_mut.py`, `combos.py` |
+| INV-6 | Gruppierende Klammern ändern die Bedeutung nicht (V-14.6, R-5.24/e): `(R).0` hat dasselbe Urteil und dieselbe Ausgabe wie `R.0`. Ausnahmen nach V-14.6: Klammern um den Aufgerufenen eines Aufrufs, um eine Kette mit `?.` und um ein Zahlliteral nach einem Minus. | `variants.py parens`, `combos.py`, `fr-model/places/test_model.py` |
+| INV-7 | Die drei Laufzeiten (`cresc run`, `cresi`, natives Programm) verhalten sich in beiden Modi gleich, bis auf die Unterschiede von R-12.5. Gestützt durch R-14.7, R-12.2 bis R-12.5. | `combos.py`, `compare_c.py`, `crescc test`, `cresc test` |
+| INV-8 | Verdichtung, Spezialisierung und der Release-Modus erhalten das Verhalten. Die Kapitel kennen Verdichtung und Spezialisierung nicht; gestützt nur mittelbar durch R-12.4 und R-12.5, weil sie nicht zu den erlaubten Unterschieden gehören. | `combos.py`, `compare_c.py`, `crescc test` |
+| INV-9 | Ausdrücke mit Wirkung folgen der Reihenfolge von R-8.4 und Kapitel 12: Ziel vor rechter Seite, Verbundzuweisung mit dem alten Wert, Tupelziel nach der rechten Seite, jeder Teilausdruck genau einmal. Gestützt durch R-8.2/a, R-8.4/a bis /c, R-8.4/m, R-8.8/c, R-8.20/a und R-12.6. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+
+## 4. Offene Fragen
+
+| Frage | Fall/Aussage | Klasse | Frage | Vorschlag |
+|---|---|---|---|---|
+| F-1 | R-4.49/k gegen R-8.18/b, R-8.18/c; Fälle `const_local/field/*` mit schreibender Operation und `const_local/{elem,paren,nested}/{mut_method,mut_arg,refmut_bind}/{obj,nobj}` (Modell: offen) | widersprüchlich festgelegt | R-8.18 sagt, `const` gelte tief, über die Variable würden keine Felder gesetzt und keine `mut`-Methoden aufgerufen. R-4.49 sagt, die Felder eines Objekts in einem Element einer `const`-Variable „bleiben schreibbar wie die eines Objekts in der Variable selbst“, §24e „so schreibbar wie“. Die Felder eines Objekts in der Variable selbst sind nach R-8.18/c gerade nicht schreibbar. Ist `t.0.v = 7;` (und `t.0.bump()`, `inc(mut t.0)` mit Objekt) bei `const (HI, i64) t` erlaubt? | R-4.49 an R-8.18 angleichen: „Die Felder eines Objekts in einem Element einer `const`-Variable sind so wenig schreibbar wie die eines Objekts in der Variable selbst (R-8.18: `const` gilt tief).“ Soll es anders sein, muss R-8.18 die Ausnahme selbst nennen. |
+| F-2 | `*/*/refmut_bind/nobj/*` (Modell: Fehler in der Zeile `b = null;`); `*/*/assign/nobj/*` und `take` mit `self` unter `param_mut`, `refmut_bind`, `loop_mut`, `map_at`, `call_refmut` (Modell: Fehler); R-8.19/o, R-8.19/ac, R-5.12/a | nicht festgelegt | R-8.19/o und R-8.19/ac verbieten, das Objekt hinter einem `mut`-Parameter oder einer `ref mut`-Variable „mit Objekttyp“ zu ersetzen; Kapitel 5 begründet es mit den Untertypen (über einen `mut`-Borrow werden nur Felder gesetzt, nie das ganze Objekt ersetzt). Die Kapitel sagen nicht ausdrücklich, dass ein nullbarer Objekttyp `Box?` ein Objekttyp in diesem Sinn ist; das Modell nimmt es an, weil die Begründung genauso gilt. Damit ist `b = null;` nach `ref mut Box? b = mut P;` in jedem Fall ein Fehler, und die Fälle `refmut_bind/nobj` prüfen nur diese Zeile. (Die Hilfsmethode `U::incN` in `combos.py` ersetzt das Objekt seit dem 16.12.2026 nicht mehr.) | In R-8.19 „Objekttyp, auch nullbar (`T?`)“ schreiben. In `combos.py` die Schreibzeile von `refmut_bind` für `nobj` als `if (b != null) { b.n += 100; }` fassen, damit die Fälle wieder den Ort `P` prüfen. |
+| F-3 | `map_at`, `call_refmut` mit `incdec` auf `R.0`; `S++` unter einem Aufruf oder Zwischenwert bei `rhs_sibling`; R-8.8/a, R-5.24/h, R-4.49/r, R-8.19/v (Modell: Fehler) | nicht festgelegt | R-8.8 erlaubt als Operand von `++` „ein Element“, und R-4.49/g zählt `t.i++` zu den Schreibformen. R-5.24/h, R-4.49/r und R-8.19/v sprechen aber nur von „Zuweisungszielen“ bzw. „Zielen“. Ist `m.at(1).0++` oder `h.get().1++` ein Fehler? Das Modell behandelt den Operand von `++`/`--` wie ein Zuweisungsziel (R-8.12 nennt beide nebeneinander, R-4.46 behandelt `x++` wie `x += 1`). | In R-8.8 ergänzen: „Für den Operanden gelten dieselben Einschränkungen wie für ein Zuweisungsziel (R-8.19).“ |
+| F-4 | `replace`/`take` mit einer Variablen, einem Vektorelement, einem Borrow mit Grundtyp oder einem Ergebnis `ref mut T` als Argument (`replace(mut t, 7)`, `take(mut v[0])`, `replace(mut h.at(), 7)`); R-5.7, V-3, R-8.19/q (Modell: erlaubt, außer das Objekt hinter einem Borrow) | nicht festgelegt | V-3 und R-5.7 nennen nur Felder und seit M54 Tupelelemente. R-8.13 nennt `replace` und `take` eingebaute Funktionen, deren Argument `mut` ist, und R-8.19/q sagt, was ein `mut`-Argument sein darf. Gilt `replace` für jeden Ort, der `mut`-Argument sein darf? | In R-5.7 (bzw. V-3) festhalten: „`replace` und `take` nehmen jeden Ort, der `mut`-Argument sein darf und dessen Wert ersetzt werden darf: Variable, Feld, Element, Tupelelement, einen Borrow oder ein Ergebnis `ref mut T` mit Grundtyp oder `string`; nicht das Objekt hinter einem `mut`-Parameter, einer `ref mut`-Bindung, einer Schleifenvariable mit `mut` oder einem Ergebnis `ref mut T`.“ Stand M55: Beide Prüfer lehnen jetzt ab, das Objekt hinter einem Borrow mit `replace` oder `take` zu ersetzen (R-8.19/o, R-8.19/ac; Tests `n142`–`n146` in Kapitel 5); vorher nahmen sie es an, und das Objekt hatte danach zwei Besitzer. Offen bleibt der Rest der Frage. |
+| F-5 | `const_local/self/move/obj/none` (Modell: angenommen) | nicht festgelegt | Darf aus einer `const`-Variable verschoben werden (`const Box t = …; Box o = t;`)? R-8.18 verbietet nur Neuzuweisung, `mut`-Methoden und Feldschreiben; danach wäre das Objekt über `o` veränderbar. | Ausdrücklich erlauben: „Verschieben aus einer `const`-Variable ist erlaubt; der neue Besitzer bestimmt die Veränderbarkeit.“ Oder ausdrücklich verbieten, wenn `const` den Wert für die ganze Lebensdauer schützen soll. |
+| F-6 | `map_at/*/ref_bind/*`, `call_refmut/*/ref_bind/*`; R-5.24/i (Modell: erlaubt) | nicht festgelegt | R-5.24/i: „`ref` und `ref mut` binden ein Ergebnis `ref T` bzw. `ref mut T`“. Darf `ref` ein Ergebnis `ref mut T` lesend binden (`ref i64 b = m.at(1);`)? Das „bzw.“ lässt sich als Zuordnung lesen. | „`ref` bindet ein Ergebnis `ref T` oder `ref mut T`, `ref mut` nur ein Ergebnis `ref mut T`; die Leihe auf den Empfänger hat den Modus der Methode.“ |
+| F-7 | R-8.8/c | widersprüchlich festgelegt | Die deutsche Fassung von R-8.8 sagt „Der Operand wird nur einmal ausgewertet“, die englische nicht. Das Modell folgt der deutschen (`v[k++]++` erhöht `k` einmal). | Den Satz in die englische Fassung übernehmen. Stand M55: erledigt, der Satz steht jetzt auch in der englischen Fassung. |
+| F-8 | `static_const/*/ref_bind/*`; R-5.17/e, R-4.51/k (Modell: erlaubt) | nicht festgelegt | §17 sagt, der Initialisierer einer `ref`-Bindung sei „ein Ort (Variable, Feld oder Indexzugriff)“. Ist eine statische Konstante (`ref i64 b = K::SC;`) ein solcher Ort? „Lokale Slices“ nennt sie als Quelle eines Bereichs. | In R-8.16 oder Kapitel 5 Abschnitt 7: „Der Initialisierer von `ref` ist eine Variable, ein Feld, eine statische Konstante, ein Element oder ein bindbares Ergebnis (R-5.24).“ Stand M55: Beide Compiler lehnen ab (kein Ort); das Modell urteilt bis zur Entscheidung „offen“. |
+| F-9 | `map_at/elem/assign/*` gegen R-8.4 (`k.all()[0] = e;`); R-5.24/h | festgelegt, aber vermutlich unerwünscht | Unter einem Ergebnis `ref mut T` ist ein Vektorelement Zuweisungsziel (`k.all()[0] = e;` steht in R-8.4 als gültiges Ziel), ein Tupelelement nicht (`m.at(k).0 = e;`), obwohl beide nach R-4.49/b „ein Ort wie ein Feld“ sind und ein Feld darunter Ziel ist (`m.at(k).0.v = e;`). Die Begründung in §24c („ein Ausdruck, der wie ein Wert aussieht, ändert nichts“) trifft beide gleich. | Entweder Tupelelemente unter `ref mut T` als Ziel zulassen wie Felder und Vektorelemente, oder die Ausnahme in R-5.24/h begründen. Das Modell folgt dem Text (Fehler). |
+| F-10 | R-5.24/f, V-8; `a12_shared_field_under_ref_result.cres` | nicht festgelegt | Darf man über ein `shared`-Feld unter einem Ergebnis `ref T` oder unter einer `ref`-Variable schreiben (`s.peek().leaf.bump();`, `r.leaf.bump();`)? V-2 (ein Pfad über `shared` wird zur lokalen Kopie) und V-8 (Objekte hinter einem `shared`-Feld bleiben veränderbar) sprechen dafür; „Lokale Slices“ (eine Kopie des Verweises ist ein eigener Ort) auch. Beide Prüfer lehnen es ab (R-5.10, R-5.13, R-5.9); der Test nimmt den Umweg `shared Leaf x = s.peek().leaf;`. | Entweder in Kapitel 5 Abschnitt „Schreibrecht eines Ergebnisses“ festhalten, dass `κ = ro` auch durch `shared`-Felder gilt, oder V-8 dort ausdrücklich anwenden und beide Prüfer anpassen. |
+| F-11 | R-5.17/e, R-5.24/j; `ref Item? x = b?.item;` | widersprüchlich festgelegt | R-5.17/e verlangt für eine `ref`-Bindung einen Ort, R-5.24/j sagt, mit `?.` sei der Pfad kein Ort. Beide Prüfer nehmen die lesende Bindung über `?.` trotzdem an (`ref mut` lehnen sie ab, n160). | Entweder die lesende Bindung über `?.` wie bei `as` (R-4.23/j) ausdrücklich erlauben (das Ergebnis ist ein Borrow oder `null`), oder sie in beiden Prüfern ablehnen. |
+| F-12 | R-8.4/u; Nacharbeit B-1 | festgelegt, aber nicht umgesetzt | „Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben.“ Ersetzt die rechte Seite über einen zweiten Verweis das `shared`-Objekt, durch das das Ziel geht (`k.inner.ns[0] = Util::swap(j);`), geben alle drei Laufzeiten das alte Objekt sofort frei, nicht am Ende der Anweisung. Der Wert geht richtig in das neue (R-8.4/l). | Die Laufzeiten halten die Objekte auf dem Pfad bis zum Ende der Anweisung (Nacharbeit B-1), oder die Aussage wird auf „bis die rechte Seite ausgewertet ist“ abgeschwächt. |
+| F-13 | R-8.27, R-5.3; beim Durchsehen der Mutanten von `consume` | nicht festgelegt | Gelten die Regeln für Besitz und Leihen in unerreichbarem Code? `ref Box r = a; return 1; Box b = r;` meldet in beiden Prüfern nur die Warnung R-8.27; die Flussanalyse prüft unerreichbare Anweisungen nicht auf Besitz, wohl aber auf Typen. R-8.27 sagt nur, dass das Programm übersetzt wird. | Festhalten, dass unerreichbarer Code nur auf Typen geprüft wird (dann ein angenommener Test mit `WARNUNG`), oder dass alle Regeln gelten. |

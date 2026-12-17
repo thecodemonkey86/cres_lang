@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – Laufzeit.
 // Regel: R-4.49, R-8.5
+// Aussage: R-4.49/a, R-4.49/ac, R-4.49/z
 // Erwartet: Ausgabe "4 vier\n40 vier vier\nsieben 7\neins 1.5\n4\nzwei\n-\n<a> a\na\nb\nc\n5\nd\n4\na 1\nende\nfrei a\nfrei b\nfrei c\nfrei d"; Exit-Code 0
 // Elementzugriff t.i an Variable, Parameter, Feld, Ergebnis, Vektorelement und mit ?.; verschachtelt
 // (t.0.1); ein Objekt im Tupel wird nur geliehen, nicht kopiert und nicht verschoben.

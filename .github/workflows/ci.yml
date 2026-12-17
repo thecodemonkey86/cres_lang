@@ -4,6 +4,10 @@ on:
   push:
     branches: [master]
   pull_request:
+  # M55: every night the job fuzz with seeds from the date, all cases of combos.py and a part of
+  # the mutants of the checkers (the part changes with the date)
+  schedule:
+    - cron: "23 2 * * *"
   # M53: a run by hand with other seeds for the job fuzz (the seeds of a push are fixed)
   workflow_dispatch:
     inputs:
@@ -16,6 +20,7 @@ permissions:
 
 jobs:
   tests:
+    if: github.event_name != 'schedule'
     name: Rust implementation cresc and cross-checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -29,6 +34,10 @@ jobs:
           persist-credentials: false
       - name: Test the Rust workspace
         run: cargo test --locked --workspace --manifest-path cresc/Cargo.toml
+      - name: Check the specification (references, German and English versions, named tests) and the reference model for places
+        run: |
+          python -X utf8 cres-grammar/tools/spec_check.py
+          python -X utf8 fr-model/places/test_model.py
       - name: Build cresc
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Run syntax tests with cresc
@@ -86,6 +95,7 @@ jobs:
           exit $LASTEXITCODE
 
   self-hosted:
+    if: github.event_name != 'schedule'
     name: Self-hosted compiler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # On Windows the job took 63 to 90 minutes in December 2026, depending on the runner
@@ -210,6 +220,7 @@ jobs:
           exit $LASTEXITCODE
 
   sanitizers:
+    if: github.event_name != 'schedule'
     name: Sanitizers (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -280,19 +291,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc]
+        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants]
     env:
       FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Seeds of the nightly run from the date (M55)
+        if: github.event_name == 'schedule'
+        run: echo "FUZZ_SEED=$(( $(date +%s) / 86400 % 100000 ))" >> "$GITHUB_ENV"
       - name: Allow the sanitizers to map their shadow memory
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Bootstrap crescc from the C seed and build cresi
+        # the mutants of the checkers run only at night and by hand
+        if: matrix.part != 'checker-mutants' || (github.event_name != 'push' && github.event_name != 'pull_request')
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc'
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos'
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -338,7 +354,24 @@ jobs:
           ./cresc/target/debug/cresc test cres-compiler/build/variants/rename
           ./cresc/target/debug/cresc test cres-compiler/build/variants/order
           ./cresc/target/debug/cresc test cres-compiler/build/variants/fmt
+      - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi, native in both modes)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls cresc,crescc,cresi,native,release
+      - name: Decision table natively without compact storage and without specialization (nightly)
+        if: matrix.part == 'combos' && github.event_name != 'push' && github.event_name != 'pull_request'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls nocompact,nospec
+      - name: Mutants of the checkers, a part per night (M55)
+        if: matrix.part == 'checker-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
+        run: |
+          cargo build --locked --manifest-path cresc/Cargo.toml
+          python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 8 ))/8" --max-time 600
+          python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 24 ))/24" --max-time 1200
   vscode:
+    if: github.event_name != 'schedule'
     name: VS Code extension package
     runs-on: ubuntu-24.04
     timeout-minutes: 15

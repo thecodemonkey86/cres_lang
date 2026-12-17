@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3
+// Aussage: R-5.3/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (aus einem Vektor wird nur über mut-Methoden wie pop und remove herausgenommen).
+class Box {
+public:
+    i64 id = 1;
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(), new Box()];
+    Box a = v.remove(0);
+    Box b = v[0]; // FEHLER
+    print(a.id.toString());
+    return 0;
+}

@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.3, R-5.7, R-8.20
+// Aussage: R-8.4/o
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die rechte Seite verschiebt das Objekt, in dem das Ziel liegt).
 class Box {
 public:

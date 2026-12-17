@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.3, V-9, R-4.23
+// Aussage: R-4.23/f
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as auf shared Shape ergibt shared Circle?).
 class Shape {
 public:

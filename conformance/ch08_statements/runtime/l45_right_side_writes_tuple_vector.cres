@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.8, R-4.49
+// Aussage: R-8.4/a, R-8.8/b, R-4.49/g
+// Erwartet: Ausgabe "20 21\n41 21\n6 6\n2.5 1.5 1\n8 7"; Exit-Code 0
+// M55 (combos.py): Schreibt die rechte Seite ein anderes Element desselben Tupels in einem Vektor,
+// bleibt ihre Wirkung; nativ schrieb die Kopie des Tupels den alten Nachbarn zurück.
+class T {
+public:
+    static void run() {
+        (i64, i64)[] v = [(10, 20), (11, 21)];
+        v[0].0 = v[0].1++;
+        print(v[0].0.toString() + " " + v[0].1.toString());
+        v[0].0 += v[0].1 - 10 + v[0].1++ - 11;
+        print(v[0].0.toString() + " " + (v[0].1 - 1).toString());
+        (i64, i64)[] w = [(1, 2)];
+        i64 k = 0;
+        w[k].0 = ++w[k].1 + 2;
+        w[k].1 = w[k].0++ + 1;
+        print(w[0].0.toString() + " " + w[0].1.toString());
+        (f64, f64)[] f = [(0.5, 1.5)];
+        i64 n = 0;
+        f[n++].0 = f[0].1 + 1.0;
+        print(f[0].0.toString() + " " + f[0].1.toString() + " " + n.toString());
+        (i64, i64)[] g = [(1, 7)];
+        g[0].0 = g[0].1++ + 1;
+        print((g[0].0).toString() + " " + (g[0].1 - 1).toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::run();
+    return 0;
+}

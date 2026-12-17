@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-4.23, R-5.3
+// Aussage: R-4.23/h, R-4.23/i
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch das Objekt eines Aufrufs wechselt den Besitzer nicht über as).
 class Shape {
 public:

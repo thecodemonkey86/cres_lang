@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: V-3, R-5.3
+// Aussage: R-5.3/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: aus einem Feld wird nicht verschoben).
+// Erzeugt von cres-compiler/combos.py (M55), Fall field_this_mut/self/move/obj/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_field_this_mut_self_move_obj_none {
+public:
+    Box t = new Box(10);
+    i64 u = 20;
+    void go() mut {
+        Box o = this.t; // FEHLER
+        print("c_field_this_mut_self_move_obj_none m " + o.n.toString());
+    }
+    static void run() {
+        c_field_this_mut_self_move_obj_none h = new c_field_this_mut_self_move_obj_none();
+        h.go();
+    }
+}
+
+i32 main(string[] args) { return 0; }

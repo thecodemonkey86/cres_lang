@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.2, R-8.4, R-12.4, R-12.6
+// Aussage: R-8.4/d
 // Erwartet: Ausgabe "links\nrechts\narg1\narg2\nindex\nwert\n21"; Exit-Code 0
 class Probe {
 public:

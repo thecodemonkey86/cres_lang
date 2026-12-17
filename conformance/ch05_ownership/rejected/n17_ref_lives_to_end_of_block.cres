@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17 (T-Borrow), ref-Deklaration
+// Aussage: R-5.17/c, R-5.17/f
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (first ist bis zum Blockende geliehen).
 package conformance.ch05;
 

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.3, R-4.23
+// Aussage: R-4.23/c, R-5.3/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von as ist ein Borrow auf s; solange c lebt, wird s nicht verschoben).
+class Shape {
+public:
+    i64 id = 1;
+}
+
+class Circle : Shape {
+public:
+    i64 radius = 2;
+}
+
+class Util {
+public:
+    static void keep(own Shape s) { }
+}
+
+i32 main(string[] args) {
+    Shape s = new Circle();
+    ref Circle? c = s as Circle;
+    Util::keep(s); // FEHLER
+    print(c == null ? "n" : "v");
+    return 0;
+}

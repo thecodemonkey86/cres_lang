@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss übersetzt werden.
 // Regel: R-5.3, R-5.12, R-5.15, R-5.16, V-5
+// Aussage: R-5.12/c
 package conformance.ch05;
 
 class Foo {

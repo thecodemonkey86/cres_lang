@@ -1727,6 +1727,11 @@ impl<'p> Checker<'p> {
                     self.err_also(iter.span, "R-6.2", also, msg);
                 }
                 let it = Self::strip_null(&it);
+                // M55: for (mut T x : c) ohne mut vor der Quelle schrieb über einen lesenden Borrow
+                // (R-8.23: nur for (T x : c) und for (mut T x : mut c))
+                if *mutable && !*borrow_mut && !it.is_error() && !name.name.starts_with('$') {
+                    self.err_also(iter.span, "R-8.23", vec!["R-5.17"], "for (mut T x : c) requires mut before the source: for (mut T x : mut c)");
+                }
                 let el = self.element_type(&it, *mutable, iter.span);
                 self.push_scope();
                 // R-5.17: Die Schleife leiht den Behälter bis zu ihrem Ende.
@@ -2519,6 +2524,11 @@ impl<'p> Checker<'p> {
                         // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
                         LocalKind::Ref(m) if !m || !matches!(l.ty.unformed(), Ty::Prim(_)) => {
                             self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name))
+                        }
+                        // M55 (R-8.24): eine Bindung eines case ist ein lesender Borrow auf die Daten
+                        // der Variante, kein eigenes Objekt; ein Grundwert ist eine Kopie
+                        LocalKind::Bound(false) if !matches!(l.ty.unformed(), Ty::Prim(_)) => {
+                            self.err_also(e.span, "R-8.19", vec!["R-8.24"], format!("{} is bound by case and borrows the data of the variant; it cannot be set", n.name))
                         }
                         // Eine spätere Zuweisung würde die neue Quelle nicht leihen. Für die
                         // Hilfsvariablen einer Kette ($seq…) meldet assign R-4.51
@@ -5656,8 +5666,17 @@ impl<'p> Checker<'p> {
             "take" => {
                 expect(self, 1);
                 let t = args.first().map(|a| self.field_arg(a)).unwrap_or(Ty::Error);
-                if !t.is_error() && !matches!(t.unformed(), Ty::Nullable(_)) {
+                // M55: für eine Variable zählt der deklarierte Typ, auch wenn sie verengt ist; danach
+                // ist sie null und nicht mehr verengt (R-6.11)
+                let declared = args.first().is_some_and(|a| self.declared_nullable(&a.expr, &t));
+                if !t.is_error() && !matches!(t.unformed(), Ty::Nullable(_)) && !declared {
                     self.err(span, "R-5.7", "take requires a nullable field");
+                }
+                if let Some(a) = args.first() {
+                    self.no_borrowed_object(&a.expr);
+                    if let Some(id) = self.bare_local(&a.expr) {
+                        self.flow.unnarrow(id, "R-6.11");
+                    }
                 }
                 Some((t, CallFacts { nodiscard: false, ..plain }))
             }
@@ -5671,6 +5690,9 @@ impl<'p> Checker<'p> {
                     self.consume(&a.expr, &v, &t, "R-5.3", &["R-5.7"]);
                 }
                 let t = args.first().map(|a| self.field_arg(a)).unwrap_or(Ty::Error);
+                if let Some(a) = args.first() {
+                    self.no_borrowed_object(&a.expr);
+                }
                 Some((t, plain))
             }
             "same" => {
@@ -5686,6 +5708,43 @@ impl<'p> Checker<'p> {
 }
 
 impl Checker<'_> {
+    /// M55: `replace` und `take` ersetzen nie das Objekt hinter einem Borrow, wie eine Zuweisung
+    /// (R-8.19, R-5.12): kein `mut`-Parameter, keine `ref mut`-Variable und keine `mut`-
+    /// Schleifenvariable mit Objekttyp, kein Ergebnis `ref mut C` eines Aufrufs.
+    fn no_borrowed_object(&mut self, e: &ast::Expr) {
+        let mut x = e;
+        while let E::Paren(y) = &x.kind {
+            x = y;
+        }
+        match &x.kind {
+            E::Name(n) if !n.name.starts_with('$') => {
+                if let Some(l) = self.find_local(&n.name).cloned() {
+                    if matches!(l.kind, LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) | LocalKind::Loop(true) | LocalKind::Ref(true))
+                        && !matches!(l.ty.unformed(), Ty::Prim(_))
+                    {
+                        self.err_also(x.span, "R-8.19", vec!["R-5.12"], format!("{} is a borrow, so the object cannot be replaced", n.name));
+                    }
+                }
+            }
+            E::Call { .. } => {
+                let t = self.probe(|c| c.expr(x, None));
+                if matches!(Self::strip_null(t.unformed()), Ty::Named(..)) {
+                    self.err_also(x.span, "R-8.19", vec!["R-5.12"], format!("the result of {} is a borrow, so the object cannot be replaced", expr_text(x)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Die lokale Variable, wenn der Ausdruck nur ihr Name ist (in Klammern)
+    fn bare_local(&self, e: &ast::Expr) -> Option<LocalId> {
+        match &e.kind {
+            E::Paren(x) => self.bare_local(x),
+            E::Name(n) => self.find_local(&n.name).map(|l| l.id),
+            _ => None,
+        }
+    }
+
     /// Das Feld in `take(mut x.f)` und `replace(mut x.f, v)`: ein Ort, der verändert wird (R-5.7).
     fn field_arg(&mut self, a: &ast::Arg) -> Ty {
         let t = self.expr(&a.expr, None);

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/o, R-5.12/a, R-5.7/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (take ersetzt das Objekt hinter einem mut-Parameter durch null, auch nicht bei einem nullbaren Objekttyp).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class T {
+public:
+    static void f(mut Box? b) {
+        Box? old = take(mut b); // FEHLER
+    }
+}

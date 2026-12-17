@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.13
+// Aussage: R-5.24/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis ref T mit T = shared Box ist schreibbar wie eine shared-Variable, q nicht; beide Zweige von ?: müssen es sein).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class W<T> {
+public:
+    T item;
+    constructor(own T item) { this.item = item; }
+    ref T peek() { return item; }
+}
+
+class H {
+public:
+    static void run(bool c, Box q) {
+        W<shared Box> w = new W<shared Box>(new Box());
+        w.peek().n = 3;
+        (c ? w.peek() : q).n = 2; // FEHLER
+    }
+}

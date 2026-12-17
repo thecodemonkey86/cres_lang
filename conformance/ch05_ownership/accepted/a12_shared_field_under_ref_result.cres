@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.24, V-2
+// Aussage: R-5.24/f
+// Unter einem Ergebnis ref T ist nichts schreibbar; eine shared-Referenz auf dem Pfad beginnt aber
+// einen eigenen Ort wie bei einer Variablen: als Kopie der Referenz in einer shared-Variable sind
+// mut-Methode, Feld, Element und mut-Argument erlaubt.
+class Leaf {
+public:
+    i64 n = 1;
+    i64[] ns = [1, 2];
+    void bump() mut { n++; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref Box peek() { return box; }
+}
+
+class Util {
+public:
+    static void inc(mut i64 x) { x++; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    shared Leaf x = s.peek().leaf;
+    x.bump();
+    x.n = 5;
+    x.ns[0] = 7;
+    x.ns.push(3);
+    Util::inc(mut x.n);
+    print($"{s.peek().leaf.n} {s.box.leaf.ns.length}");
+    return 0;
+}

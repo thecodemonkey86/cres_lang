@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-8.5
+// Aussage: R-8.19/a
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Zuweisungen sind keine Ausdrücke).
 package conformance.ch08;
 

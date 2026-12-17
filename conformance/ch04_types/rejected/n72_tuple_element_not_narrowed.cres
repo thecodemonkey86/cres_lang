@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-6.4, R-4.49
+// Aussage: R-4.49/y
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupelelement wird wie ein Feld nicht verengt).
+class Box {
+public:
+    i64 id = 1;
+}
+
+i32 main(string[] args) {
+    (Box?, i64) t = (new Box(), 1);
+    if (t.0 != null) {
+        print(t.0.id.toString()); // FEHLER
+    }
+    return 0;
+}

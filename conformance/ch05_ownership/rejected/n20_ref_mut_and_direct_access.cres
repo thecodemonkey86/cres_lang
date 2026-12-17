@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17 (T-Borrow), Exklusivität
+// Aussage: R-5.17/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a ist durch g veränderbar geliehen).
 package conformance.ch05;
 

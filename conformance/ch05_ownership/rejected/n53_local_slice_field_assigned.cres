@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.13
+// Aussage: R-4.51/g
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Feld eines Elements liegt unter der lesenden Leihe).
 class Box {
 public:

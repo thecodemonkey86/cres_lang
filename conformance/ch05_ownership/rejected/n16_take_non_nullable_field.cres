@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.7, V-3
+// Aussage: R-5.7/d
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (take gibt es nur für nullbare Felder; replace verwenden).
 package conformance.ch05;
 

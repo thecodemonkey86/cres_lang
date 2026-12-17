@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-5.17, R-8.19
+// Aussage: R-8.23/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (während for (mut x : mut xs) ist xs geliehen und nicht änderbar).
 package conformance.ch08;
 

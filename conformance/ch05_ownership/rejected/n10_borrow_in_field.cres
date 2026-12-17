@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.3 (T-Move), R-5.13
+// Aussage: R-5.3/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (f ist nur geliehen und kann nicht gespeichert werden).
 package conformance.ch05;
 

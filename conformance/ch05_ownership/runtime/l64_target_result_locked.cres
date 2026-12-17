@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.24, R-8.4, V-1
+// Aussage: R-8.4/n, R-8.4/t
 // Erwartet: Ausgabe "2\n3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
 // Beginnt das Ziel an einem Ergebnis ref mut T, bleibt der Empfänger geliehen, bis der Wert feststeht:
 // Lesen darf ihn die rechte Seite, ändern nicht.

@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17
+// Aussage: R-5.17/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von twin() ist ein Zwischenwert, auch wenn der Empfänger ein Borrow ist; er ist am Ende der Anweisung freigegeben).
 class Box {
 public:

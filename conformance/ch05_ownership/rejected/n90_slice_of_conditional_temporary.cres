@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17
+// Aussage: R-4.51/l
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine der beiden Quellen ist ein Zwischenwert).
 class Box {
 public:

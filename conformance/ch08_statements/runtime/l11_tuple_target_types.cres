@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-4.35
+// Aussage: R-8.4/f, R-8.4/h
 // Erwartet: Ausgabe "1|2|18446744073709551615|1.5|8|20|10"; Exit-Code 0
 // Ein Tupel-Literal rechts von einem Tupelziel übernimmt die Typen der Ziele; Elemente mit
 // Index dürfen mehrfach vorkommen und werden von links nach rechts zugewiesen.

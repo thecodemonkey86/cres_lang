@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.49
+// Aussage: R-4.49/ad
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Entry ist kein Tupel; key und value sind Felder).
 using cres.collections.Map;
 using cres.collections.Entry;

@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24
+// Aussage: R-5.24/s
+// Erwartet: Ausgabe "5 a\n5 16 a ab!"; Exit-Code 0
+// Ein Ergebnis ref T mit Grundtyp oder string bleibt eine Kopie: Was danach mit der Kopie geschieht,
+// ändert den Ort im Empfänger nicht.
+class Cell {
+public:
+    i64 n = 5;
+    string s = "a";
+    ref i64 peek() { return n; }
+    ref string text() { return s; }
+}
+
+class Util {
+public:
+    static void inc(mut i64 x) { x++; }
+    static void mark(mut string t) { t = t + "!"; }
+}
+
+i32 main(string[] args) {
+    Cell c = new Cell();
+    print(c.peek().toString() + " " + c.text());
+    i64 x = c.peek();
+    x += 10;
+    Util::inc(mut x);
+    string t = c.text();
+    t = t + "b";
+    Util::mark(mut t);
+    print($"{c.n} {x} {c.s} {t}");
+    return 0;
+}

@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""Mutants of the semantic checkers (M55): does the test suite notice an error in the checker?
+
+Targeted changes to the functions for places, write permission, loans and ownership in both
+checkers -- `body.rs` of cresc and `Checker.cres` of crescc -- one at a time. Every mutant is built
+in a copy of the sources (own target directory or build cache) and checked with
+
+  1. the cases of combos.py (static verdict, rules and every message of this compiler), compared
+     with the unchanged compiler,
+  2. the accepted and rejected conformance tests of all chapters, for cresc also the runtime tests
+     of chapters 4, 5, 8, 10 and 12 in its interpreter,
+  3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 8, 10 and 12, built
+     natively with a fresh build cache (the checker records moves and places for the code generator).
+
+A mutant is killed when a case changes its verdict or a test fails; it survives when everything
+stays as before. A mutant that does not build is stillborn and does not count. Mutation score:
+killed / (all built mutants - equivalent ones). Equivalent mutants are listed with a reason in
+cres-compiler/mutants-equivalent.txt ("ID  # reason").
+
+Operators: if-negate (negate the condition of an if), return-flip (return true <-> false),
+bool-flip (another true/false literal, e.g. ref treated like ref mut), relop (== != < <= > >=),
+logic (&& <-> ||), drop-err (remove the statement that reports the error).
+
+Usage (from the repository root, MSVC environment for crescc):
+  python -X utf8 cres-compiler/mutate_checker.py --list [--impl cresc]
+  python -X utf8 cres-compiler/mutate_checker.py --impl cresc [--jobs 3] [--only REGEX] [--part K/N]
+  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --report FILE [--max-time SECONDS]
+Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept).
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import combos  # noqa: E402
+
+EXE = ".exe" if os.name == "nt" else ""
+
+TARGETS = {
+    "cresc": {
+        "file": "cresc/crates/cres-sema/src/body.rs",
+        "lang": "rust",
+        "funcs": ["writable", "writable_value", "writable_root", "lvalue", "consume", "element_of_call"],
+    },
+    "crescc": {
+        "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
+        "lang": "cres",
+        "funcs": ["writable", "writableValue", "writableRoot", "lvalue", "consume", "placeUnderCall"],
+    },
+}
+
+EQUIV_FILE = os.path.join(HERE, "mutants-equivalent.txt")
+
+
+# ---------------------------------------------------------------------------------------------
+# Finding functions and generating mutants
+
+def func_range(lines, name, lang):
+    if lang == "rust":
+        rx = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?fn " + re.escape(name) + r"\b")
+    else:
+        rx = re.compile(r"^    (?:static )?[A-Za-z_][\w<>?\[\], ]* " + re.escape(name) + r"\(")
+    for i, ln in enumerate(lines):
+        if rx.match(ln) and ln.rstrip().endswith("{"):
+            depth = 0
+            for j in range(i, len(lines)):
+                code = strip_strings(lines[j]).split("//", 1)[0]
+                depth += code.count("{") - code.count("}")
+                if depth == 0 and j > i:
+                    return i, j
+    return None
+
+
+def strip_strings(s):
+    return re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: '"' + "_" * (len(m.group(0)) - 2) + '"', s)
+
+
+SWAP_REL = {" == ": " != ", " != ": " == ", " < ": " <= ", " <= ": " < ", " > ": " >= ", " >= ": " > "}
+SWAP_LOGIC = {" && ": " || ", " || ": " && "}
+
+
+def occurrences(code, token):
+    out, k = [], code.find(token)
+    while k >= 0:
+        out.append(k)
+        k = code.find(token, k + 1)
+    return out
+
+
+def line_mutants(line, lang):
+    """(operator, new line) for one source line."""
+    out = []
+    masked = strip_strings(line)
+    code = masked.split("//", 1)[0]
+    if not code.strip():
+        return out
+    if lang == "rust":
+        m = re.match(r"^(\s*(?:\} else )?)if (?!let )(.*) \{\s*$", line)
+        if m:
+            out.append(("if-negate", f"{m.group(1)}if !({m.group(2)}) {{"))
+    else:
+        m = re.match(r"^(\s*(?:\} else )?)if \((.*)\) \{\s*$", line)
+        if m:
+            out.append(("if-negate", f"{m.group(1)}if (!({m.group(2)})) {{"))
+    for a, b in (("return true;", "return false;"), ("return false;", "return true;")):
+        if code.strip() == a:
+            out.append(("return-flip", line.replace(a, b)))
+    if code.strip() not in ("return true;", "return false;"):
+        for lit, rep in (("true", "false"), ("false", "true")):
+            for k in [m.start() for m in re.finditer(r"\b" + lit + r"\b", code)]:
+                out.append(("bool-flip", line[:k] + rep + line[k + len(lit):]))
+    for tok, rep in SWAP_REL.items():
+        for k in occurrences(code, tok):
+            out.append(("relop", line[:k] + rep + line[k + len(tok):]))
+    for tok, rep in SWAP_LOGIC.items():
+        for k in occurrences(code, tok):
+            out.append(("logic", line[:k] + rep + line[k + len(tok):]))
+    err = r"^\s*self\.err\(.*\);\s*$" if lang == "rust" else r"^\s*err\(.*\);\s*$"
+    if re.match(err, code):
+        indent = re.match(r"^\s*", line).group(0)
+        out.append(("drop-err", indent + ("{}" if lang == "rust" else "{ }")))
+    return out
+
+
+def mutants(impl):
+    t = TARGETS[impl]
+    path = os.path.join(ROOT, t["file"])
+    raw = open(path, encoding="utf-8", newline="").read().split("\n")
+    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in raw]
+    out = []
+    for fn in t["funcs"]:
+        rng = func_range(lines, fn, t["lang"])
+        if not rng:
+            sys.exit(f"{impl}: function {fn} not found in {t['file']}")
+        a, b = rng
+        for i in range(a + 1, b):
+            seen = {}
+            cr = "\r" if raw[i].endswith("\r") else ""
+            for op, new in line_mutants(lines[i], t["lang"]):
+                k = seen.get(op, 0)
+                seen[op] = k + 1
+                out.append({"id": f"{impl}:{fn}:+{i - a}:{op}:{k}", "line": i, "old": raw[i], "new": new + cr})
+    return out
+
+
+def equivalents():
+    eq = {}
+    if os.path.exists(EQUIV_FILE):
+        for ln in open(EQUIV_FILE, encoding="utf-8"):
+            ln = ln.strip()
+            if ln and not ln.startswith("#"):
+                mid, _, why = ln.partition("#")
+                eq[mid.strip()] = why.strip()
+    return eq
+
+
+# ---------------------------------------------------------------------------------------------
+# Workers: a copy of the sources each, built incrementally
+
+def run(cmd, env=None, cwd=None, timeout=900):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=env, cwd=cwd, timeout=timeout)
+        return p.returncode, p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return -1, "TIMEOUT"
+
+
+class Worker:
+    def __init__(self, impl, base, k, tests):
+        self.impl, self.k, self.tests = impl, k, tests
+        self.dir = os.path.join(base, f"{impl}_{k}")
+        self.env = dict(os.environ)
+        if impl == "cresc":
+            src = os.path.join(ROOT, "cresc")
+            self.copy = os.path.join(self.dir, "cresc")
+            if not os.path.exists(self.copy):
+                shutil.copytree(src, self.copy, ignore=shutil.ignore_patterns("target"))
+            self.env["CARGO_TARGET_DIR"] = os.path.join(self.dir, "target")
+            self.exe = os.path.join(self.dir, "target", "debug", "cresc" + EXE)
+            self.file = os.path.join(self.copy, "crates", "cres-sema", "src", "body.rs")
+        else:
+            src = os.path.join(ROOT, "cres-compiler")
+            self.copy = os.path.join(self.dir, "cres-compiler")
+            if not os.path.exists(self.copy):
+                shutil.copytree(src, self.copy, ignore=shutil.ignore_patterns("build", "__pycache__", "interp", "tests_c"))
+            self.env["CRES_HOME"] = ROOT
+            self.env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "cache")
+            self.exe = os.path.join(self.dir, "crescc" + EXE)
+            self.file = os.path.join(self.copy, "front", "src", "compiler", "sema", "Checker.cres")
+        self.original = open(os.path.join(ROOT, TARGETS[impl]["file"]), encoding="utf-8", newline="").read()
+        with open(self.file, "w", encoding="utf-8", newline="") as f:
+            f.write(self.original)
+
+    def build(self):
+        if os.path.exists(self.exe):
+            os.remove(self.exe)
+        if self.impl == "cresc":
+            code, out = run(["cargo", "build", "-q", "-p", "cresc"], env=self.env, cwd=self.copy)
+        else:
+            crescc = os.path.join(HERE, "build", "crescc" + EXE)
+            code, out = run([crescc, "build", "-o", self.exe, self.copy], env=self.env)
+        return code == 0 and os.path.exists(self.exe), out
+
+    def apply(self, m):
+        text = self.original.split("\n")
+        assert text[m["line"]] == m["old"], m["id"]
+        text[m["line"]] = m["new"]
+        with open(self.file, "w", encoding="utf-8", newline="") as f:
+            f.write("\n".join(text))
+
+    def restore(self):
+        with open(self.file, "w", encoding="utf-8", newline="") as f:
+            f.write(self.original)
+
+    def oracle(self, cases, work):
+        """(combos verdicts, failing test lines)"""
+        a = type("A", (), {"cresc": self.exe if self.impl == "cresc" else None,
+                           "crescc": self.exe if self.impl == "crescc" else None, "std": None})()
+        tools = combos.Tools(a)
+        os.makedirs(work, exist_ok=True)
+        st = combos.static_check(tools, [self.impl], cases, work, 2)[self.impl]
+        verdicts = {cid: (v["verdict"], tuple(v.get("rules", [])), tuple(v.get("msgs", []))) for cid, v in st.items()}
+        return verdicts
+
+    def run_tests(self):
+        if self.impl == "cresc":
+            code, out = run([self.exe, "test", self.tests], env=self.env)
+        else:
+            code, out = run([self.exe, "test", "--check-only", self.tests], env=self.env)
+        return self.count(out, code)
+
+    @staticmethod
+    def count(out, code):
+        m = re.search(r"^\s*total\s+(\d+)\s+(\d+)\s+(\d+)", out, re.M)
+        failed = int(m.group(2)) + int(m.group(3)) if m else -1
+        bad = [ln.strip() for ln in out.splitlines() if re.search(r"FAIL|Expected|expected|wrong", ln)][:5]
+        return failed, bad, code
+
+    def run_runtime(self, tests_rt):
+        """crescc only, third stage: the runtime tests of RUNTIME_CHAPTERS built natively, with a
+        fresh build cache (the checker records moves and places that the code generator uses)"""
+        env = dict(self.env)
+        env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "rtcache")
+        shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
+        code, out = run([self.exe, "test", tests_rt], env=env, timeout=1800)
+        return self.count(out, code)
+
+
+RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch08_statements", "ch10_lambdas", "ch12_execution")
+
+
+def prepare_tests(base, impl="crescc"):
+    """accepted and rejected tests of all chapters; for cresc also the runtime tests of the chapters
+    on places and ownership (its interpreter runs them quickly; crescc would build them natively)"""
+    d = os.path.join(base, "tests_" + impl)
+    if os.path.exists(d):
+        return d
+    for ch in sorted(os.listdir(os.path.join(ROOT, "conformance"))):
+        kinds = ("rejected", "accepted") + (("runtime",) if impl == "cresc" and ch in RUNTIME_CHAPTERS else ())
+        for kind in kinds:
+            src = os.path.join(ROOT, "conformance", ch, kind)
+            if os.path.isdir(src):
+                shutil.copytree(src, os.path.join(d, "conformance", ch, kind))
+    return d
+
+
+def prepare_runtime_tests(base):
+    """the runtime tests of RUNTIME_CHAPTERS, for the third stage of crescc"""
+    d = os.path.join(base, "tests_crescc_rt")
+    if os.path.exists(d):
+        return d
+    for ch in RUNTIME_CHAPTERS:
+        src = os.path.join(ROOT, "conformance", ch, "runtime")
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(d, "conformance", ch, "runtime"))
+    return d
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--impl", choices=["cresc", "crescc"], default="cresc")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--only")
+    ap.add_argument("--part", help="K/N: only every N-th mutant starting at K (for nightly parts)")
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--work", default=os.path.join(HERE, "build", "mutants"))
+    ap.add_argument("--report")
+    ap.add_argument("--fresh", action="store_true", help="forget earlier results")
+    ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
+    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds")
+    a = ap.parse_args()
+
+    ms = mutants(a.impl)
+    if a.only:
+        ms = [m for m in ms if re.search(a.only, m["id"])]
+    if a.part:
+        k, n = (int(x) for x in a.part.split("/"))
+        ms = [m for i, m in enumerate(ms) if i % n == k]
+    if a.list:
+        by = {}
+        for m in ms:
+            key = m["id"].split(":")[1] + " " + m["id"].split(":")[3]
+            by[key] = by.get(key, 0) + 1
+        for key in sorted(by):
+            print(f"{by[key]:4d}  {key}")
+        print(f"{len(ms)} mutants of {a.impl}")
+        return 0
+
+    os.makedirs(a.work, exist_ok=True)
+    result_file = os.path.join(a.work, f"{a.impl}.json")
+    results = {} if a.fresh or not os.path.exists(result_file) else json.load(open(result_file, encoding="utf-8"))
+    # forget results whose mutant text changed
+    results = {k: v for k, v in results.items() if any(m["id"] == k and m["new"] == v.get("new") for m in ms)}
+    if a.retry:
+        results = {k: v for k, v in results.items() if v["status"] != "survived"}
+    todo = [m for m in ms if m["id"] not in results]
+    tests = prepare_tests(a.work, a.impl)
+    tests_rt = prepare_runtime_tests(a.work) if a.impl == "crescc" else None
+    cases = [c for c in combos.all_cases() if not combos.excluded(c)]
+    lock = threading.Lock()
+
+    workers = [Worker(a.impl, a.work, k, tests) for k in range(max(1, a.jobs))]
+    print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)
+    base = None
+    for w in workers:
+        ok, out = w.build()
+        if not ok:
+            sys.exit(f"baseline does not build:\n{out[-2000:]}")
+    base = workers[0].oracle(cases, os.path.join(a.work, "base"))
+    bfail, bbad, _ = workers[0].run_tests()
+    if bfail != 0:
+        sys.exit(f"baseline fails tests: {bfail} {bbad}")
+    if tests_rt and todo:
+        bfail, bbad, _ = workers[0].run_runtime(tests_rt)
+        if bfail != 0:
+            sys.exit(f"baseline fails runtime tests: {bfail} {bbad}")
+
+    def one(w, m):
+        t0 = time.time()
+        w.apply(m)
+        try:
+            ok, out = w.build()
+            if not ok:
+                return {"status": "stillborn"}
+            v = w.oracle(cases, os.path.join(w.dir, "combos"))
+            diff = [cid for cid in base if v.get(cid) != base[cid]]
+            if diff:
+                return {"status": "killed", "by": "combos", "cases": len(diff), "example": diff[0],
+                        "was": list(base[diff[0]]), "now": list(v.get(diff[0], ("?",)))}
+            failed, bad, code = w.run_tests()
+            if failed != 0:
+                return {"status": "killed", "by": "tests", "failed": failed, "example": bad[:2]}
+            if tests_rt:
+                failed, bad, code = w.run_runtime(tests_rt)
+                if failed != 0:
+                    return {"status": "killed", "by": "runtime", "failed": failed, "example": bad[:2]}
+            return {"status": "survived"}
+        finally:
+            w.restore()
+            r = locals().get("t0")
+            _ = r
+
+    queue = list(todo)
+    qlock = threading.Lock()
+
+    started = time.time()
+
+    def loop(w):
+        while True:
+            with qlock:
+                if not queue or (a.max_time and time.time() - started > a.max_time):
+                    return
+                m = queue.pop(0)
+            t0 = time.time()
+            r = one(w, m)
+            r.update({"new": m["new"], "old": m["old"].strip(), "secs": round(time.time() - t0, 1)})
+            with lock:
+                results[m["id"]] = r
+                done = len(results)
+                with open(result_file, "w", encoding="utf-8") as f:
+                    json.dump(results, f, indent=1, ensure_ascii=False)
+                print(f"[{done}/{len(ms)}] {m['id']}: {r['status']}" + (f" ({r.get('by')})" if r.get("by") else ""), flush=True)
+
+    with concurrent.futures.ThreadPoolExecutor(len(workers)) as ex:
+        list(ex.map(loop, workers))
+    for w in workers:
+        w.restore()
+
+    eq = equivalents()
+    mine = {m["id"]: results[m["id"]] for m in ms if m["id"] in results}
+    built = {k: v for k, v in mine.items() if v["status"] != "stillborn"}
+    killed = [k for k, v in built.items() if v["status"] == "killed"]
+    survived = [k for k, v in built.items() if v["status"] == "survived" and k not in eq]
+    equiv = [k for k, v in built.items() if v["status"] == "survived" and k in eq]
+    stale_eq = [k for k in eq if k.startswith(a.impl + ":") and k in built and built[k]["status"] == "killed"]
+    denom = len(built) - len(equiv)
+    score = 100.0 * len(killed) / denom if denom else 100.0
+    lines = [f"{a.impl}: {len(mine)} mutants, {len(mine) - len(built)} stillborn, {len(killed)} killed, "
+             f"{len(equiv)} equivalent, {len(survived)} survived: mutation score {score:.1f} %"]
+    for k in sorted(survived):
+        lines.append(f"  SURVIVED {k}\n      {mine[k]['old']}\n   -> {mine[k]['new'].strip()}")
+    for k in stale_eq:
+        lines.append(f"  STALE equivalent entry (killed): {k}")
+    print("\n".join(lines))
+    if a.report:
+        with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+    return 1 if survived else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

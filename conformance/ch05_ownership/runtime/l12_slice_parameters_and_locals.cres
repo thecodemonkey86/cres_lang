@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-4.51, R-5.17, R-5.24
+// Aussage: R-4.51/b, R-4.51/f, R-4.51/i, R-4.51/k, R-4.51/l
 // Erwartet: Ausgabe "-1 2\n2 1\n1 2\n3\n7\n1 2\n6\n1 9\n2 1\n3 3\n9"; Exit-Code 0
 // Slices als Parameter und lokale Variable (R-4.51), auch nullbar, und die Quellen, die eine lokale
 // Slice leihen darf: Variable, Feld, gebundenes Ergebnis ref T, beide Seiten

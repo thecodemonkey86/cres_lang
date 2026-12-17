@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: V-9, R-8.9, R-6.18, R-4.23, R-10.3
+// Aussage: R-4.23/d
 // Erwartet: Ausgabe "2 2 2\n3 3\n4 1\n5 5\n6 1\n7 7\n8 8\nfrei 2\nfrei 1"; Exit-Code 0
 // Mit ?:, ??, as und mehreren return-Werten eines Lambdas ist das Ganze shared, sobald eine Seite
 // es ist; der Verweis zählt mit, und das Objekt wird genau einmal freigegeben.

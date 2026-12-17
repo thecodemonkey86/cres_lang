@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-5.7
+// Aussage: R-5.7/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zuerst wird der neue Wert geprüft, dann der Ort; der Wert verschiebt h).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Holder {
+public:
+    Item item = new Item();
+}
+
+class Util {
+public:
+    static Item eat(own Holder h) { return new Item(); }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder();
+    Item old = replace(mut h.item, Util::eat(h)); // FEHLER
+    print(old.n.toString());
+    return 0;
+}

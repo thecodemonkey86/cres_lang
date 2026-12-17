@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-8.4
+// Aussage: R-8.4/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupelziel steht nur links von =).
 package conformance.ch08;
 

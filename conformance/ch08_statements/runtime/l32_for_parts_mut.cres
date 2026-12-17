@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.23, R-5.17
+// Aussage: R-8.23/f
 // Erwartet: Ausgabe "2 3x! 6 7y!\n1.5 251 3 4\ngefangen\n2:1012 3:1023 3:30 \n2 100 -1\nbadc\n0/0 2/0 6/0 12/0 4/16 26"; Exit-Code 0
 // Zerlegung mit mut (M54): for ((mut T₁ x₁, T₂ x₂) : mut c) über einen Vektor, ein festes Array
 // und einen Bereich. Ein Teil mit mut ist der Ort seines Elements (ein Grundtyp oder string) bzw.

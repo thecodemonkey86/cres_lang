@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.23
+// Aussage: R-8.23/h
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über einer Klasse mit MutIterable gibt es keine Zerlegung mit mut).
 using cres.core.MutIterable;
 

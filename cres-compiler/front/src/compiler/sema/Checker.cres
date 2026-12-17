@@ -3194,6 +3194,12 @@ private:
             errAlso(iter.line, iter.col, "R-6.2", also, msg);
         }
         it = types.stripNull(it);
+        // M55: for (mut T x : c) ohne mut vor der Quelle schrieb über einen lesenden Borrow
+        // (R-8.23: nur for (T x : c) und for (mut T x : mut c))
+        if (mutEl && !borrowMut && !types.isError(it) && !s.kids[1].text.startsWith("$")) {
+            string[] a55 = ["R-5.17"];
+            errAlso(iter.line, iter.col, "R-8.23", a55, "for (mut T x : c) requires mut before the source: for (mut T x : mut c)");
+        }
         i64 el = elementType(it, mutEl, iter.line, iter.col);
         pushScope();
         // R-5.17: Die Schleife leiht den Behälter bis zu ihrem Ende.
@@ -4145,6 +4151,11 @@ private:
                 } else if (kind == LK::Ref && (!mf || types.kind(types.unformed(lty)) != TK::Prim)) {
                     // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
                     err(e.line, e.col, "R-8.19", n + " is a ref variable");
+                } else if (kind == LK::Bound && !mf && types.kind(types.unformed(lty)) != TK::Prim) {
+                    // M55 (R-8.24): eine Bindung eines case ist ein lesender Borrow auf die Daten der
+                    // Variante, kein eigenes Objekt; ein Grundwert ist eine Kopie
+                    string[] a = ["R-8.24"];
+                    errAlso(e.line, e.col, "R-8.19", a, n + " is bound by case and borrows the data of the variant; it cannot be set");
                 } else if (isSliceView(i) && !n.startsWith("$")) {
                     // Eine spätere Zuweisung würde die neue Quelle nicht leihen. Für die
                     // Hilfsvariablen einer Kette ($seq…) meldet assign R-4.51
@@ -8521,8 +8532,18 @@ private:
             if (n > 0) {
                 t = fieldArg(args.kids[0].kids[0]);
             }
-            if (!types.isError(t) && types.kind(types.unformed(t)) != TK::Nullable) {
+            // M55: für eine Variable zählt der deklarierte Typ, auch wenn sie verengt ist; danach
+            // ist sie null und nicht mehr verengt (R-6.11)
+            bool declared = n > 0 && declaredNullable(args.kids[0].kids[0], t);
+            if (!types.isError(t) && types.kind(types.unformed(t)) != TK::Nullable && !declared) {
                 err(line, col, "R-5.7", "take requires a nullable field");
+            }
+            if (n > 0) {
+                noBorrowedObject(args.kids[0].kids[0]);
+                i64 bl = bareLocal(args.kids[0].kids[0]);
+                if (bl >= 0) {
+                    flow.unnarrow(bl, "R-6.11");
+                }
             }
             return (true, t, 0);
         }
@@ -8545,6 +8566,7 @@ private:
             i64 ft = types.error();
             if (n > 0) {
                 ft = fieldArg(args.kids[0].kids[0]);
+                noBorrowedObject(args.kids[0].kids[0]);
             }
             return (true, ft, 0);
         }
@@ -8561,6 +8583,55 @@ private:
     }
 
     // Das Feld in take(mut x.f) und replace(mut x.f, v): ein Ort, der verändert wird (R-5.7)
+    // M55: replace und take ersetzen nie das Objekt hinter einem Borrow, wie eine Zuweisung
+    // (R-8.19, R-5.12): kein mut-Parameter, keine ref mut-Variable und keine mut-Schleifenvariable
+    // mit Objekttyp, kein Ergebnis ref mut C eines Aufrufs
+    void noBorrowedObject(Node e) mut {
+        if (e.kind == "paren") {
+            noBorrowedObject(e.kids[0]);
+            return;
+        }
+        if (e.kind == "name" && !e.text.startsWith("$")) {
+            i64 i = findLocal(e.text);
+            if (i < 0) {
+                return;
+            }
+            LK kind = locals[i].kind;
+            bool mf = locals[i].mutFlag;
+            Mode mode = locals[i].mode;
+            i64 lty = locals[i].ty;
+            bool borrow = (kind == LK::Param && mode == Mode::Mut) || ((kind == LK::Bound || kind == LK::Loop || kind == LK::Ref) && mf);
+            if (borrow && types.kind(types.unformed(lty)) != TK::Prim) {
+                string[] a = ["R-5.12"];
+                errAlso(e.line, e.col, "R-8.19", a, e.text + " is a borrow, so the object cannot be replaced");
+            }
+            return;
+        }
+        if (e.kind == "call") {
+            i64 t = probeExpr(e);
+            i64 tu = types.unformed(t);
+            i64 tn = types.stripNull(tu);
+            if (types.kind(tn) == TK::Named) {
+                string[] a = ["R-5.12"];
+                errAlso(e.line, e.col, "R-8.19", a, "the result of " + exprText(e) + " is a borrow, so the object cannot be replaced");
+            }
+        }
+    }
+
+    // die lokale Variable (ihre Kennung), wenn der Ausdruck nur ihr Name ist; sonst -1
+    i64 bareLocal(Node e) {
+        if (e.kind == "paren") {
+            return bareLocal(e.kids[0]);
+        }
+        if (e.kind == "name") {
+            i64 i = findLocal(e.text);
+            if (i >= 0) {
+                return locals[i].id;
+            }
+        }
+        return -1;
+    }
+
     i64 fieldArg(Node x) mut {
         i64 t = expr(x, -1);
         if (staticConstElement(x)) {

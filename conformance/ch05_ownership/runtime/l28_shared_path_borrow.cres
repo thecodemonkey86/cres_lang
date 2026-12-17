@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, V-1, V-2
+// Aussage: R-5.17/g
 // Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
 // Eine Leihe über ein shared-Feld sperrt das Objekt, in dem das Geliehene liegt.
 class Item {

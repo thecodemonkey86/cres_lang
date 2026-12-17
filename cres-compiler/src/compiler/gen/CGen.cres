@@ -115,6 +115,9 @@ public:
     // Grundwert-Variablen dürfen C-Variablen werden; noNat: Namen, die einen rv-Ort brauchen
     bool natVars = false;
     string[] noNat = [];
+    // M55: ref mut i64 x = mut t bindet x an den Ort von t; braucht x einen rv-Ort, dann auch t
+    string[] aliasFrom = [];
+    string[] aliasTo = [];
     // R-8.19: mut-Parameter mit Grundtyp. mutBack: Zeilen, die am Ende des Rumpfs den Endwert
     // ins Argumentfeld legen; pendBack: Zeilen, die nach dem gerade vorbereiteten Aufruf den
     // Endwert an den Ort des Arguments schreiben ("@A" steht für das Argumentfeld)
@@ -2053,6 +2056,13 @@ private:
                 noNatName(t);
             }
         }
+        if (n.kind == "ref" && n.text == "mut" && n.kids.length > 2) {
+            Node tg = CGen::unwrap(n.kids[2]);
+            if (tg.kind == "name") {
+                f.aliasFrom.push(n.kids[1].text);
+                f.aliasTo.push(tg.text);
+            }
+        }
         for (Node k : n.kids) {
             scanNoNat(k);
         }
@@ -2070,6 +2080,17 @@ private:
     void enableNat(Node body) mut {
         f.natVars = true;
         scanNoNat(body);
+        // M55: über Bindungen ref mut x = mut t weiter, bis nichts mehr dazukommt
+        bool more = true;
+        while (more) {
+            more = false;
+            for (i64 i = 0; i < f.aliasFrom.length; i++) {
+                if (hasStr(f.noNat, f.aliasFrom[i]) && !hasStr(f.noNat, f.aliasTo[i])) {
+                    f.noNat.push(f.aliasTo[i]);
+                    more = true;
+                }
+            }
+        }
     }
 
     // rv-Wert v (Grundwert der Art tag) an einen C-Ort zuweisen
@@ -6238,7 +6259,9 @@ private:
             natVarAssign(nv, natVarTag(unwrapName(target)), op, value);
             return;
         }
-        if (CGen::unparen(target).kind != "name" && runsCode(value) && !fixedPlace(target, value)) {
+        // M55: auch eine rechte Seite, die schreibt (v[0].0 = v[0].1++): Die Zelle eines Tupels
+        // im kompakten Vektor schriebe sonst den alten Nachbarn zurück
+        if (CGen::unparen(target).kind != "name" && (runsCode(value) || CGen::writesIn(value)) && !fixedPlace(target, value)) {
             assignRuns(target, op, value);
             return;
         }
@@ -9313,6 +9336,22 @@ private:
         return false;
     }
 
+    // M55: Schreibt der Ausdruck einen Ort (++, --, Zuweisung als Ausdruck)?
+    static bool writesIn(Node e) {
+        if (e.kind == "postinc" || e.kind == "postdec" || e.kind == "assign" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+            return true;
+        }
+        if (e.kind == "lambda") {
+            return false;
+        }
+        for (Node x : e.kids) {
+            if (CGen::writesIn(x)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool objectOperand(Node e) mut {
         if (CGen::unparen(e).kind == "null") {
             return false;
@@ -11492,25 +11531,28 @@ private:
             emit(r + " = rv_void();");
             return;
         }
-        if (name == "take") {
+        if (name == "take" || name == "replace") {
             ref Node place = argsNode.kids[0].kids[0];
+            string v = "rv_null()";
+            if (name == "replace") {
+                v = store(argsNode.kids[1].kids[0]);
+            }
             checkPlace(place, true);
             i64 cellsAt = f.cellP.length;
             i64 capAt = f.capIds.length;
             placeRefs(place);
-            string s = slot(place);
-            checkRefs(capAt, place.line);
-            emit(r + " = *" + s + "; *" + s + " = rv_null();");
-            cellEnd(cellsAt);
-            return;
-        }
-        if (name == "replace") {
-            ref Node place = argsNode.kids[0].kids[0];
-            string v = store(argsNode.kids[1].kids[0]);
-            checkPlace(place, true);
-            i64 cellsAt = f.cellP.length;
-            i64 capAt = f.capIds.length;
-            placeRefs(place);
+            Node up = CGen::unparen(place);
+            if (up.kind == "call") {
+                // M55: Ort aus einem Aufruf mit Ergebnis ref mut T; ein rohes Feld (M48) oder ein
+                // Element eines kompakten Vektors hat keinen rv-Platz, dort über rt_place_get/set
+                string pl = evalPlace(up, false);
+                checkRefs(capAt, place.line);
+                string pv = tmp();
+                emit(pv + " = " + v + ";");
+                emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + r + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", " + pv + ")); } else { rv* ps_ = rt_place_slot(&" + pl + "); " + r + " = *ps_; *ps_ = " + pv + "; }");
+                cellEnd(cellsAt);
+                return;
+            }
             string s = slot(place);
             checkRefs(capAt, place.line);
             emit(r + " = *" + s + "; *" + s + " = " + v + ";");

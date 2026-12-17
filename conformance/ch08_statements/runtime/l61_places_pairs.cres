@@ -1,0 +1,793 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-7.4, R-5.13, R-4.49, R-8.8, R-8.19, R-5.17, R-8.4, R-5.7, R-8.20, R-5.24, R-5.23, R-5.10, R-5.12, R-5.3
+// Aussage: R-7.4/c, R-5.13/a, R-5.13/b, R-4.49/f, R-8.8/a, R-4.49/g, R-8.19/b, R-8.19/q, R-5.17/d, R-5.17/e, R-8.4/b, R-8.4/c, R-8.4/i, R-5.7/a, R-5.7/e, R-4.49/c, R-4.49/d, R-4.49/l, R-8.20/a, R-8.19/ab, R-5.13/c, R-5.24/g, R-5.24/q, R-5.24/i, R-5.24/k, R-5.24/d, R-5.24/e, R-8.19/x, R-5.23/c, R-8.19/u, R-8.19/w, R-5.10/d, R-5.17/h, R-5.12/a, R-5.10/b, R-4.49/h, R-5.3/a
+// Erwartet: Ausgabe "c_field_this_mut_self_incdec_i64_none a 11\nc_field_this_mut_self_mut_arg_i64_none a 110\nc_field_this_mut_self_ref_bind_i64_none r 10\nc_field_this_mut_self_ref_bind_i64_none a 10\nc_field_this_mut_self_refmut_bind_i64_none a 7\nc_field_this_mut_self_tuple_target_i64_none w 8\nc_field_this_mut_self_tuple_target_i64_none a 7\nc_field_this_mut_self_replace_i64_none o 10\nc_field_this_mut_self_replace_i64_none a 7\nc_field_obj_self_read_i64_none r 10\nc_field_obj_self_read_i64_none a 10\nc_field_obj_self_assign_i64_none a 7\nc_field_obj_self_compound_i64_none a 15\nc_field_obj_self_incdec_i64_none a 11\nc_field_obj_self_mut_arg_i64_none a 110\nc_field_obj_self_ref_bind_i64_none r 10\nc_field_obj_self_ref_bind_i64_none a 10\nc_field_obj_self_refmut_bind_i64_none a 7\nc_field_obj_self_tuple_target_i64_none w 8\nc_field_obj_self_tuple_target_i64_none a 7\nc_field_obj_self_replace_i64_none o 10\nc_field_obj_self_replace_i64_none a 7\nc_field_ref_obj_self_read_i64_none r 10\nc_field_ref_obj_self_read_i64_none a 10\nc_field_ref_obj_self_ref_bind_i64_none r 10\nc_field_ref_obj_self_ref_bind_i64_none a 10\nc_vec_elem_self_read_i64_none r 10\nc_vec_elem_self_read_i64_none a 10\nc_vec_elem_self_assign_i64_none a 7\nc_vec_elem_self_compound_i64_none a 15\nc_vec_elem_self_incdec_i64_none a 11\nc_vec_elem_self_mut_arg_i64_none a 110\nc_vec_elem_self_ref_bind_i64_none r 10\nc_vec_elem_self_ref_bind_i64_none a 10\nc_vec_elem_self_refmut_bind_i64_none a 7\nc_vec_elem_self_tuple_target_i64_none w 8\nc_vec_elem_self_tuple_target_i64_none a 7\nc_vec_elem_self_replace_i64_none o 10\nc_vec_elem_self_replace_i64_none a 7\nc_map_at_self_read_i64_none r 10\nc_map_at_self_read_i64_none a 10\nc_map_at_self_mut_arg_i64_none a 110\nc_map_at_self_ref_bind_i64_none r 10\nc_map_at_self_ref_bind_i64_none a 10\nc_map_at_self_refmut_bind_i64_none a 7\nc_map_at_self_replace_i64_none o 10\nc_map_at_self_replace_i64_none a 7\nc_call_ref_self_read_i64_none r 10\nc_call_ref_self_read_i64_none a 10\nc_call_ref_self_ref_bind_i64_none r 10\nc_call_ref_self_ref_bind_i64_none a 10\nc_call_refmut_self_read_i64_none r 10\nc_call_refmut_self_read_i64_none a 10\nc_call_refmut_self_mut_arg_i64_none a 110\nc_call_refmut_self_ref_bind_i64_none r 10\nc_call_refmut_self_ref_bind_i64_none a 10\nc_call_refmut_self_refmut_bind_i64_none a 7\nc_call_refmut_self_replace_i64_none o 10\nc_call_refmut_self_replace_i64_none a 7\nc_call_value_self_read_i64_none r 10\nc_call_value_self_read_i64_none a 10\nc_shared_field_self_read_i64_none r 10\nc_shared_field_self_read_i64_none a 10\nc_shared_field_self_assign_i64_none a 7\nc_shared_field_self_compound_i64_none a 15\nc_shared_field_self_incdec_i64_none a 11\nc_shared_field_self_mut_arg_i64_none a 110\nc_shared_field_self_ref_bind_i64_none r 10\nc_shared_field_self_ref_bind_i64_none a 10\nc_shared_field_self_refmut_bind_i64_none a 7\nc_shared_field_self_tuple_target_i64_none w 8\nc_shared_field_self_tuple_target_i64_none a 7\nc_shared_field_self_replace_i64_none o 10\nc_shared_field_self_replace_i64_none a 7\nc_local_self_mut_method_obj_none a 11\nc_local_self_move_obj_none m 10"; Exit-Code 0
+// Erzeugt von cres-compiler/combos.py (M55): Fälle field_this_mut/self/incdec/i64/none, field_this_mut/self/mut_arg/i64/none, field_this_mut/self/ref_bind/i64/none, field_this_mut/self/refmut_bind/i64/none, field_this_mut/self/tuple_target/i64/none, field_this_mut/self/replace/i64/none, field_obj/self/read/i64/none, field_obj/self/assign/i64/none, field_obj/self/compound/i64/none, field_obj/self/incdec/i64/none, field_obj/self/mut_arg/i64/none, field_obj/self/ref_bind/i64/none, field_obj/self/refmut_bind/i64/none, field_obj/self/tuple_target/i64/none, field_obj/self/replace/i64/none, field_ref_obj/self/read/i64/none, field_ref_obj/self/ref_bind/i64/none, vec_elem/self/read/i64/none, vec_elem/self/assign/i64/none, vec_elem/self/compound/i64/none, vec_elem/self/incdec/i64/none, vec_elem/self/mut_arg/i64/none, vec_elem/self/ref_bind/i64/none, vec_elem/self/refmut_bind/i64/none, vec_elem/self/tuple_target/i64/none, vec_elem/self/replace/i64/none, map_at/self/read/i64/none, map_at/self/mut_arg/i64/none, map_at/self/ref_bind/i64/none, map_at/self/refmut_bind/i64/none, map_at/self/replace/i64/none, call_ref/self/read/i64/none, call_ref/self/ref_bind/i64/none, call_refmut/self/read/i64/none, call_refmut/self/mut_arg/i64/none, call_refmut/self/ref_bind/i64/none, call_refmut/self/refmut_bind/i64/none, call_refmut/self/replace/i64/none, call_value/self/read/i64/none, shared_field/self/read/i64/none, shared_field/self/assign/i64/none, shared_field/self/compound/i64/none, shared_field/self/incdec/i64/none, shared_field/self/mut_arg/i64/none, shared_field/self/ref_bind/i64/none, shared_field/self/refmut_bind/i64/none, shared_field/self/tuple_target/i64/none, shared_field/self/replace/i64/none, local/self/mut_method/obj/none, local/self/move/obj/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+}
+
+
+class c_field_this_mut_self_incdec_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        this.t++;
+    }
+    static void run() {
+        c_field_this_mut_self_incdec_i64_none h = new c_field_this_mut_self_incdec_i64_none();
+        h.go();
+        print("c_field_this_mut_self_incdec_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_this_mut_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        U::incI(mut this.t);
+    }
+    static void run() {
+        c_field_this_mut_self_mut_arg_i64_none h = new c_field_this_mut_self_mut_arg_i64_none();
+        h.go();
+        print("c_field_this_mut_self_mut_arg_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_this_mut_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        ref i64 b = this.t;
+        print("c_field_this_mut_self_ref_bind_i64_none r " + (b).toString());
+    }
+    static void run() {
+        c_field_this_mut_self_ref_bind_i64_none h = new c_field_this_mut_self_ref_bind_i64_none();
+        h.go();
+        print("c_field_this_mut_self_ref_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_this_mut_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        ref mut i64 b = mut this.t;
+        b = 7;
+    }
+    static void run() {
+        c_field_this_mut_self_refmut_bind_i64_none h = new c_field_this_mut_self_refmut_bind_i64_none();
+        h.go();
+        print("c_field_this_mut_self_refmut_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_this_mut_self_tuple_target_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        i64 w = 11;
+        (this.t, w) = (7, 8);
+        print("c_field_this_mut_self_tuple_target_i64_none w " + (w).toString());
+    }
+    static void run() {
+        c_field_this_mut_self_tuple_target_i64_none h = new c_field_this_mut_self_tuple_target_i64_none();
+        h.go();
+        print("c_field_this_mut_self_tuple_target_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_this_mut_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    void go() mut {
+        i64 old = replace(mut this.t, 7);
+        print("c_field_this_mut_self_replace_i64_none o " + (old).toString());
+    }
+    static void run() {
+        c_field_this_mut_self_replace_i64_none h = new c_field_this_mut_self_replace_i64_none();
+        h.go();
+        print("c_field_this_mut_self_replace_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_read_i64_none h = new c_field_obj_self_read_i64_none();
+        {
+            print("c_field_obj_self_read_i64_none r " + (h.t).toString());
+        }
+        print("c_field_obj_self_read_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_assign_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_assign_i64_none h = new c_field_obj_self_assign_i64_none();
+        {
+            h.t = 7;
+        }
+        print("c_field_obj_self_assign_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_compound_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_compound_i64_none h = new c_field_obj_self_compound_i64_none();
+        {
+            h.t += 5;
+        }
+        print("c_field_obj_self_compound_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_incdec_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_incdec_i64_none h = new c_field_obj_self_incdec_i64_none();
+        {
+            h.t++;
+        }
+        print("c_field_obj_self_incdec_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_mut_arg_i64_none h = new c_field_obj_self_mut_arg_i64_none();
+        {
+            U::incI(mut h.t);
+        }
+        print("c_field_obj_self_mut_arg_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_ref_bind_i64_none h = new c_field_obj_self_ref_bind_i64_none();
+        {
+            ref i64 b = h.t;
+            print("c_field_obj_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_field_obj_self_ref_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_refmut_bind_i64_none h = new c_field_obj_self_refmut_bind_i64_none();
+        {
+            ref mut i64 b = mut h.t;
+            b = 7;
+        }
+        print("c_field_obj_self_refmut_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_tuple_target_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_tuple_target_i64_none h = new c_field_obj_self_tuple_target_i64_none();
+        {
+            i64 w = 11;
+            (h.t, w) = (7, 8);
+            print("c_field_obj_self_tuple_target_i64_none w " + (w).toString());
+        }
+        print("c_field_obj_self_tuple_target_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_obj_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_obj_self_replace_i64_none h = new c_field_obj_self_replace_i64_none();
+        {
+            i64 old = replace(mut h.t, 7);
+            print("c_field_obj_self_replace_i64_none o " + (old).toString());
+        }
+        print("c_field_obj_self_replace_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_ref_obj_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_ref_obj_self_read_i64_none h = new c_field_ref_obj_self_read_i64_none();
+        {
+            ref c_field_ref_obj_self_read_i64_none g = h;
+            print("c_field_ref_obj_self_read_i64_none r " + (g.t).toString());
+        }
+        print("c_field_ref_obj_self_read_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_field_ref_obj_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        c_field_ref_obj_self_ref_bind_i64_none h = new c_field_ref_obj_self_ref_bind_i64_none();
+        {
+            ref c_field_ref_obj_self_ref_bind_i64_none g = h;
+            ref i64 b = g.t;
+            print("c_field_ref_obj_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_field_ref_obj_self_ref_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_vec_elem_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            print("c_vec_elem_self_read_i64_none r " + (v[0]).toString());
+        }
+        print("c_vec_elem_self_read_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_assign_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            v[0] = 7;
+        }
+        print("c_vec_elem_self_assign_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_compound_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            v[0] += 5;
+        }
+        print("c_vec_elem_self_compound_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_incdec_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            v[0]++;
+        }
+        print("c_vec_elem_self_incdec_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            U::incI(mut v[0]);
+        }
+        print("c_vec_elem_self_mut_arg_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            ref i64 b = v[0];
+            print("c_vec_elem_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_vec_elem_self_ref_bind_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            ref mut i64 b = mut v[0];
+            b = 7;
+        }
+        print("c_vec_elem_self_refmut_bind_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_tuple_target_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            i64 w = 11;
+            (v[0], w) = (7, 8);
+            print("c_vec_elem_self_tuple_target_i64_none w " + (w).toString());
+        }
+        print("c_vec_elem_self_tuple_target_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_vec_elem_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        i64[] v = [10, 11];
+        i64 k = 0;
+        {
+            i64 old = replace(mut v[0], 7);
+            print("c_vec_elem_self_replace_i64_none o " + (old).toString());
+        }
+        print("c_vec_elem_self_replace_i64_none a " + (v[0]).toString());
+    }
+}
+
+class c_map_at_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 10);
+        {
+            print("c_map_at_self_read_i64_none r " + (m.at(1)).toString());
+        }
+        print("c_map_at_self_read_i64_none a " + (m.at(1)).toString());
+    }
+}
+
+class c_map_at_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 10);
+        {
+            U::incI(mut m.at(1));
+        }
+        print("c_map_at_self_mut_arg_i64_none a " + (m.at(1)).toString());
+    }
+}
+
+class c_map_at_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 10);
+        {
+            ref i64 b = m.at(1);
+            print("c_map_at_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_map_at_self_ref_bind_i64_none a " + (m.at(1)).toString());
+    }
+}
+
+class c_map_at_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 10);
+        {
+            ref mut i64 b = mut m.at(1);
+            b = 7;
+        }
+        print("c_map_at_self_refmut_bind_i64_none a " + (m.at(1)).toString());
+    }
+}
+
+class c_map_at_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        m.put(1, 10);
+        {
+            i64 old = replace(mut m.at(1), 7);
+            print("c_map_at_self_replace_i64_none o " + (old).toString());
+        }
+        print("c_map_at_self_replace_i64_none a " + (m.at(1)).toString());
+    }
+}
+
+class c_call_ref_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref i64 view() { return t; }
+    static void run() {
+        c_call_ref_self_read_i64_none h = new c_call_ref_self_read_i64_none();
+        {
+            print("c_call_ref_self_read_i64_none r " + (h.view()).toString());
+        }
+        print("c_call_ref_self_read_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_ref_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref i64 view() { return t; }
+    static void run() {
+        c_call_ref_self_ref_bind_i64_none h = new c_call_ref_self_ref_bind_i64_none();
+        {
+            ref i64 b = h.view();
+            print("c_call_ref_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_call_ref_self_ref_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_refmut_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref mut i64 at() mut { return mut t; }
+    static void run() {
+        c_call_refmut_self_read_i64_none h = new c_call_refmut_self_read_i64_none();
+        {
+            print("c_call_refmut_self_read_i64_none r " + (h.at()).toString());
+        }
+        print("c_call_refmut_self_read_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_refmut_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref mut i64 at() mut { return mut t; }
+    static void run() {
+        c_call_refmut_self_mut_arg_i64_none h = new c_call_refmut_self_mut_arg_i64_none();
+        {
+            U::incI(mut h.at());
+        }
+        print("c_call_refmut_self_mut_arg_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_refmut_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref mut i64 at() mut { return mut t; }
+    static void run() {
+        c_call_refmut_self_ref_bind_i64_none h = new c_call_refmut_self_ref_bind_i64_none();
+        {
+            ref i64 b = h.at();
+            print("c_call_refmut_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_call_refmut_self_ref_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_refmut_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref mut i64 at() mut { return mut t; }
+    static void run() {
+        c_call_refmut_self_refmut_bind_i64_none h = new c_call_refmut_self_refmut_bind_i64_none();
+        {
+            ref mut i64 b = mut h.at();
+            b = 7;
+        }
+        print("c_call_refmut_self_refmut_bind_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_refmut_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    ref mut i64 at() mut { return mut t; }
+    static void run() {
+        c_call_refmut_self_replace_i64_none h = new c_call_refmut_self_replace_i64_none();
+        {
+            i64 old = replace(mut h.at(), 7);
+            print("c_call_refmut_self_replace_i64_none o " + (old).toString());
+        }
+        print("c_call_refmut_self_replace_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_call_value_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    i64 get() { return 10; }
+    static void run() {
+        c_call_value_self_read_i64_none h = new c_call_value_self_read_i64_none();
+        {
+            print("c_call_value_self_read_i64_none r " + (h.get()).toString());
+        }
+        print("c_call_value_self_read_i64_none a " + (h.t).toString());
+    }
+}
+
+class c_shared_field_self_read_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_read_i64_none s = new c_shared_field_self_read_i64_none();
+        {
+            print("c_shared_field_self_read_i64_none r " + (s.t).toString());
+        }
+        print("c_shared_field_self_read_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_assign_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_assign_i64_none s = new c_shared_field_self_assign_i64_none();
+        {
+            s.t = 7;
+        }
+        print("c_shared_field_self_assign_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_compound_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_compound_i64_none s = new c_shared_field_self_compound_i64_none();
+        {
+            s.t += 5;
+        }
+        print("c_shared_field_self_compound_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_incdec_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_incdec_i64_none s = new c_shared_field_self_incdec_i64_none();
+        {
+            s.t++;
+        }
+        print("c_shared_field_self_incdec_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_mut_arg_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_mut_arg_i64_none s = new c_shared_field_self_mut_arg_i64_none();
+        {
+            U::incI(mut s.t);
+        }
+        print("c_shared_field_self_mut_arg_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_ref_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_ref_bind_i64_none s = new c_shared_field_self_ref_bind_i64_none();
+        {
+            ref i64 b = s.t;
+            print("c_shared_field_self_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_shared_field_self_ref_bind_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_refmut_bind_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_refmut_bind_i64_none s = new c_shared_field_self_refmut_bind_i64_none();
+        {
+            ref mut i64 b = mut s.t;
+            b = 7;
+        }
+        print("c_shared_field_self_refmut_bind_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_tuple_target_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_tuple_target_i64_none s = new c_shared_field_self_tuple_target_i64_none();
+        {
+            i64 w = 11;
+            (s.t, w) = (7, 8);
+            print("c_shared_field_self_tuple_target_i64_none w " + (w).toString());
+        }
+        print("c_shared_field_self_tuple_target_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_shared_field_self_replace_i64_none {
+public:
+    i64 t = 10;
+    i64 u = 20;
+    static void run() {
+        shared c_shared_field_self_replace_i64_none s = new c_shared_field_self_replace_i64_none();
+        {
+            i64 old = replace(mut s.t, 7);
+            print("c_shared_field_self_replace_i64_none o " + (old).toString());
+        }
+        print("c_shared_field_self_replace_i64_none a " + (s.t).toString());
+    }
+}
+
+class c_local_self_mut_method_obj_none {
+public:
+    Box t = new Box(10);
+    i64 u = 20;
+    static void run() {
+        Box t = new Box(10);
+        i64 u = 20;
+        {
+            t.bump();
+        }
+        print("c_local_self_mut_method_obj_none a " + (t).n.toString());
+    }
+}
+
+class c_local_self_move_obj_none {
+public:
+    Box t = new Box(10);
+    i64 u = 20;
+    static void run() {
+        Box t = new Box(10);
+        i64 u = 20;
+        {
+            Box o = t;
+            print("c_local_self_move_obj_none m " + o.n.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    c_field_this_mut_self_incdec_i64_none::run();
+    c_field_this_mut_self_mut_arg_i64_none::run();
+    c_field_this_mut_self_ref_bind_i64_none::run();
+    c_field_this_mut_self_refmut_bind_i64_none::run();
+    c_field_this_mut_self_tuple_target_i64_none::run();
+    c_field_this_mut_self_replace_i64_none::run();
+    c_field_obj_self_read_i64_none::run();
+    c_field_obj_self_assign_i64_none::run();
+    c_field_obj_self_compound_i64_none::run();
+    c_field_obj_self_incdec_i64_none::run();
+    c_field_obj_self_mut_arg_i64_none::run();
+    c_field_obj_self_ref_bind_i64_none::run();
+    c_field_obj_self_refmut_bind_i64_none::run();
+    c_field_obj_self_tuple_target_i64_none::run();
+    c_field_obj_self_replace_i64_none::run();
+    c_field_ref_obj_self_read_i64_none::run();
+    c_field_ref_obj_self_ref_bind_i64_none::run();
+    c_vec_elem_self_read_i64_none::run();
+    c_vec_elem_self_assign_i64_none::run();
+    c_vec_elem_self_compound_i64_none::run();
+    c_vec_elem_self_incdec_i64_none::run();
+    c_vec_elem_self_mut_arg_i64_none::run();
+    c_vec_elem_self_ref_bind_i64_none::run();
+    c_vec_elem_self_refmut_bind_i64_none::run();
+    c_vec_elem_self_tuple_target_i64_none::run();
+    c_vec_elem_self_replace_i64_none::run();
+    c_map_at_self_read_i64_none::run();
+    c_map_at_self_mut_arg_i64_none::run();
+    c_map_at_self_ref_bind_i64_none::run();
+    c_map_at_self_refmut_bind_i64_none::run();
+    c_map_at_self_replace_i64_none::run();
+    c_call_ref_self_read_i64_none::run();
+    c_call_ref_self_ref_bind_i64_none::run();
+    c_call_refmut_self_read_i64_none::run();
+    c_call_refmut_self_mut_arg_i64_none::run();
+    c_call_refmut_self_ref_bind_i64_none::run();
+    c_call_refmut_self_refmut_bind_i64_none::run();
+    c_call_refmut_self_replace_i64_none::run();
+    c_call_value_self_read_i64_none::run();
+    c_shared_field_self_read_i64_none::run();
+    c_shared_field_self_assign_i64_none::run();
+    c_shared_field_self_compound_i64_none::run();
+    c_shared_field_self_incdec_i64_none::run();
+    c_shared_field_self_mut_arg_i64_none::run();
+    c_shared_field_self_ref_bind_i64_none::run();
+    c_shared_field_self_refmut_bind_i64_none::run();
+    c_shared_field_self_tuple_target_i64_none::run();
+    c_shared_field_self_replace_i64_none::run();
+    c_local_self_mut_method_obj_none::run();
+    c_local_self_move_obj_none::run();
+    return 0;
+}

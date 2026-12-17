@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.23, Kapitel 5 V-5.x (Grundwert-Orte)
+// Aussage: R-5.23/a
 // Erwartet: Ausgabe "7 8 9 ab!"; Exit-Code 0
 // return mut e; liefert in einer Methode mit Ergebnis ref mut den Ort (M40). In einer Methode mit
 // einem Wert oder ref T als Ergebnis ist return mut ein Fehler (R-5.23, M54; ch05 n34 und n35).

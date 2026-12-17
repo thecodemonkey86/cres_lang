@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.17
+// Aussage: R-5.24/m
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis shared T ist ein Wert, kein Borrow; zuerst an eine Variable binden).
 class Box {
 public:

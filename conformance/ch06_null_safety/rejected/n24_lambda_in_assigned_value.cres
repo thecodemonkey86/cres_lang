@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 6 – muss abgelehnt werden.
 // Regel: R-6.13, R-8.4
+// Aussage: R-8.4/p
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ziel wird nach dem Wert bestimmt, und der Wert weist x null zu).
 package conformance.ch06;
 

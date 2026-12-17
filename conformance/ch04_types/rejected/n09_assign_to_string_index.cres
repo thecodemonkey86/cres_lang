@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.19
+// Aussage: R-8.19/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Strings sind unveränderlich).
 package conformance.ch04;
 

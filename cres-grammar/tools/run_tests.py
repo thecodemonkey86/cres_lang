@@ -14,6 +14,7 @@ Vier Arten von Tests:
 Dazu prüft er die Regelabdeckung (Kapitel 14, R-14.6): jede Regel in einem
 Testkopf, jede Regel aus einer Fehlermeldung von crescc oder cresc in einem
 abgelehnten Test, sonst eine Begründung in Abschnitt 5; jede Lücke ist ein Fehlschlag.
+Ebenso jede Testpflicht einer Aussage im Aussagenkatalog (V-14.7, Kopfzeile `Aussage`).
 Zusätzlich meldet der Lauf jede Stelle, an der ANTLR eine echte
 Mehrdeutigkeit der Grammatik feststellt.
 """
@@ -273,6 +274,80 @@ def error_rules():
     return found
 
 
+# Aussagenkatalog (V-14.7, M55): Teilaussagen R-x.y/a mit Testpflichten, Kopfzeile `Aussage`.
+STATEMENT_ROW = re.compile(r"^\| (R-(\d+)\.(\d+)/[a-z]+) \| .* \| ([^|]*) \|[ \t]*$", re.M)
+STATEMENT_REF = re.compile(r"R-\d+\.\d+/[a-z]+")
+INVARIANT_ROW = re.compile(r"^\| (INV-\d+) \| .* \| ([^|]*) \|[ \t]*$", re.M)
+# Prüfungen, die der Invariantenkatalog nennen darf, und die Datei, die es dafür geben muss.
+CHECKS = {
+    "combos.py": "cres-compiler/combos.py",
+    "fr-model/places/test_model.py": "fr-model/places/test_model.py",
+    "variants.py parens": "cres-grammar/tools/variants.py",
+    "compare.py": "cres-compiler/compare.py",
+    "compare_c.py": "cres-compiler/compare_c.py",
+    "fuzz_lang.py": "cres-compiler/fuzz_lang.py",
+    "fuzz_mut.py": "cres-compiler/fuzz_mut.py",
+    "mutate_checker.py": "cres-compiler/mutate_checker.py",
+    "crescc test": "cres-compiler/front",
+    "cresc test": "cresc/crates/cresc",
+    "spec_check.py": "cres-grammar/tools/spec_check.py",
+}
+
+
+def statement_coverage():
+    """Prüft den Aussagenkatalog (R-14.6, V-14.7): jede Testpflicht jeder Aussage ist durch einen
+    Test erfüllt, der die Aussage in der Kopfzeile `Aussage` nennt; jede genannte Aussage gibt es;
+    jede Aussage gehört zu einer definierten Regel; jede Prüfung einer Invariante gibt es.
+    Liefert (Zeilen, Zahl der Fehlschläge)."""
+    doc_path = ROOT.parent / "Cres Rule Catalog.md"
+    if not doc_path.exists():
+        return ["  no statement catalog"], 0
+    doc = doc_path.read_text(encoding="utf-8")
+    defined = set()
+    for d in ROOT.parent.glob("Cres *.md"):
+        if not d.name.endswith(".de.md"):
+            defined |= {(int(m.group(1)), int(m.group(2))) for m in RULE_DEF.finditer(d.read_text(encoding="utf-8"))}
+    statements, problems = {}, []
+    for m in STATEMENT_ROW.finditer(doc):
+        sid, ob = m.group(1), m.group(4).strip()
+        if sid in statements:
+            problems.append(f"  DUPLICATE  {sid}")
+        if (int(m.group(2)), int(m.group(3))) not in defined:
+            problems.append(f"  UNDEFINED RULE  {sid}")
+        need = set()
+        if not ob.startswith("none"):
+            for w in (x.strip() for x in ob.split(",")):
+                if w not in ("accepted", "rejected", "runtime"):
+                    problems.append(f"  BAD OBLIGATION  {sid}: {w!r}")
+                need.add(w)
+        statements[sid] = need
+    have = {sid: set() for sid in statements}
+    for path in CONFORMANCE.rglob("*.cres"):
+        kind = next((p.name for p in path.parents if p.name in ("accepted", "rejected", "runtime")), None)
+        head = path.read_text(encoding="utf-8").splitlines()[:10]
+        for line in head:
+            if not re.match(r"^(//|#) Aussage: ", line):
+                continue
+            for sid in STATEMENT_REF.findall(line):
+                if sid not in statements:
+                    problems.append(f"  UNKNOWN  {sid} in {path.relative_to(CONFORMANCE)}")
+                elif kind:
+                    have[sid].add(kind)
+                    if kind == "runtime":
+                        have[sid].add("accepted")
+    open_ = [(sid, sorted(need - have[sid])) for sid, need in statements.items() if need - have[sid]]
+    for sid, miss in open_:
+        problems.append(f"  MISSING  {sid}: no {', '.join(miss)} test names it")
+    for m in INVARIANT_ROW.finditer(doc):
+        for check in re.findall(r"`([^`]+)`", m.group(2)):
+            target = CHECKS.get(check)
+            if target is None or not (ROOT.parent / target).exists():
+                problems.append(f"  UNKNOWN CHECK  {m.group(1)}: {check}")
+    met = sum(1 for sid in statements if not (statements[sid] - have[sid]))
+    out = [f"  {len(statements)} statements, {met} with all test obligations met"]
+    return out + problems, len(problems)
+
+
 def conformance_units():
     """Einzeltests (eine Datei) und Projekttests (ein Verzeichnis mit cres.yaml, R-14.1).
     Liefert (Testpfad, Art, Quelldateien, Kopfdatei, Projektdateien)."""
@@ -466,6 +541,12 @@ def main():
     lines.append("")
     lines.append("== Rules not listed in any test header ==")
     coverage, gaps = rule_coverage()
+    lines.extend(coverage)
+    failures += gaps
+
+    lines.append("")
+    lines.append("== Statement catalog (V-14.7) ==")
+    coverage, gaps = statement_coverage()
     lines.extend(coverage)
     failures += gaps
 

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/o, R-5.12/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (replace ersetzt das Objekt hinter einem mut-Parameter nicht; sonst läge ein Square in einem Feld vom Typ Circle).
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Circle : Shape {
+public:
+    i64 r = 5;
+    constructor() : base(1) { }
+}
+
+class Square : Shape {
+public:
+    constructor() : base(2) { }
+}
+
+class H {
+public:
+    Circle c = new Circle();
+}
+
+class T {
+public:
+    static void f(mut Shape s) {
+        Shape old = replace(mut s, new Square()); // FEHLER
+    }
+    static void run() {
+        H h = new H();
+        T::f(mut h.c);
+    }
+}

@@ -1,0 +1,69 @@
+# Äquivalente Mutanten der Prüfer (M55, mutate_checker.py): "ID  # Begründung".
+# Ein Mutant steht hier, wenn er Urteil, Zeile und erste Regel jedes Programms unverändert lässt
+# und der erzeugte Code derselbe bleibt. mutate_checker.py zählt ihn nicht im Mutation Score und
+# meldet einen Eintrag, dessen Mutant inzwischen getötet wird ("STALE").
+#
+# A: Rückgabewert nach einer Meldung. writable/writableRoot geben false nach einer Meldung zurück;
+#    der Wert zählt nur in b ? x : y und x ?? y (beide Zweige, &&): Er entscheidet, ob der zweite
+#    Zweig zusätzlich gemeldet wird. Das ist dieselbe Anweisung, dieselbe Zeile und dieselbe Regel.
+# B: Schutzcode. Die Wurzel eines Orts ist immer this oder eine Variable im Gültigkeitsbereich.
+# C: Nur der Text einer Meldung ändert sich (gleiche Regeln, gleiche Stelle).
+# D: as gibt es nur zwischen Klassen, deren Werte beweglich oder shared sind; bei jedem anderen
+#    Typ steht in derselben Zeile schon der Fehler R-4.23 ("is not a subtype"), der Mutant fügt
+#    nur eine Meldung mit derselben Regel hinzu.
+# E: Nur Sprachserver. Program.setRef kehrt ohne trackRefs sofort zurück; beim Übersetzen ist
+#    trackRefs aus, und die Verweistabelle liest kein Codegenerator.
+# F: Vermerk "wird weggegeben" für die Codeerzeugung (setConsume, record_consume), zusätzlich
+#    gesetzt (a) an paren, cond und coalesce: CGen.store und VmLower.valueOf behandeln diese
+#    Knoten, bevor sie consumes() fragen, der cresc-Interpreter ebenso; (b) in einer Probe
+#    (Überladung, Ableitung, Vorlauf einer Schleife oder eines Lambdas): Proben prüfen nur
+#    Knoten, die der eigentliche Durchgang danach ebenso prüft, und ein Vermerk wird nur gesetzt,
+#    nie gelöscht; (c) Knoten 0 ist die Einheit selbst, kein Ausdruck. Geprobt mit Überladungen,
+#    die own und lesend nehmen (Laufzeittest l82).
+# G: Leihe unter einem Ziel, das kein Ort ist (lendBelow am Ende von lvalue): Sie endet mit der
+#    Anweisung, und nach dem Ziel prüft die Anweisung nichts mehr (rechte Seite und andere Ziele
+#    eines Tupelziels sind vorher geprüft; geprobt mit (v[0..2][0], v[2]) = …, beiden Reihenfolgen,
+#    += und (c ? v : w)[0]).
+# H: Typvermerk am Namen eines Ziels für die Codeerzeugung (setType bei einem Grundwert-Ziel):
+#    Der Wert wird mit dem Zieltyp als erwartetem Typ geprüft (expr(value, tt)) und trägt seine
+#    Umwandlung selbst (storeOf); die Umwandlung mit typeOf(Ziel) in CGen ist danach ohne Wirkung,
+#    und ein zusätzlicher Vermerk nennt denselben Typ wie die Vereinbarung. Die Laufzeittests der
+#    Kapitel 4, 5, 8, 10 und 12 (Zahlarten, Überlauf) laufen nativ gleich.
+
+cresc:consume:+18:if-negate:0  # C
+cresc:consume:+4:logic:0  # F (b)
+cresc:consume:+72:logic:0  # D
+cresc:lvalue:+20:bool-flip:0  # C: Bound(true) entsteht nie; für Bound(false) meldet ein späterer Zweig R-8.19 in derselben Zeile
+cresc:writable:+4:return-flip:0  # A
+cresc:writable:+8:bool-flip:0  # B
+cresc:writable:+14:return-flip:0  # A
+cresc:writable:+18:return-flip:0  # A
+cresc:writable_root:+24:return-flip:0  # A
+cresc:writable_root:+32:return-flip:0  # A
+cresc:writable_root:+44:bool-flip:0  # A
+
+crescc:consume:+25:if-negate:0  # C
+crescc:consume:+4:logic:0  # F (b)
+crescc:consume:+4:logic:1  # F (a, b)
+crescc:consume:+4:logic:2  # F (a, b)
+crescc:consume:+4:logic:3  # F (a, b)
+crescc:consume:+4:relop:4  # F (c)
+crescc:consume:+91:logic:0  # D
+crescc:lvalue:+1:relop:1  # C: (h?.b) = … meldet über die Klammer dieselbe Regel R-8.19 mit R-6.16, nur der Text nennt die Klammer
+crescc:lvalue:+46:if-negate:0  # E
+crescc:lvalue:+46:logic:0  # E
+crescc:lvalue:+46:relop:0  # E
+crescc:lvalue:+100:bool-flip:0  # G
+crescc:lvalue:+51:if-negate:0  # H
+crescc:lvalue:+51:logic:0  # H
+crescc:lvalue:+51:logic:1  # H
+crescc:lvalue:+51:relop:0  # H
+crescc:lvalue:+51:relop:1  # H
+crescc:lvalue:+51:relop:2  # H
+crescc:writable:+4:return-flip:0  # A
+crescc:writable:+10:return-flip:0  # B
+crescc:writable:+18:return-flip:0  # A
+crescc:writable:+34:return-flip:0  # A
+crescc:writableRoot:+19:return-flip:0  # A
+crescc:writableRoot:+28:return-flip:0  # A
+crescc:writableRoot:+39:return-flip:0  # A

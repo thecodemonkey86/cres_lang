@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.26, R-5.17, R-4.49
+// Aussage: R-4.49/o, R-4.49/p
 // Erwartet: Ausgabe "1a 2b\n1 101\n1 3 4\n1x 5a\n6 1\n7 8\n12 23"; Exit-Code 0
 // Eine Kopie eines kopierbaren Tupels ist unabhängig (M54): Nach dem Schreiben eines Elements der
 // Kopie oder des Originals ist das andere unverändert, bei der Zuweisung, als Argument, als

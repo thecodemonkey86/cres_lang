@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-10.9
+// Aussage: R-4.51/n
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda überlebte die Leihe).
 class Box {
 public:

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Aussage: R-5.17/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a ist durch g veränderbar geliehen; ein weiterer Borrow ist nicht erlaubt).
+class Box {
+public:
+    i64 id = 1;
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    ref mut Box g = mut a;
+    ref Box f = a; // FEHLER
+    g.id = 2;
+    return 0;
+}

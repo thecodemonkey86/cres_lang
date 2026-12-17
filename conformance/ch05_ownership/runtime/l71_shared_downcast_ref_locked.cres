@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.23, V-1
+// Aussage: R-4.23/e
+// Erwartet: Ausgabe "a 1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// ref C? c = s as C; mit einem shared s leiht das Objekt und sperrt es bis zum Blockende: Über einen
+// zweiten Verweis lässt es sich nicht ändern.
+class Item {
+public:
+    i64 id = 1;
+}
+
+class Shape {
+public:
+    virtual void clear() mut { }
+}
+
+class Box : Shape {
+public:
+    Item[] items = [new Item()];
+    override void clear() mut { items.clear(); }
+}
+
+i32 main(string[] args) {
+    shared Shape a = new Box();
+    shared Shape b = a;
+    {
+        ref Box? c = a as Box;
+        if (c != null) {
+            print("a " + c.items.length.toString());
+            b.clear();
+            print(c.items.length.toString());
+        }
+    }
+    print("nie");
+    return 0;
+}

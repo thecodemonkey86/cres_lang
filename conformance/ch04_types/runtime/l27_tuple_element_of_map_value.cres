@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – Laufzeit.
 // Regel: R-4.49, R-13.33
+// Aussage: R-4.49/s, R-5.24/a
 // Erwartet: Ausgabe "a 30\nb 6 9 41\nc 80\nd 60\ne 8\nf 1 6 30\nf 2 9 41\nf 3 1 50\nende\n~60\n~50\n~41\n~30"; Exit-Code 0
 // Tupel mit einem Objekt als Wert einer Map und einer SortedMap (M54): getOrPut und at liefern
 // einen Ort; gelesen über ref, geschrieben über ref mut und gelesen im Ausdruck bleibt das Objekt

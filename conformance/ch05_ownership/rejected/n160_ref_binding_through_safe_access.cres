@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.24
+// Aussage: R-5.24/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein ?. auf dem Pfad unter dem Ergebnis macht ihn zu keinem Ort; ref mut bindet ihn nicht).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Box {
+public:
+    Item item = new Item();
+}
+
+class Shelf {
+public:
+    Box? box = new Box();
+    ref mut Box? get() mut { return mut box; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref mut Box? b = mut s.get();
+    }
+    ref mut Item? x = mut s.get()?.item; // FEHLER
+    return 0;
+}

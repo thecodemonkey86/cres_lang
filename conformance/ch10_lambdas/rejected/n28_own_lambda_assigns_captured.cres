@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die erfasste Variable ist im own-Lambda kein Ziel).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Items {
+public:
+    Box[] list = [];
+    void forEach(Func<Box, void> f) {
+        for (Box e : list) { f(e); }
+    }
+}
+
+class T {
+public:
+    static Func<void> m() {
+        Box b = new Box();
+        return own () => {
+            b = new Box(); // FEHLER
+        };
+    }
+}

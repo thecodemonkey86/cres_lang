@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/ac, R-5.12/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über eine ref mut-Variable mit Objekttyp wird das Objekt nicht ersetzt, wie bei einer Zuweisung).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class H {
+public:
+    Box b = new Box(1);
+}
+
+class T {
+public:
+    static void run() {
+        H h = new H();
+        ref mut Box x = mut h.b;
+        Box old = replace(mut x, new Box(2)); // FEHLER
+    }
+}

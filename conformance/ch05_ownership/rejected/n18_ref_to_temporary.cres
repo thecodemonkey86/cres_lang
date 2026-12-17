@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: ref-Deklaration (Abschnitt 7)
+// Aussage: R-5.17/e
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Initialisierer muss ein Ort sein, kein temporärer Wert).
 package conformance.ch05;
 

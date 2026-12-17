@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – Laufzeit.
 // Regel: R-4.49, R-5.24, R-8.19
+// Aussage: R-8.19/ae
 // Erwartet: Ausgabe "a 41 40\nb 42 42\nc a!\nd 2 9\ne p0 q1z\nf 18 1\ng st\nh 3\ni 6\nj 0 60\n~18"; Exit-Code 0
 // Ein Element eines Ergebnisses ref mut T lässt sich wie das ganze Ergebnis mit ref und ref mut binden
 // und als mut-Argument übergeben (§24e); der Empfänger bleibt bis zum Blockende geliehen. Geschrieben

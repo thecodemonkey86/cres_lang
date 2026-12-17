@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-4.23, R-5.3
+// Aussage: R-4.23/a, R-4.23/g
 // Erwartet: Ausgabe "Box 3\n3\nn\nabgegeben 3\nfrei 3\nende"; Exit-Code 0
 // Der Downcast leiht: Das Objekt behält seinen Besitzer und wird genau einmal freigegeben.
 class Shape {

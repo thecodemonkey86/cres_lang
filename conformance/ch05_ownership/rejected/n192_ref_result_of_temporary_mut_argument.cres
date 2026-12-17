@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Aussage: R-5.24/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Feld unter dem Ergebnis ref Box ist kein mut-Argument, auch wenn der Empfänger ein Zwischenwert ist).
+// M55: gefunden mit Mutanten der Prüfer.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class H {
+public:
+    Box b = new Box();
+    ref Box view() { return b; }
+    static H make() { return new H(); }
+}
+
+class T {
+public:
+    static void inc(mut i64 x) { x++; }
+    static void run() {
+        T::inc(mut H::make().view().n); // FEHLER
+    }
+}

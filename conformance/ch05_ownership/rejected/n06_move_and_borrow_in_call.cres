@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.10 (T-Aufruf)
+// Aussage: R-5.10/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a wird im selben Aufruf verschoben und geliehen).
 package conformance.ch05;
 

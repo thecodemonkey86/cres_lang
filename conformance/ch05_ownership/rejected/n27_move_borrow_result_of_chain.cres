@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.24
+// Aussage: R-5.24/c
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der äußerste Aufruf der Kette gibt einen Borrow zurück).
 package conformance.ch05;
 

@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.13
+// Aussage: R-5.13/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (this.b ist schreibbar, q nicht; beide Zweige von ?: müssen es sein).
+// M55: Bei b ? x : y gilt das Schreibrecht für beide Zweige; der erste ist hier schreibbar (Mutanten der Prüfer).
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class H {
+public:
+    Box b = new Box();
+    ref mut Box bm() mut { return mut b; }
+    static void inc(mut i64 x) { x++; }
+    void run(bool c, Box q) mut {
+        (c ? this.b : q).n = 2; // FEHLER
+    }
+}

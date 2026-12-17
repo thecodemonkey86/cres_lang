@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.7, R-4.49
+// Aussage: R-4.49/ab
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupel hat keinen berechneten Index, nur t.0, t.1, …).
+i32 main(string[] args) {
+    (i64, i64) t = (1, 2);
+    i64 k = 0;
+    i64 a = t.0;
+    i64 b = t[k]; // FEHLER
+    return 0;
+}
