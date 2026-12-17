@@ -904,6 +904,21 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// F-8: eine statische Konstante (`K::C`, im Rumpf `C`) oder ein Element davon
+    fn static_const_place(&mut self, e: &ast::Expr) -> bool {
+        match &e.kind {
+            E::Paren(x) => self.static_const_place(x),
+            E::Static(sr) => matches!(self.probe(|c| {
+                c.static_value(sr);
+                c.last_target.clone()
+            }), Some(Target::StaticField(..))),
+            E::Name(n) if self.find_local(&n.name).is_none() => {
+                self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
+            }
+            _ => self.static_const_element(e),
+        }
+    }
+
     /// M54 (R-8.18): ein Element einer statischen Konstante (`K::C.0`, im Rumpf `C.0`)
     fn static_const_element(&self, e: &ast::Expr) -> bool {
         match &e.kind {
@@ -1063,14 +1078,14 @@ impl<'p> Checker<'p> {
             self.err(span, "R-10.11", format!("{} is captured by the own lambda and is immutable", l.name));
             return false;
         }
-        if l.kind == LocalKind::Const && !p.path.is_empty() && p.path.iter().all(|s| is_element_seg(s)) {
+        if l.kind == LocalKind::Const && !p.path.is_empty() {
             self.err(span, "R-8.18", format!("{} is part of the const variable {}", self.place_name(p), l.name));
             return false;
         }
         let ok = match l.kind {
             LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Bound(false) | LocalKind::Loop(false) => false,
             _ if Self::is_slice_view(&l) => false,
-            LocalKind::Const => !p.path.is_empty(),
+            LocalKind::Const => false,
             _ => true,
         };
         if !ok {
@@ -2170,6 +2185,8 @@ impl<'p> Checker<'p> {
                 self.keep_loans(mark);
             }
             None if it.is_error() || matches!(target.kind, E::Member { safe: true, .. }) => {}
+            // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
+            None if !mutable && self.static_const_place(target) => {}
             None => self.err(init.span, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value"),
         }
         }
@@ -2568,14 +2585,9 @@ impl<'p> Checker<'p> {
                 }
                 t
             }
-            E::Member { name, .. } => {
+            E::Member { .. } => {
                 let mark = self.loans.len();
                 let t = self.expr(e, None);
-                if is_element_seg(&name.name) && element_of_call(e) {
-                    // M54 (R-8.19): ein Aufruf bleibt kein Ziel (M40), auch nicht über ein Element
-                    self.err(e.span, "R-8.19", "A call is not an assignment target; bind its result with ref mut first");
-                    return Ty::Error;
-                }
                 if self.static_const_element(e) {
                     self.err(e.span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
                     return t;

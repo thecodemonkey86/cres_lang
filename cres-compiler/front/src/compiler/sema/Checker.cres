@@ -2005,6 +2005,25 @@ private:
     }
 
     // Ort eines Ausdrucks (Kapitel 5, Abschnitt 3.1), falls er einer ist
+    // F-8: eine statische Konstante (K::C, im Rumpf C) oder ein Element davon
+    bool staticConstPlace(Node e) mut {
+        if (e.kind == "paren") {
+            return staticConstPlace(e.kids[0]);
+        }
+        if (e.kind == "static") {
+            ProbeState s = beginProbe();
+            lastTarget = null;
+            discard staticValue(e.kids[0]);
+            Target? t = take(mut lastTarget);
+            endProbe(mut s);
+            return t != null && t.kind == TargetKind::StaticField;
+        }
+        if (e.kind == "name") {
+            return staticConstRoot(e);
+        }
+        return staticConstElement(e);
+    }
+
     // M54 (R-8.18): ein Element einer statischen Konstante (K::C.0, im Rumpf C.0)
     bool staticConstElement(Node e) mut {
         if (e.kind == "paren") {
@@ -2293,18 +2312,12 @@ private:
         if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Bound || kind == LK::Loop) && !locals[i].mutFlag)) {
             ok = false;
         } else if (kind == LK::Const) {
-            bool onlyElements = true;
-            for (string seg : pl.path) {
-                if (!Checker::isElementSeg(seg)) {
-                    onlyElements = false;
-                    break;
-                }
-            }
-            if (pl.path.length > 0 && onlyElements) {
+            // F-1 (17.12.2026): const gilt tief, über Felder und Elemente (R-8.18)
+            if (pl.path.length > 0) {
                 err(line, col, "R-8.18", placeName(pl) + " is part of the const variable " + name);
                 return false;
             }
-            ok = pl.path.length > 0;
+            ok = false;
         }
         if (isSliceView(i)) {
             ok = false;
@@ -3694,6 +3707,8 @@ private:
             }
             keepLoans(mark);
         } else if (types.isError(it) || tk == "safemember") {
+        } else if (!mutable && staticConstPlace(init)) {
+            // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
         } else {
             err(init.line, init.col, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value");
         }
@@ -4206,11 +4221,6 @@ private:
         if (e.kind == "member") {
             i64 mark = loans.length;
             i64 t = expr(e, -1);
-            if (Checker::isElementSeg(e.kids[1].text) && Checker::elementOfCall(e)) {
-                // M54 (R-8.19): ein Aufruf bleibt kein Ziel (M40), auch nicht über ein Element
-                err(e.line, e.col, "R-8.19", "A call is not an assignment target; bind its result with ref mut first");
-                return types.error();
-            }
             if (staticConstElement(e)) {
                 err(e.line, e.col, "R-8.18", exprText(e) + " is part of a static constant");
                 return t;

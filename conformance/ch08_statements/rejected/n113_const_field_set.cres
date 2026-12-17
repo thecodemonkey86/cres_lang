@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/c, R-8.18/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über eine const-Variable wird kein Feld gesetzt).
+// M55 (beim Entscheiden von F-1 gefunden): Beide Prüfer nahmen das an; sie prüften const nur für
+// einen Pfad aus Tupelelementen.
+class Box {
+public:
+    i64 n = 1;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    const Box t = new Box(1);
+    t.n = 7; // FEHLER
+    print(t.n.toString());
+    return 0;
+}

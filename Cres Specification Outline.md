@@ -165,7 +165,7 @@ Rules that the grammar does not express and that a later checking step must adop
 - Public members of exported types use only exported types in their signature.
 - Packages of a library start with the library name.
 - At most one `main` in the program.
-- The initializer of a `ref` declaration is a location (variable, field or index access), not a temporary value.
+- The initializer of a `ref` declaration is a location (variable, field or index access, static constant), not a temporary value.
 - Before `::` is a type; before `.` a value or a package name. `Foo.create()` For a static method, therefore, an error is only at the name resolution because `foo.create()` looks syntactically the same.
 
 ### 3.5 Findings

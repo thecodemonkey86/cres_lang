@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.7, V-3, R-5.24
+// Aussage: R-5.7/f, R-5.24/i
+// Erwartet: Ausgabe "10 7\n1 null\n5 9\n9\nb a 2 3"; Exit-Code 0
+// F-4 und F-6 (entschieden am 17.12.2026): replace und take nehmen jeden Ort, der mut-Argument sein
+// darf und dessen Wert ersetzt werden darf; ref bindet ein Ergebnis ref mut T auch lesend.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n = 1;
+    constructor(i64 n) { this.n = n; }
+}
+
+class H {
+public:
+    i64 v = 2;
+    ref mut i64 at() mut { return mut v; }
+}
+
+class U {
+public:
+    static string swapIn(mut string s) { return replace(mut s, "b"); }
+}
+
+i32 main(string[] args) {
+    i64 t = 10;
+    i64 old = replace(mut t, 7);
+    print(old.toString() + " " + t.toString());
+    Box?[] v = [new Box(1)];
+    Box? b = take(mut v[0]);
+    string rest = v[0] == null ? "null" : "box";
+    print((b != null ? b.n : -1).toString() + " " + rest);
+    Map<i64, i64> m = new Map<i64, i64>();
+    m.put(1, 5);
+    i64 was = replace(mut m.at(1), 9);
+    print(was.toString() + " " + m.at(1).toString());
+    ref i64 r = m.at(1);
+    print(r.toString());
+    H h = new H();
+    i64 hv = replace(mut h.at(), 3);
+    string s = "a";
+    string w = U::swapIn(mut s);
+    print(s + " " + w + " " + hv.toString() + " " + h.v.toString());
+    return 0;
+}

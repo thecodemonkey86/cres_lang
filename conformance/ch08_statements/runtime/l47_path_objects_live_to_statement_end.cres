@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-5.18
+// Aussage: R-8.4/u, R-8.4/l
+// Erwartet: Ausgabe "swapped b\n~a 1 0\nafter 1\nswapped c\n~b 5 0\nafter 2\nswapped d\n~c 1 5\nafter 3\n~d 1 10"; Exit-Code 0
+// F-12 (entschieden am 17.12.2026, Nacharbeit B-1): Ersetzt die rechte Seite den shared-Verweis, durch
+// den das Ziel geht, geht der Wert in das neue Objekt, und das alte lebt bis zum Ende der Anweisung
+// (sein Destruktor läuft nach "swapped", nicht davor).
+class Inner {
+public:
+    i64[] ns = [1, 2];
+    i64 n = 0;
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name + " " + ns[0].toString() + " " + n.toString()); }
+}
+
+class K {
+public:
+    shared Inner inner = new Inner("a");
+}
+
+class Util {
+public:
+    static i64 swap(shared K k, string name) {
+        k.inner = new Inner(name);
+        print("swapped " + name);
+        return 5;
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    k.inner.ns[0] = Util::swap(k, "b");
+    print("after 1");
+    k.inner.n = Util::swap(k, "c");
+    print("after 2");
+    k.inner.n += Util::swap(k, "d");
+    print("after 3");
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 8 – muss übersetzt werden und eine Warnung erzeugen.
+// Regel: R-8.27, R-8.1
+// Aussage: R-8.27/a, R-8.27/b
+// Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (unerreichbarer Code).
+// F-13 (entschieden am 17.12.2026): Unerreichbarer Code wird auf Namen und Typen geprüft, nicht auf
+// Besitz und Leihen; reachable wäre `Box b = r;` ein Fehler (aus einer ref-Variable wird nicht
+// verschoben).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Dead {
+public:
+    static i64 f(Box a) {
+        ref Box r = a;
+        return r.n;
+        Box b = r; // WARNUNG
+    }
+}
+
+i32 main(string[] args) {
+    print(Dead::f(new Box()).toString());
+    return 0;
+}

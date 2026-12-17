@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-8.16
+// Aussage: R-5.17/j, R-5.17/e
+// Erwartet: Ausgabe "10\n20\n30\nab\n10 30"; Exit-Code 0
+// F-8 (entschieden am 17.12.2026): Eine statische Konstante und ihre Elemente sind Orte zum lesenden
+// Binden, von außen (K::SC) und im Rumpf der Klasse (SC).
+class K {
+public:
+    static const i64 SC = 10;
+    static const (i64, i64) P = (20, 30);
+    static const string S = "ab";
+
+    static string inside() {
+        ref i64 a = SC;
+        ref i64 b = (P).1;
+        return a.toString() + " " + b.toString();
+    }
+}
+
+i32 main(string[] args) {
+    ref i64 a = K::SC;
+    ref (i64, i64) p = K::P;
+    ref i64 c = K::P.1;
+    ref string s = K::S;
+    print(a.toString());
+    print(p.0.toString());
+    print(c.toString());
+    print(s);
+    print(K::inside());
+    return 0;
+}

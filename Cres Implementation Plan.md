@@ -4458,3 +4458,5 @@ Checked with the final state:
 - the tests of the Cargo workspace.
 
 The questions on the specification are in the statement catalog, section 4 (F-1 to F-13, each with a proposal). Until they are decided, today's behaviour holds.
+
+**Addendum 17.12.2026.** All proposals are adopted (Design Decisions §24f, chapters and catalog amended, the model has no open case left). Both checkers: `const` applies deeply to fields too (found on the way: both accepted `t.v = 7;` through a `const` variable), a tuple element under `ref mut T` is a target, a static constant is a place for `ref`. B-1 is implemented: all three runtimes keep the objects on the path of the target until the end of the statement (R-8.4/u, test l47). Afterwards the full combination runs found a code generation bug that only F-9 made reachable: for `m.at(k).0 = new Box(…);` the native program called the call again, without its argument, when it determined the target the second time (R-8.4; invalid C); it now takes the kept result (test l29). New tests: a08, a13, n113 to n115, n196, n197, l29, l46, l47, l83, l84.

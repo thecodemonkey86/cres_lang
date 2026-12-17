@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-5.24, R-8.8
-// Aussage: R-8.19/k, R-8.19/ad, R-5.24/h, R-8.8/a, R-4.49/g
+// Aussage: R-8.19/k, R-8.19/ad, R-5.24/h, R-8.8/a, R-8.8/e, R-4.49/g
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Aufruf ist kein Zuweisungsziel).
 // Erzeugt von cres-compiler/combos.py (M55), Fall map_at/self/incdec/i64/none.
 using cres.collections.Map;

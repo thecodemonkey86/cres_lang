@@ -6466,8 +6466,12 @@ private:
             return p;
         }
         if (e.kind == "call") {
-            // M54: Ergebnis ref mut eines Tupels (h.pair().0 = …): der Ort oder eine Sicht
-            string pl = evalPlace(e, false);
+            // M54: Ergebnis ref mut eines Tupels (h.pair().0 = …): der Ort oder eine Sicht; beim
+            // zweiten Bestimmen (R-8.4) das gemerkte Ergebnis, der Aufruf läuft nur einmal (F-9)
+            string pl = f.keptMode == KEPT ? keptVal(e.id) : "";
+            if (pl == "") {
+                pl = evalPlace(e, false);
+            }
             string pc = ptrTmp();
             emit(pc + " = rt_place_slot(&" + pl + ");");
             return pc;
@@ -9485,7 +9489,15 @@ private:
             string ov = eval(place.kids[0]);
             tempEmit(ov);
         }
-        checkRefs(refsAt, goal.line);
+        (string[] pathVs, bool[] pathKeeps) = takeRefs(refsAt);
+        checkRefList(pathVs, goal.line);
+        // R-8.4/u (B-1): Die Objekte auf dem Pfad bleiben bis zum Ende der Anweisung am Leben, auch
+        // wenn die rechte Seite einen Verweis auf dem Pfad ersetzt
+        for (string r : pathVs) {
+            string h = tmp();
+            emit(h + " = rt_temp(rt_hold_ref(" + r + "));");
+            noteTemp();
+        }
         f.keptMode = 0;
         if (op != "=" && tt >= 0 && isStringType(tt)) {
             // der Aufruf kann den alten string freigeben

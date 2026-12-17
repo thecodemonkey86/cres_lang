@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
-// Regel: R-5.13
-// Aussage: R-4.51/g
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (const ändert nichts an der lesenden Leihe).
+// Regel: R-8.18, R-5.13
+// Aussage: R-4.51/g, R-8.18/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (const ändert nichts an der lesenden Leihe; seit F-1 meldet der Prüfer zuerst, dass das Element zur const-Variable gehört).
 class Box {
 public:
     i64 id;

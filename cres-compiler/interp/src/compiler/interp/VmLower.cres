@@ -2089,6 +2089,13 @@ private:
         for (i64 i = from; i < capIds.length; i++) {
             i64 code = capRegs[i] * 8 + 4;
             discard emit(Vo::CHECKREAD, code, 1, 0, at);
+            if (keepPath) {
+                // PROMOTE zählt nur für eine Sicht mit; die rechte Seite kann den Verweis ersetzen
+                i64 kr = reg(Vk::V, -1);
+                i64 cr = capRegs[i];
+                discard emit(Vo::PROMOTE, kr, cr, 0, 0);
+                discard emit(Vo::TEMP, kr, kr, 0, 0);
+            }
         }
         dropRefs(from);
     }
@@ -2226,6 +2233,8 @@ private:
     // Das Objekt eines Felds oder Elements darf das Register einer lokalen Variablen sein (keine
     // eigene Sicht): nur, wenn zwischen Ort und Schreiben nichts die Variable neu setzen kann
     bool directObj = false;
+    // R-8.4/u (B-1): Die Objekte auf dem Pfad eines Ziels bleiben bis zum Ende der Anweisung am Leben
+    bool keepPath = false;
 
     // Ort: 1 Register, 2 Zelle, 3 Umgebung, 4 Feld (Empfänger obj, -1 this), 5 Element
     // R-8.19: Orte der mut-Argumente mit Grundtyp noch nicht abgeschlossener Aufrufe (Nummer des
@@ -2531,7 +2540,9 @@ private:
         i64 from = capIds.length;
         bool lent = lendStart(t);
         discard beginKeep(true);
+        keepPath = true;
         bool placed = writePlace(t);
+        keepPath = false;
         keptMode = 0;
         if (!placed) {
             return -1;

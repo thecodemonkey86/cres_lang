@@ -241,11 +241,6 @@ def deny_rules(p):
     return rules
 
 
-F1_WHY = ("R-8.18 (const gilt tief: über die Variable keine mut-Methoden und keine Felder) gegen "
-          "R-4.49 (die Felder eines Objekts in einem Element einer const-Variable bleiben schreibbar "
-          "wie die eines Objekts in der Variable selbst); §24e sagt 'so schreibbar wie'")
-
-
 def capabilities(p, obj):
     """Capabilities of P (obj: P has an object type)."""
     k = p.kind
@@ -283,16 +278,14 @@ def capabilities(p, obj):
         rules = deny_rules(p) + (["R-8.19"] if p.is_root else [])
         stmts = p.stmts + (["R-8.19/f"] if p.is_root else [])
         c["replace"] = no(rules, stmts, "const ist nie neu zugewiesen, auch nicht seine Elemente")
-        if obj and not p.is_root:
-            c["mutate"] = unclear("F-1", CLASS_CONTRADICTORY, p.stmts + ["R-4.49/k"],
-                                  "Objekt in einem Element einer const-Variable: " + F1_WHY)
-        else:
-            c["mutate"] = no(rules, stmts, "const gilt tief")
+        # F-1 (entschieden 17.12.2026): const gilt tief, auch für ein Objekt in einem Element
+        c["mutate"] = no(rules, stmts + (["R-4.49/k"] if obj and not p.is_root else []), "const gilt tief")
         c["mutarg"] = yes(("R-8.19/q",), "ein Ort")
         c["bind"] = yes(("R-5.17/d",), "ein Ort")
     elif k == "const_field":
-        c["mutate"] = unclear("F-1", CLASS_CONTRADICTORY, p.stmts, "Feld eines Objekts in einem Element "
-                              "einer const-Variable: " + F1_WHY)
+        # F-1 (entschieden 17.12.2026): die Felder eines Objekts in einem Element einer const-Variable
+        # sind so wenig schreibbar wie die eines Objekts in der Variable selbst
+        c["mutate"] = no(deny_rules(p), p.stmts, "const gilt tief, auch für Objekte in Elementen")
         c["replace"] = c["mutate"]
         c["mutarg"] = yes(("R-8.19/q",), "ein Feld")
         c["bind"] = yes(("R-5.17/d",), "ein Feld")
@@ -300,10 +293,8 @@ def capabilities(p, obj):
         c["mutate"] = no(deny_rules(p), p.stmts, "statische Konstante")
         c["replace"] = no(deny_rules(p), p.stmts, "statische Konstante")
         c["mutarg"] = yes(("R-8.19/q",), "ein Ort")
-        # F-8 ist nicht festgelegt: beide Compiler lehnen ab (kein Ort), das Modell nahm an; bis zur
-        # Entscheidung kein erwartetes Urteil (M55)
-        c["bind"] = unclear("F-8", CLASS_UNDETERMINED, ("R-4.51/k", "R-5.17/e"),
-                            "statische Konstante als Initialisierer einer ref-Bindung")
+        # F-8 (entschieden 17.12.2026): eine statische Konstante ist ein Ort zum lesenden Binden
+        c["bind"] = yes(("R-5.17/e", "R-4.51/k"), "eine statische Konstante ist ein Ort")
     elif k == "temp":
         el = ["R-4.49"] if p.elements else []
         if obj:
@@ -333,8 +324,9 @@ def capabilities(p, obj):
             c["target"] = no(("R-8.19", "R-5.24"), ("R-8.19/k", "R-8.19/ad", "R-5.24/h"),
                              "ein Aufruf ist kein Zuweisungsziel")
         else:
-            c["target"] = no(("R-8.19", "R-4.49", "R-5.24"), ("R-4.49/r", "R-5.24/h", "R-8.19/ad"),
-                             "ein Tupelelement unter einem Aufruf ist kein Zuweisungsziel")
+            # F-9 (entschieden 17.12.2026): ein Tupelelement unter einem Aufruf ist ein Ziel wie ein
+            # Feld; ob es den Wert aufnimmt, entscheidet das Schreibrecht (replace)
+            c["target"] = yes(("R-4.49/r", "R-5.24/h"), "ein Tupelelement unter einem Aufruf ist ein Ziel")
     elif k == "temp" and p.is_root:
         c["target"] = no(("R-8.19",), ("R-8.19/k",), "ein Aufruf ist kein Zuweisungsziel")
     elif k == "temp":
@@ -444,7 +436,7 @@ AFTER = {
     "compound": {"i64": 15, "f64": 2.5, "string": "ab"},
     "incdec": {"i64": 11},
     "mut_arg": {"i64": 110, "f64": 2.5, "string": "a!", "obj": 110, "nobj": 110},
-    "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11},
+    "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11, "nobj": 110},
     "mut_method": {"obj": 11},
 }
 
@@ -478,11 +470,6 @@ def judge(case):
     stmts = list(p.stmts) + OP_STMTS[op]
     found = check(op, obj, p, caps, "P")
 
-    # the second statement of refmut_bind on Box?: b = null; replaces the object behind b
-    if op == "refmut_bind" and e == "nobj":
-        found.append((NO, ["R-8.19", "R-5.12"], ["R-8.19/ac", "R-5.12/a"],
-                      "b = null; ersetzt das Objekt hinter einer ref mut-Variable mit Objekttyp", None))
-
     if eff in ("rhs_same", "rhs_sibling"):
         stmts += ["R-8.4/a", "R-8.2/a", "R-8.8/b"] + (["R-8.20/a", "R-8.4/m"] if op == "compound" else [])
     if eff == "rhs_sibling":
@@ -490,7 +477,7 @@ def judge(case):
         scaps = capabilities(sp, False)
         found += check("incdec", False, sp, scaps, "S++")
         if p.kind in ("slot", "own") and ROOTS[root].kind == "call_mut":
-            found.append((NO, ["R-8.4", "R-5.10"], ["R-8.4/n", "R-5.10/b"],
+            found.append((NO, ["R-8.4", "R-5.10", "R-5.24"], ["R-8.4/n", "R-5.10/b", "R-5.24/b"],
                           "das Ziel beginnt an einem Aufrufergebnis und bleibt geliehen, bis e feststeht; "
                           "e ruft dieselbe mut-Methode des Empfängers auf", None))
     if eff == "index":

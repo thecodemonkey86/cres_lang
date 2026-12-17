@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.17, R-6.16
+// Aussage: R-5.17/i
+// F-11 (entschieden am 17.12.2026): ref ohne mut darf einen Pfad mit ?. binden; die Variable ist
+// ein Borrow oder null, wie nach as.
+class Item {
+public:
+    i64 n = 4;
+}
+
+class Box {
+public:
+    Item item = new Item();
+}
+
+i32 main(string[] args) {
+    Box? b = new Box();
+    Box? none = null;
+    ref Item? x = b?.item;
+    ref Item? y = none?.item;
+    if (x != null) {
+        print(x.n.toString());
+    }
+    print((y == null).toString());
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10
+// Aussage: R-5.24/t, R-5.13/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über eine ref-Variable bleibt auch das Objekt hinter einem shared-Feld nur lesbar).
+// F-10 (entschieden am 17.12.2026).
+class Leaf {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    ref Box r = b;
+    r.leaf.bump(); // FEHLER
+    print(b.leaf.n.toString());
+    return 0;
+}

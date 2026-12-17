@@ -165,7 +165,7 @@ Regeln, die die Grammatik nicht ausdrückt und die ein späterer Prüfschritt ü
 - Öffentliche Member exportierter Typen verwenden in ihrer Signatur nur exportierte Typen.
 - Pakete einer Bibliothek beginnen mit dem Bibliotheksnamen.
 - Höchstens ein `main` im Programm.
-- Der Initialisierer einer `ref`-Deklaration ist ein Ort (Variable, Feld- oder Indexzugriff), kein temporärer Wert.
+- Der Initialisierer einer `ref`-Deklaration ist ein Ort (Variable, Feld- oder Indexzugriff, statische Konstante), kein temporärer Wert.
 - Vor `::` steht ein Typ; vor `.` ein Wert oder ein Paketname. `Foo.create()` für eine statische Methode ist deshalb erst bei der Namensauflösung ein Fehler, weil `foo.create()` syntaktisch gleich aussieht.
 
 ### 3.5 Befunde

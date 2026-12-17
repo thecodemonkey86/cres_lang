@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/e, R-4.49/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (const gilt tief, auch für ein Objekt in einem Element).
+// F-1 (entschieden am 17.12.2026).
+class Box {
+public:
+    i64 n = 1;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    const (Box, i64) t = (new Box(1), 2);
+    t.0.n = 7; // FEHLER
+    print(t.0.n.toString());
+    return 0;
+}

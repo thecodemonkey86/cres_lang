@@ -4458,3 +4458,5 @@ Geprüft mit dem letzten Stand:
 - die Tests des Cargo-Workspace.
 
 Die Fragen an die Spezifikation stehen im Aussagenkatalog, Abschnitt 4 (F-1 bis F-13, jede mit einem Vorschlag). Bis zur Entscheidung gilt das heutige Verhalten.
+
+**Nachtrag 17.12.2026.** Alle Vorschläge sind übernommen (Entwurfsentscheidungen §24f, Kapitel und Katalog angepasst, das Modell hat keinen offenen Fall mehr). Beide Prüfer: `const` gilt tief auch für Felder (dabei gefunden: beide nahmen `t.v = 7;` über eine `const`-Variable an), ein Tupelelement unter `ref mut T` ist ein Ziel, eine statische Konstante ist ein Ort für `ref`. B-1 ist umgesetzt: Alle drei Laufzeiten halten die Objekte auf dem Pfad des Ziels bis zum Ende der Anweisung (R-8.4/u, Test l47). Die vollen Kombinationsläufe fanden danach einen Fehler der Codeerzeugung, den erst F-9 erreichbar machte: Bei `m.at(k).0 = new Box(…);` rief das native Programm den Aufruf beim zweiten Bestimmen des Ziels (R-8.4) erneut und ohne Argument auf (ungültiges C); jetzt nimmt es das gemerkte Ergebnis (Test l29). Neue Tests: a08, a13, n113 bis n115, n196, n197, l29, l46, l47, l83, l84.

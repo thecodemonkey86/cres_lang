@@ -3,8 +3,8 @@
 // Aussage: R-4.49/n, R-4.49/o
 // Erwartet: Ausgabe "2 s+ 202\n20 s+!\n6 5\nalt neu true true\nb c 1\n42 1\n255 -3000 1.75 c true 3\n6 123"; Exit-Code 0
 // Orte in Tupeln (M54): ein Element als mut-Argument und als ref mut-Borrow, eine mut-Methode und
-// ein Feld eines Objekts im Tupel, auch unter einer const-Variable (die Felder des Objekts
-// bleiben schreibbar), replace und take an Elementen, Tupel mit Typ-Parameter in generischem Code,
+// ein Feld eines Objekts im Tupel (unter einer const-Variable ist das seit F-1, 17.12.2026, ein
+// Fehler: n114), replace und take an Elementen, Tupel mit Typ-Parameter in generischem Code,
 // Vektoren aus Tupeln mit schmalen Grundtypen und ein Lambda, das ein Element schreibt.
 class Box {
 public:
@@ -47,7 +47,7 @@ i32 main(string[] args) {
         b = b + "!";
     }
     print($"{t.0} {t.1}");
-    const (Box, i64) c = (new Box(), 5);
+    (Box, i64) c = (new Box(), 5);
     c.0.n += 3;
     c.0.n *= 2;
     print($"{c.0.n} {c.1}");

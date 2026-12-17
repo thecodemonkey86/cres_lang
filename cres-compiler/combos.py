@@ -274,7 +274,8 @@ def op_lines(c, tag, p, s):
     if o == "ref_bind":
         return [f"ref {E} b = {p};", f'print("{tag} r " + {show(e, "b")});']
     if o == "refmut_bind":
-        w = {"i64": "b = 7;", "f64": "b = 2.5;", "string": 'b = "z";', "obj": "b.bump();", "nobj": "b = null;"}[e]
+        w = {"i64": "b = 7;", "f64": "b = 2.5;", "string": 'b = "z";', "obj": "b.bump();",
+             "nobj": "if (b != null) { b.n += 100; }"}[e]
         return [f"ref mut {E} b = mut {p};", w]
     if o == "mut_method":
         return [f"{p}.bump();"]

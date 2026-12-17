@@ -1,7 +1,8 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
-// Regel: R-8.19, R-4.49, R-5.24, R-8.8, R-5.13
-// Aussage: R-4.49/r, R-5.24/h, R-8.19/ad, R-5.24/d, R-5.24/e, R-8.19/x, R-4.49/b, R-4.49/e, R-4.49/i, R-5.13/a, R-8.8/a, R-4.49/g
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Tupelelement unter einem Aufruf ist kein Zuweisungsziel; P: kein Schreibrecht: Ergebnis ref T: darunter ist nichts schreibbar).
+// Regel: R-5.13, R-5.24, R-4.49, R-8.19, R-8.8
+// Aussage: R-5.24/d, R-5.24/e, R-8.19/x, R-4.49/b, R-4.49/e, R-4.49/i, R-5.13/a, R-8.8/a, R-8.8/e, R-4.49/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: kein Schreibrecht: Ergebnis ref T: darunter ist nichts schreibbar).
+// Seit F-9 (17.12.2026) ist das Tupelelement unter einem Aufruf ein Ziel; der Fehler kommt vom Ergebnis ref T.
 // Erzeugt von cres-compiler/combos.py --cover (M55), Fall call_ref/elem/incdec/i64/none.
 using cres.collections.Map;
 

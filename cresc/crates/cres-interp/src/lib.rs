@@ -498,6 +498,8 @@ struct Interp {
     path_refs: Vec<PathRef>,
     /// gemerkte Werte des Ziels, das gerade ausgewertet wird (`keep`, `again`)
     kept: Option<Kept>,
+    /// R-8.4/u (B-1): Objekte auf dem Pfad eines Ziels bis zum Ende der Anweisung halten
+    hold_path: Option<usize>,
     /// Antworten auf `Ask` je Datei und Ausdrucks-ID: zwei Bits je Frage (bekannt, ja)
     asked: Vec<Vec<u8>>,
     check: bool,
@@ -623,7 +625,7 @@ impl Interp {
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
             virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
-            binding: Cell::new(false), locked_args: Vec::new(), pending_back: Vec::new(), pending_held: Vec::new(), bound: Vec::new(), path_refs: Vec::new(), kept: None, asked: Vec::new(), check: false,
+            binding: Cell::new(false), locked_args: Vec::new(), pending_back: Vec::new(), pending_held: Vec::new(), bound: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
     }
@@ -2647,6 +2649,14 @@ impl Interp {
         if self.path_refs.len() > from {
             let refs = self.take_refs(from);
             self.check_refs(&refs, e)?;
+            if self.hold_path == Some(self.frames.len()) {
+                // R-8.4/u (B-1): bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite
+                // den Verweis ersetzt
+                for o in refs {
+                    o.rc.set(o.rc.get() + 1);
+                    self.temp(Value::Obj(o, Form::Shared));
+                }
+            }
         }
         Ok(s)
     }
@@ -2908,7 +2918,10 @@ impl Interp {
         }
         let lent = matches!(root.kind, E::Conditional { .. } | E::Coalesce { .. }) || self.borrowed_from(root).is_some();
         let from = if lent { self.begin_refs(root) } else { self.path_refs.len() };
-        let (s, vals) = self.keep(|it| it.target_slot(target))?;
+        let hold = self.hold_path.replace(self.frames.len());
+        let kept = self.keep(|it| it.target_slot(target));
+        self.hold_path = hold;
+        let (s, vals) = kept?;
         let refs = self.take_refs(from);
         let mut held = Vec::new();
         let mut r = Ok(());

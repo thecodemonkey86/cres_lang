@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-5.24
+// Aussage: R-5.24/t, R-5.24/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (unter einem Ergebnis ref T bleibt auch das Objekt hinter einem shared-Feld nur lesbar).
+// F-10 (entschieden am 17.12.2026): Der Weg ist die Kopie des Verweises (Test a12).
+class Leaf {
+public:
+    i64 n = 1;
+    void bump() mut { n++; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+}
+
+class Shelf {
+public:
+    Box box = new Box();
+    ref Box peek() { return box; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    s.peek().leaf.bump(); // FEHLER
+    print(s.box.leaf.n.toString());
+    return 0;
+}
