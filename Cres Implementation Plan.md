@@ -154,6 +154,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M55 | Checking specification and conformance systematically: statement catalog next to the chapters with sub-statements `R-x.y/a` and test obligations, decision table and reference model for places and write permissions, deterministic combination generator `combos.py` (all pairs, selected triples), catalog of language-wide invariants, check of references and language versions (`spec_check.py`), mutants of both checkers, nightly runs, fixed procedure for milestones that change the language; the language changes only through findings and decided questions (planned on 16.12.2026) | `combos.py` finds the three findings of the review at the state cedc0ce without a hint; all pairs and the triples of origin, access permission and operation without deviation from the model in all implementations; every rule of chapters 4, 5 and 8 that an error message can name split and every test obligation met; every adopted invariant checked automatically; `spec_check.py` without a finding; mutation score of the checkers at least 90 %; compiler at most 1 % slower; CI green, nightly run set up |
 | M56 | Formal verification in Lean 4, staged (noted on 16.12.2026, planned on 18.12.2026): FCres executable as an interpreter with fuel and a check `check` next to the relation `WellTyped`, compared with `fr-model`, `cresc` and `crescc`; theorems 5.1 to 5.3 and the preservation of the invariants proved mechanically, complete without `shared`, as far as possible with `shared`; cross-checks, proofs in the CI | `check_sound`, theorems 5.1 to 5.3, lemma 5.4 and the preservation of I-1 to I-4 for programs without `shared` and `weak` without `sorry`; `fcres-lean` judges and computes like `fr-model`; for each of the seven rules from section 10.3 it is proved that theorem 5.1 does not hold without it; with `shared` every open `sorry` named; job `lean` green in the CI |
 | M57 | Verification, stage C (planned and implemented on 18.12.2026): `shared`, `weak` and locks in Lean 4; stage B generalized by shared regions, counters and locks with an outer share `Ext`, and regions at calls; I-5 and lemma 5.4 over `shared` roots; cross-checks on the overlap of whole `shared` roots and on the runtime checks | `safety_shared` (theorem 5.1 for every well-typed program) without `sorry`; `frame_preserved`, `path_stability` and `borrow_alive` without `NoShare`, I-5 proved; all theorems from M56 still hold; theorem 5.1 proved without the overlap of whole `shared` roots, two copies of the semantics without runtime checks in `stuck`; `check_proofs.py` without `ALLOW_SORRY`; `compare_lean.py` without deviation; job `lean` green |
+| M58 | Securing code generation (planned on 18.12.2026): a catalogue of old faults of `CGen` and `VmLower` as re-applicable patches and yardstick, an access-checking mode in `cresi` in the manner of Miri (`--check-access`: poison for freed objects, generations, locks after every call), mutants of `CGen` and `VmLower` for the decisions that leave out holding, counting, locking or determining again, and a generator with the patterns that so far only people found (`--profile alias`, `where`, nine stages of chains) | every fault of the catalogue found by a tool, without the tests of its fix; `cresi --check-access` reports every `VmLower` fault of the catalogue with its position, all runtime tests without findings; mutation score of `CGen` and `VmLower` at least 90 % each; 10,000 seeds without findings; generated code and speed unchanged except through findings; every cause fixed with a conformance test; CI green |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -4696,3 +4697,89 @@ Checked with the final state:
 - `compare_lean.py 10000` (0 mismatches, 7,579 comparable runs);
 - `mutants.py --build` (10/10);
 - `spec_check.py` (0 findings).
+
+### M58. Securing code generation: a catalogue of old faults as the yardstick, an access-checking mode in `cresi`, mutants of `CGen` and `VmLower`, and a generator with the patterns that so far only people found
+
+**M58 planned (18.12.2026).** M56 and M57 proved that the calculus is safe: theorem 5.1 holds for every well-typed FCres program, also with `shared`, `weak` and locks. That says nothing about the compilers. Almost all faults of the last weeks lay between the checker and the runtime, in `CGen` and `VmLower`, and mostly people found them, not the fuzzer. On 18.12.2026 the user chose this direction among four (not chosen: hardening stage 3 with threads, files, several packages and fuzzers for the language server and the debug adapter; verification stage D with tuples, vectors and places for primitive values in FCres; generators and chains as values). What holds today (state cfab4f1):
+
+- **Faults of code generation, found by hand.** Since M53:
+  - `CGen`: `cellEnd()` also closed the cell of the outer target, so `a[0] = a[1]++` on a compact element or raw field was lost (since M33 and M48; audit of baa13b8).
+  - `VmLower`: `x += x++` read the register only after the right-hand side; `d[k++] = 1.5` set the target type before the index (same audit).
+  - `CGen`: string views across calls (`w.ss[0] + f(mut w)`) and `string` parameters whose place the callee reaches through `shared` or a lambda read freed memory (follow-up to M54, d6884d9 and d46311a).
+  - `VmLower`: `base(mut x)` did not write back; with nested calls the lock hit the wrong object, and with `ref mut x = mut a.at().0` it came before instead of after the call; a directly called lambda lost its `mut` write (follow-up to M54).
+  - `CGen` and `VmLower`: the target of an assignment was checked too late when a right-hand side without a call failed (same follow-up).
+
+  After the end of M53 a tool found a single fault of code generation: `combos.py` found the slot of a call that was called again under KEPT (M55). For the others the generator lacked the pattern: `++` or a `mut` argument on the right-hand side of an element or field assignment, an index with a side effect before a target of another type, a lambda that captures a variable that is also an argument, a path through `shared` to the place of an argument.
+- **Equal output hides accesses to freed memory.** When a program reads a freed string, the old value is usually still there, and the comparisons between the runtimes see nothing. If a second reference holds the object, it hides a double free as well. Natively ASan sees both when a program hits the pattern: `compare_c.py --sanitize` over the runtime tests on every push, `fuzz_lang.py` at night for every fifth seed.
+- **`cresi` has no such checker.** An object gets `alive = false` when it is freed; only `upgrade` asks for it. If a register still points to the object after it was freed, it reads on without a message, or it fails at a field that the release marked as moved, with a message that does not name the cause. Because the objects of the interpreter are Cres objects that only disappear with their last reference, ASan sees nothing here. `--check-invariants` checks I-1, I-2, I-4, I-5 and leaks only between statements at the top level of `main` and not with threads.
+- **How well the tests check code generation is not measured.** Since M55 `mutate_checker.py` measures the checkers (a part every night). For `CGen` (11,990 lines) and `VmLower` (5,254 lines) there is no such measure. The delicate spots there are the decisions that leave something out in order to be fast:
+  - not keeping a view counted (`holdStr`, `strViewLevel`, `argLevel`, `sharedPlace`);
+  - not holding a path (`rt_hold_ref`, `keepPath`, `PROMOTE` and `TEMP`);
+  - not determining a target again (`fixedPlace`, KEEP and KEPT);
+  - taking no lock;
+  - storing fields and elements raw or compact.
+
+  Each is right as long as its condition holds. If the condition is too wide, the result is a fault that only a program with exactly this pattern shows.
+
+The core of M58 are **four parts** that measure and find together:
+
+1. **A catalogue of old faults as the yardstick.** Each fault above and every other fault of `CGen` and `VmLower` since M52 is recorded as a small patch that puts it back into today's state (`cres-compiler/faults/`: per fault the patch, the commit of the fix, the affected runtime and a sentence on the cause). `faults.py` applies one after the other in a copy, builds and runs the tools, without the conformance tests that came with the fix, because those would find it trivially. Measured is which tool finds it and after how long. The catalogue is the yardstick for the other three parts, and it stays: every new fault of code generation is added as a patch.
+2. **An access-checking mode in `cresi`** in the manner of Miri (`--check-access`, included in `--check-invariants`). A freed object is poisoned: afterwards its fields hold a value of their own instead of the old values. Every access through a non-owning reference checks `alive`, and such a reference carries the generation of its target; for an element that is the generation of the vector, which every change of length or storage increases. A violation ends in `Internal error (access checking)` with the position in the Cres source and the kind: access to something freed, to something moved, to a moved element, without the required lock. After every call the mode also checks that the caller's locks hold again exactly (`Agree` from M57, here at run time). Without the switch `cresi` stays as it is.
+3. **Mutants of `CGen` and `VmLower`** (`mutate_codegen.py`, after the pattern of `mutate_checker.py`). The operators aim at the decisions above:
+   - leave out holding (the lowest level instead of a higher one);
+   - leave out counting (an increment or decrement of the counter, a `PROMOTE` is missing);
+   - leave out a lock;
+   - reverse the order of release;
+   - treat a target as fixed (KEEP without determining it again);
+   - and `if-negate`, `return-flip` and `relop` in the functions that decide.
+
+   A mutant is killed when one of the checks deviates: the runtime tests natively in debug and release under ASan, in `cresi` in the checking mode, `combos.py` with all runtimes, or a fixed set of seeds of `fuzz_lang.py`. A surviving mutant becomes a new test or a new pattern in the generator, or it is listed with a reason in `mutants-equivalent.txt`.
+4. **The generator learns the patterns** (`fuzz_lang.py`):
+   - targets with `++`, `--` and `mut` arguments on the right-hand side, also on compact elements and raw fields;
+   - an index with a side effect before a target whose type is not that of the index;
+   - `shared` objects reachable through two paths;
+   - lambdas that capture a variable that is also an argument of the same call;
+   - strings from fields, elements and `Map` before a call that changes their place, and `string` parameters with such sources;
+   - destructors that change `shared` state, and `base(mut x)`;
+   - and the gaps since M53: `where` and nine stages of chains.
+
+   A profile `--profile alias` weights these building blocks, and the native run there takes every seed under ASan.
+
+| Part | Content |
+|---|---|
+| Probe | Before building. (a) **Catalogue:** collect the faults from `git log` since M52, apply them as patches against today's state (where the code has changed, by hand after their meaning), and measure the baseline with today's tools. (b) **Checking mode:** show on two patches from `VmLower` that poisoning and generations report the fault with its position, and measure the cost on `bench/`. (c) **Mutants:** measure the time per mutant (building `crescc` with the changed `CGen` through the build cache of M30, then the checks). This decides how many mutants a night manages and which tests belong in the fast set. (d) **Native:** do ASan and the new patterns find every `CGen` fault of the catalogue, or does native code need a checking mode of its own (poisoned headers, no reuse of freed memory)? The result is recorded as a paragraph "Probe" in this section. |
+| Catalogue | `cres-compiler/faults/` with a patch and a description per fault; `faults.py --list`, `--run [--only ID]`, `--report FILE` (which tool, after how long, or not found). The conformance tests of the fix are noted per fault and are left out of the run. |
+| Checking mode in `cresi` | Poison for freed objects; a check of `alive` and generation on every access through a non-owning reference; generations of vectors; a check of the locks after every call; a message with position and kind. `weak` stays exempt: `upgrade` on a freed object is allowed and yields the second block. The invariant checking from M21 stays as it is. The bytecode gets no new instructions for this if the check fits into the existing accesses under a switch; otherwise a new version. |
+| Native | After probe (d): if ASan and the new patterns suffice, nothing is added. Otherwise `CRES_CHECK=access` in debug mode: headers of freed objects are poisoned, the memory is not reused, and accesses through borrowed references check the header. |
+| Mutants | `mutate_codegen.py --impl cgen` or `--impl vmlower` with the operators above, restricted to the functions that decide (list in the script, as in `mutate_checker.py`); resumable, in parts (`--part K/N`), with a report. Equivalent mutants with a reason in `mutants-equivalent.txt`. |
+| Generator | The building blocks above, `--profile alias`, `where` and the nine stages of chains; `--stats` counts the new building blocks. `reduce.py` knows the new forms. |
+| Findings | Every deviation that the checking mode, the mutants or the generator find on today's state is decided by the specification and fixed in all runtimes, with a conformance test and as a new patch in the catalogue. |
+| CI | On every push: the checking mode of `cresi` over the runtime tests if time allows (otherwise at night). At night in new parts of the job `fuzz`: `faults.py` over the whole catalogue, `mutate_codegen.py` in parts like `checker-mutants`, `fuzz_lang.py --profile alias`. |
+| Specification | Chapter Tools: `--check-access` for `cresi` and `crescc run --interp` (and `CRES_CHECK` if probe (d) needs it). Chapter Conformance Tests: the catalogue of old faults. German and English, `spec_check.py` without findings. |
+
+Order: probe; catalogue and baseline; checking mode in `cresi`; generator; mutants first of `VmLower`, then of `CGen`; native checking mode if needed; CI; at the end the catalogue once more with all tools. Findings are fixed as soon as they appear. After each part the conformance tests run in all runtimes, `compare.py`, `compare_c.py` and `combos.py`; the fixpoint holds.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Catalogue | after M53 a tool found 1 of about 10 faults of code generation; the probe measures the baseline over the whole catalogue | every fault of the catalogue found by at least one tool, without the tests of its fix, each within at most 20 minutes of a nightly part |
+| (2) Checking mode in `cresi` | `alive` only at `upgrade` | every fault of `VmLower` in the catalogue ends in the checking mode in `Internal error (access checking)` with its position; all runtime tests and `combos.py` without findings in the checking mode; at most three times the time of `cresi` without the switch |
+| (3) Mutants of `VmLower` | not measured | at least 90 % of the built, non-equivalent mutants killed; every survivor with a test or a reason |
+| (4) Mutants of `CGen` | not measured | likewise at least 90 % |
+| (5) Generator | patterns of the catalogue missing; `where` and nine stages of chains missing | every new building block in at least 2 % of the programs of `--profile alias` (`--stats`); 10,000 seeds on the final state without findings, natively every fifth under ASan; the share of accepted programs not smaller than today |
+| (6) Speed | – | the C code of the programs in `bench/` byte-identical except through findings; `crescc diagnose` 1.00 ± 0.02; `cresi` without the switch unchanged (`bench/` 1.00 ± 0.02) |
+| (7) CI | Windows job `self-hosted` close to its limit of 120 minutes | jobs on every push at most 5 minutes longer; new nightly parts at most 40 minutes each |
+| (8) Findings | – | every cause fixed in all runtimes, with a conformance test and as a patch in the catalogue |
+| (9) Specification | – | `--check-access` (and `CRES_CHECK` if needed) in chapter Tools, the catalogue in chapter Conformance Tests; `spec_check.py` without findings |
+
+| Risk | Countermeasure |
+|---|---|
+| A mutant of `CGen` needs a new `crescc`; with hundreds of mutants one night is not enough | Probe (c) measures the time per mutant. Mutants only in the functions that decide; a fast set of tests first (runtime tests of chapters 5, 8 and 12, `combos.py`), the full one only for survivors; parts across the nights as with `checker-mutants`. |
+| The old faults can no longer be applied as patches because the code has changed since | Put them back by hand after their meaning and check with a small program that the fault really occurs again (otherwise the entry does not count). |
+| The checking mode reports allowed accesses (references that may point to a freed object by the specification) | `weak` and `upgrade` stay exempt. Every report on today's state is decided by the specification: a fault in `cresi` or a check that is too strict. The runtime tests must run without findings in the checking mode before it counts as a tool. |
+| Many equivalent mutants (not holding a view is often really safe) | Equivalent only with a reason; the 90 % limit applies after subtracting them, and the list is counted at completion. A reason like "no program reaches this" does not count; it becomes a pattern in the generator. |
+| The new building blocks make more programs fail or slow them down | `--profile alias` is a profile of its own; the existing one stays. The share of accepted programs is measured (goal 5). |
+| ASan does not see a fault because the memory has already been handed out again | Probe (d); then the native checking mode without reuse. |
+
+Not in M58: random programs with threads, files and several packages, and fuzzers for the requests of the language server and the debug adapter (hardening stage 3); mutants of the runtime `cres_rt.c` and of the interpreter of `cresc`; a proof about the compilers; new language features and speed work; the directions not chosen (verification stage D, generators and chains as values).

@@ -154,6 +154,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M55 | Spezifikation und Konformität systematisch prüfen: Aussagenkatalog neben den Kapiteln mit Teilaussagen `R-x.y/a` und Testpflichten, Entscheidungstabelle und Referenzmodell für Orte und Schreibrechte, deterministischer Kombinationsgenerator `combos.py` (alle Paare, ausgewählte Dreier), Katalog sprachweiter Invarianten, Prüfung von Verweisen und Sprachfassungen (`spec_check.py`), Mutanten der beiden Prüfer, nächtliche Läufe, fester Ablauf für Meilensteine, die die Sprache ändern; die Sprache ändert sich nur durch Befunde und entschiedene Fragen (geplant am 16.12.2026) | `combos.py` findet am Stand cedc0ce die drei Befunde des Prüfberichts ohne Hinweis; alle Paare und die Dreier aus Ursprung, Zugriffsrecht und Operation ohne Abweichung vom Modell in allen Implementierungen; jede Regel der Kapitel 4, 5 und 8, die eine Fehlermeldung nennen kann, zerlegt und jede Testpflicht erfüllt; jede aufgenommene Invariante automatisch geprüft; `spec_check.py` ohne Befund; Mutation Score der Prüfer mindestens 90 %; Compiler höchstens 1 % langsamer; CI grün, nächtlicher Lauf eingerichtet |
 | M56 | Formale Verifikation in Lean 4, gestuft (vorgemerkt am 16.12.2026, geplant am 18.12.2026): FCres ausführbar als Interpreter mit Treibstoff und Prüfung `check` neben der Relation `WellTyped`, verglichen mit `fr-model`, `cresc` und `crescc`; die Sätze 5.1 bis 5.3 und die Erhaltung der Invarianten maschinell bewiesen, ohne `shared` vollständig, mit `shared` so weit wie möglich; Gegenproben, Beweise in der CI | `check_sound`, die Sätze 5.1 bis 5.3, Lemma 5.4 und die Erhaltung von I-1 bis I-4 für Programme ohne `shared` und `weak` ohne `sorry`; `fcres-lean` urteilt und rechnet wie `fr-model`; für jede der sieben Regeln aus Abschnitt 10.3 ist bewiesen, dass Satz 5.1 ohne sie nicht gilt; mit `shared` jedes offene `sorry` benannt; Job `lean` in der CI grün |
 | M57 | Verifikation, Stufe C (geplant und umgesetzt am 18.12.2026): `shared`, `weak` und Sperren in Lean 4; Stufe B verallgemeinert um geteilte Bereiche, Zähler und Sperren mit äußerem Anteil `Ext` und Bereiche bei Aufrufen; I-5 und Lemma 5.4 über `shared`-Wurzeln; Gegenproben zur Überlappung ganzer `shared`-Wurzeln und zu den Prüfungen zur Laufzeit | `safety_shared` (Satz 5.1 für jedes wohlgetypte Programm) ohne `sorry`; `frame_preserved`, `path_stability` und `borrow_alive` ohne `NoShare`, I-5 bewiesen; alle Sätze aus M56 gelten weiter; Satz 5.1 ohne die Überlappung ganzer `shared`-Wurzeln bewiesen, zwei Kopien der Semantik ohne Prüfung zur Laufzeit in `stuck`; `check_proofs.py` ohne `ALLOW_SORRY`; `compare_lean.py` ohne Abweichung; Job `lean` grün |
+| M58 | Codeerzeugung absichern (geplant am 18.12.2026): ein Katalog alter Fehler von `CGen` und `VmLower` als wieder einsetzbare Patches und Maßstab, ein Prüfmodus für Zugriffe in `cresi` nach Art von Miri (`--check-access`: Gift für freigegebene Objekte, Generationen, Sperren nach jedem Aufruf), Mutanten von `CGen` und `VmLower` für die Entscheidungen, die Halten, Zählen, Sperren oder neues Bestimmen weglassen, und ein Generator mit den Mustern, die bisher nur Menschen fanden (`--profile alias`, `where`, neun Stufen der Ketten) | jeder Fehler des Katalogs von einem Werkzeug gefunden, ohne die Tests seiner Behebung; `cresi --check-access` meldet jeden `VmLower`-Fehler des Katalogs mit Stelle, alle Laufzeittests ohne Befund; Mutationsrate von `CGen` und `VmLower` je mindestens 90 %; 10.000 Seeds ohne Befund; erzeugter Code und Tempo unverändert außer durch Befunde; jede Ursache mit Konformitätstest behoben; CI grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -4696,3 +4697,89 @@ Geprüft mit dem Endstand:
 - `compare_lean.py 10000` (0 Abweichungen, 7.579 vergleichbare Läufe);
 - `mutants.py --build` (10/10);
 - `spec_check.py` (0 Befunde).
+
+### M58. Codeerzeugung absichern: ein Katalog alter Fehler als Maßstab, ein Prüfmodus für Zugriffe in `cresi`, Mutanten von `CGen` und `VmLower` und ein Generator mit den Mustern, die bisher nur Menschen fanden
+
+**M58 geplant (18.12.2026).** M56 und M57 haben bewiesen, dass der Kalkül sicher ist: Satz 5.1 gilt für jedes wohlgetypte FCres-Programm, auch mit `shared`, `weak` und Sperren. Über die Compiler sagt das nichts. Die Fehler der letzten Wochen lagen fast alle zwischen Prüfung und Laufzeit, in `CGen` und `VmLower`, und gefunden haben sie meist Menschen, nicht der Fuzzer. Der Nutzer hat am 18.12.2026 unter vier Richtungen diese gewählt (nicht gewählt: Absicherung Stufe 3 mit Threads, Dateien, mehreren Paketen und Fuzzern für Sprachserver und Debug-Adapter; Verifikation Stufe D mit Tupeln, Vektoren und Grundwert-Orten in FCres; Generatoren und Ketten als Werte). Was heute gilt (Stand cfab4f1):
+
+- **Fehler der Codeerzeugung, von Hand gefunden.** Seit M53:
+  - `CGen`: `cellEnd()` schloss auch die Zelle des äußeren Ziels, sodass `a[0] = a[1]++` an einem kompakten Element oder rohen Feld verloren ging (seit M33 bzw. M48; Prüfbericht zu baa13b8).
+  - `VmLower`: `x += x++` las das Register erst nach der rechten Seite; `d[k++] = 1.5` setzte den Zieltyp vor dem Index (ebenda).
+  - `CGen`: String-Sichten über Aufrufe hinweg (`w.ss[0] + f(mut w)`) und `string`-Parameter, deren Platz der Aufgerufene über `shared` oder ein Lambda erreicht, lasen freigegebenen Speicher (Nacharbeit zu M54, d6884d9 und d46311a).
+  - `VmLower`: `base(mut x)` schrieb nicht zurück; die Sperre traf bei verschachtelten Aufrufen das falsche Objekt und kam bei `ref mut x = mut a.at().0` vor statt nach dem Aufruf; ein direkt aufgerufenes Lambda verlor sein `mut`-Schreiben (Nacharbeit zu M54).
+  - `CGen` und `VmLower`: Das Ziel einer Zuweisung wurde bei einer scheiternden rechten Seite ohne Aufruf zu spät geprüft (ebenda).
+
+  Nach dem Ende von M53 fand ein Werkzeug einen einzigen Fehler der Codeerzeugung: `combos.py` den Slot eines Aufrufs, der bei KEPT neu gerufen wurde (M55). Den übrigen fehlte im Generator das Muster: `++` oder ein `mut`-Argument auf der rechten Seite einer Element- oder Feldzuweisung, ein Index mit Nebenwirkung vor einem Ziel anderen Typs, ein Lambda, das eine Variable erfasst, die zugleich Argument ist, ein Weg über `shared` zum Platz eines Arguments.
+- **Gleiche Ausgabe verdeckt Zugriffe auf freigegebenen Speicher.** Liest ein Programm einen freigegebenen String, steht dort meist noch der alte Wert, und die Vergleiche zwischen den Laufzeiten sehen nichts. Hält ein zweiter Verweis das Objekt, verdeckt er auch eine doppelte Freigabe. Nativ sieht beides ASan, wenn ein Programm das Muster trifft: `compare_c.py --sanitize` über die Laufzeittests bei jedem Push, `fuzz_lang.py` nachts für jeden fünften Seed.
+- **`cresi` hat keinen solchen Prüfer.** Ein Objekt bekommt beim Freigeben `alive = false`; abgefragt wird das nur bei `upgrade`. Zeigt ein Register nach der Freigabe noch auf das Objekt, liest es weiter, ohne Meldung, oder scheitert an einem Feld, das die Freigabe als verschoben markiert hat, ohne dass die Meldung die Ursache nennt. Weil die Objekte des Interpreters Cres-Objekte sind, die erst mit dem letzten Verweis verschwinden, sieht ASan hier nichts. `--check-invariants` prüft I-1, I-2, I-4, I-5 und Lecks nur zwischen Anweisungen auf oberster Ebene von `main` und nicht mit Threads.
+- **Wie gut die Tests die Codeerzeugung prüfen, ist nicht gemessen.** `mutate_checker.py` misst seit M55 die Prüfer (nachts ein Teil). Für `CGen` (11.990 Zeilen) und `VmLower` (5.254 Zeilen) gibt es kein solches Maß. Heikel sind dort die Entscheidungen, die etwas weglassen, um schnell zu sein:
+  - eine Sicht nicht gezählt halten (`holdStr`, `strViewLevel`, `argLevel`, `sharedPlace`);
+  - einen Pfad nicht festhalten (`rt_hold_ref`, `keepPath`, `PROMOTE` und `TEMP`);
+  - ein Ziel nicht neu bestimmen (`fixedPlace`, KEEP und KEPT);
+  - keine Sperre nehmen;
+  - Felder und Elemente roh oder kompakt ablegen.
+
+  Jede ist richtig, solange ihre Bedingung stimmt. Ist die Bedingung zu weit, entsteht ein Fehler, den nur ein Programm mit genau diesem Muster zeigt.
+
+Der Kern von M58 sind **vier Teile**, die zusammen messen und finden:
+
+1. **Ein Katalog alter Fehler als Maßstab.** Jeder Fehler oben und jeder andere Fehler von `CGen` und `VmLower` seit M52 wird als kleiner Patch festgehalten, der ihn in den heutigen Stand wieder einsetzt (`cres-compiler/faults/`: je Fehler der Patch, der Commit der Behebung, die betroffene Laufzeit und ein Satz zur Ursache). `faults.py` setzt einen nach dem anderen in eine Kopie ein, baut und lässt die Werkzeuge laufen, ohne die Konformitätstests, die mit der Behebung kamen, denn die fänden ihn trivial. Gemessen wird, welches Werkzeug ihn findet und nach wie viel Zeit. Der Katalog ist der Maßstab für die anderen drei Teile, und er bleibt: Jeder neue Fehler der Codeerzeugung kommt als Patch dazu.
+2. **Ein Prüfmodus für Zugriffe in `cresi`** nach Art von Miri (`--check-access`, eingeschlossen in `--check-invariants`). Ein freigegebenes Objekt wird vergiftet: Seine Felder halten danach einen eigenen Wert statt der alten Werte. Jeder Zugriff über einen Verweis, der nicht besitzt, prüft `alive`, und ein solcher Verweis trägt die Generation seines Ziels; bei einem Element ist das die Generation des Vektors, die jede Änderung von Länge oder Ablage erhöht. Ein Verstoß endet in `Internal error (access checking)` mit der Stelle im Cres-Quelltext und der Art: Zugriff auf Freigegebenes, auf Verschobenes, auf ein verschobenes Element, ohne die nötige Sperre. Nach jedem Aufruf prüft der Modus außerdem, dass die Sperren des Aufrufers wieder genau gelten (`Agree` aus M57, hier zur Laufzeit). Ohne Schalter bleibt `cresi`, wie es ist.
+3. **Mutanten von `CGen` und `VmLower`** (`mutate_codegen.py`, nach dem Muster von `mutate_checker.py`). Die Operatoren zielen auf die Entscheidungen oben:
+   - Halten weglassen (die niedrigste Stufe statt einer höheren);
+   - Zählen weglassen (ein Erhöhen oder Senken des Zählers, ein `PROMOTE` fehlt);
+   - eine Sperre weglassen;
+   - die Reihenfolge der Freigabe umkehren;
+   - ein Ziel als fest behandeln (KEEP ohne neues Bestimmen);
+   - dazu `if-negate`, `return-flip` und `relop` in den Funktionen, die entscheiden.
+
+   Getötet ist ein Mutant, wenn eine der Prüfungen abweicht: die Laufzeittests nativ in debug und release unter ASan, in `cresi` im Prüfmodus, `combos.py` mit allen Laufzeiten oder ein fester Satz Seeds von `fuzz_lang.py`. Ein überlebender Mutant wird ein neuer Test oder ein neues Muster im Generator, oder er steht mit Grund in `mutants-equivalent.txt`.
+4. **Der Generator lernt die Muster** (`fuzz_lang.py`):
+   - Ziele mit `++`, `--` und `mut`-Argumenten auf der rechten Seite, auch an kompakten Elementen und rohen Feldern;
+   - ein Index mit Nebenwirkung vor einem Ziel, dessen Typ nicht der des Index ist;
+   - `shared`-Objekte, die über zwei Wege erreichbar sind;
+   - Lambdas, die eine Variable erfassen, die zugleich Argument desselben Aufrufs ist;
+   - Strings aus Feldern, Elementen und `Map` vor einem Aufruf, der ihren Platz ändert, und `string`-Parameter mit solchen Quellen;
+   - Destruktoren, die `shared`-Zustand ändern, und `base(mut x)`;
+   - dazu die Lücken seit M53: `where` und neun Stufen der Ketten.
+
+   Ein Profil `--profile alias` gewichtet diese Bausteine, und der native Lauf nimmt dort jeden Seed unter ASan.
+
+| Teil | Inhalt |
+|---|---|
+| Probe | Vor dem Bau. (a) **Katalog:** die Fehler aus `git log` seit M52 sammeln, als Patches gegen den heutigen Stand einsetzen (wo der Code sich geändert hat, von Hand nach dem Sinn), und mit den heutigen Werkzeugen den Ausgangswert messen. (b) **Prüfmodus:** an zwei Patches aus `VmLower` zeigen, dass Vergiften und Generation den Fehler mit Stelle melden, und die Kosten an `bench/` messen. (c) **Mutanten:** die Zeit je Mutant messen (Bau von `crescc` mit dem geänderten `CGen`, über den Zwischenspeicher aus M30, dann die Prüfungen). Das entscheidet, wie viele Mutanten eine Nacht schafft und welche Tests in den schnellen Satz gehören. (d) **Nativ:** Finden ASan und die neuen Muster jeden `CGen`-Fehler des Katalogs, oder braucht der native Code einen eigenen Prüfmodus (vergiftete Köpfe, keine Wiederverwendung freigegebenen Speichers)? Das Ergebnis steht als Absatz „Probe“ in diesem Abschnitt. |
+| Katalog | `cres-compiler/faults/` mit einem Patch und einer Beschreibung je Fehler; `faults.py --list`, `--run [--only ID]`, `--report FILE` (welches Werkzeug, nach wie viel Zeit, oder nicht gefunden). Die Konformitätstests der Behebung sind je Fehler vermerkt und bleiben beim Lauf außen vor. |
+| Prüfmodus in `cresi` | Gift für freigegebene Objekte; Prüfung von `alive` und Generation bei jedem Zugriff über einen Verweis, der nicht besitzt; Generation der Vektoren; Prüfung der Sperren nach jedem Aufruf; Meldung mit Stelle und Art. `weak` bleibt ausgenommen: `upgrade` auf ein freigegebenes Objekt ist erlaubt und liefert den zweiten Block. Die Invariantenprüfung aus M21 bleibt, wie sie ist. Der Bytecode bekommt dafür keine neuen Befehle, wenn die Prüfung in den vorhandenen Zugriffen unter einem Schalter Platz hat; sonst eine neue Version. |
+| Nativ | Nach Probe (d): Reichen ASan und die neuen Muster, kommt nichts dazu. Sonst `CRES_CHECK=access` im Debugmodus: Köpfe freigegebener Objekte werden vergiftet, der Speicher wird nicht wiederverwendet, und Zugriffe über geliehene Verweise prüfen den Kopf. |
+| Mutanten | `mutate_codegen.py --impl cgen` bzw. `--impl vmlower` mit den Operatoren oben, beschränkt auf die Funktionen, die entscheiden (Liste im Skript, wie in `mutate_checker.py`); fortsetzbar, in Teilen (`--part K/N`), mit Bericht. Gleichwertige Mutanten mit Grund in `mutants-equivalent.txt`. |
+| Generator | Die Bausteine oben, `--profile alias`, `where` und die neun Stufen der Ketten; `--stats` zählt die neuen Bausteine. `reduce.py` kennt die neuen Formen. |
+| Befunde | Jede Abweichung, die der Prüfmodus, die Mutanten oder der Generator auf dem heutigen Stand finden, wird nach der Spezifikation entschieden und in allen Laufzeiten behoben, mit Konformitätstest und als neuer Patch im Katalog. |
+| CI | Bei jedem Push: der Prüfmodus von `cresi` über die Laufzeittests, wenn die Zeit reicht (sonst nachts). Nachts in neuen Teilen des Jobs `fuzz`: `faults.py` über den ganzen Katalog, `mutate_codegen.py` in Teilen wie `checker-mutants`, `fuzz_lang.py --profile alias`. |
+| Spezifikation | Kapitel Werkzeuge: `--check-access` für `cresi` und `crescc run --interp` (und `CRES_CHECK`, wenn Probe (d) es braucht). Kapitel Konformitätstests: der Katalog alter Fehler. Deutsch und englisch, `spec_check.py` ohne Befund. |
+
+Reihenfolge: Probe; Katalog und Ausgangswert; Prüfmodus in `cresi`; Generator; Mutanten erst von `VmLower`, dann von `CGen`; nativer Prüfmodus, falls nötig; CI; zum Schluss der Katalog noch einmal mit allen Werkzeugen. Befunde werden behoben, sobald sie auftauchen. Nach jedem Teil laufen die Konformitätstests in allen Laufzeiten, `compare.py`, `compare_c.py` und `combos.py`; der Fixpunkt hält.
+
+Ziele:
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Katalog | nach M53 fand ein Werkzeug 1 von rund 10 Fehlern der Codeerzeugung; den Ausgangswert über den ganzen Katalog misst die Probe | jeder Fehler des Katalogs von mindestens einem Werkzeug gefunden, ohne die Tests seiner Behebung, jeder in höchstens 20 Minuten eines Teils der Nacht |
+| (2) Prüfmodus in `cresi` | `alive` nur bei `upgrade` | jeder Fehler von `VmLower` im Katalog endet im Prüfmodus in `Internal error (access checking)` mit Stelle; alle Laufzeittests und `combos.py` im Prüfmodus ohne Befund; höchstens dreifache Zeit gegen `cresi` ohne Schalter |
+| (3) Mutanten von `VmLower` | nicht gemessen | mindestens 90 % der gebauten, nicht gleichwertigen Mutanten getötet; jeder überlebende mit Test oder Grund |
+| (4) Mutanten von `CGen` | nicht gemessen | ebenso mindestens 90 % |
+| (5) Generator | Muster des Katalogs fehlen; `where` und neun Stufen der Ketten fehlen | jeder neue Baustein in mindestens 2 % der Programme von `--profile alias` (`--stats`); 10.000 Seeds auf dem Endstand ohne Befund, nativ jeder fünfte unter ASan; der Anteil angenommener Programme nicht kleiner als heute |
+| (6) Tempo | – | der C-Code der Programme in `bench/` byte-gleich, außer durch Befunde; `crescc diagnose` 1,00 ± 0,02; `cresi` ohne Schalter unverändert (`bench/` 1,00 ± 0,02) |
+| (7) CI | Windows-Job `self-hosted` nahe an seiner Grenze von 120 Minuten | Jobs bei jedem Push höchstens 5 Minuten länger; neue Teile der Nacht je höchstens 40 Minuten |
+| (8) Befunde | – | jede Ursache in allen Laufzeiten behoben, mit Konformitätstest und als Patch im Katalog |
+| (9) Spezifikation | – | `--check-access` (und gegebenenfalls `CRES_CHECK`) im Kapitel Werkzeuge, der Katalog im Kapitel Konformitätstests; `spec_check.py` ohne Befund |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Ein Mutant von `CGen` verlangt einen neuen `crescc`; bei Hunderten Mutanten reicht keine Nacht | Probe (c) misst die Zeit je Mutant. Mutanten nur in den Funktionen, die entscheiden; ein schneller Satz von Tests zuerst (Laufzeittests der Kapitel 5, 8 und 12, `combos.py`), der volle nur für Überlebende; Teile über die Nächte wie bei `checker-mutants`. |
+| Die alten Fehler lassen sich nicht mehr als Patch einsetzen, weil sich der Code seitdem geändert hat | Von Hand nach dem Sinn wieder einsetzen und mit einem kleinen Programm prüfen, dass der Fehler wirklich wieder auftritt (sonst zählt der Eintrag nicht). |
+| Der Prüfmodus meldet erlaubte Zugriffe (Verweise, die nach der Spezifikation auf ein freigegebenes Objekt zeigen dürfen) | `weak` und `upgrade` bleiben ausgenommen. Jede Meldung auf dem heutigen Stand wird nach der Spezifikation entschieden: Fehler in `cresi` oder zu strenge Prüfung. Die Laufzeittests müssen im Prüfmodus ohne Befund laufen, bevor er als Werkzeug zählt. |
+| Viele gleichwertige Mutanten (eine Sicht nicht zu halten, ist oft wirklich sicher) | Gleichwertig nur mit Grund; die Grenze von 90 % gilt nach ihrem Abzug, und die Liste wird im Abschluss gezählt. Ein Grund wie „kein Programm erreicht das“ zählt nicht, er wird ein Muster im Generator. |
+| Die neuen Bausteine lassen mehr Programme scheitern oder machen sie langsam | `--profile alias` ist ein eigenes Profil; das bisherige bleibt. Der Anteil angenommener Programme wird gemessen (Ziel 5). |
+| ASan sieht einen Fehler nicht, weil der Speicher schon wieder vergeben ist | Probe (d); dann der native Prüfmodus ohne Wiederverwendung. |
+
+Nicht in M58: Zufallsprogramme mit Threads, Dateien und mehreren Paketen und Fuzzer für die Anfragen des Sprachservers und den Debug-Adapter (Absicherung Stufe 3); Mutanten der Laufzeit `cres_rt.c` und des Interpreters von `cresc`; ein Beweis über die Compiler; neue Sprachmittel und Tempoarbeit; die nicht gewählten Richtungen (Verifikation Stufe D, Generatoren und Ketten als Werte).
