@@ -1,0 +1,9 @@
+name = "fcres"
+version = "0.1.0"
+defaultTargets = ["FCres"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "FCres"
