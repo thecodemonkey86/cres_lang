@@ -2407,9 +2407,26 @@ impl Interp {
     fn bind_tuple(&mut self, vars: &'static [(ast::Type, ast::Ident)], v: Value) -> R<()> {
         let vs = match v {
             Value::Tuple(vs) => vs,
-            // R-5.25: Zerlegen eines own-Objekts; es wird ohne Destruktor freigegeben.
+            // R-5.25: Zerlegen eines own-Objekts der Klasse C ohne Destruktor. F-14: Hält es ein
+            // Objekt einer Unterklasse, laufen erst deren Destruktoren (C und die Basisklassen haben
+            // keinen), dann werden die übrigen Felder rückwärts freigegeben; die Felder von C gehen
+            // an die Variablen.
             Value::Obj(o, Form::Own) if o.class.is_some() => {
-                let vs: Vec<Value> = o.slots.borrow_mut().iter_mut().take(vars.len()).map(|x| std::mem::replace(x, Value::Moved)).collect();
+                let n = vars.len();
+                let lay = self.layout(o.class.unwrap());
+                o.dying.set(true);
+                for i in (0..lay.levels.len()).rev() {
+                    self.run_destructor(&o, lay.levels[i].0)?;
+                }
+                let upto = o.slots.borrow().len().max(lay.len);
+                for k in (n..upto).rev() {
+                    let x = match o.slots.borrow_mut().get_mut(k) {
+                        Some(s) => std::mem::replace(s, Value::Moved),
+                        None => continue,
+                    };
+                    self.drop_value(x)?;
+                }
+                let vs: Vec<Value> = o.slots.borrow_mut().iter_mut().take(n).map(|x| std::mem::replace(x, Value::Moved)).collect();
                 o.alive.set(false);
                 vs
             }

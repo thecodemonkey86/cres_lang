@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.25, V-7, V-15 (F-14, entschieden am 18.12.2026)
+// Erwartet: Ausgabe "frei B\nfrei 3\nfrei 2\nzerlegt 1 5"; Exit-Code 0
+class Part {
+public:
+    i32 n;
+    constructor(i32 n) { this.n = n; }
+    destructor() { print("frei " + n.toString()); }
+}
+
+class Pair {
+public:
+    i32 a;
+    i32 b;
+    constructor(i32 a, i32 b) {
+        this.a = a;
+        this.b = b;
+    }
+}
+
+class Extra : Pair {
+public:
+    Part p;
+    Part q;
+    constructor(i32 a, i32 b, own Part p, own Part q) : base(a, b) {
+        this.p = p;
+        this.q = q;
+    }
+    destructor() { print("frei B"); }
+}
+
+i32 main(string[] args) {
+    // Statisch ein Pair, zur Laufzeit ein Extra: Zerlegt wird nach Pair. Erst läuft der
+    // Destruktor von Extra, dann werden seine Felder rückwärts freigegeben (q, dann p).
+    Pair x = new Extra(1, 5, new Part(2), new Part(3));
+    (i32 a, i32 b) = x;
+    print("zerlegt " + a.toString() + " " + b.toString());
+    return 0;
+}

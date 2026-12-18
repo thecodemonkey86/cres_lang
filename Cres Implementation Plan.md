@@ -4534,3 +4534,35 @@ Not in M56: FCres with tuples, places for primitive values, vectors, slices or t
   2. I-1 counts values in frames and fields, but not intermediate values, such as the first argument of `new C(e₁, e₂)` while `e₂` is evaluated. In a big-step semantics I-1 only holds if the intermediate values count.
   3. For safety "at most one owner" together with 1 suffices. The proof does not need every live object to have an owner; a tree that is never freed is a leak, not an error.
 - **Estimate for stage B.** The probe covers ownership and freeing. Missing are loans (I-4, lemma 5.4), calls with a frame stack, dynamic dispatch, destructors, `if` and `while` with the union of states, borrow return and decomposition. By the ratio of the probe (about 800 lines of proof for four expression and four statement forms), stage B should take roughly 4,000 to 8,000 lines; the largest single part will be lemma 5.4 over the frame stack. Stage A stays as planned and takes over the representation from (c).
+
+**M56 implemented (18.12.2026).** FCres is executable in Lean 4 and proven safe for programs without `share`. Stage C (`shared`) remains open. What was done:
+
+- **Stage A.** `fr-model/lean/FCres/` contains `Syntax.lean`, `Typing.lean` (an inductive relation, one constructor `R_5_x_…` per rule), `Check.lean`, `Semantics.lean` (evaluation with fuel; outcomes `ok`, `bErr`, `stuck`, `oof`) and `Json.lean`, about 1,500 lines in all, written from the calculus alone. `fcres-lean check/run` reads programs from `fcres/to_json.py`. `compare_lean.py` compares verdict and evaluation with the model and, with `--cres`, the verdict with `crescc` and `cresc`.
+- **Stage B.** `FCres/Proof/` has 26 files with about 8,400 lines, without `sorry`. The proof is an induction over the fuel for all evaluation functions at once (`allSpec`). `FrameOk` combines I-1 to I-4 for one frame with its loans. `Step` describes what an evaluation may change. `Holes` describes the caller's frame after a call: only the objects behind `mut` arguments change. Proven are:
+  - `check_sound`;
+  - `no_stuck` and `run_ok_or_oof` (Theorem 5.1);
+  - `no_bErr` (Theorem 5.3);
+  - `frame_preserved` (preservation of I-1 to I-4);
+  - `path_stability` (Lemma 5.4);
+  - `borrow_alive` (Theorem 5.2);
+  - `checked_safe` (links the theorems with `check_sound`).
+
+  `check_proofs.py` reports only `propext`, `Quot.sound` and `Classical.choice` for all of them. The probe's estimate (4,000 to 8,000 lines) was about right.
+- **Stage C.** Only the theorem `safety_shared` is stated, with the only `sorry` (`FCres/Proof/Shared.lean`). Open there are:
+  - an invariant for counters, locks and `weak` (I-5);
+  - Lemma 5.4 over `shared` roots;
+  - freeing at count 0 in the middle of a frame;
+  - successful `upgrade`.
+
+  That is follow-up work of its own, of about the size of stage B.
+- **Cross-checks.** `lean/mutants.py --build` proves 7 of 7: for each of the seven rules from calculus 10.3, an unsafe program is well-typed under the weakened relation and gets stuck.
+- **Calculus.** The proof found two gaps, both decided on 18.12.2026 (Design Decisions §24g, rule catalog):
+  - F-14: decomposing an object of a subclass lost that subclass's fields. The model, `crescc` (native and `cresi`) and `cresc` are changed; test `l85`.
+  - F-15: Section 3.1 now states the well-formed class table explicitly; tests `n26` to `n29`.
+
+  Section 6.2 gives the state of the proof and I-1 in the tree form from the probe. Section 10.6 describes the third comparison.
+- **CI.** The job `lean` runs on Linux with the `.lake` cache: `lake build`, `check_proofs.py` and `compare_lean.py 500`. At night 5,000 more random programs and the cross-checks are added. A cold build takes about 30 s (Windows, all cores) locally.
+
+Targets: (1) met, 42 test programs and 10,000 random programs judged the same. (2) met: 0 mismatches, 7,579 comparable runs; the 11 unsafe programs get stuck. (3) met: `check_sound` without `sorry`, 314 of 314 verdicts the same as `crescc` and `cresc`. (4) met. (5) not met: one `sorry` that carries the whole theorem. (6) met. (7) The job is set up; whether it is green shows in the first run after the push. (8) met, `spec_check.py` reports 0 findings. (9) The compilers are changed only by F-14.
+
+Checked with the final state: `lake build`, `check_proofs.py` (0 findings), `run_tests.py` (13 accepted, 29 rejected, 0 failures), `compare_lean.py 10000` (0 mismatches), `compare_lean.py 300 --cres 300` (0 mismatches), `mutants.py --build` (7/7) and `spec_check.py` (0 findings); `l85` native, with `cresi` and with `cresc`. `--cres` exposed a bug in `fcres/to_cres.py`: it looped forever on cyclic inheritance. It is fixed.

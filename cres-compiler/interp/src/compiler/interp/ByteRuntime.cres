@@ -700,6 +700,29 @@ public:
         dropFields(o, n);
     }
 
+    // R-5.25, F-14: Zerlegen nach der statischen Klasse C mit n Feldern. Hält o ein Objekt
+    // einer Unterklasse, laufen deren Destruktoren (C und seine Basisklassen haben keinen),
+    // dann werden die Felder ab n rückwärts freigegeben; die ersten n bleiben für die Variablen.
+    void releaseBeyond(shared Obj o, i64 n) mut {
+        shared Lay lay = layout(o.cls);
+        o.dying = true;
+        for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
+            runDestructor(o, lay.levelDef[i]);
+        }
+        i64 m = o.slots.length;
+        if (lay.names.length > m) {
+            m = lay.names.length;
+        }
+        for (i64 k = m - 1; k >= n; k--) {
+            if (k >= o.slots.length) {
+                continue;
+            }
+            shared Val x = o.slots[k];
+            o.slots[k] = vMoved;
+            dropValue(x);
+        }
+    }
+
     // Hat die Klasse d weder Handle noch Destruktor (auch nicht in einer Basisklasse)?
     bool plainRelease(i64 d, shared Lay lay) mut {
         shared Checker c = this.c;

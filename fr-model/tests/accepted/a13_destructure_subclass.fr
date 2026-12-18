@@ -1,0 +1,24 @@
+// Regeln: R-5.25, R-5.21, V-7, V-15 (F-14: Freigabe bis C)
+// erwartet: Ausgabe 99 3 2 1 5
+// y hat den Typ own A, hält aber ein B. Beim Zerlegen nach A laufen erst der Destruktor
+// von B (99), dann werden die Felder von B rückwärts freigegeben (e: 3, d: 2); die Felder
+// von A gehen an x und z.
+class A {
+    int v;
+    int u;
+}
+class D {
+    int w;
+    destructor() { print(copy this.w); }
+}
+class B : A {
+    own D d;
+    own D e;
+    destructor() { print(99); }
+}
+main {
+    own A a = new B(1, 5, new D(2), new D(3));
+    (int x, int z) = move a;
+    print(copy x);
+    print(copy z);
+}

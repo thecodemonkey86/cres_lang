@@ -570,6 +570,12 @@ Entschieden am 17.12.2026; die Fragen F-1 bis F-13 stehen mit ihren Fällen im A
 - [E] F-12: R-8.4 bleibt, wie es steht: Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben. Alle drei Laufzeiten gaben ein Objekt, das die rechte Seite auf dem Pfad ersetzte, sofort frei; jetzt halten sie es bis zum Ende der Anweisung (Nacharbeit B-1, am selben Tag umgesetzt). Sichtbar ist das an der Reihenfolge der Destruktoren.
 - [E] F-13: Unerreichbarer Code wird auf Namen und Typen geprüft, nicht auf die Regeln für Besitz und Leihen; er läuft nie (R-8.27). Beide Prüfer verhielten sich schon so.
 
+## 24g. Fragen an die Spezifikation aus M56
+
+- [E] F-14 (entschieden am 18.12.2026): Hält `y : own C` beim Zerlegen `(S₁ x₁, …) = move y;` (R-5.25) ein Objekt einer Unterklasse von `C`, wird es bis `C` freigegeben wie bei `drop`: Erst laufen die Destruktoren seiner Klasse aufwärts am vollständigen Objekt (`C` und seine Basisklassen haben keinen), dann werden die Felder hinter denen von `C` rückwärts freigegeben; die Felder von `C` gehen an die Variablen (Kalkül E-Zerlegen, V-15). Bis dahin gingen die übrigen Felder in Modell, crescc und cresc verloren, und ein Destruktor der Unterklasse lief nie (I-1 verletzt); gefunden beim Beweis von Satz 5.1 in Lean. Erwogen wurde, das Zerlegen nur zu erlauben, wenn keine Klasse von `C` erbt: rein statisch, aber es lehnt sichere Programme ab und braucht das ganze Programm. Eine Laufzeitprüfung der Klasse wurde verworfen, weil sie ohne `shared` einen Laufzeitfehler brächte (Satz 5.3).
+
+- [E] F-15 (entschieden am 18.12.2026): Abschnitt 3.1 des Kalküls setzte eine wohlgeformte Klassentabelle stillschweigend voraus. Ausdrücklich gilt jetzt: Klassennamen verschieden, jede Basisklasse bekannt, keine zyklische Vererbung, die Namen in `felder(C)` verschieden (kein geerbtes Feld erneut deklariert), die Methodennamen einer Klasse verschieden, jede Klasse in einem Feld- oder Parametertyp bekannt; Verstöße meldet R-5.22. Ohne diese Bedingungen sind `felder(C)` und die Unterklassenrelation nicht wohldefiniert, und der Beweis von Satz 5.1 in Lean braucht sie (Feldzugriff über den Index in `felder(C)`, Endlichkeit der Basisklassenkette). Das Modell lehnte diese Programme schon ab; neu sind die Tests `n26` bis `n29`.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

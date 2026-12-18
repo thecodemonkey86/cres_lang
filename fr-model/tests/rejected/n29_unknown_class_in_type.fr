@@ -1,0 +1,12 @@
+// Regeln: R-5.22 (wohlgeformte Klassentabelle, F-15)
+// erwartet: Fehler R-5.22 in der mit FEHLER markierten Zeile
+class A {
+    int v;
+    int m(ref Z p) ro {    // FEHLER
+        return 1;
+    }
+}
+main {
+    own A a = new A(1);
+    print(copy a.v);
+}

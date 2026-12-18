@@ -2458,7 +2458,9 @@ public:
                 vs.push(v.item(i));
             }
         } else if (v.k == Tag::OBJ && v.y == Tag::OWN && o != null && o.cls >= 0) {
-            // R-5.25: Zerlegen eines own-Objekts ohne Destruktor
+            // R-5.25: Zerlegen eines own-Objekts ohne Destruktor; F-14: erst der Teil einer
+            // Unterklasse (Destruktoren, dann die übrigen Felder rückwärts)
+            it.releaseBeyond(o, site.args.length);
             for (i64 i = 0; i < site.args.length && i < o.slots.length; i++) {
                 vs.push(o.slots[i]);
                 o.slots[i] = it.vMoved;

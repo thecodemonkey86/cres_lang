@@ -100,8 +100,19 @@ Accepted programs run with invariant checking after each statement. A failure st
 
 Why the third class is compared more weakly: the random generator often produces endless recursion. R-12.10 guarantees 10,000 nested calls and leaves the depth of the overflow to the implementation. The interpreters and native code in debug mode count calls up to 12,000; native code in release mode measures the stack and stops only when it is full (M31). The output before the `StackOverflowError` and while cleaning up depends on that depth, so it is behaviour the specification leaves open. Programs that end stay far below the limit (at most a few calls); one that ends after more than 1,000 calls is reported with `NOTE`.
 
+## Lean 4
+
+`lean/` contains FCres a second time, as Lean 4 definitions written from the calculus alone (`FCres/Syntax.lean`, `Typing.lean`, `Check.lean`, `Semantics.lean`), and the proofs under `FCres/Proof/` (M56). Lean 4.37.1 comes via `elan` (`lean-toolchain`); Mathlib is not needed.
+
+- `lake build` in `lean/` builds the library with all proofs and the program `fcres-lean` (`check` and `run` for programs in JSON form, `fcres/to_json.py`).
+- `python check_proofs.py` in `lean/` shows the axioms of the main theorems (only `propext`, `Quot.sound`, `Classical.choice`) and the open `sorry` (only `safety_shared`, stage C).
+- `py -X utf8 compare_lean.py [N]` compares the verdict of `fcres-lean check` with `checker.py` and the evaluation of `fcres-lean run` with `interp.py`, for the test programs and N random programs; with `--cres N` also the verdict of crescc and cresc. Mismatches go to `lean-findings/` (not checked in).
+- `py -X utf8 lean/mutants.py --build` builds the seven cross-checks from Section 10.3 of the calculus: one weakened typing rule each, a program it accepts, and the proof that it gets stuck.
+
+What is proven is in the calculus, Section 6.2; the comparisons in Section 10.6.
+
 ## Boundaries
 
 - No `null`, no exceptions, no `try`; one `BorrowError` terminates the program.
 - No vectors, slices, lambdas and strings; they are mapped to the core language in section 7 of the calculus, but are not implemented here.
-- Random tests find errors, but do not prove correctness.
+- Random tests find errors, but do not prove correctness. Theorem 5.1 is proven in Lean for programs without `share` (section "Lean 4"); with `shared` the proof is pending.

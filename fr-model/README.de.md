@@ -100,8 +100,19 @@ Mit `--disable-rule NAME` wird eine Regel des Typprüfers abgeschaltet. Dann mü
 
 Warum die dritte Klasse schwächer verglichen wird: Der Zufallsgenerator erzeugt oft endlose Rekursion. R-12.10 garantiert 10.000 verschachtelte Aufrufe und überlässt die Tiefe des Überlaufs der Implementierung. Die Interpreter und nativer Code im Debugmodus zählen Aufrufe bis 12.000; nativer Code im Releasemodus misst den Stapel und hält erst an, wenn er voll ist (M31). Die Ausgabe vor dem `StackOverflowError` und beim Aufräumen hängt von dieser Tiefe ab; die Spezifikation lässt sie offen. Endende Programme bleiben weit unter der Grenze (höchstens wenige Aufrufe); eines, das nach mehr als 1.000 Aufrufen endet, wird mit `NOTE` gemeldet.
 
+## Lean 4
+
+`lean/` enthält FCres ein zweites Mal, als Lean-4-Definitionen allein aus dem Kalkül (`FCres/Syntax.lean`, `Typing.lean`, `Check.lean`, `Semantics.lean`), und die Beweise unter `FCres/Proof/` (M56). Lean 4.37.1 kommt über `elan` (`lean-toolchain`); Mathlib wird nicht gebraucht.
+
+- `lake build` in `lean/` baut die Bibliothek mit allen Beweisen und das Programm `fcres-lean` (`check` und `run` für Programme in JSON-Form, `fcres/to_json.py`).
+- `python check_proofs.py` in `lean/` zeigt die Axiome der Hauptsätze (nur `propext`, `Quot.sound`, `Classical.choice`) und die offenen `sorry` (nur `safety_shared`, Stufe C).
+- `py -X utf8 compare_lean.py [N]` vergleicht das Urteil von `fcres-lean check` mit `checker.py` und die Auswertung von `fcres-lean run` mit `interp.py`, für die Testprogramme und N Zufallsprogramme; mit `--cres N` auch das Urteil von crescc und cresc. Abweichungen landen in `lean-findings/` (nicht eingecheckt).
+- `py -X utf8 lean/mutants.py --build` baut die sieben Gegenproben aus Abschnitt 10.3 des Kalküls: je eine geschwächte Typregel, ein Programm, das sie annimmt, und der Beweis, dass es stecken bleibt.
+
+Was bewiesen ist, steht im Kalkül, Abschnitt 6.2; die Vergleiche in Abschnitt 10.6.
+
 ## Grenzen
 
 - Kein `null`, keine Exceptions, kein `try`; ein `BorrowError` beendet das Programm.
 - Keine Vektoren, Slices, Lambdas und Strings; sie werden in Abschnitt 7 des Kalküls auf die Kernsprache abgebildet, sind hier aber nicht umgesetzt.
-- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Der maschinelle Beweis steht weiter aus.
+- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Bewiesen ist Satz 5.1 in Lean für Programme ohne `share` (Abschnitt „Lean 4“); mit `shared` steht der Beweis aus.

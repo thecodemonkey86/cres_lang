@@ -1,9 +1,13 @@
 name = "fcres"
 version = "0.1.0"
-defaultTargets = ["FCres"]
+defaultTargets = ["FCres", "fcres-lean"]
 
 [leanOptions]
 autoImplicit = false
 
 [[lean_lib]]
 name = "FCres"
+
+[[lean_exe]]
+name = "fcres-lean"
+root = "Main"

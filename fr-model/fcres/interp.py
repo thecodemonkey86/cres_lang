@@ -349,14 +349,29 @@ class Interp:
             v = self.var(frame, s.var)
             if v is BOT or v[0] != "own":
                 raise Stuck(f"zerlegen von {s.var} ohne own-Wert")
-            o = self.live(v[1])
+            l = v[1]
+            o = self.live(l)
             chain, c = [], o.cls
             while c is not None:
                 chain.append(c)
                 c = self.prog.classes[c].base
             names = [f for k in reversed(chain) for _, f in self.prog.classes[k].fields]
-            vals = [o.fields[f] for f in names]
-            self.heap[v[1]] = DEAD
+            n = len(s.vars)
+            # F-14: Freigabe bis C. Hat das Objekt eine Unterklasse von C, laufen erst deren
+            # Destruktoren (C und seine Basisklassen haben keinen, R-5.25), dann werden die
+            # übrigen Felder rückwärts freigegeben; nur die Felder von C gehen an x̄.
+            self.dropping.add(l)
+            for c in chain:
+                d = self.prog.classes[c].destructor
+                if d is not None:
+                    self.invoke(d, {"this": ("ref", l)}, None, [])
+            for f in reversed(names[n:]):
+                fv = o.fields[f]
+                o.fields[f] = BOT
+                self.drop(fv)
+            self.dropping.discard(l)
+            vals = [o.fields[f] for f in names[:n]]
+            self.heap[l] = DEAD
             frame[s.var] = BOT
             for (_, x), val in zip(s.vars, vals):
                 if x in frame:

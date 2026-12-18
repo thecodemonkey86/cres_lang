@@ -1,0 +1,11 @@
+// Regeln: R-5.22 (wohlgeformte Klassentabelle, F-15)
+// erwartet: Fehler R-5.22 in der mit FEHLER markierten Zeile
+class A : B {    // FEHLER
+    int v;
+}
+class B : A {
+    int w;
+}
+main {
+    print(1);
+}

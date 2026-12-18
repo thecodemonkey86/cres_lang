@@ -370,6 +370,44 @@ jobs:
           cargo build --locked --manifest-path cresc/Cargo.toml
           python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 8 ))/8" --max-time 600
           python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 24 ))/24" --max-time 1200
+  lean:
+    # M56: FCres in Lean 4 (fr-model/lean): build, axioms of the main theorems and open sorry,
+    # comparison with fr-model; at night more random programs and the cross-checks of the
+    # calculus, Section 10.3 (fr-model/lean/mutants.py)
+    name: FCres in Lean 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install elan with the toolchain from lean-toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fr-model/lean/.lake
+          key: lean-${{ hashFiles('fr-model/lean/lean-toolchain') }}-${{ hashFiles('fr-model/lean/**/*.lean', 'fr-model/lean/lakefile.toml') }}
+          restore-keys: lean-${{ hashFiles('fr-model/lean/lean-toolchain') }}-
+      - name: Build the library and fcres-lean (lake build)
+        working-directory: fr-model/lean
+        run: lake build
+      - name: Axioms of the main theorems and open sorry
+        working-directory: fr-model/lean
+        run: python3 -X utf8 check_proofs.py
+      - name: Compare with fr-model (handwritten programs and 500 random programs)
+        working-directory: fr-model
+        run: python3 -X utf8 compare_lean.py 500
+      - name: More random programs, seeds from the date (nightly and by hand)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: fr-model
+        run: python3 -X utf8 compare_lean.py 5000 --start "$(( $(date +%s) / 86400 % 100000 * 10000 ))"
+      - name: Cross-checks, Section 10.3 (nightly and by hand)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: fr-model
+        run: python3 -X utf8 lean/mutants.py --build
   vscode:
     if: github.event_name != 'schedule'
     name: VS Code extension package

@@ -2527,6 +2527,12 @@ int rt_unpack(rv v, int n, rv* out) {
         /* R-5.25: Zerlegen; das Objekt wird ohne Destruktor freigegeben */
         RObj* o = (RObj*)v.v.p;
         const int32_t* fd = o->cls->fdesc;
+        /* F-14: Hält v ein Objekt einer Unterklasse der statischen Klasse C, laufen erst deren
+           Destruktoren (C und seine Basisklassen haben keinen), dann werden die übrigen Felder
+           rückwärts freigegeben (unten); die ersten n Felder gehen an die Variablen. */
+        o->dying = 1;
+        int st = rt_run_dtors(o, o->cls);
+        if (st) return st;
         for (int i = 0; i < n; i++) {
             if (fd && (fd[i] >> 16)) {
                 out[i] = rt_fld_load(o, i);
@@ -2535,6 +2541,14 @@ int rt_unpack(rv v, int n, rv* out) {
             int k = fd ? (fd[i] & 0xFFFF) : i;
             out[i] = o->slots[k];
             o->slots[k] = rv_moved();
+        }
+        /* die übrigen Felder (einer Unterklasse) rückwärts; schon übergebene sind rv_moved */
+        for (int64_t k = o->len - 1; k >= 0; k--) {
+            rv x = o->slots[k];
+            if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE || x.tag == RT_MOVED) continue;
+            o->slots[k] = rv_moved();
+            st = rt_drop(x);
+            if (st) return st;
         }
         o->alive = 0;
         /* M52: der Block des Objekts (bisher blieb er liegen) */

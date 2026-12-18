@@ -77,7 +77,8 @@ class Translator:
     # ------------------------------------------------------- Klassentabelle
     def chain(self, c):
         out = []
-        while c is not None and c in self.classes:
+        # endet auch bei zyklischer Vererbung (n26, R-5.22)
+        while c is not None and c in self.classes and c not in out:
             out.append(c)
             c = self.classes[c].base
         return out

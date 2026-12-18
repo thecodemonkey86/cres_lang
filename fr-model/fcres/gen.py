@@ -79,8 +79,9 @@ def entry(x, t):
 
 
 class Gen:
-    def __init__(self, seed, size=1.0, frech=0.1):
+    def __init__(self, seed, size=1.0, frech=0.1, formut=True):
         self.r = random.Random(seed)
+        self.formut = formut
         self.prog = parse(TEMPLATE)
         self.ct = Checker(self.prog)
         self.n = 0
@@ -296,7 +297,10 @@ class Gen:
         r = self.r
         kinds = ["decl"] * 6 + ["assign"] * 2 + ["field"] * 2 + ["call"] * 5 + ["print"]
         if depth > 0:
-            kinds += ["if"] * 2 + ["while"] + ["borrow"] * 3 + ["upgrade"] * 2 + ["bcall"] * 3 + ["formut"]
+            kinds += ["if"] * 2 + ["while"] + ["borrow"] * 3 + ["upgrade"] * 2 + ["bcall"] * 3
+            if self.formut:                 # formut gehört nicht zum Kalkül (M40); die Lean-Fassung
+                kinds += ["formut"]         # (M56) erzeugt Programme ohne
+
         k = r.choice(kinds)
         ed = 2
         if k == "decl":
@@ -415,5 +419,5 @@ class Gen:
         return self.prog
 
 
-def generate(seed, size=1.0, frech=0.1):
-    return Gen(seed, size, frech).program()
+def generate(seed, size=1.0, frech=0.1, formut=True):
+    return Gen(seed, size, frech, formut).program()

@@ -4534,3 +4534,35 @@ Nicht in M56: FCres mit Tupeln, Orten für Grundwerte, Vektoren, Slices oder Thr
   2. I-1 zählt Werte in Rahmen und Feldern, nicht aber Zwischenwerte, etwa das erste Argument von `new C(e₁, e₂)`, während `e₂` ausgewertet wird. In einer Big-Step-Semantik gilt I-1 nur, wenn die Zwischenwerte mitzählen.
   3. Für die Sicherheit genügt „höchstens ein Besitzer“ zusammen mit 1. Dass jedes lebende Objekt einen Besitzer hat, braucht der Beweis nicht; ein nicht freigegebener Baum ist ein Leck, kein Fehler.
 - **Schätzung für Stufe B.** Die Probe deckt Besitz und Freigabe ab. Es fehlen Loans (I-4, Lemma 5.4), Aufrufe mit Rahmenstapel, dynamischer Aufruf, Destruktoren, `if` und `while` mit Vereinigung der Zustände, Borrow-Rückgabe und Zerlegen. Nach dem Verhältnis der Probe (etwa 800 Zeilen Beweis für vier Ausdrucks- und vier Anweisungsformen) ist für Stufe B grob mit 4.000 bis 8.000 Zeilen zu rechnen; der größte Einzelteil wird Lemma 5.4 über dem Rahmenstapel. Stufe A bleibt wie geplant und übernimmt die Darstellung aus (c).
+
+**M56 umgesetzt (18.12.2026).** FCres ist in Lean 4 ausführbar und für Programme ohne `share` bewiesen sicher. Offen bleibt Stufe C (`shared`). Was gemacht wurde:
+
+- **Stufe A.** `fr-model/lean/FCres/` enthält `Syntax.lean`, `Typing.lean` (eine induktive Relation, je Regel ein Konstruktor `R_5_x_…`), `Check.lean`, `Semantics.lean` (Auswertung mit Treibstoff; Ausgänge `ok`, `bErr`, `stuck`, `oof`) und `Json.lean`, zusammen gut 1.500 Zeilen, allein aus dem Kalkül geschrieben. `fcres-lean check/run` liest Programme aus `fcres/to_json.py`. `compare_lean.py` vergleicht Urteil und Auswertung mit dem Modell und mit `--cres` das Urteil mit `crescc` und `cresc`.
+- **Stufe B.** `FCres/Proof/` hat 26 Dateien mit gut 8.400 Zeilen, ohne `sorry`. Der Beweis ist eine Induktion über den Treibstoff für alle Auswertungsfunktionen zugleich (`allSpec`). `FrameOk` fasst I-1 bis I-4 für einen Rahmen mit seinen Loans zusammen. `Step` beschreibt, was eine Auswertung ändern darf. `Holes` beschreibt den Rahmen des Aufrufers nach einem Aufruf: Nur die Objekte hinter `mut`-Argumenten ändern sich. Bewiesen sind:
+  - `check_sound`;
+  - `no_stuck` und `run_ok_or_oof` (Satz 5.1);
+  - `no_bErr` (Satz 5.3);
+  - `frame_preserved` (Erhalt von I-1 bis I-4);
+  - `path_stability` (Lemma 5.4);
+  - `borrow_alive` (Satz 5.2);
+  - `checked_safe` (verbindet die Sätze mit `check_sound`).
+
+  `check_proofs.py` meldet für alle diese Sätze nur `propext`, `Quot.sound` und `Classical.choice`. Die Schätzung der Probe (4.000 bis 8.000 Zeilen) traf etwa zu.
+- **Stufe C.** Nur der Satz `safety_shared` steht da, mit dem einzigen `sorry` (`FCres/Proof/Shared.lean`). Offen sind dort:
+  - eine Invariante für Zähler, Sperren und `weak` (I-5);
+  - Lemma 5.4 über `shared`-Wurzeln;
+  - das Freigeben bei Zähler 0 mitten im Rahmen;
+  - `upgrade` mit Erfolg.
+
+  Das ist eine eigene Nacharbeit von ähnlichem Umfang wie Stufe B.
+- **Gegenproben.** `lean/mutants.py --build` beweist 7 von 7: Für jede der sieben Regeln aus Kalkül 10.3 ist ein unsicheres Programm unter der geschwächten Relation wohlgetypt und bleibt stecken.
+- **Kalkül.** Der Beweis fand zwei Lücken, beide am 18.12.2026 entschieden (Entwurfsentscheidungen §24g, Aussagenkatalog):
+  - F-14: Beim Zerlegen eines Objekts einer Unterklasse gingen deren Felder verloren. Modell, `crescc` (nativ und `cresi`) und `cresc` sind geändert; Test `l85`.
+  - F-15: Abschnitt 3.1 nennt die wohlgeformte Klassentabelle jetzt ausdrücklich; Tests `n26` bis `n29`.
+
+  Abschnitt 6.2 nennt den Stand des Beweises und I-1 in der Baumform aus der Probe. Abschnitt 10.6 beschreibt den dritten Vergleich.
+- **CI.** Der Job `lean` läuft unter Linux mit dem Cache von `.lake`: `lake build`, `check_proofs.py` und `compare_lean.py 500`. Nachts kommen 5.000 weitere Zufallsprogramme und die Gegenproben dazu. Ein kalter Bau dauert lokal etwa 30 s (Windows, alle Kerne).
+
+Ziele: (1) erreicht, 42 Testprogramme und 10.000 Zufallsprogramme gleich beurteilt. (2) erreicht: 0 Abweichungen, 7.579 vergleichbare Läufe; die 11 unsicheren Programme bleiben stecken. (3) erreicht: `check_sound` ohne `sorry`, 314 von 314 Urteilen gleich mit `crescc` und `cresc`. (4) erreicht. (5) nicht erreicht: ein `sorry`, das den ganzen Satz trägt. (6) erreicht. (7) Der Job ist eingerichtet; ob er grün ist, zeigt der erste Lauf nach dem Push. (8) erreicht, `spec_check.py` meldet 0 Befunde. (9) Die Compiler sind nur durch F-14 geändert.
+
+Geprüft mit dem letzten Stand: `lake build`, `check_proofs.py` (0 Befunde), `run_tests.py` (13 angenommen, 29 abgelehnt, 0 Fehler), `compare_lean.py 10000` (0 Abweichungen), `compare_lean.py 300 --cres 300` (0 Abweichungen), `mutants.py --build` (7/7) und `spec_check.py` (0 Befunde); `l85` nativ, mit `cresi` und mit `cresc`. Bei `--cres` fiel ein Fehler in `fcres/to_cres.py` auf: Bei zyklischer Vererbung lief er endlos. Er ist behoben.

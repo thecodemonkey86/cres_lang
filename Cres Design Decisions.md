@@ -570,6 +570,12 @@ Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the s
 - [E] F-12: R-8.4 stays as it stands: the objects on the path of the target stay alive until the end of the statement. All three runtimes released an object that the right side replaced on the path at once; now they keep it until the end of the statement (follow-up B-1, implemented on the same day). It is visible in the order of the destructors.
 - [E] F-13: Unreachable code is checked for names and types, not for the rules on ownership and borrows; it never runs (R-8.27). Both checkers already behaved this way.
 
+## 24g. Questions on the specification from M56
+
+- [E] F-14 (decided on 18.12.2026): if `y : own C` holds an object of a subclass of `C` when it is decomposed with `(S₁ x₁, …) = move y;` (R-5.25), it is released down to `C` as by `drop`: first the destructors of its class run upwards on the complete object (`C` and its base classes have none), then the fields after those of `C` are released in reverse; the fields of `C` pass to the variables (calculus E-Zerlegen, V-15). Until then the remaining fields were lost in the model, crescc and cresc, and a destructor of the subclass never ran (I-1 violated); found during the proof of Theorem 5.1 in Lean. Considered: allowing decomposition only when no class inherits from `C`, purely static, but it rejects safe programs and needs the whole program. A runtime check of the class was rejected because it would bring a runtime error without `shared` (Theorem 5.3).
+
+- [E] F-15 (decided on 18.12.2026): Section 3.1 of the calculus tacitly assumed a well-formed class table. It now states explicitly: class names distinct, every base class known, no cyclic inheritance, the names in `felder(C)` distinct (no inherited field declared again), the method names of a class distinct, every class in a field or parameter type known; R-5.22 reports violations. Without these conditions `felder(C)` and the subclass relation are not well-defined, and the Lean proof of Theorem 5.1 needs them (field access by index in `felder(C)`, finiteness of the base class chain). The model already rejected these programs; the tests `n26` to `n29` are new.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
