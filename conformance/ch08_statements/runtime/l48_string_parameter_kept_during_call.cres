@@ -1,0 +1,116 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-4.18, R-8.2, R-10.7
+// Erwartet: Ausgabe "ab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nab!\nabq\nab"; Exit-Code 0
+// Ein string-Parameter ist ein Wert: Ändert der aufgerufene Code den Platz, aus dem das Argument
+// gelesen wurde, bleibt der Parameter gültig. Erreichbar ist der Platz über einen anderen
+// shared-Verweis auf dasselbe Objekt (Element, Feld, Map-Wert, Tupelelement, ?:, ??, ?., auch
+// für new, base, eine Methode eines anderen Objekts, ein direkt aufgerufenes Lambda, einen
+// Funktionswert und eine generische Methode) oder über ein Lambda, das die Variable erfasst hat
+// (als früheres Argument oder in einem Lambda, das sie selbst erfasst).
+using cres.collections.Map;
+
+class K {
+public:
+    string[] ss = ["a" + "b", "c"];
+    string s = "a" + "b";
+    string? o = "a" + "b";
+    shared K? next = null;
+    (string, i64) t = ("a" + "b", 1);
+    Map<i64, string> m = new Map<i64, string>();
+    constructor() { m.put(1, "a" + "b"); }
+}
+
+class U {
+public:
+    static void wipe(shared K j) { j.ss = ["n" + "eu"]; j.s = "x" + "y"; j.o = "x" + "y"; j.t = ("x" + "y", 2); j.m.put(1, "x" + "y"); }
+    static string f(string x, shared K j) { wipe(j); return x + "!"; }
+    static string late(string x, Func<void> l) { l(); return x + "!"; }
+    static string early(Func<void> l, string x) { l(); return x + "!"; }
+    static void both(Func<Func<void>, void> a, Func<void> b) { a(b); }
+    static T same<T : Copyable>(T x, shared K j) { wipe(j); T y = x; return y; }
+}
+
+class P {
+public:
+    string a;
+    constructor(string x, shared K j) { U::wipe(j); a = x + "!"; }
+    string g(string x, shared K j) { U::wipe(j); return x + "!"; }
+}
+
+class Q : P {
+public:
+    constructor(shared K k, shared K j) : base(k.ss[0], j) { }
+}
+
+class H {
+public:
+    shared K next = new K();
+    Func<void> h;
+    constructor(shared K j) { h = own () => { U::wipe(j); }; }
+    string viaField(shared K j) { return U::f(next.s, j); }
+    string viaHandler(string x) { h(); return x + "!"; }
+}
+
+class B {
+public:
+    string[] ss = ["a" + "b"];
+    static string swap(mut B b) { b.ss = ["n" + "eu"]; return "q"; }
+    static string call(Func<string, string, string> g, mut B b) { return g(b.ss[0], B::swap(mut b)); }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared K k = new K();
+    shared K j = k;
+    print(U::f(k.ss[0], j));
+    k = new K();
+    j = k;
+    print(U::f(k.s, j));
+    k = new K();
+    j = k;
+    print(U::f(k.o ?? "z", j));
+    k = new K();
+    j = k;
+    print(U::f(k.m.at(1), j));
+    k = new K();
+    j = k;
+    print(U::f(k.t.0, j));
+    k = new K();
+    j = k;
+    print(U::f(yes ? k.s : "z", j));
+    k = new K();
+    k.next = new K();
+    shared K n = k.next ?? k;
+    print(U::f(k.next?.s ?? "z", n));
+    k = new K();
+    j = k;
+    print(U::f(k.ss[0].toString(), j));
+    k = new K();
+    j = k;
+    print(new P(k.s, j).a);
+    k = new K();
+    j = k;
+    P p = new P("", new K());
+    print(p.g(k.ss[0], j));
+    k = new K();
+    j = k;
+    print(new Q(k, j).a);
+    k = new K();
+    j = k;
+    print(((string x) => { U::wipe(j); return x + "!"; })(k.s));
+    k = new K();
+    j = k;
+    H h = new H(j);
+    print(h.viaHandler(k.s));
+    print(h.viaField(h.next));
+    string s = "a" + "b";
+    print(U::early(() => { s = "x" + "y"; }, s));
+    s = "a" + "b";
+    U::both((Func<void> l) => { print(U::late(s, l)); }, () => { s = "x" + "y"; });
+    B b = new B();
+    print(B::call((string x, string y) => x + y, mut b));
+    k = new K();
+    j = k;
+    print(U::same(k.ss[0], j));
+    return 0;
+}
