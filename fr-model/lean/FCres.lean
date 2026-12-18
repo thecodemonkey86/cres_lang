@@ -4,6 +4,8 @@ import FCres.Typing
 import FCres.Check
 import FCres.Semantics
 import FCres.Probe.Toy
+import FCres.Probe.Count
+import FCres.Probe.Locks
 import FCres.Proof.CheckSound
 import FCres.Proof.Safety
 import FCres.Proof.Shared

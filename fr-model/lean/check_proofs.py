@@ -34,6 +34,9 @@ THEOREMS = [
     ("FCres.checked_safe", "check P = ok und ohne share: Satz 5.1 und 5.3"),
     ("FCres.safety_shared", "Satz 5.1 mit shared (Stufe C, offen)"),
     ("FCres.Toy.safety", "Probe: Satz 5.1 im Spielzeugfragment"),
+    ("FCres.Probe.Count.drop_safe", "Probe M57 (a): Freigabe mit Zähler und äußerem Anteil"),
+    ("FCres.Probe.Locks.block_restores", "Probe M57 (b): Sperre, Block, Aufheben stellt den Zustand her"),
+    ("FCres.Probe.Locks.drop_keeps_locks", "Probe M57 (a)+(b): Freigabe erhält die Sperren (I-5)"),
 ]
 
 ALLOW_SORRY = {"FCres.safety_shared"}
